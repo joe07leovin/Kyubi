@@ -1,0 +1,62 @@
+name: Release candidate
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            platform: windows-x64
+            executable: kyubi.exe
+          - runner: ubuntu-24.04
+            platform: linux-x64
+            executable: kyubi
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_BUILD_JOBS: '2'
+      PLATFORM: ${{ matrix.platform }}
+      EXECUTABLE: ${{ matrix.executable }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release executable
+        run: cargo build --locked --release -p kyubi-bin --bin kyubi
+      - name: Package and test the extracted executable
+        run: ./tools/package-release.ps1 -Executable "./target/release/$env:EXECUTABLE" -Platform $env:PLATFORM -Output ./dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kyubi-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create private draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release create "$RELEASE_TAG" dist/* --draft --verify-tag --generate-notes
