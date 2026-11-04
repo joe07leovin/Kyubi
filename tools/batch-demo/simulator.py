@@ -40,7 +40,7 @@ async def main(phase_seconds, signals_path, port):
     await server.init()
     server.set_endpoint(f"opc.tcp://127.0.0.1:{port}")
     server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
-    ns = await server.register_namespace("urn:selvedge:demo:batch")
+    ns = await server.register_namespace("urn:kyubi:demo:batch")
     def nid(value):
         return ua.NodeId(value, ns)
     plant = await server.nodes.objects.add_object(nid("Plant"), "Plant")

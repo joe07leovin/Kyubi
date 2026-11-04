@@ -1,0 +1,291 @@
+//! The file operations the WAL needs, behind a trait so tests can inject faults.
+//!
+//! [`OsStorage`] is the real implementation. Its `sync_data` is `fdatasync` on
+//! Linux and `fcntl(F_FULLFSYNC)` on macOS (std's implementation), so data has
+//! reached the device, not just the drive's cache, when it returns. Windows
+//! uses FlushFileBuffers through std; namespace publication follows ADR 0021.
+
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io;
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+use std::os::windows::fs::FileExt;
+use std::path::Path;
+
+use crate::fs_kind;
+
+/// Directory-level operations.
+pub trait Storage: Send + Sync {
+    /// Creates `path`, failing if it exists, opened for reading and writing.
+    fn create_new(&self, path: &Path) -> io::Result<Box<dyn StorageFile>>;
+
+    /// Opens an existing file for reading and writing.
+    fn open_rw(&self, path: &Path) -> io::Result<Box<dyn StorageFile>>;
+
+    /// Atomically renames `from` to `to` within one directory.
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
+
+    /// Removes a file.
+    fn remove_file(&self, path: &Path) -> io::Result<()>;
+
+    /// Makes `dir`'s entries (creations, renames, removals) durable.
+    fn sync_dir(&self, dir: &Path) -> io::Result<()>;
+
+    /// Opens an existing file for reading only.
+    fn open_read(&self, path: &Path) -> io::Result<Box<dyn StorageFile>>;
+
+    /// Creates `dir` and its parents if missing.
+    fn create_dir_all(&self, dir: &Path) -> io::Result<()>;
+
+    /// Names of the entries in `dir`.
+    fn list_dir(&self, dir: &Path) -> io::Result<Vec<String>>;
+
+    /// Takes the exclusive lock held in the file at `path`, creating it if
+    /// needed. Fails with [`io::ErrorKind::WouldBlock`] if another holder has
+    /// it. The lock is released when the returned guard is dropped.
+    fn lock_exclusive(&self, path: &Path) -> io::Result<Box<dyn LockGuard>>;
+
+    /// The type of file system `dir` is on, e.g. `ext4`, `apfs`, `nfs`.
+    fn filesystem(&self, dir: &Path) -> io::Result<String>;
+}
+
+/// Holds a lock until dropped.
+pub trait LockGuard: Send + Sync {}
+
+/// One open file. Writes are positional, so a failed write never leaves a
+/// cursor in an unknown place.
+pub trait StorageFile: Send {
+    /// Writes all of `buf` at `offset`. On error, any prefix may have been written.
+    fn write_all_at(&mut self, buf: &[u8], offset: u64) -> io::Result<()>;
+
+    /// Fills `buf` from `offset`.
+    fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()>;
+
+    /// Truncates or extends the file to `len` bytes.
+    fn set_len(&mut self, len: u64) -> io::Result<()>;
+
+    /// Makes written data durable (`fdatasync` / `F_FULLFSYNC` / `FlushFileBuffers`).
+    fn sync_data(&mut self) -> io::Result<()>;
+
+    /// The file's current size in bytes.
+    fn size(&self) -> io::Result<u64>;
+}
+
+/// The real file system.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OsStorage;
+
+impl Storage for OsStorage {
+    fn create_new(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(path)?;
+        Ok(Box::new(OsFile(file)))
+    }
+
+    fn open_rw(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        let file = OpenOptions::new().read(true).write(true).open(path)?;
+        Ok(Box::new(OsFile(file)))
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+        kyubi_fs::rename(from, to)
+    }
+
+    fn remove_file(&self, path: &Path) -> io::Result<()> {
+        std::fs::remove_file(path)
+    }
+
+    fn sync_dir(&self, dir: &Path) -> io::Result<()> {
+        kyubi_fs::sync_dir(dir)
+    }
+
+    fn open_read(&self, path: &Path) -> io::Result<Box<dyn StorageFile>> {
+        Ok(Box::new(OsFile(File::open(path)?)))
+    }
+
+    fn create_dir_all(&self, dir: &Path) -> io::Result<()> {
+        std::fs::create_dir_all(dir)
+    }
+
+    fn list_dir(&self, dir: &Path) -> io::Result<Vec<String>> {
+        std::fs::read_dir(dir)?
+            .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+            .collect()
+    }
+
+    fn lock_exclusive(&self, path: &Path) -> io::Result<Box<dyn LockGuard>> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Box::new(OsLock { _file: file })),
+            Err(TryLockError::WouldBlock) => Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "lock is held by another writer",
+            )),
+            Err(TryLockError::Error(e)) => Err(e),
+        }
+    }
+
+    fn filesystem(&self, dir: &Path) -> io::Result<String> {
+        fs_kind::probe(dir)
+    }
+}
+
+/// An `flock`-style lock on an open file; released when the file is closed.
+struct OsLock {
+    _file: File,
+}
+
+impl LockGuard for OsLock {}
+
+struct OsFile(File);
+
+impl StorageFile for OsFile {
+    fn write_all_at(&mut self, buf: &[u8], offset: u64) -> io::Result<()> {
+        #[cfg(unix)]
+        {
+            self.0.write_all_at(buf, offset)
+        }
+        #[cfg(windows)]
+        {
+            positional_write(buf, offset, |bytes, at| self.0.seek_write(bytes, at))
+        }
+    }
+
+    fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()> {
+        #[cfg(unix)]
+        {
+            self.0.read_exact_at(buf, offset)
+        }
+        #[cfg(windows)]
+        {
+            positional_read(buf, offset, |bytes, at| self.0.seek_read(bytes, at))
+        }
+    }
+
+    fn set_len(&mut self, len: u64) -> io::Result<()> {
+        self.0.set_len(len)
+    }
+
+    fn sync_data(&mut self) -> io::Result<()> {
+        self.0.sync_data()
+    }
+
+    fn size(&self) -> io::Result<u64> {
+        Ok(self.0.metadata()?.len())
+    }
+}
+
+// Windows positional operations may complete partially. Retry only interrupted
+// reads/writes, never flushes. Check the entire offset range before touching I/O.
+#[cfg(any(windows, test))]
+fn positional_write(
+    mut bytes: &[u8],
+    mut offset: u64,
+    mut write: impl FnMut(&[u8], u64) -> io::Result<usize>,
+) -> io::Result<()> {
+    offset
+        .checked_add(bytes.len() as u64)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "offset overflow"))?;
+    while !bytes.is_empty() {
+        match write(bytes, offset) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => {
+                bytes = &bytes[n..];
+                offset += n as u64;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+#[cfg(any(windows, test))]
+fn positional_read(
+    mut bytes: &mut [u8],
+    mut offset: u64,
+    mut read: impl FnMut(&mut [u8], u64) -> io::Result<usize>,
+) -> io::Result<()> {
+    offset
+        .checked_add(bytes.len() as u64)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "offset overflow"))?;
+    while !bytes.is_empty() {
+        match read(bytes, offset) {
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => {
+                bytes = &mut bytes[n..];
+                offset += n as u64;
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod platform_tests {
+    use super::*;
+    #[test]
+    fn short_and_interrupted_operations_complete_at_correct_offsets() {
+        let mut stored = Vec::new();
+        let mut calls = 0;
+        positional_write(b"abcd", 9, |b, at| {
+            calls += 1;
+            if calls == 1 {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            assert_eq!(at, 9 + stored.len() as u64);
+            stored.push(b[0]);
+            Ok(1)
+        })
+        .unwrap();
+        let mut out = [0; 4];
+        let mut interrupted = false;
+        positional_read(&mut out, 9, |b, at| {
+            if !interrupted {
+                interrupted = true;
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            b[0] = stored[(at - 9) as usize];
+            Ok(1)
+        })
+        .unwrap();
+        assert_eq!(&out, b"abcd");
+    }
+    #[test]
+    fn zero_and_failed_operations_are_not_silently_accepted() {
+        assert_eq!(
+            positional_write(b"a", 0, |_, _| Ok(0)).unwrap_err().kind(),
+            io::ErrorKind::WriteZero
+        );
+        assert_eq!(
+            positional_read(&mut [0], 0, |_, _| Ok(0))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+        assert_eq!(
+            positional_write(b"a", u64::MAX, |_, _| panic!("must not write"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            positional_read(&mut [0], 0, |_, _| Err(
+                io::ErrorKind::PermissionDenied.into()
+            ))
+            .unwrap_err()
+            .kind(),
+            io::ErrorKind::PermissionDenied
+        );
+    }
+}

@@ -8,16 +8,16 @@ The feed tank refills from an assumed supply during Idle. Source nodes are read-
 
 ## Setup
 
-From the repository root, build Selvedge and create a Python environment in your
+From the repository root, build Kyubi and create a Python environment in your
 separate demo folder (Python 3.11+). Install `requirements.txt` into that environment.
 The automatic rehearsal also needs local `mosquitto`, `mosquitto_passwd` and
 `mosquitto_sub` executables on PATH. It uses Unix pseudo-terminals (Mac/Linux/SSH).
 No Docker is required and no existing broker/container is changed.
 
 ```sh
-cargo build -p selvedge-bin
-python3 -m venv "$HOME/selvedge-demo-python"
-"$HOME/selvedge-demo-python/bin/pip" install -r tools/batch-demo/requirements.txt
+cargo build -p kyubi-bin
+python3 -m venv "$HOME/kyubi-demo-python"
+"$HOME/kyubi-demo-python/bin/pip" install -r tools/batch-demo/requirements.txt
 ```
 
 ## Interactive workflow
@@ -25,17 +25,17 @@ python3 -m venv "$HOME/selvedge-demo-python"
 Generate a NEW folder. Existing paths are refused rather than reset.
 
 ```sh
-python3 tools/batch-demo/prepare.py "$HOME/selvedge-batch-demo" --lines 2
-"$HOME/selvedge-demo-python/bin/python" tools/batch-demo/simulator.py \
-  --signals "$HOME/selvedge-batch-demo/signals.json" --port 50020
+python3 tools/batch-demo/prepare.py "$HOME/kyubi-batch-demo" --lines 2
+"$HOME/kyubi-demo-python/bin/python" tools/batch-demo/simulator.py \
+  --signals "$HOME/kyubi-batch-demo/signals.json" --port 50020
 ```
 
 Wait for READY. In another terminal:
 
 ```sh
-./target/debug/selvedge \
-  --config "$HOME/selvedge-batch-demo/channels.toml" \
-  --state "$HOME/selvedge-batch-demo/state" workspace open --by engineer
+./target/debug/kyubi \
+  --config "$HOME/kyubi-batch-demo/channels.toml" \
+  --state "$HOME/kyubi-batch-demo/state" workspace open --by engineer
 ```
 
 The generated connection has NO initial channel list. Browse it in the TUI: all
@@ -53,16 +53,16 @@ import-book file.xlsx --save` to continue in the TUI or `--yes` to apply. Use th
 same --config/--state prefix on every command. Applying requires run restart.
 
 To use your broker, generate with `--mqtt-port PORT`. It must allow the prepared
-local demo user `selvedge`; set SELVEDGE_MQTT_PASSWORD before `run`. The automatic
+local demo user `kyubi`; set KYUBI_MQTT_PASSWORD before `run`. The automatic
 rehearsal below creates its own private authenticated broker instead.
 
 ## Complete short rehearsal
 
 ```sh
-"$HOME/selvedge-demo-python/bin/python" tools/batch-demo/rehearse.py
+"$HOME/kyubi-demo-python/bin/python" tools/batch-demo/rehearse.py
 ```
 
-Optionally pass `--bin /absolute/path/to/selvedge` or `--out /new/evidence/folder`.
+Optionally pass `--bin /absolute/path/to/kyubi` or `--out /new/evidence/folder`.
 It creates fresh temporary state and private loopback broker/simulator ports, then:
 
 1. Browses the live source through the real TUI and explicitly enables collection.

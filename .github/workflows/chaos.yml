@@ -4,7 +4,7 @@ name: Chaos (nightly)
 # kept out of the per-commit gate. They run here every night, and on demand,
 # with a fresh random seed; a failure prints the seed to replay it with:
 #
-#   CHAOS_SEED=<seed> cargo test -p selvedge-bin --test <test> -- --ignored --nocapture
+#   CHAOS_SEED=<seed> cargo test -p kyubi-bin --test <test> -- --ignored --nocapture
 
 on:
   schedule:
@@ -49,20 +49,20 @@ jobs:
           echo "CHAOS_SEED=$seed"
 
       - name: Build
-        run: cargo test --locked -p selvedge-bin --no-run
+        run: cargo test --locked -p kyubi-bin --no-run
 
       - name: Chaos tests
         # Every tests/chaos_*.rs, each with its own full log (the library's
         # session events included); the per-cycle table goes to the console.
         env:
-          SELVEDGE_TEST_LOG: "1"
+          KYUBI_TEST_LOG: "1"
         run: |
           mkdir -p chaos-logs
           status=0
-          for file in crates/selvedge-bin/tests/chaos_*.rs; do
+          for file in crates/kyubi-bin/tests/chaos_*.rs; do
             test="$(basename "$file" .rs)"
             echo "::group::$test (CHAOS_SEED=$CHAOS_SEED)"
-            if cargo test --locked -p selvedge-bin --test "$test" -- --ignored --nocapture \
+            if cargo test --locked -p kyubi-bin --test "$test" -- --ignored --nocapture \
                 > "chaos-logs/$test.log" 2>&1; then
               echo "$test passed"
             else

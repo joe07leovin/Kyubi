@@ -1,0 +1,18 @@
+[package]
+name = "kyubi-ingest-json"
+description = "Language-neutral business submission wire contract; no server or WAL writer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "rt"] }
+tokio-util.workspace = true
+
+[lints]
+workspace = true

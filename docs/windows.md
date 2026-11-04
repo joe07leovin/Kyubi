@@ -12,20 +12,26 @@ qualification is still pending; see [ADR 0021](adr/0021-native-windows-storage.m
 2. In your existing checkout:
 
 ```powershell
-Set-Location "$HOME\Desktop\Rosettalight"
-git pull --ff-only
-cargo install --path crates/selvedge-bin --locked --debug --force
-selvedge --help
+cargo install --path crates/kyubi-bin --locked --debug --force
+kyubi --help
 ```
 
-Workspace selection is stored in `%APPDATA%\selvedge\active-workspace.json`
+Workspace selection is stored in `%APPDATA%\kyubi\active-workspace.json`
 (`XDG_CONFIG_HOME` overrides it when explicitly set).
 
+For an existing workspace, run `kyubi workspace use <workspace-directory>`
+again and update launch scripts and secret references to the `KYUBI_*`
+environment variables. Keep the configured state and log directories to
+continue from the existing WAL. If you use the simulator gateway, update
+clients and broker ACLs to the `kyubi-command/` and `kyubi-result/` topics.
+Review OPC UA certificate trust if your deployment uses the generated
+`urn:kyubi:` application URI.
+
 The project toolchain is installed automatically. If Cargo is found but
-Selvedge is not, reopen PowerShell or run `& "$HOME\.cargo\bin\selvedge.exe" --help`.
+Kyubi is not, reopen PowerShell or run `& "$HOME\.cargo\bin\kyubi.exe" --help`.
 
 3. Keep demo state outside the checkout, for example
-   `$HOME\selvedge-demo`. Use absolute Windows paths in channels.toml;
+   `$HOME\kyubi-demo`. Use absolute Windows paths in channels.toml;
    TOML literal strings avoid backslash escapes:
 
 ```toml
@@ -33,21 +39,21 @@ Selvedge is not, reopen PowerShell or run `& "$HOME\.cargo\bin\selvedge.exe" --h
 id = "windows-demo"
 enterprise = "gis"
 site = "pbg"
-state_dir = 'C:\Users\AnnaKozhushko\selvedge-demo\state'
-log_dir = 'C:\Users\AnnaKozhushko\selvedge-demo\state\raw'
+state_dir = 'C:\Users\AnnaKozhushko\kyubi-demo\state'
+log_dir = 'C:\Users\AnnaKozhushko\kyubi-demo\state\raw'
 ```
 
 This is the edge section, not a complete source configuration. Configure your
 OPC UA endpoint as usual, then:
 
 ```powershell
-selvedge workspace use "$HOME\selvedge-demo"
-selvedge open
+kyubi workspace use "$HOME\kyubi-demo"
+kyubi open
 # Browse, choose collection, review mapping, then apply in the TUI.
-selvedge run
+kyubi run
 # Ctrl+C stops gracefully. In another PowerShell window:
-selvedge read --last 20
-selvedge verify
+kyubi read --last 20
+kyubi verify
 ```
 
 Docker Desktop is needed only if you choose a container-hosted simulator; an
@@ -57,9 +63,9 @@ commands that require PowerShell equivalents; it is not a Windows script.
 Developer checks (Docker fixtures deliberately remain Linux CI coverage):
 
 ```powershell
-$env:SELVEDGE_SKIP_DOCKER_TESTS = '1'
-cargo test --locked -p selvedge-fs -p selvedge-wal -p selvedge-mqtt
-cargo test --locked -p selvedge-bin -p selvedge-connectors --lib --bins
+$env:KYUBI_SKIP_DOCKER_TESTS = '1'
+cargo test --locked -p kyubi-fs -p kyubi-wal -p kyubi-mqtt
+cargo test --locked -p kyubi-bin -p kyubi-connectors --lib --bins
 ```
 
 No ignored tests are enabled by these commands.

@@ -12,16 +12,16 @@ driver, while uncertain audit durability must fail closed for new writes.
 
 ## Decision
 
-Reuse `selvedge-wal` for both collected data and command audit. The read
+Reuse `kyubi-wal` for both collected data and command audit. The read
 collector owns its raw chain; the separate write gateway owns its write chain.
 They share the same engine, canonical formats, recovery and read/verify tools,
 not the same single-writer file chain. CommandCoordinator is application
 orchestration over LogStore, not another storage engine.
 
 
-- `selvedge-core::command` remains pure domain: bounded requests, review rules,
+- `kyubi-core::command` remains pure domain: bounded requests, review rules,
   typed audit, identities and evidence. It contains no device-write port.
-- New `selvedge-command` is the shared application/ports boundary. Its only
+- New `kyubi-command` is the shared application/ports boundary. Its only
   normal workspace dependency is core; its only other direct dependency is
   thiserror. No Tokio, MQTT/OPC UA library, concrete WAL, UI or HTTP dependency
   belongs in it. A generic `CommandCoordinator<L: LogStore>` centralizes persistence.
@@ -47,7 +47,7 @@ orchestration over LogStore, not another storage engine.
   use bounded per-device workers, common deadline/cancellation supervision and
   per-device error containment. It must not hold the journal/global-driver lock
   while awaiting network I/O or cancel all workers on one driver's failure.
-- Existing read adapters, Weft publisher and `selvedge-bin` do not depend on
+- Existing read adapters, Kyubi Host publisher and `kyubi-bin` do not depend on
   the write application. A future opt-in gateway binary will compose the shared
   application with separate intake, storage and device adapters. Write adapters
   may depend on the application ports, never on another protocol adapter.
@@ -72,15 +72,15 @@ that requires the execution adapter/runtime milestone.
 The shared `CommandCoordinator` now persists execution intent, per-target claims,
 native outcomes and normal-source confirmation. It reconstructs claims on
 restart, treats orphan attempts as Uncertain, refuses Busy and never dispatches
-from recovered approval. `selvedge-command` still has normal dependencies on
+from recovered approval. `kyubi-command` still has normal dependencies on
 core/thiserror only. Existing canonical records are unchanged; execution uses
 ADR 0002 amendment 10.
 
-`selvedge-gateway` is a second composition root, allowed anyhow. It owns bounded
-MQTT intake, per-target workers and policy wiring. `selvedge-command-mqtt` owns
-only MQTT5 transport. `selvedge-opcua-write` owns one bounded native attempt,
+`kyubi-gateway` is a second composition root, allowed anyhow. It owns bounded
+MQTT intake, per-target workers and policy wiring. `kyubi-command-mqtt` owns
+only MQTT5 transport. `kyubi-opcua-write` owns one bounded native attempt,
 with its own session and no policy, WAL or MQTT dependencies. Read/write adapters
-share `selvedge-opcua-common`, which depends only on native types/thiserror;
+share `kyubi-opcua-common`, which depends only on native types/thiserror;
 there is no duplicate namespace parser or Source-to-write dependency.
 
 The audit mutex never spans native network I/O. Explicitly bounded workers

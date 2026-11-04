@@ -104,7 +104,7 @@ Sparkplug B edge nodes do store-and-forward themselves: after a reconnect
 they push buffered metrics with `is_historical = true`. The MQTT Source
 maps those to the same late `RawPayload` (source = backfill) and the same
 link record against its own gap, using the same core `link_outcome`. It
-never asks for history (push, not pull). Weft (M6) republishes backfilled
+never asks for history (push, not pull). Kyubi Host (M6) republishes backfilled
 values with `is_historical = true`, never as live.
 
 ## Plan
@@ -117,7 +117,7 @@ values with `is_historical = true`, never as live.
 | 4 | Session | Done: `history_read_raw` (paging, release, timeouts, typed `NotSupported`) in `opcua/history.rs`; allowlist has `HistoryReadRequest`; `history_update` bans unchanged |
 | 5 | Capability | Done: per-tag `Historizing` + `AccessLevel` HistoryRead bit, read once per session after (re)subscribe, cached (`HistoryCapabilities`), `Unknown` until read; feeds `HistorySupport`. The server-level `AccessHistoryDataCapability` is not read. No-history gaps closed by the worker (step 6) |
 | 6 | Worker | Done: `BackfillWorker` in `opcua/backfill.rs` (per device, own bounded output channel, pause while live is busy, rate limit incl. continuation requests, dedupe, one retry after 60 s, link after values); core `link_outcome` + `DedupeKey` |
-| 7 | Wire + test: history | Done: wired into `selvedge run` (`run_backfill.rs`): the source publishes session, nodes and per-tag support to a `BackfillHub` after each (re)subscribe and on a reactivated session, withdraws it when the connection is lost; one task per device feeds the worker the open gaps of its channels from the raw log (startup and each reconnect, 5 s after it so queued live values are stored first); stored-window dedupe = detached log reader + recent sealed keys; the sealing stage serves backfill on its own queue after live. Same timestamp, different value: both stored, warning logged; durable since amendment 8 (decision 3). Test `selvedge-bin/tests/backfill_history.rs`: in-process async-opcua server with history, cut 20 s, outage gap closed by one `GapRecovery` Full, sawtooth clean in source-time order, `read --gaps` shows RECOVERED (`Full`, `Partial`); a `NotRecoverable` link shows `NOT RECOVERABLE` with its reason |
+| 7 | Wire + test: history | Done: wired into `kyubi run` (`run_backfill.rs`): the source publishes session, nodes and per-tag support to a `BackfillHub` after each (re)subscribe and on a reactivated session, withdraws it when the connection is lost; one task per device feeds the worker the open gaps of its channels from the raw log (startup and each reconnect, 5 s after it so queued live values are stored first); stored-window dedupe = detached log reader + recent sealed keys; the sealing stage serves backfill on its own queue after live. Same timestamp, different value: both stored, warning logged; durable since amendment 8 (decision 3). Test `kyubi-bin/tests/backfill_history.rs`: in-process async-opcua server with history, cut 20 s, outage gap closed by one `GapRecovery` Full, sawtooth clean in source-time order, `read --gaps` shows RECOVERED (`Full`, `Partial`); a `NotRecoverable` link shows `NOT RECOVERABLE` with its reason |
 | 8 | Test: no history | `opc-plc`: every gap closed `NotRecoverable { NoHistory }`, no `HistoryRead` sent per channel without support |
 | 9 | Wire + load | Allowlist with `HistoryReadRequest`, no `HistoryUpdateRequest`; live latency during a 1 h backfill within 10 % of baseline |
 
@@ -161,12 +161,12 @@ Where one differs from the text above, this section wins.
 7. **Defaults, all configurable:** `max_age` 7 d, `chunk_values` 1000,
    `max_requests_per_s` 2, `skew_margin` 5 s. One backfill per device at a
    time, always below live priority.
-8. **Weft:** backfilled values appear on the log face only, never on live
+8. **Kyubi Host:** backfilled values appear on the log face only, never on live
    MQTT topics. A separate backfill topic may come later (M6).
 
 ## Probe result (step 1, 2026-10-31)
 
-`crates/selvedge-connectors/tests/history_probe.rs`, against the pinned
+`crates/kyubi-connectors/tests/history_probe.rs`, against the pinned
 `opc-plc` (v2.12.48), anonymous, security None, node `StepUp`:
 
 | Check | Answer |
@@ -187,11 +187,11 @@ a raw client because `ReadOnlySession::history_read_raw` arrives in step 4.
 
 `NotRecoverable { NoHistory }` in this ADR is
 `RecoveryOutcome::NotRecoverable(NotRecoverableReason::NoHistory)` in
-`selvedge-core` (`gap_recovery.rs`); likewise `TooOld` and `Unencodable`.
+`kyubi-core` (`gap_recovery.rs`); likewise `TooOld` and `Unencodable`.
 
 ### Step 8: no history (2026-11-01)
 
-- `selvedge-bin/tests/backfill_no_history.rs`, against the shared `opc-plc`
+- `kyubi-bin/tests/backfill_no_history.rs`, against the shared `opc-plc`
   (`StepUp`) through the recording proxy: two cuts (two reconnects), then a
   restart (a third, with a `Downtime` gap).
 - Every gap is closed by exactly one `GapRecovery`,
@@ -225,7 +225,7 @@ The restart scan takes each channel's newest record in log order and its
 `t_wall` (a gap's `detected_at`). A recovered value is sealed late, but its
 `t_wall` is its arrival, not its source time, so log order and `t_wall`
 still agree and the `Downtime` gap's start never moves back into a
-recovered gap. Pinned by a unit test in `selvedge-bin/src/run.rs`. No
+recovered gap. Pinned by a unit test in `kyubi-bin/src/run.rs`. No
 change.
 
 ### Read ordering
@@ -237,7 +237,7 @@ change.
   carries `late = Backfill { gap }` and its source time in `t_origin`; a
   consumer that wants source-time order sorts by `t_origin` (as the step 7
   test does). This is the guarantee, not a defect.
-- `selvedge read` shows the same id order, each reading timed by its
+- `kyubi read` shows the same id order, each reading timed by its
   `t_wall` (`--since` filters on it too). A recovered value appears where
   it was sealed, at its arrival time; the text and JSON views do not yet
   show its source time or the late marker.

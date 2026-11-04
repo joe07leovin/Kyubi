@@ -38,12 +38,12 @@ endpoint = "opc.tcp://127.0.0.1:{port}"
 security = {{ mode = "none", acknowledge_insecure = true }}
 identity = {{ kind = "anonymous" }}
 publishing_interval_ms = 1000
-browse = {{ root = "nsu=urn:selvedge:demo:batch;s=Plant", max_depth = 10, max_nodes = {max(200, lines * 50)} }}
+browse = {{ root = "nsu=urn:kyubi:demo:batch;s=Plant", max_depth = 10, max_nodes = {max(200, lines * 50)} }}
 timeouts = {{ connect_ms = 10000, session_ms = 30000, close_ms = 1000, session_close_ms = 5000, dead_session_ms = 15000 }}
 '''
     # Intentionally NO channel list: the workspace must choose collection.
     if mqtt_port is not None:
-        (out / "user").write_text("selvedge\n")
+        (out / "user").write_text("kyubi\n")
         config += f'''\n[weft]
 enabled = true
 publish_unmapped = false
@@ -55,7 +55,7 @@ host = "127.0.0.1"
 port = {mqtt_port}
 [weft.credentials]
 username_file = {quote(str(out / 'user'))}
-password_env = "SELVEDGE_MQTT_PASSWORD"
+password_env = "KYUBI_MQTT_PASSWORD"
 '''
     (out / "channels.toml").write_text(config)
     return out

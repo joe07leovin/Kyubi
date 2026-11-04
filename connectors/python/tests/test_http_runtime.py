@@ -6,8 +6,8 @@ import time
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
-from selvedge_connector.http import HttpReader, Limits, ConnectorError, Cancelled
-from selvedge_connector.runtime import Page, poll_pages
+from kyubi_connector.http import HttpReader, Limits, ConnectorError, Cancelled
+from kyubi_connector.runtime import Page, poll_pages
 from fixture_plugins import OffsetCmms, CursorBusiness
 
 

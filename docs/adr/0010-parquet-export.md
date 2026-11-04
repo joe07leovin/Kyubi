@@ -2,12 +2,12 @@
 
 - **Status:** Proposed
 - **Date:** 2026-10-30
-- **Milestone:** M6b (after Weft, M6)
+- **Milestone:** M6b (after Kyubi Host, M6)
 
 ## Context
 
 The live outputs serve the present: the API returns rows since a bookmark
-(M3), Weft keeps the current value of each signal (M6). Both
+(M3), Kyubi Host keeps the current value of each signal (M6). Both
 read the log directly, and that stays so.
 
 History is a different job. Data scientists train models on months of
@@ -117,17 +117,17 @@ NaN, and `record` leads to its exact bits.
 
 ### Architecture
 
-- A new adapter crate, **`selvedge-parquet`**, built with the **`arrow`
+- A new adapter crate, **`kyubi-parquet`**, built with the **`arrow`
   and `parquet` crates** (Apache Arrow's Rust implementation). It depends
   on core only: it reads records through `LogReplay`, names them through
   `MappingReader` (ADR 0009), and computes batch context with core's pure
-  fold. It never depends on `selvedge-wal`.
+  fold. It never depends on `kyubi-wal`.
 - **Core** gains no I/O: the row building (record + mapping + batch
   context → row values) is a pure function in core, tested without
   Parquet, so other outputs can use the same rows.
-- **`selvedge-bin`** wires it in: `export.parquet = { dir, group_by =
+- **`kyubi-bin`** wires it in: `export.parquet = { dir, group_by =
   "segment" | "hour" | "day", keep_days }` in `channels.toml`, and a
-  command, `selvedge-bin export parquet --from <id> --to <id>`, to rebuild
+  command, `kyubi-bin export parquet --from <id> --to <id>`, to rebuild
   files on demand.
 - It must learn when a segment is sealed. The WAL publishes its sealed
   segments already (`Published::segments`); the port for it is decided when
@@ -166,7 +166,7 @@ NaN, and `record` leads to its exact bits.
   loads the edge.
 - **Export from the open segment, live.** Rows would change while files
   are read, and the files could no longer be rebuilt identically. Live data
-  is the API's and Weft's job.
+  is the API's and Kyubi Host's job.
 - **CSV.** No types, larger, slower to read; Parquet is what the target
   tools read best.
 - **A time-series database on the edge** (InfluxDB, TimescaleDB). A second

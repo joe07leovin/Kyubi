@@ -1611,6 +1611,267 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-api"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+]
+
+[[package]]
+name = "kyubi-bin"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-opcua",
+ "async-trait",
+ "bytes",
+ "cargo_metadata",
+ "clap",
+ "comfy-table",
+ "crossterm 0.28.1",
+ "futures-core",
+ "indicatif",
+ "jsonschema",
+ "kyubi-api",
+ "kyubi-checks",
+ "kyubi-connectors",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-ingest-json",
+ "kyubi-mapping-csv",
+ "kyubi-mapping-xlsx",
+ "kyubi-mqtt",
+ "kyubi-tui",
+ "kyubi-wal",
+ "proptest",
+ "rand 0.8.8",
+ "rsa",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "termtree",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "x509-cert",
+]
+
+[[package]]
+name = "kyubi-checks"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+]
+
+[[package]]
+name = "kyubi-command"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-wal",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "kyubi-command-mqtt"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "proptest",
+ "rumqttc",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "kyubi-connectors"
+version = "0.1.0"
+dependencies = [
+ "async-opcua",
+ "async-trait",
+ "bytes",
+ "futures-core",
+ "kyubi-core",
+ "kyubi-opcua-common",
+ "proptest",
+ "rand 0.8.8",
+ "rsa",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "toml",
+ "tracing",
+ "tracing-core",
+ "trybuild",
+ "x509-cert",
+]
+
+[[package]]
+name = "kyubi-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "crc32c",
+ "futures-core",
+ "kyubi-core",
+ "proptest",
+ "serde_json",
+ "sha2 0.11.0",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "kyubi-fs"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "kyubi-gateway"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "kyubi-command",
+ "kyubi-command-mqtt",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-opcua-common",
+ "kyubi-opcua-write",
+ "kyubi-wal",
+ "proptest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-ingest-json"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "kyubi-mapping-csv"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "kyubi-core",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "kyubi-mapping-xlsx"
+version = "0.1.0"
+dependencies = [
+ "calamine",
+ "kyubi-core",
+ "rust_xlsxwriter",
+ "thiserror",
+ "zip",
+]
+
+[[package]]
+name = "kyubi-mqtt"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "crc32c",
+ "futures-core",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-wal",
+ "prost",
+ "prost-reflect",
+ "protox",
+ "rumqttc",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kyubi-opcua-common"
+version = "0.1.0"
+dependencies = [
+ "async-opcua-types",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "kyubi-opcua-write"
+version = "0.1.0"
+dependencies = [
+ "async-opcua",
+ "futures-core",
+ "kyubi-command",
+ "kyubi-core",
+ "kyubi-opcua-common",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
+name = "kyubi-tui"
+version = "0.1.0"
+dependencies = [
+ "crossterm 0.28.1",
+ "kyubi-core",
+ "ratatui",
+ "thiserror",
+ "tui-textarea",
+ "unicode-width 0.2.0",
+]
+
+[[package]]
+name = "kyubi-wal"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "crc32c",
+ "futures-core",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-wal",
+ "nix",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2583,267 +2844,6 @@ checksum = "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3"
 dependencies = [
  "core-foundation-sys",
  "libc",
-]
-
-[[package]]
-name = "selvedge-api"
-version = "0.1.0"
-dependencies = [
- "selvedge-core",
-]
-
-[[package]]
-name = "selvedge-bin"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-opcua",
- "async-trait",
- "bytes",
- "cargo_metadata",
- "clap",
- "comfy-table",
- "crossterm 0.28.1",
- "futures-core",
- "indicatif",
- "jsonschema",
- "proptest",
- "rand 0.8.8",
- "rsa",
- "rumqttc",
- "selvedge-api",
- "selvedge-checks",
- "selvedge-connectors",
- "selvedge-core",
- "selvedge-fs",
- "selvedge-ingest-json",
- "selvedge-mapping-csv",
- "selvedge-mapping-xlsx",
- "selvedge-mqtt",
- "selvedge-tui",
- "selvedge-wal",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "termtree",
- "tokio",
- "tokio-util",
- "toml",
- "tracing",
- "tracing-subscriber",
- "x509-cert",
-]
-
-[[package]]
-name = "selvedge-checks"
-version = "0.1.0"
-dependencies = [
- "selvedge-core",
-]
-
-[[package]]
-name = "selvedge-command"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "selvedge-core",
- "selvedge-wal",
- "tempfile",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "selvedge-command-mqtt"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "rumqttc",
- "selvedge-core",
- "tempfile",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "selvedge-connectors"
-version = "0.1.0"
-dependencies = [
- "async-opcua",
- "async-trait",
- "bytes",
- "futures-core",
- "proptest",
- "rand 0.8.8",
- "rsa",
- "selvedge-core",
- "selvedge-opcua-common",
- "serde",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-util",
- "toml",
- "tracing",
- "tracing-core",
- "trybuild",
- "x509-cert",
-]
-
-[[package]]
-name = "selvedge-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "crc32c",
- "futures-core",
- "proptest",
- "selvedge-core",
- "serde_json",
- "sha2 0.11.0",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "selvedge-fs"
-version = "0.1.0"
-dependencies = [
- "tempfile",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "selvedge-gateway"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "proptest",
- "selvedge-command",
- "selvedge-command-mqtt",
- "selvedge-core",
- "selvedge-fs",
- "selvedge-opcua-common",
- "selvedge-opcua-write",
- "selvedge-wal",
- "serde",
- "serde_json",
- "sha2 0.11.0",
- "tempfile",
- "tokio",
- "toml",
-]
-
-[[package]]
-name = "selvedge-ingest-json"
-version = "0.1.0"
-dependencies = [
- "selvedge-core",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-util",
-]
-
-[[package]]
-name = "selvedge-mapping-csv"
-version = "0.1.0"
-dependencies = [
- "csv",
- "proptest",
- "selvedge-core",
- "thiserror",
-]
-
-[[package]]
-name = "selvedge-mapping-xlsx"
-version = "0.1.0"
-dependencies = [
- "calamine",
- "rust_xlsxwriter",
- "selvedge-core",
- "thiserror",
- "zip",
-]
-
-[[package]]
-name = "selvedge-mqtt"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "crc32c",
- "futures-core",
- "prost",
- "prost-reflect",
- "protox",
- "rumqttc",
- "selvedge-core",
- "selvedge-fs",
- "selvedge-wal",
- "serde_json",
- "tempfile",
- "thiserror",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "selvedge-opcua-common"
-version = "0.1.0"
-dependencies = [
- "async-opcua-types",
- "proptest",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "selvedge-opcua-write"
-version = "0.1.0"
-dependencies = [
- "async-opcua",
- "futures-core",
- "proptest",
- "selvedge-command",
- "selvedge-core",
- "selvedge-opcua-common",
- "tempfile",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "selvedge-tui"
-version = "0.1.0"
-dependencies = [
- "crossterm 0.28.1",
- "ratatui",
- "selvedge-core",
- "thiserror",
- "tui-textarea",
- "unicode-width 0.2.0",
-]
-
-[[package]]
-name = "selvedge-wal"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "crc32c",
- "futures-core",
- "nix",
- "proptest",
- "selvedge-core",
- "selvedge-fs",
- "selvedge-wal",
- "tempfile",
- "thiserror",
- "tokio",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

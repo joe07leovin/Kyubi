@@ -3,11 +3,11 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "selvedge-openmaint"
+name = "kyubi-openmaint"
 version = "0.1.0"
 description = "Prepared read-only CMDBuild 4.0 REST v3 card adapter for openMAINT"
 requires-python = ">=3.11"
-dependencies = ["selvedge-connector==0.1.0"]
+dependencies = ["kyubi-connector==0.1.0"]
 
 [tool.setuptools.packages.find]
-include = ["selvedge_openmaint*"]
+include = ["kyubi_openmaint*"]

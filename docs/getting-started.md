@@ -1,4 +1,4 @@
-# Selvedge: setup and first run
+# Kyubi: setup and first run
 
 A step-by-step guide for macOS. Start with the batch demo. Try the Docker source
 afterwards. Run one code block at a time. If a command reports an error, stop and
@@ -17,13 +17,13 @@ Run only one collector at a time during this walkthrough.
 OPC UA source
     │
     ▼
-Browse in Selvedge → choose collection → review meaning → apply
+Browse in Kyubi → choose collection → review meaning → apply
     │
     ▼
 Read and store values → publish approved signals → MQTT Explorer
 ```
 
-The TUI configures the workflow. `selvedge run` collects values. Excel is an
+The TUI configures the workflow. `kyubi run` collects values. Excel is an
 optional editor of the same draft; live values never flow through Excel.
 
 ## 1. Install the tools once
@@ -93,15 +93,15 @@ If status lists changes, review them first. Do not discard them to follow this g
 
 ```sh
 mkdir -p "$HOME/Desktop"
-git clone https://github.com/gallarus-industry-solutions/gis.selvedge.git "$HOME/Desktop/Rosettalight"
+git clone https://github.com/gallarus-industry-solutions/gis.kyubi.git "$HOME/Desktop/Rosettalight"
 cd "$HOME/Desktop/Rosettalight"
 ```
 
-Build and install the `selvedge` command in one step:
+Build and install the `kyubi` command in one step:
 
 ```sh
-cargo install --path crates/selvedge-bin --locked --debug --force
-selvedge --help
+cargo install --path crates/kyubi-bin --locked --debug --force
+kyubi --help
 ```
 
 This first build can take time. Cargo uses the toolchain pinned in
@@ -111,8 +111,8 @@ update the executable on PATH. Installing the executable does not erase demo sta
 Prepare a Python environment outside the project:
 
 ```sh
-python3 -m venv "$HOME/selvedge-demo-python"
-"$HOME/selvedge-demo-python/bin/pip" install -r tools/batch-demo/requirements.txt
+python3 -m venv "$HOME/kyubi-demo-python"
+"$HOME/kyubi-demo-python/bin/pip" install -r tools/batch-demo/requirements.txt
 ```
 
 You only need to repeat the dependency install when requirements change.
@@ -122,10 +122,10 @@ You only need to repeat the dependency install when requirements change.
 Run from the project folder:
 
 ```sh
-python3 tools/batch-demo/prepare.py "$HOME/selvedge-walkthrough" --lines 2 --mqtt-port 18830
+python3 tools/batch-demo/prepare.py "$HOME/kyubi-walkthrough" --lines 2 --mqtt-port 18830
 ```
 
-Expected: it prints `/Users/your-name/selvedge-walkthrough`.
+Expected: it prints `/Users/your-name/kyubi-walkthrough`.
 
 This creates two simulated batch lines, U200 and U300, with 30 signals in total.
 MQTT is configured before the first apply. Nothing is collected yet.
@@ -139,8 +139,8 @@ Do not delete an existing demo just to repeat the walkthrough.
 Open a terminal tab and leave this command running:
 
 ```sh
-"$HOME/selvedge-demo-python/bin/python" "$HOME/Desktop/Rosettalight/tools/batch-demo/simulator.py" \
-  --signals "$HOME/selvedge-walkthrough/signals.json" --port 50020
+"$HOME/kyubi-demo-python/bin/python" "$HOME/Desktop/Rosettalight/tools/batch-demo/simulator.py" \
+  --signals "$HOME/kyubi-walkthrough/signals.json" --port 50020
 ```
 
 Expected:
@@ -150,7 +150,7 @@ READY: 2 batch lines, 30 signals, OPC UA port 50020
 U200: ... Fill | U300: ... Heat
 ```
 
-The simulator changes values and phases. Selvedge has not started collecting.
+The simulator changes values and phases. Kyubi has not started collecting.
 This is an illustrative process, rather than a calibrated plant simulation.
 
 ## 5. Terminal B: start the MQTT broker
@@ -158,7 +158,7 @@ This is an illustrative process, rather than a calibrated plant simulation.
 Open another tab. Create the local broker configuration once:
 
 ```sh
-cat > "$HOME/selvedge-walkthrough/mosquitto.conf" <<'CONF'
+cat > "$HOME/kyubi-walkthrough/mosquitto.conf" <<'CONF'
 listener 18830 127.0.0.1
 allow_anonymous true
 persistence false
@@ -168,13 +168,13 @@ CONF
 Start it and leave this tab running:
 
 ```sh
-"$(brew --prefix)/sbin/mosquitto" -c "$HOME/selvedge-walkthrough/mosquitto.conf" -v
+"$(brew --prefix)/sbin/mosquitto" -c "$HOME/kyubi-walkthrough/mosquitto.conf" -v
 ```
 
 Expected: `Opening ipv4 listen socket on port 18830` and `running`.
 
 This broker accepts local connections without authentication and keeps no data
-after it stops. It is a local demonstration configuration. Selvedge's stored log
+after it stops. It is a local demonstration configuration. Kyubi's stored log
 is separate and persists in the demo folder.
 
 ## 6. Terminal C: select the workspace and browse
@@ -182,9 +182,9 @@ is separate and persists in the demo folder.
 Open a third tab. These commands work from any folder:
 
 ```sh
-selvedge workspace use "$HOME/selvedge-walkthrough"
-selvedge workspace current
-selvedge open
+kyubi workspace use "$HOME/kyubi-walkthrough"
+kyubi workspace current
+kyubi open
 ```
 
 The selected workspace is remembered for subsequent commands and new terminals.
@@ -266,7 +266,7 @@ In [MQTT Explorer](https://github.com/thomasnordquist/MQTT-Explorer), create a c
 | TLS | Off |
 | Username / password | Blank |
 
-Connect before starting Selvedge so you can observe Sparkplug birth messages.
+Connect before starting Kyubi so you can observe Sparkplug birth messages.
 The Explorer's Publish controls are not needed for this demo.
 
 Alternatively, open a fourth terminal tab for readable JSON messages:
@@ -275,10 +275,10 @@ Alternatively, open a fourth terminal tab for readable JSON messages:
 mosquitto_sub -h 127.0.0.1 -p 18830 -t 'weft/#' -v
 ```
 
-Back in Terminal C, start Selvedge:
+Back in Terminal C, start Kyubi:
 
 ```sh
-SELVEDGE_MQTT_PASSWORD=demo selvedge run
+KYUBI_MQTT_PASSWORD=demo kyubi run
 ```
 
 The generated batch configuration expects that environment variable. `demo` is
@@ -308,10 +308,10 @@ messages; their binary payloads may look unreadable in a generic MQTT viewer.
 In another terminal, while the collector runs:
 
 ```sh
-selvedge workspace current
-selvedge model show
-selvedge ontology show
-selvedge read --last 10
+kyubi workspace current
+kyubi model show
+kyubi ontology show
+kyubi read --last 10
 ```
 
 - **Model:** the actual approved plant structure, initially the two tanks.
@@ -320,7 +320,7 @@ selvedge read --last 10
 
 ### Optional: publish the batch context too
 
-1. Run `selvedge open` in another terminal.
+1. Run `kyubi open` in another terminal.
 2. In the tree, open **R-201 under U200**.
 3. Highlight **batch-id**, press **`y`**.
 4. Highlight **recipe-name**, press **`y`**.
@@ -330,7 +330,7 @@ selvedge read --last 10
 8. Stop the collector with **Ctrl+C**, then restart it:
 
 ```sh
-SELVEDGE_MQTT_PASSWORD=demo selvedge run
+KYUBI_MQTT_PASSWORD=demo kyubi run
 ```
 
 MQTT Explorer now shows `u200 / r-201 / batch-id`, `recipe-name` and `phase`.
@@ -343,15 +343,15 @@ First press **Ctrl+C once in Terminal C**, the collector. Wait for **Stopped**.
 Then verify the stored log:
 
 ```sh
-selvedge verify
-selvedge read --gaps --last 5
+kyubi verify
+kyubi read --gaps --last 5
 ```
 
 Startup after a pause and orderly stopping can record downtime markers per channel.
 A gap is an explicit interval without observations, not a count of lost values.
 Inspect its cause before interpreting it as a fault.
 
-After Selvedge stops, press **Ctrl+C** in the simulator and broker tabs. You can
+After Kyubi stops, press **Ctrl+C** in the simulator and broker tabs. You can
 also stop the optional subscriber. Keep the demo folder.
 
 **Next session:** repeat the simulator command in section 4 and the broker start
@@ -359,11 +359,11 @@ command in section 5. Do not regenerate the folder or overwrite its configuratio
 Then, in another terminal:
 
 ```sh
-selvedge workspace use "$HOME/selvedge-walkthrough"
-SELVEDGE_MQTT_PASSWORD=demo selvedge run
+kyubi workspace use "$HOME/kyubi-walkthrough"
+KYUBI_MQTT_PASSWORD=demo kyubi run
 ```
 
-The mapping, collection choices and log survive. Reopen `selvedge open` whenever
+The mapping, collection choices and log survive. Reopen `kyubi open` whenever
 you need to review or change the configuration.
 
 ## 14. Edit several fields in one form
@@ -391,7 +391,7 @@ Left/Right switches expanded tabs and j/k scrolls. **`?`** shows key help.
 Optional icons, if your terminal uses a [Nerd Font](https://www.nerdfonts.com/):
 
 ```sh
-SELVEDGE_NERD_FONT=1 selvedge open
+KYUBI_NERD_FONT=1 kyubi open
 ```
 
 Remove the variable if you see missing-character boxes. No special font is
@@ -402,7 +402,7 @@ required for the standard Unicode or ASCII tree.
 Save with `s`, exit the TUI with `q`, then:
 
 ```sh
-selvedge export "$HOME/selvedge-walkthrough/review.xlsx"
+kyubi export "$HOME/kyubi-walkthrough/review.xlsx"
 ```
 
 Open that file in Excel. **Tags / Use it?** controls mapping approval; the separate
@@ -412,9 +412,9 @@ tag. Leave source identities and hidden context sheets intact.
 Save and close Excel. Preview, then retain the edits for the TUI:
 
 ```sh
-selvedge import "$HOME/selvedge-walkthrough/review.xlsx"
-selvedge import "$HOME/selvedge-walkthrough/review.xlsx" --save
-selvedge open
+kyubi import "$HOME/kyubi-walkthrough/review.xlsx"
+kyubi import "$HOME/kyubi-walkthrough/review.xlsx" --save
+kyubi open
 ```
 
 Alternatively, `--yes` applies the combined revision instead of retaining it.
@@ -426,40 +426,40 @@ You do not need Excel to complete either demo.
 | Location | Contains |
 |---|---|
 | `$HOME/Desktop/Rosettalight` | Project source code |
-| `$HOME/selvedge-demo-python` | Python environment |
-| `$HOME/selvedge-walkthrough/channels.toml` | Source, runtime paths and MQTT settings |
-| `$HOME/selvedge-walkthrough/state/raw/` | Recorded values and gap records |
-| `$HOME/selvedge-walkthrough/state/workspace-draft.json` | Saved TUI draft |
-| `$HOME/selvedge-walkthrough/state/equipment-templates.json` | Captured equipment patterns |
-| `$HOME/selvedge-walkthrough/state/mapping.csv.bundles/` | Applied mapping/collection revisions |
+| `$HOME/kyubi-demo-python` | Python environment |
+| `$HOME/kyubi-walkthrough/channels.toml` | Source, runtime paths and MQTT settings |
+| `$HOME/kyubi-walkthrough/state/raw/` | Recorded values and gap records |
+| `$HOME/kyubi-walkthrough/state/workspace-draft.json` | Saved TUI draft |
+| `$HOME/kyubi-walkthrough/state/equipment-templates.json` | Captured equipment patterns |
+| `$HOME/kyubi-walkthrough/state/mapping.csv.bundles/` | Applied mapping/collection revisions |
 
 The active mapping is inside the bundle named by `mapping.csv.bundles/current`.
-There need not be a standalone `state/mapping.csv` file. Use **`selvedge check`**
+There need not be a standalone `state/mapping.csv` file. Use **`kyubi check`**
 to check the active stored mapping instead of guessing its path. Its internal file
 may show a legacy-export warning; importing an older external file still needs
 its own protection/confirmation.
 
-The remembered workspace lives under `$HOME/.config/selvedge`, or XDG_CONFIG_HOME
-when set. `selvedge workspace forget` clears that selection and preserves all data.
+The remembered workspace lives under `$HOME/.config/kyubi`, or XDG_CONFIG_HOME
+when set. `kyubi workspace forget` clears that selection and preserves all data.
 
 ## 17. Try the Docker OPC UA source
 
-This uses separate state and a different edge name. Stop `selvedge run` before
+This uses separate state and a different edge name. Stop `kyubi run` before
 switching workspaces. Keep the broker on port 18830 running. The Python simulator
 can stop; Docker supplies this trial's source.
 
 Docker Desktop must be running. Check for the container we previously used:
 
 ```sh
-docker ps -a --filter name=selvedge-demo-plc --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+docker ps -a --filter name=kyubi-demo-plc --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
 ```
 
 - If it is **Up** on port 50000, reuse it.
-- If it exists but is stopped, run `docker start selvedge-demo-plc`.
+- If it exists but is stopped, run `docker start kyubi-demo-plc`.
 - If it does not exist, create it:
 
 ```sh
-docker run -d --name selvedge-demo-plc -p 127.0.0.1:50000:50000 \
+docker run -d --name kyubi-demo-plc -p 127.0.0.1:50000:50000 \
   mcr.microsoft.com/iotedge/opc-plc --pn=50000 --autoaccept --unsecuretransport
 ```
 
@@ -467,19 +467,19 @@ Create a NEW demo folder, then its configuration. Stop if `mkdir` says it exists
 resume the existing workspace instead of overwriting its configuration.
 
 ```sh
-mkdir "$HOME/selvedge-docker-walkthrough"
+mkdir "$HOME/kyubi-docker-walkthrough"
 ```
 
 ```sh
-cat > "$HOME/selvedge-docker-walkthrough/channels.toml" <<CONF
+cat > "$HOME/kyubi-docker-walkthrough/channels.toml" <<CONF
 [edge]
 id = "docker-demo"
 enterprise = "gis"
 site = "pbg"
 standards = ["isa95"]
 ontology = "$HOME/Desktop/Rosettalight/ontology/ont-001.json"
-state_dir = "$HOME/selvedge-docker-walkthrough/state"
-log_dir = "$HOME/selvedge-docker-walkthrough/state/raw"
+state_dir = "$HOME/kyubi-docker-walkthrough/state"
+log_dir = "$HOME/kyubi-docker-walkthrough/state/raw"
 
 [[opcua.device]]
 id = "opc-plc"
@@ -506,8 +506,8 @@ CONF
 Then:
 
 ```sh
-selvedge workspace use "$HOME/selvedge-docker-walkthrough"
-selvedge open
+kyubi workspace use "$HOME/kyubi-docker-walkthrough"
+kyubi open
 ```
 
 1. Press Enter on **opc-plc**. Our tested Basic branch exposes **StepUp,
@@ -532,7 +532,7 @@ selvedge open
 Start the collector:
 
 ```sh
-selvedge run
+kyubi run
 ```
 
 No password environment variable is required by this Docker configuration.
@@ -543,39 +543,39 @@ weft / gis / pbg / simulation / basic / opc-simulator
 ```
 
 Our location/equipment labels describe a logical test group, rather than context
-supplied by the server. Stop with Ctrl+C, then `selvedge verify`. The same collection,
+supplied by the server. Stop with Ctrl+C, then `kyubi verify`. The same collection,
 review, storage and publication workflow works with both OPC UA sources.
 
 ## Troubleshooting
 
 | What you see | What to do |
 |---|---|
-| `selvedge: command not found` | Run `. "$HOME/.cargo/env"`; check `command -v selvedge`. |
-| `./target/debug/selvedge` not found from `~` | Use the installed `selvedge` command. Relative paths depend on your current folder. |
+| `kyubi: command not found` | Run `. "$HOME/.cargo/env"`; check `command -v kyubi`. |
+| `./target/debug/kyubi` not found from `~` | Use the installed `kyubi` command. Relative paths depend on your current folder. |
 | Existing folder refused | Resume it, or choose a fresh name. Do not overwrite its state. |
 | Port already in use | A simulator/broker may already be running. Reuse it, or stop the old process in its own terminal. |
 | No signals yet | Select the configured connection and press Enter to browse. |
 | Unassigned / Low confidence | Supply real context, or keep Not sure. Do not invent plant equipment. |
 | Hidden selections | `*` replaces selection with exactly the visible branch/filter; check the counts. `c` clears selection. |
-| Only `$SYS` in MQTT Explorer | Check `selvedge run` is running, the workspace is correct, and there are eligible Yes mappings. |
+| Only `$SYS` in MQTT Explorer | Check `kyubi run` is running, the workspace is correct, and there are eligible Yes mappings. |
 | MQTT Explorer uses `test.mosquitto.org` | Change Host to `127.0.0.1`, Port to `18830`. |
-| Password environment variable missing | For the generated batch demo, use `SELVEDGE_MQTT_PASSWORD=demo selvedge run`. |
+| Password environment variable missing | For the generated batch demo, use `KYUBI_MQTT_PASSWORD=demo kyubi run`. |
 | Configuration changed; refresh/apply required | Stop run. Preserve the old draft, reopen a fresh review and reapply. See [configuration recovery](workspace-demo.md#connection-or-publisher-configuration-changes-after-apply). Configure MQTT before first apply. |
-| Stored mapping file not found | Use `selvedge check`; mapping files live in revision bundles. |
+| Stored mapping file not found | Use `kyubi check`; mapping files live in revision bundles. |
 | Old data still appears in MQTT Explorer | Repeated batch demos reuse topic paths. Inspect timestamps; restart our nonpersistent broker for a clean view. The Docker trial uses the separate simulation branch. |
 | Security mode None warning | Expected for these local simulators. The guide intentionally acknowledges their insecure transport. |
 
 ## Daily command card
 
 ```sh
-selvedge workspace current
-selvedge open
-selvedge check
-selvedge model show
-selvedge ontology show
-selvedge read --last 10
-selvedge verify
+kyubi workspace current
+kyubi open
+kyubi check
+kyubi model show
+kyubi ontology show
+kyubi read --last 10
+kyubi verify
 ```
 
-For the generated batch workspace: `SELVEDGE_MQTT_PASSWORD=demo selvedge run`.
-For this Docker workspace: `selvedge run`.
+For the generated batch workspace: `KYUBI_MQTT_PASSWORD=demo kyubi run`.
+For this Docker workspace: `kyubi run`.

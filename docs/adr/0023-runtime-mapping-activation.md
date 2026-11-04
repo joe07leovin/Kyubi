@@ -24,7 +24,7 @@ The composition root polls small input metadata once per second; complete
 candidates are read/hashed only when their bundle or file metadata changes. It uses
 the existing import CAS lock, skips in-flight commits, pins a complete candidate,
 checks the sealed import digest against the actual bundle, and validates it
-through the existing schema/mapping and Weft builders. It hashes
+through the existing schema/mapping and Kyubi Host builders. It hashes
 config bytes, mapping, rules, collection overlay and bundle identity with framed
 optional fields. Native adapter rules remain in their adapters; core gains only
 a protocol-neutral RuntimeConfig record and validation.
@@ -51,7 +51,7 @@ keep the old publication tasks. On an accepted candidate, Prepared precedes
 bounded publication drain/offline, Activated is sealed, then new faces start.
 The unchanged Source tasks continue receiving and sealing throughout. Retained
 rename clears, births, persisted positions and mapping versions reuse the
-existing Weft implementation. Accepted runtime selection is not broker PUBACK;
+existing Kyubi Host implementation. Accepted runtime selection is not broker PUBACK;
 a disconnected broker still has its own delivery/backlog state.
 
 Publication may replay old readings under the new map and normal births include
@@ -65,7 +65,7 @@ It carries active/candidate digests, import and raw refs. Prepared keeps the old
 active digest. It is not a heartbeat, proof that the process is running, or an
 alternative to the raw audit. A cache-write failure warns without blocking ingest;
 audit failure stops selection and cancels the collector through existing shutdown.
-Shutdown closes raw first, then finishes Weft; the supervisor cannot orphan its
+Shutdown closes raw first, then finishes Kyubi Host; the supervisor cannot orphan its
 publication tasks. Replay after crash starts from the stored, validated startup
 snapshot and appends Started; it never treats Prepared as broker success.
 

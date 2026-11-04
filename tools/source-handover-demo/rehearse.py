@@ -29,7 +29,7 @@ def run(out, binary, python):
     def device(name,endpoint,nodes):
         text=f'\n[[opcua.device]]\nid="{name}"\nendpoint="opc.tcp://127.0.0.1:{endpoint}"\nsecurity={{mode="none",acknowledge_insecure=true}}\nidentity={{kind="anonymous"}}\ntimeouts={{connect_ms=1000,session_ms=2000,close_ms=100,session_close_ms=1000,dead_session_ms=15000}}\n'
         for node in nodes:
-            text+=f'[[opcua.device.channel]]\nnode="nsu=urn:selvedge:demo:batch;s={node}"\nencoding="f64be"\n'
+            text+=f'[[opcua.device.channel]]\nnode="nsu=urn:kyubi:demo:batch;s={node}"\nencoding="f64be"\n'
         return text
     first='U200.TK-201.feed_level';second='U200.TK-201.feed_temperature';other='U200.R-201.reactor_level'
     def publish(endpoint=old,extra=False,include=True):
@@ -56,7 +56,7 @@ def run(out, binary, python):
         return result.stdout
     def status():return json.loads((state/'runtime-status.json').read_text())
     def desired():
-        h=hashlib.sha256(b'selvedge-runtime-snapshot-v1\0')
+        h=hashlib.sha256(b'\x73elvedge-runtime-snapshot-v1\0')
         for part in [config.read_bytes(),None,None,None,None]:
             h.update(bytes([part is not None]));h.update(len(part or b'').to_bytes(8,'big'));h.update(part or b'')
         return h.hexdigest()

@@ -2,12 +2,12 @@
 
 Implemented and rehearsed on macOS, 2026-11-03, against the existing Docker
 `mcr.microsoft.com/iotedge/opc-plc` simulator. The existing collector remains
-read-only. Device writes require the separate opt-in `selvedge-gateway` process.
+read-only. Device writes require the separate opt-in `kyubi-gateway` process.
 
 ```text
 consumer → MQTT request → gateway → write WAL: request → independent approval
                                          → attempt/target claim → OPC UA Write
-normal Source ← simulator → raw WAL → Weft → MQTT consumer
+normal Source ← simulator → raw WAL → Kyubi Host → MQTT consumer
                                 └→ gateway → write WAL: confirmed → MQTT result
 ```
 
@@ -24,11 +24,11 @@ Start the existing simulator on loopback port 50000. If it already runs, reuse i
 do not create a second container on the same port. For a new simulator:
 
 ```sh
-docker run -d --name selvedge-return-plc -p 127.0.0.1:50000:50000 \
+docker run -d --name kyubi-return-plc -p 127.0.0.1:50000:50000 \
   mcr.microsoft.com/iotedge/opc-plc
-cargo build -p selvedge-bin -p selvedge-gateway
-python3 tools/command-demo/rehearse.py "$HOME/selvedge-return-rehearsal" \
-  --binary target/debug/selvedge --gateway target/debug/selvedge-gateway
+cargo build -p kyubi-bin -p kyubi-gateway
+python3 tools/command-demo/rehearse.py "$HOME/kyubi-return-rehearsal" \
+  --binary target/debug/kyubi --gateway target/debug/kyubi-gateway
 ```
 
 The output folder must be new. The script owns a separate authenticated broker
@@ -46,38 +46,38 @@ cleanup is not an assurance of restoration after abrupt termination.
 Prepare a new folder, leaving the repository and previous demo state intact:
 
 ```sh
-python3 tools/command-demo/prepare.py "$HOME/selvedge-return-demo"
+python3 tools/command-demo/prepare.py "$HOME/kyubi-return-demo"
 ```
 
 In separate terminals, from the repository root:
 
 ```sh
-mosquitto -c "$HOME/selvedge-return-demo/mosquitto.conf" -v
+mosquitto -c "$HOME/kyubi-return-demo/mosquitto.conf" -v
 ```
 
 ```sh
-. "$HOME/selvedge-return-demo/env.sh"
-target/debug/selvedge --config "$HOME/selvedge-return-demo/channels.toml" run
+. "$HOME/kyubi-return-demo/env.sh"
+target/debug/kyubi --config "$HOME/kyubi-return-demo/channels.toml" run
 ```
 
 ```sh
-. "$HOME/selvedge-return-demo/env.sh"
-target/debug/selvedge-gateway --config "$HOME/selvedge-return-demo/gateway.toml"
+. "$HOME/kyubi-return-demo/env.sh"
+target/debug/kyubi-gateway --config "$HOME/kyubi-return-demo/gateway.toml"
 ```
 
 Watch values and correlated results:
 
 ```sh
-python3 tools/command-demo/client.py "$HOME/selvedge-return-demo" watch --as observer
+python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" watch --as observer
 ```
 
 Read the current value first. Choose a change within 100 native Int16 units and
 request it with a unique ID; the example assumes the initial value is 20846:
 
 ```sh
-python3 tools/command-demo/client.py "$HOME/selvedge-return-demo" request \
+python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" request \
   --as consumer-a --value 20847 --id demo-1
-python3 tools/command-demo/client.py "$HOME/selvedge-return-demo" approve \
+python3 tools/command-demo/client.py "$HOME/kyubi-return-demo" approve \
   --as operator-b --id demo-1
 ```
 
@@ -97,10 +97,10 @@ No restart is required between the successful changing-value commands.
 Stop the gateway and collector with Ctrl+C. Inspect both histories:
 
 ```sh
-target/debug/selvedge --config "$HOME/selvedge-return-demo/channels.toml" \
-  read --log "$HOME/selvedge-return-demo/state/write" --last 30
-target/debug/selvedge --config "$HOME/selvedge-return-demo/channels.toml" \
-  verify --log "$HOME/selvedge-return-demo/state/write"
+target/debug/kyubi --config "$HOME/kyubi-return-demo/channels.toml" \
+  read --log "$HOME/kyubi-return-demo/state/write" --last 30
+target/debug/kyubi --config "$HOME/kyubi-return-demo/channels.toml" \
+  verify --log "$HOME/kyubi-return-demo/state/write"
 ```
 
 `state/raw` holds readings; `state/write` holds commands using the **same WAL
@@ -114,10 +114,10 @@ contains credential references, not passwords. `credentials.json`, `env.sh` and
 | Component | Responsibility |
 |---|---|
 | core command/execution types | Pure review, identities, bounds and canonical audit records; no runtime or protocol I/O. |
-| `selvedge-command` | LogStore-backed dedupe, lifecycle, per-target ownership and replay; only core/thiserror dependencies. |
-| `selvedge-command-mqtt` | MQTT5 intake/result transport; preserves retained flags and resubscribes on reconnect. |
-| `selvedge-opcua-common` | Canonical address and namespace resolution shared by read/write adapters; native types only. |
-| `selvedge-opcua-write` | One bounded native Int16 Write in its independently owned session; no approvals, WAL or MQTT. |
+| `kyubi-command` | LogStore-backed dedupe, lifecycle, per-target ownership and replay; only core/thiserror dependencies. |
+| `kyubi-command-mqtt` | MQTT5 intake/result transport; preserves retained flags and resubscribes on reconnect. |
+| `kyubi-opcua-common` | Canonical address and namespace resolution shared by read/write adapters; native types only. |
+| `kyubi-opcua-write` | One bounded native Int16 Write in its independently owned session; no approvals, WAL or MQTT. |
 | gateway composition root | Configuration, ACL-bound actors, live guards, bounded workers, WAL wiring, raw evidence and results. |
 
 There is one authoritative gateway for each controlled target. Different IDs

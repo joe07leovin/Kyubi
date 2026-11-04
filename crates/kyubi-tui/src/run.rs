@@ -1,0 +1,298 @@
+//! Terminal initialisation, panic hook, and the event loop.
+
+use std::io::{self, Stdout};
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use crossterm::event::{self, Event};
+use crossterm::execute;
+use crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
+use kyubi_core::mapping_review::ReviewSession;
+use kyubi_core::ports::{DraftSave, MappingApply};
+use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
+
+use crate::app::{Action, App, DraftContext};
+
+struct NoApply;
+impl MappingApply for NoApply {
+    fn apply(
+        &self,
+        _draft: &[u8],
+        _open_digest: &str,
+        _change: kyubi_core::MappingChange,
+    ) -> Result<usize, kyubi_core::MappingApplyError> {
+        Err(kyubi_core::MappingApplyError::Other(
+            "no mapping store configured (run `mapping review` from the CLI)".to_owned(),
+        ))
+    }
+}
+
+struct NoSave;
+impl DraftSave for NoSave {
+    fn serialize(
+        &self,
+        _session: &ReviewSession,
+    ) -> Result<kyubi_core::mapping_review::SerializedReview, String> {
+        Err("no draft file configured (run `mapping review` from the CLI)".to_owned())
+    }
+}
+
+/// Runs the TUI with in-memory rows only (the example mode, no draft file).
+pub fn run(session: ReviewSession) -> io::Result<()> {
+    run_with_context(
+        session,
+        "none".to_owned(),
+        (None, 0),
+        PathBuf::from("draft.csv"),
+        None,
+        Box::new(NoApply),
+        Box::new(NoSave),
+    )
+}
+
+/// Runs the TUI with a draft file, an open-time digest, and write-back ports.
+///
+/// `draft_meta` is `(mtime, size)` at open time. `by` is the reviewer's name (for history).
+#[allow(clippy::too_many_arguments)]
+pub fn run_with_context(
+    session: ReviewSession,
+    open_digest: String,
+    draft_meta: (Option<SystemTime>, u64),
+    draft_path: PathBuf,
+    by: Option<String>,
+    applier: Box<dyn MappingApply>,
+    saver: Box<dyn DraftSave>,
+) -> io::Result<()> {
+    install_panic_hook();
+    let mut terminal = init_terminal()?;
+    let ctx = DraftContext {
+        open_digest,
+        draft_meta,
+        draft_path,
+        by,
+        applier,
+        saver,
+    };
+    let result = event_loop(&mut terminal, session, ctx);
+    restore_terminal(&mut terminal)?;
+    result
+}
+
+fn init_terminal() -> io::Result<Terminal<CrosstermBackend<Stdout>>> {
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    execute!(stdout, EnterAlternateScreen)?;
+    let backend = CrosstermBackend::new(stdout);
+    Terminal::new(backend).map_err(io::Error::other)
+}
+
+fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> io::Result<()> {
+    disable_raw_mode()?;
+    execute!(
+        terminal.backend_mut(),
+        LeaveAlternateScreen,
+        crossterm::cursor::Show,
+    )?;
+    terminal.show_cursor().map_err(io::Error::other)
+}
+
+fn install_panic_hook() {
+    let original = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = disable_raw_mode();
+        let mut stdout = io::stdout();
+        let _ = execute!(stdout, LeaveAlternateScreen, crossterm::cursor::Show,);
+        original(info);
+    }));
+}
+
+fn event_loop(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    session: ReviewSession,
+    ctx: DraftContext,
+) -> io::Result<()> {
+    let mut app = App::new_with_context(session, ctx);
+    loop {
+        terminal.draw(|f| app.render(f)).map_err(io::Error::other)?;
+        if let Event::Key(key) = event::read()?
+            && let Some(Action::Quit) = app.handle_key(key)
+        {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Connection-first event loop. Polling a worker completion is nonblocking;
+/// terminal events wake every 100ms so Esc remains responsive during discovery.
+pub fn run_workspace(io: Box<dyn kyubi_core::ports::WorkspaceIo>) -> io::Result<()> {
+    let mut app = crate::workspace::WorkspaceApp::new(io);
+    install_panic_hook();
+    let mut terminal = init_terminal()?;
+    let result = (|| -> io::Result<()> {
+        let mut redraw = true;
+        loop {
+            if app.busy || redraw {
+                let was_busy = app.busy;
+                app.tick();
+                redraw |= was_busy && !app.busy;
+            }
+            if redraw {
+                terminal.draw(|frame| app.render(frame))?;
+                redraw = false;
+            }
+            if event::poll(std::time::Duration::from_millis(100))? {
+                match event::read()? {
+                    Event::Key(key) if key.kind != crossterm::event::KeyEventKind::Release => {
+                        if app.key(key) {
+                            break;
+                        }
+                        redraw = true;
+                    }
+                    Event::Resize(_, _) => redraw = true,
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    })();
+    restore_terminal(&mut terminal)?;
+    result
+}
+
+/// Read-only operations event loop. A bounded background reader cannot block terminal input.
+pub fn run_application(
+    io: Box<dyn kyubi_core::ports::WorkspaceIo>,
+    mut evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
+    mut business_evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
+    reader: Box<dyn kyubi_core::operations::StatusRead>,
+    theme: crate::theme::Theme,
+) -> io::Result<()> {
+    use crate::shell::Tab;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    };
+    use std::time::{Duration, Instant};
+    let mut app = crate::shell::Shell::new(io, theme);
+    install_panic_hook();
+    let mut terminal = init_terminal()?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let halt = stop.clone();
+    let (tx, rx) = mpsc::sync_channel(1);
+    let result = (|| -> io::Result<()> {
+        std::thread::Builder::new()
+            .name("kyubi-operate-reader".into())
+            .spawn(move || {
+                while !halt.load(Ordering::Acquire) {
+                    if let Err(mpsc::TrySendError::Disconnected(_)) = tx.try_send(reader.snapshot())
+                    {
+                        break;
+                    }
+                    // No join on quit: a stalled filesystem/status adapter must not trap the terminal.
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            })?;
+        let (requests, work) = mpsc::sync_channel::<(Tab, (u64, crate::inspect::Job))>(1);
+        let (results, replies) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("kyubi-inspect-reader".into())
+            .spawn(move || {
+                while let Ok((tab, (generation, job))) = work.recv() {
+                    let evidence = if tab == Tab::Business {
+                        &mut business_evidence
+                    } else {
+                        &mut evidence
+                    };
+                    let reply = match job {
+                        crate::inspect::Job::Page(request) => {
+                            evidence.page(&request).map(crate::inspect::Reply::Page)
+                        }
+                        crate::inspect::Job::Head(kind) => {
+                            evidence.head(kind).map(crate::inspect::Reply::Head)
+                        }
+                    };
+                    if results.send((generation, reply)).is_err() {
+                        break;
+                    }
+                }
+            })?;
+        let mut evidence_tab = None;
+        let mut head_tick = Instant::now();
+        let mut redraw = true;
+        let mut last = Instant::now();
+        loop {
+            let now = || {
+                kyubi_core::TimestampMs::new(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX)),
+                )
+            };
+            if let Ok((generation, reply)) = replies.try_recv() {
+                match evidence_tab.take() {
+                    Some(Tab::Inspect) => app.inspect.receive(generation, reply),
+                    Some(Tab::Business) => app.business.receive(generation, reply),
+                    _ => {}
+                }
+                redraw = true;
+            }
+            let browser = match app.tab {
+                Tab::Inspect => Some(&mut app.inspect),
+                Tab::Business => Some(&mut app.business),
+                _ => None,
+            };
+            if let Some(browser) = browser {
+                if head_tick.elapsed() >= Duration::from_secs(1) {
+                    browser.poll_head();
+                    head_tick = Instant::now();
+                }
+                if evidence_tab.is_none()
+                    && let Some(work) = browser.take_work()
+                {
+                    if requests.try_send((app.tab, work)).is_err() {
+                        return Err(io::Error::other("evidence reader stopped"));
+                    }
+                    evidence_tab = Some(app.tab);
+                    redraw = true;
+                }
+            }
+            if let Ok(sample) = rx.try_recv() {
+                app.status(sample, now());
+                redraw = true;
+            }
+            if last.elapsed() >= Duration::from_millis(250) {
+                redraw = true;
+                last = Instant::now();
+            }
+            if app.configure.busy {
+                app.tick();
+                redraw = true;
+            }
+            if redraw {
+                terminal.draw(|frame| app.render(frame, now()))?;
+                redraw = false;
+            }
+            if event::poll(Duration::from_millis(100))? {
+                match event::read()? {
+                    Event::Key(key) => {
+                        if app.key(key) {
+                            break;
+                        }
+                        redraw = true;
+                    }
+                    Event::Resize(_, _) => redraw = true,
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    })();
+    stop.store(true, Ordering::Release);
+    restore_terminal(&mut terminal)?;
+    result
+}

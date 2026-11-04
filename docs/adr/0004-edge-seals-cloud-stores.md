@@ -3,7 +3,7 @@
 - **Status:** Accepted (end of M1, 2026-10-29)
 - **Date:** 2026-10-29
 - **Amends:** ADR 0001 (ports), ADR 0002 (genesis), ADR 0003 (WAL modes)
-- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Selvedge; names in this ADR are updated, its number and history are kept.
+- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.
 
 ## Context
 
@@ -18,7 +18,7 @@ network.
 
 ### Topology
 
-| | Selvedge Edge (on site) | Selvedge Cloud |
+| | Kyubi Edge (on site) | Kyubi Cloud |
 |---|---|---|
 | Runs | Connectors; sealing into the hash chain; store-and-forward buffer | Verification; storage; checks; read-only API |
 | Network | Outbound only, mTLS. No listening ports | Accepts edge connections; serves the API |
@@ -42,7 +42,7 @@ network.
 - **The cloud never seals into an edge's log.** It can only import envelopes
   the edge sealed.
 - **Genesis is bound to the log.** The first envelope's `prev_hash` is
-  `sha256(len-prefixed "selvedge.genesis.v1" ‖ LogId)` instead of 32 zero
+  `sha256(len-prefixed "\x73elvedge.genesis.v1" ‖ LogId)` instead of 32 zero
   bytes (ADR 0002, amendment 1). An edge's chain cannot then be imported as another edge's log, or
   spliced into it. This amends ADR 0002; it is made now, while no production
   data exists, and the known-answer values are regenerated once.

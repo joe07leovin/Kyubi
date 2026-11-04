@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-29
 - **Amended:** 2026-10-29, amendments 1 to 5 (below), before any real data existed; 2026-11-01, amendments 6 to 8, additive only
-- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Selvedge; names in this ADR are updated, its number and history are kept.
+- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.
 
 ## Context
 
@@ -17,7 +17,7 @@ library upgrade could silently change every hash and break every log.
 ## Decision
 
 The hash input is a hand-written, versioned encoding, implemented once in
-`selvedge-core/src/encoding.rs`.
+`kyubi-core/src/encoding.rs`.
 
 ### Primitives
 
@@ -38,11 +38,11 @@ encoding can never fail.
 Each hash input starts with a length-prefixed domain tag, so an envelope hash
 can never equal a channel id hash.
 
-- **ChannelId:** `"selvedge.channel.v1"`, device (text), protocol (`u8`), address (text).
-- **Genesis** (the first envelope's `prev_hash`): `"selvedge.genesis.v1"`, then the `LogId`.
+- **ChannelId:** `"\x73elvedge.channel.v1"`, device (text), protocol (`u8`), address (text).
+- **Genesis** (the first envelope's `prev_hash`): `"\x73elvedge.genesis.v1"`, then the `LogId`.
 - **LogId:** edge id (text), log kind (`u8`).
 - **RecordRef:** `LogId`, then seq (`u64`).
-- **Envelope:** `"selvedge.envelope.v1"`, id (`u64`), prev_hash (32 bytes),
+- **Envelope:** `"\x73elvedge.envelope.v1"`, id (`u64`), prev_hash (32 bytes),
   record kind (`u8`), then the record body:
 
 | Record (code) | Body |
@@ -83,12 +83,12 @@ because old records keep their bytes. `TombstoneReason` is `#[non_exhaustive]`.
 ### Changing the encoding
 
 Any change to a primitive or layout above is a new encoding version: a new
-domain tag (`selvedge.envelope.v2`), a new ADR, and a replay path that still
+domain tag (`kyubi.envelope.v2`), a new ADR, and a replay path that still
 verifies v1 envelopes. It is never an edit to v1.
 
 ### Verification
 
-- `crates/selvedge-core/tests/known_answer.rs` pins both genesis values of
+- `crates/kyubi-core/tests/known_answer.rs` pins both genesis values of
   `pbg-salts-edge01`, the `ChannelId`, and six chained envelopes in
   `pbg-salts-edge01/raw` with their storage bytes: one of each record kind
   (the raw payload carrying both source fields), a raw payload with every
@@ -130,7 +130,7 @@ hash) stored somewhere the attacker cannot reach. Therefore:
 
 1. **Genesis is bound to the log.** The first envelope's `prev_hash` was 32
    zero bytes for every log. It is now
-   `sha256(len-prefixed "selvedge.genesis.v1" ‖ LogId)`.
+   `sha256(len-prefixed "\x73elvedge.genesis.v1" ‖ LogId)`.
 2. **Logs have a structured identity.** `LogId { edge: EdgeId, kind: LogKind }`
    with `LogKind` codes Raw 1 and Derived 2, displayed as `<edge>/raw` and
    `<edge>/derived`.
@@ -177,7 +177,7 @@ A new primitive, `u32`, is added (4 bytes, big-endian).
 
 **Reason.** Deduplication of re-sent readings (front door, ADR 0005; MQTT
 and Sparkplug redeliveries) must survive a restart, so the sender's id must
-be in the log. Weft (ADR 0006) must publish the quality the source
+be in the log. Kyubi Host (ADR 0006) must publish the quality the source
 reported, traceable to the sealed record. Both are properties of a reading,
 so they belong in the reading, not in its payload (which stays exactly the
 bytes received) or in a separate record.
@@ -236,7 +236,7 @@ declared encoding. Nothing is rounded, scaled or converted between types.
 
 **Reason.** OPC UA's most common types (Double, Int32, Boolean, String) had
 no encoding. A gap must say whether the source was unreachable, quiet,
-discarding data, or not being read because Selvedge was down, because each
+discarding data, or not being read because Kyubi was down, because each
 calls for a different response. A late
 reading must carry its flag in the sealed record, or the warning can be
 lost.
@@ -253,8 +253,8 @@ frozen.
 
 **Change.** With the project rename (note at the top), the three domain
 tags were renamed to carry the new name; nothing else in the encoding
-changes. They are now `selvedge.envelope.v1`, `selvedge.channel.v1` and
-`selvedge.genesis.v1`. The WAL file magics changed at the same time to
+changes. They are now `\x73elvedge.envelope.v1`, `\x73elvedge.channel.v1` and
+`\x73elvedge.genesis.v1`. The WAL file magics changed at the same time to
 `SWLF`, `SWLS`, `SWLM` and `SWLA` (ADR 0003).
 
 **Reason.** A domain tag names the encoding it belongs to. Keeping the old
@@ -394,7 +394,7 @@ Execution and confirmation subtypes are not reserved by this amendment.
 The independent Python reference adds a Write genesis and four envelopes:
 request demo-0001, its approval referencing Raw #12, request demo-0002 and its
 kill-switch refusal. Expected bytes/hashes live separately in
-`crates/selvedge-core/tests/fixtures/command-v1.txt`; existing vectors 1–10 stay
+`crates/kyubi-core/tests/fixtures/command-v1.txt`; existing vectors 1–10 stay
 frozen and were checked unchanged. Unknown new types/subtypes fail closed in
 readers that do not implement this amendment.
 
@@ -445,7 +445,7 @@ An import ref must name a Mapping log. Unknown codes/invalid fields are refused.
 The enclosing raw envelope is the decision's exact durable RecordRef.
 An all-zero candidate digest on Rejected means unreadable/unknown input.
 
-The runtime snapshot digest uses SHA-256 of `selvedge-runtime-snapshot-v1\0`,
+The runtime snapshot digest uses SHA-256 of `\x73elvedge-runtime-snapshot-v1\0`,
 then five optional byte fields in order: configuration, mapping, site rules,
 collection, bundle name. Each has a u8 presence tag, u64 BE byte length (zero
 for absent), then bytes. Absent and present-empty are distinct. Credential
@@ -466,7 +466,7 @@ controls. Unknown codes or non-raw references are refused. The opening envelope
 sequence identifies its worker RunId. RuntimeConfig adds Failed=5, Restored=6;
 DataGap adds Reconfiguration=6. All existing codes and encodings are unchanged.
 
-Source origin is SHA-256 of `selvedge-source-origin-v1\0`, protocol:u8,
+Source origin is SHA-256 of `\x73elvedge-source-origin-v1\0`, protocol:u8,
 endpoint UTF-8 byte length:u64 BE, endpoint bytes. Independent Python fixtures
 `source-v1.txt` cover origin, lifecycle/history, gap bytes and hashes; runtime
 fixtures extend old vectors without changing their existing prefix. Readers must

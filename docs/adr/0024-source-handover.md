@@ -18,7 +18,7 @@ readiness state and a cancellable launch function. Native OPC UA construction an
 validation remain in the existing adapter/factory. No Source gains write access.
 
 After validating a complete committed revision through the existing mapping,
-collection and publication builders, seal Prepared. Drain the old Weft faces and
+collection and publication builders, seal Prepared. Drain the old Kyubi Host faces and
 prepare the new faces using their latest checkpoints. Cancel only changed/removed
 workers, drain their live and backfill queues, and seal Closed. Seal Opened before
 constructing each replacement. Its raw envelope sequence is the worker RunId.
@@ -55,7 +55,7 @@ queues before acknowledging lifecycle/runtime markers. A closing marker therefor
 follows all accepted readings/backfill from its retired worker. Filesystem stalls
 remain real durability stalls; do not abort accepted data to meet a stopwatch.
 
-Origin is SHA-256 of `selvedge-source-origin-v1\0`, protocol byte, big-endian u64
+Origin is SHA-256 of `\x73elvedge-source-origin-v1\0`, protocol byte, big-endian u64
 endpoint byte length and exact adapter-validated endpoint UTF-8 bytes. It is an
 identity hash, not authentication. Different textual aliases conservatively start
 a new scope. On a known origin change, ThisEpoch bounds resume gaps, pending
@@ -77,7 +77,7 @@ or proof of physical causality. Operators upgrading a gateway must run a collect
 that emits lifecycle records before command admission can resume.
 
 Warm-up readings are real received data and remain in the WAL even when a
-candidate rolls back. Weft replays the raw chain under its selected mapping
+candidate rolls back. Kyubi Host replays the raw chain under its selected mapping
 (as in ADR 0023), so these readings can later be published too; rollback does
 not erase observations or promise an atomic physical data cutover. RecordRefs
 link them to the worker epoch and the failed rollout. Consumers needing strict

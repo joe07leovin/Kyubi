@@ -1,7 +1,7 @@
 """Two incompatible synthetic API plugins. Neither represents a real vendor."""
 from urllib.parse import urlencode
-from selvedge_connector.http import ConnectorError
-from selvedge_connector.runtime import Page
+from kyubi_connector.http import ConnectorError
+from kyubi_connector.runtime import Page
 
 
 class OffsetCmms:

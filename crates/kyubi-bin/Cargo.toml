@@ -1,0 +1,62 @@
+[package]
+name = "kyubi-bin"
+description = "Composition root: builds the adapters and wires the pipeline."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+default-run = "kyubi"
+
+[[bin]]
+name = "kyubi"
+path = "src/main.rs"
+
+[dependencies]
+kyubi-fs.workspace = true
+anyhow.workspace = true
+async-opcua = { workspace = true, features = ["client"] }
+clap.workspace = true
+futures-core.workspace = true
+kyubi-core.workspace = true
+kyubi-ingest-json.workspace = true
+async-trait.workspace = true
+kyubi-wal.workspace = true
+kyubi-connectors.workspace = true
+kyubi-checks.workspace = true
+kyubi-api.workspace = true
+kyubi-mapping-csv.workspace = true
+kyubi-mapping-xlsx.workspace = true
+kyubi-mqtt.workspace = true
+kyubi-tui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+jsonschema.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "signal", "time", "sync"] }
+tokio-util.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["fmt", "ansi"] }
+comfy-table.workspace = true
+termtree.workspace = true
+indicatif.workspace = true
+
+[dev-dependencies]
+kyubi-wal = { workspace = true, features = ["test-support"] }
+crossterm.workspace = true
+# The milestone test reuses the connector crate's test support (opc-plc in
+# Docker, the recording proxy), which needs these.
+async-opcua = { workspace = true, features = ["client", "server"] }
+bytes.workspace = true
+cargo_metadata.workspace = true
+proptest.workspace = true
+rand.workspace = true
+rsa.workspace = true
+rumqttc.workspace = true
+kyubi-core = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }
+x509-cert.workspace = true
+
+[lints]
+workspace = true

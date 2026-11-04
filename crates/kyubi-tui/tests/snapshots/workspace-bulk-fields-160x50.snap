@@ -1,0 +1,227 @@
+TEXT 160x50
+ Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
+
+
+
+
+
+
+
+
+
+
+
+
+                              ╭Edit selected fields──────────────────────────────────────────────────────────────────────────────╮
+                              │ 4 selected signals   0 hidden                                                                    │
+                              │                                                                                                  │
+                              │ Field           Action              Value / current                                              │
+                              │                                                                                                  │
+                              │ Site            Keep unchanged      pbg                                                          │
+                              │                                                                                                  │
+                              │ Area            Set                 simulation                                                   │
+                              │                                                                                                  │
+                              │ Process unit    Keep unchanged      Mixed values                                                 │
+                              │                                                                                                  │
+                              │ Equipment       Set                 opc-simulator                                                │
+                              │                                                                                                  │
+                              │ Class           Keep unchanged      tank                                                         │
+                              │                                                                                                  │
+                              │                                                                                                  │
+                              │                                                                                                  │
+                              │                                                                                                  │
+                              │  [ Preview changes ]   F2                                                                        │
+                              │                                                                                                  │
+                              │ Keep preserves each signal's current value, including mixed values.                              │
+                              │ Tab next   Enter set   c clear   k keep   F2 preview   Esc cancel                                │
+                              │                                                                                                  │
+                              ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+Tab field   Enter set   c clear   k keep   F2 preview   Esc cancel
+STYLES (inclusive column ranges: foreground/background/modifiers)
+00:000-159 Reset/Reset/BOLD
+01:000-159 Reset/Reset/NONE
+02:000-159 Reset/Reset/NONE
+03:000-159 Reset/Reset/NONE
+04:000-159 Reset/Reset/NONE
+05:000-159 Reset/Reset/NONE
+06:000-159 Reset/Reset/NONE
+07:000-159 Reset/Reset/NONE
+08:000-159 Reset/Reset/NONE
+09:000-159 Reset/Reset/NONE
+10:000-159 Reset/Reset/NONE
+11:000-159 Reset/Reset/NONE
+12:000-159 Reset/Reset/NONE
+13:000-029 Reset/Reset/NONE
+13:030-030 Cyan/Reset/NONE
+13:031-050 Cyan/Reset/BOLD
+13:051-129 Cyan/Reset/NONE
+13:130-159 Reset/Reset/NONE
+14:000-029 Reset/Reset/NONE
+14:030-030 Cyan/Reset/NONE
+14:031-031 Reset/Reset/NONE
+14:032-049 Reset/Reset/BOLD
+14:050-060 Reset/Reset/DIM
+14:061-128 Reset/Reset/NONE
+14:129-129 Cyan/Reset/NONE
+14:130-159 Reset/Reset/NONE
+15:000-029 Reset/Reset/NONE
+15:030-030 Cyan/Reset/NONE
+15:031-128 Reset/Reset/NONE
+15:129-129 Cyan/Reset/NONE
+15:130-159 Reset/Reset/NONE
+16:000-029 Reset/Reset/NONE
+16:030-030 Cyan/Reset/NONE
+16:031-031 Reset/Reset/NONE
+16:032-127 Cyan/Reset/BOLD
+16:128-128 Reset/Reset/NONE
+16:129-129 Cyan/Reset/NONE
+16:130-159 Reset/Reset/NONE
+17:000-029 Reset/Reset/NONE
+17:030-030 Cyan/Reset/NONE
+17:031-128 Reset/Reset/NONE
+17:129-129 Cyan/Reset/NONE
+17:130-159 Reset/Reset/NONE
+18:000-029 Reset/Reset/NONE
+18:030-030 Cyan/Reset/NONE
+18:031-031 Reset/Reset/NONE
+18:032-035 Reset/Reset/BOLD
+18:036-047 Reset/Reset/NONE
+18:048-061 Reset/Reset/DIM
+18:062-128 Reset/Reset/NONE
+18:129-129 Cyan/Reset/NONE
+18:130-159 Reset/Reset/NONE
+19:000-029 Reset/Reset/NONE
+19:030-030 Cyan/Reset/NONE
+19:031-128 Reset/Reset/NONE
+19:129-129 Cyan/Reset/NONE
+19:130-159 Reset/Reset/NONE
+20:000-029 Reset/Reset/NONE
+20:030-030 Cyan/Reset/NONE
+20:031-031 Reset/Reset/NONE
+20:032-035 Reset/Reset/BOLD
+20:036-047 Reset/Reset/NONE
+20:048-050 Cyan/Reset/NONE
+20:051-128 Reset/Reset/NONE
+20:129-129 Cyan/Reset/NONE
+20:130-159 Reset/Reset/NONE
+21:000-029 Reset/Reset/NONE
+21:030-030 Cyan/Reset/NONE
+21:031-128 Reset/Reset/NONE
+21:129-129 Cyan/Reset/NONE
+21:130-159 Reset/Reset/NONE
+22:000-029 Reset/Reset/NONE
+22:030-030 Cyan/Reset/NONE
+22:031-031 Reset/Reset/NONE
+22:032-043 Reset/Reset/BOLD
+22:044-047 Reset/Reset/NONE
+22:048-061 Reset/Reset/DIM
+22:062-128 Reset/Reset/NONE
+22:129-129 Cyan/Reset/NONE
+22:130-159 Reset/Reset/NONE
+23:000-029 Reset/Reset/NONE
+23:030-030 Cyan/Reset/NONE
+23:031-128 Reset/Reset/NONE
+23:129-129 Cyan/Reset/NONE
+23:130-159 Reset/Reset/NONE
+24:000-029 Reset/Reset/NONE
+24:030-030 Cyan/Reset/NONE
+24:031-031 Reset/Reset/NONE
+24:032-127 Cyan/Reset/BOLD | REVERSED
+24:128-128 Reset/Reset/NONE
+24:129-129 Cyan/Reset/NONE
+24:130-159 Reset/Reset/NONE
+25:000-029 Reset/Reset/NONE
+25:030-030 Cyan/Reset/NONE
+25:031-031 Reset/Reset/NONE
+25:032-127 Cyan/Reset/BOLD | REVERSED
+25:128-128 Reset/Reset/NONE
+25:129-129 Cyan/Reset/NONE
+25:130-159 Reset/Reset/NONE
+26:000-029 Reset/Reset/NONE
+26:030-030 Cyan/Reset/NONE
+26:031-031 Reset/Reset/NONE
+26:032-036 Reset/Reset/BOLD
+26:037-047 Reset/Reset/NONE
+26:048-061 Reset/Reset/DIM
+26:062-128 Reset/Reset/NONE
+26:129-129 Cyan/Reset/NONE
+26:130-159 Reset/Reset/NONE
+27:000-029 Reset/Reset/NONE
+27:030-030 Cyan/Reset/NONE
+27:031-128 Reset/Reset/NONE
+27:129-129 Cyan/Reset/NONE
+27:130-159 Reset/Reset/NONE
+28:000-029 Reset/Reset/NONE
+28:030-030 Cyan/Reset/NONE
+28:031-128 Reset/Reset/NONE
+28:129-129 Cyan/Reset/NONE
+28:130-159 Reset/Reset/NONE
+29:000-029 Reset/Reset/NONE
+29:030-030 Cyan/Reset/NONE
+29:031-128 Reset/Reset/NONE
+29:129-129 Cyan/Reset/NONE
+29:130-159 Reset/Reset/NONE
+30:000-029 Reset/Reset/NONE
+30:030-030 Cyan/Reset/NONE
+30:031-128 Reset/Reset/NONE
+30:129-129 Cyan/Reset/NONE
+30:130-159 Reset/Reset/NONE
+31:000-029 Reset/Reset/NONE
+31:030-030 Cyan/Reset/NONE
+31:031-031 Reset/Reset/NONE
+31:032-056 Cyan/Reset/BOLD
+31:057-128 Reset/Reset/NONE
+31:129-129 Cyan/Reset/NONE
+31:130-159 Reset/Reset/NONE
+32:000-029 Reset/Reset/NONE
+32:030-030 Cyan/Reset/NONE
+32:031-128 Reset/Reset/NONE
+32:129-129 Cyan/Reset/NONE
+32:130-159 Reset/Reset/NONE
+33:000-029 Reset/Reset/NONE
+33:030-030 Cyan/Reset/NONE
+33:031-031 Reset/Reset/NONE
+33:032-098 Reset/Reset/DIM
+33:099-128 Reset/Reset/NONE
+33:129-129 Cyan/Reset/NONE
+33:130-159 Reset/Reset/NONE
+34:000-029 Reset/Reset/NONE
+34:030-030 Cyan/Reset/NONE
+34:031-031 Reset/Reset/NONE
+34:032-096 Cyan/Reset/NONE
+34:097-128 Reset/Reset/NONE
+34:129-129 Cyan/Reset/NONE
+34:130-159 Reset/Reset/NONE
+35:000-029 Reset/Reset/NONE
+35:030-030 Cyan/Reset/NONE
+35:031-128 Reset/Reset/NONE
+35:129-129 Cyan/Reset/NONE
+35:130-159 Reset/Reset/NONE
+36:000-029 Reset/Reset/NONE
+36:030-129 Cyan/Reset/NONE
+36:130-159 Reset/Reset/NONE
+37:000-159 Reset/Reset/NONE
+38:000-159 Reset/Reset/NONE
+39:000-159 Reset/Reset/NONE
+40:000-159 Reset/Reset/NONE
+41:000-159 Reset/Reset/NONE
+42:000-159 Reset/Reset/NONE
+43:000-159 Reset/Reset/NONE
+44:000-159 Reset/Reset/NONE
+45:000-159 Reset/Reset/NONE
+46:000-159 Reset/Reset/NONE
+47:000-159 Reset/Reset/NONE
+48:000-159 Reset/Reset/NONE
+49:000-159 Reset/Reset/BOLD

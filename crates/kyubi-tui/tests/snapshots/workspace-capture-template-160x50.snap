@@ -1,0 +1,136 @@
+TEXT 160x50
+ Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                       ╭Store reviewed pattern──────────────────────────────────────────────────────────╮
+                                       │ Name: tank-v1_                                                                 │
+                                       │ Only Yes fields of the focused equipment are captured.                         │
+                                       │ No source addresses or place are copied.                                       │
+                                       │ Enter stores pattern | Esc cancels                                             │
+                                       │                                                                                │
+                                       │                                                                                │
+                                       │                                                                                │
+                                       ╰────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Space select | * visible | b bulk | t pattern | [ ] inspector tabs | i details | / search | a apply | s save | ?
+STYLES (inclusive column ranges: foreground/background/modifiers)
+00:000-159 Reset/Reset/BOLD
+01:000-159 Reset/Reset/NONE
+02:000-159 Reset/Reset/NONE
+03:000-159 Reset/Reset/NONE
+04:000-159 Reset/Reset/NONE
+05:000-159 Reset/Reset/NONE
+06:000-159 Reset/Reset/NONE
+07:000-159 Reset/Reset/NONE
+08:000-159 Reset/Reset/NONE
+09:000-159 Reset/Reset/NONE
+10:000-159 Reset/Reset/NONE
+11:000-159 Reset/Reset/NONE
+12:000-159 Reset/Reset/NONE
+13:000-159 Reset/Reset/NONE
+14:000-159 Reset/Reset/NONE
+15:000-159 Reset/Reset/NONE
+16:000-159 Reset/Reset/NONE
+17:000-159 Reset/Reset/NONE
+18:000-159 Reset/Reset/NONE
+19:000-159 Reset/Reset/NONE
+20:000-038 Reset/Reset/NONE
+20:039-039 Cyan/Reset/NONE
+20:040-061 Cyan/Reset/BOLD
+20:062-120 Cyan/Reset/NONE
+20:121-159 Reset/Reset/NONE
+21:000-038 Reset/Reset/NONE
+21:039-039 Cyan/Reset/NONE
+21:040-119 Reset/Reset/NONE
+21:120-120 Cyan/Reset/NONE
+21:121-159 Reset/Reset/NONE
+22:000-038 Reset/Reset/NONE
+22:039-039 Cyan/Reset/NONE
+22:040-119 Reset/Reset/NONE
+22:120-120 Cyan/Reset/NONE
+22:121-159 Reset/Reset/NONE
+23:000-038 Reset/Reset/NONE
+23:039-039 Cyan/Reset/NONE
+23:040-119 Reset/Reset/NONE
+23:120-120 Cyan/Reset/NONE
+23:121-159 Reset/Reset/NONE
+24:000-038 Reset/Reset/NONE
+24:039-039 Cyan/Reset/NONE
+24:040-119 Reset/Reset/NONE
+24:120-120 Cyan/Reset/NONE
+24:121-159 Reset/Reset/NONE
+25:000-038 Reset/Reset/NONE
+25:039-039 Cyan/Reset/NONE
+25:040-119 Reset/Reset/NONE
+25:120-120 Cyan/Reset/NONE
+25:121-159 Reset/Reset/NONE
+26:000-038 Reset/Reset/NONE
+26:039-039 Cyan/Reset/NONE
+26:040-119 Reset/Reset/NONE
+26:120-120 Cyan/Reset/NONE
+26:121-159 Reset/Reset/NONE
+27:000-038 Reset/Reset/NONE
+27:039-039 Cyan/Reset/NONE
+27:040-119 Reset/Reset/NONE
+27:120-120 Cyan/Reset/NONE
+27:121-159 Reset/Reset/NONE
+28:000-038 Reset/Reset/NONE
+28:039-120 Cyan/Reset/NONE
+28:121-159 Reset/Reset/NONE
+29:000-159 Reset/Reset/NONE
+30:000-159 Reset/Reset/NONE
+31:000-159 Reset/Reset/NONE
+32:000-159 Reset/Reset/NONE
+33:000-159 Reset/Reset/NONE
+34:000-159 Reset/Reset/NONE
+35:000-159 Reset/Reset/NONE
+36:000-159 Reset/Reset/NONE
+37:000-159 Reset/Reset/NONE
+38:000-159 Reset/Reset/NONE
+39:000-159 Reset/Reset/NONE
+40:000-159 Reset/Reset/NONE
+41:000-159 Reset/Reset/NONE
+42:000-159 Reset/Reset/NONE
+43:000-159 Reset/Reset/NONE
+44:000-159 Reset/Reset/NONE
+45:000-159 Reset/Reset/NONE
+46:000-159 Reset/Reset/NONE
+47:000-159 Reset/Reset/NONE
+48:000-159 Reset/Reset/NONE
+49:000-159 Reset/Reset/BOLD

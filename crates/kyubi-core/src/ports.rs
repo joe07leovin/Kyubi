@@ -1,0 +1,347 @@
+//! The ports (ADR 0001, ADR 0004). Adapters in other crates implement them;
+//! the composition root wires them together.
+//!
+//! All ports are object-safe so the composition root can hold them as trait objects.
+//! None of them names a runtime: streams are `futures_core::Stream`, futures
+//! are `std` futures, and async methods use `async_trait` so they stay usable
+//! as `dyn` traits.
+
+use std::future::Future;
+use std::pin::Pin;
+
+use async_trait::async_trait;
+use futures_core::Stream;
+
+use crate::alarm::Alarm;
+use crate::chain::ChainHead;
+use crate::channel::SourceChannel;
+use crate::envelope::Envelope;
+use crate::error::{
+    ImportError, LogStoreError, MappingApplyError, ReadError, SinkError, SourceError,
+    WeftTransportError,
+};
+use crate::event::SourceEvent;
+use crate::id::{Limit, SeqId};
+use crate::import::ImportReceipt;
+use crate::log::LogId;
+use crate::mapping_history::MappingChange;
+use crate::record::{CheckId, Record};
+use crate::time::TimestampMs;
+use crate::weft_transport::PublishToken;
+
+/// A boxed, sendable stream, as returned by the ports.
+pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
+
+/// A boxed, sendable future, as taken by the ports.
+pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Data in: receives readings from one device or broker over one protocol.
+///
+/// A source only receives bytes and hands them over. It does not check,
+/// name or decode them, and it has no way to write to a device.
+#[async_trait]
+pub trait Source: Send {
+    /// Opens the session with the device or broker.
+    async fn connect(&mut self) -> Result<(), SourceError>;
+
+    /// Lists the channels the device exposes.
+    async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError>;
+
+    /// Streams readings and gaps as they happen, after [`Source::connect`]
+    /// (ADR 0007).
+    ///
+    /// The stream is pulled, so a slow consumer slows the source instead of
+    /// buffering without bound. A lost connection is not the end: the
+    /// source reconnects on its own and reports the span as a gap. An
+    /// `Err` item is a failure that needs a human; the stream ends after it
+    /// only if the source cannot go on at all.
+    ///
+    /// When `shutdown` completes, the source stops taking new data from
+    /// the device, closes its session, yields every event it has already
+    /// received, and ends the stream. Nothing received is dropped.
+    fn run(
+        &mut self,
+        shutdown: BoxFuture<'static, ()>,
+    ) -> BoxStream<'_, Result<SourceEvent, SourceError>>;
+}
+
+/// The read side shared by both kinds of log store: replay and head.
+///
+/// Forwarders and check runners depend only on this, so they work with a
+/// sealing log and an import log alike.
+pub trait LogReplay: Send {
+    /// The log this store holds.
+    fn log(&self) -> &LogId;
+
+    /// Streams stored envelopes in id order, starting at `from`.
+    ///
+    /// Yields nothing if `from` is past the head.
+    fn replay(&self, from: SeqId) -> BoxStream<'_, Result<Envelope, LogStoreError>>;
+
+    /// The last stored envelope, or `None` for an empty log.
+    fn head(&self) -> Option<ChainHead>;
+}
+
+/// Sealing mode: append records and let the store chain them.
+///
+/// Used for logs this process seals: an edge's raw log, a cloud derived log.
+#[async_trait]
+pub trait LogStore: LogReplay {
+    /// Seals `records` in order and stores them durably.
+    ///
+    /// Returns only after the whole batch is durable. All or nothing: on error,
+    /// no record of the batch is stored and the head is unchanged. An empty
+    /// batch is a no-op and returns an empty vector.
+    async fn append(&mut self, records: Vec<Record>) -> Result<Vec<Envelope>, LogStoreError>;
+}
+
+/// Import mode: store envelopes another process sealed, after verifying them.
+///
+/// Used for the cloud's copy of each edge's raw log. The store never seals.
+#[async_trait]
+pub trait LogImport: LogReplay {
+    /// Verifies `envelopes` against this log and stores the new ones durably.
+    ///
+    /// Applies the rules of [`plan_import`](crate::import::plan_import):
+    /// re-sends with matching hashes are no-ops, a different hash at a stored
+    /// id is a fork, and everything else must continue the chain. On a fork
+    /// the store also raises an [`Alarm`]. Returns only after the new
+    /// envelopes are durable. All or nothing: on error, nothing is stored and
+    /// the head is unchanged. An empty batch is a no-op.
+    async fn import(&mut self, envelopes: Vec<Envelope>) -> Result<ImportReceipt, ImportError>;
+}
+
+/// Validates records: one strategy per kind of check (range, stuck, silence, ...).
+///
+/// Checks are pure and synchronous. They see only what they are given, have no
+/// access to the log or any I/O, and return new records for the caller to append.
+pub trait Check: Send {
+    /// Name written into every `CheckResult` this check produces.
+    fn id(&self) -> &CheckId;
+
+    /// Examines a stored envelope and returns any records to append.
+    fn on_record(&mut self, envelope: &Envelope) -> Vec<Record>;
+
+    /// Called periodically so time-based checks (silence) can fire without new data.
+    fn on_tick(&mut self, now: TimestampMs) -> Vec<Record> {
+        let _ = now;
+        Vec::new()
+    }
+}
+
+/// Data out: read-only access to stored rows.
+#[async_trait]
+pub trait RowReader: Send + Sync {
+    /// Returns up to `limit` envelopes with ids greater than `since`, in id order.
+    /// `None` starts at the first envelope.
+    ///
+    /// Ordering (ADR 0015, "As built: read ordering"): id order is the order records were
+    /// sealed, and nothing else. It is neither source-time (`t_origin`) nor receive-time
+    /// (`t_wall`) order. A value recovered by backfill is sealed after live values that came
+    /// later in source time; it carries `late = Some(LateDelivery::Backfill { .. })` and its
+    /// source time in `t_origin`. A consumer that needs source-time order sorts by `t_origin`
+    /// itself.
+    async fn rows_since(
+        &self,
+        since: Option<SeqId>,
+        limit: Limit,
+    ) -> Result<Vec<Envelope>, ReadError>;
+
+    /// The last stored envelope, or `None` for an empty log.
+    ///
+    /// Returned alongside rows so consumers can store it with their bookmark and
+    /// later detect a rewritten or truncated tail.
+    async fn head(&self) -> Result<Option<ChainHead>, ReadError>;
+}
+
+/// Receives alarms raised by adapters.
+///
+/// `raise` must never block and never fail: an implementation hands the alarm
+/// off through a bounded queue and counts what it has to drop. Collapsing of
+/// repeats is done with [`Collapser`](crate::alarm::Collapser).
+pub trait AlarmSink: Send + Sync {
+    /// Raises `alarm`. Returns immediately.
+    fn raise(&self, alarm: Alarm);
+}
+
+/// Data out, to an external MQTT broker: Weft's only broker-facing seam
+/// (ADR 0014, ADR 0018). The topic tree, payload encoding and offset
+/// tracking (later M6 steps) depend only on this port and hold no MQTT
+/// type, so a different broker becomes a second adapter, not a rewrite.
+///
+/// Step 1: `connect` and `disconnect`; an adapter tries each broker in its
+/// own configured failover list, over TLS where configured. Step 4 adds
+/// QoS 1 `publish`, the `PUBACK`s (`try_next_ack`, `next_ack`) and
+/// `session_present`. Step 5 adds the will (`set_will`) and the session
+/// of each (re)connect (`try_next_session`). **This shape is final for
+/// M6** (README M6 row).
+#[async_trait]
+pub trait WeftTransport: Send {
+    /// Connects, trying each broker in the adapter's failover list in
+    /// order, moving to the next after the adapter's configured number of
+    /// consecutive failures. Fails only once every broker has failed.
+    async fn connect(&mut self) -> Result<(), WeftTransportError>;
+
+    /// Registers the will: `payload` published retained at QoS 1 to
+    /// `topic` by the broker on an ungraceful drop (ADR 0018, Birth).
+    /// Takes effect from the next `connect`.
+    fn set_will(&mut self, topic: &str, payload: Vec<u8>);
+
+    /// The `session_present` of the next (re)connect not yet taken, if
+    /// any; one per connection the adapter made, in order. Never blocks.
+    /// `Some(false)` means the broker forgot the session: the publisher
+    /// republishes its compacted view.
+    fn try_next_session(&mut self) -> Option<bool>;
+
+    /// Closes the connection gracefully. A no-op if not connected.
+    async fn disconnect(&mut self) -> Result<(), WeftTransportError>;
+
+    /// Publishes `payload` to `topic` at QoS 1 (ADR 0018, Delivery) and
+    /// returns its token. The adapter resends unacknowledged publishes
+    /// after a reconnect; the token is acknowledged once, on `PUBACK`.
+    async fn publish(
+        &mut self,
+        topic: &str,
+        payload: Vec<u8>,
+        retain: bool,
+    ) -> Result<PublishToken, WeftTransportError>;
+
+    /// The next acknowledged token, if one is waiting. Never blocks.
+    fn try_next_ack(&mut self) -> Option<PublishToken>;
+
+    /// Waits for the next acknowledged token. `None` once the transport
+    /// is disconnected. May wait indefinitely while the broker is down:
+    /// callers bound it with their own timeout.
+    async fn next_ack(&mut self) -> Option<PublishToken>;
+
+    /// Whether the broker resumed the session on the last connect; `None`
+    /// before the first connect.
+    fn session_present(&self) -> Option<bool>;
+}
+
+/// Data out: takes sealed records out of the log to another system
+/// (ADR 0011). Defined with the first Sink, Weft (M6 step 4).
+///
+/// A Sink reads through [`LogReplay`] only and keeps its own position
+/// outside the log; it never writes the log, so a failing Sink cannot slow
+/// or block ingest.
+#[async_trait]
+pub trait Sink: Send {
+    /// The highest `seq` whose whole prefix the Sink has delivered.
+    fn position(&self) -> Option<SeqId>;
+
+    /// Delivers records from `log` after the position, following the head,
+    /// until `shutdown` completes.
+    async fn run(
+        &mut self,
+        log: &mut dyn LogReplay,
+        shutdown: BoxFuture<'static, ()>,
+    ) -> Result<(), SinkError>;
+}
+
+/// Applies a reviewed draft to the stored mapping (ADR 0019). The TUI's only write path.
+///
+/// The implementation validates the draft and passes its expected base to the
+/// shared commit transaction, which locks, checks and stores it atomically.
+pub trait MappingApply: Send {
+    /// Apply the draft (CSV bytes) to the stored mapping. `open_digest` is the digest of the
+    /// exported mapping base (hex string, or `"none"` for no prior mapping).
+    /// `change` describes who, when, from which file, and how many rows changed.
+    fn apply(
+        &self,
+        draft: &[u8],
+        open_digest: &str,
+        change: MappingChange,
+    ) -> Result<usize, MappingApplyError>;
+}
+
+/// Serialises draft rows to CSV bytes (ADR 0019).
+///
+/// Defined as a port so `kyubi-tui` never imports `kyubi-mapping-csv`.
+/// The TUI calls this to get bytes for both the file write (atomic rename) and the applier.
+pub trait DraftSave: Send {
+    /// Materialize and serialize a session once using the existing CSV writer.
+    /// The result binds current statuses, saved/stored bytes, diff and approvals.
+    fn serialize(
+        &self,
+        session: &crate::mapping_review::ReviewSession,
+    ) -> Result<crate::mapping_review::SerializedReview, String>;
+}
+
+/// Composition boundary for the connection-first workspace. Network discovery
+/// runs outside the TUI thread; poll never blocks and cancellation is immediate.
+pub trait WorkspaceIo: Send {
+    /// Configured connections; adding/editing credentials remains in config.
+    fn connections(&self) -> Vec<crate::mapping_workspace::WorkspaceConnection>;
+    /// Resume a retained draft without rebasing its captured bases.
+    fn resume(&mut self) -> Result<Option<crate::mapping_workspace::WorkspaceLoad>, String>;
+    /// Begin one bounded discovery worker; refresh preserves pending edits.
+    fn browse(
+        &mut self,
+        device: &crate::DeviceId,
+        draft: Option<crate::mapping_workspace::MappingWorkspace>,
+    ) -> Result<(), String>;
+    /// Nonblocking completion, at most one bounded result per discovery.
+    fn poll(&mut self) -> Option<Result<crate::mapping_workspace::WorkspaceLoad, String>>;
+    /// Cancel current discovery; late completions must be discarded.
+    fn cancel(&mut self);
+    /// Saved reviewed equipment patterns available in this workspace.
+    fn templates(&self) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+    /// Capture only reviewed Yes roles; this persists a pattern, not a mapping.
+    fn capture_template(
+        &mut self,
+        _draft: &crate::mapping_workspace::MappingWorkspace,
+        _source: &crate::mapping_workspace::SignalKey,
+        _name: &str,
+    ) -> Result<(), String> {
+        Err("equipment templates are unavailable".into())
+    }
+    /// Build an inspectable target proposal without approving or collecting it.
+    fn propose_template(
+        &self,
+        _draft: &crate::mapping_workspace::MappingWorkspace,
+        _target: &crate::mapping_workspace::SignalKey,
+        _name: &str,
+    ) -> Result<crate::mapping_template::TemplateProposal, String> {
+        Err("equipment templates are unavailable".into())
+    }
+    /// Atomically save the retained draft, checking external modifications.
+    fn save(&mut self, draft: &crate::mapping_workspace::MappingWorkspace) -> Result<(), String>;
+    /// Validate and preview the whole workspace, including hidden rows.
+    fn preview(&self, draft: &crate::mapping_workspace::MappingWorkspace)
+    -> Result<String, String>;
+    /// Apply via the existing combined revision transaction; require restart.
+    fn apply(
+        &mut self,
+        draft: &crate::mapping_workspace::MappingWorkspace,
+    ) -> Result<crate::mapping_workspace::WorkspaceLoad, String>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_send<T: Send + ?Sized>() {}
+    fn assert_sync<T: Sync + ?Sized>() {}
+
+    #[test]
+    fn ports_are_object_safe_and_thread_safe() {
+        assert_send::<dyn Source>();
+        assert_send::<dyn LogReplay>();
+        assert_send::<dyn LogStore>();
+        assert_send::<dyn LogImport>();
+        assert_send::<dyn AlarmSink>();
+        assert_sync::<dyn AlarmSink>();
+        assert_send::<dyn Check>();
+        assert_send::<dyn RowReader>();
+        assert_sync::<dyn RowReader>();
+        assert_send::<dyn WeftTransport>();
+        assert_send::<dyn Sink>();
+        assert_send::<dyn MappingApply>();
+        assert_send::<dyn DraftSave>();
+        assert_send::<BoxStream<'static, Envelope>>();
+        assert_send::<BoxFuture<'static, ()>>();
+    }
+}

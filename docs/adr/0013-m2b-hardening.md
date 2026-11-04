@@ -57,12 +57,12 @@ Each fault runs against the sawtooth test and must pass its checks:
 | Network cut | Proxy refuses and resets connections |
 | Silent drop | Proxy black-holes packets (as M2 step 13) |
 | Server restart | Container restarted mid-run |
-| Clock jump, forward and back | Selvedge host's wall clock stepped; `t_mono` keeps order, `t_wall` is recorded as received |
+| Clock jump, forward and back | Kyubi host's wall clock stepped; `t_mono` keeps order, `t_wall` is recorded as received |
 | Fast signal | Changes faster than the publishing interval; server-side queue overflow becomes `Overflow` gaps |
 | Thousands of tags | 1000s of monitored items on one device, within `values_per_publish` and the delivery queue |
 | Bad quality | Server reports `Bad`/`Uncertain`; stored with its quality, never dropped |
 | Slow server | Responses delayed near and past the timeouts |
-| Client certificate expiry mid-run | Selvedge's certificate expires during a session; an alarm, gaps, and recovery once renewed |
+| Client certificate expiry mid-run | Kyubi's certificate expires during a session; an alarm, gaps, and recovery once renewed |
 
 ### Soak
 
@@ -77,7 +77,7 @@ Each fault runs against the sawtooth test and must pass its checks:
 - **CODESYS Control (soft-PLC)** as the realistic target: OPC UA server
   with users, certificates and SignAndEncrypt. A project with a sawtooth,
   a counter, a square wave, a slow trend, and read/write points (to show
-  that Selvedge only reads them, ADR 0008, 0012).
+  that Kyubi only reads them, ADR 0008, 0012).
 - **`opc-plc` stays the CI target**; CODESYS runs locally.
 - **CODESYS licence (settled 2026-10-30):** without a licence the runtime
   runs in demo mode for about 2 h, then its OPC UA server stops. So:
@@ -105,7 +105,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 | 8 | Chaos: fast signal | Changes faster than the publishing interval; server queue overflow becomes `Overflow` gaps; oracle passes |
 | 9 | Chaos: thousands of tags | 1000s of monitored items on one device within `values_per_publish` and the delivery queue; oracle passes |
 | 10 | Chaos: clock jump | Host wall clock stepped forward and back; `t_mono` keeps order, `t_wall` recorded as received; oracle passes |
-| 11 | Chaos: client certificate expiry | Selvedge's certificate expires mid-session: alarm, gaps, recovery once renewed; oracle passes |
+| 11 | Chaos: client certificate expiry | Kyubi's certificate expires mid-session: alarm, gaps, recovery once renewed; oracle passes |
 | 12 | CODESYS target | Container runtime checked; project with sawtooth, counter, square, slow trend, read/write points; short chaos runs (steps 3 to 11 where they apply), runtime restarted per session inside the ~2 h demo window |
 | 13 | Soak | Hours, then days, on `opc-plc` with random chaos; oracle, memory, file handles, tasks and WAL size checked periodically and at the end |
 
@@ -134,7 +134,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 
 ### Step 2: sawtooth integrity oracle (2026-10-30)
 
-- **`selvedge_core::testing::sawtooth`** (feature `test-support`): pure,
+- **`kyubi_core::testing::sawtooth`** (feature `test-support`): pure,
   so any source's replayed log can be checked, OPC UA now, Modbus later.
   `Sawtooth { step, wrap, resets }.check(channel, (SeqId, &Record)…)`
   returns a `SawtoothReport`: values, gaps, covered jumps and the values
@@ -154,21 +154,21 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   `sampling_interval_ms = 0` is now accepted and asks for every change
   (OPC UA's "fastest practical"); with it, 5 runs of 200 values were exact.
   The oracle found every one of those losses.
-- **Test** (`selvedge-bin/tests/sawtooth.rs`): `opc-plc` `StepUp`,
+- **Test** (`kyubi-bin/tests/sawtooth.rs`): `opc-plc` `StepUp`,
   sampling 0, publishing 500 ms, server queue 50, 200 values → WAL →
   reopen → replay; the chain verifies and the report is clean (0 gaps).
   Faults injected into that replayed log are each found at their record:
   a value dropped, duplicated, two swapped, ten lost (and covered once a
   gap is added), and a gap where nothing is missing. Unit tests cover
   wraps, resets, steps above one, other channels and non-integer payloads.
-- The Source → WAL harness is shared by `selvedge-bin`'s end-to-end tests
+- The Source → WAL harness is shared by `kyubi-bin`'s end-to-end tests
   (`tests/common`), for the chaos steps.
 - `Duplicate` is a fault on sawtooth channels only; elsewhere a value may
   repeat legitimately.
 
 ### Step 3: chaos, silent drop (2026-10-30)
 
-- `selvedge-bin/tests/chaos_silent_drop.rs`, `#[ignore]`d (about 6 min
+- `kyubi-bin/tests/chaos_silent_drop.rs`, `#[ignore]`d (about 6 min
   for 10 cycles; outside the per-commit gate, as decided above). Run with
   `--ignored --nocapture`; `CHAOS_SEED` replays a run, `CHAOS_CYCLES` sets
   the count (10 by default). The seed is printed first and last.
@@ -188,7 +188,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 
 ### Steps 4+5: chaos, mixed faults (2026-10-30)
 
-- `selvedge-bin/tests/chaos_mixed.rs`, `#[ignore]`d (about 7 min for 15
+- `kyubi-bin/tests/chaos_mixed.rs`, `#[ignore]`d (about 7 min for 15
   cycles), against an `opc-plc` container of its own. Each cycle: 2 to
   10 s up, then one fault picked at random: **silent drop** (black hole,
   2 to 40 s), **cut** (proxy refuses and resets, 2 to 40 s) or
@@ -211,7 +211,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   jumps, 4 resets, 0 violations.
 - **Found on the way** (first run, same seed):
   - A cut looked detected only after it ended (31.6 s). The test's fault,
-    not Selvedge's: the gap was recorded in the same millisecond as the
+    not Kyubi's: the gap was recorded in the same millisecond as the
     cut and the test only looked strictly after it. Fixed in the test.
   - Once, right after a restart, `StepUp` went 11 → 13 with no gap
     (record 961): the first values on a fresh server, at sampling 0, no
@@ -226,11 +226,11 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 - **The wire as witness.** The test proxy now decodes every plain
   `PublishResponse` the server sends and records each value (client
   handle, value, source timestamp, status, when it passed).
-- **`selvedge-bin/tests/chaos_restart.rs`** (`#[ignore]`): `StepUp` at
+- **`kyubi-bin/tests/chaos_restart.rs`** (`#[ignore]`): `StepUp` at
   sampling 0, the server stopped for 1 to 5 s and started again at
   random, 50 times by default, seeded. Every violation is compared with
   the wire for its window: never sent is the server's skip; sent but not
-  in the log would be a Selvedge bug and fails the test.
+  in the log would be a Kyubi bug and fails the test.
 - **Two runs, 100 restarts** (seed 1793363867005326000 both times; the
   timing differs):
 
@@ -241,8 +241,8 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 
   In each case the server's source timestamps show about 200 ms between
   the two values around the skip, against its usual 100 ms. **Verdict:
-  `opc-plc` skips a value now and then while it starts up; Selvedge lost
-  nothing** (ADR 0008, finding 21). No Selvedge fix needed.
+  `opc-plc` skips a value now and then while it starts up; Kyubi lost
+  nothing** (ADR 0008, finding 21). No Kyubi fix needed.
 - **The wire decides, not a tolerance.** The oracle stays strict: every
   skip is a violation. The skips seen fall at the very first start or
   seconds after a restart, so no rule on the log alone ("one skip at the
@@ -272,7 +272,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   publishes (finding 4). The connector tests changed with it: a silent
   drop is found dead with no Silence first, and a 7 s server pause is
   latency (no gap, same session and subscription).
-- **`selvedge-bin/tests/chaos_slow.rs`** (`#[ignore]`, about 13 min for
+- **`kyubi-bin/tests/chaos_slow.rs`** (`#[ignore]`, about 13 min for
   15 cycles, seeded; `CHAOS_SCRIPT` replays given cycles): delay 0.5 to
   25 s held 20 to 40 s, then a drain so cycles do not overlap.
   - **Judged by the silence the client met**, measured from the proxy's
@@ -316,7 +316,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   (`UncertainLastUsableValue`), or Good with the overflow bit under
   InfoType 01, 00, 10 and 11. It re-encodes the response and its chunk
   header; plain server traffic is now forwarded chunk by chunk for that.
-- **`selvedge-bin/tests/chaos_quality.rs`** (`#[ignore]`, about 3 min):
+- **`kyubi-bin/tests/chaos_quality.rs`** (`#[ignore]`, about 3 min):
   `StepUp` at sampling 0 until at least 500 values are rewritten, then,
   value by value against what the proxy rewrote (found by source
   timestamp): stored, never dropped and no gap in its place; quality class
@@ -399,7 +399,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 
 ### Step 8: chaos, fast signal (2026-10-30)
 
-- **`selvedge-bin/tests/chaos_fast.rs`** (`#[ignore]`, about 10 min):
+- **`kyubi-bin/tests/chaos_fast.rs`** (`#[ignore]`, about 10 min):
   `opc-plc` with four fast nodes (`--fn=4 --vfr=10`), each a counter
   rising every 10 ms: 400 values a second, sampled on every change,
   published every 500 ms. The log is written one sealed and synced record
@@ -441,7 +441,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   received, and then records a closing gap per channel from its last
   value: `Downtime` when it stopped while connected, `Disconnected` when
   it stopped while down. Every log of a channel now ends with a gap.
-- **Test** (`selvedge-bin/tests/shutdown_tail.rs`, per commit): a fast
+- **Test** (`kyubi-bin/tests/shutdown_tail.rs`, per commit): a fast
   node at 100 values a second, shut down mid-stream after 500 values;
   the log ends with the Downtime gap from the last value; every value
   the client got is in the log, in a covered jump, or after the last
@@ -451,7 +451,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 
 ### Step 8 again: sealing in batches (2026-10-30)
 
-- The test pipeline (`selvedge-bin/tests/common`) now seals through the
+- The test pipeline (`kyubi-bin/tests/common`) now seals through the
   WAL's `Batcher` with its defaults (1024 records, 1 MiB, 100 ms), one
   sync per batch, as the M4 pipeline will; every chaos test uses it.
 - `chaos_fast` again:
@@ -467,7 +467,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 
 ### Step 9: chaos, thousands of tags (2026-10-30)
 
-- **`selvedge-bin/tests/chaos_tags.rs`** (`#[ignore]`, about 2.5 min):
+- **`kyubi-bin/tests/chaos_tags.rs`** (`#[ignore]`, about 2.5 min):
   one `opc-plc` device, 5000 counters at two rates (2500 changing every
   second, 2500 every 10 s), all sampled on every change, published every
   second, through the proxy into the log (batched). Measures browse, time
@@ -516,7 +516,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   the cap is dropped and recorded as an Overflow gap, as when the queue is
   full by count. The count bound from the server's rates stays as a
   backlog bound; memory is bounded by the cap, however many items.
-- **Test** (`selvedge-bin/tests/chaos_memory.rs`, `#[ignore]`): 5000 tags
+- **Test** (`kyubi-bin/tests/chaos_memory.rs`, `#[ignore]`): 5000 tags
   as in step 9, a cap of 8 MiB, the consumer stalled for 60 s while
   about 165 000 values arrived. Process memory 37 MiB before the stall,
   37 MiB at its peak (no growth `ps` could see); 5000 Overflow gaps, one
@@ -526,8 +526,8 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 
 ### Step 10: chaos, clock jumps (2026-10-30)
 
-- **`selvedge-bin/tests/chaos_clock.rs`** (`#[ignore]`, about 70 s):
-  `StepUp` at sampling 0 through the proxy. **Selvedge's wall clock**
+- **`kyubi-bin/tests/chaos_clock.rs`** (`#[ignore]`, about 70 s):
+  `StepUp` at sampling 0 through the proxy. **Kyubi's wall clock**
   jumps through the `Clock` it is given (+1 h, then −1 h; its monotonic
   clock runs on). **The server's wall clock** jumps with libfaketime in
   its container (a local image built on the pinned `opc-plc`, only the
@@ -536,7 +536,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   it over (real time).
 - **Pass:** chain verifies; the oracle (each value once, in order, by
   record number) clean and judged against the wire; `t_wall` is exactly
-  what Selvedge's clock said; `t_mono` never goes back; every `t_origin`
+  what Kyubi's clock said; `t_mono` never goes back; every `t_origin`
   is the server's source timestamp from the wire, as is; no gap but the
   closing one.
 - **Run:**
@@ -544,18 +544,18 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   | Phase | Readings | `t_wall` − real | `t_origin` − real |
   |---|---|---|---|
   | both clocks right | 69 | 0.0 s | −0.3 s |
-  | Selvedge +1 h | 70 | +3600.0 s | −0.2 s |
-  | Selvedge −1 h | 71 | −3600.0 s | −0.2 s |
+  | Kyubi +1 h | 70 | +3600.0 s | −0.2 s |
+  | Kyubi −1 h | 71 | −3600.0 s | −0.2 s |
   | server +60 s | 70 | 0.0 s | +59.7 s |
   | server −60 s | 0 | – | – |
   | both right again | 0 | – | – |
 
   395 values, 0 violations, only the closing gap.
-- **Limit of the target, not of Selvedge:** after a step of its own clock,
+- **Limit of the target, not of Kyubi:** after a step of its own clock,
   `opc-plc`'s simulation stops changing values for good (`Invalid
   argument provided` in its log every second; seen with steps of an hour
   and of a minute, sometimes seconds after the first step, sometimes at
-  the second). Its server runs on and answers keep-alives, so Selvedge
+  the second). Its server runs on and answers keep-alives, so Kyubi
   rightly records no gap: no notification means no change. The backward
   server step therefore has no readings here; it is to be run against a
   server that survives clock steps (CODESYS, step 12). The test requires
@@ -564,7 +564,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 
 ### Step 11: chaos, client certificate expiry (2026-10-30)
 
-- **Selvedge enforces its own certificate's expiry**, on its wall clock,
+- **Kyubi enforces its own certificate's expiry**, on its wall clock,
   whatever the server does. `ReadOnlySession::connect` refuses an expired
   one (`ClientCertificateExpired`, "reported and retried", like a server
   certificate problem) and keeps the certificate it opened with. The
@@ -574,7 +574,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   session closed, `Disconnected` gaps from each channel's last reading.
   Each alarm once per certificate. Every attempt reads the certificate
   again: `cert create --replace` heals the connector without a restart.
-- **`selvedge-bin/tests/chaos_cert.rs`** (`#[ignore]`, about a minute):
+- **`kyubi-bin/tests/chaos_cert.rs`** (`#[ignore]`, about a minute):
   `StepUp` over SignAndEncrypt on `opc-plc`, a real client certificate
   valid 20 s (test support builds any validity window), replaced 15 s
   after its expiry. Checks: both alarms once, the expired one at the
@@ -617,7 +617,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
 ### Bounded stop with an unreachable PLC (2026-11-02)
 
 `close_ms` (30 s by default) historically bounded both subscription deletion
-and `CloseSession`. The latter caused the 30.17 s stop in Weft soak seed
+and `CloseSession`. The latter caused the 30.17 s stop in Kyubi Host soak seed
 6090993610234592042 when the simulator was down. Session closing now uses
 its own `timeouts.session_close_ms`: default 5000, accepted range 100..=30000.
 `close_ms` retains its subscription-delete role. CloseSession and event-poller
@@ -626,12 +626,12 @@ session. Initial connect is cancellable by the run stop token. Source queues
 are handed over before and after close, then the closing gaps are emitted;
 feeders, sealing and final WAL checkpoint are not aborted to meet a timer.
 
-Full stop budget, with concurrent devices and Weft faces:
+Full stop budget, with concurrent devices and Kyubi Host faces:
 `max(device.session_close_ms) + D + (3 * weft.shutdown_timeout_ms + 1000) + S`.
 `D` is time to drain all already-received events/backfill and complete the
 WAL's pending appends and final checkpoint; `S` covers scheduling/alarms.
-Without Weft, omit its term. For the soak's bounded three-point workload,
-allow `D + S <= 5 s`: 5 s close + 10 s Weft (t=3 s) + 5 s drain = **20 s**.
+Without Kyubi Host, omit its term. For the soak's bounded three-point workload,
+allow `D + S <= 5 s`: 5 s close + 10 s Kyubi Host (t=3 s) + 5 s drain = **20 s**.
 This is an operational bound under responsive local storage and the stated
 backlog; no finite wall-clock guarantee can also preserve all received data
 under a hung disk or an arbitrarily large configured backlog. Broker failure

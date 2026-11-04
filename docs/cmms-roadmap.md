@@ -15,9 +15,9 @@ The numbered CMMS steps below run after those milestones; they are not the
 overall project execution order.
 
 Goal: demonstrate a real work-order update flowing from openMAINT through a
-Python connector into Selvedge's WAL and Weft, linked to existing PLC equipment.
+Python connector into Kyubi's WAL and Kyubi Host, linked to existing PLC equipment.
 Configuration changes must be auditable and eventually apply without restarting
-`selvedge run`. CMMS takes priority over the proposed Modbus demo.
+`kyubi run`. CMMS takes priority over the proposed Modbus demo.
 
 ## Original real-CMMS demo acceptance cases
 
@@ -25,7 +25,7 @@ Configuration changes must be auditable and eventually apply without restarting
 |---|---|---|
 | 1. Real CMMS and record contract | Set up an isolated, pinned openMAINT demo. Prove authenticated REST reads of an asset and work order. Decide the stored business-record schema and stable source identity. | P-201 and WO-1042 exist; changing the order's status yields an identifiable new source revision. Installation, API permissions, pagination and change-detection behavior are documented. |
 | 2. Python connector → WAL | Build the smallest durable ingestion path and Python REST poller, using ADR 0005 as a proposal to reconcile with today's code. | Create/update records are sealed before acknowledgement; the poll cursor advances only after durable acceptance. Re-polling or retrying the same source revision does not append duplicates within the documented dedupe window. |
-| 3. Equipment link → Weft | Review an explicit link between the CMMS asset ID and the existing P-201 equipment identity. Publish versioned business events over Weft's JSON face. | A consumer sees both the pump's PLC readings and linked work-order events. Open → Completed creates a new immutable event and preserves the earlier one. |
+| 3. Equipment link → Kyubi Host | Review an explicit link between the CMMS asset ID and the existing P-201 equipment identity. Publish versioned business events over Kyubi Host's JSON face. | A consumer sees both the pump's PLC readings and linked work-order events. Open → Completed creates a new immutable event and preserves the earlier one. |
 | 4. Audited configuration | Extend existing mapping history into a sealed audit of connector, collection and mapping activation. | The audit identifies actor, time, change ID, old/new digests and revision, then records validated/rejected and activated/failed outcomes. No activation occurs before its intent is durable. |
 | 5. Live apply | Apply supported changes to affected components while `run` stays active. | Changing CMMS polling or a supported mapping does not restart the service or interrupt unrelated OPC UA collection. Old/new revision boundaries are explicit; invalid changes keep the old active revision. |
 | 6. Repeatable demo and recovery proof | Add one guided rehearsal, observable checks and Windows/macOS/Linux instructions. | Create WO-1042, change its status, observe WAL + MQTT, apply a live change and inspect its audit. A separate recovery test restarts once and proves cursor/dedupe recovery. |
@@ -36,7 +36,7 @@ steps into an earlier step merely to make the demo appear complete.
 ## Intended flow
 
 ```text
-openMAINT UI → REST API → Python poller → durable ingestion → WAL → Weft → MQTT
+openMAINT UI → REST API → Python poller → durable ingestion → WAL → Kyubi Host → MQTT
                                                         │
                                        reviewed link to equipment P-201
 
@@ -90,7 +90,7 @@ TUI / CLI apply → sealed change intent → validate and switch affected compon
 
 ## Scope and visible limits
 
-- Start with read-only CMMS ingestion. Creating work orders from Selvedge or
+- Start with read-only CMMS ingestion. Creating work orders from Kyubi or
   writing PLC setpoints is the separate, higher-priority gateway milestone
   described in the integration roadmap (ADR 0012).
 - Step 2 establishes the shared ingestion boundary so Python is an actual
@@ -121,7 +121,7 @@ TUI / CLI apply → sealed change intent → validate and switch affected compon
 2. Shared Python HTTP and connector-runtime SDK.
 3. Rust durable ingress, outbox/checkpoint and restart/concurrency proof.
 4. Prepare openMAINT adapter; qualify it against the actual server/API (live gate pending).
-5. Business connections/resources in unified TUI, reviewed asset links and Weft JSON.
+5. Business connections/resources in unified TUI, reviewed asset links and Kyubi Host JSON.
 6. Audited business actions and normal-read confirmation for CMMS, then CRM/ERP adapters.
 7. Audited live profiles and repeatable cross-platform demo.
 
@@ -130,7 +130,7 @@ installation is required to begin the shared contract/fixture work.
 
 ## Implementation evidence (2026-11-04)
 
-Gate 1: business contract implemented in core and `selvedge-ingest-json`; Python
+Gate 1: business contract implemented in core and `kyubi-ingest-json`; Python
 reference producer and shared known-answer fixtures prove language independence.
 See [wire contract](business-ingest-contract.md). No listener, CMMS poller or durable
 ingress is enabled yet. Gate 2 read infrastructure is described below; durable delivery is next.

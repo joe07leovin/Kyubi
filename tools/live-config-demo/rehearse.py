@@ -30,7 +30,7 @@ def run(out,binary,python,check_operations=False):
     plc_port,broker_port=port(),port();demo=batch.prepare(out/"demo",1,plc_port,broker_port)
     config=demo/"channels.toml";text=config.read_text().replace("publish_unmapped = false","publish_unmapped = true")
     index=text.index("\n[weft]")
-    text=text[:index]+'\n[[opcua.device.channel]]\nnode = "nsu=urn:selvedge:demo:batch;s=U200.TK-201.feed_level"\nencoding = "f64be"\n'+text[index:]
+    text=text[:index]+'\n[[opcua.device.channel]]\nnode = "nsu=urn:kyubi:demo:batch;s=U200.TK-201.feed_level"\nencoding = "f64be"\n'+text[index:]
     if check_operations:
         index=text.index("\n[weft]")
         idle=f'''
@@ -42,15 +42,15 @@ identity={{kind="anonymous"}}
 publishing_interval_ms=100
 timeouts={{connect_ms=1000,session_ms=2000,close_ms=100,session_close_ms=1000,dead_session_ms=15000}}
 [[opcua.device.channel]]
-node="nsu=urn:selvedge:demo:batch;s=U200.TK-201.feed_temperature"
+node="nsu=urn:kyubi:demo:batch;s=U200.TK-201.feed_temperature"
 encoding="f64be"
 '''
         text=text[:index]+idle+text[index:]
     config.write_text(text)
-    passwd=out/"passwd";subprocess.run([command.tool("mosquitto_passwd"),"-c","-b",str(passwd),"selvedge","isolated-live-demo"],check=True,capture_output=True)
-    acl=out/"acl";acl.write_text("user selvedge\ntopic readwrite weft/#\ntopic readwrite weft-meta/#\ntopic readwrite spBv1.0/#\n")
+    passwd=out/"passwd";subprocess.run([command.tool("mosquitto_passwd"),"-c","-b",str(passwd),"kyubi","isolated-live-demo"],check=True,capture_output=True)
+    acl=out/"acl";acl.write_text("user kyubi\ntopic readwrite weft/#\ntopic readwrite weft-meta/#\ntopic readwrite spBv1.0/#\n")
     broker=out/"mosquitto.conf";broker.write_text(f"listener {broker_port} 127.0.0.1\nallow_anonymous false\npassword_file {passwd}\nacl_file {acl}\npersistence false\n")
-    env=dict(os.environ,SELVEDGE_MQTT_PASSWORD="isolated-live-demo",NO_COLOR="1")
+    env=dict(os.environ,KYUBI_MQTT_PASSWORD="isolated-live-demo",NO_COLOR="1")
     processes=[];files=[];messages=queue.Queue();seen=[]
     def start(name,args):
         f=(out/f"{name}.log").open("w");files.append(f)
@@ -79,7 +79,7 @@ encoding="f64be"
         call(["mapping","export","--device","batch-plc","--out",str(path)])
         rows=list(csv.reader(io.StringIO(path.read_text(encoding="utf-8-sig"))))
         header=rows[1]
-        rows=rows[:2]+[r for r in rows[2:] if r[header.index("address")]=="nsu=urn:selvedge:demo:batch;s=U200.TK-201.feed_level"]
+        rows=rows[:2]+[r for r in rows[2:] if r[header.index("address")]=="nsu=urn:kyubi:demo:batch;s=U200.TK-201.feed_level"]
         assert len(rows)==3,rows
         for row in rows[2:]:
             for key,value in dict(site="pbg",area="mixing",unit="u200",equipment="tk-201",signal=signal_name,status="confirmed",equipment_class="tank",measures="level",eng_unit="m").items():
@@ -91,7 +91,7 @@ encoding="f64be"
         until(lambda:"READY:" in (out/"simulator.log").read_text(),"simulator")
         start("broker",[command.tool("mosquitto"),"-c",str(broker),"-v"])
         until(lambda:"running" in (out/"broker.log").read_text(),"broker")
-        sub=subprocess.Popen([command.tool("mosquitto_sub"),"-h","127.0.0.1","-p",str(broker_port),"-u","selvedge","-P","isolated-live-demo","-t","weft/#","-q","1","-F","%t %p"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True);processes.append(sub)
+        sub=subprocess.Popen([command.tool("mosquitto_sub"),"-h","127.0.0.1","-p",str(broker_port),"-u","kyubi","-P","isolated-live-demo","-t","weft/#","-q","1","-F","%t %p"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True);processes.append(sub)
         def pump():
             for line in sub.stdout:
                 try:

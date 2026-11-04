@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-11-01
-- **Milestone:** Ontology rules (after M2c, M6 Weft and the minimal M3b, before M6c; part 1 of inheritance done)
+- **Milestone:** Ontology rules (after M2c, M6 Kyubi Host and the minimal M3b, before M6c; part 1 of inheritance done)
 
 ## Context
 
@@ -14,12 +14,12 @@ cover `reactor` and `crystallizer`.
 
 ## Decision
 
-- **Core** (`selvedge-core::mapping_ontology`): `Term.parent`,
+- **Core** (`kyubi-core::mapping_ontology`): `Term.parent`,
   `Ontology::is_a(class, ancestor)` (transitive and reflexive; false for
   unknown names) and `Ontology::descendants(class)` (strictly below, any
   depth, list order). Pure; bounded walk, so a bad cycle cannot hang.
-- **CLI:** `selvedge model show --class vessel` lists equipment whose
-  machine type is `vessel` or below; `selvedge ontology show` prints the
+- **CLI:** `kyubi model show --class vessel` lists equipment whose
+  machine type is `vessel` or below; `kyubi ontology show` prints the
   tree before each table. Both read only.
 - **What inherits** (added in the Ontology evidence milestone, not
   here): expected measures, rules and default units. A child gets its
@@ -59,11 +59,11 @@ fields" above means the rule fields below.
 - **Feedback:** the workbook gets a Check column (the rule finding), a Rule
   answer column (`Fix later`, `Correct as is`, `Wrong machine type`) and a
   Note. `Correct as is` is stored as a **rule exception** (machine, rule,
-  note). `selvedge ontology rule-proposals` lists proposals built from the
+  note). `kyubi ontology rule-proposals` lists proposals built from the
   exceptions with plain counts (how many machines of a type, how many
   excepted). It changes nothing: **ONT-001 is never changed
   automatically**; a person edits it.
-- **No ML, no clustering in Selvedge.** Counts only. Analysis beyond
+- **No ML, no clustering in Kyubi.** Counts only. Analysis beyond
   counting happens outside, on exported data.
 
 | Step | Deliverable |

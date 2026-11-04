@@ -1,11 +1,11 @@
-# Weft on Mosquitto: ACLs and the manual demo (ADR 0018, step 8)
+# Kyubi Host on Mosquitto: ACLs and the manual demo (ADR 0018, step 8)
 
 - [mosquitto.conf](mosquitto.conf): no anonymous access, password file, ACL file, persistence.
-- [acl](acl): the `selvedge` user can only write `weft/#`, `weft-meta/#` and
+- [acl](acl): the `kyubi` user can only write `weft/#`, `weft-meta/#` and
   `spBv1.0/<group>/#`, and it reads nothing. `kairos` and `ops` can only read. No other user
   can write. Nobody is granted a `cmd` topic, NCMD or DCMD (ADR 0012).
 - Credentials are never put in `channels.toml`. Its `[weft.credentials]` section names an
-  environment variable (`*_env`) or a file (`*_file`, read relative to the folder `selvedge`
+  environment variable (`*_env`) or a file (`*_file`, read relative to the folder `kyubi`
   is started in).
 
 ## Demo
@@ -15,24 +15,24 @@ Run these from the repository root. You need Docker, and `mosquitto_sub` for wat
 
 ```sh
 # 1. Passwords, from the environment only.
-export SELVEDGE_MQTT_PASSWORD=selvedge-dev KAIROS_MQTT_PASSWORD=kairos-dev OPS_MQTT_PASSWORD=ops-dev
+export KYUBI_MQTT_PASSWORD=kyubi-dev KAIROS_MQTT_PASSWORD=kairos-dev OPS_MQTT_PASSWORD=ops-dev
 mkdir -p demo-weft && cp docs/weft/mosquitto.conf docs/weft/acl demo-weft/
 docker run --rm -v "$PWD/demo-weft:/mosquitto/config" eclipse-mosquitto:2 sh -c \
-  'mosquitto_passwd -c -b /mosquitto/config/passwd selvedge "$0" &&
+  'mosquitto_passwd -c -b /mosquitto/config/passwd kyubi "$0" &&
    mosquitto_passwd -b /mosquitto/config/passwd kairos "$1" &&
    mosquitto_passwd -b /mosquitto/config/passwd ops "$2"' \
-  "$SELVEDGE_MQTT_PASSWORD" "$KAIROS_MQTT_PASSWORD" "$OPS_MQTT_PASSWORD"
+  "$KYUBI_MQTT_PASSWORD" "$KAIROS_MQTT_PASSWORD" "$OPS_MQTT_PASSWORD"
 
 # 2. Start Mosquitto with the ACL, and the OPC UA simulator.
 docker run --rm -d --name weft-mosquitto -p 1883:1883 -v "$PWD/demo-weft:/mosquitto/config" eclipse-mosquitto:2
 docker run --rm -d --name opc-plc -p 50000:50000 mcr.microsoft.com/iotedge/opc-plc \
   --pn=50000 --autoaccept --unsecuretransport
 
-# 3. A config with Weft on. Unmapped channels are published (JSON only) so values show up
+# 3. A config with Kyubi Host on. Unmapped channels are published (JSON only) so values show up
 #    without a mapping. Sparkplug carries mapped points only, so before a mapping is
 #    imported it shows just NBIRTH and NDEATH.
 cp config/channels.toml demo-weft/channels.toml
-echo selvedge > demo-weft/user
+echo kyubi > demo-weft/user
 cat >> demo-weft/channels.toml <<'EOF'
 
 [weft]
@@ -48,7 +48,7 @@ port = 1883
 
 [weft.credentials]
 username_file = "demo-weft/user"
-password_env = "SELVEDGE_MQTT_PASSWORD"
+password_env = "KYUBI_MQTT_PASSWORD"
 EOF
 
 # 4. Watch: values and Sparkplug as KairOS, meta as ops (3 terminals).
@@ -58,12 +58,12 @@ mosquitto_sub -h localhost -u ops -P "$OPS_MQTT_PASSWORD" -v -t 'weft-meta/#'
 
 # 5. Run (4th terminal). Ctrl+C: the meta window shows _status offline and the
 #    spBv1.0 window shows NDEATH, both within shutdown_timeout_ms.
-cargo run -p selvedge-bin -- --config demo-weft/channels.toml --state demo-weft/state run
+cargo run -p kyubi-bin -- --config demo-weft/channels.toml --state demo-weft/state run
 
 # 6. ACL checks: each should be refused. mosquitto_pub reports no error with MQTT 3.1.1,
 #    so look at the broker log: `docker logs weft-mosquitto` shows "denied PUBLISH".
 mosquitto_pub -h localhost -u kairos -P "$KAIROS_MQTT_PASSWORD" -t 'weft/x/state' -m hi
-mosquitto_pub -h localhost -u selvedge -P "$SELVEDGE_MQTT_PASSWORD" -t 'spBv1.0/plant/DCMD/edge-dev' -m hi
+mosquitto_pub -h localhost -u kyubi -P "$KYUBI_MQTT_PASSWORD" -t 'spBv1.0/plant/DCMD/edge-dev' -m hi
 
 # Clean up.
 docker stop weft-mosquitto opc-plc && rm -rf demo-weft
@@ -75,7 +75,7 @@ to see each topic with the payload's length instead.
 ## Tests (step 9)
 
 `#[ignore]` end-to-end tests and the soak need Docker; commands and what each proves are in
-ADR 0018 (Tests). The independent Sparkplug decode, with `selvedge run` publishing to the
+ADR 0018 (Tests). The independent Sparkplug decode, with `kyubi run` publishing to the
 broker above:
 
 ```sh

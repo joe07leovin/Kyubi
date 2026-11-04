@@ -1,0 +1,35 @@
+[package]
+name = "kyubi-connectors"
+description = "Protocol connectors (Connector adapters): OPC UA, Modbus, MQTT/Sparkplug."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kyubi-opcua-common.workspace = true
+async-opcua = { workspace = true, features = ["client"] }
+async-trait.workspace = true
+futures-core.workspace = true
+kyubi-core.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["codec"] }
+tracing.workspace = true
+tracing-core.workspace = true
+
+[dev-dependencies]
+bytes.workspace = true
+proptest.workspace = true
+rand.workspace = true
+rsa.workspace = true
+kyubi-core = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "test-util"] }
+toml.workspace = true
+trybuild.workspace = true
+x509-cert.workspace = true
+
+[lints]
+workspace = true

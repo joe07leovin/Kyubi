@@ -35,14 +35,14 @@ def prepare(out, broker_port=18840, plc_port=50000):
     passwd.chmod(0o600)
     (out / "credentials.json").write_text(json.dumps(passwords))
     (out / "credentials.json").chmod(0o600)
-    (out / "env.sh").write_text(f"export SELVEDGE_MQTT_PASSWORD='{passwords['reader']}'\nexport SELVEDGE_GATEWAY_MQTT_PASSWORD='{passwords['gateway']}'\n")
+    (out / "env.sh").write_text(f"export KYUBI_MQTT_PASSWORD='{passwords['reader']}'\nexport KYUBI_GATEWAY_MQTT_PASSWORD='{passwords['gateway']}'\n")
     (out / "env.sh").chmod(0o600)
     (out / "kill-switch").write_text("off\n")
     (out / "user").write_text("reader\n")
-    acl = "user gateway\ntopic read selvedge-command/return-demo/+/+\ntopic write selvedge-result/return-demo/+\n\nuser reader\ntopic write weft/#\ntopic write weft-meta/#\ntopic write spBv1.0/#\ntopic read spBv1.0/plant/NCMD/return-demo\n"
+    acl = "user gateway\ntopic read kyubi-command/return-demo/+/+\ntopic write kyubi-result/return-demo/+\n\nuser reader\ntopic write weft/#\ntopic write weft-meta/#\ntopic write spBv1.0/#\ntopic read spBv1.0/plant/NCMD/return-demo\n"
     for user in ("consumer-a", "consumer-c"):
-        acl += f"\nuser {user}\ntopic write selvedge-command/return-demo/{user}/request\ntopic read selvedge-result/return-demo/{user}\n"
-    acl += "\nuser operator-b\ntopic write selvedge-command/return-demo/operator-b/approve\ntopic read selvedge-result/return-demo/#\n\nuser observer\ntopic read selvedge-result/return-demo/#\ntopic read weft/#\ntopic read weft-meta/#\n"
+        acl += f"\nuser {user}\ntopic write kyubi-command/return-demo/{user}/request\ntopic read kyubi-result/return-demo/{user}\n"
+    acl += "\nuser operator-b\ntopic write kyubi-command/return-demo/operator-b/approve\ntopic read kyubi-result/return-demo/#\n\nuser observer\ntopic read kyubi-result/return-demo/#\ntopic read weft/#\ntopic read weft-meta/#\n"
     (out / "acl").write_text(acl)
     (out / "mosquitto.conf").write_text(f"listener {broker_port} 127.0.0.1\nallow_anonymous false\npassword_file {out/'passwd'}\nacl_file {out/'acl'}\npersistence false\n")
     (out / "channels.toml").write_text(f'''[edge]
@@ -70,7 +70,7 @@ host = "127.0.0.1"
 port = {broker_port}
 [weft.credentials]
 username_file = {q(str(out/'user'))}
-password_env = "SELVEDGE_MQTT_PASSWORD"
+password_env = "KYUBI_MQTT_PASSWORD"
 ''')
     (out / "gateway.toml").write_text(f'''edge = "return-demo"
 write_dir = {q(str(out/'state/write'))}
@@ -81,7 +81,7 @@ acknowledge_insecure_simulator = true
 broker_host = "127.0.0.1"
 broker_port = {broker_port}
 gateway_user = "gateway"
-password_env = "SELVEDGE_GATEWAY_MQTT_PASSWORD"
+password_env = "KYUBI_GATEWAY_MQTT_PASSWORD"
 requesters = ["consumer-a", "consumer-c"]
 approvers = ["operator-b"]
 [[points]]

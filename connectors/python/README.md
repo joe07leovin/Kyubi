@@ -1,6 +1,6 @@
 # Shared Python connector infrastructure
 
-This package is a development SDK, not an enabled Selvedge CMMS service. It has
+This package is a development SDK, not an enabled Kyubi CMMS service. It has
 no third-party runtime dependencies and targets Python 3.11+. No Docker needed.
 
 ```sh
@@ -22,7 +22,7 @@ to implement automatic activation/audit.
   "base_url": "https://example.invalid/api/",
   "resources": ["work_orders"],
   "poll_seconds": 30,
-  "bearer_env": "SELVEDGE_CMMS_TOKEN",
+  "bearer_env": "KYUBI_CMMS_TOKEN",
   "limits": {"timeout_s": 5, "response_bytes": 1048576, "attempts": 3}
 }
 ```

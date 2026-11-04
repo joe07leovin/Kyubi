@@ -3,7 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-10-29
 - **Milestone:** M2 (changes the `Connector` port of ADR 0001)
-- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Selvedge; names in this ADR are updated, its number and history are kept.
+- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.
 
 ## Context
 
@@ -58,7 +58,7 @@ pub enum GapCause {
     Silence = 2,
     /// Values were discarded, by our bounded queue or by the source's own.
     Overflow = 3,
-    /// Selvedge itself was not running (or not reading this channel).
+    /// Kyubi itself was not running (or not reading this channel).
     Downtime = 4,
     /// A value arrived but could not be re-encoded for storage (ADR 0008).
     EncodeFailure = 5,
@@ -101,7 +101,7 @@ fn run(&mut self, shutdown: BoxFuture<'static, ()>)
   certificate that is not trusted, or a configured node that does not exist.
   An `Err` is yielded for each such failure. If the connector cannot go on
   at all, the stream ends after it.
-- **The span while Selvedge was down** is recorded as a `Downtime` gap
+- **The span while Kyubi was down** is recorded as a `Downtime` gap
   (see below).
 
 ### Later: acknowledgements
@@ -135,7 +135,7 @@ is a further port change and gets its own ADR then.
 ### Downtime gaps
 
 After a restart, a connector cannot know by itself when each channel's data
-stopped. From M4 (pipeline wiring), `selvedge-bin` reads the last reading of
+stopped. From M4 (pipeline wiring), `kyubi-bin` reads the last reading of
 each channel from the raw log at startup and gives it to the connector.
 The connector's first event per channel is then a `Downtime` gap, from
 that reading's `t_wall` to the moment the connector started. Any time
@@ -144,9 +144,9 @@ with no earlier reading (new in the config) gets no downtime gap. The
 `GapCause` code exists from M2, so the encoding changes only once
 (ADR 0002, amendment 3).
 
-### As built (M4, `selvedge run`)
+### As built (M4, `kyubi run`)
 
-- `OpcUaSource::with_last_seen` takes the map; `selvedge-bin` builds it by scanning the raw log
+- `OpcUaSource::with_last_seen` takes the map; `kyubi-bin` builds it by scanning the raw log
   from the newest record back, in growing windows, until every configured channel is found.
 - A channel's time is its last **reading, or the end of its last gap if later**. After a graceful
   stop the closing gap (ADR 0013, shutdown tail) already covers last reading to stop, so the

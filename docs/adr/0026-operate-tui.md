@@ -5,7 +5,7 @@
 
 ## Decision
 
-`selvedge operate` renders the existing versioned StatusRead contract. The TUI
+`kyubi operate` renders the existing versioned StatusRead contract. The TUI
 has no filesystem, WAL, MQTT or OPC UA adapter dependency. The composition root
 supplies the same backend as `status`; StatusRead is Send so a dedicated bounded
 background reader can sample without blocking terminal input. Quit does not join
@@ -17,7 +17,7 @@ overlay. Below 40x12 a resize notice retains quit/help handling. Tab switches
 source versus publication-face navigation; j/k or arrows select, i/Enter inspect,
 ? shows current-screen help, Esc closes overlays, q/Ctrl+C quits. This screen has
 no apply, approval, device-write or configuration-edit path. Configure remains
-`selvedge open`; no fake Inspect tab implies the WAL browser already exists.
+`kyubi open`; no fake Inspect tab implies the WAL browser already exists.
 
 Reuse the shared terminal-native Theme, ANSI semantic palette, bold/reversed
 selection, NO_COLOR/--color never and Unicode/ASCII fallbacks. Clip by display
@@ -45,7 +45,7 @@ inspector; additional snapshots cover NO_COLOR and ASCII. The shared snapshot
 serializer records every cell style. Tests cover keys, stale/unavailable data,
 small terminals, unavailable acknowledgements, bounded/gapped trends, restart,
 clock rollback and stable selection. Existing Configure/review key and screen
-tests remain unchanged in behavior. `cargo run -p selvedge-tui --example operate
+tests remain unchanged in behavior. `cargo run -p kyubi-tui --example operate
 -- --dump` prints deterministic previews without a collector or terminal session.
 
 WAL Inspect, capacity/free-space sampling, command progress and per-device rate

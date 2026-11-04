@@ -159,18 +159,18 @@ Externally rotating the contents of referenced credential files/environment valu
 is not a change to the configuration document and is not versioned here.
 
 The collection CAS base hashes presence/length-framed original config bytes and
-current overlay and site-rule bytes (domain `selvedge-collection-base-v1` followed by NUL).
+current overlay and site-rule bytes (domain `\x73elvedge-collection-base-v1` followed by NUL).
 Before first workspace apply it is already a SHA-256, not `none`. The independent
 mapping base retains the exported mapping SHA-256. Both are checked again under
 the common store lock after preview. A collection-only edit is caught even when
 the mapping digest stays identical. Including site rules also refuses a stale revision
 when another import only changes those rules. Configuration editors outside this lock are
-not controlled by Selvedge; startup and candidate validation check the config
+not controlled by Kyubi; startup and candidate validation check the config
 binding and a running process keeps its already-resolved settings.
 
 Staging fsyncs mapping/rules/collection and directories, then writes the existing
 pending marker. Its optional revision_digest binds presence/length-framed mapping,
-rules and collection bytes (domain `selvedge-workspace-revision-v1` plus NUL).
+rules and collection bytes (domain `\x73elvedge-workspace-revision-v1` plus NUL).
 The marker's mapping digest remains separately available for legacy recovery.
 The atomic current pointer activates all files together. Workspace audit provenance
 uses this complete revision digest; legacy provenance stays mapping-only. Bundle
@@ -181,7 +181,7 @@ recovery/activation, and active workspace integrity is checked against sealed au
 Mapping-only imports preserve collection bytes and audit the resulting full bundle.
 
 run holds the same lock through recovery, validation, source construction, names
-and Weft preparation. It releases the lock before collecting; apply never changes
+and Kyubi Host preparation. It releases the lock before collecting; apply never changes
 those already-built objects. Restart selects enabled channels, while publication
 uses their intersection with approved mappings. Disabled approved mappings remain
 stored. A revision with zero approved mappings is allowed. A revision with zero
@@ -213,7 +213,7 @@ in the TUI. Step 4 still needs Excel collection interchange and equipment templa
 
 ## Step 3: connection-first terminal workspace (implemented)
 
-`selvedge workspace open [--by NAME]` lists configured connections and resumes a
+`kyubi workspace open [--by NAME]` lists configured connections and resumes a
 retained draft if present. Enter browses the chosen connection directly: no CSV
 export/import step and no collection process starts. Connection creation, endpoint,
 security and credential editing remain in the validated configuration file. This
@@ -393,7 +393,7 @@ change selection or start live reading.
 
 The palette uses terminal-default canvas colours. Colour mode bars stay unfilled;
 one accent supplies focused borders, active tabs and uniform selection bands.
-Status colours remain semantic. Explicit SELVEDGE_NERD_FONT=1 enables Font Awesome
+Status colours remain semantic. Explicit KYUBI_NERD_FONT=1 enables Font Awesome
 private-use glyphs already supplied by a configured Nerd Font. No font is bundled,
 downloaded or auto-detected. Standard Unicode is the default; ASCII locales disable
 private-use glyphs. No source or state format changes accompany this refinement.

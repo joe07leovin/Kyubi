@@ -18,7 +18,7 @@ EOF and offset overflow. Every operation supplies an explicit offset. File
 flushes still happen before acknowledgement; flush errors remain fatal and
 are never retried. Rust File::sync_data/sync_all use FlushFileBuffers.
 
-A small selvedge-fs adapter shares file publication between WAL, mapping
+A small kyubi-fs adapter shares file publication between WAL, mapping
 bundles and MQTT checkpoints; it depends on no other adapter or domain crate.
 The only project-owned unsafe code is its narrowly isolated Windows FFI module,
 with checked NUL-terminated UTF-16 paths and safety comments. Other crates

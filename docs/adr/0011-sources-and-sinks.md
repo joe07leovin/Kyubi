@@ -7,10 +7,10 @@
 ## Context
 
 The data-in port was called `Connector` (ADR 0001, 0007). The plan now has
-systems that Selvedge both reads from and writes to:
+systems that Kyubi both reads from and writes to:
 
 - **MQTT:** readings come in from a broker (Sparkplug B, plain topics), and
-  Weft (ADR 0006) sends readings out to a broker.
+  Kyubi Host (ADR 0006) sends readings out to a broker.
 - **The cloud:** it imports edge logs (ADR 0004) and may forward them on.
 - **Parquet:** files written from sealed segments (ADR 0010).
 
@@ -37,7 +37,7 @@ direction.
 behaviour stay as they are; no hash or record changes.
 
 Earlier ADRs keep their wording; where they say `Connector`, read
-`Source`. The crate `selvedge-connectors` keeps its name until it is split
+`Source`. The crate `kyubi-connectors` keeps its name until it is split
 into packages per system (below).
 
 ### One package per system
@@ -49,7 +49,7 @@ implements a `Source`, a `Sink`, or both, as the system needs:
 |---|---|---|
 | OPC UA | yes | **never** |
 | Modbus | yes | **never** |
-| MQTT / Sparkplug B | yes (subscribe) | yes (Weft, ADR 0006) |
+| MQTT / Sparkplug B | yes (subscribe) | yes (Kyubi Host, ADR 0006) |
 | Cloud | yes (import an edge's sealed log, ADR 0004) | yes (forward) |
 | Parquet | no | yes (ADR 0010) |
 
@@ -63,7 +63,7 @@ implements a `Source`, a `Sink`, or both, as the system needs:
 
 ### The Sink port
 
-The `Sink` trait is **defined with the first Sink that is built** (Weft, M6, or Parquet export, M6b), in core, from what that Sink needs.
+The `Sink` trait is **defined with the first Sink that is built** (Kyubi Host, M6, or Parquet export, M6b), in core, from what that Sink needs.
 Not before: a port designed without a user guesses. Expected shape: it
 reads sealed records through `LogReplay` and keeps its own position.
 
@@ -78,6 +78,6 @@ reads sealed records through `LogReplay` and keeps its own position.
 ## Alternatives considered
 
 - **Keep `Connector`.** Ambiguous once data flows out as well.
-- **One package per direction** (`selvedge-mqtt-in`, `selvedge-mqtt-out`).
+- **One package per direction** (`kyubi-mqtt-in`, `kyubi-mqtt-out`).
   Duplicates connection and security code for the same system.
 - **Define `Sink` now.** No Sink exists yet to shape it.

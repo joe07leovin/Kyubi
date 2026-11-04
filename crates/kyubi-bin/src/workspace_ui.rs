@@ -1,0 +1,978 @@
+//! Workspace I/O adapter: retained draft and one cancellable discovery worker.
+use super::*;
+use kyubi_core::mapping_revision::ExportMetadata;
+use kyubi_core::mapping_workspace::{WorkspaceConnection, WorkspaceLoad};
+use kyubi_core::ports::WorkspaceIo;
+use kyubi_core::{ChannelAddress, DeviceId, Protocol};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::Duration;
+use tokio_util::sync::CancellationToken;
+
+const BROWSE_BOUND: Duration = Duration::from_secs(90);
+const DRAFT: &str = "workspace-draft.json";
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Saved {
+    version: u32,
+    mapping: String,
+    stored_mapping: String,
+    collection: Collection,
+    original_collection: Collection,
+    collection_base: String,
+    observed: Vec<(String, String)>,
+}
+
+struct Discovery {
+    draft: MappingWorkspace,
+    collection: Collection,
+    notice: String,
+}
+
+/// Production composition; no adapter types cross into the terminal crate.
+struct Backend {
+    config: PathBuf,
+    by: Option<String>,
+    diagnostics: tracing::Dispatch,
+    connections: Vec<WorkspaceConnection>,
+    collection: Collection,
+    path: PathBuf,
+    fingerprint: Option<String>,
+    blocked: bool,
+    worker: Option<Receiver<Result<Discovery, String>>>,
+    cancel: CancellationToken,
+    running: Arc<AtomicBool>,
+    _lock: crate::mapping_export::DestinationLock,
+}
+
+/// Open configured connections directly, resuming a retained draft if present.
+pub(crate) fn open(config: &Path, by: Option<String>) -> anyhow::Result<()> {
+    let backend = Backend::new(config, by)?;
+    let diagnostics = backend.diagnostics.clone();
+    tracing::dispatcher::with_default(&diagnostics, || {
+        kyubi_tui::run::run_application(
+            Box::new(backend),
+            Box::new(crate::inspect::Backend::new(config)),
+            Box::new(crate::inspect::Backend::business(config)),
+            Box::new(crate::operations::Backend {
+                state: crate::state::dir(config),
+            }),
+            kyubi_tui::theme::Theme::new(
+                !crate::style::enabled(crate::style::Stream::Out)
+                    || std::env::var_os("NO_COLOR").is_some(),
+                kyubi_tui::theme::utf8_locale(),
+            ),
+        )
+    })
+    .map_err(anyhow::Error::from)
+}
+
+impl Backend {
+    fn new(config: &Path, by: Option<String>) -> anyhow::Result<Self> {
+        let channels = load_for_edit(config)?;
+        let store = crate::state::store(config);
+        let folder = crate::state::dir(config);
+        std::fs::create_dir_all(&folder)?;
+        let path = folder.join(DRAFT);
+        let lock = crate::mapping_export::lock_destination(&path)?;
+        let fingerprint = file_digest(&path)?;
+        let log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(folder.join("workspace.log"))?;
+        let diagnostics = tracing::Dispatch::new(
+            tracing_subscriber::fmt()
+                .with_ansi(false)
+                .with_writer(std::sync::Mutex::new(log))
+                .finish(),
+        );
+        Ok(Self {
+            config: config.to_owned(),
+            diagnostics,
+            by,
+            connections: channels
+                .opcua
+                .devices
+                .iter()
+                .map(|d| WorkspaceConnection {
+                    id: d.id.clone(),
+                    description: "OPC UA; configured, not live".into(),
+                })
+                .collect(),
+            collection: capture(config, &store)?,
+            path,
+            fingerprint,
+            blocked: false,
+            worker: None,
+            cancel: CancellationToken::new(),
+            running: Arc::new(AtomicBool::new(false)),
+            _lock: lock,
+        })
+    }
+
+    fn doc_for(&self, draft: &MappingWorkspace, original: bool) -> anyhow::Result<Collection> {
+        let enabled: BTreeSet<_> = if original {
+            draft.original_collection()
+        } else {
+            draft.collection()
+        }
+        .iter()
+        .map(SignalKey::of)
+        .collect();
+        let mut doc = self.collection.clone();
+        for device in &mut doc.devices {
+            for channel in &mut device.channels {
+                channel.enabled = enabled.contains(&SignalKey {
+                    device: DeviceId::new(device.id.clone())?,
+                    address: ChannelAddress::new(
+                        channel
+                            .node
+                            .parse::<kyubi_connectors::opcua::NodeAddress>()?
+                            .to_string(),
+                    )?,
+                });
+            }
+        }
+        Ok(doc)
+    }
+
+    fn candidate(
+        &self,
+        draft: &MappingWorkspace,
+    ) -> anyhow::Result<(
+        Vec<u8>,
+        kyubi_core::mapping_review::SerializedReview,
+        kyubi_core::mapping_workspace::WorkspaceRevision,
+    )> {
+        let bytes = serde_json::to_vec_pretty(&self.doc_for(draft, false)?)?;
+        let active = validate_collection(&self.config, &bytes)?;
+        let revision = draft.prepare(
+            &active.standards,
+            &active
+                .enterprise
+                .clone()
+                .unwrap_or(Isa95Segment::new("none")?),
+        )?;
+        let actual: BTreeSet<_> = sources(&active).iter().map(SignalKey::of).collect();
+        if actual != draft.collection().iter().map(SignalKey::of).collect() {
+            return Err(anyhow!(
+                "collection catalog no longer matches the draft; refresh discovery"
+            ));
+        }
+        let serialized =
+            crate::mapping_review::serialize(draft.review(), Some(&draft.base().mapping))
+                .map_err(anyhow::Error::msg)?;
+        let store = crate::state::store(&self.config);
+        mapping_commit::verify_active(&store)?;
+        mapping_commit::check_base(
+            &store,
+            &draft.base().mapping.base_digest,
+            &serialized.mapping,
+        )?;
+        if collection_head(&self.config, &store)? != draft.base().collection_digest {
+            return Err(anyhow!(
+                "collection or connection configuration changed; reopen from a new workspace after retaining this draft"
+            ));
+        }
+        Ok((bytes, serialized, revision))
+    }
+
+    fn resume_inner(&mut self) -> anyhow::Result<Option<WorkspaceLoad>> {
+        if self.fingerprint.is_none() {
+            return Ok(None);
+        }
+        let saved: Saved = serde_json::from_slice(&std::fs::read(&self.path)?)?;
+        self.restore(saved).map(Some)
+    }
+
+    fn restore(&mut self, saved: Saved) -> anyhow::Result<WorkspaceLoad> {
+        if saved.version != 1 {
+            return Err(anyhow!("unsupported retained workspace version"));
+        }
+        let rows = kyubi_mapping_csv::read_mapping(saved.mapping.as_bytes())?;
+        let metadata = kyubi_mapping_csv::read_export_metadata(saved.mapping.as_bytes())?
+            .ok_or_else(|| anyhow!("retained draft has no mapping base"))?;
+        let catalog = validate_collection(&self.config, &serde_json::to_vec(&saved.collection)?)?
+            .mapping_catalog
+            .unwrap_or_default();
+        let original = sources(&validate_collection(
+            &self.config,
+            &serde_json::to_vec(&saved.original_collection)?,
+        )?);
+        let stored = kyubi_mapping_csv::read_mapping(saved.stored_mapping.as_bytes())?;
+        let mut draft = MappingWorkspace::new(
+            ReviewSession::new(
+                rows,
+                stored,
+                MappingSchema::current().for_standards(
+                    &validate_collection(&self.config, &serde_json::to_vec(&saved.collection)?)?
+                        .standards,
+                ),
+            ),
+            catalog,
+            original,
+            WorkspaceBase {
+                mapping: metadata,
+                collection_digest: saved.collection_base,
+            },
+        )?;
+        set_collection(
+            &mut draft,
+            &sources(&validate_collection(
+                &self.config,
+                &serde_json::to_vec(&saved.collection)?,
+            )?),
+        )?;
+        let observed = saved
+            .observed
+            .into_iter()
+            .map(|(d, a)| {
+                Ok(SignalKey {
+                    device: DeviceId::new(d)?,
+                    address: ChannelAddress::new(a)?,
+                })
+            })
+            .collect::<anyhow::Result<BTreeSet<_>>>()?;
+        draft.set_discovered(observed)?;
+        self.collection = saved.collection;
+        Ok(WorkspaceLoad { saved:true,workspace:draft,notice:"Retained metadata snapshot; no live readings. Both original bases retained; stale apply will be refused.".into()})
+    }
+
+    fn save_inner(&mut self, draft: &MappingWorkspace) -> anyhow::Result<()> {
+        if self.blocked {
+            return Err(anyhow!(
+                "retained draft could not be read; move it aside explicitly and reopen before creating a replacement"
+            ));
+        }
+        if file_digest(&self.path)? != self.fingerprint {
+            return Err(anyhow!(
+                "draft changed outside this TUI; save refused; retain your edits before reopening"
+            ));
+        }
+        let serialized =
+            crate::mapping_review::serialize(draft.review(), Some(&draft.base().mapping))
+                .map_err(anyhow::Error::msg)?;
+        let saved = Saved {
+            version: 1,
+            mapping: String::from_utf8(serialized.draft)?,
+            stored_mapping: String::from_utf8(kyubi_mapping_csv::write_mapping(
+                draft.review().stored_rows(),
+            )?)?,
+            collection: self.doc_for(draft, false)?,
+            original_collection: self.doc_for(draft, true)?,
+            collection_base: draft.base().collection_digest.clone(),
+            observed: draft
+                .catalog()
+                .iter()
+                .filter(|c| draft.was_discovered(&SignalKey::of(c)))
+                .map(|c| (c.device.to_string(), c.address.to_string()))
+                .collect(),
+        };
+        let bytes = serde_json::to_vec_pretty(&saved)?;
+        crate::mapping_export::write_atomically(&self.path, &bytes)?;
+        self.fingerprint = Some(mapping_commit::digest_of(&bytes));
+        Ok(())
+    }
+}
+
+impl WorkspaceIo for Backend {
+    fn connections(&self) -> Vec<WorkspaceConnection> {
+        self.connections.clone()
+    }
+    fn resume(&mut self) -> Result<Option<WorkspaceLoad>, String> {
+        let result = self
+            .resume_inner()
+            .map_err(|e| format!("Retained draft {}: {e:#}", self.path.display()));
+        if result.is_err() {
+            self.blocked = true;
+        }
+        result
+    }
+    fn browse(&mut self, device: &DeviceId, draft: Option<MappingWorkspace>) -> Result<(), String> {
+        if self.blocked {
+            return Err("Retained draft is unreadable; move it aside explicitly and reopen before browsing a replacement.".into());
+        }
+        if self.running.load(Ordering::Acquire) {
+            return Err(
+                "Previous browse is still cancelling; try again shortly. No second worker started."
+                    .into(),
+            );
+        }
+        self.cancel();
+        self.cancel = CancellationToken::new();
+        let cancel = self.cancel.clone();
+        let running = self.running.clone();
+        running.store(true, Ordering::Release);
+        let config = self.config.clone();
+        let diagnostics = self.diagnostics.clone();
+        let device = device.clone();
+        let collection = self.collection.clone();
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.worker = Some(rx);
+        std::thread::Builder::new()
+            .name("workspace-browse".into())
+            .spawn(move || {
+                let _alive = WorkerAlive(running);
+                let _diagnostics = tracing::dispatcher::set_default(&diagnostics);
+                let result = (|| -> anyhow::Result<Discovery> {
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()?;
+                    let result = runtime.block_on(browse_bounded(
+                        cancel,
+                        BROWSE_BOUND,
+                        discover(&config, &device, draft, collection),
+                    ));
+                    runtime.shutdown_timeout(Duration::from_secs(1));
+                    result
+                })()
+                .map_err(|e| format!("{e:#}"));
+                let _ = tx.send(result);
+            })
+            .map_err(|e| {
+                self.running.store(false, Ordering::Release);
+                self.worker = None;
+                e.to_string()
+            })?;
+        Ok(())
+    }
+    fn poll(&mut self) -> Option<Result<WorkspaceLoad, String>> {
+        let result = match self.worker.as_ref()?.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err("Browse worker stopped without a result; previous draft unchanged".into())
+            }
+        };
+        self.worker = None;
+        Some(result.map(|result| {
+            self.collection = result.collection;
+            WorkspaceLoad {
+                saved: false,
+                workspace: result.draft,
+                notice: result.notice,
+            }
+        }))
+    }
+    fn cancel(&mut self) {
+        self.cancel.cancel();
+        self.worker = None;
+    }
+    fn templates(&self) -> Result<Vec<String>, String> {
+        crate::equipment_templates::read(
+            &crate::state::dir(&self.config).join("equipment-templates.json"),
+        )
+        .map(|items| items.into_iter().map(|p| p.name).collect())
+        .map_err(|e| format!("{e:#}"))
+    }
+    fn capture_template(
+        &mut self,
+        draft: &MappingWorkspace,
+        source: &SignalKey,
+        name: &str,
+    ) -> Result<(), String> {
+        let pattern = kyubi_core::mapping_template::capture(draft, source, name)
+            .map_err(|e| e.to_string())?;
+        crate::equipment_templates::store(
+            &crate::state::dir(&self.config).join("equipment-templates.json"),
+            pattern,
+        )
+        .map_err(|e| format!("{e:#}"))
+    }
+    fn propose_template(
+        &self,
+        draft: &MappingWorkspace,
+        target: &SignalKey,
+        name: &str,
+    ) -> Result<kyubi_core::mapping_template::TemplateProposal, String> {
+        let pattern = crate::equipment_templates::read(
+            &crate::state::dir(&self.config).join("equipment-templates.json"),
+        )
+        .map_err(|e| format!("{e:#}"))?
+        .into_iter()
+        .find(|p| p.name == name)
+        .ok_or_else(|| "equipment pattern no longer exists".to_owned())?;
+        kyubi_core::mapping_template::propose(draft, &pattern, target).map_err(|e| e.to_string())
+    }
+    fn save(&mut self, draft: &MappingWorkspace) -> Result<(), String> {
+        self.save_inner(draft).map_err(|e| format!("{e:#}"))
+    }
+    fn preview(&self, draft: &MappingWorkspace) -> Result<String, String> {
+        (|| -> anyhow::Result<String> {
+            let (_, serialized, revision) = self.candidate(draft)?;
+            let mut output = Vec::new();
+            use std::io::Write;
+            writeln!(
+                output,
+                "Whole workspace: {} rows (includes hidden rows)",
+                revision.mapping.rows.len()
+            )?;
+            writeln!(
+                output,
+                "Collection: {} enabled, {} disabled; {} selected for collection",
+                revision.collection_changes.enabled.len(),
+                revision.collection_changes.disabled.len(),
+                revision.collection.len()
+            )?;
+            writeln!(
+                output,
+                "Mapping: {} Yes; publication: {} eligible",
+                revision.mapping.mapped,
+                revision.publishable.len()
+            )?;
+            crate::mapping_import::write_changes(
+                &mut output,
+                &crate::state::store(&self.config),
+                &serialized.changes,
+            )?;
+            for c in &revision.collection_changes.enabled {
+                writeln!(output, "Collect + {}:{}", c.device, c.address)?;
+            }
+            for c in &revision.collection_changes.disabled {
+                writeln!(output, "Collect - {}:{}", c.device, c.address)?;
+            }
+            let ontology =
+                crate::ontology::load_or_shipped(load_for_edit(&self.config)?.ontology.as_deref());
+            for warning in
+                kyubi_core::mapping_ontology::check_ontology(&ontology, &revision.mapping.rows)
+                    .warnings
+            {
+                writeln!(output, "Warning: {warning:?}")?;
+            }
+            writeln!(
+                output,
+                "Run validates this revision live. Check activation after apply. No PLC writes. [y] apply  [Esc] cancel"
+            )?;
+            Ok(String::from_utf8(output)?)
+        })()
+        .map_err(|e| format!("{e:#}"))
+    }
+    fn apply(&mut self, draft: &MappingWorkspace) -> Result<WorkspaceLoad, String> {
+        (|| -> anyhow::Result<WorkspaceLoad> {
+            let (collection, serialized, revision) = self.candidate(draft)?;
+            let channels = validate_collection(&self.config, &collection)?;
+            let change = serialized.change(
+                crate::mapping_history::who(self.by.as_deref())?,
+                crate::log_view::now(),
+                DRAFT.into(),
+            );
+            let store = crate::state::store(&self.config);
+            mapping_commit::commit_inner(
+                &store,
+                &serialized.mapping,
+                None,
+                &channels.edge_id(None)?,
+                change,
+                &revision.base.mapping.base_digest,
+                Some(mapping_commit::CollectionCommit {
+                    config: &self.config,
+                    expected: &revision.base.collection_digest,
+                    bytes: &collection,
+                }),
+            )?;
+            self.collection = serde_json::from_slice(&collection)?;
+            let rows = revision.mapping.rows;
+            let stored = rows
+                .iter()
+                .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
+                .cloned()
+                .collect();
+            let active = sources(&channels);
+            let observed = draft
+                .catalog()
+                .iter()
+                .filter(|c| draft.was_discovered(&SignalKey::of(c)))
+                .map(SignalKey::of)
+                .collect();
+            let mut workspace = MappingWorkspace::new(
+                ReviewSession::new(
+                    rows,
+                    stored,
+                    MappingSchema::current().for_standards(&channels.standards),
+                ),
+                draft.catalog(),
+                active,
+                WorkspaceBase {
+                    mapping: ExportMetadata {
+                        base_digest: mapping_commit::head_digest(&store)?,
+                        captured_at: crate::mapping_export::utc_text(std::time::SystemTime::now()),
+                    },
+                    collection_digest: collection_head(&self.config, &store)?,
+                },
+            )?;
+            workspace.set_discovered(observed)?;
+            let result = self.save_inner(&workspace);
+            let saved = result.is_ok();
+            let notice = match result {
+                Ok(()) => {
+                    "Stored. Run validates mapping, collection and connection changes live; check runtime activation. Retained draft saved.".into()
+                }
+                Err(e) => format!("Stored. Check runtime activation. Retained draft save failed: {e:#}"),
+            };
+            Ok(WorkspaceLoad {
+                saved,
+                workspace,
+                notice,
+            })
+        })()
+        .map_err(|e| format!("{e:#}"))
+    }
+}
+impl Drop for Backend {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+fn file_digest(path: &Path) -> anyhow::Result<Option<String>> {
+    match std::fs::read(path) {
+        Ok(b) => Ok(Some(mapping_commit::digest_of(&b))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+fn set_collection(draft: &mut MappingWorkspace, channels: &[SourceChannel]) -> anyhow::Result<()> {
+    draft.select_filtered(&ReviewFilter::default());
+    draft.collect_selected(false);
+    draft.clear_selection();
+    for channel in channels {
+        draft.select(SignalKey::of(channel), true)?;
+    }
+    draft.collect_selected(true);
+    draft.clear_selection();
+    Ok(())
+}
+
+async fn discover(
+    config: &Path,
+    id: &DeviceId,
+    old: Option<MappingWorkspace>,
+    collection: Collection,
+) -> anyhow::Result<Discovery> {
+    let channels = load_for_edit(config)?;
+    let config_digest = mapping_commit::digest_of(config_text(config)?.as_bytes());
+    let mut collection = collection;
+    let old = match old {
+        Some(draft) => Some(draft),
+        None => {
+            let connection = crate::browse::find(&channels.opcua, id.as_str())?;
+            let empty = kyubi_connectors::opcua::BrowseReport {
+                root: connection.browse.root.clone(),
+                variables: Vec::new(),
+                nodes_found: 0,
+                limits_reached: vec![kyubi_connectors::opcua::LimitReached::Nodes],
+                skipped: Vec::new(),
+            };
+            Some(
+                merge_discovery(
+                    config,
+                    id,
+                    None,
+                    &channels,
+                    &empty,
+                    &std::collections::HashMap::new(),
+                    &mut collection,
+                )?
+                .draft,
+            )
+        }
+    };
+    if collection.config_digest != config_digest {
+        return Err(anyhow!(
+            "connection configuration changed before browse; previous draft unchanged"
+        ));
+    }
+    let device = crate::browse::find(&channels.opcua, id.as_str())?;
+    let edge = channels.edge_id(None)?;
+    let (report, properties) = crate::browse::with_session(device, &edge, async |session| {
+        let report = kyubi_connectors::opcua::browse(
+            session,
+            &device.browse,
+            kyubi_connectors::opcua::BrowseOptions::default(),
+        )
+        .await?;
+        let nodes = report
+            .variables
+            .iter()
+            .map(|v| v.node.clone())
+            .collect::<Vec<_>>();
+        let properties = kyubi_connectors::opcua::read_properties(
+            session,
+            &nodes,
+            kyubi_connectors::opcua::BrowseOptions::default(),
+        )
+        .await?;
+        Ok((report, properties))
+    })
+    .await?;
+    if mapping_commit::digest_of(config_text(config)?.as_bytes()) != config_digest {
+        return Err(anyhow!(
+            "connection configuration changed during browse; previous draft unchanged"
+        ));
+    }
+    merge_discovery(
+        config,
+        id,
+        old,
+        &channels,
+        &report,
+        &properties,
+        &mut collection,
+    )
+}
+
+fn merge_discovery(
+    config: &Path,
+    id: &DeviceId,
+    old: Option<MappingWorkspace>,
+    channels: &Channels,
+    report: &kyubi_connectors::opcua::BrowseReport,
+    properties: &std::collections::HashMap<
+        kyubi_connectors::opcua::NodeAddress,
+        kyubi_connectors::opcua::EngineeringProperties,
+    >,
+    collection: &mut Collection,
+) -> anyhow::Result<Discovery> {
+    let store = crate::state::store(config);
+    let lock = crate::mapping_export::lock_destination(&store)?;
+    mapping_commit::reconcile(&store, &mut std::io::sink())?;
+    let fresh = if old.is_none() {
+        Some(validate_collection(
+            config,
+            &serde_json::to_vec(&capture(config, &store)?)?,
+        )?)
+    } else {
+        None
+    };
+    let channels = fresh.as_ref().unwrap_or(channels);
+    if old.is_none() {
+        *collection = capture(config, &store)?;
+    }
+    let held = mapping_bundle::current(&store)?;
+    let (existing, stored, base, original, desired, mut catalog, mut observed) =
+        if let Some(draft) = old {
+            (
+                draft.review().snapshot().rows,
+                draft.review().stored_rows().to_vec(),
+                draft.base().clone(),
+                draft.original_collection(),
+                draft.collection(),
+                draft.catalog(),
+                draft
+                    .catalog()
+                    .iter()
+                    .filter(|c| draft.was_discovered(&SignalKey::of(c)))
+                    .map(SignalKey::of)
+                    .collect::<BTreeSet<_>>(),
+            )
+        } else {
+            let rows = match std::fs::read(&held.mapping) {
+                Ok(b) => kyubi_mapping_csv::read_mapping(&b)?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+                Err(e) => return Err(e.into()),
+            };
+            let stored = rows
+                .iter()
+                .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
+                .cloned()
+                .collect();
+            let original = sources(channels);
+            let catalog = channels
+                .mapping_catalog
+                .clone()
+                .unwrap_or_else(|| original.clone());
+            (
+                rows,
+                stored,
+                WorkspaceBase {
+                    mapping: ExportMetadata {
+                        base_digest: mapping_commit::head_digest(&store)?,
+                        captured_at: crate::mapping_export::utc_text(std::time::SystemTime::now()),
+                    },
+                    collection_digest: collection_head(config, &store)?,
+                },
+                original.clone(),
+                original,
+                catalog,
+                BTreeSet::new(),
+            )
+        };
+    // Drop only untouched placeholders for this connection so live metadata
+    // receives the normal suggestion pipeline. Never replace engineer edits.
+    let mut existing = existing;
+    existing.retain(|r| {
+        !(r.device == id.as_str()
+            && r.reason == "Configured source; not browsed"
+            && r.site.is_empty()
+            && r.area.is_empty()
+            && r.unit.is_empty()
+            && r.equipment.is_empty()
+            && r.signal.is_empty()
+            && r.status == "suggested")
+    });
+    let rules = crate::mapping_export::read_stored_rules(&held.rules)?;
+    let mut rows = crate::mapping_export::workspace_rows(
+        channels,
+        id.as_str(),
+        report,
+        properties,
+        existing,
+        &rules,
+    );
+    observed.retain(|key| &key.device != id);
+    let doc = collection
+        .devices
+        .iter_mut()
+        .find(|d| d.id == id.as_str())
+        .ok_or_else(|| anyhow!("connection no longer configured"))?;
+    for variable in &report.variables {
+        let source = SourceChannel {
+            device: id.clone(),
+            protocol: Protocol::OpcUa,
+            address: ChannelAddress::new(variable.node.to_string())?,
+            encoding: variable.suggested,
+        };
+        let key = SignalKey::of(&source);
+        if let Some(previous) = catalog.iter().find(|c| SignalKey::of(c) == key) {
+            if previous != &source {
+                return Err(anyhow!(
+                    "source encoding changed at {}; resolve its configured encoding before refresh",
+                    source.address
+                ));
+            }
+        } else {
+            catalog.push(source.clone());
+        }
+        observed.insert(key);
+        if !doc
+            .channels
+            .iter()
+            .any(|c| c.node == source.address.as_str())
+        {
+            doc.channels.push(Channel {
+                node: source.address.to_string(),
+                encoding: source.encoding.name().into(),
+                enabled: false,
+                sampling_interval_ms: None,
+                queue_size: None,
+            });
+        }
+    }
+    // Opaque/unreadable variables are retained as explicit disabled catalog
+    // entries. The standard suggestion path supplies their reason/No status.
+    for row in &rows {
+        if row.device == id.as_str()
+            && !catalog
+                .iter()
+                .any(|c| c.device.as_str() == row.device && c.address.as_str() == row.address)
+        {
+            let node: kyubi_connectors::opcua::NodeAddress = row.address.parse()?;
+            let source = SourceChannel {
+                device: id.clone(),
+                protocol: Protocol::OpcUa,
+                address: ChannelAddress::new(node.to_string())?,
+                encoding: kyubi_core::PayloadEncoding::OpcUaBinary,
+            };
+            if !doc
+                .channels
+                .iter()
+                .any(|c| c.node == source.address.as_str())
+            {
+                doc.channels.push(Channel {
+                    node: source.address.to_string(),
+                    encoding: source.encoding.name().into(),
+                    enabled: false,
+                    sampling_interval_ms: None,
+                    queue_size: None,
+                });
+            }
+            catalog.push(source);
+        }
+    }
+    for c in &catalog {
+        if !rows
+            .iter()
+            .any(|r| r.device == c.device.as_str() && r.address == c.address.as_str())
+        {
+            rows.push(RawMappingRow {
+                row: rows.len() + 2,
+                device: c.device.to_string(),
+                address: c.address.to_string(),
+                status: "suggested".into(),
+                reason: "Configured source; not browsed".into(),
+                ..Default::default()
+            });
+        }
+    }
+    let mut draft = MappingWorkspace::new(
+        ReviewSession::new(
+            rows,
+            stored,
+            MappingSchema::current().for_standards(&channels.standards),
+        ),
+        catalog,
+        original,
+        base,
+    )?;
+    set_collection(&mut draft, &desired)?;
+    draft.set_discovered(observed)?;
+    drop(lock);
+    Ok(Discovery {
+        draft,
+        collection: collection.clone(),
+        notice: format!(
+            "Metadata snapshot: {} variables; {} unreadable; limits: {:?}. No live readings. New signals are not collected until enabled.",
+            report.variables.len(),
+            report.skipped.len(),
+            report.limits_reached
+        ),
+    })
+}
+
+async fn browse_bounded<T>(
+    cancel: CancellationToken,
+    bound: Duration,
+    work: impl std::future::Future<Output = anyhow::Result<T>>,
+) -> anyhow::Result<T> {
+    tokio::select! {
+        biased;
+        _=cancel.cancelled()=>Err(anyhow!("Browse cancelled")),
+        result=tokio::time::timeout(bound,work)=>result.map_err(|_|anyhow!("Browse exceeded {:?}; previous draft unchanged",bound))?,
+    }
+}
+
+struct WorkerAlive(Arc<AtomicBool>);
+impl Drop for WorkerAlive {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Export the retained workspace, never an implicit current-state rebase.
+pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
+    let mut backend = Backend::new(config, None)?;
+    let load = backend
+        .resume_inner()?
+        .ok_or_else(|| anyhow!("no retained workspace; browse and save in workspace open first"))?;
+    let context = std::fs::read_to_string(&backend.path)?;
+    let mut choices = Vec::new();
+    for c in load.workspace.catalog() {
+        choices.push(kyubi_mapping_xlsx::workspace::CollectionChoice {
+            device: c.device.to_string(),
+            address: c.address.to_string(),
+            enabled: load.workspace.is_collected(&SignalKey::of(&c)),
+        });
+    }
+    let data = kyubi_mapping_xlsx::WorkbookData {
+        export: Some(load.workspace.base().mapping.clone()),
+        rows: load.workspace.review().snapshot().rows,
+        workspace: Some(kyubi_mapping_xlsx::workspace::WorkspaceBook {
+            collection_base: load.workspace.base().collection_digest.clone(),
+            draft_digest: mapping_commit::digest_of(context.as_bytes()),
+            context,
+            collection: choices,
+        }),
+        ..Default::default()
+    };
+    let channels = load_for_edit(config)?;
+    let bytes = kyubi_mapping_xlsx::write_workbook(
+        &MappingSchema::current().for_standards(&channels.standards),
+        &data,
+        &crate::ontology::allowed_values(channels.ontology.as_deref()),
+    )?;
+    let _lock = crate::mapping_export::lock_destination(out)?;
+    crate::mapping_export::write_atomically(out, &bytes)?;
+    println!(
+        "Workspace workbook written. Edit mapping answers and independent Collection choices; close the TUI before importing."
+    );
+    Ok(())
+}
+
+/// Import only the exported workspace snapshot; compare both stored bases and
+/// the exact retained-draft fingerprint before save/apply. Legacy workbooks keep
+/// their existing mapping-only import path.
+pub(crate) fn import_book(
+    config: &Path,
+    args: &crate::cli::WorkspaceBookImportArgs,
+) -> anyhow::Result<()> {
+    let mut backend = Backend::new(config, args.by.clone())?;
+    let channels = load_for_edit(config)?;
+    let data = kyubi_mapping_xlsx::read_workbook(
+        &MappingSchema::current().for_standards(&channels.standards),
+        &std::fs::read(&args.file)?,
+    )?;
+    let context = data.workspace.ok_or_else(|| {
+        anyhow!(
+            "legacy mapping-only workbook: use mapping import; no collection choices were imported"
+        )
+    })?;
+    if backend.fingerprint.as_ref() != Some(&context.draft_digest)
+        || mapping_commit::digest_of(context.context.as_bytes()) != context.draft_digest
+    {
+        return Err(anyhow!(
+            "retained workspace changed since Excel export; re-export before importing; nothing overwritten"
+        ));
+    }
+    let mut saved: Saved = serde_json::from_str(&context.context)?;
+    let original = kyubi_mapping_csv::read_mapping(saved.mapping.as_bytes())?;
+    let keys = |rows: &[RawMappingRow]| {
+        rows.iter()
+            .map(|r| (r.device.clone(), r.address.clone()))
+            .collect::<BTreeSet<_>>()
+    };
+    if keys(&original) != keys(&data.rows) {
+        return Err(anyhow!(
+            "source rows were added/removed; use mapping No and Collection No instead"
+        ));
+    }
+    let metadata = kyubi_mapping_csv::read_export_metadata(saved.mapping.as_bytes())?;
+    if data.export != metadata || context.collection_base != saved.collection_base {
+        return Err(anyhow!("workspace export context changed; re-export"));
+    }
+    if !data.rules.is_empty() {
+        return Err(anyhow!(
+            "workspace workbooks edit mapping and collection only; Site rules edits must use a mapping-only workbook"
+        ));
+    }
+    for d in &mut saved.collection.devices {
+        for c in &mut d.channels {
+            let choice = context
+                .collection
+                .iter()
+                .find(|r| r.device == d.id && r.address == c.node)
+                .ok_or_else(|| anyhow!("collection source missing"))?;
+            c.enabled = choice.enabled;
+        }
+    }
+    saved.mapping = String::from_utf8(kyubi_mapping_csv::write_mapping_with_metadata(
+        &MappingSchema::current(),
+        &data.rows,
+        metadata.as_ref(),
+    )?)?;
+    let load = backend.restore(saved)?;
+    let preview = backend
+        .preview(&load.workspace)
+        .map_err(anyhow::Error::msg)?;
+    println!("{preview}");
+    if args.yes {
+        let applied = backend.apply(&load.workspace).map_err(anyhow::Error::msg)?;
+        println!("{}", applied.notice);
+    } else if args.save {
+        backend.save(&load.workspace).map_err(anyhow::Error::msg)?;
+        println!("Excel edits retained; no revision activated. Reopen workspace open to continue.");
+    } else {
+        println!(
+            "Preview only. --save retains edits for TUI; --yes applies the combined revision."
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "../tests/support/workspace_ui.rs"]
+mod tests;

@@ -1,8 +1,8 @@
 # Business connector contract v1
 
 Python, C# and Java plugins will submit the same JSON envelope. Rust validates
-it through `selvedge-ingest-json`; optional loopback durable ingestion is now available in `selvedge run`; see
-[business durable ingress](business-durable-ingress.md). `connectors/python/selvedge_connector/contract.py` is the
+it through `kyubi-ingest-json`; optional loopback durable ingestion is now available in `kyubi run`; see
+[business durable ingress](business-durable-ingress.md). `connectors/python/kyubi_connector/contract.py` is the
 reference producer, not a CMMS connector or an installed service.
 
 See `fixtures/business/submission-v1.json` and its independent known-answer file.
@@ -33,10 +33,10 @@ Receipt time is assigned locally by ingress, never by a plugin.
 All frames are an unsigned 64-bit big-endian byte length followed by those bytes.
 Text is UTF-8. SHA-256 is applied to the following concatenations:
 
-- Identity: ASCII `selvedge/business-identity/v1` + NUL; frames for scope,
+- Identity: ASCII `\x73elvedge/business-identity/v1` + NUL; frames for scope,
   instance, entity kind and external ID; revision strategy byte (native=0,
   content=1); frame containing native revision UTF-8 or raw 32-byte digest.
-- Content: ASCII `selvedge/business-content/v1` + NUL; operation byte
+- Content: ASCII `\x73elvedge/business-content/v1` + NUL; operation byte
   (upsert=0, deleted=1); encoding byte (json=0, bytes=1); payload frame.
 - Snapshot revision: SHA-256 of payload bytes alone.
 
@@ -65,7 +65,7 @@ retention limits are documented in the durable-ingress guide.
 
 ```sh
 PYTHONPATH=connectors/python python3 -m unittest discover -s connectors/python/tests
-cargo test -p selvedge-core -p selvedge-ingest-json
+cargo test -p kyubi-core -p kyubi-ingest-json
 ```
 
 The Rust and Python tests use the same frozen external vectors. Existing WAL

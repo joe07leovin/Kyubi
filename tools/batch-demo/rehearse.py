@@ -86,12 +86,12 @@ def run(binary, out):
     broker.mkdir()
     passwd = broker/"passwd"
     os.chown(broker,-1,pwd.getpwuid(os.stat(broker).st_uid).pw_gid)
-    subprocess.run([commands["mosquitto_passwd"], "-c", "-b", str(passwd), "selvedge", "selvedge-dev"], check=True)
+    subprocess.run([commands["mosquitto_passwd"], "-c", "-b", str(passwd), "kyubi", "kyubi-dev"], check=True)
     subprocess.run([commands["mosquitto_passwd"], "-b", str(passwd), "kairos", "kairos-dev"], check=True)
     shutil.copyfile(ROOT/"docs/weft/acl", broker/"acl")
     config = broker/"mosquitto.conf"
     config.write_text(f"listener {broker_port} 127.0.0.1\nallow_anonymous false\npassword_file {passwd}\nacl_file {broker/'acl'}\npersistence false\n")
-    env = dict(os.environ, TERM="xterm-256color", LANG="en_US.UTF-8", NO_COLOR="1", SELVEDGE_MQTT_PASSWORD="selvedge-dev")
+    env = dict(os.environ, TERM="xterm-256color", LANG="en_US.UTF-8", NO_COLOR="1", KYUBI_MQTT_PASSWORD="kyubi-dev")
     prefix = [str(binary), "--config", str(demo/"channels.toml"), "--state", str(demo/"state")]
     counter = 0
     def call(args):
@@ -232,10 +232,10 @@ def run(binary, out):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--bin", type=Path, default=ROOT/"target/debug/selvedge")
+    p.add_argument("--bin", type=Path, default=ROOT/"target/debug/kyubi")
     p.add_argument("--out", type=Path)
     args = p.parse_args()
-    out = args.out.resolve() if args.out else Path(tempfile.mkdtemp(prefix="selvedge-batch-rehearsal-"))
+    out = args.out.resolve() if args.out else Path(tempfile.mkdtemp(prefix="kyubi-batch-rehearsal-"))
     if args.out:
         out.mkdir(parents=True, exist_ok=False)
     print(json.dumps(run(args.bin.resolve(), out), indent=2))

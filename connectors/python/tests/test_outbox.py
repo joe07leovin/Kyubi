@@ -5,8 +5,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from selvedge_connector.contract import submission, identity_digest
-from selvedge_connector.outbox import Outbox, OutboxError
+from kyubi_connector.contract import submission, identity_digest
+from kyubi_connector.outbox import Outbox, OutboxError
 
 
 def item(revision="1", payload=b"{}"):
@@ -77,7 +77,7 @@ class OutboxTests(unittest.TestCase):
             self.assertFalse(box.has_page)
             with self.assertRaises(OutboxError):
                 self.open()
-            code = "from selvedge_connector.outbox import Outbox; Outbox(%r,scope='a',instance='cmms')" % str(self.path)
+            code = "from kyubi_connector.outbox import Outbox; Outbox(%r,scope='a',instance='cmms')" % str(self.path)
             child = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=5)
             self.assertNotEqual(child.returncode, 0)
             self.assertIn(b"already owned", child.stderr)
@@ -106,7 +106,7 @@ class OutboxTests(unittest.TestCase):
                 box.acknowledge(receipt(item(), 99))
 
     def test_runtime_recovers_before_polling_and_resumes_cursor(self):
-        from selvedge_connector.runtime import poll_to_outbox, Page
+        from kyubi_connector.runtime import poll_to_outbox, Page
         events = []
         class Reader:
             def check_cancelled(self):

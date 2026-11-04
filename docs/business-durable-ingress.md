@@ -5,7 +5,7 @@ The vendor-neutral path is now:
 ```text
 vendor page → plugin entity encoder → bounded SQLite outbox
                                       ↓ authenticated local HTTP
-                         existing selvedge run / sole raw WAL writer
+                         existing kyubi run / sole raw WAL writer
                                       ↓ sync complete
                          original RecordRef + envelope hash receipt
                                       ↓ all page items accepted
@@ -25,19 +25,19 @@ Create a policy file outside the repository:
 ```json
 {
   "bind": "127.0.0.1:18840",
-  "token_env": "SELVEDGE_BUSINESS_TOKEN",
+  "token_env": "KYUBI_BUSINESS_TOKEN",
   "sources": [{"scope": "plant-a", "instance": "cmms-1"}],
   "capacity": 10000
 }
 ```
 
-Set `SELVEDGE_BUSINESS_TOKEN` in both processes to the same randomly generated
+Set `KYUBI_BUSINESS_TOKEN` in both processes to the same randomly generated
 32–256 character printable ASCII credential, using your normal secret mechanism.
 Do not put its value in the policy, source code, shell history or audit notes.
 The source API credential and ingress credential are separate secrets.
 
 ```sh
-selvedge run --business-ingress /absolute/path/ingress.json
+kyubi run --business-ingress /absolute/path/ingress.json
 ```
 
 Use the usual workspace/config selection. The ingress is disabled without this
@@ -103,15 +103,15 @@ remain vendor capabilities, not guarantees manufactured by the outbox.
 
 ## View and rehearse
 
-Business records are readable through `selvedge read`, verifiable through
-`selvedge verify`, and visible in F3 Inspect inside `selvedge open`, including
+Business records are readable through `kyubi read`, verifiable through
+`kyubi verify`, and visible in F3 Inspect inside `kyubi open`, including
 identity, revision, attribution, digests and a bounded exact-byte payload preview.
-Business-specific Operate health, reviewed asset links and Weft projection are
+Business-specific Operate health, reviewed asset links and Kyubi Host projection are
 not implemented by this milestone.
 
 ```sh
 # From the source repository, with an already built current binary:
-python3 tools/business-demo/rehearse.py --binary /absolute/path/to/selvedge
+python3 tools/business-demo/rehearse.py --binary /absolute/path/to/kyubi
 PYTHONPATH=connectors/python python3 -m unittest discover -s connectors/python/tests -v
 ```
 

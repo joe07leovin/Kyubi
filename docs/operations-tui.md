@@ -3,7 +3,7 @@
 Status foundation and Operate implemented, 2026-11-03. WAL Inspect is implemented in the unified terminal. See [Operate decisions](adr/0026-operate-tui.md). [CLI usage](operations-status.md), [contract](adr/0025-operations-snapshots.md).
 This is the next UI milestone after the runtime interfaces are reliable. The supplied terminal reference informs hierarchy, restrained
 colour, sparklines and drill-down. Its example latency, quarantine, identity
-inference and auto-promotion are not existing Selvedge capabilities.
+inference and auto-promotion are not existing Kyubi capabilities.
 
 ## Three workspaces
 
@@ -23,14 +23,14 @@ carry meaning alone; Unicode and ASCII fallbacks remain complete. NO_COLOR
 keeps focus, text labels and emphasis. No images or fonts are required over SSH.
 
 ```text
-Selvedge  Configure | Operate | Inspect             workspace / last update
+Kyubi  Configure | Operate | Inspect             workspace / last update
 ┌ Connectors ─────────┐ ┌ Activity ────────────────────┐ ┌ Inspector ────────┐
 │ site               │ │ connector  health  values/s │ │ Source           │
 │ └ area             │ │ plc-1      up      ▂▃▅▆▅   │ │ address / type   │
 │   ├ plc-1          │ │ cmms-1     idle    ──────   │ │ last event       │
 │   └ cmms-1         │ │                            │ │                  │
 │                    │ │ WAL     append latency     │ │ Delivery         │
-│                    │ │ Weft    acknowledged lag   │ │ raw head / pos   │
+│                    │ │ Kyubi Host    acknowledged lag   │ │ raw head / pos   │
 │                    │ │ runtime active / requested │ │                  │
 │                    │ │                            │ │ Evidence         │
 │                    │ │ selected trend / time range│ │ linked RecordRef │
@@ -102,7 +102,7 @@ PLC writes, remote secrets or command approvals are added by this UI milestone.
    stable selection and large-log memory bounds. Rehearse on Windows/macOS/Linux.
 
 The status foundation now provides versioned source/session/append/PUBACK and
-per-face progress observations through `selvedge status`. Existing tools also provide
+per-face progress observations through `kyubi status`. Existing tools also provide
 60-second status lines, worst append time,
 view/gap entry counts, read/verify commands, command receipts, and the latest
 runtime decision cache. Operate consumes the measured status contract; WAL Inspect is available; capacity/free-space and richer command dashboards remain
@@ -116,7 +116,7 @@ filter to see its revisions. Select a row and press **Enter** for the full
 record reference and original evidence. Use **PgDn** to scan additional pages.
 
 
-**F4 Business** in `selvedge open` shows recorded business revisions beside the
+**F4 Business** in `kyubi open` shows recorded business revisions beside the
 selected record's context. Use **w** to narrow the view to openMAINT work orders,
 **/** to filter, and **Enter** to open WAL evidence. CRM and ERP observations
 can use this same view when present in the selected workspace.

@@ -13,13 +13,13 @@ engine, block ingestion, or grant any device write capability.
 
 ## Decision
 
-`selvedge-core::operations` defines read-only Snapshot/StatusRead, lifecycle and
+`kyubi-core::operations` defines read-only Snapshot/StatusRead, lifecycle and
 freshness types and optional small LinkObserver/PublishObserver ports. No runtime,
 filesystem, JSON, MQTT or OPC UA dependency enters core. The native adapters report
 session and acknowledgement events; they know no CLI, state directory or TUI.
 The composition root owns counters, a bounded observation registry and JSON I/O.
 
-`selvedge status` and `selvedge status --json` read `<state>/operations.json` through
+`kyubi status` and `kyubi status --json` read `<state>/operations.json` through
 the StatusRead adapter. Normal workspace context and `--config`/`--state` apply.
 JSON schema version 1 uses explicit units in keys; timestamps are local epoch
 milliseconds and measured durations use integer microseconds. Unsupported versions,

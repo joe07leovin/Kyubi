@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import unittest
-from selvedge_connector.contract import submission, identity_digest
+from kyubi_connector.contract import submission, identity_digest
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "business"
 

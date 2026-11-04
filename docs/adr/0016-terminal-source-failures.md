@@ -2,11 +2,11 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
-- **Milestone:** M4 (the `selvedge run` pipeline)
+- **Milestone:** M4 (the `kyubi run` pipeline)
 
 ## Context
 
-`selvedge run` fans out one source per device into one sealing log
+`kyubi run` fans out one source per device into one sealing log
 (ADR 0004). A source can fail in three different ways, and the pipeline
 used to treat them all the same: every error from `connect` or the event
 stream was logged and then ignored, and a device task that panicked was
@@ -72,7 +72,7 @@ the composition root could not tell terminal from retryable.
 
 - A missing certificate or bad security setup now fails the run loudly
   (non-zero exit, clear message), instead of a silent exit 0.
-- A supervised `selvedge run` stays up and keeps collecting from healthy
+- A supervised `kyubi run` stays up and keeps collecting from healthy
   devices when one device is misconfigured; the operator sees the error
   in the log and the non-zero exit when the run stops.
 - Ctrl+C/SIGTERM still exits 0: requested shutdown is not a failure.

@@ -2,33 +2,33 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 
 # Read only (ADR 0008): no code may reach an OPC UA service that changes the
-# plant. Only `selvedge-connectors` depends on async-opcua; in other crates
+# plant. Only `kyubi-connectors` depends on async-opcua; in other crates
 # these paths do not resolve and are ignored. A misspelled path is reported.
 disallowed-methods = [
-    { path = "opcua::client::Session::write", reason = "Selvedge never writes to the plant (ADR 0008)" },
+    { path = "opcua::client::Session::write", reason = "Kyubi never writes to the plant (ADR 0008)" },
     { path = "opcua::client::Session::call", reason = "a method call can change the plant (ADR 0008)" },
     { path = "opcua::client::Session::call_one", reason = "a method call can change the plant (ADR 0008)" },
     { path = "opcua::client::Session::call_get_monitored_items", reason = "goes through the Call service (ADR 0008)" },
-    { path = "opcua::client::Session::history_update", reason = "Selvedge never writes to the plant (ADR 0008)" },
-    { path = "opcua::client::Session::add_nodes", reason = "Selvedge never changes the address space (ADR 0008)" },
-    { path = "opcua::client::Session::add_references", reason = "Selvedge never changes the address space (ADR 0008)" },
-    { path = "opcua::client::Session::delete_nodes", reason = "Selvedge never changes the address space (ADR 0008)" },
-    { path = "opcua::client::Session::delete_references", reason = "Selvedge never changes the address space (ADR 0008)" },
+    { path = "opcua::client::Session::history_update", reason = "Kyubi never writes to the plant (ADR 0008)" },
+    { path = "opcua::client::Session::add_nodes", reason = "Kyubi never changes the address space (ADR 0008)" },
+    { path = "opcua::client::Session::add_references", reason = "Kyubi never changes the address space (ADR 0008)" },
+    { path = "opcua::client::Session::delete_nodes", reason = "Kyubi never changes the address space (ADR 0008)" },
+    { path = "opcua::client::Session::delete_references", reason = "Kyubi never changes the address space (ADR 0008)" },
     { path = "opcua::client::Session::channel", reason = "the raw channel sends any request, writes included (ADR 0008)" },
     { path = "opcua::client::AsyncSecureChannel::send", reason = "sends any request, writes included (ADR 0008)" },
-    { path = "opcua::client::services::Write::new", reason = "Selvedge never writes to the plant (ADR 0008)" },
-    { path = "opcua::client::services::Write::new_manual", reason = "Selvedge never writes to the plant (ADR 0008)" },
+    { path = "opcua::client::services::Write::new", reason = "Kyubi never writes to the plant (ADR 0008)" },
+    { path = "opcua::client::services::Write::new_manual", reason = "Kyubi never writes to the plant (ADR 0008)" },
     { path = "opcua::client::services::Call::new", reason = "a method call can change the plant (ADR 0008)" },
     { path = "opcua::client::services::Call::new_manual", reason = "a method call can change the plant (ADR 0008)" },
 ]
 disallowed-types = [
     { path = "opcua::client::Session", reason = "only opcua/session.rs holds the session; use ReadOnlySession (ADR 0008)" },
     { path = "opcua::client::AsyncSecureChannel", reason = "the raw channel sends any request, writes included (ADR 0008)" },
-    { path = "opcua::client::services::Write", reason = "Selvedge never writes to the plant (ADR 0008)" },
+    { path = "opcua::client::services::Write", reason = "Kyubi never writes to the plant (ADR 0008)" },
     { path = "opcua::client::services::Call", reason = "a method call can change the plant (ADR 0008)" },
-    { path = "opcua::client::services::HistoryUpdate", reason = "Selvedge never writes to the plant (ADR 0008)" },
-    { path = "opcua::client::services::AddNodes", reason = "Selvedge never changes the address space (ADR 0008)" },
-    { path = "opcua::client::services::AddReferences", reason = "Selvedge never changes the address space (ADR 0008)" },
-    { path = "opcua::client::services::DeleteNodes", reason = "Selvedge never changes the address space (ADR 0008)" },
-    { path = "opcua::client::services::DeleteReferences", reason = "Selvedge never changes the address space (ADR 0008)" },
+    { path = "opcua::client::services::HistoryUpdate", reason = "Kyubi never writes to the plant (ADR 0008)" },
+    { path = "opcua::client::services::AddNodes", reason = "Kyubi never changes the address space (ADR 0008)" },
+    { path = "opcua::client::services::AddReferences", reason = "Kyubi never changes the address space (ADR 0008)" },
+    { path = "opcua::client::services::DeleteNodes", reason = "Kyubi never changes the address space (ADR 0008)" },
+    { path = "opcua::client::services::DeleteReferences", reason = "Kyubi never changes the address space (ADR 0008)" },
 ]

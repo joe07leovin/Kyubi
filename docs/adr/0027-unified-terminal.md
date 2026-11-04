@@ -3,7 +3,7 @@
 - **Status:** Unified Configure/Operate shell implemented; Inspect implemented in ADR 0028.
 - **Date:** 2026-11-04
 
-`selvedge open` is the TUI entry point. F1 Configure, F2 Operate and F3 Inspect
+`kyubi open` is the TUI entry point. F1 Configure, F2 Operate and F3 Inspect
 are application workspace switches; Tab keeps its existing panel meaning.
 The separate top-level `operate` command is removed. `status`, `read` and `verify`
 remain useful noninteractive CLI tools.

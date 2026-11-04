@@ -18,13 +18,13 @@ if __name__ == "__main__":
     p.add_argument("--id")
     p.add_argument("--target",default="setpoint")
     p.add_argument("--reason",default="local simulator demo")
-    p.add_argument("--gateway",type=Path,default=ROOT/"target/debug/selvedge-gateway")
+    p.add_argument("--gateway",type=Path,default=ROOT/"target/debug/kyubi-gateway")
     a=p.parse_args();demo=a.demo.resolve()
     config=tomllib.loads((demo/"gateway.toml").read_text())
     passwords=json.loads((demo/"credentials.json").read_text())
     connection=["-h",config["broker_host"],"-p",str(config["broker_port"]),"-u",a.actor,"-P",passwords[a.actor]]
     if a.action=="watch":
-        args=[tool("mosquitto_sub"),*connection,"-v","-t",f"selvedge-result/{config['edge']}/#"]
+        args=[tool("mosquitto_sub"),*connection,"-v","-t",f"kyubi-result/{config['edge']}/#"]
         if a.actor=="observer":
             args += ["-t","weft/#"]
         subprocess.run(args,check=True)
@@ -52,5 +52,5 @@ if __name__ == "__main__":
             if a.actor not in config["approvers"] or a.id is None:
                 p.error("approve requires an independent approver and --id")
             body=dict(id=identity,policy_digest=digest)
-        subprocess.run([tool("mosquitto_pub"),*connection,"-q","1","-t",f"selvedge-command/{config['edge']}/{a.actor}/{a.action}","-m",json.dumps(body)],check=True)
+        subprocess.run([tool("mosquitto_pub"),*connection,"-q","1","-t",f"kyubi-command/{config['edge']}/{a.actor}/{a.action}","-m",json.dumps(body)],check=True)
         print(f"Sent {a.action} {identity}; check the application receipt in watch (MQTT PUBACK is not durable acceptance).")

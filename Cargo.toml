@@ -1,23 +1,23 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/selvedge-core",
-    "crates/selvedge-ingest-json",
-    "crates/selvedge-command",
-    "crates/selvedge-gateway",
-    "crates/selvedge-command-mqtt",
-    "crates/selvedge-opcua-write",
-    "crates/selvedge-opcua-common",
-    "crates/selvedge-fs",
-    "crates/selvedge-wal",
-    "crates/selvedge-connectors",
-    "crates/selvedge-checks",
-    "crates/selvedge-mapping-csv",
-    "crates/selvedge-mapping-xlsx",
-    "crates/selvedge-api",
-    "crates/selvedge-mqtt",
-    "crates/selvedge-tui",
-    "crates/selvedge-bin",
+    "crates/kyubi-core",
+    "crates/kyubi-ingest-json",
+    "crates/kyubi-command",
+    "crates/kyubi-gateway",
+    "crates/kyubi-command-mqtt",
+    "crates/kyubi-opcua-write",
+    "crates/kyubi-opcua-common",
+    "crates/kyubi-fs",
+    "crates/kyubi-wal",
+    "crates/kyubi-connectors",
+    "crates/kyubi-checks",
+    "crates/kyubi-mapping-csv",
+    "crates/kyubi-mapping-xlsx",
+    "crates/kyubi-api",
+    "crates/kyubi-mqtt",
+    "crates/kyubi-tui",
+    "crates/kyubi-bin",
 ]
 
 [workspace.package]
@@ -31,25 +31,25 @@ publish = false
 comfy-table = { version = "8", features = ["custom_styling"] }
 termtree = "1"
 indicatif = "0.18"
-selvedge-fs = { path = "crates/selvedge-fs" }
-selvedge-opcua-common = { path = "crates/selvedge-opcua-common" }
-selvedge-opcua-write = { path = "crates/selvedge-opcua-write" }
-selvedge-command-mqtt = { path = "crates/selvedge-command-mqtt" }
-selvedge-gateway = { path = "crates/selvedge-gateway" }
-selvedge-command = { path = "crates/selvedge-command" }
-selvedge-core = { path = "crates/selvedge-core" }
-selvedge-ingest-json = { path = "crates/selvedge-ingest-json" }
-selvedge-wal = { path = "crates/selvedge-wal" }
-selvedge-connectors = { path = "crates/selvedge-connectors" }
-selvedge-checks = { path = "crates/selvedge-checks" }
-selvedge-mapping-csv = { path = "crates/selvedge-mapping-csv" }
-selvedge-mapping-xlsx = { path = "crates/selvedge-mapping-xlsx" }
+kyubi-fs = { path = "crates/kyubi-fs" }
+kyubi-opcua-common = { path = "crates/kyubi-opcua-common" }
+kyubi-opcua-write = { path = "crates/kyubi-opcua-write" }
+kyubi-command-mqtt = { path = "crates/kyubi-command-mqtt" }
+kyubi-gateway = { path = "crates/kyubi-gateway" }
+kyubi-command = { path = "crates/kyubi-command" }
+kyubi-core = { path = "crates/kyubi-core" }
+kyubi-ingest-json = { path = "crates/kyubi-ingest-json" }
+kyubi-wal = { path = "crates/kyubi-wal" }
+kyubi-connectors = { path = "crates/kyubi-connectors" }
+kyubi-checks = { path = "crates/kyubi-checks" }
+kyubi-mapping-csv = { path = "crates/kyubi-mapping-csv" }
+kyubi-mapping-xlsx = { path = "crates/kyubi-mapping-xlsx" }
 # Mapping workbook (.xlsx): calamine reads, rust_xlsxwriter writes (ADR 0009, step 5c).
 calamine = { version = "0.37", default-features = false }
 rust_xlsxwriter = "0.102"
-selvedge-api = { path = "crates/selvedge-api" }
-selvedge-mqtt = { path = "crates/selvedge-mqtt" }
-selvedge-tui = { path = "crates/selvedge-tui" }
+kyubi-api = { path = "crates/kyubi-api" }
+kyubi-mqtt = { path = "crates/kyubi-mqtt" }
+kyubi-tui = { path = "crates/kyubi-tui" }
 # Terminal UI for mapping review (ADR 0019 step 2).
 ratatui = "0.29"
 unicode-width = "=0.2.0"

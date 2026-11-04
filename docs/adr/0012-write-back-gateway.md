@@ -6,7 +6,7 @@
 
 ## Context
 
-Selvedge is read-only (README §1): it never writes to a PLC or any plant
+Kyubi is read-only (README §1): it never writes to a PLC or any plant
 system, and the OPC UA source enforces this three ways (ADR 0008). Some
 sites will still ask for writes: a setpoint from an approved recipe, an
 acknowledgement, a value from KairOS. If that ever happens, it must not
@@ -97,7 +97,7 @@ now.
   approved, and is confirmed by reading the value back from the device;
   every step sealed as above.
 - **The separate gateway process** from the start, with its own
-  credentials and configuration; Selvedge's Sources stay read-only.
+  credentials and configuration; Kyubi's Sources stay read-only.
 - The original M9 ordering is superseded by the 2026-11-03 priority update below.
 
 ## Open questions
@@ -125,7 +125,7 @@ an observed value, not physical action or exclusive causation.
 ## Shared foundation implemented (2026-11-03)
 
 Milestone 1 adds protocol-neutral CommandRequest, CommandPolicy, pure review
-rules and Requested/Approved/Rejected audit records in selvedge-core, plus the
+rules and Requested/Approved/Rejected audit records in kyubi-core, plus the
 Write log kind and additive canonical encoding (ADR 0002 amendment 9). Real
 WAL tests prove reopen/verification and that a failed approval flush never
 publishes approval. Existing read/verify CLI commands display the audit.
@@ -157,10 +157,10 @@ be automatically executed during replay.
 
 ## Implemented simulator profile (2026-11-03)
 
-`selvedge-gateway` is a separate opt-in composition root. The protocol-neutral
+`kyubi-gateway` is a separate opt-in composition root. The protocol-neutral
 coordinator owns durable requests, approval, execution claims/outcomes and
 confirmation over the existing WAL. MQTT5 transport and one-attempt OPC UA
-write adapters remain independent. Source/Weft/read API cannot depend on write
+write adapters remain independent. Source/Kyubi Host/read API cannot depend on write
 capabilities; shared namespace/address code is a types-only leaf utility.
 Canonical execution code 10 and TargetBusy 19 are specified in ADR 0002,
 amendment 10. Historical proposal labels above are not additional record codes.

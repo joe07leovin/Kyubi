@@ -4,17 +4,17 @@
 Select a directory containing channels.toml once:
 
 ```sh
-selvedge workspace use "$HOME/selvedge-batch-demo"
-selvedge workspace current
-selvedge open
-selvedge export review.xlsx
-selvedge import review.xlsx             # preview only
-selvedge import review.xlsx --save      # retain for the TUI
-selvedge import review.xlsx --yes       # apply the combined revision
-selvedge check                         # check the actual active bundle, no guessed filename
-selvedge run
-selvedge read --last 10
-selvedge verify
+kyubi workspace use "$HOME/kyubi-batch-demo"
+kyubi workspace current
+kyubi open
+kyubi export review.xlsx
+kyubi import review.xlsx             # preview only
+kyubi import review.xlsx --save      # retain for the TUI
+kyubi import review.xlsx --yes       # apply the combined revision
+kyubi check                         # check the actual active bundle, no guessed filename
+kyubi run
+kyubi read --last 10
+kyubi verify
 ```
 
 These shortcuts call the existing workspace and mapping implementations. The
@@ -24,11 +24,11 @@ to the shell's current directory. Explicit --config bypasses the selection;
 explicit --state overrides its state directory. `workspace forget` clears only
 the selection, never the project or its data.
 
-The selection lives in XDG_CONFIG_HOME/selvedge/active-workspace.json, or
-HOME/.config/selvedge/active-workspace.json. Selection requires absolute runtime
+The selection lives in XDG_CONFIG_HOME/kyubi/active-workspace.json, or
+HOME/.config/kyubi/active-workspace.json. Selection requires absolute runtime
 state and log directories so changing shell directories cannot select another
 log. Existing explicit --config commands retain their existing path semantics.
-The executable must be on PATH to invoke it as `selvedge`.
+The executable must be on PATH to invoke it as `kyubi`.
 
 Runtime certificate, credential and other `_file`/`_dir` references also require
 absolute paths. Selection and every subsequent command validate portability; an

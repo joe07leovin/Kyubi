@@ -1,36 +1,36 @@
-# ADR 0006: Weft publisher (the MQTT face)
+# ADR 0006: Kyubi Host publisher (the MQTT face)
 
 - **Status:** Proposed
 - **Date:** 2026-10-29
 - **Milestone:** M6
-- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Selvedge; names in this ADR are updated, its number and history are kept.
+- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.
 
 ## Context
 
 The plant needs a unified namespace: one place, organised by the
 ISA-95 equipment hierarchy, where any system finds the current value of any
-signal. Selvedge already holds every reading, sealed and verified. It is the
+signal. Kyubi already holds every reading, sealed and verified. It is the
 natural builder of the plant-data part of it, provided that publishing
 keeps its guarantees: every published value is traceable to a sealed record,
-nothing is skipped, and nothing flows back from Weft into Selvedge or the
+nothing is skipped, and nothing flows back from Kyubi Host into Kyubi or the
 plant.
 
-That namespace is **Weft, Selvedge's plant namespace (a unified namespace
+That namespace is **Kyubi Host, Kyubi's plant namespace (a unified namespace
 with history and proof)**: the live state, the full history behind it,
 and the proof that each value is the one sealed. How it is built is ADR
 0014; this ADR is its MQTT face.
 
 ## Decision
 
-Selvedge publishes plant data to an **external MQTT broker**.
+Kyubi publishes plant data to an **external MQTT broker**.
 
 ### Broker
 
 - **Eclipse Mosquitto or HiveMQ Community Edition**, run as a separate
-  container. Selvedge is a client of it and does not embed a broker.
+  container. Kyubi is a client of it and does not embed a broker.
 - **Not EMQX 5.9 or later**, because of its licence.
 - MQTT 5 where the broker supports it, 3.1.1 otherwise; TLS and a dedicated
-  Selvedge account.
+  Kyubi account.
 
 ### Order (planned 2026-10-30)
 
@@ -70,14 +70,14 @@ JSON first, Sparkplug B later. One message per record:
 - `value` is decoded from the payload using the channel's `PayloadEncoding`.
   A value JSON cannot represent (NaN, infinity) is published as `null` with
   quality `bad`.
-- `time` is the device's timestamp when present, otherwise the time Selvedge
+- `time` is the device's timestamp when present, otherwise the time Kyubi
   received the reading.
 - `quality` is `good`, `uncertain` or `bad`: the class the source reported
   (`source_quality`, ADR 0002 amendment 2) when present, otherwise `good` for
   a value that decodes and `bad` for one that does not. When the source gave
   a native code, it is published too, as `status`, for example an OPC UA
   `StatusCode` as is.
-- `record` is the `RecordRef`, so **every Weft value traces back to the sealed
+- `record` is the `RecordRef`, so **every Kyubi Host value traces back to the sealed
   record**, and from there through the hash chain. Ids increase per log, so a
   consumer can also discard duplicates and out-of-order values with it.
 
@@ -93,7 +93,7 @@ JSON first, Sparkplug B later. One message per record:
 
 The publisher publishes records only up to the head recorded in `ACKED`, and
 never writes `ACKED` itself (ADR 0003, "Serving outside the WAL"). A value
-in Weft can therefore never be lost by a WAL recovery. It may trail the
+in Kyubi Host can therefore never be lost by a WAL recovery. It may trail the
 durable head by the `ACKED` window (at most 10 batches or 1 s by default).
 
 ### Resuming without gaps
@@ -110,39 +110,39 @@ durable head by the `ACKED` window (at most 10 batches or 1 s by default).
 
 ### Who writes what
 
-- **Selvedge is the only writer to the plant-data branch**, enforced by broker
+- **Kyubi is the only writer to the plant-data branch**, enforced by broker
   ACLs, not just by convention.
-- **Selvedge never accepts commands from Weft.** The publisher does not
+- **Kyubi never accepts commands from Kyubi Host.** The publisher does not
   subscribe to anything, and nothing received over MQTT reaches the log, a
   connector or a device.
-- Other systems may publish their own branches. When Selvedge needs that data,
+- Other systems may publish their own branches. When Kyubi needs that data,
   it comes in through the front door (ADR 0005), as a sidecar that subscribes
   to that branch and posts readings to `/ingest`. It is then sealed like any
   other reading.
 
 ### Architecture
 
-Weft is **another output reading from the log**, like the API.
+Kyubi Host is **another output reading from the log**, like the API.
 It reads through the existing `LogReplay` / `RowReader` ports and uses the
 head to know when there is more to publish. **No port changes are needed.**
 The MQTT client is an adapter (`rumqttc` is the candidate: pure Rust,
-Apache-2.0), and `selvedge-bin` wires it in. The ISA-95 mapping is
+Apache-2.0), and `kyubi-bin` wires it in. The ISA-95 mapping is
 configuration.
 
 ## Consequences
 
 - The plant gets a namespace whose values are each provably backed by a sealed
   record.
-- Systems that only speak MQTT can consume Selvedge data without the API.
+- Systems that only speak MQTT can consume Kyubi data without the API.
 - One more process to run and secure (the broker), and broker ACLs become part
-  of Selvedge's security posture.
+  of Kyubi's security posture.
 - At-least-once delivery means consumers must tolerate duplicates; the
   `record` field makes that easy.
 
 ## Alternatives considered
 
-- **Embedding a broker in Selvedge.** One less container, but couples Weft's
-  availability to Selvedge's and makes Selvedge a general-purpose message hub.
+- **Embedding a broker in Kyubi.** One less container, but couples Kyubi Host's
+  availability to Kyubi's and makes Kyubi a general-purpose message hub.
 - **EMQX.** Capable, but its licence from 5.9 does not fit.
 - **Sparkplug B only.** More structure and birth and death certificates, but
   harder to inspect and adopt; JSON beside it lowers the barrier (2026-11-01).

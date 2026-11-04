@@ -16,9 +16,9 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "connectors/python"))
-from selvedge_connector.contract import submission
-from selvedge_connector.ingress import IngressClient
-from selvedge_connector.outbox import Outbox, OutboxError
+from kyubi_connector.contract import submission
+from kyubi_connector.ingress import IngressClient
+from kyubi_connector.outbox import Outbox, OutboxError
 
 
 def rehearse(binary, folder):
@@ -30,10 +30,10 @@ def rehearse(binary, folder):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    policy.write_text(json.dumps(dict(bind="127.0.0.1:%d" % port, token_env="SELVEDGE_BUSINESS_TOKEN",
+    policy.write_text(json.dumps(dict(bind="127.0.0.1:%d" % port, token_env="KYUBI_BUSINESS_TOKEN",
                                      sources=[dict(scope="demo-plant", instance="cmms-1")], capacity=2)))
     token = secrets.token_hex(24)
-    environment = dict(os.environ, SELVEDGE_BUSINESS_TOKEN=token)
+    environment = dict(os.environ, KYUBI_BUSINESS_TOKEN=token)
     client = IngressClient("http://127.0.0.1:%d" % port, token=token)
     child = None
     log = None
@@ -159,5 +159,5 @@ if __name__ == "__main__":
     if args.folder:
         rehearse(args.binary.resolve(), args.folder.resolve())
     else:
-        with tempfile.TemporaryDirectory(prefix="selvedge-business-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="kyubi-business-") as temporary:
             rehearse(args.binary.resolve(), Path(temporary) / "demo")

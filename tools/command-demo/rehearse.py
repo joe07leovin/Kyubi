@@ -23,7 +23,7 @@ def run(out, binary, gateway):
     broker_port = port()
     prepare(out, broker_port)
     users = json.loads((out / "credentials.json").read_text())
-    env = dict(os.environ, SELVEDGE_MQTT_PASSWORD=users["reader"], SELVEDGE_GATEWAY_MQTT_PASSWORD=users["gateway"], NO_COLOR="1")
+    env = dict(os.environ, KYUBI_MQTT_PASSWORD=users["reader"], KYUBI_GATEWAY_MQTT_PASSWORD=users["gateway"], NO_COLOR="1")
     processes, files, messages, seen = [], [], queue.Queue(), []
     def start(name, args):
         log = (out / f"{name}.log").open("w")
@@ -44,7 +44,7 @@ def run(out, binary, gateway):
     def connection(user):
         return ["-h", "127.0.0.1", "-p", str(broker_port), "-u", user, "-P", users[user]]
     def publish(user, action, body, retained=False):
-        args = [tool("mosquitto_pub"), *connection(user), "-q", "1", "-t", f"selvedge-command/return-demo/{user}/{action}", "-m", json.dumps(body)]
+        args = [tool("mosquitto_pub"), *connection(user), "-q", "1", "-t", f"kyubi-command/return-demo/{user}/{action}", "-m", json.dumps(body)]
         if retained:
             args.append("-r")
         subprocess.run(args, check=True, capture_output=True, timeout=5)
@@ -69,7 +69,7 @@ def run(out, binary, gateway):
             except OSError:
                 return False
         until(broker_ready, "broker")
-        sub = subprocess.Popen([tool("mosquitto_sub"), *connection("observer"), "-q", "1", "-t", "selvedge-result/#", "-t", "weft/#", "-F", "%t %p"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        sub = subprocess.Popen([tool("mosquitto_sub"), *connection("observer"), "-q", "1", "-t", "kyubi-result/#", "-t", "weft/#", "-F", "%t %p"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         processes.append(sub)
         def pump():
             for line in sub.stdout:
@@ -86,7 +86,7 @@ def run(out, binary, gateway):
         start("gateway", [str(gateway), "--config", str(out/"gateway.toml")])
         until(lambda: "READY gateway" in (out/"gateway.log").read_text(), "gateway")
         # Wait for its MQTT5 subscription acknowledgement, not an arbitrary sleep.
-        until(lambda: "selvedge-command/return-demo/+/+" in (out/"broker.log").read_text(), "gateway command subscription")
+        until(lambda: "kyubi-command/return-demo/+/+" in (out/"broker.log").read_text(), "gateway command subscription")
         def request(identity, user, value):
             now = time.time_ns()//1_000_000
             body = dict(id=identity,target="setpoint",value=value,issued_at_ms=now,expires_at_ms=now+30000,policy_digest=digest,reason="isolated simulator rehearsal")
@@ -98,7 +98,7 @@ def run(out, binary, gateway):
         first = request("roundtrip-1","consumer-a",value)
         request("competing-2","consumer-c",competing)
         approvals = "\n".join(json.dumps(dict(id=i,policy_digest=digest)) for i in ("roundtrip-1","competing-2"))+"\n"
-        subprocess.run([tool("mosquitto_pub"), *connection("operator-b"), "-q", "1", "-t", "selvedge-command/return-demo/operator-b/approve", "-l"], input=approvals, text=True, capture_output=True, check=True, timeout=5)
+        subprocess.run([tool("mosquitto_pub"), *connection("operator-b"), "-q", "1", "-t", "kyubi-command/return-demo/operator-b/approve", "-l"], input=approvals, text=True, capture_output=True, check=True, timeout=5)
         # Consume interleaved receipts without depending on scheduler ordering.
         got_busy, got_confirmed, got_weft = False,False,False
         deadline = time.monotonic()+20

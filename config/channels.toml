@@ -7,17 +7,17 @@
 #   docker run --rm -p 50000:50000 mcr.microsoft.com/iotedge/opc-plc \
 #     --pn=50000 --autoaccept --unsecuretransport
 #
-# Selvedge only reads (ADR 0008): it subscribes to the channels listed here and
+# Kyubi only reads (ADR 0008): it subscribes to the channels listed here and
 # never writes to, or calls methods on, any server.
 #
 # To find a device's variables, browse it and paste what you need from the
 # printed snippet (browsing never subscribes):
 #
-#   cargo run -p selvedge-bin -- browse --device opc-plc
+#   cargo run -p kyubi-bin -- browse --device opc-plc
 
 # This edge's id (ADR 0004): [a-z0-9-], 1 to 64 characters. It names the
 # edge's logs and is part of each OPC UA client's application URI
-# (urn:selvedge:<edge>:<device>). `--edge` or SELVEDGE_EDGE_ID overrides it.
+# (urn:kyubi:<edge>:<device>). `--edge` or KYUBI_EDGE_ID overrides it.
 [edge]
 id = "edge-dev"
 # The first and second parts of every ISA-95 path (enterprise/site/area/unit/equipment/signal). `mapping
@@ -43,11 +43,11 @@ id = "opc-plc"
 endpoint = "opc.tcp://localhost:50000"
 # Security "none" is for simulators only and must be acknowledged. At a site:
 #   security = { mode = "sign_and_encrypt" }   # the strongest policy offered, Aes256_Sha256_RsaPss first
-#   pki_dir = "/var/lib/selvedge/pki/<device>"   # one per device: own/, private/, trusted/, rejected/
-#   identity = { kind = "username", user = "selvedge-ro", password_file = "/run/secrets/<device>" }
+#   pki_dir = "/var/lib/kyubi/pki/<device>"   # one per device: own/, private/, trusted/, rejected/
+#   identity = { kind = "username", user = "kyubi-ro", password_file = "/run/secrets/<device>" }
 #   (or password_env = "<VARIABLE>"; or { kind = "x509", cert = "...", key = "..." })
 # Then create the client certificate and give it to the PLC's owner:
-#   cargo run -p selvedge-bin -- cert create --device <device>
+#   cargo run -p kyubi-bin -- cert create --device <device>
 # Server certificates are never trusted automatically: an unknown one is put
 # in <pki_dir>/rejected/ and raises an alarm; move it to trusted/ to accept it.
 security = { mode = "none", acknowledge_insecure = true }
@@ -86,7 +86,7 @@ gap_heartbeat_s = 60
 browse = { root = "i=85", max_depth = 10, max_nodes = 10000 }
 
 # Addresses name the namespace by URI, never by index (ns=3 may change on restart).
-# Selvedge records what the server samples; changes between samples are
+# Kyubi records what the server samples; changes between samples are
 # never seen. Critical/counter signals: sampling 0 or ≥2× change rate.
 # sampling_interval_ms defaults to the publishing interval. 0 asks for every
 # change, at the server's fastest; sampling at a value's own update rate
@@ -97,7 +97,7 @@ encoding = "u32be"
 sampling_interval_ms = 500
 # queue_size: values the server keeps for this channel. Left out: enough
 # for timeouts.dead_session_ms at the sampling interval (here 15 s / 500 ms
-# = 30), at most 200; sampling 0 gets 200. Set lower, Selvedge warns at
+# = 30), at most 200; sampling 0 gets 200. Set lower, Kyubi warns at
 # startup; a server that keeps fewer than asked is warned about too.
 # queue_size = 30
 

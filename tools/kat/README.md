@@ -2,7 +2,7 @@
 
 `kat.py` is an independent implementation of canonical encoding v1
 (`docs/adr/0002-canonical-hash-encoding.md`). It computes the expected hashes
-used by `crates/selvedge-core/tests/known_answer.rs`, so the Rust encoder is
+used by `crates/kyubi-core/tests/known_answer.rs`, so the Rust encoder is
 checked against the spec rather than against its own output.
 
 ## Regenerate
@@ -24,7 +24,7 @@ envelope 2's gap), a `GapRecovery` (record type 6) with outcome
 two conflicts and the first one in full. The script also prints the storage bytes of each of those envelopes,
 and one WAL frame, segment header and manifest
 (`docs/adr/0003-wal-storage-format.md`). The WAL values are checked by
-`crates/selvedge-wal/tests/known_answer.rs`.
+`crates/kyubi-wal/tests/known_answer.rs`.
 
 ## When to use it
 
@@ -41,5 +41,5 @@ they are frozen from the first real data onwards.
 
 Amendment 9 adds a separate Write-log genesis and four command audit envelopes
 (request, approval, second request, refusal). `command_*` output is pinned in
-`crates/selvedge-core/tests/fixtures/command-v1.txt` and checked by
+`crates/kyubi-core/tests/fixtures/command-v1.txt` and checked by
 `command_known_answer.rs`. Existing output and fixtures 1–10 remain frozen.

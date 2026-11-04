@@ -2,11 +2,11 @@
 
 - **Status:** Accepted (end of M1, 2026-10-29)
 - **Date:** 2026-10-29
-- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Selvedge; names in this ADR are updated, its number and history are kept.
+- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.
 
 ## Context
 
-The WAL (`selvedge-wal`) is where "store first" is kept: a reading is
+The WAL (`kyubi-wal`) is where "store first" is kept: a reading is
 acknowledged only once it is durable, and after a crash the log must come back
 exactly as acknowledged, as a valid hash chain. It runs in production on
 Linux; developers run it on macOS. ADR 0002 fixes the canonical encoding of an
@@ -25,13 +25,13 @@ id (u64 BE) | prev_hash (32) | record kind (u8) | record body | hash (32)
 
 This is the ADR 0002 hash input without the domain tag, which is the same for
 every envelope and would cost 27 bytes per record. An auditor verifies a stored
-envelope with `sha256(len-prefixed "selvedge.envelope.v1" ‖ bytes[..n-32]) == bytes[n-32..]`.
+envelope with `sha256(len-prefixed "\x73elvedge.envelope.v1" ‖ bytes[..n-32]) == bytes[n-32..]`.
 
 Every read goes through `Envelope::decode`, which rejects truncated input,
 trailing bytes, unknown codes and invalid values, and then rebuilds the
 envelope through `Envelope::from_parts`, which checks the stored hash. No code
 path turns stored bytes into an `Envelope` without that check. Known-answer
-storage bytes are pinned in `selvedge-core/tests/known_answer.rs` and produced
+storage bytes are pinned in `kyubi-core/tests/known_answer.rs` and produced
 independently by `tools/kat/kat.py`.
 
 ### Files
@@ -96,7 +96,7 @@ big-endian.
   an envelope larger than the maximum is refused before anything is written.
 
 The expected bytes of one frame, one segment header and one manifest are
-pinned in `selvedge-wal/tests/known_answer.rs` and produced independently by
+pinned in `kyubi-wal/tests/known_answer.rs` and produced independently by
 `tools/kat/kat.py`.
 
 ### Appending
@@ -349,7 +349,7 @@ head in `ACKED`**, never the durable head beyond it:
 
 - the read-only API (M3) returns `acked_head()` with every response, and rows
   only up to it;
-- Weft (M6, ADR 0006) publishes records only up to it.
+- Kyubi Host (M6, ADR 0006) publishes records only up to it.
 
 Neither writes `ACKED`: outputs stay **off the write path**. The cost is
 latency: what they serve may trail the durable head by the `ACKED` window
@@ -372,11 +372,11 @@ All are configurable through the WAL config builder.
 
 ## Consequences
 
-- Stored bytes are the hash input, so the log can be audited without Selvedge.
+- Stored bytes are the hash input, so the log can be audited without Kyubi.
 - A crash loses at most the batch that was not yet acknowledged, and its bytes
   are kept in quarantine.
 - Corruption is never repaired automatically beyond one torn batch; it stops
-  Selvedge for a human to inspect.
+  Kyubi for a human to inspect.
 - Every append costs one sync; throughput comes from batching, bounded by the
   100 ms wait.
 - macOS full flush is slower than Linux `fdatasync`; that only affects
@@ -385,13 +385,13 @@ All are configurable through the WAL config builder.
   126,814 records, about 205 bytes per record (three channels, one value a
   second each). A later idea, not decided: compress a segment once it is
   sealed (zstd, whole file, a new magic), keeping each envelope's canonical
-  bytes inside, so the hash chain and the audit without Selvedge still
+  bytes inside, so the hash chain and the audit without Kyubi still
   work after decompression; the open segment stays raw.
 
 ## Rename note (2026-10-29)
 
 With the project rename (note at the top), the file magics changed to
-`SWLF`, `SWLS`, `SWLM` and `SWLA` ("Selvedge WAL"), together with the
+`SWLF`, `SWLS`, `SWLM` and `SWLA` ("Kyubi WAL"), together with the
 domain tags (ADR 0002, amendment 4). Formats, lengths and versions are unchanged. No real data
 existed.
 

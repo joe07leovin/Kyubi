@@ -1,0 +1,76 @@
+TEXT 80x24
+ Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
+
+
+
+
+
+
+
+     ╭Search metadata─────────────────────────────────────────────────────╮
+     │ u200_                                                              │
+     │                                                                    │
+     │ Enter: filter | Esc: cancel | Backspace: delete                    │
+     │ Matches source, equipment, signal, Area and Process unit.          │
+     │                                                                    │
+     ╰────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+Tab tree | Space select | b bulk | [ ] tabs | i details | a apply | s save | ?
+STYLES (inclusive column ranges: foreground/background/modifiers)
+00:000-079 Reset/Reset/BOLD
+01:000-079 Reset/Reset/NONE
+02:000-079 Reset/Reset/NONE
+03:000-079 Reset/Reset/NONE
+04:000-079 Reset/Reset/NONE
+05:000-079 Reset/Reset/NONE
+06:000-079 Reset/Reset/NONE
+07:000-079 Reset/Reset/NONE
+08:000-004 Reset/Reset/NONE
+08:005-005 Cyan/Reset/NONE
+08:006-020 Cyan/Reset/BOLD
+08:021-074 Cyan/Reset/NONE
+08:075-079 Reset/Reset/NONE
+09:000-004 Reset/Reset/NONE
+09:005-005 Cyan/Reset/NONE
+09:006-073 Reset/Reset/NONE
+09:074-074 Cyan/Reset/NONE
+09:075-079 Reset/Reset/NONE
+10:000-004 Reset/Reset/NONE
+10:005-005 Cyan/Reset/NONE
+10:006-073 Reset/Reset/NONE
+10:074-074 Cyan/Reset/NONE
+10:075-079 Reset/Reset/NONE
+11:000-004 Reset/Reset/NONE
+11:005-005 Cyan/Reset/NONE
+11:006-073 Reset/Reset/NONE
+11:074-074 Cyan/Reset/NONE
+11:075-079 Reset/Reset/NONE
+12:000-004 Reset/Reset/NONE
+12:005-005 Cyan/Reset/NONE
+12:006-073 Reset/Reset/NONE
+12:074-074 Cyan/Reset/NONE
+12:075-079 Reset/Reset/NONE
+13:000-004 Reset/Reset/NONE
+13:005-005 Cyan/Reset/NONE
+13:006-073 Reset/Reset/NONE
+13:074-074 Cyan/Reset/NONE
+13:075-079 Reset/Reset/NONE
+14:000-004 Reset/Reset/NONE
+14:005-074 Cyan/Reset/NONE
+14:075-079 Reset/Reset/NONE
+15:000-079 Reset/Reset/NONE
+16:000-079 Reset/Reset/NONE
+17:000-079 Reset/Reset/NONE
+18:000-079 Reset/Reset/NONE
+19:000-079 Reset/Reset/NONE
+20:000-079 Reset/Reset/NONE
+21:000-079 Reset/Reset/NONE
+22:000-079 Reset/Reset/NONE
+23:000-079 Reset/Reset/BOLD

@@ -3,20 +3,20 @@
 - **Status:** Proposed
 - **Date:** 2026-10-29
 - **Milestone:** M5 (after M4 and M4b)
-- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Selvedge; names in this ADR are updated, its number and history are kept.
+- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.
 
 ## Context
 
-Selvedge's built-in Rust connectors cover OPC UA, Modbus and MQTT/Sparkplug.
+Kyubi's built-in Rust connectors cover OPC UA, Modbus and MQTT/Sparkplug.
 Customers also have odd or one-off sources: a vendor SDK that only exists in
 Python, a CSV drop, a serial device behind a script. Writing a Rust connector
 for each is too slow and too costly. Those sources need a way in that keeps
-every Selvedge guarantee: store first, nothing silently lost or duplicated,
+every Kyubi guarantee: store first, nothing silently lost or duplicated,
 nothing written back to a plant system.
 
 ## Decision
 
-Selvedge Edge gets a **front door**: a small HTTP endpoint where a local
+Kyubi Edge gets a **front door**: a small HTTP endpoint where a local
 **sidecar** process posts readings. We provide a Python sidecar template.
 **Built-in Rust connectors stay the default** for OPC UA, Modbus and MQTT; the
 sidecar is for sources they do not cover.
@@ -51,7 +51,7 @@ sidecar is for sources they do not cover.
     (`f32be` a finite number, `i16be` and `u16be` integers in range, `json`
     any JSON value, `bytes` base64).
   - `time` is the device's own timestamp (stored as `t_origin`, advisory);
-    Selvedge stamps `t_wall` and `t_mono` on receipt.
+    Kyubi stamps `t_wall` and `t_mono` on receipt.
   - `quality` is optional: `class` is `good`, `uncertain` or `bad`; `status`
     is the source's own code (`u32`), kept as is. Stored as
     `source_quality`; absent means the source reported none, which is not
@@ -69,7 +69,7 @@ sidecar is for sources they do not cover.
     log.
   - **The window is 72 hours or 5 million ids, whichever is reached first**;
     both are configurable.
-  - **A repeat outside the window is stored as new.** Selvedge cannot tell it
+  - **A repeat outside the window is stored as new.** Kyubi cannot tell it
     from a new reading.
   - **The window must be longer than the longest a sidecar can buffer while
     offline.** That is why the sidecar enforces the same limit (below).
@@ -83,14 +83,14 @@ sidecar is for sources they do not cover.
 - **Authentication.** A bearer token per sidecar now: stored hashed in the
   config, compared in constant time, revocable. mTLS replaces it later, using
   the same identity scheme as the edge-to-cloud link (ADR 0004).
-- **Read only toward the plant.** The front door accepts data into Selvedge.
+- **Read only toward the plant.** The front door accepts data into Kyubi.
   There is no endpoint that writes to a device.
 
 ### Python side: `sidecars/python-template`
 
 A starting point copied per source, not a framework:
 
-- **A small package** (`selvedge_sidecar`): builds and validates v1 messages,
+- **A small package** (`kyubi_sidecar`): builds and validates v1 messages,
   assigns a `message_id` once per reading, and posts them.
 - **Retries:** exponential backoff with jitter on network errors, `429` and
   `5xx`, honouring `Retry-After`. The same `message_id` is reused, so retries
@@ -112,7 +112,7 @@ A starting point copied per source, not a framework:
   reading the source and logs it, the same as for a full buffer; it never
   discards dead letters.
 - **Pushing dead letters in is an explicit operator action.** A sidecar
-  command (for example `selvedge-sidecar dead-letter push --operator <name>
+  command (for example `kyubi-sidecar dead-letter push --operator <name>
   --reason <text> [--before <time>]`) re-sends selected dead letters with a
   `late` field naming the operator and the reason. The command logs every
   reading it pushes. The front door stores each one flagged as **outside the
@@ -128,7 +128,7 @@ A starting point copied per source, not a framework:
 - **An OPC UA example** using `asyncua`, for a server the built-in connector
   cannot handle (for example an unusual security profile). It shows the
   pattern; the built-in connector remains the default for OPC UA.
-- **A GitOps note:** run the sidecar next to Selvedge Edge (same pod or host),
+- **A GitOps note:** run the sidecar next to Kyubi Edge (same pod or host),
   with the token as a secret, the buffer on a persistent volume, and image
   tags pinned; changes go through the repository like any other deployment.
 

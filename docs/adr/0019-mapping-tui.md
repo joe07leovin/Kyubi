@@ -17,19 +17,19 @@ checks and SSH sessions. Excel stays as the bulk and offline path.
 A terminal UI that uses the same validation, the same `mapping_commit`
 transaction and the same history record (who, when, before and after) as
 `mapping import` adds no new write path, no new trust boundary and no
-new way to reach a PLC. Selvedge never writes to a PLC (ADR 0008, 0011,
+new way to reach a PLC. Kyubi never writes to a PLC (ADR 0008, 0011,
 0012).
 
 ## Decision
 
 ### 1. Adapter crate and dependencies
 
-A new crate `selvedge-tui` implements the TUI as an adapter. It depends
-on `selvedge-core` only (the domain model) plus `ratatui`, `crossterm`
+A new crate `kyubi-tui` implements the TUI as an adapter. It depends
+on `kyubi-core` only (the domain model) plus `ratatui`, `crossterm`
 and `tui-textarea` (terminal I/O). The `portable-pty` (or `expectrl`)
 crate is a test-only dependency of the `#[ignore]` pty test (section
-10); it is never a runtime dependency. `selvedge-tui` does not depend
-on any other adapter crate. `selvedge-bin` composes it with the
+10); it is never a runtime dependency. `kyubi-tui` does not depend
+on any other adapter crate. `kyubi-bin` composes it with the
 concrete adapters, exactly as it does for `mapping import`.
 
 A new core port, `MappingApply` (beside `Check`, `RowReader` and the
@@ -42,22 +42,22 @@ pub trait MappingApply: Send {
 }
 ```
 
-`selvedge-bin` implements `MappingApply` on top of
+`kyubi-bin` implements `MappingApply` on top of
 `mapping_commit::commit`, the same function `mapping import` calls.
-`selvedge-tui` depends on `selvedge-core` only, so it calls
+`kyubi-tui` depends on `kyubi-core` only, so it calls
 `mapping_commit::commit` through this port and has no other way to
-reach the stored mapping; it never links `selvedge-bin` or any other
+reach the stored mapping; it never links `kyubi-bin` or any other
 adapter crate.
 
 ### 2. What moves into core, and what stays in each front end
 
 | Layer | What lives there |
 |---|---|
-| `selvedge-core` (new module `mapping_review`) | `ReviewSession`: the rows, their answers, the pending edits, the check results, the suggestion with reason and confidence. `ReviewFilter`: status, confidence, equipment class, area, text search. `ReviewDiff`: the changes a confirm would apply (reuses `mapping_diff`). `bulk_answer`: apply an answer to every row that matches a filter, recording `approved.equipment_summary` when the filter is by equipment (matching the Equipment summary sheet) or the new `approved.bulk_filter` for any other filter (area, confidence, text search). All pure, no I/O, no async. |
-| `selvedge-core::mapping_ontology` (existing) | `check_ontology` (already there). ADR 0017 steps 3 to 5 add rule warnings (missing must-have, present cannot-have), the Check column, the Rule answer column and the Note. These types and the check logic live in core. Both front ends call the same `check_ontology` and the same rule-check function; neither builds its own logic. |
-| `selvedge-mapping-xlsx` (existing) | Reads and writes the workbook. Fills the Check, Rule answer and Note columns from the core types. The suggestion reason and confidence text are formatted by core; the xlsx adapter places them in cells. |
-| `selvedge-tui` (new) | Terminal rendering, key handling, the draft file, the filter UI. Calls `ReviewSession` for every mutation. Formats the same core types as coloured terminal text instead of spreadsheet cells. |
-| `selvedge-bin` (existing) | Composition: loads the mapping and ontology, builds a `ReviewSession`, passes it to `selvedge-tui`. On confirm, calls `mapping_commit::commit` (the same function `mapping import` uses). Records `--by` or the OS user, exactly as `mapping import` does. |
+| `kyubi-core` (new module `mapping_review`) | `ReviewSession`: the rows, their answers, the pending edits, the check results, the suggestion with reason and confidence. `ReviewFilter`: status, confidence, equipment class, area, text search. `ReviewDiff`: the changes a confirm would apply (reuses `mapping_diff`). `bulk_answer`: apply an answer to every row that matches a filter, recording `approved.equipment_summary` when the filter is by equipment (matching the Equipment summary sheet) or the new `approved.bulk_filter` for any other filter (area, confidence, text search). All pure, no I/O, no async. |
+| `kyubi-core::mapping_ontology` (existing) | `check_ontology` (already there). ADR 0017 steps 3 to 5 add rule warnings (missing must-have, present cannot-have), the Check column, the Rule answer column and the Note. These types and the check logic live in core. Both front ends call the same `check_ontology` and the same rule-check function; neither builds its own logic. |
+| `kyubi-mapping-xlsx` (existing) | Reads and writes the workbook. Fills the Check, Rule answer and Note columns from the core types. The suggestion reason and confidence text are formatted by core; the xlsx adapter places them in cells. |
+| `kyubi-tui` (new) | Terminal rendering, key handling, the draft file, the filter UI. Calls `ReviewSession` for every mutation. Formats the same core types as coloured terminal text instead of spreadsheet cells. |
+| `kyubi-bin` (existing) | Composition: loads the mapping and ontology, builds a `ReviewSession`, passes it to `kyubi-tui`. On confirm, calls `mapping_commit::commit` (the same function `mapping import` uses). Records `--by` or the OS user, exactly as `mapping import` does. |
 
 The core `ReviewSession` is the single source of truth for review state.
 It is UI-neutral: it knows nothing about ratatui, crossterm, xlsx or
@@ -75,8 +75,8 @@ any terminal. Both front ends are thin adapters over it.
 | Rule answer (`Fix later`, `Correct as is`, `Wrong machine type`) (as ADR 0017, may change) | Core enum `RuleAnswer` | Shared |
 | Note (free text from the engineer) (as ADR 0017, may change) | Core field on the row | Shared |
 | Rule exception storage (`Correct as is` with a note) (as ADR 0017, may change) | Core type `RuleException`; `mapping_commit` stores it beside the mapping | Shared |
-| Rendering a Check cell in Excel | `selvedge-mapping-xlsx` | xlsx only |
-| Rendering a Check line in the TUI | `selvedge-tui` | TUI only |
+| Rendering a Check cell in Excel | `kyubi-mapping-xlsx` | xlsx only |
+| Rendering a Check line in the TUI | `kyubi-tui` | TUI only |
 
 Neither front end re-implements any check or rule logic.
 
@@ -132,7 +132,7 @@ in the status bar. No draft is written.
 
 | Topic | Decision |
 |---|---|
-| Format | CSV only in v1: the TUI reads and writes the same CSV `mapping export` writes, so the file is always valid for `mapping import`. xlsx support comes later, through `selvedge-mapping-xlsx`, with an explicit save key so a CSV-only user is never surprised by a format switch. No separate format of the TUI's own. |
+| Format | CSV only in v1: the TUI reads and writes the same CSV `mapping export` writes, so the file is always valid for `mapping import`. xlsx support comes later, through `kyubi-mapping-xlsx`, with an explicit save key so a CSV-only user is never surprised by a format switch. No separate format of the TUI's own. |
 | Autosave | Every answer is written to the draft within one second (debounced): CSV only, written to a temp file beside the draft and renamed over it, so a crash mid-write never leaves a half-written draft. At load, the TUI records the draft file's modified time and size. Before each autosave it compares the file on disk against that recorded time and size; if another process changed the file since, the TUI stops autosaving and asks the user (reload, overwrite, or save the pending answers elsewhere) instead of overwriting their change. The draft is outside the stored mapping directory: it is not sealed, not hashed, and a crash loses at most the last second. |
 | Crash recovery | On startup the TUI reads the draft as it is. Unsaved answers from the last second are lost; every earlier answer is in the file. The terminal is restored by a panic hook (`std::panic::set_hook`) that calls `crossterm::terminal::disable_raw_mode` and shows the cursor. In raw mode, crossterm delivers Ctrl+C as an ordinary key event, not a signal, so the TUI handles it itself (same as any other quit key) and no `ctrlc` crate or signal handler is needed. |
 | Stored mapping changed | On confirm, the TUI reads the stored mapping's head (latest bundle digest). If it differs from the one the draft was exported against, apply with that stale base must be refused, not merged blindly: the TUI shows the diff between the two stored versions and offers only (R)ebase the draft onto the new mapping or (A)bort and re-export. Rebase keeps the draft's answers for every tag the other change left unchanged, and re-runs suggestions and checks only for the tags that change touched. There is no "apply anyway": a stale base can carry an answer for a tag the other change already resolved differently, and applying it would silently overwrite that resolution. |
@@ -187,7 +187,7 @@ not at the same time on the same file.
   `disable_raw_mode` and `execute!(Show)`. Ctrl+C needs no handler of
   its own: raw mode delivers it as a key event the TUI reads like any
   other key, so it always exits through the same cleanup path.
-- No tokio in the TUI crate. The TUI is synchronous: `selvedge-bin`
+- No tokio in the TUI crate. The TUI is synchronous: `kyubi-bin`
   runs it on a plain thread (not the async runtime), parallel to any
   Source pipeline. `mapping_commit::commit` is itself synchronous
   (blocking file I/O, no `.await`), so the `MappingApply` port is a
@@ -199,22 +199,22 @@ not at the same time on the same file.
 
 | Kind | Where | What |
 |---|---|---|
-| `ReviewSession` unit tests | `selvedge-core` | Filter, bulk answer, diff. Pure, no I/O. |
-| `ReviewSession` rebase tests (step 7) | `selvedge-core` | Rebase onto a changed stored mapping: unchanged tags keep their answer, changed tags get suggestions and checks re-run. Pure, no I/O. |
-| `ReviewSession` + ontology rule checks | `selvedge-core` | Rule warnings appear, a `Correct as is` answer stores an exception, the check column text matches. |
-| ratatui `TestBackend` snapshot tests | `selvedge-tui` | Each screen renders at 80x24 from a known `ReviewSession`. Snapshots are committed so a rendering change is visible in the diff. |
-| One `#[ignore]` pty test | `selvedge-tui/tests/` | Spawns the TUI in a real pty (`portable-pty` or `expectrl`), sends keystrokes, asserts the draft file after quit. Ignored in the gate because it needs a real terminal. The user runs it manually. |
-| Commit through `mapping_commit` | `selvedge-bin/tests/` | The same integration test `mapping import` has, but called from the TUI's confirm path. |
+| `ReviewSession` unit tests | `kyubi-core` | Filter, bulk answer, diff. Pure, no I/O. |
+| `ReviewSession` rebase tests (step 7) | `kyubi-core` | Rebase onto a changed stored mapping: unchanged tags keep their answer, changed tags get suggestions and checks re-run. Pure, no I/O. |
+| `ReviewSession` + ontology rule checks | `kyubi-core` | Rule warnings appear, a `Correct as is` answer stores an exception, the check column text matches. |
+| ratatui `TestBackend` snapshot tests | `kyubi-tui` | Each screen renders at 80x24 from a known `ReviewSession`. Snapshots are committed so a rendering change is visible in the diff. |
+| One `#[ignore]` pty test | `kyubi-tui/tests/` | Spawns the TUI in a real pty (`portable-pty` or `expectrl`), sends keystrokes, asserts the draft file after quit. Ignored in the gate because it needs a real terminal. The user runs it manually. |
+| Commit through `mapping_commit` | `kyubi-bin/tests/` | The same integration test `mapping import` has, but called from the TUI's confirm path. |
 
 ### 11. Later
 
 | Topic | Notes |
 |---|---|
-| xlsx support | `selvedge-tui` reads and writes xlsx too, through `selvedge-mapping-xlsx`, behind an explicit save key so switching format is a deliberate choice, not a default. |
+| xlsx support | `kyubi-tui` reads and writes xlsx too, through `kyubi-mapping-xlsx`, behind an explicit save key so switching format is a deliberate choice, not a default. |
 | Mouse support | ratatui supports it; add once keyboard-only is complete and tested. |
 | Template definition | Defining a new ONT-001 class (template) in the TUI writes an ontology proposal to `ontology-proposals.jsonl` (same as an unknown class on import). A site overlay file that extends or overrides the shipped ONT-001 without editing it is an open decision. |
 | Live OPC UA browse | An optional Source session refreshes the draft from the PLC tree. The review model stays the same; the data source changes. |
-| Web version | The core `ReviewSession` is UI-neutral. A web front end (a SPA or a KairOS page) would be another adapter over it, served by `selvedge-api`. |
+| Web version | The core `ReviewSession` is UI-neutral. A web front end (a SPA or a KairOS page) would be another adapter over it, served by `kyubi-api`. |
 | KairOS reuse | The KairOS Design page (ADR 0009, Later) maps tags through the API. It would call the same `ReviewSession` methods through a JSON-over-HTTP adapter, with the same validation and the same commit path. |
 
 ## Consequences
@@ -254,7 +254,7 @@ The TUI is a mapping workspace, not a tag list. It opens a captured
 export (a draft file, never a live reading) and shows it as equipment
 with their fields and source tags.
 
-**Header.** Selvedge, the draft name, "captured \<date\>" (the date the
+**Header.** Kyubi, the draft name, "captured \<date\>" (the date the
 draft was exported) and "N unsaved changes".
 
 **Tabs.** Equipment, Sources, Review changes.
@@ -283,7 +283,7 @@ v1. They replace the asset template idea of the earlier amendment for v1.
 
 **Findings.** Shown beside the equipment or connection with a next
 action. Approval is the engineer's decision. Physical verification is
-separate and never set by Selvedge.
+separate and never set by Kyubi.
 
 **Review changes tab.** Changes grouped by equipment, with unresolved
 findings. Save reviewed changes through `MappingApply`, recording the
@@ -293,7 +293,7 @@ stale-base rule, section 6, which becomes a prerequisite for save).
 
 **Excel stays interchangeable.** Same definitions, same validation, same
 commit path. An export key goes through a port implemented by
-`selvedge-bin` with the xlsx adapter.
+`kyubi-bin` with the xlsx adapter.
 
 ### Decisions
 
@@ -316,7 +316,7 @@ commit path. An export key goes through a port implemented by
 9. **First slice uses the existing `ApprovedBy` row category.** Basis,
    `bulk_filter` and template encodings (ADR 0002 amendment 9) are a
    later step.
-10. **The header says Selvedge**, not Weft.
+10. **The header says Kyubi**, not Kyubi Host.
 
 ### First slice
 
@@ -361,7 +361,7 @@ Filter statuses use the workbook display words: **Yes** (confirmed), **No** (ign
 **What is reused and what is replaced.**
 Reused unchanged: the core `mapping_review` module (`ReviewSession`, `ReviewFilter`,
 `bulk_answer`, `mapping_diff`); the TUI theme, Unicode-safe text truncation and the bars
-widget already committed to `selvedge-tui`. Replaced: the list screen and detail screen
+widget already committed to `kyubi-tui`. Replaced: the list screen and detail screen
 layouts; the tab-and-panel arrangement from the amendment starts from scratch.
 
 **"Unsaved changes."**
@@ -379,7 +379,7 @@ stored value and the workbook display are both "No".
 Decision 9 applies: the first slice uses the existing `ApprovedBy` row category. It
 carries no basis field and no note (ADR 0002 amendment 9 is a later step). The line
 between an engineer's approval and physical field verification is stated in UI text only;
-Selvedge never sets a "verified" flag.
+Kyubi never sets a "verified" flag.
 
 **Open question: single-valued fields.**
 A field (e.g. `temperature`) is single-valued per equipment in the current model: one tag
@@ -395,13 +395,13 @@ The entries in `ont-001.json` are marked with a comment as a draft awaiting revi
 
 ## Thin slice landed (step 0, 2026-11-02)
 
-`selvedge mapping review <draft.csv> [--by NAME]` is wired end-to-end:
+`kyubi mapping review <draft.csv> [--by NAME]` is wired end-to-end:
 
-- **`selvedge-core`** — `MappingApplyError`, `MappingApply` port, `DraftSave` port.
-- **`selvedge-bin/src/mapping_review.rs`** — `BinMappingApply` (validates and passes the
+- **`kyubi-core`** — `MappingApplyError`, `MappingApply` port, `DraftSave` port.
+- **`kyubi-bin/src/mapping_review.rs`** — `BinMappingApply` (validates and passes the
   expected base to the locked `mapping_commit::commit`) and `BinDraftSave` (CSV
   serialiser). Unit tests cover first-import success and stale-base refusal.
-- **`selvedge-tui`** — `DraftContext` injected via `run_with_context`; `'a'` builds diff
+- **`kyubi-tui`** — `DraftContext` injected via `run_with_context`; `'a'` builds diff
   text and opens `Screen::Confirm`; `'y'` on confirm calls `do_apply()`; `'s'` calls
   `save_draft()` (mtime/size guard, atomic rename). Key tests and confirm-dialog snapshot
   added.
@@ -435,7 +435,7 @@ inspector and responsive viewport remain. One Theme owns ANSI-16 colours,
 status/locale fallbacks and non-colour emphasis. NO_COLOR suppresses colours;
 non-UTF-8 locales additionally use ASCII decorations and status icons.
 Committed TestBackend text-and-style snapshots cover list, filter and help at
-80x24 and 160x50, plus a NO_COLOR list. `cargo run -p selvedge-tui --example
+80x24 and 160x50, plus a NO_COLOR list. `cargo run -p kyubi-tui --example
 review -- --dump` prints plain-text examples of all existing screens and help;
 these are generated tags, not live data.
 

@@ -1,0 +1,100 @@
+//! Frozen independent source epoch vectors; old formats remain unchanged.
+#![allow(clippy::unwrap_used)]
+use kyubi_core::source_lifecycle::{
+    SourceHistory, SourceLifecycle, SourceTransition, source_origin,
+};
+use kyubi_core::testing::command as f;
+use kyubi_core::{
+    ActorId, Chain, DataGap, DeviceId, Envelope, GapCause, Hash32, LogId, Protocol, Record,
+    RecordRef, SeqId, TimestampMs,
+};
+#[test]
+fn origin_epoch_history_and_gap_encodings_match_independent_python() {
+    let log = LogId::raw(f::log().edge);
+    let reference = |n| RecordRef {
+        log: log.clone(),
+        seq: SeqId::new(n).unwrap(),
+    };
+    let a = source_origin(Protocol::OpcUa, "opc.tcp://127.0.0.1:50000");
+    let b = source_origin(Protocol::OpcUa, "opc.tcp://127.0.0.1:50001");
+    let fixtures = include_str!("fixtures/source-v1.txt");
+    let get = |name: String| {
+        fixtures
+            .lines()
+            .find_map(|l| {
+                l.split_once(' ')
+                    .filter(|(key, _)| *key == name)
+                    .map(|(_, value)| value)
+            })
+            .unwrap()
+    };
+    assert_eq!(a.to_string(), get("source_origin_a".into()));
+    assert_ne!(
+        a,
+        source_origin(Protocol::Modbus, "opc.tcp://127.0.0.1:50000")
+    );
+    let items = [
+        (a, 0x55, SourceHistory::Legacy, SourceTransition::Opened),
+        (
+            a,
+            0x55,
+            SourceHistory::Legacy,
+            SourceTransition::Closed(reference(1)),
+        ),
+        (b, 0x66, SourceHistory::ThisEpoch, SourceTransition::Opened),
+        (
+            b,
+            0x66,
+            SourceHistory::ThisEpoch,
+            SourceTransition::Failed(reference(3)),
+        ),
+        (
+            b,
+            0x77,
+            SourceHistory::Since(reference(3)),
+            SourceTransition::Opened,
+        ),
+    ];
+    let mut chain = Chain::new(log);
+    for (index, record) in items
+        .into_iter()
+        .enumerate()
+        .map(|(index, (origin, selected, history, transition))| {
+            let event = SourceLifecycle {
+                by: ActorId::new("run").unwrap(),
+                device: DeviceId::new("opc-plc").unwrap(),
+                origin,
+                selected: Hash32::from_bytes([selected; 32]),
+                history,
+                at: TimestampMs::new(f::ISSUED + index as i64 + 1),
+                transition,
+            };
+            event.validate().unwrap();
+            (index, Record::SourceLifecycle(event))
+        })
+        .chain(std::iter::once((
+            5,
+            Record::DataGap(DataGap {
+                channel: f::target().id(),
+                cause: GapCause::Reconfiguration,
+                last_seen: TimestampMs::new(f::ISSUED + 5),
+                detected_at: TimestampMs::new(f::ISSUED + 6),
+            }),
+        )))
+    {
+        let envelope = chain.append(record).unwrap();
+        assert_eq!(
+            envelope.hash().to_string(),
+            get(format!("source_env{}", index + 1))
+        );
+        let bytes: Vec<_> = get(format!("source_stored{}", index + 1))
+            .as_bytes()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
+            .collect();
+        assert_eq!(envelope.to_bytes(), bytes);
+        assert_eq!(Envelope::decode(&bytes).unwrap(), envelope);
+    }
+}

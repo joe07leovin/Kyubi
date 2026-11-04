@@ -24,8 +24,8 @@ jobs:
       # always run here; skipping them is only allowed on a developer machine.
       - name: Docker tests are not skipped
         run: |
-          if [ -n "${SELVEDGE_SKIP_DOCKER_TESTS:-}" ]; then
-            echo "::error::SELVEDGE_SKIP_DOCKER_TESTS is set; CI must run the Docker tests"
+          if [ -n "${KYUBI_SKIP_DOCKER_TESTS:-}" ]; then
+            echo "::error::KYUBI_SKIP_DOCKER_TESTS is set; CI must run the Docker tests"
             exit 1
           fi
           docker version --format 'Docker {{.Server.Version}}'

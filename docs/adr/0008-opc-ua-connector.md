@@ -3,7 +3,7 @@
 - **Status:** Accepted (end of M2, 2026-10-30)
 - **Date:** 2026-10-29
 - **Milestone:** M2
-- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Selvedge; names in this ADR are updated, its number and history are kept.
+- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.
 
 ## Context
 
@@ -141,7 +141,7 @@ the server kept running. The findings shape most decisions below.
     `PublishResponse`: 40 was **never on the wire** (source timestamps 39
     at …368, 41 at …579, 211 ms apart against the usual 100 ms), and over
     the run the wire and the log held the same 2291 values. The server
-    skipped it; Selvedge lost nothing. In 100 restarts with the wire
+    skipped it; Kyubi lost nothing. In 100 restarts with the wire
     recorded, 3 skips of one value each (1 → 3, 39 → 41, 49 → 51), every
     one within about 5 s of the server starting, none ever on the wire;
     the wire and the log held the same values (2291 and 2297) in both
@@ -152,7 +152,7 @@ the server kept running. The findings shape most decisions below.
     between two samples; roughly one value in a thousand to a few
     thousand. Every sawtooth check against `opc-plc` therefore judges
     its violations against the wire.
-    **Selvedge records what the server samples; changes between samples
+    **Kyubi records what the server samples; changes between samples
     are never seen** (see "Configuration"), and a server
     may also not report every change.
 22. **Publish requests: few in flight, and a spin after a refusal**
@@ -402,7 +402,7 @@ the server kept running. The findings shape most decisions below.
     refuse new connections) and `restore()`. `opc_plc::private()` starts a
     container for one test on a fixed port, which `docker restart` keeps;
     without `--rm`, since Docker sometimes removed an `--rm` container
-    during a restart. `SELVEDGE_TEST_LOG=1` prints Selvedge's and the
+    during a restart. `KYUBI_TEST_LOG=1` prints Kyubi's and the
     library's session and subscription logs from a test (`support/trace.rs`).
   - **Subscription lifetime** (decided in M2 step 9): configurable per
     device as `subscription_lifetime_s`, default 60 s, so that the server
@@ -474,7 +474,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
   reading, stored with its quality. The source reported something.
 - **Values queued on the server during an outage** may arrive after the
   gaps that cover them. Their `t_origin` lies inside the gap; the gap says
-  what Selvedge received when, not what happened at the device.
+  what Kyubi received when, not what happened at the device.
 - **Overflow bit.** Bit 7 (`0x80`) with InfoType `01` (DataValue), or with
   InfoType `00`: the spike's server sets it without the InfoType bits.
 
@@ -536,7 +536,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
   the table above for scalars, `OpcUaBinary` for arrays.
 - Addresses are returned in `nsu=` form.
 - **Browse never subscribes.** Only channels listed in `channels.toml` are
-  subscribed. `selvedge-bin browse --device <id>` prints a `channels.toml`
+  subscribed. `kyubi-bin browse --device <id>` prints a `channels.toml`
   snippet to review and paste.
 - **As built (M2 step 7):**
   - `opcua/browse.rs` (`browse`, `BrowseReport::channels_toml`) and the
@@ -572,10 +572,10 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
     characters in comments become spaces. A unit test parses it back
     through the config validator. Against `opc-plc`, the 5439-channel
     snippet validated too.
-  - **The command** is `selvedge-bin browse --device <id>`, with
+  - **The command** is `kyubi-bin browse --device <id>`, with
     `--config` defaulting to `config/channels.toml`. The edge id comes from
     the top-level `[edge] id` of `channels.toml`, validated with the
-    `EdgeId` rules (ADR 0004); `--edge` or `SELVEDGE_EDGE_ID` overrides it.
+    `EdgeId` rules (ADR 0004); `--edge` or `KYUBI_EDGE_ID` overrides it.
     With neither, the command fails and says where to set it: the id is
     part of the client's application URI, so there is no default. The
     snippet goes to stdout; logs (WARN and up) and a summary go to stderr.
@@ -630,8 +630,8 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
   CA chains and CRLs are not supported by the library (finding 8): trust is
   per exact certificate.
 - **Client certificate.** Created by an explicit command
-  (`selvedge-bin cert create --device <id>`), never generated silently at
-  startup. Its application URI is `urn:selvedge:<edge>:<device>`.
+  (`kyubi-bin cert create --device <id>`), never generated silently at
+  startup. Its application URI is `urn:kyubi:<edge>:<device>`.
 - **User identity.** `anonymous`, `username` (password read from a file or
   an environment variable, never inline in `channels.toml`), or `x509`
   (certificate and key files). At startup, a password file that its group
@@ -649,7 +649,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
   M4.
 - **As built (M2 step 10):** `opcua/session.rs` (certificate check, typed
   errors, policy choice, password source), `opcua/certificate.rs`, the
-  alarm in `opcua/connector.rs`, `selvedge-bin cert create`.
+  alarm in `opcua/connector.rs`, `kyubi-bin cert create`.
   - **Policy.** `policy` may be left out: the strongest the server offers
     is taken, in the order `Aes256_Sha256_RsaPss`, `Aes128_Sha256_RsaOaep`,
     `Basic256Sha256` (`PolicyChoice::Strongest`, `Policy::PREFERENCE`),
@@ -673,7 +673,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
     reported as untrusted whatever else is wrong with it. All are
     "reported and retried": moving the certificate to `trusted/` heals
     the connector without a restart.
-  - **Client certificate.** `selvedge-bin cert create --device <id>
+  - **Client certificate.** `kyubi-bin cert create --device <id>
     [--days 730] [--replace]`: RSA 2048 (every accepted policy allows
     it), valid two years by default, naming this computer's host names
     and addresses; the key is made readable by its owner only. It refuses
@@ -708,7 +708,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
 
 #### Risk: RUSTSEC-2023-0071 with Sign and SignAndEncrypt
 
-- **What is exposed.** Only the client's private key: Selvedge is a client
+- **What is exposed.** Only the client's private key: Kyubi is a client
   and holds no server key. The key is used to decrypt the server's
   `OpenSecureChannel` responses (RSA-OAEP under the policies we allow), and
   to sign our requests: PKCS#1 v1.5 under `Basic256Sha256` and
@@ -725,7 +725,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
   - The classic Marvin target, PKCS#1 v1.5 decryption (`Basic128Rsa15`),
     is refused.
   - Each device has its own client certificate, so a recovered key
-    impersonates one Selvedge client to one server. Selvedge never writes,
+    impersonates one Kyubi client to one server. Kyubi never writes,
     but the key could still be used to read data, or to write if the
     server grants that user write rights. The read-only server user
     (above) limits this.
@@ -733,7 +733,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
   for that one client identity. Accepted for M2, with these conditions:
   - prefer `Aes256_Sha256_RsaPss` where the server offers it;
   - give the client user only read rights on the server;
-  - make client certificates easy to rotate (`selvedge-bin cert create
+  - make client certificates easy to rotate (`kyubi-bin cert create
     --replace`);
   - record the advisory as an explicit, justified exception in the M4b
     audit gate, re-checked at every async-opcua or `rsa` upgrade;
@@ -800,11 +800,11 @@ As built (M2 step 5):
   none matches, the error lists what the server offers.
 - **With security `None`,** the library still opens a certificate store and
   creates its folders. Each session gets a fresh temporary folder
-  (`selvedge-opcua-insecure-*` in the system temp directory), removed when
+  (`kyubi-opcua-insecure-*` in the system temp directory), removed when
   the session and its events are dropped. A killed process leaves its
-  folder behind; `selvedge-bin` removes such folders older than 24 hours
+  folder behind; `kyubi-bin` removes such folders older than 24 hours
   at startup. A live session holds an exclusive lock on a file in its
-  folder (`.selvedge-in-use`), and the cleanup skips any folder whose lock
+  folder (`.kyubi-in-use`), and the cleanup skips any folder whose lock
   is held. So a long-running session's folder is never removed by another
   process. Locks are released when a process dies, so its leftovers
   become removable. The library also logs a missing client
@@ -823,7 +823,7 @@ As built (M2 step 5):
 
 ```toml
 [edge]
-id = "edge-salts"        # ADR 0004 rules; --edge / SELVEDGE_EDGE_ID override it
+id = "edge-salts"        # ADR 0004 rules; --edge / KYUBI_EDGE_ID override it
 
 [[opcua.device]]
 id = "plc-salts-01"
@@ -831,11 +831,11 @@ endpoint = "opc.tcp://plc-salts-01.site.local:4840"
 security = { mode = "sign_and_encrypt", policy = "Basic256Sha256" }
 # security = { mode = "sign_and_encrypt" }   # no policy: the strongest offered, Aes256_Sha256_RsaPss first
 # security = { mode = "none", acknowledge_insecure = true }   # simulator only
-identity = { kind = "username", user = "selvedge-ro", password_file = "/run/secrets/opcua-salts" }
-# identity = { kind = "username", user = "selvedge-ro", password_env = "PLC_SALTS_01_PASSWORD" }
-# identity = { kind = "x509", cert = "/etc/selvedge/user.der", key = "/etc/selvedge/user.pem" }
-pki_dir = "/var/lib/selvedge/pki/plc-salts-01"   # own/, private/, trusted/, rejected/; one per device
-                                                 # `selvedge-bin cert create --device plc-salts-01`
+identity = { kind = "username", user = "kyubi-ro", password_file = "/run/secrets/opcua-salts" }
+# identity = { kind = "username", user = "kyubi-ro", password_env = "PLC_SALTS_01_PASSWORD" }
+# identity = { kind = "x509", cert = "/etc/kyubi/user.der", key = "/etc/kyubi/user.pem" }
+pki_dir = "/var/lib/kyubi/pki/plc-salts-01"   # own/, private/, trusted/, rejected/; one per device
+                                                 # `kyubi-bin cert create --device plc-salts-01`
 publishing_interval_ms = 1000
 subscription_lifetime_s = 60   # at least 3 keep-alive periods (30 publishing intervals)
 reconnect = { initial_ms = 500, max_ms = 30000, jitter_percent = 50 }
@@ -878,19 +878,19 @@ sampling_interval_ms = 500
   asked, or revises the sampling so the queue no longer covers the bound,
   is warned about when the item is created. A device may have no channels
   (browse only).
-- **Selvedge records what the server samples; changes between samples are
+- **Kyubi records what the server samples; changes between samples are
   never seen.** Critical/counter signals: sampling 0 or ≥2× change rate.
   `sampling_interval_ms = 0` (accepted since ADR 0013, step 2) asks for
   every change at the server's fastest; sampling at exactly the change
   rate lost a value now and then in tests. The non-zero default stays.
   Even at sampling 0, a server may skip a change now and then
   (finding 21): a counter can jump by one with no gap (seen most after a
-  restart), and Selvedge cannot see it, since the value was never sent.
+  restart), and Kyubi cannot see it, since the value was never sent.
 - **`queue_size` bounds what the server keeps per channel during an
   outage**: about `queue_size × sampling_interval`. Past that the server
   discards the oldest values and sets the overflow bit, which becomes an
   `Overflow` gap.
-- The connector crate owns the config types (serde); `selvedge-bin` reads the
+- The connector crate owns the config types (serde); `kyubi-bin` reads the
   file and hands each device's section over.
 
 ### Testing
@@ -905,7 +905,7 @@ sampling_interval_ms = 500
   hostname.
 - **No Docker is a failure, not a silent skip.** Without Docker the OPC UA
   tests fail with a message saying so. On a developer machine,
-  `SELVEDGE_SKIP_DOCKER_TESTS=1` skips them explicitly and prints a warning.
+  `KYUBI_SKIP_DOCKER_TESTS=1` skips them explicitly and prints a warning.
   In CI the job fails at its first step if the variable is set, so the
   Docker tests always run there.
 - **A service-recording TCP proxy** sits between the connector and
@@ -951,7 +951,7 @@ sampling_interval_ms = 500
 - **As built (after M2 step 9): one shared container, fewer nodes.**
   - **Shared across binaries.** The shared container belongs to the test
     binary's parent process (`cargo test`). The first binary that needs it
-    runs it under the name `selvedge-opc-plc-<parent pid>`; Docker refuses
+    runs it under the name `kyubi-opc-plc-<parent pid>`; Docker refuses
     a second container of that name, so the others find it by name and
     wait until it is ready. Before the container, the creating binary
     starts a watcher shell that outlives it, ignores Ctrl-C and hang-ups,
@@ -1024,7 +1024,7 @@ sampling_interval_ms = 500
     readings never go down, before the restart or after it.
   - Both runs take about 18 s together, in parallel.
 - **As built (M2 step 12): the milestone test**
-  (`selvedge-bin/tests/milestone.rs`; only the composition root may depend
+  (`kyubi-bin/tests/milestone.rs`; only the composition root may depend
   on both the connectors and the WAL). `opc-plc` → `OpcUaConnector` →
   `WalWriter<Sealing>`, through the recording proxy, with StepUp and
   RandomSignedInt32. Each event is appended, sealed and synced before the
@@ -1037,7 +1037,7 @@ sampling_interval_ms = 500
     in order, and the chain verifies from genesis to the head the writer
     published.
   - **The test reuses the connector crate's test support** through
-    `#[path]`, so `selvedge-bin` has those crates as dev-dependencies
+    `#[path]`, so `kyubi-bin` has those crates as dev-dependencies
     only; the architecture test counts normal dependencies.
   - **The reconnect delay, explained.** Traced with every async-opcua
     target (five runs of the reconnect test): during the cut, the library
@@ -1102,7 +1102,7 @@ sampling_interval_ms = 500
 - **Prosys Simulation Server is optional and manual.** The milestone test
   has a variant for it, `#[ignore]`d and never required: with `PROSYS_URL`
   set (for example `opc.tcp://localhost:53530/OPCUA/SimulationServer`),
-  `cargo test -p selvedge-bin --test milestone -- --ignored` runs it
+  `cargo test -p kyubi-bin --test milestone -- --ignored` runs it
   through the proxy against the default simulation nodes Counter and
   Random, with security `None`. Without `PROSYS_URL` it prints a note and
   returns. Not yet run against a real Prosys server.

@@ -3,16 +3,16 @@
 Run the previously prepared batch simulator in its own terminal:
 
 ```sh
-cd "$HOME/selvedge-live-demo/batch-line"
+cd "$HOME/kyubi-live-demo/batch-line"
 ./simulate
 ```
 
-From the Selvedge repository, open the workspace directly:
+From the Kyubi repository, open the workspace directly:
 
 ```sh
-cargo run -p selvedge-bin -- \
-  --config "$HOME/selvedge-live-demo/batch-line/channels.toml" \
-  --state "$HOME/selvedge-live-demo/batch-line/state" \
+cargo run -p kyubi-bin -- \
+  --config "$HOME/kyubi-live-demo/batch-line/channels.toml" \
+  --state "$HOME/kyubi-live-demo/batch-line/state" \
   workspace open --by leovin
 ```
 
@@ -49,13 +49,13 @@ cargo run -p selvedge-bin -- \
 10. After successful apply, quit and start/restart collection in another terminal:
 
 ```sh
-cargo run -p selvedge-bin -- \
-  --config "$HOME/selvedge-live-demo/batch-line/channels.toml" \
-  --state "$HOME/selvedge-live-demo/batch-line/state" run
+cargo run -p kyubi-bin -- \
+  --config "$HOME/kyubi-live-demo/batch-line/channels.toml" \
+  --state "$HOME/kyubi-live-demo/batch-line/state" run
 ```
 
-The existing broker must be running and SELVEDGE_MQTT_PASSWORD set to the local
-publisher password (`selvedge-dev` in the prepared demo). Watch JSON and Sparkplug
+The existing broker must be running and KYUBI_MQTT_PASSWORD set to the local
+publisher password (`kyubi-dev` in the prepared demo). Watch JSON and Sparkplug
 using the earlier broker instructions. Only approved AND collected signals qualify
 for mapped-only publication. Raw collection may include unresolved signals.
 
@@ -71,10 +71,10 @@ Excel collection interchange and equipment templates are the next milestone.
 Save with `s`, quit the TUI, then run the same config/state prefix with:
 
 ```sh
-selvedge workspace export-book --out workspace.xlsx
+kyubi workspace export-book --out workspace.xlsx
 # Edit Tags/Equipment summary and the independent Collection sheet in Excel.
-selvedge workspace import-book workspace.xlsx           # preview only
-selvedge workspace import-book workspace.xlsx --save    # retain, then reopen TUI
+kyubi workspace import-book workspace.xlsx           # preview only
+kyubi workspace import-book workspace.xlsx --save    # retain, then reopen TUI
 # OR --yes to apply after reviewing the preview; restart run afterwards.
 ```
 
@@ -162,7 +162,7 @@ terminal already uses a Nerd Font Mono, opt in to semantic connection/site/folde
 unit/equipment glyphs with:
 
 ```sh
-SELVEDGE_NERD_FONT=1 selvedge open
+KYUBI_NERD_FONT=1 kyubi open
 ```
 
 This changes rendering only and installs no fonts. Remove the variable to return

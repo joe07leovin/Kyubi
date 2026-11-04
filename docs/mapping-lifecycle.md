@@ -1,8 +1,8 @@
 # Mapping lifecycle: correct, roll back, rename
 
-For operators after the first import. Every step below is a normal `selvedge mapping import`:
+For operators after the first import. Every step below is a normal `kyubi mapping import`:
 nothing is edited or deleted, each change is a new bundle and a new record in the mapping history
-(ADR 0009, ADR 0002 amendment 7). Check what happened with `selvedge read --mapping-history`; each
+(ADR 0009, ADR 0002 amendment 7). Check what happened with `kyubi read --mapping-history`; each
 entry names the importer, the transaction, the bundle and the SHA-256 of the stored mapping.
 
 The history says who **imported** a file. It does not say who reviewed each row: the workbook has
@@ -11,7 +11,7 @@ rule) are recorded. Keep the signed-off workbook with your own records if you ne
 
 ## Correct a mapping
 
-Export again, fix the cells, import. Exporting keeps your earlier answers. `selvedge mapping check
+Export again, fix the cells, import. Exporting keeps your earlier answers. `kyubi mapping check
 <file>` shows the full validation and what would change, and writes nothing.
 
 ## Roll back to an earlier bundle
@@ -19,8 +19,8 @@ Export again, fix the cells, import. Exporting keeps your earlier answers. `selv
 Bundles are kept in `<mapping file>.bundles/NNNN/`; the history line for the version you want names
 its bundle. Rolling back is a new activation, never a rewind:
 
-1. `selvedge mapping check <.bundles/NNNN/mapping.csv>` to see what would change.
-2. `selvedge mapping import <.bundles/NNNN/mapping.csv> --by "Your name"`.
+1. `kyubi mapping check <.bundles/NNNN/mapping.csv>` to see what would change.
+2. `kyubi mapping import <.bundles/NNNN/mapping.csv> --by "Your name"`.
 
 This creates a new bundle with the old mapping and a new history entry (new transaction, same
 digest as the old one). The site rules are not rolled back: an import of a CSV keeps the current

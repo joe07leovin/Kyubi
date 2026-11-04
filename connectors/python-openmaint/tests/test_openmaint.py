@@ -7,11 +7,11 @@ import threading
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
-from selvedge_openmaint import Profile, Cards
-from selvedge_connector.contract import identity_digest
-from selvedge_connector.http import ConnectorError
-from selvedge_connector.outbox import Outbox
-from selvedge_connector.runtime import poll_pages, poll_to_outbox
+from kyubi_openmaint import Profile, Cards
+from kyubi_connector.contract import identity_digest
+from kyubi_connector.http import ConnectorError
+from kyubi_connector.outbox import Outbox
+from kyubi_connector.runtime import poll_pages, poll_to_outbox
 
 
 def profile(base="https://example.invalid/openmaint/services/rest/v3/"):
@@ -164,7 +164,7 @@ class OpenMaintTests(unittest.TestCase):
                 plugin.read_page(Reply({"success":True,"data":[],"meta":metadata}),None)
 
     def test_workflow_route_orders_by_id_and_has_its_own_identity(self):
-        from selvedge_openmaint.plugin import ProcessInstances
+        from kyubi_openmaint.plugin import ProcessInstances
         config = profile(self.base)
         config["class_name"] = "CorrectiveMaint"
         config["connection"].update(plugin="openmaint_v3_process_instances", resources=["CorrectiveMaint"])

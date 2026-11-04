@@ -6,7 +6,7 @@
 
 ## Decision
 
-CMMS, CRM and ERP are connection/resource types in the same `selvedge open`
+CMMS, CRM and ERP are connection/resource types in the same `kyubi open`
 application, alongside protocol sources. They do not get independent permanent
 UI commands or get forced into the PLC signal table. Vendor plugins retain their
 schemas and capabilities. Existing Configure/Operate/Inspect roles stay intact.
@@ -25,7 +25,7 @@ F3 already shows raw business evidence; that is not a complete CMMS workspace.
 ## Two-way business communication
 
 ```text
-vendor read adapter → bounded outbox → raw WAL → reviewed projection → Weft
+vendor read adapter → bounded outbox → raw WAL → reviewed projection → Kyubi Host
 consumer/TUI command → policy/review → sealed intent → action adapter
                                       → vendor API → sealed outcome
                                       → normal read adapter confirmation

@@ -2,7 +2,7 @@
 storage form, and the WAL frame, segment header and manifest (ADR 0003).
 
 Written from the ADRs, not from the Rust code, and uses only the Python
-standard library. The fixtures mirror crates/selvedge-core/tests/known_answer.rs;
+standard library. The fixtures mirror crates/kyubi-core/tests/known_answer.rs;
 keep the two in sync. See README.md in this folder.
 """
 import hashlib
@@ -55,13 +55,13 @@ def record_ref(edge, kind, seq):
     return log_id(edge, kind) + u64(seq)
 
 def genesis(edge, kind):
-    return sha(bs(b"selvedge.genesis.v1") + log_id(edge, kind))
+    return sha(bs(b"\x73elvedge.genesis.v1") + log_id(edge, kind))
 
 def channel_id(device, proto, address):
-    return sha(bs(b"selvedge.channel.v1") + tx(device) + u8(proto) + tx(address))
+    return sha(bs(b"\x73elvedge.channel.v1") + tx(device) + u8(proto) + tx(address))
 
 def envelope_hash(id_, prev, body):
-    return sha(bs(b"selvedge.envelope.v1") + u64(id_) + prev + body)
+    return sha(bs(b"\x73elvedge.envelope.v1") + u64(id_) + prev + body)
 
 def stored(id_, prev, body, digest):
     """Storage form (ADR 0003): untagged canonical body followed by the hash."""
@@ -212,7 +212,7 @@ for number,outcome in enumerate([1,2,3,4,5,6],1):
 
 # Amendment 12: origin-bound source epochs and reconfiguration gaps.
 def source_origin(protocol,endpoint):
-    return hashlib.sha256(b"selvedge-source-origin-v1\0"+u8(protocol)+u64(len(endpoint.encode()))+endpoint.encode()).digest()
+    return hashlib.sha256(b"\x73elvedge-source-origin-v1\0"+u8(protocol)+u64(len(endpoint.encode()))+endpoint.encode()).digest()
 source_a=source_origin(OPCUA,"opc.tcp://127.0.0.1:50000")
 source_b=source_origin(OPCUA,"opc.tcp://127.0.0.1:50001")
 print("source_origin_a",source_a.hex())

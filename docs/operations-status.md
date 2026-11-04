@@ -1,23 +1,23 @@
-# See whether Selvedge is moving data
+# See whether Kyubi is moving data
 
 Start collection in one terminal using your selected workspace:
 
 ```sh
-selvedge run
+kyubi run
 ```
 
 In another terminal:
 
 ```sh
-selvedge status
-selvedge status --json
+kyubi status
+kyubi status --json
 ```
 
 Without a selected workspace, specify the same configuration/state as `run`:
 
 ```sh
-selvedge --config "$HOME/selvedge-demo-round2/channels.toml" \
-  --state "$HOME/selvedge-demo-round2/state" status
+kyubi --config "$HOME/kyubi-demo-round2/channels.toml" \
+  --state "$HOME/kyubi-demo-round2/state" status
 ```
 
 Look at sealed values, payload bytes/s, append+sync duration, source session
@@ -35,10 +35,10 @@ readiness gate. Runtime selection is separate from broker acknowledgement.
 To inspect actual immutable evidence today:
 
 ```sh
-selvedge read --last 20
-selvedge read --gaps --last 10
-selvedge read --mapping-history --last 10
-selvedge verify
+kyubi read --last 20
+kyubi read --gaps --last 10
+kyubi read --mapping-history --last 10
+kyubi verify
 ```
 
 Operate and WAL Inspect are available inside the unified TUI.
@@ -48,9 +48,9 @@ by this status foundation. [Measurement contract and limits](adr/0025-operations
 Optional isolated rehearsal (no Docker or existing services):
 
 ```sh
-"$HOME/selvedge-demo-python/bin/python" tools/live-config-demo/rehearse.py \
-  /tmp/selvedge-operations-check --binary target/debug/selvedge \
-  --python "$HOME/selvedge-demo-python/bin/python" --check-operations
+"$HOME/kyubi-demo-python/bin/python" tools/live-config-demo/rehearse.py \
+  /tmp/kyubi-operations-check --binary target/debug/kyubi \
+  --python "$HOME/kyubi-demo-python/bin/python" --check-operations
 ```
 
 Choose a fresh output directory; the rehearsal does not reset existing data.
@@ -60,7 +60,7 @@ Choose a fresh output directory; the rehearsal does not reset existing data.
 With `run` collecting in another terminal:
 
 ```sh
-selvedge open
+kyubi open
 # Or use the same explicit config/state flags as status.
 ```
 
@@ -73,7 +73,7 @@ selvedge open
 | q or Ctrl+C | Close dashboard; collection continues |
 
 The dashboard uses your terminal background and the shared semantic palette.
-`NO_COLOR=1 selvedge open` retains selection/emphasis without colour.
+`NO_COLOR=1 kyubi open` retains selection/emphasis without colour.
 Rates cover all sources; the inspector shows the selected source/face. A static
 value can have a healthy session. Missing trend samples are gaps, not zeroes.
 F3 opens WAL Inspect. `read` and `verify` remain available as CLI tools.
@@ -94,7 +94,7 @@ Backspace returns. Missing linked logs are reported without repair.
 
 Previews show at most 50 records, the first 256 payload bytes, original identities
 and declared encoding. They do not apply today's mapping or prove the entire
-chain valid. Use `selvedge verify` for that explicit check.
+chain valid. Use `kyubi verify` for that explicit check.
 
 On Mac keyboards, Fn may be needed to send F1/F2/F3. Tab still changes the
 active workspace's panel focus; it does not discard edits or switch workspaces.

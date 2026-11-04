@@ -1,0 +1,1577 @@
+//! `kyubi run`: the pipeline (M4, basic).
+//!
+//! One OPC UA source per device feeds its events, through a bounded channel, into one task that
+//! batches them (`Batcher`) and seals each batch in the raw log (one sync per batch) before
+//! anything else sees them. Nothing here writes to a PLC. Alarms from every adapter go through one
+//! hand-off (`run_alarms`) to the log output.
+//!
+//! Shutdown (Ctrl+C or SIGTERM): the sources are told to stop, hand over everything they received
+//! and record a closing gap per channel; the batcher flushes; the log is closed; exit status 0.
+
+use std::collections::{HashMap, HashSet};
+use std::future::poll_fn;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use anyhow::{Context as _, anyhow};
+use futures_core::Stream as _;
+use kyubi_connectors::SystemClock;
+use kyubi_connectors::opcua::{BackfillHub, BackfillSettings, OpcUaDevice, OpcUaSource};
+use kyubi_core::{
+    Alarm, AlarmKind, AlarmSink, AlarmSite, ChannelId, DataGap, EdgeId, GapCause, LogId,
+    LogReplay as _, LogStore as _, Record, RunId, SeqId, Source, SourceChannel, SourceEvent,
+    TimestampMs,
+};
+use kyubi_wal::{BatchPolicy, Batcher, LogMode, Sealing, WalConfig, WalWriter};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::cli::RunArgs;
+use crate::log_view::{Names, time_text};
+use crate::run_alarms::{self, AlarmCounts};
+use crate::run_backfill::{self, BackfillOutput, DeviceBackfill, Recent};
+use crate::style::{self, Stream, Tone};
+
+/// How often the status line is printed.
+const STATUS_EVERY: Duration = Duration::from_secs(60);
+
+/// Records waiting between the sources and the log. When it is full the sources wait (back-pressure).
+const TO_LOG: usize = 1024;
+
+/// Recovered values waiting for the log, from all devices. Its own queue, served after the live
+/// one: backfill never takes room from live readings (ADR 0015).
+const TO_LOG_BACKFILL: usize = 256;
+
+/// Most recovered records sealed in one batch.
+const BACKFILL_BATCH: usize = 256;
+
+/// How often the log is told to record its acknowledged head, so `kyubi read --follow` in
+/// another process sees new records within about a second (ADR 0003).
+const ACKED_TICK: Duration = Duration::from_millis(500);
+
+/// How long a failed append waits before the batch is tried again.
+const RETRY_AFTER: Duration = Duration::from_secs(1);
+
+/// Appends tried for the last batches once shutdown has begun, before giving up.
+const SHUTDOWN_ATTEMPTS: u32 = 3;
+
+/// Runs the command until Ctrl+C or SIGTERM.
+pub fn run(config: &Path, args: &RunArgs) -> anyhow::Result<()> {
+    let setup = prepare_setup(config, args)?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("cannot start the async runtime")?;
+    runtime.block_on(async {
+        let stop = CancellationToken::new();
+        tokio::spawn(stop_on_signal(stop.clone()));
+        let mut out = std::io::stdout();
+        pipeline(setup, stop, STATUS_EVERY, &mut out)
+            .await
+            .map(drop)
+    })
+}
+
+/// Pin one revision while resolving sources, names and both Weft projections.
+pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Setup> {
+    let store = crate::state::store(config);
+    if let Some(parent) = store.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let _revision_lock = crate::mapping_export::lock_destination(&store)?;
+    crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
+    let mut channels = crate::workspace::load(config)?;
+    if channels.mapping_catalog.is_some() {
+        channels.opcua.devices.retain(|d| !d.channels.is_empty());
+    }
+    for warning in channels.opcua.startup_warnings() {
+        tracing::warn!("{warning}");
+    }
+    if channels.opcua.devices.is_empty()
+        && channels.mapping_catalog.is_none()
+        && args.business_ingress.is_none()
+    {
+        return Err(anyhow!(
+            "no devices to read: add an [[opcua.device]] to {}",
+            config.display()
+        ));
+    }
+    let edge = channels.edge_id(args.edge.as_deref())?;
+    // Read now so that an unusable ontology file is warned about at startup, as for the mapping
+    // commands; `run` itself needs no term of it.
+    let _ = crate::ontology::load_or_shipped(channels.ontology.as_deref());
+    let names = Names::from_channels(config, &channels);
+    let configured = channels
+        .opcua
+        .devices
+        .iter()
+        .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
+        .collect();
+    let mut reload = crate::run_reload::Watch::new(config, edge.clone(), configured)?;
+    reload.readiness_timeout = Duration::from_millis(u64::from(args.handover_timeout_ms));
+    reload.observe_publication();
+    let weft = match &channels.weft {
+        None => None,
+        Some(weft) => {
+            let configured: Vec<SourceChannel> = channels
+                .opcua
+                .devices
+                .iter()
+                .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
+                .collect();
+            Some(
+                crate::run_weft::Pinned::capture_startup(
+                    weft,
+                    &channels,
+                    &configured,
+                    &edge,
+                    config,
+                )
+                .observed(reload.metrics.clone())
+                .build(Arc::new(kyubi_mqtt::StateSizes::default()))
+                .context("Kyubi Host could not be set up")?,
+            )
+        }
+    };
+    let business = args
+        .business_ingress
+        .as_deref()
+        .map(crate::run_business::Profile::read)
+        .transpose()?;
+    let setup = Setup {
+        business,
+        state_dir: crate::state::dir(config),
+        log_dir: channels.log_dir(),
+        edge,
+        devices: channels.opcua.devices,
+        names,
+        dedupe_skew: channels.dedupe_skew,
+        weft,
+        reload,
+    };
+    Ok(setup)
+}
+
+/// What `run` needs, read from the configuration.
+pub(crate) struct Setup {
+    business: Option<crate::run_business::Profile>,
+    reload: crate::run_reload::Watch,
+    state_dir: PathBuf,
+    log_dir: PathBuf,
+    edge: EdgeId,
+    pub(crate) devices: Vec<OpcUaDevice>,
+    names: Names,
+    /// `[backfill] dedupe_skew_ms`.
+    dedupe_skew: std::time::Duration,
+    /// `[weft]`'s faces, when Weft is enabled (ADR 0018).
+    weft: Option<crate::run_weft::Prepared>,
+}
+
+/// What a finished run counted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Totals {
+    values: u64,
+    gaps: u64,
+    alarms: u64,
+}
+
+/// Cancels `stop` on Ctrl+C or SIGTERM.
+async fn stop_on_signal(stop: CancellationToken) {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let Ok(mut term) = signal(SignalKind::terminate()) else {
+            let _ = tokio::signal::ctrl_c().await;
+            stop.cancel();
+            return;
+        };
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+    stop.cancel();
+}
+
+/// What the sealing task and the status line share.
+#[derive(Debug, Default)]
+pub(crate) struct Counters {
+    pub last_append_us: AtomicU64,
+    pub append_count: AtomicU64,
+    pub append_failures: AtomicU64,
+    pub payload_bytes: AtomicU64,
+    pub values: AtomicU64,
+    pub gaps: AtomicU64,
+    /// The slowest `append` so far, in milliseconds.
+    pub worst_append_ms: AtomicU64,
+    pub worst_append_us: AtomicU64,
+}
+
+/// Statistics remain reportable independently of slow device teardown.
+struct RunStats {
+    counters: Arc<Counters>,
+    sizes: Arc<kyubi_mqtt::StateSizes>,
+}
+
+impl RunStats {
+    fn report(&self, phase: &'static str) {
+        let (view_entries, gap_entries) = self.sizes.snapshot();
+        tracing::info!(
+            phase,
+            worst_append_ms = self.counters.worst_append_ms.load(Ordering::Relaxed),
+            view_entries,
+            gap_entries,
+            "run statistics"
+        );
+    }
+}
+
+impl Drop for RunStats {
+    fn drop(&mut self) {
+        self.report("run statistics scope ended");
+    }
+}
+
+#[cfg(test)]
+use crate::run_sources::failure as feeder_failure;
+use crate::run_sources::{DeviceState, FeedOutcome};
+#[cfg(test)]
+use kyubi_core::DeviceId;
+/// Opens the log, starts the sources and runs until `stop` is cancelled and everything is sealed.
+async fn pipeline(
+    mut setup: Setup,
+    stop: CancellationToken,
+    status_every: Duration,
+    out: &mut dyn std::io::Write,
+) -> anyhow::Result<Totals> {
+    let (alarm_sink, alarm_counts, finish_alarms, alarm_task) =
+        run_alarms::start(crate::log_view::now);
+    let sink: Arc<dyn AlarmSink> = alarm_sink;
+
+    std::fs::create_dir_all(&setup.log_dir)
+        .with_context(|| format!("cannot create the log folder {}", setup.log_dir.display()))?;
+    let raw_log = LogId::raw(setup.edge.clone());
+    let config = WalConfig::builder(
+        &setup.log_dir,
+        raw_log.clone(),
+        LogMode::Sealing,
+        sink.clone(),
+    )
+    .max_batch_bytes(if setup.business.is_some() {
+        2 * 1024 * 1024
+    } else {
+        1024 * 1024
+    })
+    .build()
+    .map_err(|e| anyhow!("{e}"))?;
+    let policy = BatchPolicy::from(&config);
+    let wal = WalWriter::<Sealing>::open(config)
+        .await
+        .with_context(|| format!("cannot open the log at {}", setup.log_dir.display()))?;
+
+    let (business_port, business_requests) = crate::run_business::channel(stop.clone());
+    let business_capacity = setup
+        .business
+        .as_ref()
+        .map_or(10_000, crate::run_business::Profile::capacity);
+    let business_index = if setup.business.is_some() {
+        crate::run_business::rebuild(&wal, business_capacity).await?
+    } else {
+        kyubi_core::business::DurableIndex::new(0)
+    };
+    let business_listener = match setup.business.take() {
+        Some(profile) => Some(profile.bind().await?),
+        None => None,
+    };
+    let configured: Vec<SourceChannel> = setup
+        .devices
+        .iter()
+        .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
+        .collect();
+    let wanted: HashSet<ChannelId> = configured.iter().map(SourceChannel::id).collect();
+    let earlier = tokio::select! {biased;()=stop.cancelled()=>HashMap::new(),result=last_times(&wal,&wanted)=>result?};
+
+    let head = wal.head();
+    let filesystem = kyubi_wal::fs_kind::probe(&setup.log_dir).unwrap_or_else(|_| "unknown".into());
+    for line in summary(
+        &setup,
+        &configured,
+        &filesystem,
+        head.map(|h| h.id().get()),
+        earlier.len(),
+    ) {
+        writeln!(out, "{line}")?;
+    }
+    out.flush()?;
+
+    let counters = Arc::new(Counters::default());
+    let stats = Arc::new(RunStats {
+        counters: counters.clone(),
+        sizes: setup
+            .weft
+            .as_ref()
+            .map(|w| w.sizes.clone())
+            .unwrap_or_default(),
+    });
+    let (to_log, from_sources) = mpsc::channel::<Record>(TO_LOG);
+    let business_task = business_listener.map(|(listener, policy)| {
+        let guard = to_log.clone();
+        let stop = stop.clone();
+        tokio::spawn(async move {
+            let _guard = guard;
+            let result =
+                kyubi_ingest_json::server::serve(listener, policy, business_port, stop.clone())
+                    .await;
+            if result.is_err() {
+                stop.cancel();
+            }
+            result
+        })
+    });
+    let (to_backfill, from_backfill) = mpsc::channel::<BackfillOutput>(TO_LOG_BACKFILL);
+    let recent = Arc::new(Recent::default());
+    let runtime_reader = wal.reader();
+    let (runtime_audit, runtime_requests) = mpsc::channel(8);
+    let writer = tokio::spawn(seal(
+        wal,
+        policy,
+        SealInputs {
+            from_sources,
+            from_backfill,
+            runtime_requests,
+            business_requests,
+            business_index,
+        },
+        recent.clone(),
+        counters.clone(),
+        stop.clone(),
+    ));
+
+    // A reader of the same log, without its lock, for the backfill tasks; if it cannot be opened
+    // the run goes on without backfill.
+    let reader = match crate::log_view::open(&setup.log_dir) {
+        Ok(reader) => Some(reader),
+        Err(e) => {
+            tracing::warn!("backfill is off: {e:#}");
+            None
+        }
+    };
+    // Weft: its own tasks over the same detached reader; never on the ingest path.
+    let weft = match (setup.weft, &reader) {
+        (Some(prepared), Some(reader)) => Some(crate::run_weft::WeftTasks::spawn(prepared, reader)),
+        (Some(_), None) => {
+            tracing::warn!("weft is off: the log cannot be read");
+            None
+        }
+        (None, _) => None,
+    };
+    let factory = SourceFactory {
+        edge: setup.edge.clone(),
+        reader: runtime_reader.clone(),
+        recent: recent.clone(),
+        raw: to_log.downgrade(),
+        backfill: to_backfill.downgrade(),
+        sink: sink.clone(),
+        stats: stats.clone(),
+        dedupe_skew: setup.dedupe_skew,
+    };
+    let (source_control, source_supervisor) = crate::run_sources::channel(stop.clone());
+    let states = source_control.states.clone();
+    let mut operations = crate::operations::Monitor::start(
+        setup.state_dir.clone(),
+        runtime_reader.clone(),
+        counters.clone(),
+        states.clone(),
+        setup.reload.metrics.clone(),
+    );
+    let initial = factory.build(&setup.devices, setup.reload.snapshot.digest);
+    let sources = tokio::spawn(source_supervisor.run(
+        initial,
+        runtime_audit.clone(),
+        to_log,
+        to_backfill,
+        runtime_reader.clone(),
+    ));
+    let finish_reload = CancellationToken::new();
+    let reload = Some(tokio::spawn(crate::run_reload::serve(
+        setup.reload,
+        weft,
+        crate::run_reload::Services {
+            reader: runtime_reader,
+            sender: runtime_audit,
+            sizes: stats.sizes.clone(),
+            stop: stop.clone(),
+            finish: finish_reload.clone(),
+            sources: source_control,
+            factory,
+        },
+    )));
+    let status = tokio::spawn(status_lines(
+        status_every,
+        counters.clone(),
+        alarm_counts.clone(),
+        states,
+        stats.clone(),
+        stop.clone(),
+    ));
+
+    // Degraded policy (C02): a device that fails terminally stops, but the
+    // others keep collecting; its failure is recorded and surfaced as a
+    // non-zero exit once the run ends. Requested shutdown (Ctrl+C/SIGTERM) ends
+    // every feeder cleanly, so nothing is recorded here and the exit stays 0.
+    let source_result = sources
+        .await
+        .map_err(|e| anyhow!("source supervisor failed: {e}"));
+    if !source_result.as_ref().is_ok_and(|result| result.is_ok()) {
+        stop.cancel();
+    }
+    let device_failures = source_result.and_then(|result| result);
+    if let Some(task) = business_task {
+        stop.cancel();
+        task.await
+            .map_err(|e| anyhow!("business ingress task failed: {e}"))??;
+    }
+
+    // Sources are done: nothing more will arrive. The writer flushes and ends.
+    let sealed = writer
+        .await
+        .map_err(|e| anyhow!("the log task failed: {e}"));
+    stop.cancel();
+    let _ = status.await;
+    // The final checkpoint runs while the alarm task is still draining, so a
+    // DurabilityLost alarm raised by a failed ACKED write is not lost. Keep its
+    // outcome and report it only after alarms have flushed.
+    let result = match sealed {
+        Ok(Ok(wal)) => wal.close().await.map_err(|e| anyhow!("{e}")),
+        Ok(Err(e)) => Err(e),
+        Err(e) => Err(e),
+    };
+    // The log is closed: Weft drains to its head, goes offline, and stops,
+    // each face bounded; a hung broker cannot hold the exit.
+    finish_reload.cancel();
+    let reload_result = match reload {
+        Some(task) => task
+            .await
+            .map_err(|e| anyhow!("runtime supervision task failed: {e}"))?,
+        None => Ok(()),
+    };
+    let _ = finish_alarms.send(());
+    let _ = alarm_task.await;
+    stats.report("run stopped");
+    // A lost or incomplete final checkpoint is an error: exit non-zero so the
+    // operator knows the acknowledged head may be behind the durable data.
+    result.context("the log could not be closed cleanly")?;
+    reload_result.context("runtime configuration supervision failed")?;
+
+    // Everything received is now sealed. A terminal device failure is reported
+    // last, as a non-zero exit, so stored data is never lost to it.
+    let device_failures = device_failures.context("source supervision failed")?;
+    if !device_failures.is_empty() {
+        return Err(anyhow!(
+            "a device stopped with a terminal failure; fix the configuration and restart:\n{}",
+            device_failures.join("\n")
+        ));
+    }
+
+    let totals = totals(&counters, &alarm_counts);
+    writeln!(out, "{}", style::ok(Stream::Out, stopped_line(&totals)))?;
+    operations.finish();
+    Ok(totals)
+}
+
+/// Native composition; the worker supervisor receives only protocol-neutral launches.
+#[derive(Clone)]
+pub(crate) struct SourceFactory {
+    edge: EdgeId,
+    reader: kyubi_wal::WalReader,
+    recent: Arc<Recent>,
+    raw: mpsc::WeakSender<Record>,
+    backfill: mpsc::WeakSender<BackfillOutput>,
+    sink: Arc<dyn AlarmSink>,
+    stats: Arc<RunStats>,
+    dedupe_skew: Duration,
+}
+impl SourceFactory {
+    pub(crate) fn build(
+        &self,
+        devices: &[OpcUaDevice],
+        selected: kyubi_core::Hash32,
+    ) -> Vec<crate::run_sources::Worker> {
+        devices
+            .iter()
+            .filter(|d| !d.channels.is_empty())
+            .map(|device| {
+                let state = Arc::new(DeviceState::with_channels(
+                    device.id.clone(),
+                    device
+                        .channels
+                        .iter()
+                        .map(|c| c.source_channel(&device.id).id()),
+                ));
+                let context = self.clone();
+                let device = device.clone();
+                let id = device.id.clone();
+                let observed = state.clone();
+                crate::run_sources::Worker {
+                    id,
+                    origin: kyubi_core::source_lifecycle::source_origin(
+                        kyubi_core::Protocol::OpcUa,
+                        device.endpoint.as_str(),
+                    ),
+                    selected,
+                    state,
+                    launch: Box::new(move |stop, epoch, floor| {
+                        Box::pin(async move {
+                            context
+                                .run_device(device, observed, stop, epoch, floor)
+                                .await
+                        })
+                    }),
+                }
+            })
+            .collect()
+    }
+    async fn run_device(
+        &self,
+        device: OpcUaDevice,
+        state: Arc<DeviceState>,
+        stop: CancellationToken,
+        run: RunId,
+        floor: Option<SeqId>,
+    ) -> FeedOutcome {
+        let Some(live) = self.raw.upgrade() else {
+            return FeedOutcome::Done;
+        };
+        let Some(out) = self.backfill.upgrade() else {
+            return FeedOutcome::Done;
+        };
+        let wanted: HashSet<_> = device
+            .channels
+            .iter()
+            .map(|c| c.source_channel(&device.id).id())
+            .collect();
+        let resumed = tokio::select! {biased;()=stop.cancelled()=>return FeedOutcome::Done,result=last_times_since(&self.reader,&wanted,floor)=>result};
+        let earlier = match resumed {
+            Ok(earlier) => earlier,
+            Err(_) => {
+                state.fail();
+                return FeedOutcome::Terminal(format!(
+                    "device {} could not read its resume boundary",
+                    device.id
+                ));
+            }
+        };
+        let hub = BackfillHub::new();
+        let backfill = tokio::spawn(run_backfill::run(
+            DeviceBackfill {
+                hub: hub.clone(),
+                device: device.id.clone(),
+                channels: wanted.into_iter().collect(),
+                reader: self.reader.clone(),
+                log: LogId::raw(self.edge.clone()),
+                run,
+                recent: self.recent.clone(),
+                live: live.downgrade(),
+                out,
+                since: floor,
+                settings: BackfillSettings {
+                    dedupe_skew: self.dedupe_skew,
+                    ..BackfillSettings::default()
+                },
+            },
+            stop.clone(),
+        ));
+        let source = OpcUaSource::new(
+            device,
+            self.edge.clone(),
+            run,
+            Arc::new(SystemClock::new()),
+            self.sink.clone(),
+        )
+        .with_link_observer(state.clone())
+        .with_close_observer({
+            let stats = self.stats.clone();
+            Arc::new(move || stats.report("before OPC UA close"))
+        })
+        .with_last_seen(earlier)
+        .with_backfill_hub(hub);
+        let outcome = feed(
+            source,
+            state,
+            live,
+            stop.clone(),
+            LogId::raw(self.edge.clone()),
+            self.sink.clone(),
+        )
+        .await;
+        stop.cancel();
+        let _ = backfill.await;
+        outcome
+    }
+}
+
+async fn feed<S: Source + 'static>(
+    mut source: S,
+    state: Arc<DeviceState>,
+    to_log: mpsc::Sender<Record>,
+    stop: CancellationToken,
+    log: LogId,
+    alarms: Arc<dyn AlarmSink>,
+) -> FeedOutcome {
+    let connected = tokio::select! {
+        biased;
+        () = stop.cancelled() => return FeedOutcome::Done,
+        result = source.connect() => result,
+    };
+    if let Err(e) = connected {
+        if e.is_terminal() {
+            return terminal(&state, &log, alarms.as_ref(), e);
+        }
+        tracing::error!(device = %state.id, "{:#}", anyhow::Error::new(e));
+    }
+    let mut events = source.run(Box::pin(stop.cancelled_owned()));
+    while let Some(item) = poll_fn(|cx| Pin::new(&mut events).poll_next(cx)).await {
+        match item {
+            Ok(mut event) => {
+                if let SourceEvent::Reading(reading) = &event {
+                    state.received.fetch_add(1, Ordering::Relaxed);
+                    state
+                        .payload_bytes
+                        .fetch_add(reading.payload.as_bytes().len() as u64, Ordering::Relaxed);
+                    state
+                        .last_received
+                        .store(crate::log_view::now().get(), Ordering::Release);
+                }
+                if let SourceEvent::Gap(gap) = &mut event
+                    && gap.cause == GapCause::Downtime
+                    && state.reconfiguring.load(Ordering::Acquire)
+                {
+                    gap.cause = GapCause::Reconfiguration;
+                }
+                let hint = match &event {
+                    SourceEvent::Reading(_) => 1,
+                    SourceEvent::Gap(g) if g.cause == GapCause::Disconnected => 2,
+                    _ => 0,
+                };
+                let channel = if state.needs_readiness() {
+                    match &event {
+                        SourceEvent::Reading(r) => Some(r.channel.id()),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if to_log.send(Record::from(event)).await.is_err() {
+                    break;
+                }
+                state.note(hint, channel);
+            }
+            Err(e) if e.is_terminal() => return terminal(&state, &log, alarms.as_ref(), e),
+            Err(e) => tracing::error!(device = %state.id, "{:#}", anyhow::Error::new(e)),
+        }
+    }
+    FeedOutcome::Done
+}
+
+/// Handles a terminal device failure at once: marks the device failed for the
+/// status line, raises a critical alarm, logs it, and returns it naming the
+/// device. The exit status still waits for shutdown (ADR 0016).
+fn terminal(
+    state: &DeviceState,
+    log: &LogId,
+    alarms: &dyn AlarmSink,
+    error: kyubi_core::SourceError,
+) -> FeedOutcome {
+    let message = format!("device {}: {:#}", state.id, anyhow::Error::new(error));
+    state.fail();
+    alarms.raise(Alarm {
+        kind: AlarmKind::DeviceFailed {
+            reason: message.clone(),
+        },
+        site: AlarmSite::Device {
+            log: log.clone(),
+            device: state.id.clone(),
+        },
+        raised_at: crate::log_view::now(),
+    });
+    tracing::error!("{message}");
+    FeedOutcome::Terminal(message)
+}
+
+/// Batches what arrives and seals each batch, until the channel closes. Returns the writer.
+///
+/// A failed append leaves nothing stored (ADR 0003), so the batch is tried again; the sources wait
+/// meanwhile. A writer that has stopped for good, or a shutdown that cannot store the last
+/// batches, is an error, and stops everything.
+struct SealInputs {
+    from_sources: mpsc::Receiver<Record>,
+    from_backfill: mpsc::Receiver<BackfillOutput>,
+    runtime_requests: mpsc::Receiver<crate::run_reload::AuditRequest>,
+    business_requests: mpsc::Receiver<crate::run_business::Request>,
+    business_index: kyubi_core::business::DurableIndex,
+}
+async fn seal(
+    mut wal: WalWriter<Sealing>,
+    policy: BatchPolicy,
+    inputs: SealInputs,
+    recent: Arc<Recent>,
+    counters: Arc<Counters>,
+    stop: CancellationToken,
+) -> anyhow::Result<WalWriter<Sealing>> {
+    let SealInputs {
+        mut from_sources,
+        mut from_backfill,
+        mut runtime_requests,
+        mut business_requests,
+        mut business_index,
+    } = inputs;
+    let mut business_open = true;
+    let mut runtime_open = true;
+    let mut batcher = Batcher::new(policy);
+    let mut tick = tokio::time::interval(ACKED_TICK);
+    let mut backfill_open = true;
+    let mut recovered: Vec<BackfillOutput> = Vec::new();
+    loop {
+        // Live records first (`biased`): recovered values are sealed only when the live queue has
+        // nothing ready, and in order of arrival, so a link follows its values.
+        let batch = tokio::select! {
+            biased;
+            request = runtime_requests.recv(), if runtime_open => {
+                if let Some(request)=request {
+                    let pending=batcher.take();
+                    if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    // A stopped worker has completed every send before its control request.
+                    // Drain the bounded queues as observed now before sealing the boundary.
+                    let live=from_sources.len();
+                    for _ in 0..live {
+                        let Ok(record)=from_sources.try_recv() else{break};
+                        if let Some(batch)=push_boundary(&mut batcher,record)? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    }
+                    let history=from_backfill.len();
+                    for _ in 0..history {
+                        let Ok(output)=from_backfill.try_recv() else{break};
+                        if let Some(batch)=push_boundary(&mut batcher,into_record(output))? && let Err(e)=append(&mut wal,batch,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    }
+                    let pending=batcher.take();
+                    if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    if let Err(e)=crate::run_reload::validate_record(&request.event) {stop.cancel();return Err(e);}
+                    if let Err(e)=append(&mut wal,vec![request.event],&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    let head=wal.head().ok_or_else(||anyhow!("runtime audit append has no head"))?;
+                    let _=request.sealed.send(kyubi_core::RecordRef{log:wal.log().clone(),seq:head.id()});
+                } else {runtime_open=false;}
+                continue;
+            },
+            batch = batcher.next_batch(&mut from_sources) => match batch {
+                None => break,
+                Some(Ok(batch)) => batch,
+                Some(Err(too_big)) => match loss_gap(&too_big.record, crate::log_view::now()) {
+                    // The record is too large to ever store, but it must not
+                    // vanish: seal a loss gap keeping its channel and time, so
+                    // the absence is explicit (store first, silence is
+                    // explicit), then go on.
+                    Some(gap) => {
+                        tracing::error!(
+                            "{too_big}; sealing an Overflow gap for its channel instead of dropping it"
+                        );
+                        match batcher.push(Record::DataGap(gap.clone()), tokio::time::Instant::now())
+                        {
+                            Ok(Some(batch)) => batch,
+                            Ok(None) => continue,
+                            // A gap is tiny; this only happens with an absurdly
+                            // small byte limit. Seal it alone rather than lose it.
+                            Err(_) => vec![Record::DataGap(gap)],
+                        }
+                    }
+                    None => {
+                        tracing::error!("{too_big}: a record with no channel could not be stored");
+                        continue;
+                    }
+                },
+            },
+            _ = tick.tick() => {
+                wal.tick().await;
+                continue;
+            }
+            request=business_requests.recv(),if business_open=>{
+                if let Some(request)=request {
+                    if let Err(e)=crate::run_business::seal(&mut wal,&mut business_index,request,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                } else {business_open=false;}
+                continue;
+            },
+            n = from_backfill.recv_many(&mut recovered, BACKFILL_BATCH), if backfill_open => {
+                if n == 0 {
+                    backfill_open = false;
+                    continue;
+                }
+                recovered.drain(..).map(into_record).collect()
+            }
+        };
+        if let Err(e) = append(&mut wal, batch, &recent, &counters, &stop).await {
+            stop.cancel();
+            return Err(e);
+        }
+    }
+    // Live is done: what the backfill already handed over is sealed too, in order. A job cut off
+    // here has no link yet, so its gap is still pending and the next run does it again (dedupe).
+    while from_backfill.try_recv().map(|o| recovered.push(o)).is_ok() {}
+    if !recovered.is_empty() {
+        let batch = recovered.drain(..).map(into_record).collect();
+        append(&mut wal, batch, &recent, &counters, &stop).await?;
+    }
+    business_requests.close();
+    while let Some(request) = business_requests.recv().await {
+        crate::run_business::seal(
+            &mut wal,
+            &mut business_index,
+            request,
+            &recent,
+            &counters,
+            &stop,
+        )
+        .await?;
+    }
+    Ok(wal)
+}
+
+fn push_boundary(batcher: &mut Batcher, record: Record) -> anyhow::Result<Option<Vec<Record>>> {
+    match batcher.push(record, tokio::time::Instant::now()) {
+        Ok(batch) => Ok(batch),
+        Err(too_big) => {
+            let gap = loss_gap(&too_big.record, crate::log_view::now())
+                .ok_or_else(|| anyhow!("oversized metadata at runtime boundary"))?;
+            tracing::error!("{too_big}; sealing an overflow gap at runtime boundary");
+            Ok(batcher
+                .push(Record::DataGap(gap.clone()), tokio::time::Instant::now())
+                .unwrap_or_else(|_| Some(vec![Record::DataGap(gap)])))
+        }
+    }
+}
+
+/// A backfill output as the record to seal.
+fn into_record(output: BackfillOutput) -> Record {
+    match output {
+        BackfillOutput::Value(reading) => Record::RawPayload(*reading),
+        BackfillOutput::Link(link) => Record::GapRecovery(link),
+    }
+}
+
+/// Seals `batch`, trying again if the append fails and the log can still be written.
+pub(crate) async fn append(
+    wal: &mut WalWriter<Sealing>,
+    batch: Vec<Record>,
+    recent: &Recent,
+    counters: &Counters,
+    stop: &CancellationToken,
+) -> anyhow::Result<()> {
+    let mut failures = 0;
+    loop {
+        let began = std::time::Instant::now();
+        match wal.append(batch.clone()).await {
+            Ok(_) => {
+                let elapsed = began.elapsed();
+                let micros = u64::try_from(elapsed.as_micros()).unwrap_or(u64::MAX);
+                counters.last_append_us.store(micros, Ordering::Relaxed);
+                counters
+                    .worst_append_us
+                    .fetch_max(micros, Ordering::Relaxed);
+                counters.payload_bytes.fetch_add(
+                    batch
+                        .iter()
+                        .filter_map(|r| {
+                            if let Record::RawPayload(r) = r {
+                                Some(r.payload.as_bytes().len() as u64)
+                            } else {
+                                None
+                            }
+                        })
+                        .sum::<u64>(),
+                    Ordering::Relaxed,
+                );
+                counters.append_count.fetch_add(1, Ordering::Release);
+                let took = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
+                counters.worst_append_ms.fetch_max(took, Ordering::Relaxed);
+                if took > 1_000 {
+                    tracing::warn!(took_ms = took, "slow append");
+                }
+                batch.iter().for_each(|r| recent.note(r));
+                let values = batch
+                    .iter()
+                    .filter(|r| matches!(r, Record::RawPayload(_)))
+                    .count();
+                let gaps = batch
+                    .iter()
+                    .filter(|r| matches!(r, Record::DataGap(_)))
+                    .count();
+                counters.values.fetch_add(values as u64, Ordering::Relaxed);
+                counters.gaps.fetch_add(gaps as u64, Ordering::Relaxed);
+                return Ok(());
+            }
+            Err(e) => {
+                counters.append_failures.fetch_add(1, Ordering::Relaxed);
+                failures += 1;
+                let error = anyhow::Error::new(e);
+                if wal.is_poisoned() {
+                    return Err(error.context("the log can no longer be written; stopping"));
+                }
+                if stop.is_cancelled() && failures >= SHUTDOWN_ATTEMPTS {
+                    return Err(error.context(format!(
+                        "{} records received before shutdown could not be stored",
+                        batch.len()
+                    )));
+                }
+                tracing::error!(
+                    "cannot store {} records: {error:#}; trying again",
+                    batch.len()
+                );
+                tokio::time::sleep(RETRY_AFTER).await;
+            }
+        }
+    }
+}
+
+/// The loss gap to seal in place of a record too large to store: it keeps the
+/// record's channel and time, so a value that existed but could not be stored
+/// becomes an explicit `Overflow` gap rather than silence. `None` for a record
+/// that names no single channel, which a source never produces.
+fn loss_gap(record: &Record, detected_at: TimestampMs) -> Option<DataGap> {
+    let (channel, last_seen) = match record {
+        Record::RawPayload(reading) => (reading.channel.id(), reading.t_wall),
+        Record::DataGap(gap) => (gap.channel, gap.last_seen),
+        _ => return None,
+    };
+    Some(DataGap {
+        channel,
+        cause: GapCause::Overflow,
+        last_seen,
+        detected_at,
+    })
+}
+
+/// The time of the last record of each wanted channel in the log: its last reading, or the end of
+/// its last gap if that is later (so a restart's `Downtime` gap begins where the last run's
+/// closing gap ended). Looks at the newest records first, in growing windows, and stops once every
+/// channel is found.
+async fn last_times(
+    wal: &(impl kyubi_core::LogReplay + Sync),
+    wanted: &HashSet<ChannelId>,
+) -> anyhow::Result<HashMap<ChannelId, TimestampMs>> {
+    last_times_since(wal, wanted, None).await
+}
+async fn last_times_since(
+    wal: &impl kyubi_core::LogReplay,
+    wanted: &HashSet<ChannelId>,
+    floor: Option<SeqId>,
+) -> anyhow::Result<HashMap<ChannelId, TimestampMs>> {
+    let mut found = HashMap::new();
+    let Some(head) = wal.head() else {
+        return Ok(found);
+    };
+    let mut end = head.id().get();
+    let mut size: u64 = 4_096;
+    while end >= 1 && found.len() < wanted.len() {
+        let start = end
+            .saturating_sub(size - 1)
+            .max(floor.map_or(1, SeqId::get));
+        let from = SeqId::new(start).map_err(|e| anyhow!("{e}"))?;
+        let mut window: HashMap<ChannelId, TimestampMs> = HashMap::new();
+        let mut replay = wal.replay(from);
+        let mut scanned = 0usize;
+        while let Some(envelope) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
+            let envelope =
+                envelope.context("cannot read the log to find where each channel stopped")?;
+            scanned += 1;
+            if scanned.is_multiple_of(256) {
+                tokio::task::yield_now().await;
+            }
+            if envelope.id().get() > end {
+                break;
+            }
+            let (channel, time) = match envelope.record() {
+                Record::RawPayload(reading) => (reading.channel.id(), reading.t_wall),
+                Record::DataGap(gap) => (gap.channel, gap.detected_at),
+                _ => continue,
+            };
+            if wanted.contains(&channel) {
+                window.insert(channel, time);
+            }
+        }
+        for (channel, time) in window {
+            found.entry(channel).or_insert(time);
+        }
+        if floor.is_some_and(|floor| start <= floor.get()) {
+            break;
+        }
+        end = start - 1;
+        size = size.saturating_mul(2);
+    }
+    Ok(found)
+}
+
+/// The startup summary, one line each.
+fn summary(
+    setup: &Setup,
+    configured: &[SourceChannel],
+    filesystem: &str,
+    records: Option<u64>,
+    resumed: usize,
+) -> Vec<String> {
+    let (mapped, unmapped) = setup.names.mapped_counts(configured);
+    let devices: Vec<String> = setup
+        .devices
+        .iter()
+        .map(|d| format!("{} ({} channels)", d.id, d.channels.len()))
+        .collect();
+    let log = match records {
+        Some(n) => format!("{n} records, {resumed} channels resume after a downtime gap"),
+        None => "new".to_owned(),
+    };
+    let mut lines = vec![
+        format!("Edge:     {}", setup.edge),
+        format!(
+            "Log:      {} on {filesystem} ({log})",
+            setup.log_dir.display()
+        ),
+        format!("Devices:  {}", devices.join(", ")),
+        format!(
+            "Channels: {} ({mapped} mapped, {unmapped} unmapped)",
+            configured.len()
+        ),
+    ];
+    lines.push("Running; stop with Ctrl+C or SIGTERM.".to_owned());
+    lines
+}
+
+fn totals(counters: &Counters, alarms: &AlarmCounts) -> Totals {
+    Totals {
+        values: counters.values.load(Ordering::Relaxed),
+        gaps: counters.gaps.load(Ordering::Relaxed),
+        alarms: alarms.raised(),
+    }
+}
+
+fn stopped_line(totals: &Totals) -> String {
+    format!(
+        "Stopped: {} values and {} gaps sealed, {} alarms raised.",
+        totals.values, totals.gaps, totals.alarms
+    )
+}
+
+/// One status line: counts and each device's link.
+fn status_line(
+    now: TimestampMs,
+    totals: &Totals,
+    dropped_alarms: u64,
+    devices: &[(String, &'static str)],
+) -> String {
+    let links: Vec<String> = devices
+        .iter()
+        .map(|(id, word)| {
+            let tone = match *word {
+                "connected" => Tone::Ok,
+                "failed" => Tone::Bad,
+                _ => Tone::Warn,
+            };
+            format!(
+                "{} {}",
+                style::paint(Stream::Out, Tone::Bold, id),
+                style::paint(Stream::Out, tone, word)
+            )
+        })
+        .collect();
+    let dropped = if dropped_alarms > 0 {
+        style::paint(
+            Stream::Out,
+            Tone::Bad,
+            format!(" ({dropped_alarms} dropped)"),
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        "{} status: {} values sealed, {} gaps, {} alarms{dropped}; {}",
+        time_text(now),
+        totals.values,
+        totals.gaps,
+        totals.alarms,
+        links.join(", ")
+    )
+}
+
+/// Prints a status line every `every` until `stop`.
+async fn status_lines(
+    every: Duration,
+    counters: Arc<Counters>,
+    alarms: AlarmCounts,
+    devices: crate::run_sources::States,
+    stats: Arc<RunStats>,
+    stop: CancellationToken,
+) {
+    let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {}
+            () = stop.cancelled() => {
+                stats.report("stop requested");
+                return;
+            },
+        }
+        stats.report("periodic");
+        let links: Vec<(String, &'static str)> = devices
+            .read()
+            .map(|devices| {
+                devices
+                    .iter()
+                    .map(|d| (d.id.to_string(), d.word()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        println!(
+            "{}",
+            status_line(
+                crate::log_view::now(),
+                &totals(&counters, &alarms),
+                alarms.dropped(),
+                &links
+            )
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn statistics_survive_error_scope_exit_and_include_all_three_fields() {
+        use std::io::Write;
+        use std::sync::Mutex;
+        #[derive(Clone)]
+        struct Capture(Arc<Mutex<Vec<u8>>>);
+        impl Write for Capture {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let capture = Capture(bytes.clone());
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_writer(move || capture.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            let stats = RunStats {
+                counters: Arc::default(),
+                sizes: Arc::default(),
+            };
+            stats.counters.worst_append_ms.store(42, Ordering::Relaxed);
+            stats.report("before OPC UA close");
+            stats.report("periodic");
+            // The guard runs on Result errors as well as a clean stop.
+            let failure = || -> anyhow::Result<()> {
+                let _guard = stats;
+                Err(anyhow!("test failure"))
+            };
+            assert!(failure().is_err());
+        });
+        let text = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+        assert!(text.contains("before OPC UA close"));
+        assert!(text.contains("periodic"));
+        assert!(text.contains("run statistics scope ended"));
+        for line in text.lines() {
+            assert!(line.contains("worst_append_ms=42"), "{line}");
+            assert!(line.contains("view_entries=0"), "{line}");
+            assert!(line.contains("gap_entries=0"), "{line}");
+        }
+    }
+
+    #[test]
+    fn the_status_line_has_the_counts_and_every_device() {
+        let totals = Totals {
+            values: 120,
+            gaps: 3,
+            alarms: 1,
+        };
+        let line = status_line(
+            TimestampMs::new(0),
+            &totals,
+            0,
+            &[("a".into(), "connected"), ("b".into(), "down")],
+        );
+        assert_eq!(
+            line,
+            "1970-01-01 00:00:00.000 status: 120 values sealed, 3 gaps, 1 alarms; a connected, b down"
+        );
+        let dropped = status_line(TimestampMs::new(0), &totals, 4, &[]);
+        assert!(dropped.contains("1 alarms (4 dropped)"), "{dropped}");
+    }
+
+    #[test]
+    fn a_device_is_down_after_a_disconnected_gap_and_connected_after_a_reading() {
+        use kyubi_core::{ChannelAddress, DataGap, PayloadEncoding, Protocol};
+        let plc = DeviceId::new("plc").unwrap();
+        let channel = SourceChannel {
+            device: plc.clone(),
+            protocol: Protocol::OpcUa,
+            address: ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
+            encoding: PayloadEncoding::U32Be,
+        }
+        .id();
+        let state = DeviceState::new(plc);
+        assert_eq!(state.word(), "connecting");
+        let gap = |cause| {
+            SourceEvent::Gap(DataGap {
+                channel,
+                cause,
+                last_seen: TimestampMs::new(1),
+                detected_at: TimestampMs::new(2),
+            })
+        };
+        state.observe(&gap(GapCause::Downtime));
+        assert_eq!(state.word(), "connecting", "a startup gap says nothing");
+        state.observe(&gap(GapCause::Disconnected));
+        assert_eq!(state.word(), "down");
+    }
+
+    #[tokio::test]
+    async fn an_oversized_record_becomes_a_loss_gap_between_its_neighbours() {
+        use kyubi_core::{
+            Alarm, ChannelAddress, MonoNs, Payload, PayloadEncoding, Protocol, RawReading,
+        };
+        use kyubi_wal::{LogMode, WalConfig};
+
+        #[derive(Debug)]
+        struct NoAlarms;
+        impl AlarmSink for NoAlarms {
+            fn raise(&self, _: Alarm) {}
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let log = LogId::raw(EdgeId::new("e").unwrap());
+        let sink: Arc<dyn AlarmSink> = Arc::new(NoAlarms);
+        let config = WalConfig::builder(dir.path(), log, LogMode::Sealing, sink)
+            .max_batch_bytes(512)
+            .build()
+            .unwrap();
+        let policy = BatchPolicy::from(&config);
+        let wal = WalWriter::<Sealing>::open(config).await.unwrap();
+
+        let channel = SourceChannel {
+            device: DeviceId::new("plc").unwrap(),
+            protocol: Protocol::OpcUa,
+            address: ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
+            encoding: PayloadEncoding::U32Be,
+        };
+        let reading = |bytes: usize, t: i64| {
+            Record::RawPayload(RawReading {
+                channel: channel.clone(),
+                payload: Payload::from(vec![0u8; bytes]),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(t),
+                t_mono: MonoNs::new(u64::try_from(t).unwrap()),
+                t_origin: None,
+                source_id: None,
+                source_quality: None,
+                late: None,
+            })
+        };
+
+        let (tx, rx) = mpsc::channel(8);
+        tx.send(reading(4, 10)).await.unwrap(); // fits
+        tx.send(reading(4_096, 11)).await.unwrap(); // too big for any batch
+        tx.send(reading(4, 12)).await.unwrap(); // fits
+        drop(tx);
+
+        let counters = Arc::new(Counters::default());
+        let (_, no_backfill) = mpsc::channel(1);
+        let wal = seal(
+            wal,
+            policy,
+            SealInputs {
+                from_sources: rx,
+                from_backfill: no_backfill,
+                runtime_requests: mpsc::channel(1).1,
+                business_requests: mpsc::channel(1).1,
+                business_index: kyubi_core::business::DurableIndex::new(100),
+            },
+            Arc::new(Recent::default()),
+            counters.clone(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+
+        // Nothing vanished: value, then a loss gap for its channel, then value.
+        let mut records = Vec::new();
+        let mut replay = wal.replay(SeqId::new(1).unwrap());
+        while let Some(envelope) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
+            records.push(envelope.unwrap().record().clone());
+        }
+        assert_eq!(records.len(), 3, "{records:?}");
+        assert!(matches!(records[0], Record::RawPayload(_)));
+        match &records[1] {
+            Record::DataGap(gap) => {
+                assert_eq!(gap.cause, GapCause::Overflow);
+                assert_eq!(gap.channel, channel.id());
+                assert_eq!(gap.last_seen, TimestampMs::new(11));
+            }
+            other => panic!("expected a loss gap, got {other:?}"),
+        }
+        assert!(matches!(records[2], Record::RawPayload(_)));
+        assert_eq!(counters.values.load(Ordering::Relaxed), 2);
+        assert_eq!(counters.gaps.load(Ordering::Relaxed), 1);
+    }
+
+    /// ADR 0007 "As built" after backfill (ADR 0015): a recovered value is sealed after later live
+    /// readings with a source time inside its gap. The restart's last-seen scan takes the newest
+    /// record in log order and its `t_wall`; a backfilled reading's `t_wall` is its arrival, so
+    /// log order and `t_wall` still agree and the source time (`t_origin`) never moves the
+    /// `Downtime` gap's start back into the recovered gap.
+    #[tokio::test]
+    async fn backfilled_readings_sealed_late_do_not_move_the_downtime_gap_start_back() {
+        use kyubi_core::{
+            ChannelAddress, GapRecovery, LateDelivery, MonoNs, Payload, PayloadEncoding, Protocol,
+            RawReading, RecordRef, RecoveredValues, RecoveryOutcome,
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let log = raw_log();
+        let config = WalConfig::builder(dir.path(), log.clone(), LogMode::Sealing, quiet())
+            .build()
+            .unwrap();
+        let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
+
+        let channel = |tag: &str| SourceChannel {
+            device: DeviceId::new("plc").unwrap(),
+            protocol: Protocol::OpcUa,
+            address: ChannelAddress::new(format!("nsu=urn:x;s={tag}")).unwrap(),
+            encoding: PayloadEncoding::U32Be,
+        };
+        let (a, b) = (channel("A"), channel("B"));
+        let reading = |c: &SourceChannel, wall: i64, origin: i64, late: Option<LateDelivery>| {
+            Record::RawPayload(RawReading {
+                channel: c.clone(),
+                payload: Payload::from(vec![0, 0, 0, 1]),
+                run: RunId::new(1),
+                t_wall: TimestampMs::new(wall),
+                t_mono: MonoNs::new(u64::try_from(wall).unwrap()),
+                t_origin: Some(TimestampMs::new(origin)),
+                source_id: None,
+                source_quality: None,
+                late,
+            })
+        };
+        let gap = |c: &SourceChannel, last_seen: i64, detected_at: i64| {
+            Record::DataGap(DataGap {
+                channel: c.id(),
+                cause: GapCause::Disconnected,
+                last_seen: TimestampMs::new(last_seen),
+                detected_at: TimestampMs::new(detected_at),
+            })
+        };
+        let at = |seq: u64| RecordRef {
+            log: log.clone(),
+            seq: SeqId::new(seq).unwrap(),
+        };
+        let late = |seq: u64| Some(LateDelivery::Backfill { gap: at(seq) });
+
+        // A run with an outage on both channels (gap records 3 and 4), then live again.
+        wal.append(vec![
+            reading(&a, 1_000, 1_000, None),
+            reading(&b, 1_000, 1_000, None),
+            gap(&a, 1_000, 3_000),
+            gap(&b, 1_000, 3_000),
+            reading(&a, 20_000, 20_000, None),
+            reading(&b, 20_000, 20_000, None),
+        ])
+        .await
+        .unwrap();
+        // Backfill: A's recovered value lands between live readings; B's is B's newest record,
+        // followed only by its link. Both carry a source time from inside the outage.
+        wal.append(vec![
+            reading(&a, 21_000, 2_000, late(3)),
+            reading(&a, 22_000, 22_000, None),
+            reading(&b, 21_500, 2_500, late(4)),
+            Record::GapRecovery(GapRecovery {
+                gap: at(4),
+                recovered: Some(RecoveredValues {
+                    count: std::num::NonZeroU64::MIN,
+                    first_origin: TimestampMs::new(2_500),
+                    last_origin: TimestampMs::new(2_500),
+                }),
+                outcome: RecoveryOutcome::Full,
+                dedupe: None,
+            }),
+        ])
+        .await
+        .unwrap();
+
+        // The crash restart's scan.
+        let wanted: HashSet<ChannelId> = [a.id(), b.id()].into();
+        let found = last_times(&wal, &wanted).await.unwrap();
+        // A: its last live reading, after the late one in the log.
+        assert_eq!(found[&a.id()], TimestampMs::new(22_000));
+        // B: the backfilled reading's arrival, never its source time inside the gap, and not
+        // before B's last live reading.
+        assert_eq!(found[&b.id()], TimestampMs::new(21_500));
+        assert!(found[&b.id()] >= TimestampMs::new(20_000));
+        wal.close().await.unwrap();
+    }
+
+    use kyubi_core::testing::{FakeEvent, FakeSource};
+
+    fn device_state(id: &str) -> Arc<DeviceState> {
+        Arc::new(DeviceState::new(DeviceId::new(id).unwrap()))
+    }
+
+    fn raw_log() -> LogId {
+        LogId::raw(EdgeId::new("e").unwrap())
+    }
+
+    fn quiet() -> Arc<dyn AlarmSink> {
+        Arc::new(kyubi_core::testing::RecordingAlarms::new())
+    }
+
+    #[tokio::test]
+    async fn a_terminal_failure_raises_a_critical_alarm_and_marks_the_device_failed() {
+        let (to_log, _rx) = mpsc::channel(8);
+        let source =
+            FakeSource::new(vec![], vec![]).failing_connect_terminal("missing client certificate");
+        let alarms = kyubi_core::testing::RecordingAlarms::new();
+        let state = device_state("plc");
+        // The feeder returns at once: the alarm needs no shutdown to be raised.
+        let outcome = feed(
+            source,
+            state.clone(),
+            to_log,
+            CancellationToken::new(),
+            raw_log(),
+            Arc::new(alarms.clone()),
+        )
+        .await;
+        assert!(matches!(outcome, FeedOutcome::Terminal(_)));
+        let raised = alarms.alarms();
+        assert_eq!(raised.len(), 1);
+        assert_eq!(raised[0].severity(), kyubi_core::Severity::Critical);
+        match &raised[0].kind {
+            AlarmKind::DeviceFailed { reason } => {
+                assert!(reason.contains("missing client certificate"), "{reason}")
+            }
+            other => panic!("expected DeviceFailed, got {other:?}"),
+        }
+        assert!(matches!(
+            &raised[0].site,
+            AlarmSite::Device { device, .. } if device.as_str() == "plc"
+        ));
+        assert_eq!(state.word(), "failed");
+        let line = status_line(
+            TimestampMs::new(0),
+            &Totals {
+                values: 0,
+                gaps: 0,
+                alarms: 1,
+            },
+            0,
+            &[("plc".into(), state.word())],
+        );
+        assert!(line.ends_with("plc failed"), "{line}");
+    }
+
+    #[tokio::test]
+    async fn a_missing_certificate_is_a_terminal_failure() {
+        let (to_log, _rx) = mpsc::channel(8);
+        let source =
+            FakeSource::new(vec![], vec![]).failing_connect_terminal("missing client certificate");
+        let outcome = feed(
+            source,
+            device_state("plc"),
+            to_log,
+            CancellationToken::new(),
+            raw_log(),
+            quiet(),
+        )
+        .await;
+        match outcome {
+            FeedOutcome::Terminal(message) => {
+                assert!(message.contains("plc"), "{message}");
+                assert!(message.contains("missing client certificate"), "{message}");
+            }
+            other => panic!("expected a terminal failure, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_terminal_config_error_on_the_stream_stops_the_feeder() {
+        let (to_log, _rx) = mpsc::channel(8);
+        let source = FakeSource::new(
+            vec![],
+            vec![FakeEvent::FailTerminal("bad security setup".into())],
+        );
+        match feed(
+            source,
+            device_state("plc"),
+            to_log,
+            CancellationToken::new(),
+            raw_log(),
+            quiet(),
+        )
+        .await
+        {
+            FeedOutcome::Terminal(message) => {
+                assert!(message.contains("bad security setup"), "{message}")
+            }
+            other => panic!("expected a terminal failure, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_retryable_error_then_shutdown_ends_cleanly() {
+        // A dropped connection is retryable: it is logged, the source goes on,
+        // and a requested shutdown then ends the stream as Done (exit 0).
+        let (to_log, _rx) = mpsc::channel(8);
+        let source = FakeSource::new(
+            vec![],
+            vec![
+                FakeEvent::Fail("dropped connection".into()),
+                FakeEvent::AwaitShutdown,
+            ],
+        );
+        let stop = CancellationToken::new();
+        let handle = tokio::spawn(feed(
+            source,
+            device_state("plc"),
+            to_log,
+            stop.clone(),
+            raw_log(),
+            quiet(),
+        ));
+        stop.cancel();
+        assert!(matches!(handle.await.unwrap(), FeedOutcome::Done));
+    }
+
+    #[tokio::test]
+    async fn a_panicking_feeder_is_a_terminal_failure() {
+        assert!(feeder_failure(Ok(FeedOutcome::Done)).is_none());
+        assert_eq!(
+            feeder_failure(Ok(FeedOutcome::Terminal("boom".into()))).as_deref(),
+            Some("boom")
+        );
+        let handle: tokio::task::JoinHandle<FeedOutcome> =
+            tokio::spawn(async { panic!("feeder panic") });
+        let failure = feeder_failure(handle.await).expect("a panic is a failure");
+        assert!(failure.contains("a device task failed"), "{failure}");
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/support/source_handover.rs"]
+mod source_handover;

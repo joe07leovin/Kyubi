@@ -1,0 +1,292 @@
+//! Business ingress composition: bounded requests go to the existing raw writer.
+use anyhow::{Result, anyhow, ensure};
+use kyubi_core::{
+    LogReplay, Record, SeqId,
+    business::{
+        BusinessIngest, BusinessObservation, DeliveryKey, DurableIndex, DurableReceipt, IngestError,
+    },
+};
+use kyubi_wal::{Sealing, WalWriter};
+use std::{path::Path, sync::Arc};
+use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Profile {
+    bind: std::net::SocketAddr,
+    token_env: String,
+    sources: Vec<Source>,
+    capacity: usize,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Source {
+    scope: String,
+    instance: String,
+}
+impl Profile {
+    pub fn read(path: &Path) -> Result<Self> {
+        ensure!(
+            std::fs::metadata(path)?.len() <= 65536,
+            "business policy exceeds limit"
+        );
+        let value: Self = serde_json::from_slice(&std::fs::read(path)?)
+            .map_err(|_| anyhow!("invalid business ingress policy"))?;
+        ensure!(
+            value.bind.ip().is_loopback(),
+            "business ingress requires loopback"
+        );
+        ensure!(
+            (1..=1_000_000).contains(&value.capacity),
+            "business index capacity must be 1..=1000000"
+        );
+        ensure!(
+            !value.token_env.is_empty()
+                && value.token_env.len() <= 128
+                && value
+                    .token_env
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'),
+            "invalid ingress secret reference"
+        );
+        Ok(value)
+    }
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+    pub async fn bind(
+        self,
+    ) -> Result<(tokio::net::TcpListener, kyubi_ingest_json::server::Policy)> {
+        let token = std::env::var(&self.token_env)
+            .map_err(|_| anyhow!("missing business ingress secret"))?;
+        let policy = kyubi_ingest_json::server::Policy::new(
+            token,
+            self.sources
+                .into_iter()
+                .map(|s| (s.scope, s.instance))
+                .collect(),
+        )
+        .map_err(|e| anyhow!(e))?;
+        let listener = kyubi_ingest_json::server::bind(self.bind).await?;
+        Ok((listener, policy))
+    }
+}
+pub(crate) struct Request {
+    pub observation: BusinessObservation,
+    pub ack: oneshot::Sender<Result<DurableReceipt, IngestError>>,
+}
+pub(crate) struct Queue {
+    sender: mpsc::Sender<Request>,
+    stop: CancellationToken,
+}
+#[async_trait::async_trait]
+impl BusinessIngest for Queue {
+    async fn ingest(
+        &self,
+        observation: BusinessObservation,
+    ) -> Result<DurableReceipt, IngestError> {
+        let (ack, receipt) = oneshot::channel();
+        tokio::select! {biased;()=self.stop.cancelled()=>return Err(IngestError::Unavailable),result=self.sender.send(Request{observation,ack})=>result.map_err(|_|IngestError::Unavailable)?}
+        receipt.await.map_err(|_| IngestError::Unavailable)?
+    }
+}
+pub(crate) fn channel(
+    stop: CancellationToken,
+) -> (Arc<dyn BusinessIngest>, mpsc::Receiver<Request>) {
+    let (sender, receiver) = mpsc::channel(8);
+    (Arc::new(Queue { sender, stop }), receiver)
+}
+pub(crate) async fn rebuild(wal: &WalWriter<Sealing>, capacity: usize) -> Result<DurableIndex> {
+    let mut index = DurableIndex::new(capacity);
+    let mut stream = wal.replay(SeqId::FIRST);
+    while let Some(item) = std::future::poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
+        index.remember(wal.log(), &item?)?;
+    }
+    Ok(index)
+}
+pub(crate) async fn seal(
+    wal: &mut WalWriter<Sealing>,
+    index: &mut DurableIndex,
+    request: Request,
+    recent: &crate::run_backfill::Recent,
+    counters: &crate::run::Counters,
+    stop: &CancellationToken,
+) -> Result<()> {
+    let observation = request.observation;
+    let checked = observation.validate().and_then(|()| {
+        index.lookup(DeliveryKey {
+            identity: observation.identity.digest(),
+            content: observation.content_digest,
+        })
+    });
+    match checked {
+        Err(error) => {
+            let _ = request.ack.send(Err(error.into()));
+            return Ok(());
+        }
+        Ok(Some(receipt)) => {
+            let _ = request.ack.send(Ok(receipt));
+            return Ok(());
+        }
+        Ok(None) => {}
+    }
+    crate::run::append(
+        wal,
+        vec![Record::BusinessObservation(observation)],
+        recent,
+        counters,
+        stop,
+    )
+    .await?;
+    let head = wal
+        .head()
+        .ok_or_else(|| anyhow!("business append has no head"))?;
+    let envelope = {
+        let mut stream = wal.replay(head.id());
+        std::future::poll_fn(|cx| stream.as_mut().poll_next(cx))
+            .await
+            .ok_or_else(|| anyhow!("business append cannot be replayed"))??
+    };
+    index.remember(wal.log(), &envelope)?;
+    let Record::BusinessObservation(value) = envelope.record() else {
+        return Err(anyhow!("business append returned wrong record"));
+    };
+    let mut receipt = index
+        .lookup(DeliveryKey {
+            identity: value.identity.digest(),
+            content: value.content_digest,
+        })?
+        .ok_or_else(|| anyhow!("business receipt missing"))?;
+    receipt.duplicate = false;
+    let _ = request.ack.send(Ok(receipt));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kyubi_core::testing::RecordingAlarms;
+    use kyubi_core::{AlarmSink, EdgeId, LogId, TimestampMs};
+    use kyubi_wal::{LogMode, WalConfig, testing::FaultyStorage};
+    fn observation() -> BusinessObservation {
+        kyubi_ingest_json::decode(include_bytes!(
+            "../../../fixtures/business/submission-v1.json"
+        ))
+        .unwrap()
+        .observation(TimestampMs::new(100))
+    }
+    #[tokio::test]
+    async fn business_receipt_waits_for_sync_and_retry_survives_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = Arc::new(FaultyStorage::new());
+        let config = WalConfig::builder(
+            dir.path(),
+            LogId::raw(EdgeId::new("test-edge").unwrap()),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()) as Arc<dyn AlarmSink>,
+        )
+        .storage(storage.clone())
+        .build()
+        .unwrap();
+        let mut wal = WalWriter::<Sealing>::open(config.clone()).await.unwrap();
+        assert!(WalWriter::<Sealing>::open(config.clone()).await.is_err());
+        let index = rebuild(&wal, 2).await.unwrap();
+        let gate = storage.pause_next_sync();
+        let _release = gate.release_on_drop();
+        let (ack, mut receipt) = oneshot::channel();
+        let stop = CancellationToken::new();
+        let sealing = tokio::spawn(async move {
+            let mut index = index;
+            seal(
+                &mut wal,
+                &mut index,
+                Request {
+                    observation: observation(),
+                    ack,
+                },
+                &crate::run_backfill::Recent::default(),
+                &crate::run::Counters::default(),
+                &stop,
+            )
+            .await
+            .unwrap();
+            wal
+        });
+        let paused = gate.clone();
+        tokio::task::spawn_blocking(move || paused.wait_until_paused())
+            .await
+            .unwrap();
+        assert!(matches!(
+            receipt.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        gate.release();
+        let wal = sealing.await.unwrap();
+        let first = receipt.await.unwrap().unwrap();
+        assert!(!first.duplicate);
+        assert_eq!(wal.head().unwrap().id(), first.record.seq);
+        wal.close().await.unwrap();
+        let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
+        let mut index = rebuild(&wal, 2).await.unwrap();
+        let (ack, receipt) = oneshot::channel();
+        let mut repeated = observation();
+        repeated.received_at = TimestampMs::new(999);
+        repeated.config_digest = kyubi_core::Hash32::from_bytes([5; 32]);
+        seal(
+            &mut wal,
+            &mut index,
+            Request {
+                observation: repeated,
+                ack,
+            },
+            &crate::run_backfill::Recent::default(),
+            &crate::run::Counters::default(),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        let repeated = receipt.await.unwrap().unwrap();
+        assert!(repeated.duplicate);
+        assert_eq!(repeated.record, first.record);
+        assert_eq!(repeated.hash, first.hash);
+        let (ack, receipt) = oneshot::channel();
+        let mut conflict = observation();
+        conflict.payload = b"{}".to_vec();
+        conflict.content_digest = kyubi_core::business::content_digest(
+            conflict.operation,
+            conflict.payload_kind,
+            &conflict.payload,
+        )
+        .unwrap();
+        seal(
+            &mut wal,
+            &mut index,
+            Request {
+                observation: conflict,
+                ack,
+            },
+            &crate::run_backfill::Recent::default(),
+            &crate::run::Counters::default(),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            receipt.await.unwrap(),
+            Err(IngestError::Admission(
+                kyubi_core::business::BusinessError::RevisionConflict
+            ))
+        ));
+        assert_eq!(wal.head().unwrap().id(), first.record.seq);
+        {
+            let mut replay = wal.replay(first.record.seq);
+            let saved = std::future::poll_fn(|cx| replay.as_mut().poll_next(cx))
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(saved.record(), &Record::BusinessObservation(observation()));
+        }
+        wal.close().await.unwrap();
+    }
+}

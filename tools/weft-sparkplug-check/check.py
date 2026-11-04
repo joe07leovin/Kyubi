@@ -3,7 +3,7 @@
 
 The decoder is generated at start from the Eclipse Tahu `sparkplug_b.proto`
 next to this file (fetched from github.com/eclipse/tahu, `sparkplug_b/`),
-NOT from the copy Selvedge vendors for its own tests. So a disagreement
+NOT from the copy Kyubi vendors for its own tests. So a disagreement
 between this script and Weft's encoder is a bug in one of them, to be
 looked at, never papered over.
 
@@ -20,7 +20,7 @@ Checks, per edge node, on the messages in the order they arrive:
     replay is historical too, ADR 0018 step 7 (8));
   - nothing on the tree is retained, and no NCMD/DCMD/STATE/DDEATH appears.
 
-Run (Mosquitto on localhost, `selvedge run` publishing, Ctrl+C `run` to end):
+Run (Mosquitto on localhost, `kyubi run` publishing, Ctrl+C `run` to end):
 
   pip install -q paho-mqtt protobuf grpcio-tools && python3 tools/weft-sparkplug-check/check.py --host 127.0.0.1 --port 1883 --ndeaths 1
 

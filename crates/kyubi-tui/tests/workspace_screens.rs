@@ -1,0 +1,149 @@
+//! Snapshots include every cell style, not just terminal text.
+#![allow(clippy::unwrap_used)]
+#[path = "support/workspace_fake.rs"]
+mod fake;
+use kyubi_tui::workspace::Screen;
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    buffer::Buffer,
+    style::{Color, Modifier},
+};
+fn snapshot(buffer: &Buffer) -> String {
+    let mut out = format!(
+        "TEXT {}x{}\n{}STYLES (inclusive column ranges: foreground/background/modifiers)\n",
+        buffer.area.width,
+        buffer.area.height,
+        kyubi_tui::render::plain_text(buffer)
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n"
+    );
+    for y in 0..buffer.area.height {
+        let mut x = 0;
+        while x < buffer.area.width {
+            let cell = buffer.cell((x, y)).unwrap();
+            let style = (cell.fg, cell.bg, cell.modifier);
+            let start = x;
+            while x + 1 < buffer.area.width {
+                let c = buffer.cell((x + 1, y)).unwrap();
+                if (c.fg, c.bg, c.modifier) != style {
+                    break;
+                }
+                x += 1;
+            }
+            out.push_str(&format!(
+                "{y:02}:{start:03}-{x:03} {:?}/{:?}/{:?}\n",
+                style.0, style.1, style.2
+            ));
+            x += 1;
+        }
+    }
+    out
+}
+#[test]
+fn committed_workspace_screens_and_monochrome_styles() {
+    for (width, height) in [(80, 24), (160, 50)] {
+        for name in [
+            "source-tab",
+            "review-tab",
+            "nerd-icons",
+            "ascii",
+            "inspector",
+            "tree",
+            "connections",
+            "templates",
+            "capture-template",
+            "template-preview",
+            "problem",
+            "review",
+            "bulk-fields",
+            "bulk-fields-preview",
+            "bulk",
+            "bulk-confirm",
+            "apply",
+            "help",
+            "search",
+            "edit",
+        ] {
+            let (mut app, _) = fake::app();
+            app.key(fake::key('*'));
+            app.screen=match name{
+    "source-tab"=>{app.inspector_tab=kyubi_tui::workspace_inspector::InspectorTab::Source;Screen::Review},
+    "review-tab"=>{app.inspector_tab=kyubi_tui::workspace_inspector::InspectorTab::Review;Screen::Review},
+    "nerd-icons"=>{app.nerd_icons=true;Screen::Review},
+    "ascii"=>{app.utf8=false;app.no_color=true;app.nerd_icons=true;Screen::Review},
+    "inspector"=>Screen::Inspector{scroll:0},
+    "tree"=>{app.connection_focus=true;app.tree_cursor=3;Screen::Review},
+    "templates"=>Screen::Templates{key:app.current_key().unwrap(),names:vec!["tank-v1".into()],cursor:1},
+    "capture-template"=>Screen::CaptureTemplate{key:app.current_key().unwrap(),name:"tank-v1".into()},
+    "template-preview"=>{
+        let mut source=app.draft.as_ref().unwrap().clone();let key=kyubi_core::mapping_workspace::SignalKey::of_row(&source.review().entries()[0].row).unwrap();source.answer_row(&key,kyubi_core::mapping_rules::MappingStatus::Confirmed).unwrap();
+        let pattern=kyubi_core::mapping_template::capture(&source,&key,"tank-v1").unwrap();let target=kyubi_core::mapping_workspace::SignalKey::of_row(&app.draft.as_ref().unwrap().review().entries()[2].row).unwrap();let proposal=kyubi_core::mapping_template::propose(app.draft.as_ref().unwrap(),&pattern,&target).unwrap();let text=kyubi_tui::workspace::template_text(&proposal);Screen::TemplatePreview{proposal,text,scroll:0}
+    },
+    "connections"=>{app.draft=None;app.browsed.clear();app.connection_focus=true;app.message="Choose a connection and press Enter to browse metadata. No live readings.".into();Screen::Review},
+    "bulk"=>Screen::Bulk{action:5},
+    "bulk-confirm"=>Screen::BulkConfirm{action:0},
+    "bulk-fields"=>{let mut f=kyubi_tui::bulk_form::BulkForm::default();f.fields[1].edit=kyubi_core::mapping_workspace::FieldEdit::Set("simulation".into());f.fields[3].edit=kyubi_core::mapping_workspace::FieldEdit::Set("opc-simulator".into());f.cursor=3;Screen::BulkFields(f)},
+    "bulk-fields-preview"=>{let mut f=kyubi_tui::bulk_form::BulkForm::default();f.fields[1].edit=kyubi_core::mapping_workspace::FieldEdit::Set("simulation".into());f.fields[3].edit=kyubi_core::mapping_workspace::FieldEdit::Set("opc-simulator".into());let plan=app.draft.as_ref().unwrap().preview_shared_edits(f.fields.clone()).unwrap();Screen::BulkFieldsConfirm{form:f,plan,scroll:0}},
+    "apply"=>Screen::Apply{text:"Whole workspace: 4 rows (includes hidden rows)\nCollection: 4 enabled\nMapping: 4 Yes; publication: 4 eligible\nRestart required.\n[y] apply [Esc] cancel".into(),scroll:0},
+    "help"=>{app.help=true;Screen::Review},
+    "problem"=>Screen::Problem{text:"Stored mapping changed. Tags that would be lost:\n  - TK201.Level\nNo revision was stored. Edits are retained. Esc: back".into(),scroll:0},
+    "search"=>Screen::Search("u200".into()),
+    "edit"=>Screen::Edit{key:app.current_key().unwrap(),field:1,value:"level".into(),editing:true},
+    _=>Screen::Review};
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|f| app.render(f)).unwrap();
+            assert!(
+                terminal
+                    .backend()
+                    .buffer()
+                    .content
+                    .iter()
+                    .all(|cell| cell.bg == Color::Reset)
+            );
+            let content = kyubi_tui::render::plain_text(terminal.backend().buffer());
+            if name == "ascii" {
+                assert!(!content.contains(['▸', '▾', '│', '└', '├', '\u{f1e6}']));
+            }
+            if name == "tree" || name == "review" {
+                assert!(content.contains('└'));
+            }
+            assert_snapshot(
+                &format!("workspace-{name}-{width}x{height}.snap"),
+                terminal.backend().buffer(),
+            );
+        }
+    }
+    let (mut app, _) = fake::app();
+    app.no_color = true;
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal.draw(|f| app.render(f)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert!(
+        buffer
+            .content
+            .iter()
+            .all(|c| c.fg == Color::Reset && c.bg == Color::Reset)
+    );
+    assert!(
+        buffer
+            .content
+            .iter()
+            .any(|c| c.modifier.contains(Modifier::REVERSED))
+    );
+    assert_snapshot("workspace-no-color-80x24.snap", buffer);
+}
+fn assert_snapshot(name: &str, buffer: &Buffer) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/snapshots")
+        .join(name);
+    let actual = snapshot(buffer);
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        std::fs::write(&path, &actual).unwrap();
+    }
+    let expected = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(actual, expected, "{}", path.display());
+}

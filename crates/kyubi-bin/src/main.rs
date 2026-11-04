@@ -1,0 +1,199 @@
+//! Kyubi composition root. It builds the adapters, injects them into the
+//! pipeline, and owns startup and graceful shutdown.
+
+mod browse;
+mod cert;
+mod channels;
+mod cli;
+mod demo_plant;
+mod demo_reset;
+mod equipment_templates;
+mod inspect;
+mod log_view;
+mod mapping_bundle;
+mod mapping_commit;
+mod mapping_export;
+mod mapping_history;
+mod mapping_import;
+mod mapping_review;
+mod mapping_view;
+mod model_show;
+mod ontology;
+mod ontology_proposals;
+mod ontology_show;
+mod operations;
+mod ops_metrics;
+mod run;
+mod run_alarms;
+mod run_backfill;
+mod run_business;
+mod run_reload;
+mod run_sources;
+mod run_weft;
+mod state;
+mod style;
+mod weft_config;
+mod workspace;
+mod workspace_context;
+
+use std::process::ExitCode;
+use std::time::Duration;
+
+use clap::{CommandFactory as _, FromArgMatches};
+use cli::{
+    CertCommand, Cli, Command, DemoCommand, MappingCommand, ModelCommand, OntologyCommand,
+    StateCommand,
+};
+
+/// Temporary OPC UA certificate folders older than this, left by a killed
+/// process, are removed at startup (ADR 0008).
+const STALE_INSECURE_FOLDERS: Duration = Duration::from_secs(24 * 60 * 60);
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!(
+                "{}: {}",
+                env!("CARGO_BIN_NAME"),
+                style::bad(style::Stream::Err, plain_error(&error))
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// An error for a person: the message and its causes on one line, without the operating system's
+/// "(os error N)" tail.
+fn plain_error(error: &anyhow::Error) -> String {
+    let text = format!("{error:#}");
+    match text.rfind(" (os error ") {
+        Some(at) if text.ends_with(')') => text[..at].to_owned(),
+        _ => text,
+    }
+}
+
+fn run() -> anyhow::Result<()> {
+    let matches = Cli::command().get_matches();
+    let explicit_config =
+        matches.value_source("config") == Some(clap::parser::ValueSource::CommandLine);
+    let mut cli = Cli::from_arg_matches(&matches)?;
+    if workspace_context::handle(&cli)? {
+        return Ok(());
+    }
+    if !explicit_config && cli.command.is_some() {
+        workspace_context::resolve(&mut cli)?;
+    }
+    style::init(cli.color);
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_max_level(tracing::Level::WARN)
+        .with_ansi(style::enabled(style::Stream::Err))
+        .init();
+    if let Some(dir) = &cli.state {
+        state::set_override(dir.clone());
+    }
+    // Only commands that open OPC UA sessions leave those folders, and only they clean up: a
+    // read-only command removes nothing.
+    if matches!(
+        cli.command,
+        Some(
+            Command::Open { .. }
+                | Command::Browse(_)
+                | Command::Run(_)
+                | Command::Mapping(MappingCommand::Export(_))
+                | Command::Workspace(cli::WorkspaceCommand::Open { .. })
+        )
+    ) {
+        remove_stale_insecure_folders();
+    }
+    match &cli.command {
+        Some(Command::Status { json }) => operations::status(&cli.config, *json),
+        Some(Command::Open { by }) => workspace::ui::open(&cli.config, by.clone()),
+        Some(Command::Export { file }) => workspace::ui::export_book(&cli.config, file),
+        Some(Command::Import(args)) => workspace::ui::import_book(&cli.config, args),
+        Some(Command::Check { file }) => {
+            let file = match file {
+                Some(file) => file.clone(),
+                None => mapping_bundle::current(&state::store(&cli.config))?.mapping,
+            };
+            mapping_import::check(
+                &cli.config,
+                &cli::MappingCheckArgs {
+                    file,
+                    into: None,
+                    demo_plant: false,
+                },
+            )
+        }
+        Some(Command::Workspace(
+            cli::WorkspaceCommand::Use { .. }
+            | cli::WorkspaceCommand::Current
+            | cli::WorkspaceCommand::Forget,
+        )) => anyhow::bail!("workspace context command was not handled"),
+        Some(Command::Workspace(cli::WorkspaceCommand::ExportBook { out })) => {
+            workspace::ui::export_book(&cli.config, out)
+        }
+        Some(Command::Workspace(cli::WorkspaceCommand::ImportBook(args))) => {
+            workspace::ui::import_book(&cli.config, args)
+        }
+        Some(Command::Workspace(cli::WorkspaceCommand::Open { by })) => {
+            workspace::ui::open(&cli.config, by.clone())
+        }
+        Some(Command::Workspace(cli::WorkspaceCommand::Export { out })) => {
+            workspace::export(&cli.config, out)
+        }
+        Some(Command::Workspace(cli::WorkspaceCommand::Apply(args))) => {
+            workspace::apply(&cli.config, args)
+        }
+        Some(Command::Browse(args)) => browse::run(&cli.config, args),
+        Some(Command::Run(args)) => run::run(&cli.config, args),
+        Some(Command::Read(args)) => log_view::read(&cli.config, args),
+        Some(Command::Verify(args)) => log_view::verify(&cli.config, args),
+        Some(Command::Cert(CertCommand::Create(args))) => cert::create(&cli.config, args),
+        Some(Command::Mapping(MappingCommand::Export(args))) => {
+            mapping_export::run(&cli.config, args)
+        }
+        Some(Command::Mapping(MappingCommand::Check(args))) => {
+            mapping_import::check(&cli.config, args)
+        }
+        Some(Command::Mapping(MappingCommand::Import(args))) => {
+            mapping_import::run(&cli.config, args)
+        }
+        Some(Command::Mapping(MappingCommand::Review(args))) => {
+            mapping_review::run(&cli.config, args)
+        }
+        Some(Command::Ontology(OntologyCommand::Proposals(args))) => {
+            ontology_proposals::run(&cli.config, args)
+        }
+        Some(Command::Ontology(OntologyCommand::Show(args))) => {
+            ontology_show::run(&cli.config, args)
+        }
+        Some(Command::Model(ModelCommand::Show(args))) => model_show::run(&cli.config, args),
+        Some(Command::Demo(DemoCommand::Reset)) => {
+            demo_reset::run(&cli.config, cli.state.as_deref())
+        }
+        Some(Command::State(StateCommand::Migrate)) => state::migrate_command(&cli.config),
+        // Starting the pipeline by accident is not harmless: say what there is to do.
+        None => {
+            eprintln!("{}", Cli::command().render_help());
+            std::process::exit(2);
+        }
+    }
+}
+
+fn remove_stale_insecure_folders() {
+    let done = kyubi_connectors::opcua::remove_stale_insecure_folders(STALE_INSECURE_FOLDERS);
+    for path in &done.removed {
+        tracing::info!(
+            "removed a stale OPC UA certificate folder: {}",
+            path.display()
+        );
+    }
+    for (path, error) in &done.failed {
+        tracing::warn!(
+            "cannot remove a stale OPC UA certificate folder {}: {error}",
+            path.display()
+        );
+    }
+}

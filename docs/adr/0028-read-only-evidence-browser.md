@@ -5,7 +5,7 @@
 
 ## Decision
 
-F3 Inspect in `selvedge open` is a read-only browser, not a command approval or
+F3 Inspect in `kyubi open` is a read-only browser, not a command approval or
 mapping editor. The core EvidenceRead port returns compact original evidence;
 the composition root injects an adapter over the existing detached WalReader.
 No TUI dependency on a storage/protocol adapter and no second WAL parser is added.
@@ -44,7 +44,7 @@ not the full record history. No payload duplication or permanent export is added
 
 The decoder checks existing frame/envelope integrity. The UI says that full-chain
 verification was not requested; it never badges a visible page as the whole log
-Verified. `selvedge verify` remains the explicit verification tool. A decode/read
+Verified. `kyubi verify` remains the explicit verification tool. A decode/read
 failure is visible, retains any prior page with its own log identity, pauses
 follow, and attempts no repair. Missing references are not evidence of corruption.
 

@@ -76,22 +76,22 @@ the old profile first; never delete pending recovery state to bypass a mismatch.
 The developer-only one-traversal entry point is:
 
 ```sh
-PYTHONPATH=connectors/python:connectors/python-openmaint python3 -m selvedge_openmaint \
+PYTHONPATH=connectors/python:connectors/python-openmaint python3 -m kyubi_openmaint \
   --profile /absolute/path/openmaint.json \
   --outbox /absolute/path/openmaint-outbox.db \
   --ingress http://127.0.0.1:18840
 ```
 
-It assumes `selvedge run` already has business ingress enabled, valid session/
+It assumes `kyubi run` already has business ingress enabled, valid session/
 ingress secrets are available, the profile has been adapted to a verified server,
 and HTTPS is configured. It does not install or activate a background worker.
-The intended product entry remains the unified Selvedge TUI; lifecycle and profile
+The intended product entry remains the unified Kyubi TUI; lifecycle and profile
 activation there are forthcoming work, not a second permanent command UI.
 
 Acceptance on the real instance: observe one approved asset, observe its related
 work order through its actual resource API, change it using the vendor UI, and
 verify distinct immutable WAL records and safe duplicate retries. Reviewed links,
-business Weft projection and outbound actions follow as separate milestones.
+business Kyubi Host projection and outbound actions follow as separate milestones.
 
 
 For workflows, set `connection.plugin` to `openmaint_v3_process_instances`,

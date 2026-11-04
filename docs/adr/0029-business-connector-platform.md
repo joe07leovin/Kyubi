@@ -19,7 +19,7 @@ later behind the same observation/ingestion contract.
 | Connector configuration/control | Installed plugin selection, instance identity, resource selection, secret references, schedules, limits, config digest, lifecycle and audit | Vendor schemas, executable scripts embedded in config, credentials in audit records |
 | Shared HTTP infrastructure | TLS verification, request/response limits, timeouts, cancellation, safe retry/backoff, Retry-After handling, pooled connections, auth strategies, redacted diagnostics | Work-order semantics, vendor URLs, universal pagination assumptions |
 | Vendor plugin | Supported API version, endpoint paths, discovery, authentication/session quirks, page traversal, change detection, source IDs and revisions | WAL files, MQTT publication, independent retry engines or copies of the HTTP client |
-| Shared connector runtime | Bounded polling, cancellation, durable outbox/checkpoint coordination, instance health, supervision and common delivery to Selvedge | A switch statement containing every vendor's API/business rules |
+| Shared connector runtime | Bounded polling, cancellation, durable outbox/checkpoint coordination, instance health, supervision and common delivery to Kyubi | A switch statement containing every vendor's API/business rules |
 | Rust durable ingress | Admission/validation, source identity scope, revision/content conflict handling, acknowledgement after the existing WAL writer syncs | Vendor-specific REST calls, database writes outside the WAL, bypassing single-writer ownership |
 | Domain projections | Common CMMS asset/work-order views, separate ERP views, reviewed equipment links and versioned publication | Mutating raw observations, treating every entity as a sensor, automatic ontology or permission changes |
 
@@ -47,7 +47,7 @@ CMMS / ERP API
   -> Rust durable ingress
   -> existing WAL engine / sole writer
   -> after-seal domain projection and reviewed equipment links
-  -> existing Weft JSON publication
+  -> existing Kyubi Host JSON publication
 ```
 
 Define a versioned business-observation envelope before implementing ingress:
@@ -130,7 +130,7 @@ retain old active config on failure, and audit intent/outcome without secrets.
 4. Real openMAINT plugin against a pinned/documented API instance, reusing SDK
    mechanisms. Avoid reinstalling heavy local Docker environments. A real service
    endpoint is a prerequisite; never label a mock as the real CMMS.
-5. Reviewed asset links, common CMMS projection, versioned Weft JSON and visible
+5. Reviewed asset links, common CMMS projection, versioned Kyubi Host JSON and visible
    connector health/audit in the existing unified TUI. Then demonstrate a second
    platform/profile without modifying core or the shared runtime.
 6. Supported audited live changes and a repeatable cross-platform recovery demo.
@@ -164,7 +164,7 @@ transport recovery state, not an alternate authoritative journal.
 See [durable ingress](../business-durable-ingress.md) for the policy, limits,
 receipt protocol, refusal/recovery semantics and executable loopback rehearsal.
 Real openMAINT access, scheduled worker activation, reviewed links, business
-Weft projection and connector-specific Operate health are not implied.
+Kyubi Host projection and connector-specific Operate health are not implied.
 
 ## openMAINT candidate preparation
 

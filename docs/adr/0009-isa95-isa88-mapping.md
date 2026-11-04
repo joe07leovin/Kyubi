@@ -28,7 +28,7 @@ spreadsheets, often hundreds of tags at a time, and hand files between
 contractors and the plant. TOML is the wrong tool for them: one typo breaks
 the whole file, and nobody reviews 500 `[[channel]]` blocks.
 
-The mapping must not weaken what Selvedge guarantees. A reading is sealed
+The mapping must not weaken what Kyubi guarantees. A reading is sealed
 and hashed when it arrives (ADR 0002). Names change (a unit is renamed, a
 tag was put under the wrong equipment), and the sealed record must not.
 
@@ -39,10 +39,10 @@ tag was put under the wrong equipment), and the sealed record must not.
 - The mapping is kept **outside the sealed reading and its hash**. Records
   and the hash chain are unchanged by it; `ChannelId` stays the identity.
 - Fixing a mapping never edits a record (append only). From then on, the
-  API and Weft show the new names; old records keep their `ChannelId`,
+  API and Kyubi Host show the new names; old records keep their `ChannelId`,
   which is what the chain proves.
 - **The API returns the mapping with each row** (M3): the ISA-95 path, the
-  unit of measure, min and max, and the batch context (below). **Weft
+  unit of measure, min and max, and the batch context (below). **Kyubi Host
   publisher uses the path as the MQTT topic** (M6, ADR 0006), and its
   segment rules apply here too.
 
@@ -66,7 +66,7 @@ row. The full path is `enterprise/site/area/unit/equipment/signal`.
 
 ### Export: suggestions from the browse tree
 
-`selvedge-bin mapping export --device <id> [--out <file>]` browses the
+`kyubi-bin mapping export --device <id> [--out <file>]` browses the
 device (read only, as `browse`; it never subscribes) and writes the CSV:
 
 - One row per variable found, with `device` and `address` filled in.
@@ -87,7 +87,7 @@ do not want, and import it.
 
 ### Import: every row checked, problems in plain English
 
-`selvedge-bin mapping import <file>` checks **every row** and reports
+`kyubi-bin mapping import <file>` checks **every row** and reports
 **every problem**, not just the first, each naming the **row number and the
 tag** (`device` and `address`), in plain English. Nothing is stored unless
 the whole file is valid. For example:
@@ -131,9 +131,9 @@ ones.
   returning every problem with its row and tag, the browse-tree
   suggestions, and the batch context as a pure fold over records. A small
   port, `MappingReader`, gives the current mapping to the outputs.
-- **Adapters:** CSV reading and writing is an adapter; `selvedge-api` and
-  Weft depend on `MappingReader`, not on the CSV.
-- **selvedge-bin** wires it in and has the `mapping export` and `mapping
+- **Adapters:** CSV reading and writing is an adapter; `kyubi-api` and
+  Kyubi Host depend on `MappingReader`, not on the CSV.
+- **kyubi-bin** wires it in and has the `mapping export` and `mapping
   import` commands.
 - **Storage in M3:** the imported mapping is a file next to `channels.toml`
   (`config/mapping.csv`), loaded and checked at startup with the same rules.
@@ -173,7 +173,7 @@ The same mapping, edited in KairOS's Design page:
   and `phase` tags.
 - A bulk table for first setup: the spreadsheet's columns, with paste.
 
-KairOS does this through a **Selvedge mapping endpoint** on the separate
+KairOS does this through a **Kyubi mapping endpoint** on the separate
 admin listener (README section 8; never on the read-only data API), which
 applies the same core rules and **records who changed what, and when**, as an
 append-only history of mapping changes (a correction is a new entry). The
@@ -184,13 +184,13 @@ CSV export and import stay, for offline work and bulk changes.
 - Engineers map hundreds of tags in a tool they know, starting from
   suggestions instead of an empty file, and get every problem at once,
   with row numbers they can find.
-- Weft (M6) gets its topics, and KairOS gets names, units, ranges and
+- Kyubi Host (M6) gets its topics, and KairOS gets names, units, ranges and
   batch context with every row, without changing a single sealed record.
 - Renaming is cheap and safe; but an old record is shown under today's
   names. If "what was this called at the time" is needed, the mapping
   history (later) answers it.
 - One more file to keep in step with `channels.toml`: a channel without a
-  mapping is served without context (and not published to Weft), and
+  mapping is served without context (and not published to Kyubi Host), and
   startup warns about it; a mapped channel that is not configured is an
   error.
 - `min` and `max` become the natural source for the Range check (README
@@ -215,7 +215,7 @@ CSV export and import stay, for offline work and bulk changes.
 ## Plan: milestone M3a (planned 2026-10-30, no code yet)
 
 One step per commit, each with its tests; the order follows the
-dependency rule (core first, adapters after, `selvedge-bin` last).
+dependency rule (core first, adapters after, `kyubi-bin` last).
 
 | Step | Work | Done when |
 |---|---|---|
@@ -307,7 +307,7 @@ and the table above, this section wins.
 
 ### Spreadsheet as `.xlsx` (M3a step 5c, built 2026-10-31)
 
-- **A sibling adapter crate, `selvedge-mapping-xlsx`** (`rust_xlsxwriter` writes, `calamine` reads), not
+- **A sibling adapter crate, `kyubi-mapping-xlsx`** (`rust_xlsxwriter` writes, `calamine` reads), not
   the CSV crate: one responsibility per crate, no adapter depends on another. The CSV stays supported
   and is the format kept in git.
 - `mapping export --format csv|xlsx` (default from the `--out` extension, else CSV; a workbook needs
@@ -344,7 +344,7 @@ and the table above, this section wins.
 - **Extra columns are kept.** A column the schema does not list lands in `RawMappingRow::extra` (the
   file's order) and is written back after the schema's columns. On the Equipment sheet such a column
   travels as `equipment.<name>`, so it cannot meet a Signals column of the same name.
-- **The version is in the file.** CSV: a first row `selvedge_mapping_schema,1.0` (the header is row 2,
+- **The version is in the file.** CSV: a first row `kyubi_mapping_schema,1.0` (the header is row 2,
   and row numbers in messages stay the spreadsheet's). Workbook: `Schema version 1.0` on the Instructions
   sheet. A file with no version reads as the current one. Another major version is refused with a message
   naming both; a newer minor only adds columns and is read.
@@ -363,7 +363,7 @@ and the table above, this section wins.
   ISA-95. Unit: with ISA-95 or ISA-88. **The ISA-95 unit and the ISA-88 unit are one field, `unit`.**
 - **Batch context only when there are batch tags.** With ISA-88 off the `batch_role` column is not read.
   With it on, a role still needs a unit and is unique per unit (rules unchanged).
-- **Weft topic.** `ChannelMapping::path` is `None` without ISA-95. `ChannelMapping::topic` gives the
+- **Kyubi Host topic.** `ChannelMapping::path` is `None` without ISA-95. `ChannelMapping::topic` gives the
   ISA-95 path when there is one, else `edge/device/tag`, the tag being the address's own name made
   into a segment (ADR 0006).
 - Without ISA-95 on, the path-uniqueness rule does not apply (there is no path); a channel is still
@@ -442,7 +442,7 @@ supported (it keeps every column, including `guessed` and `not_found`).
 
 ### `mapping import` (M3a step 6, built 2026-10-31)
 
-`selvedge-bin mapping import <file> [--yes] [--into <file>] [--demo-plant]`, workbook or CSV by extension.
+`kyubi-bin mapping import <file> [--yes] [--into <file>] [--demo-plant]`, workbook or CSV by extension.
 
 - **Only Use it? = Yes (`confirmed`) rows are mapped.** The first line counts Yes, No and Not sure.
   Every Yes row is checked by `check_mapping` (the rules of "Import" above); every problem is printed as
@@ -474,11 +474,11 @@ supported (it keeps every column, including `guessed` and `not_found`).
   A tag counts once, in that order of precedence. Declined, unchanged and `check` runs record nothing.
   The edge id (`[edge] id` or `--edge`) and the user are needed before anything is stored. If the
   history cannot be written after the mapping was stored, the command fails and says so.
-  `selvedge read --mapping-history` shows it (always the folder beside the configuration).
+  `kyubi read --mapping-history` shows it (always the folder beside the configuration).
 - **Proposals.** Unknown machine types and measures of a stored import are appended to
   `ontology-proposals.jsonl` beside the stored mapping: word, kind, count (tags of the latest import that
   uses it), first seen, up to 3 example PLC tags. A line is added only for a new word or when its count or
-  examples change; the file is never rewritten, and `selvedge ontology proposals` shows the last line of
+  examples change; the file is never rewritten, and `kyubi ontology proposals` shows the last line of
   each word. Nothing changes ONT-001 by itself.
 
 ### Bulk approval: Confidence and Equipment summary (built 2026-10-31, schema 1.1)
@@ -514,15 +514,15 @@ sealed record.
 
 ### Decisions (2026-11-02)
 
-**Publish column.** A per-row `publish` column (yes or no; default yes for a mapped Yes row; a missing column in an old workbook is read as yes). Setting `publish = no` excludes the point from the Weft published set; on restart the published-set mechanism clears the vacated retained topic (ADR 0018). The `allow`/`deny` path-prefix filter in `[weft]` config (ADR 0018) stays as a coarser filter that can only narrow the published set further; it does not replace the per-row flag. A point leaving the published set through either mechanism is cleared by the same published-set cleanup.
+**Publish column.** A per-row `publish` column (yes or no; default yes for a mapped Yes row; a missing column in an old workbook is read as yes). Setting `publish = no` excludes the point from the Kyubi Host published set; on restart the published-set mechanism clears the vacated retained topic (ADR 0018). The `allow`/`deny` path-prefix filter in `[weft]` config (ADR 0018) stays as a coarser filter that can only narrow the published set further; it does not replace the per-row flag. A point leaving the published set through either mechanism is cleared by the same published-set cleanup.
 
-**Approval basis and note.** Every approval record carries a basis (one of: P&ID, loop check, name and unit match only, vendor document, other) and an optional free-text note. "Verified on site" can be set only by a person and is never set by Selvedge. Evidence shown to the reviewer (name and unit match, observed range and quality) informs the review but is never counted as an approval; it is recorded alongside the approval, never in place of it. See ADR 0002 amendment 9 for the encoding.
+**Approval basis and note.** Every approval record carries a basis (one of: P&ID, loop check, name and unit match only, vendor document, other) and an optional free-text note. "Verified on site" can be set only by a person and is never set by Kyubi. Evidence shown to the reviewer (name and unit match, observed range and quality) informs the review but is never counted as an approval; it is recorded alongside the approval, never in place of it. See ADR 0002 amendment 9 for the encoding.
 
 **ApprovedBy variants and template.** The `ApprovedBy` kind in `MappingChange` gains two new variants: `bulk_filter` (any filter other than equipment summary was applied to a bulk answer) and `template` (the approval was made via a template reference asset, which is recorded). Together with the basis field, these are encoded in ADR 0002 amendment 9 (one amendment, one KAT vector, additive). Existing `MappingChange` fixtures are unchanged.
 
-**Path conflict.** Two Yes rows that resolve to the same ISA-95 path are a conflict: the import is refused and both rows are named in the error report. The conflict is never auto-resolved by choosing one or the other. Weft's per-topic collision check at map load (ADR 0018) stays as a second guard.
+**Path conflict.** Two Yes rows that resolve to the same ISA-95 path are a conflict: the import is refused and both rows are named in the error report. The conflict is never auto-resolved by choosing one or the other. Kyubi Host's per-topic collision check at map load (ADR 0018) stays as a second guard.
 
-**Conversions deferred.** v1 sets a unit label only (`uom`, `uom_ucum`). If unit conversions are added later, they apply only at publication (Weft and the API): publish the raw value and the converted value side by side with the unit label. The sealed log is never altered.
+**Conversions deferred.** v1 sets a unit label only (`uom`, `uom_ucum`). If unit conversions are added later, they apply only at publication (Kyubi Host and the API): publish the raw value and the converted value side by side with the unit label. The sealed log is never altered.
 
 ## Open questions
 
@@ -563,8 +563,8 @@ concurrency metadata, not signatures or authorization. Captured-at is never
 inferred from a file's modification time.
 
 - **CSV:** append `base_digest,<digest>,captured_at,<UTC>` to the existing
-  `selvedge_mapping_schema,<version>` record. The mapping header and all tag
-  columns stay unchanged. Existing Selvedge CSV parsers read the first two
+  `kyubi_mapping_schema,<version>` record. The mapping header and all tag
+  columns stay unchanged. Existing Kyubi CSV parsers read the first two
   version cells and ignore the remainder; no comment line, tag row or sidecar
   is introduced. Metadata survives empty exports too. Readers reject partial
   or malformed metadata rather than silently treating it as a legacy file.
