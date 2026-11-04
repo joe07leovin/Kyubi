@@ -52,6 +52,15 @@ struct Backend {
 
 /// Open configured connections directly, resuming a retained draft if present.
 pub(crate) fn open(config: &Path, by: Option<String>) -> anyhow::Result<()> {
+    let settings_path = config.with_file_name("tui.toml");
+    let settings = match std::fs::read_to_string(&settings_path) {
+        Ok(text) => kyubi_tui::theme::Settings::parse(&text)
+            .with_context(|| format!("invalid TUI settings at {}", settings_path.display()))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Default::default(),
+        Err(error) => {
+            return Err(error).with_context(|| format!("read {}", settings_path.display()));
+        }
+    };
     let backend = Backend::new(config, by)?;
     let diagnostics = backend.diagnostics.clone();
     tracing::dispatcher::with_default(&diagnostics, || {
@@ -67,6 +76,7 @@ pub(crate) fn open(config: &Path, by: Option<String>) -> anyhow::Result<()> {
                     || std::env::var_os("NO_COLOR").is_some(),
                 kyubi_tui::theme::utf8_locale(),
             ),
+            settings,
         )
     })
     .map_err(anyhow::Error::from)

@@ -1,0 +1,16 @@
+# Copy alongside a workspace's channels.toml to override terminal branding.
+# Colors are RGB triplets. An empty logo hides the emblem.
+wordmark = "Kyubi"
+logo = "⠙⢶⡦⣤⣤⢴⡶⠋"
+logo_min_width = 80
+logo_color = [252, 190, 104]
+header_background = [28, 39, 56]
+header_foreground = [205, 216, 232]
+
+[colors]
+configure = [144, 188, 255]
+ingress = [99, 210, 238]
+egress = [190, 158, 255]
+writes = [252, 190, 104]
+reads = [134, 219, 173]
+ontology = [239, 159, 193]

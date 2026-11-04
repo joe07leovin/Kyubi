@@ -1,7 +1,7 @@
 //! One persistent application shell. Workspace switching never reconstructs Configure.
 use crate::{
     operate::OperateApp,
-    theme::Theme,
+    theme::{Settings, Theme, rgb},
     workspace::{ReferenceBrowser, Screen, WorkspaceApp},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -13,7 +13,7 @@ use kyubi_core::{
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Color, Style},
+    style::Style,
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -46,6 +46,7 @@ pub struct Shell {
     model: Option<ReferenceBrowser>,
     ontology: Option<ReferenceBrowser>,
     ontology_linked: bool,
+    settings: Settings,
     /// Currently visible workspace.
     pub tab: Tab,
     /// Shared terminal theme.
@@ -54,17 +55,23 @@ pub struct Shell {
 impl Shell {
     /// Construct once; tab changes preserve every controller.
     pub fn new(io: Box<dyn WorkspaceIo>, theme: Theme) -> Self {
+        Self::with_settings(io, theme, Settings::default())
+    }
+
+    /// Construct the shell with deployment-specific presentation settings.
+    pub fn with_settings(io: Box<dyn WorkspaceIo>, theme: Theme, settings: Settings) -> Self {
         let mut configure = WorkspaceApp::new(io);
         configure.no_color = theme.no_color;
         configure.utf8 = theme.utf8;
         Self {
             configure,
-            operate: OperateApp::new(theme),
+            operate: OperateApp::with_colors(theme, settings.colors),
             inspect: crate::inspect::InspectApp::new(theme),
             business: crate::inspect::InspectApp::business_catalog(theme),
             model: None,
             ontology: None,
             ontology_linked: false,
+            settings,
             tab: Tab::Configure,
             theme,
         }
@@ -241,42 +248,42 @@ impl Shell {
             }
         }
         let area = frame.area();
+        let colors = self.settings.colors;
         let tabs = [
-            (
-                Tab::Configure,
-                "Configure",
-                "Cfg",
-                Color::Rgb(144, 188, 255),
-            ),
-            (Tab::Operate, "Operate", "Ops", Color::Rgb(99, 210, 238)),
-            (Tab::Inspect, "Inspect", "Log", Color::Rgb(252, 190, 104)),
-            (Tab::Business, "Business", "Biz", Color::Rgb(190, 158, 255)),
-            (Tab::Model, "Model", "Model", Color::Rgb(134, 219, 173)),
-            (Tab::Ontology, "Ontology", "Ont", Color::Rgb(239, 159, 193)),
+            (Tab::Configure, "Configure", "Cfg", rgb(colors.configure)),
+            (Tab::Operate, "Operate", "Ops", rgb(colors.ingress)),
+            (Tab::Inspect, "Inspect", "Log", rgb(colors.writes)),
+            (Tab::Business, "Business", "Biz", rgb(colors.egress)),
+            (Tab::Model, "Model", "Model", rgb(colors.reads)),
+            (Tab::Ontology, "Ontology", "Ont", rgb(colors.ontology)),
         ];
         let chrome = if self.theme.no_color {
             self.theme.bar()
         } else {
             Style::default()
-                .bg(Color::Rgb(28, 39, 56))
-                .fg(Color::Rgb(205, 216, 232))
+                .bg(rgb(self.settings.header_background))
+                .fg(rgb(self.settings.header_foreground))
         };
         let mut spans = Vec::new();
-        // A 16 × 4 fox silhouette encoded in eight Braille cells.
-        if self.theme.utf8 && area.width >= 96 {
+        let show_logo = self.theme.utf8
+            && area.width >= self.settings.logo_min_width
+            && !self.settings.logo.is_empty();
+        if show_logo {
             let logo = if self.theme.no_color {
                 self.theme.heading()
             } else {
-                self.theme.heading().fg(Color::Rgb(252, 190, 104))
+                self.theme.heading().fg(rgb(self.settings.logo_color))
             };
-            spans.push(Span::styled(" ⠙⢶⡦⣤⣤⢴⡶⠋", logo));
+            spans.push(Span::styled(format!(" {}", self.settings.logo), logo));
         }
         spans.push(Span::styled(
-            " Kyubi ",
+            format!(" {} ", self.settings.wordmark),
             self.theme.heading().patch(self.theme.accent()),
         ));
         for (index, (tab, label, short, color)) in tabs.into_iter().enumerate() {
-            let label = if area.width >= 78 { label } else { short };
+            let compact = area.width < 78
+                || (show_logo && area.width < 96 && matches!(tab, Tab::Configure | Tab::Business));
+            let label = if compact { short } else { label };
             let icon = if self.theme.utf8 && area.width >= 80 {
                 match (tab, self.configure.nerd_icons) {
                     (Tab::Model, true) => "\u{f1b3} ",

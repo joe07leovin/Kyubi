@@ -1847,7 +1847,9 @@ dependencies = [
  "crossterm 0.28.1",
  "kyubi-core",
  "ratatui",
+ "serde",
  "thiserror",
+ "toml",
  "tui-textarea",
  "unicode-width 0.2.0",
 ]

@@ -170,6 +170,7 @@ pub fn run_application(
     mut business_evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
     reader: Box<dyn kyubi_core::operations::StatusRead>,
     theme: crate::theme::Theme,
+    settings: crate::theme::Settings,
 ) -> io::Result<()> {
     use crate::shell::Tab;
     use std::sync::{
@@ -178,7 +179,7 @@ pub fn run_application(
         mpsc,
     };
     use std::time::{Duration, Instant};
-    let mut app = crate::shell::Shell::new(io, theme);
+    let mut app = crate::shell::Shell::with_settings(io, theme, settings);
     install_panic_hook();
     let mut terminal = init_terminal()?;
     let stop = Arc::new(AtomicBool::new(false));

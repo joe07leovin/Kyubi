@@ -8,7 +8,7 @@ use kyubi_core::{
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph},
 };
@@ -64,6 +64,7 @@ fn observed_rates(old: Option<&Snapshot>, new: &Snapshot) -> Rates {
 
 /// Bounded presentation state; all counters and rates come from StatusRead.
 pub struct OperateApp {
+    colors: crate::theme::ActivityColors,
     snapshot: Option<Snapshot>,
     error: Option<String>,
     history: VecDeque<(i64, Rates)>,
@@ -78,7 +79,12 @@ pub struct OperateApp {
 impl OperateApp {
     /// Starts without invented data or a fabricated healthy status.
     pub fn new(theme: Theme) -> Self {
+        Self::with_colors(theme, crate::theme::Settings::default().colors)
+    }
+
+    pub(crate) fn with_colors(theme: Theme, colors: crate::theme::ActivityColors) -> Self {
         Self {
+            colors,
             snapshot: None,
             error: None,
             history: VecDeque::new(),
@@ -448,21 +454,26 @@ impl OperateApp {
                 "Ingress",
                 "Sealed readings/s",
                 Some(INGRESS),
-                Color::Rgb(99, 210, 238),
+                crate::theme::rgb(self.colors.ingress),
             ),
             (
                 "Egress",
                 "ACK cursor records/s",
                 Some(EGRESS),
-                Color::Rgb(190, 158, 255),
+                crate::theme::rgb(self.colors.egress),
             ),
             (
                 "WAL writes",
                 "Sealed raw records/s",
                 Some(WRITES),
-                Color::Rgb(252, 190, 104),
+                crate::theme::rgb(self.colors.writes),
             ),
-            ("Reads", "Read requests/s", None, Color::Rgb(134, 219, 173)),
+            (
+                "Reads",
+                "Read requests/s",
+                None,
+                crate::theme::rgb(self.colors.reads),
+            ),
         ];
         let wide = area.width >= 112;
         let rows = if wide {

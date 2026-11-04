@@ -26,6 +26,53 @@ impl Palette {
     pub const NEGATIVE: Color = Color::Red;
 }
 
+/// Configurable branding and RGB palette for the application shell.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    pub(crate) wordmark: String,
+    pub(crate) logo: String,
+    pub(crate) logo_min_width: u16,
+    pub(crate) logo_color: [u8; 3],
+    pub(crate) header_background: [u8; 3],
+    pub(crate) header_foreground: [u8; 3],
+    pub(crate) colors: ActivityColors,
+}
+
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ActivityColors {
+    pub configure: [u8; 3],
+    pub ingress: [u8; 3],
+    pub egress: [u8; 3],
+    pub writes: [u8; 3],
+    pub reads: [u8; 3],
+    pub ontology: [u8; 3],
+}
+
+impl Settings {
+    /// Parse a complete terminal settings file.
+    pub fn parse(text: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str(text)
+    }
+}
+
+const DEFAULT_SETTINGS: &str = include_str!("../../../config/tui.toml");
+
+impl Default for Settings {
+    #[allow(
+        clippy::expect_used,
+        reason = "the bundled settings are checked by shell tests"
+    )]
+    fn default() -> Self {
+        toml::from_str(DEFAULT_SETTINGS).expect("valid bundled TUI settings")
+    }
+}
+
+pub(crate) fn rgb([r, g, b]: [u8; 3]) -> Color {
+    Color::Rgb(r, g, b)
+}
+
 /// Terminal presentation capabilities; no review decisions live here.
 #[derive(Debug, Clone, Copy)]
 pub struct Theme {
