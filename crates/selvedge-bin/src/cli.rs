@@ -1,0 +1,767 @@
+//! Command-line arguments.
+
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+
+/// Selvedge Lite: reads plant machine data into a tamper-evident log.
+#[derive(Debug, Parser)]
+#[command(
+    name = "selvedge",
+    version,
+    after_help = "Examples:
+  selvedge workspace use ~/selvedge-batch-demo            select a workspace once
+  selvedge open                                         browse and review
+  selvedge export review.xlsx                           edit the workspace in Excel
+  selvedge import review.xlsx --save                    retain Excel edits
+  selvedge check                                        validate the stored mapping
+  selvedge mapping export --demo-plant --out tags.xlsx   make a workbook to fill in
+  selvedge mapping check tags.xlsx                       see what an import would do
+  selvedge mapping import tags.xlsx                      store the filled-in workbook
+  selvedge run                                           read the devices into the log
+  selvedge read --last 20                                the newest readings in the log
+  selvedge verify                                        check the log's hash chain
+
+Run `selvedge <command> --help` for the examples of each command."
+)]
+pub struct Cli {
+    /// The channel configuration.
+    #[arg(long, global = true, default_value = "config/channels.toml")]
+    pub config: PathBuf,
+    /// The state folder (mapping, bundles, history, proposals), instead of `[edge] state_dir`. Use a
+    /// folder of its own for a demo; `selvedge demo reset --state <dir>` clears it.
+    #[arg(long, global = true, value_name = "DIR")]
+    pub state: Option<PathBuf>,
+    /// Colours and marks in the output: `auto` (a terminal, unless NO_COLOR is set), `always` or
+    /// `never`. `--json` output is never styled.
+    #[arg(long, global = true, value_enum, default_value_t)]
+    pub color: crate::style::ColorChoice,
+    /// What to do; without one, the help is printed and the exit status is 2.
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// A one-off task.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Show bounded runtime measurements and cache freshness (read only).
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Open the connection workspace (shortcut for workspace open).
+    Open {
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Export the retained workspace to an Excel workbook.
+    Export { file: PathBuf },
+    /// Preview a workspace workbook; --save retains it and --yes applies it.
+    Import(WorkspaceBookImportArgs),
+    /// Check a mapping file, or the active stored mapping when omitted.
+    Check { file: Option<PathBuf> },
+    /// Prepare or apply collection and mapping as one durable revision.
+    #[command(subcommand)]
+    Workspace(WorkspaceCommand),
+    /// Browse an OPC UA device and print a channels.toml snippet for its
+    /// Variables, to review and paste. Reads only; never subscribes.
+    #[command(after_help = "Example:
+  selvedge browse --device plc-salts-01")]
+    Browse(BrowseArgs),
+    /// Client certificates for secured OPC UA devices.
+    #[command(
+        subcommand,
+        after_help = "Example:
+  selvedge cert create --device plc-salts-01"
+    )]
+    Cert(CertCommand),
+    /// Read the configured devices and seal every reading in the log, until Ctrl+C or SIGTERM.
+    /// Writes only to its own log; never to a PLC.
+    #[command(
+        after_help = "Examples:\n  selvedge run\n  selvedge run --config /etc/selvedge/channels.toml\n\nThe log folder is `[edge] log_dir` in the configuration, or data/raw. Watch it from another terminal with `selvedge read --follow`."
+    )]
+    Run(RunArgs),
+    /// Show what is in the log, read only: values with their mapped names, units and quality, and
+    /// the gaps. Needs no running Selvedge.
+    #[command(
+        after_help = "Examples:\n  selvedge read --last 20\n  selvedge read --since 10m --tag level\n  selvedge read --gaps --since 1d\n  selvedge read --follow --json\n\nThe log folder is --log, or SELVEDGE_LOG_DIR, or data/raw."
+    )]
+    Read(ReadArgs),
+    /// Check the log's hash chain and print its records, segments and head. Read only; exit
+    /// status 1 if the log is damaged.
+    #[command(
+        after_help = "Examples:\n  selvedge verify\n  selvedge verify --log /var/lib/selvedge/edge-1/raw"
+    )]
+    Verify(VerifyArgs),
+    /// The tag mapping: export a workbook, check it, import it.
+    #[command(
+        subcommand,
+        after_help = "Example:
+  selvedge mapping export --demo-plant --out tags.xlsx"
+    )]
+    Mapping(MappingCommand),
+    /// The ontology (ONT-001): words the engineers used that it does not have yet.
+    #[command(subcommand, after_help = "Example:\n  selvedge ontology proposals")]
+    Ontology(OntologyCommand),
+    /// The state folder: move the files an earlier version kept beside channels.toml into it.
+    #[command(subcommand, after_help = "Example:\n  selvedge state migrate")]
+    State(StateCommand),
+    /// The demo: clear its own state folder to start again.
+    #[command(
+        subcommand,
+        after_help = "Example:\n  selvedge demo reset --state demo-state"
+    )]
+    Demo(DemoCommand),
+    /// The plant model: what the current mapping says the plant is made of.
+    #[command(subcommand, after_help = "Example:\n  selvedge model show")]
+    Model(ModelCommand),
+}
+
+/// What to do with the demo.
+#[derive(Debug, Subcommand)]
+pub enum DemoCommand {
+    /// Remove the mapping, bundles, history and proposals from the folder `--state` names, so the
+    /// next export gives fresh guesses. Needs `--state`; refuses the configured state folder and a
+    /// folder that holds anything but state files.
+    Reset,
+}
+
+/// What to do with the state folder.
+#[derive(Debug, Subcommand)]
+pub enum StateCommand {
+    /// Move the state files (mapping, bundles, history, proposals) an earlier version kept next to
+    /// channels.toml into the state folder. The only command that moves them; every other command
+    /// reads them where they are. Takes the import lock.
+    Migrate,
+}
+
+/// What to do with the plant model.
+#[derive(Debug, Subcommand)]
+pub enum ModelCommand {
+    /// Show the plant tree of the current mapping (site, area, unit, equipment, signals) and
+    /// summarise the tags that are not mapped. Read only.
+    #[command(
+        after_help = "Examples:\n  selvedge model show\n  selvedge model show --json\n  selvedge model show --class vessel"
+    )]
+    Show(ModelShowArgs),
+}
+
+/// Arguments of `model show`.
+#[derive(Debug, Args)]
+pub struct ModelShowArgs {
+    /// Print JSON instead of a tree.
+    #[arg(long)]
+    pub json: bool,
+    /// Only equipment whose machine type is this class or a kind of it (`vessel` includes
+    /// `reactor`), by ONT-001's "is a" tree.
+    #[arg(long)]
+    pub class: Option<String>,
+}
+
+/// Arguments of `ontology show`.
+#[derive(Debug, Args)]
+pub struct OntologyShowArgs {
+    /// Print JSON instead of tables.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// What to do with the ontology.
+#[derive(Debug, Subcommand)]
+pub enum OntologyCommand {
+    /// List the machine types and measures that `mapping import` met and ONT-001 does not have,
+    /// with how many tags use each and some example PLC tags. Read only; nothing in ONT-001
+    /// changes by itself.
+    #[command(after_help = "Example:\n  selvedge ontology proposals")]
+    Proposals(OntologyProposalsArgs),
+    /// Show ONT-001: the machine types and measures with their meaning, what each is a kind of
+    /// and its synonyms, and which of them the current mapping uses and how often. Read only.
+    #[command(after_help = "Examples:\n  selvedge ontology show\n  selvedge ontology show --json")]
+    Show(OntologyShowArgs),
+}
+
+/// Arguments of `ontology proposals`.
+#[derive(Debug, Args)]
+pub struct OntologyProposalsArgs {
+    /// The proposals file; `ontology-proposals.jsonl` next to the configuration if not given.
+    #[arg(long)]
+    pub file: Option<PathBuf>,
+}
+
+/// What to do with the mapping file.
+#[derive(Debug, Subcommand)]
+pub enum MappingCommand {
+    /// Browse an OPC UA device (reads only; never subscribes) and write a
+    /// mapping CSV with the parts suggested from the browse tree. Rows
+    /// already mapped are kept as they are.
+    #[command(after_help = "Examples:
+  selvedge mapping export --device plc-salts-01 --out tags.xlsx
+  selvedge mapping export --demo-plant --out tags.xlsx   try it without a PLC")]
+    Export(MappingExportArgs),
+    /// Run every import check on a filled-in mapping file and show what it would change. Writes
+    /// nothing; exit status 0 if the file can be imported, 1 if not.
+    #[command(
+        after_help = "Examples:\n  selvedge mapping check tags.xlsx\n  selvedge mapping check tags.xlsx && selvedge mapping import tags.xlsx --yes"
+    )]
+    Check(MappingCheckArgs),
+    /// Check a filled-in mapping file (`.xlsx` or `.csv`), show what it changes and, once you
+    /// confirm, store it. Only tags with "Use it?" = Yes are mapped; nothing is stored unless every
+    /// one of them passes.
+    #[command(after_help = "Examples:
+  selvedge mapping import tags.xlsx
+  selvedge mapping import tags.xlsx --yes   store without asking")]
+    Import(MappingImportArgs),
+    /// Open an exported draft CSV in a terminal UI: answer rows, then press `a` to apply.
+    /// CSV only — for xlsx, first run `mapping export --out x.csv`.
+    #[command(after_help = "Examples:
+  selvedge mapping review draft.csv
+  selvedge mapping review draft.csv --by alice")]
+    Review(MappingReviewArgs),
+}
+
+/// The file formats of the mapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum MappingFormat {
+    /// Comma-separated text; the format kept in git.
+    Csv,
+    /// An Excel workbook: Equipment and Signals sheets (ADR 0009, step 5c).
+    Xlsx,
+}
+
+/// Arguments of `mapping export`.
+#[derive(Debug, Args)]
+pub struct MappingExportArgs {
+    /// The device's id in the configuration.
+    #[arg(
+        long,
+        required_unless_present = "demo_plant",
+        conflicts_with = "demo_plant"
+    )]
+    pub device: Option<String>,
+    /// Write the mapping for the built-in demo plant instead of browsing a device: realistic tags
+    /// in mixed naming styles, to try the workbook without a PLC. Needs no device and no network.
+    #[arg(long)]
+    pub demo_plant: bool,
+    /// This edge's id, overriding `[edge] id` in the configuration.
+    #[arg(long, env = "SELVEDGE_EDGE_ID")]
+    pub edge: Option<String>,
+    /// The file format: `csv`, or `xlsx` (a workbook with drop-downs; needs `--out`). Without it,
+    /// the extension of `--out` decides, and `csv` if there is none.
+    #[arg(long, value_enum)]
+    pub format: Option<MappingFormat>,
+    /// Where to write the CSV (replaced atomically); standard output if not
+    /// given.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+    /// The mapping whose rows are kept. Defaults to `--out` if that file
+    /// exists, otherwise `mapping.csv` next to the configuration if that
+    /// exists.
+    #[arg(long)]
+    pub keep: Option<PathBuf>,
+    /// Export one branch only: browse from this node (`nsu=...;s=...`)
+    /// instead of the device's configured root.
+    #[arg(long)]
+    pub root: Option<String>,
+    /// Keep the `Server` object and the rest of namespace 0, which are left
+    /// out by default.
+    #[arg(long)]
+    pub include_server: bool,
+}
+
+/// Arguments of `mapping check`.
+#[derive(Debug, Args)]
+pub struct MappingCheckArgs {
+    /// The workbook (`.xlsx`) or CSV to check.
+    pub file: PathBuf,
+    /// The stored mapping to compare with; `mapping.csv` next to the configuration if not given.
+    #[arg(long)]
+    pub into: Option<PathBuf>,
+    /// Treat the tags of the built-in demo plant as the configured channels.
+    #[arg(long)]
+    pub demo_plant: bool,
+}
+
+/// Arguments of `mapping import`.
+#[derive(Debug, Args)]
+pub struct MappingImportArgs {
+    /// Accept a legacy file without export provenance; Removed tags are not protected.
+    #[arg(long)]
+    pub allow_unprotected: bool,
+    /// The workbook (`.xlsx`) or CSV the engineers filled in.
+    pub file: PathBuf,
+    /// Apply without asking to confirm.
+    #[arg(long)]
+    pub yes: bool,
+    /// Where the mapping is stored; `mapping.csv` next to the configuration if not given.
+    #[arg(long)]
+    pub into: Option<PathBuf>,
+    /// Treat the tags of the built-in demo plant as the configured channels, so a file made with
+    /// `mapping export --demo-plant` can be imported without a PLC.
+    #[arg(long)]
+    pub demo_plant: bool,
+    /// Who is importing, for the mapping history; the operating system user if not given.
+    #[arg(long, value_name = "NAME")]
+    pub by: Option<String>,
+    /// The edge whose mapping history this goes into; `[edge] id` of the configuration if not
+    /// given.
+    #[arg(long, env = "SELVEDGE_EDGE_ID")]
+    pub edge: Option<String>,
+}
+
+/// Arguments of `mapping review`.
+#[derive(Debug, Args)]
+pub struct MappingReviewArgs {
+    /// Accept a legacy draft without export provenance; Removed tags are not protected.
+    #[arg(long)]
+    pub allow_unprotected: bool,
+    /// The CSV draft to review (use `mapping export --out x.csv` to create one).
+    pub file: PathBuf,
+    /// Where the mapping is stored; `mapping.csv` next to the configuration if not given.
+    #[arg(long)]
+    pub into: Option<PathBuf>,
+    /// Who is reviewing, for the history record; the OS user if not given.
+    #[arg(long, value_name = "NAME")]
+    pub by: Option<String>,
+    /// Treat the tags of the built-in demo plant as the configured channels.
+    #[arg(long)]
+    pub demo_plant: bool,
+    /// The edge whose mapping history this goes into; `[edge] id` of the configuration if not
+    /// given.
+    #[arg(long, env = "SELVEDGE_EDGE_ID")]
+    pub edge: Option<String>,
+}
+
+/// Where `read` and `verify` find the log.
+const LOG_HELP: &str = "The log's folder (the one with the MANIFEST file). Without it: `[edge] log_dir` in the configuration, or data/raw.";
+
+/// Arguments of `run`.
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    /// Enable local business ingress using an explicit source/secret policy JSON file.
+    #[arg(long, value_name = "FILE")]
+    pub business_ingress: Option<PathBuf>,
+    /// Maximum wait for readings from a replacement source before restoring its previous configuration.
+    #[arg(long,default_value_t=10_000,value_parser=clap::value_parser!(u32).range(100..=60_000))]
+    pub handover_timeout_ms: u32,
+    /// This edge's id, overriding `[edge] id` in the configuration.
+    #[arg(long, env = "SELVEDGE_EDGE_ID")]
+    pub edge: Option<String>,
+}
+
+/// Arguments of `read`.
+#[derive(Debug, Args)]
+pub struct ReadArgs {
+    #[doc = "The log's folder (the one with the MANIFEST file)."]
+    #[arg(long, env = "SELVEDGE_LOG_DIR", help = LOG_HELP)]
+    pub log: Option<PathBuf>,
+    /// Show only the newest N records (of those that match). Without it, 20; with `--since`,
+    /// everything since then.
+    #[arg(long, value_name = "N")]
+    pub last: Option<usize>,
+    /// Show records from a point in time or a record: a length of time ago (`30s`, `10m`, `2h`,
+    /// `1d`) or a record number (`1200`, that record and after).
+    #[arg(long, value_name = "DURATION|RECORD")]
+    pub since: Option<Since>,
+    /// Show only tags whose name contains this (any case): the mapped name, or the PLC's.
+    #[arg(long, value_name = "NAME")]
+    pub tag: Option<String>,
+    /// Show only gap records (the times no data was received), with their cause.
+    #[arg(long)]
+    pub gaps: bool,
+    /// Keep running and show new records as they are stored (stop with Ctrl+C).
+    #[arg(long)]
+    pub follow: bool,
+    /// Show the mapping history instead of readings: who imported which mapping file, when, what
+    /// it changed and how its rows were approved. The history is the `mapping-history` folder next to
+    /// the configuration.
+    #[arg(long, conflicts_with_all = ["tag", "gaps"])]
+    pub mapping_history: bool,
+    /// One JSON object per line instead of text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments of `verify`.
+#[derive(Debug, Args)]
+pub struct VerifyArgs {
+    #[doc = "The log's folder (the one with the MANIFEST file)."]
+    #[arg(long, env = "SELVEDGE_LOG_DIR", help = LOG_HELP)]
+    pub log: Option<PathBuf>,
+}
+
+/// Where `read --since` starts: a length of time ago, or a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Since {
+    /// Records stored this long ago or later.
+    Age(std::time::Duration),
+    /// This record and the ones after it.
+    Record(selvedge_core::SeqId),
+}
+
+impl std::str::FromStr for Since {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let text = text.trim();
+        let wrong = || {
+            format!(
+                "`{text}` is not a length of time like 30s, 10m, 2h or 1d, nor a record number like 1200"
+            )
+        };
+        if let Ok(number) = text.parse::<u64>() {
+            return selvedge_core::SeqId::new(number)
+                .map(Self::Record)
+                .map_err(|_| "record numbers start at 1".to_owned());
+        }
+        let split = text.char_indices().next_back().map_or(0, |(at, _)| at);
+        let (digits, unit) = text.split_at(split);
+        let seconds = match unit {
+            "s" => 1,
+            "m" => 60,
+            "h" => 3_600,
+            "d" => 86_400,
+            _ => return Err(wrong()),
+        };
+        let count: u64 = digits.parse().map_err(|_| wrong())?;
+        count
+            .checked_mul(seconds)
+            .map(|s| Self::Age(std::time::Duration::from_secs(s)))
+            .ok_or_else(wrong)
+    }
+}
+
+/// What to do with a client certificate.
+#[derive(Debug, Subcommand)]
+pub enum CertCommand {
+    /// Create a device's client certificate and key in its `pki_dir`, ready
+    /// to give to the PLC's owner. Never done at startup.
+    Create(CertCreateArgs),
+}
+
+/// Arguments of `cert create`.
+#[derive(Debug, Args)]
+pub struct CertCreateArgs {
+    /// The device's id in the configuration.
+    #[arg(long)]
+    pub device: String,
+    /// This edge's id, overriding `[edge] id` in the configuration; part of
+    /// the certificate's application URI (`urn:selvedge:<edge>:<device>`).
+    #[arg(long, env = "SELVEDGE_EDGE_ID")]
+    pub edge: Option<String>,
+    /// How many days the certificate is valid.
+    #[arg(long, default_value_t = selvedge_connectors::opcua::DEFAULT_VALIDITY_DAYS)]
+    pub days: u32,
+    /// Replace an existing certificate (rotation). The server's owner must
+    /// trust the new one.
+    #[arg(long)]
+    pub replace: bool,
+}
+
+/// Arguments of `browse`.
+#[derive(Debug, Args)]
+pub struct BrowseArgs {
+    /// The device's id in the configuration.
+    #[arg(long)]
+    pub device: String,
+    /// This edge's id, overriding `[edge] id` in the configuration; part of
+    /// the client's application URI (`urn:selvedge:<edge>:<device>`).
+    #[arg(long, env = "SELVEDGE_EDGE_ID")]
+    pub edge: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::*;
+
+    #[test]
+    fn the_definition_is_consistent() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn browse_takes_a_device_and_an_edge() {
+        let cli = Cli::try_parse_from([
+            "selvedge", "browse", "--device", "opc-plc", "--edge", "edge-1",
+        ])
+        .unwrap();
+        assert_eq!(cli.config, PathBuf::from("config/channels.toml"));
+        match cli.command {
+            Some(Command::Browse(args)) => {
+                assert_eq!(args.device, "opc-plc");
+                assert_eq!(args.edge.as_deref(), Some("edge-1"));
+            }
+            other => panic!("expected browse, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn cert_create_takes_a_device_days_and_replace() {
+        let cli = Cli::try_parse_from([
+            "selvedge",
+            "cert",
+            "create",
+            "--device",
+            "plc-1",
+            "--days",
+            "90",
+            "--replace",
+        ])
+        .unwrap();
+        match cli.command {
+            Some(Command::Cert(CertCommand::Create(args))) => {
+                assert_eq!(args.device, "plc-1");
+                assert_eq!(args.days, 90);
+                assert!(args.replace);
+            }
+            other => panic!("expected cert create, got {other:?}"),
+        }
+        let defaults =
+            Cli::try_parse_from(["selvedge", "cert", "create", "--device", "plc-1"]).unwrap();
+        match defaults.command {
+            Some(Command::Cert(CertCommand::Create(args))) => {
+                assert_eq!(args.days, 730);
+                assert!(!args.replace);
+            }
+            other => panic!("expected cert create, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn mapping_export_takes_a_device_and_optional_files() {
+        let cli = Cli::try_parse_from([
+            "selvedge", "mapping", "export", "--device", "opc-plc", "--out", "m.csv",
+        ])
+        .unwrap();
+        match cli.command {
+            Some(Command::Mapping(MappingCommand::Export(args))) => {
+                assert_eq!(args.device.as_deref(), Some("opc-plc"));
+                assert_eq!(args.out, Some(PathBuf::from("m.csv")));
+                assert_eq!(args.keep, None);
+                assert_eq!(args.root, None);
+                assert!(!args.include_server);
+            }
+            other => panic!("expected mapping export, got {other:?}"),
+        }
+        assert!(Cli::try_parse_from(["selvedge", "mapping", "export"]).is_err());
+        let demo = Cli::try_parse_from(["selvedge", "mapping", "export", "--demo-plant"]).unwrap();
+        assert!(matches!(
+            demo.command,
+            Some(Command::Mapping(MappingCommand::Export(
+                MappingExportArgs {
+                    demo_plant: true,
+                    device: None,
+                    ..
+                }
+            )))
+        ));
+        assert!(
+            Cli::try_parse_from([
+                "selvedge",
+                "mapping",
+                "export",
+                "--demo-plant",
+                "--device",
+                "d"
+            ])
+            .is_err()
+        );
+        let branch = Cli::try_parse_from([
+            "selvedge",
+            "mapping",
+            "export",
+            "--device",
+            "d",
+            "--root",
+            "nsu=urn:x;s=Tank1",
+            "--include-server",
+        ])
+        .unwrap();
+        match branch.command {
+            Some(Command::Mapping(MappingCommand::Export(args))) => {
+                assert_eq!(args.root.as_deref(), Some("nsu=urn:x;s=Tank1"));
+                assert!(args.include_server);
+            }
+            other => panic!("expected mapping export, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn mapping_export_takes_a_format() {
+        let parse = |extra: &[&str]| {
+            let mut args = vec!["selvedge", "mapping", "export", "--device", "d"];
+            args.extend(extra);
+            Cli::try_parse_from(args)
+        };
+        match parse(&["--format", "xlsx", "--out", "m.xlsx"])
+            .unwrap()
+            .command
+        {
+            Some(Command::Mapping(MappingCommand::Export(args))) => {
+                assert_eq!(args.format, Some(MappingFormat::Xlsx));
+            }
+            other => panic!("expected mapping export, got {other:?}"),
+        }
+        assert!(parse(&["--format", "ods"]).is_err());
+    }
+
+    #[test]
+    fn read_takes_a_duration_or_a_record_and_the_other_options() {
+        let parse = |extra: &[&str]| {
+            let mut args = vec!["selvedge", "read"];
+            args.extend(extra);
+            Cli::try_parse_from(args)
+        };
+        match parse(&["--since", "10m", "--tag", "level", "--gaps", "--json"])
+            .unwrap()
+            .command
+        {
+            Some(Command::Read(args)) => {
+                assert_eq!(
+                    args.since,
+                    Some(Since::Age(std::time::Duration::from_secs(600)))
+                );
+                assert_eq!(args.tag.as_deref(), Some("level"));
+                assert!(args.gaps && args.json && !args.follow);
+                assert_eq!(args.last, None);
+            }
+            other => panic!("expected read, got {other:?}"),
+        }
+        let record = parse(&["--since", "1200", "--last", "5", "--follow"]).unwrap();
+        match record.command {
+            Some(Command::Read(args)) => {
+                assert_eq!(
+                    args.since,
+                    Some(Since::Record(selvedge_core::SeqId::new(1200).unwrap()))
+                );
+                assert_eq!(args.last, Some(5));
+                assert!(args.follow);
+            }
+            other => panic!("expected read, got {other:?}"),
+        }
+        for bad in ["5x", "m", "0", "-3s", ""] {
+            assert!(parse(&["--since", bad]).is_err(), "{bad:?}");
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn since_parsing_never_panics_for_any_text(text in "\\PC*") {
+            let _ = text.parse::<Since>();
+        }
+
+        #[test]
+        fn since_parsing_never_panics_on_a_multibyte_unit(digits in "[0-9]{0,3}", unit in "\\PC") {
+            let _ = format!("{digits}{unit}").parse::<Since>();
+        }
+    }
+
+    #[test]
+    fn since_with_a_multibyte_last_character_is_an_error() {
+        for bad in ["5é", "é", "10мин", "1😀"] {
+            assert!(bad.parse::<Since>().is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn verify_takes_the_log_folder() {
+        let cli = Cli::try_parse_from(["selvedge", "verify", "--log", "/tmp/raw"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Verify(VerifyArgs { log: Some(log) })) if log.as_os_str() == "/tmp/raw"
+        ));
+        // Without it the folder comes from the configuration (`[edge] log_dir`), else data/raw.
+        let cli = Cli::try_parse_from(["selvedge", "verify"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Command::Verify(VerifyArgs { log: None }))
+        ));
+    }
+
+    #[test]
+    fn run_takes_the_global_config_and_an_optional_edge() {
+        let cli = Cli::try_parse_from(["selvedge", "run", "--config", "c.toml"]).unwrap();
+        assert_eq!(cli.config.as_os_str(), "c.toml");
+        assert!(matches!(
+            cli.command,
+            Some(Command::Run(RunArgs {
+                edge: None,
+                handover_timeout_ms: 10_000,
+                business_ingress: None
+            }))
+        ));
+    }
+
+    #[test]
+    fn browse_needs_a_device_but_not_an_edge() {
+        let error = Cli::try_parse_from(["selvedge", "browse", "--edge", "e"]).unwrap_err();
+        assert!(error.to_string().contains("--device"), "{error}");
+        assert!(Cli::try_parse_from(["selvedge", "browse", "--device", "d"]).is_ok());
+    }
+}
+
+/// Workspace revision storage commands; connection-first TUI follows separately.
+#[derive(Debug, Subcommand)]
+pub enum WorkspaceCommand {
+    /// Remember a workspace directory (channels.toml) for subsequent commands.
+    Use { dir: PathBuf },
+    /// Show the selected workspace and its absolute paths.
+    Current,
+    /// Stop using the selected workspace; no project files are removed.
+    Forget,
+    /// Export retained mapping and independent collection choices to Excel.
+    ExportBook {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Preview/retain/apply an exported workspace workbook.
+    ImportBook(WorkspaceBookImportArgs),
+    /// Open configured connections and review collection/mapping without export.
+    Open {
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Export credential-free collection intent and print both opening bases.
+    Export {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Preview a combined revision; --yes applies it and requires run restart.
+    Apply(WorkspaceApplyArgs),
+}
+
+/// Inputs to the combined revision transaction.
+#[derive(Debug, Args)]
+pub struct WorkspaceApplyArgs {
+    /// Exported mapping CSV, including its opening base digest.
+    pub mapping: PathBuf,
+    /// Credential-free collection JSON from workspace export.
+    #[arg(long)]
+    pub collection: PathBuf,
+    /// Collection base printed by workspace export; compared again under lock.
+    #[arg(long)]
+    pub collection_base: String,
+    /// Apply after validation; otherwise print a preview only.
+    #[arg(long)]
+    pub yes: bool,
+    /// Reviewer identity; otherwise the OS user.
+    #[arg(long)]
+    pub by: Option<String>,
+}
+
+/// Excel edits retain original workspace bases; neither flag means preview only.
+#[derive(Debug, Args)]
+pub struct WorkspaceBookImportArgs {
+    /// Exported workspace workbook.
+    pub file: PathBuf,
+    /// Retain edits without applying; continue them in the TUI.
+    #[arg(long, conflicts_with = "yes")]
+    pub save: bool,
+    /// Apply the combined mapping/collection revision and retain the new bases.
+    #[arg(long)]
+    pub yes: bool,
+    /// Reviewer identity for an apply.
+    #[arg(long)]
+    pub by: Option<String>,
+}

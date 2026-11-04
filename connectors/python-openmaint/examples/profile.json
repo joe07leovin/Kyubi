@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "api_contract": "cmdbuild-4.0-rest-v3",
+  "class_name": "DemoAsset",
+  "session_env": "OPENMAINT_SESSION",
+  "page_size": 100,
+  "connection": {
+    "version": 1,
+    "scope": "replace-with-stable-dataset-id",
+    "instance": "openmaint-assets",
+    "plugin": "openmaint_v3_cards",
+    "base_url": "https://example.invalid/openmaint/services/rest/v3/",
+    "resources": ["DemoAsset"],
+    "poll_seconds": 30,
+    "bearer_env": null,
+    "limits": {"timeout_s": 5, "attempts": 3, "response_bytes": 1048576}
+  }
+}

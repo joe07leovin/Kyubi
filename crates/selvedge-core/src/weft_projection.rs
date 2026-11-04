@@ -1,0 +1,354 @@
+//! Weft's projection (ADR 0018, M6 step 6): a sealed record becomes its
+//! topic ([`TopicMap`]) and its JSON message ([`crate::weft_payload`]).
+//! Broker-agnostic, no I/O.
+//!
+//! | Record | Topic |
+//! |---|---|
+//! | `RawPayload` (live, backfill, operator) | the channel's `state` |
+//! | `DataGap` | the channel's `state` |
+//! | `GapRecovery` | the gap's channel's `_recovery` (meta tree) |
+//!
+//! A `GapRecovery` names its gap by [`RecordRef`], not by channel, so the
+//! projection remembers each `DataGap`'s channel by `seq` as it sees it. The
+//! publisher rebuilds its view from record 1 before the first publish, so
+//! every gap is seen before its recovery. A recovery whose gap was not seen
+//! (another log, or not a gap) is [`Projection::UnknownGap`], for the caller
+//! to log. A channel with no point in the map is not published.
+//!
+//! The table is pruned by [`WeftProjection::delivered`]: a gap whose
+//! recovery is `Full` or `NotRecoverable` is dropped once that recovery is
+//! at or below the persisted position. Not at projection time: the view
+//! rebuild and the replay both project the same recovery, and the second
+//! must still resolve. A `Partial` recovery keeps the gap, so a later
+//! recovery of it still routes.
+//!
+//! Whether a message is retained is the compacted view's call
+//! ([`crate::weft_view`]): a gap and a live value become the retained latest,
+//! a late value only forward in source time, and a `_recovery` message never.
+
+use std::collections::{BTreeMap, HashMap};
+
+use crate::channel::ChannelId;
+use crate::envelope::Envelope;
+use crate::gap_recovery::RecoveryOutcome;
+use crate::id::SeqId;
+use crate::log::{LogId, RecordRef};
+use crate::record::Record;
+use crate::weft_payload::{MappingVersion, MessageKind, PayloadContext, WeftMessage, encode};
+use crate::weft_topic::{Topic, TopicMap};
+
+/// A message ready to publish.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Projected {
+    /// Where it goes.
+    pub topic: Topic,
+    /// The JSON message; its [`WeftMessage::kind`] says which topic.
+    pub message: WeftMessage,
+}
+
+/// What a record projects to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Projection {
+    /// Publish this.
+    Publish(Projected),
+    /// Not a point message, or its channel has no point.
+    NotPublished,
+    /// A `GapRecovery` whose gap record was not seen as a `DataGap` of this log.
+    UnknownGap(RecordRef),
+}
+
+/// Turns sealed records of one log into topics and messages under one
+/// mapping bundle.
+#[derive(Debug, Clone)]
+pub struct WeftProjection {
+    log: LogId,
+    map: TopicMap,
+    mapping_version: Option<MappingVersion>,
+    kinds: BTreeMap<ChannelId, String>,
+    gaps: HashMap<SeqId, ChannelId>,
+    /// Gap seq to the seq of the `Full`/`NotRecoverable` recovery that closed it.
+    closed: HashMap<SeqId, SeqId>,
+}
+
+impl WeftProjection {
+    /// A projection of `log` through `map`, named by bundle
+    /// `mapping_version` (`None` before any bundle exists).
+    pub fn new(log: LogId, map: TopicMap, mapping_version: Option<MappingVersion>) -> Self {
+        Self {
+            log,
+            map,
+            mapping_version,
+            kinds: BTreeMap::new(),
+            gaps: HashMap::new(),
+            closed: HashMap::new(),
+        }
+    }
+
+    /// Sets the ontology kind (ADR 0017) carried in `channel`'s messages.
+    pub fn with_kind(mut self, channel: ChannelId, kind: impl Into<String>) -> Self {
+        self.kinds.insert(channel, kind.into());
+        self
+    }
+
+    /// The topic map.
+    pub fn map(&self) -> &TopicMap {
+        &self.map
+    }
+
+    /// Gaps still in the table.
+    pub fn known_gaps(&self) -> usize {
+        self.gaps.len()
+    }
+
+    /// Records up to `through` are delivered and persisted: forgets the
+    /// gaps closed by a final recovery at or below it.
+    pub fn delivered(&mut self, through: SeqId) {
+        let gaps = &mut self.gaps;
+        self.closed.retain(|gap, recovery| {
+            let keep = *recovery > through;
+            if !keep {
+                gaps.remove(gap);
+            }
+            keep
+        });
+    }
+
+    /// Projects `envelope`. Call it in log order: a `DataGap` is remembered
+    /// so its `GapRecovery` can be routed.
+    pub fn project(&mut self, envelope: &Envelope) -> Projection {
+        let channel = match envelope.record() {
+            Record::RawPayload(reading) => reading.channel.id(),
+            Record::DataGap(gap) => {
+                self.gaps.insert(envelope.id(), gap.channel);
+                gap.channel
+            }
+            Record::GapRecovery(recovery) => {
+                let known = (recovery.gap.log == self.log)
+                    .then(|| self.gaps.get(&recovery.gap.seq).copied())
+                    .flatten();
+                match known {
+                    Some(channel) => {
+                        if !matches!(recovery.outcome, RecoveryOutcome::Partial(_)) {
+                            self.closed.insert(recovery.gap.seq, envelope.id());
+                        }
+                        channel
+                    }
+                    None => return Projection::UnknownGap(recovery.gap.clone()),
+                }
+            }
+            _ => return Projection::NotPublished,
+        };
+        let Some(point) = self.map.point(&channel) else {
+            return Projection::NotPublished;
+        };
+        let ctx = PayloadContext {
+            point,
+            mapping_version: self.mapping_version,
+            kind: self.kinds.get(&channel).map(String::as_str),
+        };
+        let Some(message) = encode(&self.log, envelope, &ctx) else {
+            return Projection::NotPublished;
+        };
+        let tree = self.map.tree();
+        let topic = match message.kind() {
+            MessageKind::State => tree.state(point),
+            MessageKind::Recovery => tree.recovery(point),
+        };
+        Projection::Publish(Projected { topic, message })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chain::Chain;
+    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+    use crate::gap::{DataGap, GapCause};
+    use crate::gap_recovery::{GapRecovery, RecoveryOutcome};
+    use crate::log::EdgeId;
+    use crate::reading::{LateDelivery, Payload, RawReading};
+    use crate::time::{MonoNs, RunId, TimestampMs};
+    use crate::weft_topic::{PointPath, TopicTree};
+
+    fn sample_log() -> LogId {
+        LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
+    }
+
+    fn channel(address: &str) -> SourceChannel {
+        SourceChannel {
+            device: DeviceId::new("plc").unwrap(),
+            protocol: Protocol::OpcUa,
+            address: ChannelAddress::new(address).unwrap(),
+            encoding: PayloadEncoding::U8,
+        }
+    }
+
+    fn value(ch: &SourceChannel, ms: i64, late: Option<LateDelivery>) -> Record {
+        Record::RawPayload(RawReading {
+            channel: ch.clone(),
+            payload: Payload::from(vec![7]),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(ms),
+            t_mono: MonoNs::new(0),
+            t_origin: Some(TimestampMs::new(ms)),
+            source_id: None,
+            source_quality: None,
+            late,
+        })
+    }
+
+    fn gap(ch: &SourceChannel, ms: i64) -> Record {
+        Record::DataGap(DataGap {
+            channel: ch.id(),
+            cause: GapCause::Disconnected,
+            last_seen: TimestampMs::new(ms - 500),
+            detected_at: TimestampMs::new(ms),
+        })
+    }
+
+    fn at(n: u64) -> RecordRef {
+        RecordRef {
+            log: sample_log(),
+            seq: SeqId::new(n).unwrap(),
+        }
+    }
+
+    fn recovery(gap: RecordRef) -> Record {
+        Record::GapRecovery(GapRecovery {
+            gap,
+            recovered: None,
+            outcome: RecoveryOutcome::Full,
+            dedupe: None,
+        })
+    }
+
+    fn sealed(records: Vec<Record>) -> Vec<Envelope> {
+        let mut chain = Chain::new(sample_log());
+        records
+            .into_iter()
+            .map(|r| chain.append(r).unwrap())
+            .collect()
+    }
+
+    fn projection(mapped: &SourceChannel) -> WeftProjection {
+        let point = PointPath::unmapped(&mapped.device, &mapped.address).unwrap();
+        let map = TopicMap::build(TopicTree::default(), [(mapped.id(), point)]).unwrap();
+        WeftProjection::new(sample_log(), map, Some(MappingVersion::new(4)))
+            .with_kind(mapped.id(), "tank")
+    }
+
+    fn topic(p: Projection) -> String {
+        match p {
+            Projection::Publish(m) => m.topic.as_str().to_owned(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn value_gap_and_backfill_go_to_state_recovery_to_the_gaps_signal() {
+        let a = channel("a");
+        let records = vec![
+            value(&a, 1000, None),
+            gap(&a, 3000),
+            value(&a, 2000, Some(LateDelivery::Backfill { gap: at(2) })),
+            recovery(at(2)),
+        ];
+        let mut p = projection(&a);
+        let out: Vec<Projection> = sealed(records).iter().map(|e| p.project(e)).collect();
+        let [v, g, b, r] = <[Projection; 4]>::try_from(out).unwrap();
+        assert_eq!(topic(v), "weft/_unmapped/plc/a/state");
+        assert_eq!(topic(g), "weft/_unmapped/plc/a/state");
+        assert_eq!(topic(b), "weft/_unmapped/plc/a/state");
+        let Projection::Publish(r) = r else {
+            panic!("recovery not published")
+        };
+        assert_eq!(r.topic.as_str(), "weft-meta/_unmapped/plc/a/_recovery");
+        assert_eq!(r.message.kind(), MessageKind::Recovery);
+        let json: serde_json::Value = serde_json::from_str(r.message.as_str()).unwrap();
+        assert_eq!(json["recovery"]["gapRecord"], at(2).to_string());
+        assert_eq!(
+            (json["mappingVersion"].as_u64(), json["kind"].as_str()),
+            (Some(4), Some("tank"))
+        );
+    }
+
+    #[test]
+    fn a_recovery_of_an_unseen_gap_is_reported_not_published() {
+        let a = channel("a");
+        // Record 1 is a value, not a gap; record 9 does not exist.
+        let records = vec![value(&a, 1000, None), recovery(at(1)), recovery(at(9))];
+        let mut p = projection(&a);
+        let out: Vec<Projection> = sealed(records).iter().map(|e| p.project(e)).collect();
+        assert_eq!(out[1], Projection::UnknownGap(at(1)));
+        assert_eq!(out[2], Projection::UnknownGap(at(9)));
+    }
+
+    #[test]
+    fn a_channel_without_a_point_is_not_published_nor_its_recovery() {
+        let (a, b) = (channel("a"), channel("b"));
+        let records = vec![value(&b, 1000, None), gap(&b, 2000), recovery(at(2))];
+        let mut p = projection(&a);
+        let out: Vec<Projection> = sealed(records).iter().map(|e| p.project(e)).collect();
+        assert!(
+            out.iter().all(|x| *x == Projection::NotPublished),
+            "{out:?}"
+        );
+    }
+
+    fn recovery_with(gap: RecordRef, outcome: RecoveryOutcome) -> Record {
+        Record::GapRecovery(GapRecovery {
+            gap,
+            recovered: None,
+            outcome,
+            dedupe: None,
+        })
+    }
+
+    #[test]
+    fn final_recovery_prunes_its_gap_once_delivered_not_before() {
+        use crate::gap_recovery::NotRecoverableReason;
+        let a = channel("a");
+        let records = vec![
+            gap(&a, 1000),
+            gap(&a, 2000),
+            recovery_with(at(1), RecoveryOutcome::Full),
+            recovery_with(
+                at(2),
+                RecoveryOutcome::NotRecoverable(NotRecoverableReason::NoHistory),
+            ),
+        ];
+        let mut p = projection(&a);
+        let envs = sealed(records);
+        for e in &envs {
+            p.project(e);
+        }
+        // Both closed, neither delivered: a replay of the recovery still resolves.
+        assert_eq!(p.known_gaps(), 2);
+        assert!(matches!(p.project(&envs[2]), Projection::Publish(_)));
+        p.delivered(SeqId::new(3).unwrap());
+        assert_eq!(p.known_gaps(), 1);
+        p.delivered(SeqId::new(4).unwrap());
+        assert_eq!(p.known_gaps(), 0);
+    }
+
+    #[test]
+    fn a_partial_recovery_keeps_the_gap_so_a_later_one_resolves() {
+        use crate::gap_recovery::PartialReason;
+        let a = channel("a");
+        let records = vec![
+            gap(&a, 1000),
+            recovery_with(at(1), RecoveryOutcome::Partial(PartialReason::CutShort)),
+            recovery_with(at(1), RecoveryOutcome::Full),
+        ];
+        let mut p = projection(&a);
+        let envs = sealed(records);
+        assert!(matches!(p.project(&envs[0]), Projection::Publish(_)));
+        assert!(matches!(p.project(&envs[1]), Projection::Publish(_)));
+        p.delivered(SeqId::new(2).unwrap());
+        // Still open: the partial recovery did not close it.
+        assert_eq!(p.known_gaps(), 1);
+        assert!(matches!(p.project(&envs[2]), Projection::Publish(_)));
+        p.delivered(SeqId::new(3).unwrap());
+        assert_eq!(p.known_gaps(), 0);
+    }
+}

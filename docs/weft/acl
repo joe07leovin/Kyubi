@@ -1,0 +1,22 @@
+# Weft ACL (ADR 0018 Config, ADR 0012). With acl_file set, Mosquitto denies
+# every topic not granted here. Replace `plant` with [weft] sparkplug_group.
+#
+# No user is granted any `.../cmd` topic or spBv1.0 NCMD/DCMD: there is no
+# write path (ADR 0012). Only `selvedge` writes; it reads nothing (Weft
+# subscribes to nothing).
+
+# Selvedge: writes values, meta and its Sparkplug group only.
+user selvedge
+topic write weft/#
+topic write weft-meta/#
+topic write spBv1.0/plant/#
+
+# KairOS (Sparkplug host and JSON reader): read only.
+user kairos
+topic read spBv1.0/plant/#
+topic read weft/#
+
+# Operations: values and meta (_status, _recovery, _meta), read only.
+user ops
+topic read weft/#
+topic read weft-meta/#

@@ -1,0 +1,5 @@
+error[E0616]: field `inner` of struct `ReadOnlySession` is private
+ --> tests/ui/session_hides_the_library_session.rs:6:22
+  |
+6 |     let _ = &session.inner;
+  |                      ^^^^^ private field

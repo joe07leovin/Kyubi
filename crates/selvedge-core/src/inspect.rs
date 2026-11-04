@@ -1,0 +1,164 @@
+//! Bounded, read-only evidence browsing. Storage decoding remains in the existing WAL adapter.
+use crate::{Hash32, LogId, LogKind, RecordRef, RecordType, SeqId, TimestampMs};
+/// Maximum summaries returned by one browser page.
+pub const PAGE_LIMIT: usize = 50;
+/// Maximum records examined by one filtered page request.
+pub const SCAN_LIMIT: usize = 500;
+/// Compact immutable evidence; never a mutable mapping row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    /// Exact original log and sequence.
+    pub reference: RecordRef,
+    /// Stored envelope hash, verified by the existing decoder.
+    pub hash: Hash32,
+    /// Previous envelope hash; not a full-chain verification claim.
+    pub previous: Hash32,
+    /// Original canonical record kind.
+    pub kind: RecordType,
+    /// Local recorded time, where the record defines one.
+    pub at: Option<TimestampMs>,
+    /// Original device identity, not a current mapping overlay.
+    pub device: Option<String>,
+    /// Original channel identity if present.
+    pub channel: Option<String>,
+    /// Command correlation identity if present.
+    pub command: Option<String>,
+    /// Bounded human-readable summary.
+    pub summary: String,
+    /// Bounded original structured fields; payload previews are explicitly labelled.
+    pub details: Vec<(String, String)>,
+    /// Original typed references for cross-log navigation.
+    pub links: Vec<RecordRef>,
+}
+/// A bounded page request; `after` is exclusive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageRequest {
+    /// Raw, Mapping or Write chain; never combined into one ordering.
+    pub kind: LogKind,
+    /// Optional exact chain identity when following a reference; foreign edges must not resolve locally.
+    pub expected: Option<LogId>,
+    /// Exclusive cursor, None starts at the first record.
+    pub after: Option<SeqId>,
+    /// Filter expression, at most 256 bytes.
+    pub query: String,
+}
+/// Result observed at one sampled head.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    /// Actual chain read.
+    pub log: LogId,
+    /// At most PAGE_LIMIT compact summaries.
+    pub records: Vec<Evidence>,
+    /// Sampled acknowledged/durable head, not a projected message position.
+    pub head: Option<SeqId>,
+    /// Exclusive cursor for the next page, including nonmatching records scanned.
+    pub through: Option<SeqId>,
+    /// More records existed at this sampled head.
+    pub more: bool,
+}
+/// Missing logs/refs are distinct from a decode/storage read failure.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum InspectError {
+    /// No such log/record is currently available; does not assert corruption.
+    #[error("Unavailable: {0}")]
+    Unavailable(String),
+    /// Existing decoder/storage refused the read; no repair is attempted.
+    #[error("Read failed: {0}")]
+    ReadFailed(String),
+    /// Invalid bounded query or unsupported chain.
+    #[error("Invalid request: {0}")]
+    InvalidRequest(String),
+}
+/// Synchronous read port owned by the UI's background worker, never its render thread.
+pub trait EvidenceRead: Send {
+    /// Return one bounded page, scanning at most SCAN_LIMIT records.
+    fn page(&mut self, request: &PageRequest) -> Result<Page, InspectError>;
+    /// Observe only the existing acknowledged head; never changes selected rows.
+    fn head(&mut self, kind: LogKind) -> Result<Option<SeqId>, InspectError>;
+}
+/// Validated AND-filter over bounded metadata. Time values are local epoch milliseconds.
+#[derive(Debug, Clone)]
+pub struct Filter(Vec<(String, String)>);
+impl Filter {
+    /// Supports device:, channel:, command:, kind:, entity:, after:, before:, plus plain text.
+    pub fn parse(text: &str) -> Result<Self, InspectError> {
+        if text.len() > 256 || text.chars().any(char::is_control) {
+            return Err(InspectError::InvalidRequest(
+                "filter exceeds 256 bytes or contains controls".into(),
+            ));
+        }
+        let mut terms = Vec::new();
+        for term in text.split_whitespace() {
+            let (key, value) = term
+                .split_once(':')
+                .filter(|(k, _)| {
+                    matches!(
+                        *k,
+                        "device" | "channel" | "command" | "kind" | "entity" | "after" | "before"
+                    )
+                })
+                .unwrap_or(("", term));
+            if value.is_empty()
+                || (matches!(key, "after" | "before") && value.parse::<i64>().is_err())
+            {
+                return Err(InspectError::InvalidRequest(format!(
+                    "invalid {key} filter"
+                )));
+            }
+            terms.push((key.into(), value.to_lowercase()));
+        }
+        Ok(Self(terms))
+    }
+    /// Filter original evidence only; no live mapping names are invented.
+    pub fn matches(&self, e: &Evidence) -> bool {
+        self.0.iter().all(|(key, value)| match key.as_str() {
+            "after" => {
+                e.at.is_some_and(|at| value.parse::<i64>().is_ok_and(|v| at.get() >= v))
+            }
+            "before" => {
+                e.at.is_some_and(|at| value.parse::<i64>().is_ok_and(|v| at.get() <= v))
+            }
+            "device" => e
+                .device
+                .as_ref()
+                .is_some_and(|s| s.to_lowercase().contains(value)),
+            "channel" => e
+                .channel
+                .as_ref()
+                .is_some_and(|s| s.to_lowercase().contains(value)),
+            "command" => e
+                .command
+                .as_ref()
+                .is_some_and(|s| s.to_lowercase().contains(value)),
+            "entity" => {
+                e.kind == RecordType::BusinessObservation
+                    && e.details
+                        .iter()
+                        .any(|(key, kind)| key == "Entity kind" && kind.eq_ignore_ascii_case(value))
+            }
+            "kind" => format!("{:?}", e.kind).to_lowercase().contains(value),
+            _ => format!(
+                "{} {:?} {:?} {:?} {:?}",
+                e.summary, e.device, e.channel, e.command, e.details
+            )
+            .to_lowercase()
+            .contains(value),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn invalid_filters_are_explicit_not_empty_results() {
+        assert!(Filter::parse("after:not-a-time").is_err());
+        assert!(Filter::parse("device:").is_err());
+        assert!(Filter::parse(&"a".repeat(257)).is_err());
+        assert!(Filter::parse("command:one\nkind:raw").is_err());
+        assert!(
+            Filter::parse("device:PLC channel:abcd command:demo kind:command before:100 after:0")
+                .is_ok()
+        );
+    }
+}

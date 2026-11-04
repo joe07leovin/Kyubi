@@ -1,0 +1,209 @@
+//! Read-only operational evidence. These snapshots are caches, never audit records.
+use crate::{DeviceId, SeqId, TimestampMs};
+use std::time::Duration;
+/// Adapter-observed transport/session state; idle values do not change this state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkState {
+    /// A connection attempt is in progress.
+    Connecting,
+    /// An adapter observed a live session or keep-alive.
+    Up,
+    /// An adapter observed connection loss.
+    Down,
+    /// The owning worker/transport closed.
+    Closed,
+    /// The worker failed terminally.
+    Failed,
+}
+/// Optional, nonblocking transport-health observation port. Implementations must not panic.
+pub trait LinkObserver: Send + Sync + std::fmt::Debug {
+    /// Record an actual session event, independently of value changes.
+    fn link(&self, state: LinkState);
+}
+/// Optional publish acknowledgement observations; durations include client queuing/retries.
+pub trait PublishObserver: LinkObserver {
+    /// Last broker actually connected; excludes credentials and client secrets.
+    fn broker(&self, _address: &crate::BrokerAddr) {}
+    /// A correlated QoS 1 PUBACK, measured from publish submission with a monotonic clock.
+    fn acknowledged(&self, elapsed: Duration);
+}
+/// Last observed adapter state and local observation time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LinkSample {
+    /// Actual session state reported by the adapter.
+    pub state: LinkState,
+    /// Local recording time, not the device's clock.
+    pub at: TimestampMs,
+}
+/// Collector process lifecycle; a stale Running cache cannot prove liveness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// The collector was running when sampled.
+    Running,
+    /// An orderly run returned successfully.
+    Stopped,
+    /// An error/unwind ended the observed run.
+    Failed,
+}
+/// Freshness of a snapshot, independently of its last recorded process phase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    /// Captured within the requested maximum age.
+    Fresh,
+    /// No recent heartbeat; process health is unknown.
+    Stale,
+    /// Local time precedes capture time; age cannot be trusted.
+    ClockSkew,
+}
+/// Counter rate with its actual monotonic sample window.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rate {
+    /// Counter units per second (values or payload bytes, as labelled by the caller).
+    pub per_second: f64,
+    /// Elapsed monotonic time between the two samples.
+    pub window: Duration,
+}
+impl Rate {
+    /// None on reset or a zero sample window; never invent a rate across process restarts.
+    pub fn between(previous: u64, current: u64, window: Duration) -> Option<Self> {
+        let delta = current.checked_sub(previous)?;
+        (!window.is_zero()).then(|| Self {
+            per_second: delta as f64 / window.as_secs_f64(),
+            window,
+        })
+    }
+}
+/// Cumulative source-delivered observations for one currently owned worker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceStatus {
+    /// Configured device identity.
+    pub device: DeviceId,
+    /// Opening raw sequence identifies this worker; new epoch resets its counters.
+    pub epoch: Option<crate::RunId>,
+    /// None until the adapter actually reports health.
+    pub link: Option<LinkSample>,
+    /// Readings delivered by Source, before sealing; resets when this worker is replaced.
+    pub received_values: u64,
+    /// Declared payload bytes, not wire bytes.
+    pub payload_bytes: u64,
+    /// Local receive time; static signals may remain unchanged while the session is healthy.
+    pub last_received: Option<TimestampMs>,
+}
+/// One observed publication face in this process.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FaceStatus {
+    /// Stable face label (json or sparkplug).
+    pub name: String,
+    /// Last connected broker host/port; absent before connection.
+    pub broker: Option<crate::BrokerAddr>,
+    /// Actual adapter connection evidence.
+    pub link: Option<LinkSample>,
+    /// Persisted contiguous acknowledged position; None if unavailable or untrusted.
+    pub acknowledged: Option<SeqId>,
+    /// Raw records behind the sampled head; None when positions cannot be compared.
+    pub backlog_records: Option<u64>,
+    /// Last correlated publish-to-PUBACK duration; None before acknowledgement.
+    pub puback: Option<Duration>,
+    /// When that acknowledgement was observed.
+    pub puback_at: Option<TimestampMs>,
+    /// Missing/corrupt position evidence is distinct from zero backlog.
+    pub diagnostic: Option<String>,
+}
+/// Most recent runtime decision, resolved from its sealed raw record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecisionStatus {
+    /// Exact raw audit record; not a claim of whole-chain verification.
+    pub record: crate::RecordRef,
+    /// Selected runtime digest (desired and active may differ).
+    pub active: Option<crate::Hash32>,
+    /// Candidate digest, including a rejected/failed candidate.
+    pub candidate: crate::Hash32,
+    /// Sealed outcome, separate from broker delivery.
+    pub outcome: crate::runtime_config::ActivationOutcome,
+    /// Fixed diagnostic from the sealed decision.
+    pub reason: String,
+    /// Import audit ref if this revision came from a reviewed bundle.
+    pub imported: Option<crate::RecordRef>,
+}
+/// Versioned bounded process snapshot, separate from immutable WAL history.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Snapshot {
+    /// Schema version, currently 1.
+    pub version: u32,
+    /// First raw sequence available to this process, distinguishes restarts.
+    pub instance: SeqId,
+    /// Local capture time.
+    pub at: TimestampMs,
+    /// Last observed process lifecycle.
+    pub phase: Phase,
+    /// Values successfully sealed in this process, including backfill.
+    pub sealed_values: u64,
+    /// Payload bytes sealed in this process; not network bandwidth.
+    pub sealed_payload_bytes: u64,
+    /// Gap records successfully sealed in this process.
+    pub sealed_gaps: u64,
+    /// Actual monotonic inter-sample rates, absent on first sample/reset.
+    pub values_rate: Option<Rate>,
+    /// Sealed payload bytes per second over the same window.
+    pub payload_rate: Option<Rate>,
+    /// Last successful append+sync duration.
+    pub append: Option<Duration>,
+    /// Worst successful append+sync duration in this process.
+    pub worst_append: Option<Duration>,
+    /// Failed append attempts (retry may later succeed).
+    pub append_failures: u64,
+    /// Sampled shared sealed raw head; acknowledged positions can lag its sampling time.
+    pub raw_head: Option<SeqId>,
+    /// At most 256 workers; counters reset on replacement.
+    pub sources: Vec<SourceStatus>,
+    /// At most two observed publication faces.
+    pub faces: Vec<FaceStatus>,
+    /// Most recent indexed runtime decision; None if its cache/ref is missing or unreadable.
+    pub decision: Option<DecisionStatus>,
+}
+impl Snapshot {
+    /// A future timestamp is not considered fresh. Freshness is not a PID/liveness check.
+    pub fn freshness(&self, now: TimestampMs, maximum_age: Duration) -> Freshness {
+        match now.get().checked_sub(self.at.get()) {
+            Some(age) if age < 0 => Freshness::ClockSkew,
+            Some(age) if age as u128 <= maximum_age.as_millis() => Freshness::Fresh,
+            _ => Freshness::Stale,
+        }
+    }
+}
+/// Operational observation failure; neither variant implies audit corruption.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StatusError {
+    /// No readable snapshot is currently available.
+    #[error("operations unavailable: {0}")]
+    Unavailable(String),
+    /// A cache is malformed, unsupported or exceeds its declared bounds.
+    #[error("invalid operations snapshot: {0}")]
+    Invalid(String),
+}
+/// Read-only status port for CLI/TUI adapters; no native protocol access is implied.
+pub trait StatusRead: Send {
+    /// Return the latest bounded snapshot, or an explicit unavailable diagnostic.
+    fn snapshot(&self) -> Result<Snapshot, StatusError>;
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rate_reset_and_first_sample_never_fabricate_zero() {
+        assert_eq!(Rate::between(10, 2, Duration::from_secs(1)), None);
+        assert_eq!(Rate::between(1, 2, Duration::ZERO), None);
+        assert_eq!(
+            Rate::between(1, 3, Duration::from_secs(2))
+                .unwrap()
+                .per_second,
+            1.0
+        );
+        assert_eq!(
+            Rate::between(3, 3, Duration::from_secs(2))
+                .unwrap()
+                .per_second,
+            0.0
+        );
+    }
+}

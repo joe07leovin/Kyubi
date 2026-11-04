@@ -1,0 +1,928 @@
+//! Connection-first controller. Domain changes delegate to MappingWorkspace.
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use selvedge_core::mapping_asset::AssetKey;
+use selvedge_core::mapping_review::ReviewFilter;
+use selvedge_core::mapping_rules::MappingStatus;
+use selvedge_core::mapping_workspace::{
+    MappingWorkspace, RowField, SignalKey, WorkspaceConnection,
+};
+use selvedge_core::ports::WorkspaceIo;
+
+/// Overlay state; the connection/source/inspector panels remain underneath.
+#[derive(Debug, Clone)]
+pub enum Screen {
+    /// Main workspace.
+    Review,
+    /// Full structured inspector, scrollable on small terminals.
+    Inspector {
+        /// Vertical scroll offset.
+        scroll: u16,
+    },
+    /// Text search over source, place and equipment.
+    Search(String),
+    /// Quick collection/answer actions, or entry to the shared-field form.
+    Bulk {
+        /// Focused menu action.
+        action: usize,
+    },
+    /// Confirm one quick action for the exact selected rows.
+    BulkConfirm {
+        /// Focused quick action (collection or answer).
+        action: usize,
+    },
+    /// Stage several shared-field changes without touching the draft.
+    BulkFields(crate::bulk_form::BulkForm),
+    /// Confirm the frozen targets and before-values of the staged form.
+    BulkFieldsConfirm {
+        /// Form retained when returning from the preview.
+        form: crate::bulk_form::BulkForm,
+        /// Atomic domain preview.
+        plan: selvedge_core::mapping_workspace::SharedEditPlan,
+        /// Scroll offset.
+        scroll: u16,
+    },
+    /// Edit one semantic cell, never its source address or answer.
+    Edit {
+        /// Stable source identity.
+        key: SignalKey,
+        /// Index into the semantic-field menu.
+        field: usize,
+        /// Pending semantic/shared value.
+        value: String,
+        /// Whether text entry has begun.
+        editing: bool,
+    },
+    /// Validated whole-workspace revision preview.
+    Apply {
+        /// Validated revision preview including hidden rows.
+        text: String,
+        /// Vertical text offset.
+        scroll: u16,
+    },
+    /// Pattern menu for the focused target equipment.
+    Templates {
+        /// Focused source anchors the full equipment identity.
+        key: SignalKey,
+        /// Saved pattern names; first menu action captures a new pattern.
+        names: Vec<String>,
+        /// Zero is capture; remaining entries choose an existing pattern.
+        cursor: usize,
+    },
+    /// Explicit name entry for persisting reviewed roles.
+    CaptureTemplate {
+        /// Source equipment anchor.
+        key: SignalKey,
+        /// User-chosen pattern name.
+        name: String,
+    },
+    /// Read-only proposal preview; acceptance keeps every target Not sure.
+    TemplatePreview {
+        /// Immutable domain proposal and expected before-rows.
+        proposal: selvedge_core::mapping_template::TemplateProposal,
+        /// Full field outcome list.
+        text: String,
+        /// Scroll offset.
+        scroll: u16,
+    },
+    /// Scrollable validation/stale-base failure; there is no apply action.
+    Problem {
+        /// Full diagnostic including tags that would be lost.
+        text: String,
+        /// Vertical text offset.
+        scroll: u16,
+    },
+    /// Unsaved draft exit guard.
+    Quit,
+}
+
+/// Labels and domain operations are intentionally separate from key bindings.
+pub const BULK_ACTIONS: [&str; 6] = [
+    "Enable collection",
+    "Disable collection",
+    "Mapping: Yes",
+    "Mapping: No",
+    "Mapping: Not sure",
+    "Edit fields together...",
+];
+/// Individual semantic fields supported by the detail editor.
+pub const ROW_FIELDS: [RowField; 9] = [
+    RowField::Equipment,
+    RowField::Signal,
+    RowField::Measure,
+    RowField::UoM,
+    RowField::BatchRole,
+    RowField::Site,
+    RowField::Area,
+    RowField::ProcessUnit,
+    RowField::EquipmentClass,
+];
+
+/// Workspace terminal controller; no source protocol or file serializer here.
+pub struct WorkspaceApp {
+    /// Shared draft, if resumed or discovered.
+    pub draft: Option<MappingWorkspace>,
+    /// Configured connections; their listing does not imply a live session.
+    pub connections: Vec<WorkspaceConnection>,
+    /// Focused configured connection index.
+    pub connection: usize,
+    /// Whether keyboard navigation targets the connections panel.
+    pub connection_focus: bool,
+    /// Cursor within the filtered source rows.
+    pub cursor: usize,
+    /// First visible row, adjusted by the renderer.
+    pub offset: usize,
+    /// Page capacity from the current layout.
+    pub page_rows: usize,
+    /// Active filters; they never implicitly mutate the selected set.
+    pub filter: ReviewFilter,
+    /// Current overlay.
+    pub screen: Screen,
+    /// Contextual help overlay.
+    pub help: bool,
+    /// Metadata discovery is running; edits are paused until completion/cancel.
+    pub busy: bool,
+    /// Edits or discovery metadata have not been explicitly saved.
+    pub dirty: bool,
+    /// Latest success, validation failure or discovery summary.
+    pub message: String,
+    /// Suppress ANSI colours while retaining emphasis.
+    pub no_color: bool,
+    /// Terminal supports UTF-8 decorations.
+    pub utf8: bool,
+    /// Inspector page, independent of selection and mapping decisions.
+    pub inspector_tab: crate::workspace_inspector::InspectorTab,
+    /// Optional Nerd Font glyphs, disabled by default.
+    pub nerd_icons: bool,
+    /// Connections successfully browsed in this session or represented by observed metadata.
+    pub browsed: std::collections::BTreeSet<String>,
+    /// Highlighted hierarchy node, independent of the signal cursor.
+    pub tree_cursor: usize,
+    /// First visible hierarchy row.
+    pub tree_offset: usize,
+    /// Exact hierarchy prefix limiting the signal list, never fuzzy text.
+    pub scope: Option<Vec<String>>,
+    /// Collapsed hierarchy branches, keyed by their complete parent path.
+    pub collapsed: std::collections::BTreeSet<Vec<String>>,
+    io: Box<dyn WorkspaceIo>,
+}
+
+impl WorkspaceApp {
+    /// Resume once before terminal setup; loading a draft never starts collection.
+    pub fn new(mut io: Box<dyn WorkspaceIo>) -> Self {
+        let connections = io.connections();
+        let (draft,message,dirty) = match io.resume() {
+            Ok(Some(load)) => (Some(load.workspace),load.notice,!load.saved),
+            Ok(None) => (None,"Choose a configured connection and press Enter to browse metadata. Collection is not running.".into(),false),
+            Err(e) => (None,e,false),
+        };
+        let browsed = draft
+            .as_ref()
+            .map(|w| {
+                w.catalog()
+                    .iter()
+                    .filter(|c| w.was_discovered(&SignalKey::of(c)))
+                    .map(|c| c.device.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let utf8 = crate::theme::utf8_locale();
+        Self {
+            connection_focus: draft.is_none(),
+            draft,
+            connections,
+            connection: 0,
+            cursor: 0,
+            offset: 0,
+            page_rows: 10,
+            filter: ReviewFilter::default(),
+            screen: Screen::Review,
+            help: false,
+            busy: false,
+            dirty,
+            message,
+            no_color: std::env::var_os("NO_COLOR").is_some() || !utf8,
+            utf8,
+            inspector_tab: Default::default(),
+            nerd_icons: std::env::var("SELVEDGE_NERD_FONT")
+                .is_ok_and(|v| matches!(v.as_str(), "1" | "true")),
+            browsed,
+            tree_cursor: 0,
+            tree_offset: 0,
+            scope: None,
+            collapsed: Default::default(),
+            io,
+        }
+    }
+
+    /// Poll one bounded worker result; never blocks on a network request.
+    pub fn tick(&mut self) {
+        if let Some(result) = self.io.poll() {
+            self.busy = false;
+            match result {
+                Ok(load) => {
+                    if let Some(c) = self.connections.get(self.connection) {
+                        self.browsed.insert(c.id.to_string());
+                    }
+                    self.draft = Some(load.workspace);
+                    self.message = load.notice;
+                    self.dirty = !load.saved;
+                    self.connection_focus = false;
+                    self.cursor = 0;
+                    self.offset = 0;
+                }
+                Err(e) => self.message = e,
+            }
+        }
+        self.cursor = self.cursor.min(self.view().len().saturating_sub(1));
+    }
+    /// Stable session indices matching current filters.
+    pub fn view(&self) -> Vec<usize> {
+        self.draft
+            .as_ref()
+            .map(|w| {
+                w.review()
+                    .filtered(&self.filter)
+                    .iter()
+                    .filter(|(_, e)| self.in_scope(&e.row))
+                    .map(|(i, _)| *i)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    /// Focused row identity, unaffected by sorting/filter indices.
+    pub fn current_key(&self) -> Option<SignalKey> {
+        let index = *self.view().get(self.cursor)?;
+        SignalKey::of_row(&self.draft.as_ref()?.review().entries()[index].row).ok()
+    }
+    /// Number of explicitly selected rows outside the visible filter.
+    pub fn hidden_selection(&self) -> usize {
+        let Some(w) = &self.draft else { return 0 };
+        let visible = self
+            .view()
+            .iter()
+            .filter_map(|i| SignalKey::of_row(&w.review().entries()[*i].row).ok())
+            .filter(|key| w.selected().contains(key))
+            .count();
+        w.selected().len().saturating_sub(visible)
+    }
+    /// Save only; this does not apply or start a collector.
+    fn save(&mut self) -> bool {
+        let Some(draft) = &self.draft else {
+            return false;
+        };
+        match self.io.save(draft) {
+            Ok(()) => {
+                self.dirty = false;
+                self.message =
+                    "Draft saved; nothing activated. [a] previews the combined revision.".into();
+                true
+            }
+            Err(e) => {
+                self.message = e;
+                false
+            }
+        }
+    }
+    pub(crate) fn start_browse(&mut self) {
+        if self.busy {
+            self.io.cancel();
+            self.busy = false;
+            self.message =
+                "Previous browse cancelled. Press Enter/r again to start a new discovery.".into();
+            return;
+        }
+        if let Some(connection) = self.connections.get(self.connection) {
+            match self.io.browse(&connection.id, self.draft.clone()) {
+                Ok(()) => {
+                    self.busy = true;
+                    self.message = format!(
+                        "Browsing {} metadata (90s network budget). Esc cancels. Edits paused; no live values.",
+                        connection.id
+                    )
+                }
+                Err(e) => self.message = e,
+            }
+        }
+    }
+
+    /// Returns true only after an explicit, guarded quit. Old CSV review keys
+    /// remain independent in App; these bindings affect workspace open only.
+    pub fn key(&mut self, key: KeyEvent) -> bool {
+        if self.help {
+            if matches!(key.code, KeyCode::Esc | KeyCode::Char('?')) {
+                self.help = false;
+            }
+            return false;
+        }
+        if key.code == KeyCode::Char('?')
+            && !matches!(
+                self.screen,
+                Screen::Search(_)
+                    | Screen::CaptureTemplate { .. }
+                    | Screen::BulkFields(crate::bulk_form::BulkForm { editing: true, .. })
+                    | Screen::Edit { editing: true, .. }
+            )
+        {
+            self.help = true;
+            return false;
+        }
+        if self.busy && key.code == KeyCode::Esc {
+            self.io.cancel();
+            self.busy = false;
+            self.message = "Browse cancelled; previous draft unchanged.".into();
+            return false;
+        }
+        if self.busy
+            && !self.connection_focus
+            && matches!(
+                key.code,
+                KeyCode::Enter
+                    | KeyCode::Char(
+                        'b' | 't' | 'y' | 'n' | 'u' | 's' | 'a' | ' ' | '*' | 'c' | 'g' | 'e'
+                    )
+            )
+        {
+            self.message =
+                "Browse in progress; Esc cancels. Edits and selection are paused.".into();
+            return false;
+        }
+        let screen = std::mem::replace(&mut self.screen, Screen::Review);
+        match screen {
+            Screen::Inspector { mut scroll } => match key.code {
+                KeyCode::Left | KeyCode::Char('[') => {
+                    self.inspector_tab = self.inspector_tab.previous();
+                    self.screen = Screen::Inspector { scroll: 0 };
+                }
+                KeyCode::Right | KeyCode::Char(']') => {
+                    self.inspector_tab = self.inspector_tab.next();
+                    self.screen = Screen::Inspector { scroll: 0 };
+                }
+                KeyCode::Esc | KeyCode::Char('i') => {}
+                KeyCode::Down | KeyCode::Char('j') => {
+                    scroll = scroll.saturating_add(1);
+                    self.screen = Screen::Inspector { scroll };
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    scroll = scroll.saturating_sub(1);
+                    self.screen = Screen::Inspector { scroll };
+                }
+                KeyCode::PageDown => {
+                    scroll = scroll.saturating_add(10);
+                    self.screen = Screen::Inspector { scroll };
+                }
+                _ => self.screen = Screen::Inspector { scroll },
+            },
+            Screen::Review => return self.review_key(key),
+            Screen::Search(mut value) => match key.code {
+                KeyCode::Esc => {}
+                KeyCode::Enter => {
+                    self.filter.text = (!value.is_empty()).then_some(value);
+                    self.cursor = 0;
+                    self.offset = 0;
+                }
+                KeyCode::Backspace => {
+                    value.pop();
+                    self.screen = Screen::Search(value)
+                }
+                KeyCode::Char(c) => {
+                    value.push(c);
+                    self.screen = Screen::Search(value)
+                }
+                _ => self.screen = Screen::Search(value),
+            },
+            Screen::Bulk { mut action } => {
+                match key.code {
+                    KeyCode::Esc => return false,
+                    KeyCode::Up => action = action.saturating_sub(1),
+                    KeyCode::Down => action = (action + 1).min(BULK_ACTIONS.len() - 1),
+                    KeyCode::Enter => {
+                        self.screen = if action == 5 {
+                            Screen::BulkFields(crate::bulk_form::BulkForm::default())
+                        } else {
+                            Screen::BulkConfirm { action }
+                        };
+                        return false;
+                    }
+                    _ => {}
+                }
+                self.screen = Screen::Bulk { action };
+            }
+            Screen::BulkConfirm { action } => match key.code {
+                KeyCode::Char('y') => {
+                    if let Some(w) = &mut self.draft {
+                        let count = match action {
+                            0 => w.collect_selected(true),
+                            1 => w.collect_selected(false),
+                            2 => w.answer_selected(MappingStatus::Confirmed),
+                            3 => w.answer_selected(MappingStatus::Ignore),
+                            4 => w.answer_selected(MappingStatus::Suggested),
+                            _ => 0,
+                        };
+                        self.dirty |= count > 0;
+                        self.message = format!(
+                            "{} on {count} selected signals. Save retains the draft; apply activates it.",
+                            BULK_ACTIONS[action.min(4)]
+                        );
+                    }
+                }
+                KeyCode::Esc | KeyCode::Char('n') => {}
+                _ => self.screen = Screen::BulkConfirm { action },
+            },
+            Screen::BulkFields(form) => self.bulk_form_key(key, form),
+            Screen::BulkFieldsConfirm {
+                form,
+                plan,
+                mut scroll,
+            } => match key.code {
+                KeyCode::Esc | KeyCode::Char('n') => self.screen = Screen::BulkFields(form),
+                KeyCode::Char('y') => {
+                    if let Some(w) = &mut self.draft {
+                        match w.accept_shared_edits(&plan) {
+                            Ok(count) => {
+                                self.dirty |= count > 0;
+                                self.message = format!(
+                                    "Shared fields updated on {count} signals. Answers and collection unchanged. s saves; a previews activation."
+                                );
+                            }
+                            Err(error) => {
+                                self.message = error.to_string();
+                                self.screen = Screen::BulkFields(form);
+                            }
+                        }
+                    }
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    scroll = scroll.saturating_add(1);
+                    self.screen = Screen::BulkFieldsConfirm { form, plan, scroll };
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    scroll = scroll.saturating_sub(1);
+                    self.screen = Screen::BulkFieldsConfirm { form, plan, scroll };
+                }
+                KeyCode::PageDown => {
+                    scroll = scroll.saturating_add(10);
+                    self.screen = Screen::BulkFieldsConfirm { form, plan, scroll };
+                }
+                _ => self.screen = Screen::BulkFieldsConfirm { form, plan, scroll },
+            },
+            Screen::Edit {
+                key: identity,
+                mut field,
+                mut value,
+                mut editing,
+            } => {
+                match key.code {
+                    KeyCode::Esc => return false,
+                    KeyCode::Up if !editing => field = field.saturating_sub(1),
+                    KeyCode::Down | KeyCode::Tab if !editing => {
+                        field = (field + 1) % ROW_FIELDS.len()
+                    }
+                    KeyCode::Char('e') | KeyCode::Enter if !editing => {
+                        editing = true;
+                        value = self
+                            .draft
+                            .as_ref()
+                            .and_then(|w| {
+                                w.review().entries().iter().find(|e| {
+                                    SignalKey::of_row(&e.row).ok().as_ref() == Some(&identity)
+                                })
+                            })
+                            .map(|e| e.row.cell(ROW_FIELDS[field].column()).to_owned())
+                            .unwrap_or_default();
+                    }
+                    KeyCode::Enter => {
+                        if let Some(w) = &mut self.draft {
+                            match w.edit_row(&identity, ROW_FIELDS[field], &value) {
+                                Ok(()) => {
+                                    self.dirty = true;
+                                    self.message="Semantic field edited; answer unchanged. Apply performs shared validation.".into()
+                                }
+                                Err(e) => self.message = e.to_string(),
+                            }
+                        }
+                        return false;
+                    }
+                    KeyCode::Backspace if editing => {
+                        value.pop();
+                    }
+                    KeyCode::Char(c) if editing => value.push(c),
+                    _ => {}
+                }
+                self.screen = Screen::Edit {
+                    key: identity,
+                    field,
+                    value,
+                    editing,
+                };
+            }
+            Screen::Apply { text, mut scroll } => match key.code {
+                KeyCode::Esc | KeyCode::Char('n') => {}
+                KeyCode::Down | KeyCode::Char('j') => {
+                    scroll = scroll.saturating_add(1);
+                    self.screen = Screen::Apply { text, scroll };
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    scroll = scroll.saturating_sub(1);
+                    self.screen = Screen::Apply { text, scroll };
+                }
+                KeyCode::PageDown => {
+                    scroll = scroll.saturating_add(10);
+                    self.screen = Screen::Apply { text, scroll };
+                }
+                KeyCode::Char('y') => {
+                    if let Some(w) = &self.draft {
+                        match self.io.apply(w) {
+                            Ok(load) => {
+                                self.message = load.notice;
+                                self.draft = Some(load.workspace);
+                                self.dirty = !load.saved;
+                            }
+                            Err(e) => {
+                                self.message = "Apply refused; draft edits retained.".into();
+                                self.screen = Screen::Problem { text: e, scroll: 0 };
+                            }
+                        }
+                    }
+                }
+                _ => self.screen = Screen::Apply { text, scroll },
+            },
+            Screen::Templates {
+                key: identity,
+                names,
+                mut cursor,
+            } => match key.code {
+                KeyCode::Esc => {}
+                KeyCode::Up => {
+                    cursor = cursor.saturating_sub(1);
+                    self.screen = Screen::Templates {
+                        key: identity,
+                        names,
+                        cursor,
+                    };
+                }
+                KeyCode::Down => {
+                    cursor = (cursor + 1).min(names.len());
+                    self.screen = Screen::Templates {
+                        key: identity,
+                        names,
+                        cursor,
+                    };
+                }
+                KeyCode::Enter => {
+                    if cursor == 0 {
+                        self.screen = Screen::CaptureTemplate {
+                            key: identity,
+                            name: String::new(),
+                        };
+                    } else if let Some(w) = &self.draft {
+                        match self.io.propose_template(w, &identity, &names[cursor - 1]) {
+                            Ok(proposal) => {
+                                let text = template_text(&proposal);
+                                self.screen = Screen::TemplatePreview {
+                                    proposal,
+                                    text,
+                                    scroll: 0,
+                                };
+                            }
+                            Err(e) => self.screen = Screen::Problem { text: e, scroll: 0 },
+                        }
+                    }
+                }
+                _ => {
+                    self.screen = Screen::Templates {
+                        key: identity,
+                        names,
+                        cursor,
+                    }
+                }
+            },
+            Screen::CaptureTemplate {
+                key: identity,
+                mut name,
+            } => match key.code {
+                KeyCode::Esc => {}
+                KeyCode::Backspace => {
+                    name.pop();
+                    self.screen = Screen::CaptureTemplate {
+                        key: identity,
+                        name,
+                    };
+                }
+                KeyCode::Char(c) => {
+                    name.push(c);
+                    self.screen = Screen::CaptureTemplate {
+                        key: identity,
+                        name,
+                    };
+                }
+                KeyCode::Enter => {
+                    if let Some(w) = &self.draft {
+                        match self.io.capture_template(w, &identity, &name) {
+                            Ok(()) => {
+                                self.message = format!(
+                                    "Reviewed pattern {name} stored separately. No mapping applied."
+                                )
+                            }
+                            Err(e) => self.screen = Screen::Problem { text: e, scroll: 0 },
+                        }
+                    }
+                }
+                _ => {
+                    self.screen = Screen::CaptureTemplate {
+                        key: identity,
+                        name,
+                    }
+                }
+            },
+            Screen::TemplatePreview {
+                proposal,
+                text,
+                mut scroll,
+            } => match key.code {
+                KeyCode::Esc | KeyCode::Char('n') => {}
+                KeyCode::Down | KeyCode::Char('j') => {
+                    scroll = scroll.saturating_add(1);
+                    self.screen = Screen::TemplatePreview {
+                        proposal,
+                        text,
+                        scroll,
+                    };
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    scroll = scroll.saturating_sub(1);
+                    self.screen = Screen::TemplatePreview {
+                        proposal,
+                        text,
+                        scroll,
+                    };
+                }
+                KeyCode::PageDown => {
+                    scroll = scroll.saturating_add(10);
+                    self.screen = Screen::TemplatePreview {
+                        proposal,
+                        text,
+                        scroll,
+                    };
+                }
+                KeyCode::Char('y') => {
+                    if let Some(w) = &mut self.draft {
+                        match w.accept_template(&proposal) {
+                            Ok(count) => {
+                                self.dirty |= count > 0;
+                                self.message = format!(
+                                    "{count} semantic proposals accepted as Not sure. Review before Yes; collection unchanged."
+                                );
+                            }
+                            Err(e) => {
+                                self.screen = Screen::Problem {
+                                    text: e.to_string(),
+                                    scroll: 0,
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    self.screen = Screen::TemplatePreview {
+                        proposal,
+                        text,
+                        scroll,
+                    }
+                }
+            },
+            Screen::Problem { text, mut scroll } => match key.code {
+                KeyCode::Esc | KeyCode::Char('q') => {}
+                KeyCode::Down | KeyCode::Char('j') => {
+                    scroll = scroll.saturating_add(1);
+                    self.screen = Screen::Problem { text, scroll };
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    scroll = scroll.saturating_sub(1);
+                    self.screen = Screen::Problem { text, scroll };
+                }
+                KeyCode::PageDown => {
+                    scroll = scroll.saturating_add(10);
+                    self.screen = Screen::Problem { text, scroll };
+                }
+                _ => self.screen = Screen::Problem { text, scroll },
+            },
+            Screen::Quit => match key.code {
+                KeyCode::Char('s') => {
+                    if self.save() {
+                        self.io.cancel();
+                        return true;
+                    }
+                    self.screen = Screen::Quit;
+                }
+                KeyCode::Char('d') => {
+                    self.io.cancel();
+                    return true;
+                }
+                KeyCode::Esc => {}
+                _ => self.screen = Screen::Quit,
+            },
+        }
+        false
+    }
+
+    fn review_key(&mut self, key: KeyEvent) -> bool {
+        if key.code == KeyCode::Char('q')
+            || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
+        {
+            if self.dirty {
+                self.screen = Screen::Quit;
+                return false;
+            }
+            self.io.cancel();
+            return true;
+        }
+        if key.code == KeyCode::Tab {
+            self.connection_focus = !self.connection_focus;
+            return false;
+        }
+        if key.code == KeyCode::Char('[') {
+            self.inspector_tab = self.inspector_tab.previous();
+            return false;
+        }
+        if key.code == KeyCode::Char(']') {
+            self.inspector_tab = self.inspector_tab.next();
+            return false;
+        }
+        if key.code == KeyCode::Char('i') {
+            self.screen = Screen::Inspector { scroll: 0 };
+            return false;
+        }
+        if self.connection_focus {
+            self.tree_key(key);
+            return false;
+        }
+        let identity = self.current_key();
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => self.cursor = self.cursor.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.cursor = (self.cursor + 1).min(self.view().len().saturating_sub(1))
+            }
+            KeyCode::Char('/') => {
+                self.screen = Screen::Search(self.filter.text.clone().unwrap_or_default())
+            }
+            KeyCode::Char('f') => {
+                self.filter.status = match self.filter.status {
+                    None => Some(MappingStatus::Suggested),
+                    Some(MappingStatus::Suggested) => Some(MappingStatus::Confirmed),
+                    Some(MappingStatus::Confirmed) => Some(MappingStatus::Ignore),
+                    Some(MappingStatus::Ignore) => None,
+                };
+                self.cursor = 0;
+                self.offset = 0;
+            }
+            KeyCode::Char('r') => self.start_browse(),
+            KeyCode::Char(' ') => {
+                if let (Some(w), Some(id)) = (&mut self.draft, identity) {
+                    let selected = !w.selected().contains(&id);
+                    if let Err(e) = w.select(id, selected) {
+                        self.message = e.to_string()
+                    }
+                }
+            }
+            KeyCode::Char('*') => {
+                let visible = self.view();
+                if let Some(w) = &mut self.draft {
+                    let keys = visible
+                        .iter()
+                        .filter_map(|i| SignalKey::of_row(&w.review().entries()[*i].row).ok())
+                        .collect::<Vec<_>>();
+                    w.clear_selection();
+                    for key in keys {
+                        if let Err(e) = w.select(key, true) {
+                            self.message = e.to_string();
+                            return false;
+                        }
+                    }
+                    self.message = format!(
+                        "{} visible signals selected; hidden selection cleared.",
+                        w.selected().len()
+                    );
+                }
+            }
+            KeyCode::Char('c') => {
+                if let Some(w) = &mut self.draft {
+                    w.clear_selection();
+                }
+            }
+            KeyCode::Char('g') => {
+                if let (Some(w), Some(id)) = (&mut self.draft, identity) {
+                    let asset = w
+                        .review()
+                        .entries()
+                        .iter()
+                        .find(|e| SignalKey::of_row(&e.row).ok().as_ref() == Some(&id))
+                        .and_then(|e| AssetKey::of(&e.row));
+                    if let Some(asset) = asset {
+                        w.select_equipment(&id.device, &asset);
+                        self.message = format!(
+                            "{} rows selected for equipment {asset} on {} (includes hidden rows).",
+                            w.selected().len(),
+                            id.device
+                        );
+                    }
+                }
+            }
+            KeyCode::Char('b') => {
+                if self
+                    .draft
+                    .as_ref()
+                    .is_some_and(|w| !w.selected().is_empty())
+                {
+                    self.screen = Screen::Bulk { action: 0 };
+                } else {
+                    self.message="Select rows first: Space toggles a row; * selects filtered rows; g selects this equipment.".into();
+                }
+            }
+            KeyCode::Char('y' | 'n' | 'u') => {
+                if let (Some(w), Some(id)) = (&mut self.draft, identity) {
+                    let status = match key.code {
+                        KeyCode::Char('y') => MappingStatus::Confirmed,
+                        KeyCode::Char('n') => MappingStatus::Ignore,
+                        _ => MappingStatus::Suggested,
+                    };
+                    match w.answer_row(&id, status) {
+                        Ok(()) => self.dirty = true,
+                        Err(e) => self.message = e.to_string(),
+                    }
+                }
+            }
+            KeyCode::Enter | KeyCode::Char('e') => {
+                if let Some(id) = identity {
+                    self.screen = Screen::Edit {
+                        key: id,
+                        field: 0,
+                        value: String::new(),
+                        editing: false,
+                    }
+                }
+            }
+            KeyCode::Char('t') => {
+                if let Some(key) = identity {
+                    match self.io.templates() {
+                        Ok(names) => {
+                            self.screen = Screen::Templates {
+                                key,
+                                names,
+                                cursor: 0,
+                            }
+                        }
+                        Err(e) => self.screen = Screen::Problem { text: e, scroll: 0 },
+                    }
+                }
+            }
+            KeyCode::Char('s') => {
+                self.save();
+            }
+            KeyCode::Char('a') => {
+                if let Some(w) = &self.draft {
+                    match self.io.preview(w) {
+                        Ok(text) => self.screen = Screen::Apply { text, scroll: 0 },
+                        Err(e) => {
+                            self.message = "Validation refused; draft edits retained.".into();
+                            self.screen = Screen::Problem { text: e, scroll: 0 };
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
+/// Presentation only: every outcome comes from the pure domain matcher.
+pub fn template_text(proposal: &selvedge_core::mapping_template::TemplateProposal) -> String {
+    use selvedge_core::mapping_template::TemplateOutcome;
+    let mut text = format!(
+        "Pattern {} -> {} on {}\nSource identities and place stay unchanged.\n",
+        proposal.name, proposal.target, proposal.device
+    );
+    let mut count = 0;
+    for matched in &proposal.matches {
+        let detail = match &matched.outcome {
+            TemplateOutcome::Match(k) => {
+                count += 1;
+                format!("Propose {}:{}", k.device, k.address)
+            }
+            TemplateOutcome::Missing => "MISSING: choose a source manually".into(),
+            TemplateOutcome::Ambiguous(keys) => {
+                format!("AMBIGUOUS: {} candidates; no change", keys.len())
+            }
+            TemplateOutcome::Reviewed(k) => {
+                format!("Reviewed {}:{}; existing answer kept", k.device, k.address)
+            }
+            TemplateOutcome::Incompatible(keys) => format!(
+                "INCOMPATIBLE type/units: {} candidates; no conversion inferred",
+                keys.len()
+            ),
+        };
+        text.push_str(&format!("{}: {detail}\n", matched.field.signal));
+    }
+    text.push_str(&format!("\ny accepts {count} compatible semantic proposals as Not sure.\nNo approvals or collection changes. Esc cancels."));
+    text
+}

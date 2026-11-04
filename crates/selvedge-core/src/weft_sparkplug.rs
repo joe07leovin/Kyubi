@@ -1,0 +1,1007 @@
+//! Weft's Sparkplug B face (ADR 0018, M6 step 7): the model and the state
+//! of one edge node. Broker-agnostic, no I/O, no protobuf type: the MQTT
+//! adapter encodes [`Payload`] with `prost`.
+//!
+//! - One edge node: `group` and `edge_node` come from config.
+//! - Device = the ISA-95 path above the signal, folded with the step 2
+//!   escaper; metric = the signal. Unmapped channels are not published.
+//! - [`SparkplugFace::birth`] restarts `seq` at 0: NBIRTH (with `bdSeq`),
+//!   then one DBIRTH per device with every metric's current value.
+//! - [`SparkplugFace::data`] makes one DDATA per value or gap, `seq` 0-255
+//!   wrapping. A gap is `is_null` with `quality` bad, never the last value.
+//! - Forward-only ([`replaces_latest`]) decides what is current. A record
+//!   that does not become current (a late value that is older, a backfill or
+//!   operator value, or a replay of a record the face already saw) is
+//!   `is_historical`.
+//! - Nothing is retained, and no command topic exists (ADR 0012).
+
+use std::collections::BTreeMap;
+
+use crate::PayloadEncoding;
+use crate::channel::ChannelId;
+use crate::envelope::Envelope;
+use crate::id::SeqId;
+use crate::log::{LogId, RecordRef};
+use crate::mapping::UnitOfMeasure;
+use crate::mapping_suggest::suggest_segment;
+use crate::reading::{LateDelivery, QualityClass, RawReading};
+use crate::record::Record;
+use crate::time::TimestampMs;
+use crate::weft_payload::{
+    Latest, MappingVersion, Origin, cause_name, is_valid_json, quality_name, replaces_latest, worst,
+};
+use crate::weft_topic::PointPath;
+
+/// The Sparkplug B topic namespace.
+pub const NAMESPACE: &str = "spBv1.0";
+
+/// The NBIRTH/NDEATH metric that carries the birth-death sequence.
+pub const BD_SEQ_METRIC: &str = "bdSeq";
+
+/// The NBIRTH metric the spec requires for host rebirth requests. It is
+/// born `false`; NCMD is never subscribed (ADR 0012).
+pub const REBIRTH_METRIC: &str = "Node Control/Rebirth";
+
+/// A rejected Sparkplug id or map.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SparkplugError {
+    /// A group or edge node id that is empty or holds `/`, `+` or `#`.
+    #[error("invalid Sparkplug id {value:?}: non-empty, no '/', '+' or '#'")]
+    InvalidId {
+        /// The rejected id.
+        value: String,
+    },
+    /// An equipment path with nothing left once folded.
+    #[error("equipment path {path:?} folds to nothing")]
+    Unfoldable {
+        /// The path.
+        path: String,
+    },
+    /// Two channels on one device and metric.
+    #[error("channels {first} and {second} both map to Sparkplug metric {device}/{metric}")]
+    Collision {
+        /// The shared device.
+        device: String,
+        /// The shared metric.
+        metric: String,
+        /// The channel that claimed it first (in `ChannelId` order).
+        first: ChannelId,
+        /// The channel that collided with it.
+        second: ChannelId,
+    },
+}
+
+/// A group or edge node id from config.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SparkplugId(String);
+
+impl SparkplugId {
+    /// Validates an id: non-empty, no `/`, `+` or `#`.
+    pub fn new(value: impl Into<String>) -> Result<Self, SparkplugError> {
+        let value = value.into();
+        if value.is_empty() || value.contains(['/', '+', '#', '\0']) {
+            return Err(SparkplugError::InvalidId { value });
+        }
+        Ok(Self(value))
+    }
+
+    /// The id as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The birth-death sequence of one connection, 0-255, wrapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub struct BdSeq(u8);
+
+impl BdSeq {
+    /// Wraps a value.
+    pub const fn new(value: u8) -> Self {
+        Self(value)
+    }
+
+    /// The value.
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+
+    /// The next one, wrapping 255 to 0.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        Self(self.0.wrapping_add(1))
+    }
+}
+
+/// One channel to publish on Sparkplug.
+#[derive(Debug, Clone)]
+pub struct SparkplugPoint {
+    /// The channel.
+    pub channel: ChannelId,
+    /// Its point; an unmapped one is skipped.
+    pub point: PointPath,
+    /// How its payload is encoded; gives the metric's datatype.
+    pub encoding: PayloadEncoding,
+    /// Its unit of measure, if mapped.
+    pub unit: Option<UnitOfMeasure>,
+}
+
+/// One metric of the edge node.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MetricDef {
+    device: String,
+    name: String,
+    alias: u64,
+    encoding: PayloadEncoding,
+    unit: Option<String>,
+}
+
+impl MetricDef {
+    /// The device id.
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
+    /// The metric name (the signal).
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The alias, from 1.
+    pub fn alias(&self) -> u64 {
+        self.alias
+    }
+}
+
+/// Each mapped channel's device, metric and alias under one edge node.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SparkplugMap {
+    group: SparkplugId,
+    node: SparkplugId,
+    metrics: BTreeMap<ChannelId, MetricDef>,
+}
+
+impl SparkplugMap {
+    /// Builds the map. Unmapped points are skipped. Aliases are 1.. in
+    /// (device, metric) order. Fails on two channels with one device and
+    /// metric (checked in `ChannelId` order).
+    pub fn build(
+        group: SparkplugId,
+        node: SparkplugId,
+        points: impl IntoIterator<Item = SparkplugPoint>,
+    ) -> Result<Self, SparkplugError> {
+        let mut by_channel = BTreeMap::new();
+        for p in points {
+            let PointPath::Mapped(path) = &p.point else {
+                continue;
+            };
+            let equipment = format!(
+                "{}/{}/{}/{}/{}",
+                path.enterprise(),
+                path.site(),
+                path.area(),
+                path.unit(),
+                path.equipment()
+            );
+            let device = suggest_segment(&equipment)
+                .ok_or(SparkplugError::Unfoldable { path: equipment })?;
+            by_channel.insert(
+                p.channel,
+                (
+                    device,
+                    path.signal().as_str().to_owned(),
+                    p.encoding,
+                    p.unit.map(|u| u.as_str().to_owned()),
+                ),
+            );
+        }
+        let mut seen: BTreeMap<(String, String), ChannelId> = BTreeMap::new();
+        for (channel, (device, metric, _, _)) in &by_channel {
+            let key = (device.clone(), metric.clone());
+            if let Some(first) = seen.get(&key) {
+                return Err(SparkplugError::Collision {
+                    device: key.0,
+                    metric: key.1,
+                    first: *first,
+                    second: *channel,
+                });
+            }
+            seen.insert(key, *channel);
+        }
+        let aliases: BTreeMap<ChannelId, u64> =
+            seen.values().zip(1u64..).map(|(c, a)| (*c, a)).collect();
+        let metrics = by_channel
+            .into_iter()
+            .map(|(channel, (device, name, encoding, unit))| {
+                let alias = aliases.get(&channel).copied().unwrap_or_default();
+                (
+                    channel,
+                    MetricDef {
+                        device,
+                        name,
+                        alias,
+                        encoding,
+                        unit,
+                    },
+                )
+            })
+            .collect();
+        Ok(Self {
+            group,
+            node,
+            metrics,
+        })
+    }
+
+    /// The channel's metric, if it publishes.
+    pub fn metric(&self, channel: &ChannelId) -> Option<&MetricDef> {
+        self.metrics.get(channel)
+    }
+
+    /// Every metric, in alias order.
+    pub fn metrics(&self) -> Vec<(ChannelId, &MetricDef)> {
+        let mut all: Vec<_> = self.metrics.iter().map(|(c, d)| (*c, d)).collect();
+        all.sort_by_key(|(_, d)| d.alias);
+        all
+    }
+
+    /// The topic of a message: `spBv1.0/<group>/<type>/<edge_node>[/<device>]`.
+    pub fn topic(&self, kind: MessageType, device: Option<&str>) -> String {
+        let base = format!(
+            "{NAMESPACE}/{}/{}/{}",
+            self.group.as_str(),
+            kind.as_str(),
+            self.node.as_str()
+        );
+        match device {
+            Some(d) => format!("{base}/{d}"),
+            None => base,
+        }
+    }
+}
+
+/// A Sparkplug message type Weft publishes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageType {
+    /// Edge node birth.
+    NBirth,
+    /// Edge node death (the will).
+    NDeath,
+    /// Device birth.
+    DBirth,
+    /// Device data.
+    DData,
+}
+
+impl MessageType {
+    /// The topic level.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NBirth => "NBIRTH",
+            Self::NDeath => "NDEATH",
+            Self::DBirth => "DBIRTH",
+            Self::DData => "DDATA",
+        }
+    }
+}
+
+/// Sparkplug B datatypes Weft uses (codes from `sparkplug_b.proto`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)]
+pub enum DataType {
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    UInt8,
+    UInt16,
+    UInt32,
+    UInt64,
+    Float,
+    Double,
+    Boolean,
+    String,
+    Bytes,
+}
+
+impl DataType {
+    /// The proto `DataType` code.
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Int8 => 1,
+            Self::Int16 => 2,
+            Self::Int32 => 3,
+            Self::Int64 => 4,
+            Self::UInt8 => 5,
+            Self::UInt16 => 6,
+            Self::UInt32 => 7,
+            Self::UInt64 => 8,
+            Self::Float => 9,
+            Self::Double => 10,
+            Self::Boolean => 11,
+            Self::String => 12,
+            Self::Bytes => 17,
+        }
+    }
+
+    fn of(encoding: PayloadEncoding) -> Self {
+        use PayloadEncoding as E;
+        match encoding {
+            E::F32Be => Self::Float,
+            E::F64Be => Self::Double,
+            E::I8 => Self::Int8,
+            E::U8 => Self::UInt8,
+            E::I16Be => Self::Int16,
+            E::U16Be => Self::UInt16,
+            E::I32Be => Self::Int32,
+            E::U32Be => Self::UInt32,
+            E::I64Be => Self::Int64,
+            E::U64Be => Self::UInt64,
+            E::Bool => Self::Boolean,
+            E::Utf8 | E::Json => Self::String,
+            E::Bytes | E::OpcUaBinary => Self::Bytes,
+        }
+    }
+}
+
+/// A metric value (the proto `Metric.value` oneof).
+#[derive(Debug, Clone, PartialEq)]
+pub enum MetricValue {
+    /// `int_value`: unsigned up to 32 bits, signed as two's complement.
+    Int(u32),
+    /// `long_value`: 64-bit, signed as two's complement.
+    Long(u64),
+    /// `float_value`.
+    Float(f32),
+    /// `double_value`.
+    Double(f64),
+    /// `boolean_value`.
+    Boolean(bool),
+    /// `string_value`.
+    String(String),
+    /// `bytes_value`.
+    Bytes(Vec<u8>),
+}
+
+/// A metric property value; `None` is published `is_null`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PropertyValue {
+    /// Type UInt32.
+    UInt32(Option<u32>),
+    /// Type UInt64.
+    UInt64(Option<u64>),
+    /// Type String.
+    String(Option<String>),
+}
+
+/// One metric property.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Property {
+    /// The key.
+    pub key: &'static str,
+    /// The value.
+    pub value: PropertyValue,
+}
+
+/// One metric.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Metric {
+    /// The name (births only).
+    pub name: Option<String>,
+    /// The alias.
+    pub alias: Option<u64>,
+    /// The source time, ms since the epoch.
+    pub timestamp: Option<u64>,
+    /// The datatype.
+    pub datatype: DataType,
+    /// Not the current value.
+    pub is_historical: bool,
+    /// The value; `None` is published `is_null`.
+    pub value: Option<MetricValue>,
+    /// The proof: quality, status, unit, recordRef, seq, ...
+    pub properties: Vec<Property>,
+}
+
+/// One Sparkplug payload.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Payload {
+    /// When the message was made, ms since the epoch.
+    pub timestamp: Option<u64>,
+    /// The Sparkplug `seq` (0-255); `None` on NDEATH.
+    pub seq: Option<u64>,
+    /// The metrics.
+    pub metrics: Vec<Metric>,
+}
+
+/// A message ready to encode and publish (never retained).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SparkplugMessage {
+    /// The topic.
+    pub topic: String,
+    /// The payload.
+    pub payload: Payload,
+}
+
+#[derive(Debug, Clone)]
+struct Current {
+    latest: Latest,
+    metric: Metric,
+}
+
+/// The state of one edge node: the current value per metric (rebuilt from
+/// the log), what it has seen, and the message `seq`.
+#[derive(Debug, Clone)]
+pub struct SparkplugFace {
+    log: LogId,
+    map: SparkplugMap,
+    mapping_version: Option<MappingVersion>,
+    current: BTreeMap<ChannelId, Current>,
+    through: Option<SeqId>,
+    seq: u8,
+}
+
+fn millis(t: TimestampMs) -> Option<u64> {
+    u64::try_from(t.get()).ok()
+}
+
+impl SparkplugFace {
+    /// A face of `log` through `map`, named by bundle `mapping_version`.
+    pub fn new(log: LogId, map: SparkplugMap, mapping_version: Option<MappingVersion>) -> Self {
+        Self {
+            log,
+            map,
+            mapping_version,
+            current: BTreeMap::new(),
+            through: None,
+            seq: 0,
+        }
+    }
+
+    /// The map.
+    pub fn map(&self) -> &SparkplugMap {
+        &self.map
+    }
+
+    /// The highest record seen.
+    pub fn through(&self) -> Option<SeqId> {
+        self.through
+    }
+
+    /// Reads a record while rebuilding the current values from the log.
+    pub fn rebuild(&mut self, envelope: &Envelope) {
+        self.observe(envelope);
+    }
+
+    /// The NDEATH for `bd_seq`, to register as the will before connecting.
+    pub fn death(&self, bd_seq: BdSeq) -> SparkplugMessage {
+        SparkplugMessage {
+            topic: self.map.topic(MessageType::NDeath, None),
+            payload: Payload {
+                timestamp: None,
+                seq: None,
+                metrics: vec![bd_seq_metric(bd_seq)],
+            },
+        }
+    }
+
+    /// The birth of a connection whose will carries `bd_seq`: `seq` restarts
+    /// at 0 with NBIRTH, then one DBIRTH per device (device order) holding
+    /// each of its metrics' current value (a metric with no record yet is
+    /// `is_null`, quality bad).
+    pub fn birth(&mut self, bd_seq: BdSeq, now: TimestampMs) -> Vec<SparkplugMessage> {
+        self.seq = 0;
+        let timestamp = millis(now);
+        let mut out = vec![SparkplugMessage {
+            topic: self.map.topic(MessageType::NBirth, None),
+            payload: Payload {
+                timestamp,
+                seq: Some(self.next_seq()),
+                metrics: vec![
+                    bd_seq_metric(bd_seq),
+                    Metric {
+                        name: Some(REBIRTH_METRIC.to_owned()),
+                        alias: None,
+                        timestamp,
+                        datatype: DataType::Boolean,
+                        is_historical: false,
+                        value: Some(MetricValue::Boolean(false)),
+                        properties: Vec::new(),
+                    },
+                ],
+            },
+        }];
+        let mut devices: BTreeMap<String, Vec<Metric>> = BTreeMap::new();
+        for (channel, def) in self.map.metrics() {
+            let mut metric = self
+                .current
+                .get(&channel)
+                .map_or_else(|| self.no_data_metric(def), |c| c.metric.clone());
+            metric.name = Some(def.name.clone());
+            metric.alias = Some(def.alias);
+            metric.is_historical = false;
+            devices.entry(def.device.clone()).or_default().push(metric);
+        }
+        for (device, metrics) in devices {
+            out.push(SparkplugMessage {
+                topic: self.map.topic(MessageType::DBirth, Some(&device)),
+                payload: Payload {
+                    timestamp,
+                    seq: Some(self.next_seq()),
+                    metrics,
+                },
+            });
+        }
+        out
+    }
+
+    /// The DDATA for `envelope`, or `None` if it is not a value or gap of a
+    /// published metric. Call it in log order after [`Self::birth`].
+    pub fn data(&mut self, envelope: &Envelope) -> Option<SparkplugMessage> {
+        let (channel, mut metric, current, received) = self.observe(envelope)?;
+        let def = self.map.metric(&channel)?;
+        metric.alias = Some(def.alias);
+        metric.is_historical = !current;
+        let topic = self.map.topic(MessageType::DData, Some(&def.device));
+        Some(SparkplugMessage {
+            topic,
+            payload: Payload {
+                timestamp: millis(received),
+                seq: Some(self.next_seq()),
+                metrics: vec![metric],
+            },
+        })
+    }
+
+    fn next_seq(&mut self) -> u64 {
+        let s = self.seq;
+        self.seq = self.seq.wrapping_add(1);
+        u64::from(s)
+    }
+
+    /// Notes the record; returns its channel, metric body, whether it
+    /// became current (new to the face, live or forward in time) and its
+    /// receive time.
+    fn observe(&mut self, envelope: &Envelope) -> Option<(ChannelId, Metric, bool, TimestampMs)> {
+        let seq = envelope.id();
+        let fresh = self.through.is_none_or(|t| seq > t);
+        self.through = self.through.max(Some(seq));
+        let record_ref = RecordRef {
+            log: self.log.clone(),
+            seq,
+        };
+        let (channel, metric, received) = match envelope.record() {
+            Record::RawPayload(r) => {
+                let def = self.map.metric(&r.channel.id())?;
+                (
+                    r.channel.id(),
+                    self.value_metric(r, def, &record_ref),
+                    r.t_wall,
+                )
+            }
+            Record::DataGap(g) => {
+                let def = self.map.metric(&g.channel)?;
+                let metric = Metric {
+                    name: None,
+                    alias: None,
+                    timestamp: millis(g.detected_at),
+                    datatype: DataType::of(def.encoding),
+                    is_historical: false,
+                    value: None,
+                    properties: self.properties(
+                        def,
+                        QualityClass::Bad,
+                        None,
+                        &record_ref,
+                        Origin::Live,
+                        Some(("gapCause", cause_name(g.cause).to_owned())),
+                    ),
+                };
+                (g.channel, metric, g.detected_at)
+            }
+            _ => return None,
+        };
+        let latest = Latest::of(envelope.record())?;
+        let late = matches!(
+            latest,
+            Latest::Value {
+                origin: Origin::Backfill | Origin::Operator,
+                ..
+            }
+        );
+        let becomes =
+            fresh && replaces_latest(self.current.get(&channel).map(|c| &c.latest), &latest);
+        if becomes {
+            self.current.insert(
+                channel,
+                Current {
+                    latest,
+                    metric: metric.clone(),
+                },
+            );
+        }
+        Some((channel, metric, becomes && !late, received))
+    }
+
+    fn value_metric(&self, r: &RawReading, def: &MetricDef, record_ref: &RecordRef) -> Metric {
+        let (value, floor) = decode(r.channel.encoding, r.payload.as_bytes());
+        let class = r
+            .source_quality
+            .map_or(QualityClass::Uncertain, |q| q.class);
+        let extra = match &r.late {
+            Some(LateDelivery::Backfill { gap }) => Some(("gapRecord", gap.to_string())),
+            _ => None,
+        };
+        Metric {
+            name: None,
+            alias: None,
+            timestamp: millis(r.t_origin.unwrap_or(r.t_wall)),
+            datatype: DataType::of(def.encoding),
+            is_historical: false,
+            value,
+            properties: self.properties(
+                def,
+                worst(class, floor),
+                r.source_quality.and_then(|q| q.native),
+                record_ref,
+                Origin::of(r),
+                extra,
+            ),
+        }
+    }
+
+    fn properties(
+        &self,
+        def: &MetricDef,
+        quality: QualityClass,
+        status: Option<u32>,
+        record_ref: &RecordRef,
+        origin: Origin,
+        extra: Option<(&'static str, String)>,
+    ) -> Vec<Property> {
+        let mut props = vec![
+            prop(
+                "quality",
+                PropertyValue::String(Some(quality_name(quality).to_owned())),
+            ),
+            prop("status", PropertyValue::UInt64(status.map(u64::from))),
+            prop("unit", PropertyValue::String(def.unit.clone())),
+            prop(
+                "recordRef",
+                PropertyValue::String(Some(record_ref.to_string())),
+            ),
+            prop("seq", PropertyValue::UInt64(Some(record_ref.seq.get()))),
+            prop(
+                "mappingVersion",
+                PropertyValue::UInt32(self.mapping_version.map(MappingVersion::get)),
+            ),
+            prop(
+                "source",
+                PropertyValue::String(Some(origin.as_str().to_owned())),
+            ),
+        ];
+        if let Some((key, value)) = extra {
+            props.push(prop(key, PropertyValue::String(Some(value))));
+        }
+        props
+    }
+
+    fn no_data_metric(&self, def: &MetricDef) -> Metric {
+        Metric {
+            name: None,
+            alias: None,
+            timestamp: None,
+            datatype: DataType::of(def.encoding),
+            is_historical: false,
+            value: None,
+            properties: vec![
+                prop("quality", PropertyValue::String(Some("bad".to_owned()))),
+                prop("unit", PropertyValue::String(def.unit.clone())),
+                prop(
+                    "mappingVersion",
+                    PropertyValue::UInt32(self.mapping_version.map(MappingVersion::get)),
+                ),
+            ],
+        }
+    }
+}
+
+fn prop(key: &'static str, value: PropertyValue) -> Property {
+    Property { key, value }
+}
+
+fn bd_seq_metric(bd_seq: BdSeq) -> Metric {
+    Metric {
+        name: Some(BD_SEQ_METRIC.to_owned()),
+        alias: None,
+        timestamp: None,
+        datatype: DataType::Int64,
+        is_historical: false,
+        value: Some(MetricValue::Long(u64::from(bd_seq.get()))),
+        properties: Vec::new(),
+    }
+}
+
+/// The typed value and the best quality it can have; `None` is `is_null`
+/// (the same cases JSON publishes as `null`).
+fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> (Option<MetricValue>, QualityClass) {
+    use MetricValue as V;
+    use PayloadEncoding as E;
+    let good = |v| (Some(v), QualityClass::Good);
+    let bad = (None, QualityClass::Bad);
+    fn fixed<const N: usize>(b: &[u8]) -> Option<[u8; N]> {
+        b.try_into().ok()
+    }
+    match encoding {
+        E::F32Be => fixed(bytes)
+            .map(f32::from_be_bytes)
+            .filter(|v| v.is_finite())
+            .map_or(bad, |v| good(V::Float(v))),
+        E::F64Be => fixed(bytes)
+            .map(f64::from_be_bytes)
+            .filter(|v| v.is_finite())
+            .map_or(bad, |v| good(V::Double(v))),
+        E::I8 => fixed(bytes).map_or(bad, |b| {
+            good(V::Int(i32::from(i8::from_be_bytes(b)) as u32))
+        }),
+        E::U8 => fixed(bytes).map_or(bad, |b| good(V::Int(u32::from(u8::from_be_bytes(b))))),
+        E::I16Be => fixed(bytes).map_or(bad, |b| {
+            good(V::Int(i32::from(i16::from_be_bytes(b)) as u32))
+        }),
+        E::U16Be => fixed(bytes).map_or(bad, |b| good(V::Int(u32::from(u16::from_be_bytes(b))))),
+        E::I32Be => fixed(bytes).map_or(bad, |b| good(V::Int(i32::from_be_bytes(b) as u32))),
+        E::U32Be => fixed(bytes).map_or(bad, |b| good(V::Int(u32::from_be_bytes(b)))),
+        E::I64Be => fixed(bytes).map_or(bad, |b| good(V::Long(i64::from_be_bytes(b) as u64))),
+        E::U64Be => fixed(bytes).map_or(bad, |b| good(V::Long(u64::from_be_bytes(b)))),
+        E::Bool => match bytes {
+            [0] => good(V::Boolean(false)),
+            [1] => good(V::Boolean(true)),
+            _ => bad,
+        },
+        E::Utf8 => std::str::from_utf8(bytes).map_or(bad, |s| good(V::String(s.to_owned()))),
+        E::Json => match std::str::from_utf8(bytes) {
+            Ok(text) if is_valid_json(text) => good(V::String(text.trim().to_owned())),
+            _ => bad,
+        },
+        E::Bytes => good(V::Bytes(bytes.to_vec())),
+        E::OpcUaBinary => (None, QualityClass::Uncertain),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chain::Chain;
+    use crate::channel::{ChannelAddress, DeviceId, Protocol, SourceChannel};
+    use crate::gap::{DataGap, GapCause};
+    use crate::log::EdgeId;
+    use crate::mapping::{Isa95Path, Isa95Segment};
+    use crate::reading::Payload as Bytes;
+    use crate::time::{MonoNs, RunId};
+
+    fn log() -> LogId {
+        LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
+    }
+
+    fn channel(address: &str) -> SourceChannel {
+        SourceChannel {
+            device: DeviceId::new("plc").unwrap(),
+            protocol: Protocol::OpcUa,
+            address: ChannelAddress::new(address).unwrap(),
+            encoding: PayloadEncoding::U8,
+        }
+    }
+
+    fn path(equipment: &str, signal: &str) -> PointPath {
+        let s = |v: &str| Isa95Segment::new(v).unwrap();
+        PointPath::mapped(Isa95Path::new(
+            s("gis"),
+            s("pbg"),
+            s("salts"),
+            s("u200"),
+            s(equipment),
+            s(signal),
+        ))
+    }
+
+    fn point(ch: &SourceChannel, p: PointPath) -> SparkplugPoint {
+        SparkplugPoint {
+            channel: ch.id(),
+            point: p,
+            encoding: ch.encoding,
+            unit: None,
+        }
+    }
+
+    fn ids() -> (SparkplugId, SparkplugId) {
+        (
+            SparkplugId::new("gis").unwrap(),
+            SparkplugId::new("edge01").unwrap(),
+        )
+    }
+
+    fn value(ch: &SourceChannel, ms: i64, v: u8, late: Option<LateDelivery>) -> Record {
+        Record::RawPayload(RawReading {
+            channel: ch.clone(),
+            payload: Bytes::from(vec![v]),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(ms),
+            t_mono: MonoNs::new(0),
+            t_origin: Some(TimestampMs::new(ms)),
+            source_id: None,
+            source_quality: None,
+            late,
+        })
+    }
+
+    fn gap(ch: &SourceChannel, ms: i64) -> Record {
+        Record::DataGap(DataGap {
+            channel: ch.id(),
+            cause: GapCause::Silence,
+            last_seen: TimestampMs::new(ms - 500),
+            detected_at: TimestampMs::new(ms),
+        })
+    }
+
+    fn sealed(records: Vec<Record>) -> Vec<Envelope> {
+        let mut chain = Chain::new(log());
+        records
+            .into_iter()
+            .map(|r| chain.append(r).unwrap())
+            .collect()
+    }
+
+    fn face(a: &SourceChannel) -> SparkplugFace {
+        let (g, n) = ids();
+        let map = SparkplugMap::build(g, n, [point(a, path("tk-201", "level"))]).unwrap();
+        SparkplugFace::new(log(), map, Some(MappingVersion::new(3)))
+    }
+
+    #[test]
+    fn ids_reject_separators_and_wildcards() {
+        for bad in ["", "a/b", "a+", "#"] {
+            assert!(SparkplugId::new(bad).is_err(), "{bad:?}");
+        }
+        assert!(SparkplugId::new("Edge 01").is_ok());
+    }
+
+    #[test]
+    fn device_is_the_folded_equipment_path_metric_the_signal_unmapped_skipped() {
+        let (a, b) = (channel("a"), channel("b"));
+        let (g, n) = ids();
+        let unmapped = PointPath::unmapped(&b.device, &b.address).unwrap();
+        let map = SparkplugMap::build(
+            g,
+            n,
+            [point(&a, path("tk-201", "level")), point(&b, unmapped)],
+        )
+        .unwrap();
+        let def = map.metric(&a.id()).unwrap();
+        assert_eq!(
+            (def.device(), def.name(), def.alias()),
+            ("gis-pbg-salts-u200-tk-201", "level", 1)
+        );
+        assert!(map.metric(&b.id()).is_none());
+        assert_eq!(
+            map.topic(MessageType::DData, Some(def.device())),
+            "spBv1.0/gis/DDATA/edge01/gis-pbg-salts-u200-tk-201"
+        );
+    }
+
+    #[test]
+    fn two_channels_on_one_device_metric_are_rejected() {
+        let (a, b) = (channel("a"), channel("b"));
+        let (g, n) = ids();
+        let err = SparkplugMap::build(
+            g,
+            n,
+            [
+                point(&a, path("tk-201", "level")),
+                point(&b, path("tk-201", "level")),
+            ],
+        )
+        .unwrap_err();
+        assert!(matches!(err, SparkplugError::Collision { .. }), "{err:?}");
+    }
+
+    #[test]
+    fn seq_wraps_after_255_and_birth_restarts_it() {
+        let a = channel("a");
+        let mut f = face(&a);
+        let births = f.birth(BdSeq::new(0), TimestampMs::new(1));
+        let seqs: Vec<_> = births.iter().map(|m| m.payload.seq).collect();
+        assert_eq!(seqs, [Some(0), Some(1)]);
+        let records = (0..300).map(|i| value(&a, 1000 + i, 1, None)).collect();
+        let got: Vec<u64> = sealed(records)
+            .iter()
+            .map(|e| f.data(e).unwrap().payload.seq.unwrap())
+            .collect();
+        assert_eq!(&got[..3], &[2, 3, 4]);
+        assert_eq!(got[253], 255);
+        assert_eq!(got[254], 0);
+        assert!(got.iter().all(|s| *s <= 255));
+        let again = f.birth(BdSeq::new(1), TimestampMs::new(2));
+        assert_eq!(again[0].payload.seq, Some(0));
+    }
+
+    #[test]
+    fn a_gap_is_null_and_bad_never_the_last_value() {
+        let a = channel("a");
+        let mut f = face(&a);
+        let envs = sealed(vec![value(&a, 1000, 7, None), gap(&a, 2000)]);
+        f.rebuild(&envs[0]);
+        let g = f.data(&envs[1]).unwrap();
+        let m = &g.payload.metrics[0];
+        assert_eq!(m.value, None);
+        assert!(!m.is_historical);
+        assert_eq!(
+            m.properties[0].value,
+            PropertyValue::String(Some("bad".into()))
+        );
+        // The next birth carries the gap, not 7.
+        let birth = f.birth(BdSeq::new(0), TimestampMs::new(3));
+        assert_eq!(birth[1].payload.metrics[0].value, None);
+    }
+
+    #[test]
+    fn backfill_and_replays_are_historical_live_new_is_not() {
+        let a = channel("a");
+        let mut f = face(&a);
+        let gap_ref = RecordRef {
+            log: log(),
+            seq: SeqId::new(2).unwrap(),
+        };
+        let envs = sealed(vec![
+            value(&a, 1000, 1, None),
+            gap(&a, 3000),
+            value(&a, 4000, 2, Some(LateDelivery::Backfill { gap: gap_ref })),
+            value(&a, 5000, 3, None),
+        ]);
+        // Rebuilt up to record 3, born, then replayed from position 1.
+        for e in &envs[..3] {
+            f.rebuild(e);
+        }
+        let birth = f.birth(BdSeq::new(4), TimestampMs::new(9));
+        assert_eq!(birth[1].payload.metrics[0].value, Some(MetricValue::Int(2)));
+        let hist: Vec<bool> = envs
+            .iter()
+            .skip(1)
+            .map(|e| f.data(e).unwrap().payload.metrics[0].is_historical)
+            .collect();
+        assert_eq!(hist, [true, true, false]);
+    }
+
+    #[test]
+    fn a_fresh_backfill_is_historical_even_when_it_moves_current() {
+        let a = channel("a");
+        let mut f = face(&a);
+        let gap_ref = RecordRef {
+            log: log(),
+            seq: SeqId::new(1).unwrap(),
+        };
+        let envs = sealed(vec![
+            gap(&a, 1000),
+            value(&a, 2000, 5, Some(LateDelivery::Backfill { gap: gap_ref })),
+        ]);
+        f.data(&envs[0]);
+        let m = f.data(&envs[1]).unwrap();
+        assert!(m.payload.metrics[0].is_historical);
+        let birth = f.birth(BdSeq::new(0), TimestampMs::new(3));
+        assert_eq!(birth[1].payload.metrics[0].value, Some(MetricValue::Int(5)));
+    }
+
+    #[test]
+    fn signed_values_are_twos_complement() {
+        assert_eq!(
+            decode(PayloadEncoding::I8, &[0xff]).0,
+            Some(MetricValue::Int(u32::MAX))
+        );
+        assert_eq!(
+            decode(PayloadEncoding::I64Be, &(-2i64).to_be_bytes()).0,
+            Some(MetricValue::Long(u64::MAX - 1))
+        );
+        assert_eq!(
+            decode(PayloadEncoding::F32Be, &f32::NAN.to_be_bytes()),
+            (None, QualityClass::Bad)
+        );
+    }
+}

@@ -1,0 +1,478 @@
+TEXT 160x50
+ Selvedge  /  Operate                         Read only                                                                                                         
+Fresh | last sampled running | updated 0.0s ago | instance 1                                                                                                    
+ Session evidence and delivery acknowledgements are separate.                                                                                                   
+╭ Sources ───────────────────╮╭ Activity / all sources ────────────────────────────────────────────────────────╮╭ Inspector / evidence ────────────────────────╮
+│> Up          batch-plc     ││Traffic   24.0 values/s (1.0s window)                                           ││SOURCE SESSION                                │
+│  Up          idle-plc      ││Payload   192.0 bytes/s                                                         ││batch-plc                                     │
+│  Down        offline-plc   ││Sealed    1200 values / 2 gaps                                                  ││Evidence: Up                                  │
+│                            ││Raw head  1250                                                                  ││Observed: 0.0s ago                            │
+│                            ││Append+sync 1.20 ms / worst 8.00 ms                                             ││Worker epoch: 1                               │
+│                            ││Append failures 0                                                               ││                                              │
+│                            ││Trend: last 60s of 60s                                                          ││SOURCE-DELIVERED                              │
+│                            ││███████·███╭ Help ────────────────────────────────────────────────────────────────────╮s: 1100                                  │
+│                            ││           │Operate / read only                                                       │ad bytes: 8800                           │
+│                            ││DELIVERY / │                                                                          │value: 0.0s ago                          │
+│                            ││  json: 2 r│Up/Down or j/k   Select source or delivery face                           │                                         │
+│                            ││  sparkplug│Tab              Switch sources / delivery                                │values can be healthy.                   │
+│                            ││           │Enter or i       Open / close inspector                                   │                                         │
+│                            ││RUNTIME SEL│?                Toggle help                                              │ME AUDIT                                 │
+│                            ││Activated /│Esc              Close overlay                                            │ated                                     │
+│                            ││           │q or Ctrl+C      Quit; collector keeps running                            │-demo/raw#1200                           │
+│                            ││           │                                                                          │rs ready; runtime selected               │
+│                            ││           │Fresh = recently sampled, not a liveness probe.                           │                                         │
+│                            ││           │Gaps in trend = no usable sample; not zero traffic.                       │                                         │
+│                            ││           │Configure separately with: selvedge open                                  │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           │                                                                          │                                         │
+│                            ││           ╰──────────────────────────────────────────────────────────────────────────╯                                         │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+│                            ││                                                                                ││                                              │
+╰────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
+q quit  ? help  Tab delivery  i info  j/k select                                                                                                                
+STYLES (inclusive column ranges: foreground/background/modifiers)
+00:000-159 Reset/Reset/BOLD
+01:000-059 Cyan/Reset/NONE
+01:060-159 Reset/Reset/NONE
+02:000-060 Reset/Reset/DIM
+02:061-159 Reset/Reset/NONE
+03:000-000 Cyan/Reset/NONE
+03:001-009 Reset/Reset/BOLD
+03:010-029 Cyan/Reset/NONE
+03:030-030 Reset/Reset/DIM
+03:031-054 Reset/Reset/BOLD | DIM
+03:055-112 Reset/Reset/DIM
+03:113-134 Reset/Reset/BOLD | DIM
+03:135-159 Reset/Reset/DIM
+04:000-000 Cyan/Reset/NONE
+04:001-023 Cyan/Reset/BOLD | REVERSED
+04:024-028 Reset/Reset/NONE
+04:029-029 Cyan/Reset/NONE
+04:030-030 Reset/Reset/DIM
+04:031-110 Reset/Reset/NONE
+04:111-112 Reset/Reset/DIM
+04:113-126 Reset/Reset/BOLD
+04:127-158 Reset/Reset/NONE
+04:159-159 Reset/Reset/DIM
+05:000-000 Cyan/Reset/NONE
+05:001-022 Green/Reset/NONE
+05:023-028 Reset/Reset/NONE
+05:029-029 Cyan/Reset/NONE
+05:030-030 Reset/Reset/DIM
+05:031-110 Reset/Reset/NONE
+05:111-112 Reset/Reset/DIM
+05:113-158 Reset/Reset/NONE
+05:159-159 Reset/Reset/DIM
+06:000-000 Cyan/Reset/NONE
+06:001-025 Red/Reset/NONE
+06:026-028 Reset/Reset/NONE
+06:029-029 Cyan/Reset/NONE
+06:030-030 Reset/Reset/DIM
+06:031-110 Reset/Reset/NONE
+06:111-112 Reset/Reset/DIM
+06:113-158 Reset/Reset/NONE
+06:159-159 Reset/Reset/DIM
+07:000-000 Cyan/Reset/NONE
+07:001-028 Reset/Reset/NONE
+07:029-029 Cyan/Reset/NONE
+07:030-030 Reset/Reset/DIM
+07:031-110 Reset/Reset/NONE
+07:111-112 Reset/Reset/DIM
+07:113-158 Reset/Reset/NONE
+07:159-159 Reset/Reset/DIM
+08:000-000 Cyan/Reset/NONE
+08:001-028 Reset/Reset/NONE
+08:029-029 Cyan/Reset/NONE
+08:030-030 Reset/Reset/DIM
+08:031-110 Reset/Reset/NONE
+08:111-112 Reset/Reset/DIM
+08:113-158 Reset/Reset/NONE
+08:159-159 Reset/Reset/DIM
+09:000-000 Cyan/Reset/NONE
+09:001-028 Reset/Reset/NONE
+09:029-029 Cyan/Reset/NONE
+09:030-030 Reset/Reset/DIM
+09:031-110 Reset/Reset/NONE
+09:111-112 Reset/Reset/DIM
+09:113-158 Reset/Reset/NONE
+09:159-159 Reset/Reset/DIM
+10:000-000 Cyan/Reset/NONE
+10:001-028 Reset/Reset/NONE
+10:029-029 Cyan/Reset/NONE
+10:030-030 Reset/Reset/DIM
+10:031-052 Reset/Reset/BOLD
+10:053-110 Reset/Reset/NONE
+10:111-112 Reset/Reset/DIM
+10:113-128 Reset/Reset/BOLD
+10:129-158 Reset/Reset/NONE
+10:159-159 Reset/Reset/DIM
+11:000-000 Cyan/Reset/NONE
+11:001-028 Reset/Reset/NONE
+11:029-029 Cyan/Reset/NONE
+11:030-030 Reset/Reset/DIM
+11:031-042 Cyan/Reset/NONE
+11:043-048 Reset/Reset/BOLD
+11:049-117 Cyan/Reset/NONE
+11:118-158 Reset/Reset/NONE
+11:159-159 Reset/Reset/DIM
+12:000-000 Cyan/Reset/NONE
+12:001-028 Reset/Reset/NONE
+12:029-029 Cyan/Reset/NONE
+12:030-030 Reset/Reset/DIM
+12:031-041 Reset/Reset/NONE
+12:042-042 Cyan/Reset/NONE
+12:043-116 Reset/Reset/NONE
+12:117-117 Cyan/Reset/NONE
+12:118-158 Reset/Reset/NONE
+12:159-159 Reset/Reset/DIM
+13:000-000 Cyan/Reset/NONE
+13:001-028 Reset/Reset/NONE
+13:029-029 Cyan/Reset/NONE
+13:030-030 Reset/Reset/DIM
+13:031-041 Reset/Reset/BOLD
+13:042-042 Cyan/Reset/NONE
+13:043-116 Reset/Reset/NONE
+13:117-117 Cyan/Reset/NONE
+13:118-158 Reset/Reset/NONE
+13:159-159 Reset/Reset/DIM
+14:000-000 Cyan/Reset/NONE
+14:001-028 Reset/Reset/NONE
+14:029-029 Cyan/Reset/NONE
+14:030-030 Reset/Reset/DIM
+14:031-041 Reset/Reset/NONE
+14:042-042 Cyan/Reset/NONE
+14:043-116 Reset/Reset/NONE
+14:117-117 Cyan/Reset/NONE
+14:118-158 Reset/Reset/NONE
+14:159-159 Reset/Reset/DIM
+15:000-000 Cyan/Reset/NONE
+15:001-028 Reset/Reset/NONE
+15:029-029 Cyan/Reset/NONE
+15:030-030 Reset/Reset/DIM
+15:031-041 Reset/Reset/NONE
+15:042-042 Cyan/Reset/NONE
+15:043-116 Reset/Reset/NONE
+15:117-117 Cyan/Reset/NONE
+15:118-158 Reset/Reset/NONE
+15:159-159 Reset/Reset/DIM
+16:000-000 Cyan/Reset/NONE
+16:001-028 Reset/Reset/NONE
+16:029-029 Cyan/Reset/NONE
+16:030-030 Reset/Reset/DIM
+16:031-041 Reset/Reset/NONE
+16:042-042 Cyan/Reset/NONE
+16:043-116 Reset/Reset/NONE
+16:117-117 Cyan/Reset/NONE
+16:118-158 Reset/Reset/NONE
+16:159-159 Reset/Reset/DIM
+17:000-000 Cyan/Reset/NONE
+17:001-028 Reset/Reset/NONE
+17:029-029 Cyan/Reset/NONE
+17:030-030 Reset/Reset/DIM
+17:031-041 Reset/Reset/BOLD
+17:042-042 Cyan/Reset/NONE
+17:043-116 Reset/Reset/NONE
+17:117-117 Cyan/Reset/NONE
+17:118-125 Reset/Reset/BOLD
+17:126-158 Reset/Reset/NONE
+17:159-159 Reset/Reset/DIM
+18:000-000 Cyan/Reset/NONE
+18:001-028 Reset/Reset/NONE
+18:029-029 Cyan/Reset/NONE
+18:030-030 Reset/Reset/DIM
+18:031-041 Reset/Reset/NONE
+18:042-042 Cyan/Reset/NONE
+18:043-116 Reset/Reset/NONE
+18:117-117 Cyan/Reset/NONE
+18:118-158 Reset/Reset/NONE
+18:159-159 Reset/Reset/DIM
+19:000-000 Cyan/Reset/NONE
+19:001-028 Reset/Reset/NONE
+19:029-029 Cyan/Reset/NONE
+19:030-030 Reset/Reset/DIM
+19:031-041 Reset/Reset/NONE
+19:042-042 Cyan/Reset/NONE
+19:043-116 Reset/Reset/NONE
+19:117-117 Cyan/Reset/NONE
+19:118-158 Reset/Reset/NONE
+19:159-159 Reset/Reset/DIM
+20:000-000 Cyan/Reset/NONE
+20:001-028 Reset/Reset/NONE
+20:029-029 Cyan/Reset/NONE
+20:030-030 Reset/Reset/DIM
+20:031-041 Reset/Reset/NONE
+20:042-042 Cyan/Reset/NONE
+20:043-116 Reset/Reset/NONE
+20:117-117 Cyan/Reset/NONE
+20:118-158 Reset/Reset/NONE
+20:159-159 Reset/Reset/DIM
+21:000-000 Cyan/Reset/NONE
+21:001-028 Reset/Reset/NONE
+21:029-029 Cyan/Reset/NONE
+21:030-030 Reset/Reset/DIM
+21:031-041 Reset/Reset/NONE
+21:042-042 Cyan/Reset/NONE
+21:043-116 Reset/Reset/NONE
+21:117-117 Cyan/Reset/NONE
+21:118-158 Reset/Reset/NONE
+21:159-159 Reset/Reset/DIM
+22:000-000 Cyan/Reset/NONE
+22:001-028 Reset/Reset/NONE
+22:029-029 Cyan/Reset/NONE
+22:030-030 Reset/Reset/DIM
+22:031-041 Reset/Reset/NONE
+22:042-042 Cyan/Reset/NONE
+22:043-116 Reset/Reset/NONE
+22:117-117 Cyan/Reset/NONE
+22:118-158 Reset/Reset/NONE
+22:159-159 Reset/Reset/DIM
+23:000-000 Cyan/Reset/NONE
+23:001-028 Reset/Reset/NONE
+23:029-029 Cyan/Reset/NONE
+23:030-030 Reset/Reset/DIM
+23:031-041 Reset/Reset/NONE
+23:042-042 Cyan/Reset/NONE
+23:043-116 Reset/Reset/NONE
+23:117-117 Cyan/Reset/NONE
+23:118-158 Reset/Reset/NONE
+23:159-159 Reset/Reset/DIM
+24:000-000 Cyan/Reset/NONE
+24:001-028 Reset/Reset/NONE
+24:029-029 Cyan/Reset/NONE
+24:030-030 Reset/Reset/DIM
+24:031-041 Reset/Reset/NONE
+24:042-042 Cyan/Reset/NONE
+24:043-116 Reset/Reset/NONE
+24:117-117 Cyan/Reset/NONE
+24:118-158 Reset/Reset/NONE
+24:159-159 Reset/Reset/DIM
+25:000-000 Cyan/Reset/NONE
+25:001-028 Reset/Reset/NONE
+25:029-029 Cyan/Reset/NONE
+25:030-030 Reset/Reset/DIM
+25:031-041 Reset/Reset/NONE
+25:042-042 Cyan/Reset/NONE
+25:043-116 Reset/Reset/NONE
+25:117-117 Cyan/Reset/NONE
+25:118-158 Reset/Reset/NONE
+25:159-159 Reset/Reset/DIM
+26:000-000 Cyan/Reset/NONE
+26:001-028 Reset/Reset/NONE
+26:029-029 Cyan/Reset/NONE
+26:030-030 Reset/Reset/DIM
+26:031-041 Reset/Reset/NONE
+26:042-042 Cyan/Reset/NONE
+26:043-116 Reset/Reset/NONE
+26:117-117 Cyan/Reset/NONE
+26:118-158 Reset/Reset/NONE
+26:159-159 Reset/Reset/DIM
+27:000-000 Cyan/Reset/NONE
+27:001-028 Reset/Reset/NONE
+27:029-029 Cyan/Reset/NONE
+27:030-030 Reset/Reset/DIM
+27:031-041 Reset/Reset/NONE
+27:042-042 Cyan/Reset/NONE
+27:043-116 Reset/Reset/NONE
+27:117-117 Cyan/Reset/NONE
+27:118-158 Reset/Reset/NONE
+27:159-159 Reset/Reset/DIM
+28:000-000 Cyan/Reset/NONE
+28:001-028 Reset/Reset/NONE
+28:029-029 Cyan/Reset/NONE
+28:030-030 Reset/Reset/DIM
+28:031-041 Reset/Reset/NONE
+28:042-042 Cyan/Reset/NONE
+28:043-116 Reset/Reset/NONE
+28:117-117 Cyan/Reset/NONE
+28:118-158 Reset/Reset/NONE
+28:159-159 Reset/Reset/DIM
+29:000-000 Cyan/Reset/NONE
+29:001-028 Reset/Reset/NONE
+29:029-029 Cyan/Reset/NONE
+29:030-030 Reset/Reset/DIM
+29:031-041 Reset/Reset/NONE
+29:042-042 Cyan/Reset/NONE
+29:043-116 Reset/Reset/NONE
+29:117-117 Cyan/Reset/NONE
+29:118-158 Reset/Reset/NONE
+29:159-159 Reset/Reset/DIM
+30:000-000 Cyan/Reset/NONE
+30:001-028 Reset/Reset/NONE
+30:029-029 Cyan/Reset/NONE
+30:030-030 Reset/Reset/DIM
+30:031-041 Reset/Reset/NONE
+30:042-042 Cyan/Reset/NONE
+30:043-116 Reset/Reset/NONE
+30:117-117 Cyan/Reset/NONE
+30:118-158 Reset/Reset/NONE
+30:159-159 Reset/Reset/DIM
+31:000-000 Cyan/Reset/NONE
+31:001-028 Reset/Reset/NONE
+31:029-029 Cyan/Reset/NONE
+31:030-030 Reset/Reset/DIM
+31:031-041 Reset/Reset/NONE
+31:042-042 Cyan/Reset/NONE
+31:043-116 Reset/Reset/NONE
+31:117-117 Cyan/Reset/NONE
+31:118-158 Reset/Reset/NONE
+31:159-159 Reset/Reset/DIM
+32:000-000 Cyan/Reset/NONE
+32:001-028 Reset/Reset/NONE
+32:029-029 Cyan/Reset/NONE
+32:030-030 Reset/Reset/DIM
+32:031-041 Reset/Reset/NONE
+32:042-042 Cyan/Reset/NONE
+32:043-116 Reset/Reset/NONE
+32:117-117 Cyan/Reset/NONE
+32:118-158 Reset/Reset/NONE
+32:159-159 Reset/Reset/DIM
+33:000-000 Cyan/Reset/NONE
+33:001-028 Reset/Reset/NONE
+33:029-029 Cyan/Reset/NONE
+33:030-030 Reset/Reset/DIM
+33:031-041 Reset/Reset/NONE
+33:042-042 Cyan/Reset/NONE
+33:043-116 Reset/Reset/NONE
+33:117-117 Cyan/Reset/NONE
+33:118-158 Reset/Reset/NONE
+33:159-159 Reset/Reset/DIM
+34:000-000 Cyan/Reset/NONE
+34:001-028 Reset/Reset/NONE
+34:029-029 Cyan/Reset/NONE
+34:030-030 Reset/Reset/DIM
+34:031-041 Reset/Reset/NONE
+34:042-042 Cyan/Reset/NONE
+34:043-116 Reset/Reset/NONE
+34:117-117 Cyan/Reset/NONE
+34:118-158 Reset/Reset/NONE
+34:159-159 Reset/Reset/DIM
+35:000-000 Cyan/Reset/NONE
+35:001-028 Reset/Reset/NONE
+35:029-029 Cyan/Reset/NONE
+35:030-030 Reset/Reset/DIM
+35:031-041 Reset/Reset/NONE
+35:042-042 Cyan/Reset/NONE
+35:043-116 Reset/Reset/NONE
+35:117-117 Cyan/Reset/NONE
+35:118-158 Reset/Reset/NONE
+35:159-159 Reset/Reset/DIM
+36:000-000 Cyan/Reset/NONE
+36:001-028 Reset/Reset/NONE
+36:029-029 Cyan/Reset/NONE
+36:030-030 Reset/Reset/DIM
+36:031-041 Reset/Reset/NONE
+36:042-042 Cyan/Reset/NONE
+36:043-116 Reset/Reset/NONE
+36:117-117 Cyan/Reset/NONE
+36:118-158 Reset/Reset/NONE
+36:159-159 Reset/Reset/DIM
+37:000-000 Cyan/Reset/NONE
+37:001-028 Reset/Reset/NONE
+37:029-029 Cyan/Reset/NONE
+37:030-030 Reset/Reset/DIM
+37:031-041 Reset/Reset/NONE
+37:042-117 Cyan/Reset/NONE
+37:118-158 Reset/Reset/NONE
+37:159-159 Reset/Reset/DIM
+38:000-000 Cyan/Reset/NONE
+38:001-028 Reset/Reset/NONE
+38:029-029 Cyan/Reset/NONE
+38:030-030 Reset/Reset/DIM
+38:031-110 Reset/Reset/NONE
+38:111-112 Reset/Reset/DIM
+38:113-158 Reset/Reset/NONE
+38:159-159 Reset/Reset/DIM
+39:000-000 Cyan/Reset/NONE
+39:001-028 Reset/Reset/NONE
+39:029-029 Cyan/Reset/NONE
+39:030-030 Reset/Reset/DIM
+39:031-110 Reset/Reset/NONE
+39:111-112 Reset/Reset/DIM
+39:113-158 Reset/Reset/NONE
+39:159-159 Reset/Reset/DIM
+40:000-000 Cyan/Reset/NONE
+40:001-028 Reset/Reset/NONE
+40:029-029 Cyan/Reset/NONE
+40:030-030 Reset/Reset/DIM
+40:031-110 Reset/Reset/NONE
+40:111-112 Reset/Reset/DIM
+40:113-158 Reset/Reset/NONE
+40:159-159 Reset/Reset/DIM
+41:000-000 Cyan/Reset/NONE
+41:001-028 Reset/Reset/NONE
+41:029-029 Cyan/Reset/NONE
+41:030-030 Reset/Reset/DIM
+41:031-110 Reset/Reset/NONE
+41:111-112 Reset/Reset/DIM
+41:113-158 Reset/Reset/NONE
+41:159-159 Reset/Reset/DIM
+42:000-000 Cyan/Reset/NONE
+42:001-028 Reset/Reset/NONE
+42:029-029 Cyan/Reset/NONE
+42:030-030 Reset/Reset/DIM
+42:031-110 Reset/Reset/NONE
+42:111-112 Reset/Reset/DIM
+42:113-158 Reset/Reset/NONE
+42:159-159 Reset/Reset/DIM
+43:000-000 Cyan/Reset/NONE
+43:001-028 Reset/Reset/NONE
+43:029-029 Cyan/Reset/NONE
+43:030-030 Reset/Reset/DIM
+43:031-110 Reset/Reset/NONE
+43:111-112 Reset/Reset/DIM
+43:113-158 Reset/Reset/NONE
+43:159-159 Reset/Reset/DIM
+44:000-000 Cyan/Reset/NONE
+44:001-028 Reset/Reset/NONE
+44:029-029 Cyan/Reset/NONE
+44:030-030 Reset/Reset/DIM
+44:031-110 Reset/Reset/NONE
+44:111-112 Reset/Reset/DIM
+44:113-158 Reset/Reset/NONE
+44:159-159 Reset/Reset/DIM
+45:000-000 Cyan/Reset/NONE
+45:001-028 Reset/Reset/NONE
+45:029-029 Cyan/Reset/NONE
+45:030-030 Reset/Reset/DIM
+45:031-110 Reset/Reset/NONE
+45:111-112 Reset/Reset/DIM
+45:113-158 Reset/Reset/NONE
+45:159-159 Reset/Reset/DIM
+46:000-000 Cyan/Reset/NONE
+46:001-028 Reset/Reset/NONE
+46:029-029 Cyan/Reset/NONE
+46:030-030 Reset/Reset/DIM
+46:031-110 Reset/Reset/NONE
+46:111-112 Reset/Reset/DIM
+46:113-158 Reset/Reset/NONE
+46:159-159 Reset/Reset/DIM
+47:000-000 Cyan/Reset/NONE
+47:001-028 Reset/Reset/NONE
+47:029-029 Cyan/Reset/NONE
+47:030-030 Reset/Reset/DIM
+47:031-110 Reset/Reset/NONE
+47:111-112 Reset/Reset/DIM
+47:113-158 Reset/Reset/NONE
+47:159-159 Reset/Reset/DIM
+48:000-029 Cyan/Reset/NONE
+48:030-159 Reset/Reset/DIM
+49:000-159 Reset/Reset/BOLD

@@ -1,0 +1,615 @@
+//! Envelopes: records sealed with their position and hash-chain link.
+
+use crate::encoding::{Decoder, ENVELOPE_TAG, Encoder};
+use crate::error::{DecodeError, EnvelopeError};
+use crate::id::{Hash32, SeqId};
+use crate::record::Record;
+
+/// A record sealed into the log.
+///
+/// The fields are private and the only constructors compute or verify the
+/// hash, so an `Envelope` value always carries a hash that matches its
+/// contents. Whether it links correctly to its predecessor is checked by the
+/// chain, not by the envelope alone.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Envelope {
+    id: SeqId,
+    prev_hash: Hash32,
+    record: Record,
+    hash: Hash32,
+}
+
+impl Envelope {
+    /// Seals `record` at position `id`, linked to the envelope whose hash is `prev_hash`.
+    pub fn seal(id: SeqId, prev_hash: Hash32, record: Record) -> Self {
+        let hash = compute_hash(id, &prev_hash, &record);
+        Self {
+            id,
+            prev_hash,
+            record,
+            hash,
+        }
+    }
+
+    /// Rebuilds an envelope read from storage, verifying the stored hash.
+    pub fn from_parts(
+        id: SeqId,
+        prev_hash: Hash32,
+        record: Record,
+        stored: Hash32,
+    ) -> Result<Self, EnvelopeError> {
+        let envelope = Self::seal(id, prev_hash, record);
+        if envelope.hash == stored {
+            Ok(envelope)
+        } else {
+            Err(EnvelopeError::HashMismatch {
+                id,
+                stored,
+                computed: envelope.hash,
+            })
+        }
+    }
+
+    /// Position in the log.
+    pub fn id(&self) -> SeqId {
+        self.id
+    }
+
+    /// Hash of the previous envelope; the log's [`LogId::genesis`](crate::log::LogId::genesis) for the first.
+    pub fn prev_hash(&self) -> &Hash32 {
+        &self.prev_hash
+    }
+
+    /// The sealed record.
+    pub fn record(&self) -> &Record {
+        &self.record
+    }
+
+    /// SHA-256 over the canonical encoding of id, prev_hash and record.
+    pub fn hash(&self) -> &Hash32 {
+        &self.hash
+    }
+
+    /// The storage form: the canonical body (id, prev_hash, record) followed by
+    /// the 32-byte hash. The domain tag is not stored; the hash covers
+    /// `ENVELOPE_TAG ‖ body` (see ADR 0003).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut enc = Encoder::default();
+        encode_body(&mut enc, self.id, &self.prev_hash, &self.record);
+        enc.hash(&self.hash);
+        enc.into_bytes()
+    }
+
+    /// Bytes the storage form of an envelope holding `record` takes:
+    /// id (8), `prev_hash` (32), the record, and the hash (32).
+    pub fn stored_len(record: &Record) -> usize {
+        8 + 32 + record.encoded_len() + 32
+    }
+
+    /// Reads the storage form back, then verifies the stored hash through
+    /// [`Envelope::from_parts`]. Rejects truncated input, trailing bytes,
+    /// unknown codes and invalid values.
+    pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        let mut dec = Decoder::new(bytes);
+        let id = SeqId::new(dec.u64()?)?;
+        let prev_hash = dec.hash()?;
+        let record = Record::decode(&mut dec)?;
+        let stored = dec.hash()?;
+        dec.finish()?;
+        Ok(Self::from_parts(id, prev_hash, record, stored)?)
+    }
+}
+
+fn encode_body(enc: &mut Encoder, id: SeqId, prev_hash: &Hash32, record: &Record) {
+    enc.u64(id.get()).hash(prev_hash);
+    record.encode(enc);
+}
+
+fn compute_hash(id: SeqId, prev_hash: &Hash32, record: &Record) -> Hash32 {
+    let mut enc = Encoder::new(ENVELOPE_TAG);
+    encode_body(&mut enc, id, prev_hash, record);
+    enc.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+    use crate::gap::{DataGap, GapCause};
+    use crate::log::{EdgeId, LogId, RecordRef};
+    use crate::reading::{
+        LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,
+    };
+    use crate::record::{ActorId, CheckId, CheckOutcome, TombstoneReason};
+    use crate::time::{MonoNs, RunId, TimestampMs};
+
+    fn reading() -> RawReading {
+        RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("plc-salts-01").unwrap(),
+                protocol: Protocol::OpcUa,
+                address: ChannelAddress::new("ns=2;s=Tank1.Level").unwrap(),
+                encoding: PayloadEncoding::F32Be,
+            },
+            payload: Payload::from(vec![0x41, 0x20, 0x00, 0x00]),
+            run: RunId::new(3),
+            t_wall: TimestampMs::new(1_761_739_200_000),
+            t_mono: MonoNs::new(5_000_000),
+            t_origin: Some(TimestampMs::new(1_761_739_199_990)),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        }
+    }
+
+    /// Any fixed link works here; chain linkage is tested in `chain`.
+    const PREV: Hash32 = Hash32::from_bytes([0; 32]);
+
+    fn raw_log() -> LogId {
+        LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
+    }
+
+    fn rref(n: u64) -> RecordRef {
+        RecordRef {
+            log: raw_log(),
+            seq: seq(n),
+        }
+    }
+
+    fn seq(n: u64) -> SeqId {
+        SeqId::new(n).unwrap()
+    }
+
+    fn hash_of(id: SeqId, prev: Hash32, record: Record) -> Hash32 {
+        *Envelope::seal(id, prev, record).hash()
+    }
+
+    fn raw_hash(edit: impl FnOnce(&mut RawReading)) -> Hash32 {
+        let mut r = reading();
+        edit(&mut r);
+        hash_of(SeqId::FIRST, PREV, Record::RawPayload(r))
+    }
+
+    #[test]
+    fn hash_changes_with_every_envelope_field() {
+        let base = hash_of(SeqId::FIRST, PREV, Record::RawPayload(reading()));
+        assert_ne!(hash_of(seq(2), PREV, Record::RawPayload(reading())), base);
+        assert_ne!(
+            hash_of(
+                SeqId::FIRST,
+                Hash32::from_bytes([1; 32]),
+                Record::RawPayload(reading())
+            ),
+            base
+        );
+    }
+
+    type ReadingEdit = Box<dyn FnOnce(&mut RawReading)>;
+
+    #[test]
+    fn hash_changes_with_every_reading_field() {
+        let base = raw_hash(|_| {});
+        let edits: Vec<(&str, ReadingEdit)> = vec![
+            (
+                "device",
+                Box::new(|r| r.channel.device = DeviceId::new("plc-salts-02").unwrap()),
+            ),
+            (
+                "protocol",
+                Box::new(|r| r.channel.protocol = Protocol::Modbus),
+            ),
+            (
+                "address",
+                Box::new(|r| r.channel.address = ChannelAddress::new("40001").unwrap()),
+            ),
+            (
+                "encoding",
+                Box::new(|r| r.channel.encoding = PayloadEncoding::Bytes),
+            ),
+            (
+                "payload",
+                Box::new(|r| r.payload = Payload::from(vec![0x41, 0x20, 0x00, 0x01])),
+            ),
+            ("run", Box::new(|r| r.run = RunId::new(4))),
+            (
+                "t_wall",
+                Box::new(|r| r.t_wall = TimestampMs::new(1_761_739_200_001)),
+            ),
+            ("t_mono", Box::new(|r| r.t_mono = MonoNs::new(5_000_001))),
+            ("t_origin", Box::new(|r| r.t_origin = None)),
+            (
+                "source_id",
+                Box::new(|r| r.source_id = Some(SourceMessageId::new("m-1").unwrap())),
+            ),
+            (
+                "source_quality",
+                Box::new(|r| {
+                    r.source_quality = Some(SourceQuality {
+                        class: QualityClass::Good,
+                        native: None,
+                    })
+                }),
+            ),
+        ];
+        for (field, edit) in edits {
+            assert_ne!(
+                raw_hash(edit),
+                base,
+                "changing {field} did not change the hash"
+            );
+        }
+    }
+
+    #[test]
+    fn hash_changes_with_every_tombstone_field() {
+        let tombstone = |subject, reason, actor: &str, note: &str| Record::Tombstone {
+            subject: rref(subject),
+            reason,
+            actor: ActorId::new(actor).unwrap(),
+            note: note.to_owned(),
+        };
+        let h = |r| hash_of(seq(9), PREV, r);
+        let base = h(tombstone(
+            5,
+            TombstoneReason::ConfigError,
+            "op-1",
+            "wrong scaling",
+        ));
+        assert_ne!(
+            h(tombstone(
+                6,
+                TombstoneReason::ConfigError,
+                "op-1",
+                "wrong scaling"
+            )),
+            base
+        );
+        assert_ne!(
+            h(tombstone(
+                5,
+                TombstoneReason::TestData,
+                "op-1",
+                "wrong scaling"
+            )),
+            base
+        );
+        assert_ne!(
+            h(tombstone(
+                5,
+                TombstoneReason::ConfigError,
+                "op-2",
+                "wrong scaling"
+            )),
+            base
+        );
+        assert_ne!(
+            h(tombstone(
+                5,
+                TombstoneReason::ConfigError,
+                "op-1",
+                "wrong offset"
+            )),
+            base
+        );
+    }
+
+    #[test]
+    fn hash_changes_with_every_check_result_and_data_gap_field() {
+        let h = |r| hash_of(seq(9), PREV, r);
+        let check = |subject, name: &str, outcome| Record::CheckResult {
+            subject: rref(subject),
+            check: CheckId::new(name).unwrap(),
+            outcome,
+        };
+        let base = h(check(5, "range", CheckOutcome::Pass));
+        assert_ne!(h(check(6, "range", CheckOutcome::Pass)), base);
+        assert_ne!(h(check(5, "stuck", CheckOutcome::Pass)), base);
+        assert_ne!(h(check(5, "range", CheckOutcome::Flagged)), base);
+
+        let channel = reading().channel.id();
+        let gap = |channel, cause, last, detected| {
+            Record::DataGap(DataGap {
+                channel,
+                cause,
+                last_seen: TimestampMs::new(last),
+                detected_at: TimestampMs::new(detected),
+            })
+        };
+        let mut other = reading().channel;
+        other.address = ChannelAddress::new("other").unwrap();
+        let base = h(gap(channel, GapCause::Disconnected, 100, 200));
+        assert_ne!(h(gap(other.id(), GapCause::Disconnected, 100, 200)), base);
+        assert_ne!(h(gap(channel, GapCause::Disconnected, 101, 200)), base);
+        assert_ne!(h(gap(channel, GapCause::Disconnected, 100, 201)), base);
+        for cause in [
+            GapCause::Silence,
+            GapCause::Overflow,
+            GapCause::Downtime,
+            GapCause::EncodeFailure,
+        ] {
+            assert_ne!(h(gap(channel, cause, 100, 200)), base);
+        }
+    }
+
+    #[test]
+    fn hash_changes_with_the_subject_log() {
+        let check = |log: LogId| Record::CheckResult {
+            subject: RecordRef { log, seq: seq(5) },
+            check: CheckId::new("range").unwrap(),
+            outcome: CheckOutcome::Pass,
+        };
+        let h = |r| hash_of(seq(9), PREV, r);
+        let base = h(check(raw_log()));
+        assert_ne!(h(check(LogId::derived(raw_log().edge))), base);
+        assert_ne!(
+            h(check(LogId::raw(EdgeId::new("pbg-salts-edge02").unwrap()))),
+            base
+        );
+    }
+
+    #[test]
+    fn absent_source_fields_differ_from_every_present_value() {
+        let id = |s: &str| Some(SourceMessageId::new(s).unwrap());
+        let q = |class, native| Some(SourceQuality { class, native });
+        let mut hashes = vec![raw_hash(|r| {
+            r.source_id = None;
+            r.source_quality = None;
+        })];
+        for source_id in [id("0"), id("m-1")] {
+            hashes.push(raw_hash(|r| r.source_id = source_id));
+        }
+        for class in [
+            QualityClass::Good,
+            QualityClass::Uncertain,
+            QualityClass::Bad,
+        ] {
+            for native in [None, Some(0), Some(0x8034_0000)] {
+                hashes.push(raw_hash(|r| r.source_quality = q(class, native)));
+            }
+        }
+        let distinct: std::collections::HashSet<_> = hashes.iter().collect();
+        assert_eq!(distinct.len(), hashes.len(), "two encodings collided");
+    }
+
+    #[test]
+    fn source_id_and_quality_cannot_be_shifted_into_each_other() {
+        // An id present with no quality, against no id with a quality.
+        let a = raw_hash(|r| {
+            r.source_id = Some(SourceMessageId::new("1").unwrap());
+            r.source_quality = None;
+        });
+        let b = raw_hash(|r| {
+            r.source_id = None;
+            r.source_quality = Some(SourceQuality {
+                class: QualityClass::Good,
+                native: None,
+            });
+        });
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn late_changes_the_hash_and_its_fields_cannot_be_shifted() {
+        let late = |operator: &str, reason: &str| {
+            raw_hash(|r| {
+                r.late = Some(LateDelivery::Operator {
+                    operator: ActorId::new(operator).unwrap(),
+                    reason: LateReason::new(reason).unwrap(),
+                });
+            })
+        };
+        assert_ne!(late("op-1", "outage"), raw_hash(|_| {}));
+        assert_ne!(late("op-1", "outage"), late("op-2", "outage"));
+        assert_ne!(late("op-1", "outage"), late("op-1", "backfill"));
+        assert_ne!(late("ab", "c"), late("a", "bc"));
+    }
+
+    #[test]
+    fn backfill_late_is_distinct_and_names_its_gap() {
+        let gap = |seq| RecordRef {
+            log: LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap()),
+            seq: SeqId::new(seq).unwrap(),
+        };
+        let backfill = |seq| raw_hash(|r| r.late = Some(LateDelivery::Backfill { gap: gap(seq) }));
+        assert_ne!(backfill(2), raw_hash(|_| {}));
+        assert_ne!(backfill(2), backfill(3));
+        let operator = raw_hash(|r| {
+            r.late = Some(LateDelivery::Operator {
+                operator: ActorId::new("op-1").unwrap(),
+                reason: LateReason::new("outage").unwrap(),
+            });
+        });
+        assert_ne!(backfill(2), operator);
+    }
+
+    #[test]
+    fn gap_recovery_round_trips_and_every_field_counts() {
+        use crate::gap_recovery::{
+            ConflictExample, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
+            RecoveredValues, RecoveryOutcome,
+        };
+        use std::num::NonZeroU64;
+        let gap = RecordRef {
+            log: LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap()),
+            seq: seq(2),
+        };
+        let values = |n| RecoveredValues {
+            count: NonZeroU64::new(n).unwrap(),
+            first_origin: TimestampMs::new(10),
+            last_origin: TimestampMs::new(20),
+        };
+        let recovery = |recovered, outcome| {
+            Record::GapRecovery(GapRecovery {
+                gap: gap.clone(),
+                recovered,
+                outcome,
+                dedupe: None,
+            })
+        };
+        let example = |stored: u8, recovered_origin| ConflictExample {
+            channel: crate::channel::ChannelId::from_hash(Hash32::from_bytes([7; 32])),
+            encoding: crate::channel::PayloadEncoding::F32Be,
+            stored_origin: TimestampMs::new(15),
+            stored: vec![stored].into(),
+            recovered_origin: TimestampMs::new(recovered_origin),
+            recovered: vec![2].into(),
+        };
+        let deduped = |dedupe| {
+            Record::GapRecovery(GapRecovery {
+                gap: gap.clone(),
+                recovered: Some(values(1)),
+                outcome: RecoveryOutcome::Full,
+                dedupe: Some(dedupe),
+            })
+        };
+        let summary = |skew_duplicates, conflicts: &[(u8, i64)]| {
+            let mut s = DedupeSummary {
+                skew_duplicates,
+                conflicts: None,
+            };
+            for &(stored, origin) in conflicts {
+                s.note_conflict(|| example(stored, origin));
+            }
+            s
+        };
+        let variants = [
+            recovery(None, RecoveryOutcome::Full),
+            recovery(Some(values(1)), RecoveryOutcome::Full),
+            recovery(Some(values(2)), RecoveryOutcome::Full),
+            recovery(
+                Some(values(1)),
+                RecoveryOutcome::Partial(PartialReason::CutShort),
+            ),
+            recovery(
+                Some(values(1)),
+                RecoveryOutcome::Partial(PartialReason::Failed),
+            ),
+            recovery(
+                None,
+                RecoveryOutcome::NotRecoverable(NotRecoverableReason::NoHistory),
+            ),
+            recovery(
+                None,
+                RecoveryOutcome::NotRecoverable(NotRecoverableReason::TooOld),
+            ),
+            deduped(summary(0, &[])),
+            deduped(summary(1, &[])),
+            deduped(summary(0, &[(1, 15)])),
+            deduped(summary(0, &[(1, 15), (3, 16)])),
+            deduped(summary(0, &[(3, 15)])),
+            deduped(summary(0, &[(1, 16)])),
+        ];
+        let hashes: Vec<_> = variants
+            .iter()
+            .map(|r| hash_of(seq(3), PREV, r.clone()))
+            .collect();
+        for (i, a) in hashes.iter().enumerate() {
+            for b in &hashes[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+        for record in variants {
+            let sealed = Envelope::seal(seq(3), PREV, record);
+            assert_eq!(Envelope::decode(&sealed.to_bytes()).unwrap(), sealed);
+        }
+    }
+
+    #[test]
+    fn t_origin_none_differs_from_some_zero() {
+        assert_ne!(
+            raw_hash(|r| r.t_origin = None),
+            raw_hash(|r| r.t_origin = Some(TimestampMs::new(0)))
+        );
+    }
+
+    #[test]
+    fn device_and_address_cannot_be_shifted() {
+        let shifted = |device: &str, address: &str| {
+            raw_hash(|r| {
+                r.channel.device = DeviceId::new(device).unwrap();
+                r.channel.address = ChannelAddress::new(address).unwrap();
+            })
+        };
+        assert_ne!(shifted("ab", "c"), shifted("a", "bc"));
+    }
+
+    #[test]
+    fn empty_payload_has_its_own_hash() {
+        assert_ne!(
+            raw_hash(|r| r.payload = Payload::default()),
+            raw_hash(|_| {})
+        );
+    }
+
+    #[test]
+    fn same_record_kind_with_different_data_never_collides_across_kinds() {
+        let gap = Record::DataGap(DataGap {
+            channel: reading().channel.id(),
+            cause: GapCause::Disconnected,
+            last_seen: TimestampMs::new(0),
+            detected_at: TimestampMs::new(0),
+        });
+        let check = Record::CheckResult {
+            subject: rref(1),
+            check: CheckId::new("range").unwrap(),
+            outcome: CheckOutcome::Pass,
+        };
+        assert_ne!(
+            hash_of(SeqId::FIRST, PREV, gap),
+            hash_of(SeqId::FIRST, PREV, check)
+        );
+    }
+
+    #[test]
+    fn stored_len_matches_to_bytes() {
+        for record in [
+            Record::RawPayload(reading()),
+            Record::RawPayload(RawReading {
+                t_origin: None,
+                source_id: None,
+                source_quality: None,
+                ..reading()
+            }),
+        ] {
+            let env = Envelope::seal(seq(1), PREV, record.clone());
+            assert_eq!(Envelope::stored_len(&record), env.to_bytes().len());
+        }
+    }
+
+    #[test]
+    fn from_parts_accepts_matching_hash() {
+        let sealed = Envelope::seal(SeqId::FIRST, PREV, Record::RawPayload(reading()));
+        let rebuilt = Envelope::from_parts(
+            SeqId::FIRST,
+            PREV,
+            Record::RawPayload(reading()),
+            *sealed.hash(),
+        );
+        assert_eq!(rebuilt, Ok(sealed));
+    }
+
+    #[test]
+    fn from_parts_rejects_tampered_contents() {
+        let sealed = Envelope::seal(SeqId::FIRST, PREV, Record::RawPayload(reading()));
+        let mut tampered = reading();
+        tampered.payload = Payload::from(vec![0x42, 0x20, 0x00, 0x00]);
+        let result = Envelope::from_parts(
+            SeqId::FIRST,
+            PREV,
+            Record::RawPayload(tampered),
+            *sealed.hash(),
+        );
+        match result {
+            Err(EnvelopeError::HashMismatch {
+                id,
+                stored,
+                computed,
+            }) => {
+                assert_eq!(id, SeqId::FIRST);
+                assert_eq!(&stored, sealed.hash());
+                assert_ne!(computed, stored);
+            }
+            other => panic!("expected HashMismatch, got {other:?}"),
+        }
+    }
+}

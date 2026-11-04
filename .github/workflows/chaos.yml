@@ -1,0 +1,90 @@
+name: Chaos (nightly)
+
+# The chaos tests (ADR 0013) take minutes each, so they are #[ignore]d and
+# kept out of the per-commit gate. They run here every night, and on demand,
+# with a fresh random seed; a failure prints the seed to replay it with:
+#
+#   CHAOS_SEED=<seed> cargo test -p selvedge-bin --test <test> -- --ignored --nocapture
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "CHAOS_SEED to replay (empty: random)"
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  chaos:
+    name: Chaos tests (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Seed
+        env:
+          SEED_INPUT: ${{ github.event.inputs.seed }}
+        run: |
+          seed="$SEED_INPUT"
+          case "$seed" in
+            ''|*[!0-9]*) seed="" ;;
+          esac
+          if [ -z "$seed" ]; then
+            seed="$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')"
+          fi
+          echo "CHAOS_SEED=$seed" >> "$GITHUB_ENV"
+          echo "CHAOS_SEED=$seed"
+
+      - name: Build
+        run: cargo test --locked -p selvedge-bin --no-run
+
+      - name: Chaos tests
+        # Every tests/chaos_*.rs, each with its own full log (the library's
+        # session events included); the per-cycle table goes to the console.
+        env:
+          SELVEDGE_TEST_LOG: "1"
+        run: |
+          mkdir -p chaos-logs
+          status=0
+          for file in crates/selvedge-bin/tests/chaos_*.rs; do
+            test="$(basename "$file" .rs)"
+            echo "::group::$test (CHAOS_SEED=$CHAOS_SEED)"
+            if cargo test --locked -p selvedge-bin --test "$test" -- --ignored --nocapture \
+                > "chaos-logs/$test.log" 2>&1; then
+              echo "$test passed"
+            else
+              status=1
+              echo "::error::$test failed with CHAOS_SEED=$CHAOS_SEED"
+            fi
+            grep -E 'CHAOS_SEED|^cycle|^ +[0-9]+ \||violations|^around|^ +[0-9]+ (value|gap)|panicked|test result' \
+              "chaos-logs/$test.log" || true
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+      - name: Seed of the failed run
+        if: failure()
+        run: |
+          echo "::error::Chaos failed. Replay with CHAOS_SEED=$CHAOS_SEED"
+          echo "CHAOS_SEED=$CHAOS_SEED" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: chaos-logs-${{ env.CHAOS_SEED }}
+          path: chaos-logs/
+          retention-days: 14

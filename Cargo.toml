@@ -1,0 +1,112 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/selvedge-core",
+    "crates/selvedge-ingest-json",
+    "crates/selvedge-command",
+    "crates/selvedge-gateway",
+    "crates/selvedge-command-mqtt",
+    "crates/selvedge-opcua-write",
+    "crates/selvedge-opcua-common",
+    "crates/selvedge-fs",
+    "crates/selvedge-wal",
+    "crates/selvedge-connectors",
+    "crates/selvedge-checks",
+    "crates/selvedge-mapping-csv",
+    "crates/selvedge-mapping-xlsx",
+    "crates/selvedge-api",
+    "crates/selvedge-mqtt",
+    "crates/selvedge-tui",
+    "crates/selvedge-bin",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+# Third-party dependencies are added here in the step that first uses them.
+[workspace.dependencies]
+comfy-table = { version = "8", features = ["custom_styling"] }
+termtree = "1"
+indicatif = "0.18"
+selvedge-fs = { path = "crates/selvedge-fs" }
+selvedge-opcua-common = { path = "crates/selvedge-opcua-common" }
+selvedge-opcua-write = { path = "crates/selvedge-opcua-write" }
+selvedge-command-mqtt = { path = "crates/selvedge-command-mqtt" }
+selvedge-gateway = { path = "crates/selvedge-gateway" }
+selvedge-command = { path = "crates/selvedge-command" }
+selvedge-core = { path = "crates/selvedge-core" }
+selvedge-ingest-json = { path = "crates/selvedge-ingest-json" }
+selvedge-wal = { path = "crates/selvedge-wal" }
+selvedge-connectors = { path = "crates/selvedge-connectors" }
+selvedge-checks = { path = "crates/selvedge-checks" }
+selvedge-mapping-csv = { path = "crates/selvedge-mapping-csv" }
+selvedge-mapping-xlsx = { path = "crates/selvedge-mapping-xlsx" }
+# Mapping workbook (.xlsx): calamine reads, rust_xlsxwriter writes (ADR 0009, step 5c).
+calamine = { version = "0.37", default-features = false }
+rust_xlsxwriter = "0.102"
+selvedge-api = { path = "crates/selvedge-api" }
+selvedge-mqtt = { path = "crates/selvedge-mqtt" }
+selvedge-tui = { path = "crates/selvedge-tui" }
+# Terminal UI for mapping review (ADR 0019 step 2).
+ratatui = "0.29"
+unicode-width = "=0.2.0"
+crossterm = "0.28"
+tui-textarea = { version = "0.7", features = ["ratatui"] }
+# MQTT client for Weft's MQTT face (ADR 0014, ADR 0018); TLS via rustls,
+# one broker-facing adapter behind the WeftTransport port.
+rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }
+# Exact pin: the connector works around this version's behaviour (ADR 0008).
+async-opcua-types = { version = "=0.19.0", default-features = false }
+async-opcua = { version = "=0.19.0", default-features = false }
+anyhow = "1"
+# Sparkplug B protobuf (Weft step 7, ADR 0018); protox and prost-reflect are
+# test-only, to check the encoding against the vendored sparkplug_b.proto.
+prost = "0.14"
+protox = "0.10"
+prost-reflect = "0.16"
+async-trait = "0.1"
+# Tests only: async-opcua's secure channel takes chunks as `Bytes`.
+bytes = "1"
+cargo_metadata = "0.23"
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "env"] }
+crc32c = "0.6"
+csv = "1"
+nix = { version = "0.31", default-features = false, features = ["fs"] }
+futures-core = { version = "0.3", default-features = false, features = ["alloc"] }
+proptest = "1"
+# Tests only: certificates with validity to the second, which async-opcua's
+# own builder cannot make. The versions async-opcua already uses.
+rand = "0.8"
+rsa = { version = "0.9", features = ["sha2", "pem"] }
+serde = { version = "1", features = ["derive"] }
+# Reads and validates ONT-001 (JSON and its JSON Schema).
+jsonschema = { version = "0.60", default-features = false }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+tracing = "0.1"
+tracing-core = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
+thiserror = "2"
+toml = "1"
+trybuild = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+x509-cert = { version = "0.2", features = ["builder"] }
+tokio-util = { version = "0.7", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -1,0 +1,98 @@
+# ADR 0030: Business systems in the unified terminal and audited return path
+
+- **Status:** Direction accepted; business-specific workspace/actions not implemented.
+- **Date:** 2026-11-04
+- **Extends:** ADRs 0022, 0027, 0029.
+
+## Decision
+
+CMMS, CRM and ERP are connection/resource types in the same `selvedge open`
+application, alongside protocol sources. They do not get independent permanent
+UI commands or get forced into the PLC signal table. Vendor plugins retain their
+schemas and capabilities. Existing Configure/Operate/Inspect roles stay intact.
+
+| Tab | Business responsibilities |
+|---|---|
+| Configure | Instances, resource discovery/selection, poll limits, secret references, reviewed asset links and separately permitted actions |
+| Operate | Measured session/poll freshness, traffic, latency, outbox depth, refusals and command outcomes; empty authenticated polls are idle, not failure |
+| Inspect | Original sealed business observations and linked command intent/outcome/read-back evidence, fetched in bounded pages |
+
+Resources retain useful structure: assets/work orders, customers/cases, orders/
+lines. Capabilities determine available views/actions. Unsupported capabilities
+must appear unavailable; no placeholder health, latency or command-success data.
+F3 already shows raw business evidence; that is not a complete CMMS workspace.
+
+## Two-way business communication
+
+```text
+vendor read adapter → bounded outbox → raw WAL → reviewed projection → Weft
+consumer/TUI command → policy/review → sealed intent → action adapter
+                                      → vendor API → sealed outcome
+                                      → normal read adapter confirmation
+```
+
+Reading a resource never enables updates. Reuse journal engine, lifecycle,
+review, ownership and correlation mechanisms from ADR 0022 where their contracts
+fit. Do not cram a work-order action into a PLC scalar/SourceChannel target.
+Introduce typed business actions at that boundary; vendor drivers map only their
+explicitly supported actions, not arbitrary URLs/methods supplied by callers.
+No generic HTTP write switch in the read SDK. Authentication/session mechanics
+remain distinct from business mutation authorization.
+
+Admission binds actor, connector instance/dataset, external resource ID, action,
+parameters, expiry and unique command identity. Local policy and explicit review
+apply before durable execution intent. Use vendor revision/ETag preconditions
+where supported, and expose lack of conditional/idempotent execution honestly.
+A timeout after sending a mutation is uncertain, not automatically safe to retry.
+Reconcile/read back before deciding whether another attempt is permitted. A 2xx
+response alone is not independent read-back confirmation. Never automatically
+approve actions, weaken ontology rules or infer equipment links from names.
+
+For openMAINT first qualify the read resource/API on a real server. Then choose
+one documented action on a disposable work order, prove precondition, permissions,
+audit, duplicate handling and read-back. CRM/ERP reuse the boundary and provide
+their own resource semantics. This ADR enables no vendor writes.
+
+## openMAINT return-path qualification
+
+The local openMAINT 2.4.2 / CMDBuild 4.2.0 demo returned three
+`CorrectiveMaint` instances. All were in Assignment. The instance activities
+endpoint returned a writable Assignment activity with an instance-specific ID
+for each. The instance detail response exposed no obvious version or
+modification timestamp field. The probe used the demo administrator, so it
+establishes neither least-privilege access nor an atomic write precondition.
+
+The [CMDBuild REST v3 manual](https://www.cmdbuild.org/file/manuali/versione-4.0/cmdbuild_webservicemanual_eng_v40.pdf)
+documents updating a process instance with `_activity` and `_advance`.
+The activity ID identifies a workflow task. Whether CMDBuild rejects a stale
+activity or a concurrent update atomically requires a disposable test.
+The manual also documents a separate GET for activity and history evidence.
+
+Qualify Reschedule on a disposable work order in Execution before exposing it
+in Business:
+
+1. Capture the exact workflow fields, required inputs and activity ID. Verify
+   allowed and denied requests with distinct service accounts.
+2. Test a stale activity and two concurrent submissions. If the API cannot
+   enforce a precondition atomically, leave unattended execution disabled.
+3. Bind one reviewed command to the connector, order, expected activity,
+   parameters, expiry and command ID. Seal intent before dispatch and seal the
+   outcome. Duplicate delivery must reuse the outcome without another request.
+4. Simulate a lost response after dispatch. Record uncertainty and reconcile
+   with a fresh observation through the normal read adapter. Link the sealed
+   observation to the command and display it in Business alongside the outcome.
+
+## Deployment direction, deferred
+
+Location hierarchy and collector assignment are separate. Organisation/continent/
+country/site/floor/zone/equipment is configurable; floors/zones need not exist at
+every site. Stable collector, dataset and asset identities do not depend on a
+Docker container name or a mutable display path. A collector may serve several
+zones, or an isolated zone may have its own collector and local WAL.
+
+Later add central fleet registration/configuration and remote selection in the
+same TUI; optional regional relays only when deployment needs justify them. A
+shared enterprise API need not be polled redundantly by every floor collector.
+The current binary is modular but there is no implemented central management
+service, global registry or remote TUI control plane. Fleet work remains deferred
+until the current business integration/return-path milestones are proven.

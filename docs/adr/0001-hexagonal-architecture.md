@@ -1,0 +1,82 @@
+# ADR 0001: Hexagonal architecture (ports and adapters)
+
+- **Status:** Accepted
+- **Date:** 2026-10-29
+- **Renamed:** 2026-10-29, the project was renamed from Rosetta to Selvedge; names in this ADR are updated, its number and history are kept.
+- **Amended by:** ADR 0011 (2026-10-30), the `Connector` port is now `Source`; data out goes through `Sink`s.
+
+## Context
+
+Selvedge Lite reads plant data over several protocols (OPC UA first; Modbus and
+MQTT/Sparkplug later; EtherCAT and historians after v1). Its core guarantees
+(store first, append only, a tamper-evident hash chain, read only) must be
+testable without PLCs, brokers or disk.
+
+The first README draft put the `Connector` trait in `selvedge-connectors` and
+used tokio's `Sender` in its signature. That ties the domain to one async
+runtime and makes adapter crates depend on each other to share the trait.
+
+## Decision
+
+- **`selvedge-core` is the domain.** It holds the domain types and four ports:
+  `Connector` (data in), `LogStore` (append and replay), `Check` (validate a
+  record) and `RowReader` (data out). It performs no I/O and depends on no
+  async runtime or protocol crate.
+- **Ports are runtime-neutral and object-safe.** Streams are
+  `futures_core::Stream` behind a `BoxStream` alias; async methods use
+  `async_trait`. A connector's stream is pulled, which gives back-pressure
+  without naming a channel type.
+- **Adapters implement ports and depend only on core.** `selvedge-wal`
+  implements `LogStore` and `RowReader`, `selvedge-connectors` implements
+  `Connector`, `selvedge-checks` implements `Check`, and `selvedge-api` consumes
+  `RowReader`. No adapter crate depends on another.
+- **`selvedge-bin` is the only composition root.** It builds the concrete
+  adapters, injects them, and connects the stages with bounded tokio channels.
+  Only it may use `anyhow`.
+- **Fakes and contracts live in core** behind the `test-support` feature:
+  `FakeConnector`, `InMemoryLogStore`, and `log_store_contract`, which every
+  `LogStore` implementation must pass, including all-or-nothing appends under
+  an injected storage failure.
+- **The rule is enforced by a test.** `selvedge-bin/tests/architecture.rs`
+  reads `cargo metadata` and fails if an adapter depends on another workspace
+  crate, if core transitively pulls in a runtime, I/O or protocol crate, or if
+  any crate other than `selvedge-bin` depends on `anyhow`. Only normal
+  dependencies count; dev-dependencies (tokio in tests) are allowed.
+
+## Consequences
+
+- A new protocol or check is a new implementation of an existing port, with no
+  edits to existing adapters.
+- Domain logic and the hash chain are tested with in-memory fakes; one contract
+  suite validates every `LogStore`.
+- The runtime or the WAL backend can change without touching core.
+- More crates and indirection than a single crate. Object-safe async traits
+  cost one boxed future per call, which is negligible at plant data rates.
+- Port signatures are a stable boundary: changing one touches every adapter and
+  needs a new ADR.
+
+## Alternatives considered
+
+- **One crate with modules.** Simplest, but nothing enforces the boundaries.
+- **Layered, with the WAL inside core.** Core would need I/O, and testing the
+  domain would need a disk.
+- **Traits defined in their adapter crates** (the README draft). Adapter crates
+  would end up depending on each other, and core would leak tokio types.
+
+## Platform utility amendment (2026-11-03)
+
+ADR 0021 adds selvedge-fs, a leaf utility with no domain, runtime or workspace
+dependencies. WAL and MQTT may depend on it for OS-specific publication; bin
+also uses it for mapping revisions. It is not a port adapter and cannot depend
+on other adapters. The architecture test enumerates these exact exceptions;
+core and all other adapter dependency restrictions remain in force.
+
+## Command application amendment (2026-11-03)
+
+ADR 0022 adds a protocol/runtime-neutral selvedge-command application layer.
+It depends on core, owns the gateway-only WriteDriver port and shares request/
+review journalling through LogStore. It does not implement a concrete protocol
+or storage adapter. Existing read adapters and the read binary cannot depend on
+it. Future write adapters may depend on its ports without depending on peer
+adapters; they are composed only in the separate gateway process. Architecture
+tests enforce the exact current dependency allowlists.

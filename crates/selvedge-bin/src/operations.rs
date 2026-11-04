@@ -1,0 +1,734 @@
+//! Status cache adapter and sampler. Dedicated thread: no filesystem work on ingest.
+use anyhow::{Result, anyhow, ensure};
+use selvedge_core::operations::*;
+use selvedge_core::{DeviceId, LogReplay, SeqId, TimestampMs, WeftPosition};
+use selvedge_wal::WalReader;
+use serde_json::{Value, json};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::Ordering, mpsc},
+    time::{Duration, Instant},
+};
+const MAX_BYTES: u64 = 256 * 1024;
+const STALE: Duration = Duration::from_secs(5);
+pub(crate) const FILE: &str = "operations.json";
+fn micros(d: Duration) -> u64 {
+    u64::try_from(d.as_micros()).unwrap_or(u64::MAX)
+}
+fn state_word(state: LinkState) -> &'static str {
+    match state {
+        LinkState::Connecting => "connecting",
+        LinkState::Up => "up",
+        LinkState::Down => "down",
+        LinkState::Closed => "closed",
+        LinkState::Failed => "failed",
+    }
+}
+fn phase_word(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Running => "running",
+        Phase::Stopped => "stopped",
+        Phase::Failed => "failed",
+    }
+}
+fn link_json(link: Option<LinkSample>) -> Value {
+    link.map_or(
+        Value::Null,
+        |s| json!({"state":state_word(s.state),"at_ms":s.at.get()}),
+    )
+}
+fn ref_parse(value: &str) -> Result<selvedge_core::RecordRef> {
+    let (log, seq) = value
+        .rsplit_once('#')
+        .ok_or_else(|| anyhow!("invalid record reference"))?;
+    Ok(selvedge_core::RecordRef {
+        log: log.parse()?,
+        seq: SeqId::new(seq.parse()?)?,
+    })
+}
+fn decision_json(d: &Option<DecisionStatus>) -> Value {
+    d.as_ref().map_or(Value::Null,|d|json!({"record":d.record.to_string(),"active":d.active.map(|h|h.to_string()),"candidate":d.candidate.to_string(),"outcome":format!("{:?}",d.outcome),"reason":d.reason,"imported":d.imported.as_ref().map(ToString::to_string)}))
+}
+fn outcome(s: &str) -> Result<selvedge_core::runtime_config::ActivationOutcome> {
+    use selvedge_core::runtime_config::ActivationOutcome::*;
+    Ok(match s {
+        "Started" => Started,
+        "Prepared" => Prepared,
+        "Activated" => Activated,
+        "Rejected" => Rejected,
+        "Failed" => Failed,
+        "Restored" => Restored,
+        _ => return Err(anyhow!("invalid runtime outcome")),
+    })
+}
+fn decision(v: &Value) -> Result<Option<DecisionStatus>> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    Ok(Some(DecisionStatus {
+        record: ref_parse(text(v, "record")?)?,
+        active: if v["active"].is_null() {
+            None
+        } else {
+            Some(text(v, "active")?.parse()?)
+        },
+        candidate: text(v, "candidate")?.parse()?,
+        outcome: outcome(text(v, "outcome")?)?,
+        reason: text(v, "reason")?.into(),
+        imported: if v["imported"].is_null() {
+            None
+        } else {
+            Some(ref_parse(text(v, "imported")?)?)
+        },
+    }))
+}
+fn bounded(path: &Path, maximum: u64) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(maximum + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= maximum, "file exceeds byte bound");
+    Ok(bytes)
+}
+fn rate_json(rate: Option<Rate>) -> Value {
+    rate.map_or(
+        Value::Null,
+        |r| json!({"per_second":r.per_second,"window_us":micros(r.window)}),
+    )
+}
+pub(crate) fn encode(s: &Snapshot) -> Value {
+    json!({"version":s.version,"instance":s.instance.get(),"at_ms":s.at.get(),"phase":phase_word(s.phase),
+    "sealed_values":s.sealed_values,"sealed_payload_bytes":s.sealed_payload_bytes,"sealed_gaps":s.sealed_gaps,
+    "values_rate":rate_json(s.values_rate),"payload_rate":rate_json(s.payload_rate),
+    "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
+    "raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
+    "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
+    "faces":s.faces.iter().map(|f|json!({"name":f.name,"broker":f.broker.as_ref().map(|b|json!({"host":b.host(),"port":b.port(),"tls":b.tls()})),"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
+}
+fn number(v: &Value, k: &str) -> Result<u64> {
+    v[k].as_u64()
+        .ok_or_else(|| anyhow!("invalid status field {k}"))
+}
+fn opt_number(v: &Value, k: &str) -> Result<Option<u64>> {
+    if v.get(k) == Some(&Value::Null) {
+        Ok(None)
+    } else {
+        number(v, k).map(Some)
+    }
+}
+fn opt_time(v: &Value, k: &str) -> Result<Option<TimestampMs>> {
+    if v.get(k) == Some(&Value::Null) {
+        Ok(None)
+    } else {
+        v[k].as_i64()
+            .map(|n| Some(TimestampMs::new(n)))
+            .ok_or_else(|| anyhow!("invalid status time {k}"))
+    }
+}
+fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
+    let s = v[k]
+        .as_str()
+        .ok_or_else(|| anyhow!("invalid status field {k}"))?;
+    ensure!(
+        s.len() <= 512 && !s.chars().any(char::is_control),
+        "invalid status text"
+    );
+    Ok(s)
+}
+fn link(v: &Value) -> Result<Option<LinkSample>> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    let state = match text(v, "state")? {
+        "connecting" => LinkState::Connecting,
+        "up" => LinkState::Up,
+        "down" => LinkState::Down,
+        "closed" => LinkState::Closed,
+        "failed" => LinkState::Failed,
+        _ => return Err(anyhow!("unknown link state")),
+    };
+    Ok(Some(LinkSample {
+        state,
+        at: TimestampMs::new(
+            v["at_ms"]
+                .as_i64()
+                .ok_or_else(|| anyhow!("invalid link time"))?,
+        ),
+    }))
+}
+fn rate(v: &Value) -> Result<Option<Rate>> {
+    if v.is_null() {
+        return Ok(None);
+    }
+    let n = v["per_second"]
+        .as_f64()
+        .ok_or_else(|| anyhow!("invalid rate"))?;
+    let window = number(v, "window_us")?;
+    ensure!(
+        n.is_finite() && n >= 0.0 && window > 0,
+        "invalid rate/window"
+    );
+    Ok(Some(Rate {
+        per_second: n,
+        window: Duration::from_micros(window),
+    }))
+}
+fn decode(v: &Value) -> Result<Snapshot> {
+    ensure!(
+        number(v, "version")? == 1,
+        "unsupported operations snapshot version"
+    );
+    let sources = v["sources"]
+        .as_array()
+        .ok_or_else(|| anyhow!("missing sources"))?;
+    let faces = v["faces"]
+        .as_array()
+        .ok_or_else(|| anyhow!("missing faces"))?;
+    ensure!(
+        sources.len() <= 256 && faces.len() <= 2,
+        "status bounds exceeded"
+    );
+    let phase = match text(v, "phase")? {
+        "running" => Phase::Running,
+        "stopped" => Phase::Stopped,
+        "failed" => Phase::Failed,
+        _ => return Err(anyhow!("invalid process phase")),
+    };
+    Ok(Snapshot {
+        version: 1,
+        decision: decision(&v["decision"])?,
+        instance: SeqId::new(number(v, "instance")?)?,
+        at: TimestampMs::new(
+            v["at_ms"]
+                .as_i64()
+                .ok_or_else(|| anyhow!("missing capture time"))?,
+        ),
+        phase,
+        sealed_values: number(v, "sealed_values")?,
+        sealed_payload_bytes: number(v, "sealed_payload_bytes")?,
+        sealed_gaps: number(v, "sealed_gaps")?,
+        values_rate: rate(&v["values_rate"])?,
+        payload_rate: rate(&v["payload_rate"])?,
+        append: opt_number(v, "append_us")?.map(Duration::from_micros),
+        worst_append: opt_number(v, "worst_append_us")?.map(Duration::from_micros),
+        append_failures: number(v, "append_failures")?,
+        raw_head: opt_number(v, "raw_head")?.map(SeqId::new).transpose()?,
+        sources: sources
+            .iter()
+            .map(|d| {
+                Ok(SourceStatus {
+                    device: DeviceId::new(text(d, "device")?)?,
+                    epoch: opt_number(d, "epoch")?.map(selvedge_core::RunId::new),
+                    link: link(&d["link"])?,
+                    received_values: number(d, "received_values")?,
+                    payload_bytes: number(d, "payload_bytes")?,
+                    last_received: opt_time(d, "last_received_ms")?,
+                })
+            })
+            .collect::<Result<_>>()?,
+        faces: faces
+            .iter()
+            .map(|f| {
+                let name = text(f, "name")?;
+                ensure!(matches!(name, "json" | "sparkplug"), "invalid face");
+                Ok(FaceStatus {
+                    name: name.into(),
+                    broker: if f["broker"].is_null() {
+                        None
+                    } else {
+                        Some(selvedge_core::BrokerAddr::new(
+                            text(&f["broker"], "host")?,
+                            u16::try_from(number(&f["broker"], "port")?)?,
+                            f["broker"]["tls"]
+                                .as_bool()
+                                .ok_or_else(|| anyhow!("invalid TLS flag"))?,
+                        )?)
+                    },
+                    link: link(&f["link"])?,
+                    acknowledged: opt_number(f, "acknowledged")?.map(SeqId::new).transpose()?,
+                    backlog_records: opt_number(f, "backlog_records")?,
+                    puback: opt_number(f, "puback_us")?.map(Duration::from_micros),
+                    puback_at: opt_time(f, "puback_at_ms")?,
+                    diagnostic: if f["diagnostic"].is_null() {
+                        None
+                    } else {
+                        Some(text(f, "diagnostic")?.into())
+                    },
+                })
+            })
+            .collect::<Result<_>>()?,
+    })
+}
+/// Only this cache path is read by the status adapter, with an enforced byte bound.
+pub(crate) struct Backend {
+    pub state: PathBuf,
+}
+impl StatusRead for Backend {
+    fn snapshot(&self) -> std::result::Result<Snapshot, StatusError> {
+        let path = self.state.join(FILE);
+        let mut file = std::fs::File::open(path)
+            .map_err(|e| StatusError::Unavailable(e.to_string()))?
+            .take(MAX_BYTES + 1);
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)
+            .map_err(|e| StatusError::Unavailable(e.to_string()))?;
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err(StatusError::Invalid("status cache exceeds 256 KiB".into()));
+        }
+        let value =
+            serde_json::from_slice(&bytes).map_err(|e| StatusError::Invalid(e.to_string()))?;
+        decode(&value).map_err(|e| StatusError::Invalid(e.to_string()))
+    }
+}
+
+struct Inputs {
+    state: PathBuf,
+    reader: WalReader,
+    counters: Arc<crate::run::Counters>,
+    sources: crate::run_sources::States,
+    metrics: Arc<crate::ops_metrics::Metrics>,
+    instance: SeqId,
+}
+impl Inputs {
+    fn capture(&self, phase: Phase) -> Snapshot {
+        let load = |v: &std::sync::atomic::AtomicU64| v.load(Ordering::Relaxed);
+        let c = &self.counters;
+        let has_append = load(&c.append_count) > 0;
+        let raw_head = self.reader.head().map(|h| h.id());
+        let faces = self
+            .metrics
+            .faces()
+            .into_iter()
+            .map(|(name, sample)| {
+                let path = self.state.join("weft").join(format!("{name}.position"));
+                let (acknowledged, diagnostic) = match bounded(&path, 4096) {
+                    Ok(bytes) if bytes.len() <= 4096 => {
+                        match WeftPosition::from_bytes(&bytes, self.reader.log()) {
+                            Ok(position) => (position.acked(), None),
+                            Err(e) => (None, Some(format!("untrusted position: {e}"))),
+                        }
+                    }
+                    Ok(_) => (None, Some("position exceeds 4 KiB".into())),
+                    Err(e) => (None, Some(format!("position unavailable: {e}"))),
+                };
+                let backlog_records = if diagnostic.is_none() {
+                    raw_head.and_then(|h| h.get().checked_sub(acknowledged.map_or(0, SeqId::get)))
+                } else {
+                    None
+                };
+                FaceStatus {
+                    name,
+                    broker: sample.broker,
+                    link: sample.link,
+                    acknowledged,
+                    backlog_records,
+                    puback: sample.puback,
+                    puback_at: sample.puback_at,
+                    diagnostic,
+                }
+            })
+            .collect();
+        let sources = self
+            .sources
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .map(|s| {
+                let at = s.last_received.load(Ordering::Acquire);
+                SourceStatus {
+                    device: s.id.clone(),
+                    epoch: {
+                        let value = s.epoch.load(Ordering::Acquire);
+                        (value > 0).then(|| selvedge_core::RunId::new(value))
+                    },
+                    link: s.metrics.snapshot().link,
+                    received_values: load(&s.received),
+                    payload_bytes: load(&s.payload_bytes),
+                    last_received: (at != i64::MIN).then(|| TimestampMs::new(at)),
+                }
+            })
+            .collect();
+        Snapshot {
+            version: 1,
+            instance: self.instance,
+            at: crate::log_view::now(),
+            phase,
+            sealed_values: load(&c.values),
+            sealed_payload_bytes: load(&c.payload_bytes),
+            sealed_gaps: load(&c.gaps),
+            values_rate: None,
+            payload_rate: None,
+            append: has_append.then(|| Duration::from_micros(load(&c.last_append_us))),
+            worst_append: has_append.then(|| Duration::from_micros(load(&c.worst_append_us))),
+            append_failures: load(&c.append_failures),
+            raw_head,
+            sources,
+            faces,
+            decision: self.decision().ok().flatten(),
+        }
+    }
+    fn decision(&self) -> Result<Option<DecisionStatus>> {
+        let bytes = bounded(&self.state.join("runtime-status.json"), 8192)?;
+        let value: Value = serde_json::from_slice(&bytes)?;
+        let reference = ref_parse(text(&value, "rawRecord")?)?;
+        ensure!(
+            &reference.log == self.reader.log(),
+            "foreign runtime record"
+        );
+        let after = reference
+            .seq
+            .get()
+            .checked_sub(1)
+            .filter(|n| *n > 0)
+            .map(SeqId::new)
+            .transpose()?;
+        let rows = self
+            .reader
+            .rows_since_blocking(after, selvedge_core::Limit::new(1)?)?;
+        let Some(row) = rows.first() else {
+            return Ok(None);
+        };
+        ensure!(row.id() == reference.seq, "runtime record unavailable");
+        let selvedge_core::Record::RuntimeConfig(event) = row.record() else {
+            return Err(anyhow!("not a runtime decision"));
+        };
+        let active = if matches!(
+            event.outcome,
+            selvedge_core::runtime_config::ActivationOutcome::Started
+                | selvedge_core::runtime_config::ActivationOutcome::Activated
+        ) {
+            Some(event.to)
+        } else {
+            event.from
+        };
+        Ok(Some(DecisionStatus {
+            record: reference,
+            active,
+            candidate: event.to,
+            outcome: event.outcome,
+            reason: event.reason.clone(),
+            imported: event.imported.clone(),
+        }))
+    }
+}
+/// Dropping a failed run signals its sampler without waiting for slow cache I/O.
+pub(crate) struct Monitor {
+    done: Option<mpsc::SyncSender<Phase>>,
+}
+impl Monitor {
+    pub fn start(
+        state: PathBuf,
+        reader: WalReader,
+        counters: Arc<crate::run::Counters>,
+        sources: crate::run_sources::States,
+        metrics: Arc<crate::ops_metrics::Metrics>,
+    ) -> Self {
+        let instance = reader
+            .head()
+            .and_then(|h| h.id().next().ok())
+            .unwrap_or(SeqId::FIRST);
+        let inputs = Inputs {
+            state,
+            reader,
+            counters,
+            sources,
+            metrics,
+            instance,
+        };
+        Self::spawn(inputs, write)
+    }
+    fn spawn(
+        mut_inputs: Inputs,
+        mut sink: impl FnMut(&Path, &Snapshot) -> Result<()> + Send + 'static,
+    ) -> Self {
+        let inputs = mut_inputs;
+        let (tx, rx) = mpsc::sync_channel(1);
+        let result = std::thread::Builder::new()
+            .name("selvedge-status".into())
+            .spawn(move || {
+                let mut previous = None;
+                let mut phase = Phase::Running;
+                let mut warned = false;
+                loop {
+                    let mut snapshot = inputs.capture(phase);
+                    let now = Instant::now();
+                    if let Some((then, values, bytes)) = previous {
+                        let window = now.duration_since(then);
+                        snapshot.values_rate =
+                            Rate::between(values, snapshot.sealed_values, window);
+                        snapshot.payload_rate =
+                            Rate::between(bytes, snapshot.sealed_payload_bytes, window);
+                    }
+                    previous = Some((now, snapshot.sealed_values, snapshot.sealed_payload_bytes));
+                    // Cache is expendable: atomic rename, no fsync on each heartbeat.
+                    match sink(&inputs.state, &snapshot) {
+                        Ok(()) => warned = false,
+                        Err(e) => {
+                            if !warned {
+                                tracing::warn!("operations cache unavailable: {e:#}");
+                            }
+                            warned = true;
+                        }
+                    }
+                    if phase != Phase::Running {
+                        break;
+                    }
+                    match rx.recv_timeout(Duration::from_secs(1)) {
+                        Ok(p) => phase = p,
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(_) => phase = Phase::Failed,
+                    }
+                }
+            });
+        if let Err(e) = result {
+            tracing::warn!("operations sampling unavailable: {e}");
+            return Self { done: None };
+        }
+        Self { done: Some(tx) }
+    }
+    pub fn finish(&mut self) {
+        if let Some(done) = self.done.take() {
+            let _ = done.try_send(Phase::Stopped);
+        }
+    }
+}
+impl Drop for Monitor {
+    fn drop(&mut self) {
+        if let Some(done) = self.done.take() {
+            let _ = done.try_send(Phase::Failed);
+        }
+    }
+}
+fn write(state: &Path, snapshot: &Snapshot) -> Result<()> {
+    let bytes = serde_json::to_vec(&encode(snapshot))?;
+    ensure!(
+        bytes.len() as u64 <= MAX_BYTES,
+        "snapshot exceeds byte bound"
+    );
+    let tmp = state.join(format!("operations-{}.tmp", snapshot.instance.get()));
+    std::fs::write(&tmp, bytes)?;
+    selvedge_fs::rename(&tmp, &state.join(FILE))?;
+    Ok(())
+}
+pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
+    let snapshot = Backend {
+        state: crate::state::dir(config),
+    }
+    .snapshot()
+    .map_err(|e| anyhow!(e))?;
+    let freshness = snapshot.freshness(crate::log_view::now(), STALE);
+    if json_output {
+        let mut value = encode(&snapshot);
+        value["freshness"] = format!("{freshness:?}").into();
+        println!("{value}");
+        return Ok(());
+    }
+    println!(
+        "Selvedge status | last sampled {} | {freshness:?} | instance {}",
+        phase_word(snapshot.phase),
+        snapshot.instance.get()
+    );
+    println!(
+        "Sealed: {} values | {} payload bytes | {} gaps | raw head {}",
+        snapshot.sealed_values,
+        snapshot.sealed_payload_bytes,
+        snapshot.sealed_gaps,
+        snapshot
+            .raw_head
+            .map_or_else(|| "unavailable".into(), |n| n.get().to_string())
+    );
+    println!(
+        "Rate: {} values/s | {} payload bytes/s",
+        snapshot.values_rate.map_or_else(
+            || "unavailable".into(),
+            |r| format!(
+                "{:.1} ({:.1}s window)",
+                r.per_second,
+                r.window.as_secs_f64()
+            )
+        ),
+        snapshot
+            .payload_rate
+            .map_or_else(|| "unavailable".into(), |r| format!("{:.1}", r.per_second))
+    );
+    println!(
+        "Append+sync: {} | worst {} | failed attempts {}",
+        duration(snapshot.append),
+        duration(snapshot.worst_append),
+        snapshot.append_failures
+    );
+    if let Some(d) = &snapshot.decision {
+        println!("Runtime: {:?} | {} | {}", d.outcome, d.record, d.reason);
+    }
+    for s in &snapshot.sources {
+        println!(
+            "  {}: {} | {} source-delivered values | {} payload bytes",
+            s.device,
+            s.link.map_or("unavailable", |l| state_word(l.state)),
+            s.received_values,
+            s.payload_bytes
+        );
+    }
+    for f in &snapshot.faces {
+        println!(
+            "  Weft {}: {} | backlog {} records | last PUBACK {}{}",
+            f.name,
+            f.link.map_or("unavailable", |l| state_word(l.state)),
+            f.backlog_records
+                .map_or_else(|| "unavailable".into(), |n| n.to_string()),
+            duration(f.puback),
+            f.diagnostic
+                .as_ref()
+                .map_or(String::new(), |s| format!(" | {s}"))
+        );
+    }
+    if freshness != Freshness::Fresh {
+        println!("Cached evidence only; current process/session health is unknown.");
+    }
+    Ok(())
+}
+fn duration(value: Option<Duration>) -> String {
+    value.map_or_else(
+        || "unavailable".into(),
+        |d| format!("{:.3} ms", d.as_secs_f64() * 1000.0),
+    )
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounded_reader_rejects_missing_future_schema_and_giant_cache() {
+        let temp = tempfile::tempdir().unwrap();
+        let backend = Backend {
+            state: temp.path().into(),
+        };
+        assert!(backend.snapshot().is_err());
+        std::fs::write(temp.path().join(FILE), b"{\"version\":2}").unwrap();
+        assert!(
+            backend
+                .snapshot()
+                .unwrap_err()
+                .to_string()
+                .contains("version")
+        );
+        std::fs::write(temp.path().join(FILE), vec![b' '; MAX_BYTES as usize + 1]).unwrap();
+        assert!(
+            backend
+                .snapshot()
+                .unwrap_err()
+                .to_string()
+                .contains("256 KiB")
+        );
+    }
+    fn fixture() -> (
+        tempfile::TempDir,
+        selvedge_wal::WalWriter<selvedge_wal::Sealing>,
+        Inputs,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let log = selvedge_core::LogId::raw(selvedge_core::EdgeId::new("test-edge").unwrap());
+        let cfg = selvedge_wal::WalConfig::builder(
+            dir.path().join("raw"),
+            log,
+            selvedge_wal::LogMode::Sealing,
+            Arc::new(crate::log_view::NoAlarms),
+        )
+        .build()
+        .unwrap();
+        let writer = selvedge_wal::WalWriter::<selvedge_wal::Sealing>::open_blocking(cfg).unwrap();
+        let inputs = Inputs {
+            state: dir.path().into(),
+            reader: writer.reader(),
+            counters: Arc::default(),
+            sources: Arc::default(),
+            metrics: Arc::default(),
+            instance: SeqId::FIRST,
+        };
+        (dir, writer, inputs)
+    }
+    #[test]
+    fn roundtrip_fresh_stale_clock_skew_and_unavailable_measurements() {
+        let (_dir, _writer, inputs) = fixture();
+        let mut s = inputs.capture(Phase::Running);
+        s.at = TimestampMs::new(10_000);
+        assert_eq!(decode(&encode(&s)).unwrap(), s);
+        assert_eq!(
+            s.freshness(TimestampMs::new(10_001), STALE),
+            Freshness::Fresh
+        );
+        assert_eq!(
+            s.freshness(TimestampMs::new(16_000), STALE),
+            Freshness::Stale
+        );
+        assert_eq!(
+            s.freshness(TimestampMs::new(9_999), STALE),
+            Freshness::ClockSkew
+        );
+        assert_eq!(s.append, None);
+        assert_eq!(s.values_rate, None);
+        inputs.counters.last_append_us.store(123, Ordering::Relaxed);
+        inputs.counters.append_count.store(1, Ordering::Release);
+        let s = inputs.capture(Phase::Stopped);
+        assert_eq!(s.append, Some(Duration::from_micros(123)));
+        assert_eq!(decode(&encode(&s)).unwrap(), s);
+    }
+    #[test]
+    fn missing_and_corrupt_face_position_are_not_zero_backlog() {
+        let (dir, _writer, inputs) = fixture();
+        let face = inputs.metrics.face("json");
+        face.link(LinkState::Up);
+        assert_eq!(
+            inputs.capture(Phase::Running).faces[0].backlog_records,
+            None
+        );
+        assert_eq!(inputs.capture(Phase::Running).faces[0].puback, None);
+        face.acknowledged(Duration::from_micros(234));
+        assert_eq!(
+            inputs.capture(Phase::Running).faces[0].puback,
+            Some(Duration::from_micros(234))
+        );
+        std::fs::create_dir(dir.path().join("weft")).unwrap();
+        std::fs::write(dir.path().join("weft/json.position"), b"bad").unwrap();
+        assert!(
+            inputs.capture(Phase::Running).faces[0]
+                .diagnostic
+                .as_ref()
+                .unwrap()
+                .contains("untrusted")
+        );
+        face.link(LinkState::Down);
+        assert_eq!(inputs.capture(Phase::Running).faces[0].puback, None);
+    }
+    #[test]
+    fn slow_sampler_never_blocks_the_run_and_clean_stop_is_observable() {
+        let (dir, _writer, inputs) = fixture();
+        let (entered, waiting) = mpsc::sync_channel(1);
+        let (release, blocked) = mpsc::sync_channel(1);
+        let mut first = true;
+        let mut monitor = Monitor::spawn(inputs, move |state, snapshot| {
+            if first {
+                first = false;
+                entered.send(()).unwrap();
+                blocked.recv().unwrap();
+            }
+            write(state, snapshot)
+        });
+        waiting.recv_timeout(Duration::from_secs(2)).unwrap();
+        let start = Instant::now();
+        monitor.finish();
+        assert!(start.elapsed() < Duration::from_millis(100));
+        release.send(()).unwrap();
+        let backend = Backend {
+            state: dir.path().into(),
+        };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            if backend.snapshot().is_ok_and(|s| s.phase == Phase::Stopped) {
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+}

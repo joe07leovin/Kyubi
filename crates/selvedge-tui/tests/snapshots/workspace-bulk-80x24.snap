@@ -1,0 +1,114 @@
+TEXT 80x24
+ Selvedge  /  batch-plc  /  Engineering workspace     Metadata only
+
+
+
+      ╭Selected signals──────────────────────────────────────────────────╮
+      │ 4 selected signals (0 hidden)                                    │
+      │                                                                  │
+      │    Enable collection                                             │
+      │    Disable collection                                            │
+      │    Mapping: Yes                                                  │
+      │    Mapping: No                                                   │
+      │    Mapping: Not sure                                             │
+      │  ▸ Edit fields together...                                       │
+      │                                                                  │
+      │ Up/Down choose   Enter continue   Esc cancel                     │
+      │                                                                  │
+      │                                                                  │
+      │                                                                  │
+      ╰──────────────────────────────────────────────────────────────────╯
+
+
+
+
+Up/Down choose   Enter continue   Esc cancel
+STYLES (inclusive column ranges: foreground/background/modifiers)
+00:000-079 Reset/Reset/BOLD
+01:000-079 Reset/Reset/NONE
+02:000-079 Reset/Reset/NONE
+03:000-079 Reset/Reset/NONE
+04:000-005 Reset/Reset/NONE
+04:006-006 Cyan/Reset/NONE
+04:007-022 Cyan/Reset/BOLD
+04:023-073 Cyan/Reset/NONE
+04:074-079 Reset/Reset/NONE
+05:000-005 Reset/Reset/NONE
+05:006-006 Cyan/Reset/NONE
+05:007-007 Reset/Reset/NONE
+05:008-036 Reset/Reset/BOLD
+05:037-072 Reset/Reset/NONE
+05:073-073 Cyan/Reset/NONE
+05:074-079 Reset/Reset/NONE
+06:000-005 Reset/Reset/NONE
+06:006-006 Cyan/Reset/NONE
+06:007-072 Reset/Reset/NONE
+06:073-073 Cyan/Reset/NONE
+06:074-079 Reset/Reset/NONE
+07:000-005 Reset/Reset/NONE
+07:006-006 Cyan/Reset/NONE
+07:007-072 Reset/Reset/NONE
+07:073-073 Cyan/Reset/NONE
+07:074-079 Reset/Reset/NONE
+08:000-005 Reset/Reset/NONE
+08:006-006 Cyan/Reset/NONE
+08:007-072 Reset/Reset/NONE
+08:073-073 Cyan/Reset/NONE
+08:074-079 Reset/Reset/NONE
+09:000-005 Reset/Reset/NONE
+09:006-006 Cyan/Reset/NONE
+09:007-072 Reset/Reset/NONE
+09:073-073 Cyan/Reset/NONE
+09:074-079 Reset/Reset/NONE
+10:000-005 Reset/Reset/NONE
+10:006-006 Cyan/Reset/NONE
+10:007-072 Reset/Reset/NONE
+10:073-073 Cyan/Reset/NONE
+10:074-079 Reset/Reset/NONE
+11:000-005 Reset/Reset/NONE
+11:006-006 Cyan/Reset/NONE
+11:007-072 Reset/Reset/NONE
+11:073-073 Cyan/Reset/NONE
+11:074-079 Reset/Reset/NONE
+12:000-005 Reset/Reset/NONE
+12:006-006 Cyan/Reset/NONE
+12:007-007 Reset/Reset/NONE
+12:008-033 Cyan/Reset/BOLD | REVERSED
+12:034-072 Reset/Reset/NONE
+12:073-073 Cyan/Reset/NONE
+12:074-079 Reset/Reset/NONE
+13:000-005 Reset/Reset/NONE
+13:006-006 Cyan/Reset/NONE
+13:007-072 Reset/Reset/NONE
+13:073-073 Cyan/Reset/NONE
+13:074-079 Reset/Reset/NONE
+14:000-005 Reset/Reset/NONE
+14:006-006 Cyan/Reset/NONE
+14:007-007 Reset/Reset/NONE
+14:008-051 Reset/Reset/DIM
+14:052-072 Reset/Reset/NONE
+14:073-073 Cyan/Reset/NONE
+14:074-079 Reset/Reset/NONE
+15:000-005 Reset/Reset/NONE
+15:006-006 Cyan/Reset/NONE
+15:007-072 Reset/Reset/NONE
+15:073-073 Cyan/Reset/NONE
+15:074-079 Reset/Reset/NONE
+16:000-005 Reset/Reset/NONE
+16:006-006 Cyan/Reset/NONE
+16:007-072 Reset/Reset/NONE
+16:073-073 Cyan/Reset/NONE
+16:074-079 Reset/Reset/NONE
+17:000-005 Reset/Reset/NONE
+17:006-006 Cyan/Reset/NONE
+17:007-072 Reset/Reset/NONE
+17:073-073 Cyan/Reset/NONE
+17:074-079 Reset/Reset/NONE
+18:000-005 Reset/Reset/NONE
+18:006-073 Cyan/Reset/NONE
+18:074-079 Reset/Reset/NONE
+19:000-079 Reset/Reset/NONE
+20:000-079 Reset/Reset/NONE
+21:000-079 Reset/Reset/NONE
+22:000-079 Reset/Reset/NONE
+23:000-079 Reset/Reset/BOLD

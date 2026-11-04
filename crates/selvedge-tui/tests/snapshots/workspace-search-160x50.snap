@@ -1,0 +1,128 @@
+TEXT 160x50
+ Selvedge  /  batch-plc  /  Engineering workspace     Metadata only
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                             ╭Search metadata─────────────────────────────────────────────────────╮
+                                             │ u200_                                                              │
+                                             │                                                                    │
+                                             │ Enter: filter | Esc: cancel | Backspace: delete                    │
+                                             │ Matches source, equipment, signal, Area and Process unit.          │
+                                             │                                                                    │
+                                             ╰────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Space select | * visible | b bulk | t pattern | [ ] inspector tabs | i details | / search | a apply | s save | ?
+STYLES (inclusive column ranges: foreground/background/modifiers)
+00:000-159 Reset/Reset/BOLD
+01:000-159 Reset/Reset/NONE
+02:000-159 Reset/Reset/NONE
+03:000-159 Reset/Reset/NONE
+04:000-159 Reset/Reset/NONE
+05:000-159 Reset/Reset/NONE
+06:000-159 Reset/Reset/NONE
+07:000-159 Reset/Reset/NONE
+08:000-159 Reset/Reset/NONE
+09:000-159 Reset/Reset/NONE
+10:000-159 Reset/Reset/NONE
+11:000-159 Reset/Reset/NONE
+12:000-159 Reset/Reset/NONE
+13:000-159 Reset/Reset/NONE
+14:000-159 Reset/Reset/NONE
+15:000-159 Reset/Reset/NONE
+16:000-159 Reset/Reset/NONE
+17:000-159 Reset/Reset/NONE
+18:000-159 Reset/Reset/NONE
+19:000-159 Reset/Reset/NONE
+20:000-159 Reset/Reset/NONE
+21:000-044 Reset/Reset/NONE
+21:045-045 Cyan/Reset/NONE
+21:046-060 Cyan/Reset/BOLD
+21:061-114 Cyan/Reset/NONE
+21:115-159 Reset/Reset/NONE
+22:000-044 Reset/Reset/NONE
+22:045-045 Cyan/Reset/NONE
+22:046-113 Reset/Reset/NONE
+22:114-114 Cyan/Reset/NONE
+22:115-159 Reset/Reset/NONE
+23:000-044 Reset/Reset/NONE
+23:045-045 Cyan/Reset/NONE
+23:046-113 Reset/Reset/NONE
+23:114-114 Cyan/Reset/NONE
+23:115-159 Reset/Reset/NONE
+24:000-044 Reset/Reset/NONE
+24:045-045 Cyan/Reset/NONE
+24:046-113 Reset/Reset/NONE
+24:114-114 Cyan/Reset/NONE
+24:115-159 Reset/Reset/NONE
+25:000-044 Reset/Reset/NONE
+25:045-045 Cyan/Reset/NONE
+25:046-113 Reset/Reset/NONE
+25:114-114 Cyan/Reset/NONE
+25:115-159 Reset/Reset/NONE
+26:000-044 Reset/Reset/NONE
+26:045-045 Cyan/Reset/NONE
+26:046-113 Reset/Reset/NONE
+26:114-114 Cyan/Reset/NONE
+26:115-159 Reset/Reset/NONE
+27:000-044 Reset/Reset/NONE
+27:045-114 Cyan/Reset/NONE
+27:115-159 Reset/Reset/NONE
+28:000-159 Reset/Reset/NONE
+29:000-159 Reset/Reset/NONE
+30:000-159 Reset/Reset/NONE
+31:000-159 Reset/Reset/NONE
+32:000-159 Reset/Reset/NONE
+33:000-159 Reset/Reset/NONE
+34:000-159 Reset/Reset/NONE
+35:000-159 Reset/Reset/NONE
+36:000-159 Reset/Reset/NONE
+37:000-159 Reset/Reset/NONE
+38:000-159 Reset/Reset/NONE
+39:000-159 Reset/Reset/NONE
+40:000-159 Reset/Reset/NONE
+41:000-159 Reset/Reset/NONE
+42:000-159 Reset/Reset/NONE
+43:000-159 Reset/Reset/NONE
+44:000-159 Reset/Reset/NONE
+45:000-159 Reset/Reset/NONE
+46:000-159 Reset/Reset/NONE
+47:000-159 Reset/Reset/NONE
+48:000-159 Reset/Reset/NONE
+49:000-159 Reset/Reset/BOLD

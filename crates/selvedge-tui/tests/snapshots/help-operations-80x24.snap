@@ -1,0 +1,161 @@
+TEXT 80x24
+ Selvedge  /  Operate                         Read only                         
+Fresh | last sampled running | updated 0.0s ago | instance 1                    
+ S╭ Help ────────────────────────────────────────────────────────────────────╮  
+╭ │Operate / read only                                                       │─╮
+│T│                                                                          │ │
+│P│Up/Down or j/k   Select source or delivery face                           │ │
+│S│Tab              Switch sources / delivery                                │ │
+│R│Enter or i       Open / close inspector                                   │ │
+│A│?                Toggle help                                              │ │
+│A│Esc              Close overlay                                            │ │
+│T│q or Ctrl+C      Quit; collector keeps running                            │ │
+│█│                                                                          │ │
+│ │Fresh = recently sampled, not a liveness probe.                           │ │
+╰─│Gaps in trend = no usable sample; not zero traffic.                       │─╯
+╭ │Configure separately with: selvedge open                                  │─╮
+│>│                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+q quit  ? help  Tab delivery  i info  j/k select                                
+STYLES (inclusive column ranges: foreground/background/modifiers)
+00:000-079 Reset/Reset/BOLD
+01:000-059 Cyan/Reset/NONE
+01:060-079 Reset/Reset/NONE
+02:000-001 Reset/Reset/DIM
+02:002-002 Cyan/Reset/NONE
+02:003-008 Reset/Reset/BOLD
+02:009-077 Cyan/Reset/NONE
+02:078-079 Reset/Reset/NONE
+03:000-000 Reset/Reset/DIM
+03:001-001 Reset/Reset/BOLD | DIM
+03:002-002 Cyan/Reset/NONE
+03:003-076 Reset/Reset/NONE
+03:077-077 Cyan/Reset/NONE
+03:078-079 Reset/Reset/DIM
+04:000-000 Reset/Reset/DIM
+04:001-001 Reset/Reset/NONE
+04:002-002 Cyan/Reset/NONE
+04:003-076 Reset/Reset/NONE
+04:077-077 Cyan/Reset/NONE
+04:078-078 Reset/Reset/NONE
+04:079-079 Reset/Reset/DIM
+05:000-000 Reset/Reset/DIM
+05:001-001 Reset/Reset/NONE
+05:002-002 Cyan/Reset/NONE
+05:003-076 Reset/Reset/NONE
+05:077-077 Cyan/Reset/NONE
+05:078-078 Reset/Reset/NONE
+05:079-079 Reset/Reset/DIM
+06:000-000 Reset/Reset/DIM
+06:001-001 Reset/Reset/NONE
+06:002-002 Cyan/Reset/NONE
+06:003-076 Reset/Reset/NONE
+06:077-077 Cyan/Reset/NONE
+06:078-078 Reset/Reset/NONE
+06:079-079 Reset/Reset/DIM
+07:000-000 Reset/Reset/DIM
+07:001-001 Reset/Reset/NONE
+07:002-002 Cyan/Reset/NONE
+07:003-076 Reset/Reset/NONE
+07:077-077 Cyan/Reset/NONE
+07:078-078 Reset/Reset/NONE
+07:079-079 Reset/Reset/DIM
+08:000-000 Reset/Reset/DIM
+08:001-001 Reset/Reset/NONE
+08:002-002 Cyan/Reset/NONE
+08:003-076 Reset/Reset/NONE
+08:077-077 Cyan/Reset/NONE
+08:078-078 Reset/Reset/NONE
+08:079-079 Reset/Reset/DIM
+09:000-000 Reset/Reset/DIM
+09:001-001 Reset/Reset/NONE
+09:002-002 Cyan/Reset/NONE
+09:003-076 Reset/Reset/NONE
+09:077-077 Cyan/Reset/NONE
+09:078-078 Reset/Reset/NONE
+09:079-079 Reset/Reset/DIM
+10:000-000 Reset/Reset/DIM
+10:001-001 Reset/Reset/BOLD
+10:002-002 Cyan/Reset/NONE
+10:003-076 Reset/Reset/NONE
+10:077-077 Cyan/Reset/NONE
+10:078-078 Reset/Reset/NONE
+10:079-079 Reset/Reset/DIM
+11:000-000 Reset/Reset/DIM
+11:001-002 Cyan/Reset/NONE
+11:003-076 Reset/Reset/NONE
+11:077-077 Cyan/Reset/NONE
+11:078-078 Reset/Reset/NONE
+11:079-079 Reset/Reset/DIM
+12:000-000 Reset/Reset/DIM
+12:001-001 Reset/Reset/NONE
+12:002-002 Cyan/Reset/NONE
+12:003-076 Reset/Reset/NONE
+12:077-077 Cyan/Reset/NONE
+12:078-078 Reset/Reset/NONE
+12:079-079 Reset/Reset/DIM
+13:000-001 Reset/Reset/DIM
+13:002-002 Cyan/Reset/NONE
+13:003-076 Reset/Reset/NONE
+13:077-077 Cyan/Reset/NONE
+13:078-079 Reset/Reset/DIM
+14:000-000 Cyan/Reset/NONE
+14:001-001 Reset/Reset/BOLD
+14:002-002 Cyan/Reset/NONE
+14:003-076 Reset/Reset/NONE
+14:077-079 Cyan/Reset/NONE
+15:000-000 Cyan/Reset/NONE
+15:001-001 Cyan/Reset/BOLD | REVERSED
+15:002-002 Cyan/Reset/NONE
+15:003-076 Reset/Reset/NONE
+15:077-077 Cyan/Reset/NONE
+15:078-078 Reset/Reset/NONE
+15:079-079 Cyan/Reset/NONE
+16:000-000 Cyan/Reset/NONE
+16:001-001 Green/Reset/NONE
+16:002-002 Cyan/Reset/NONE
+16:003-076 Reset/Reset/NONE
+16:077-077 Cyan/Reset/NONE
+16:078-078 Reset/Reset/NONE
+16:079-079 Cyan/Reset/NONE
+17:000-000 Cyan/Reset/NONE
+17:001-001 Red/Reset/NONE
+17:002-002 Cyan/Reset/NONE
+17:003-076 Reset/Reset/NONE
+17:077-077 Cyan/Reset/NONE
+17:078-078 Reset/Reset/NONE
+17:079-079 Cyan/Reset/NONE
+18:000-000 Cyan/Reset/NONE
+18:001-001 Reset/Reset/NONE
+18:002-002 Cyan/Reset/NONE
+18:003-076 Reset/Reset/NONE
+18:077-077 Cyan/Reset/NONE
+18:078-078 Reset/Reset/NONE
+18:079-079 Cyan/Reset/NONE
+19:000-000 Cyan/Reset/NONE
+19:001-001 Reset/Reset/NONE
+19:002-002 Cyan/Reset/NONE
+19:003-076 Reset/Reset/NONE
+19:077-077 Cyan/Reset/NONE
+19:078-078 Reset/Reset/NONE
+19:079-079 Cyan/Reset/NONE
+20:000-000 Cyan/Reset/NONE
+20:001-001 Reset/Reset/NONE
+20:002-002 Cyan/Reset/NONE
+20:003-076 Reset/Reset/NONE
+20:077-077 Cyan/Reset/NONE
+20:078-078 Reset/Reset/NONE
+20:079-079 Cyan/Reset/NONE
+21:000-000 Cyan/Reset/NONE
+21:001-001 Reset/Reset/NONE
+21:002-077 Cyan/Reset/NONE
+21:078-078 Reset/Reset/NONE
+21:079-079 Cyan/Reset/NONE
+22:000-079 Cyan/Reset/NONE
+23:000-079 Reset/Reset/BOLD

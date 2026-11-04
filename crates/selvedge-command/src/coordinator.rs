@@ -1,0 +1,362 @@
+use crate::ledger::{Entry, Ledger, REPLAY_START};
+use crate::{CommandState, LedgerLimits, NativeWrite, WriteOutcome, WriteTimeout};
+use selvedge_core::command::{
+    CommandAudit, CommandId, CommandPolicy, CommandRequest, CommandReview,
+};
+use selvedge_core::command::{CommandObservation, CommandRefusal};
+use selvedge_core::command_execution::{CommandExecutionRecord, ExecutionEvent, ExecutionResult};
+use selvedge_core::{ActorId, LogStore, LogStoreError, Record, RecordRef, ValueError};
+use selvedge_core::{Hash32, TimestampMs};
+use std::future::poll_fn;
+
+/// A durable request/review receipt, or the receipt reused for a duplicate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Receipt {
+    /// The original request, unchanged by a delivery retry.
+    pub request: RecordRef,
+    /// The latest durably recorded review/request.
+    pub latest: RecordRef,
+    /// Historical review state; never an execution permit.
+    pub state: CommandState,
+    /// True means no new record was appended for this call.
+    pub duplicate: bool,
+}
+impl Receipt {
+    fn of(entry: &Entry, duplicate: bool) -> Self {
+        Self {
+            request: entry.root.clone(),
+            latest: entry.latest.clone(),
+            state: entry.state,
+            duplicate,
+        }
+    }
+}
+/// Shared coordinator failure; no protocol-specific error reaches this layer.
+#[derive(Debug, thiserror::Error)]
+pub enum CoordinatorError {
+    /// Reuse of an identity for different intent.
+    #[error("command id already belongs to different intent")]
+    Conflict,
+    /// Retained identity capacity exhausted; no eviction is performed.
+    #[error("command identity capacity reached")]
+    Capacity,
+    /// No matching durable request.
+    #[error("unknown command request")]
+    UnknownRequest,
+    /// A storage failure/cancelled append made further mutation unsafe.
+    #[error("command coordinator stopped; reopen and reconcile")]
+    Stopped,
+    /// The chain or command lifecycle is invalid.
+    #[error("invalid command history: {0}")]
+    InvalidHistory(&'static str),
+    /// Persisting or replaying through the log port failed.
+    #[error("command audit storage failed")]
+    Storage(#[from] LogStoreError),
+    /// A bounded request/review value is invalid.
+    #[error("invalid command review")]
+    Value(#[from] ValueError),
+}
+/// Owns request dedupe and durable review transitions behind the LogStore port.
+///
+/// This component never receives a WriteDriver, connects to a device, or turns
+/// historical approval into an automatic write. Replayed approval is data.
+pub struct CommandCoordinator<L: LogStore> {
+    store: L,
+    ledger: Ledger,
+    stopped: bool,
+}
+impl<L: LogStore> CommandCoordinator<L> {
+    /// Replays/validates the complete bounded identity ledger before accepting
+    /// requests. Capacity or malformed history fails closed at startup.
+    pub async fn open(store: L, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
+        let expected = store.head();
+        let mut ledger = Ledger::new(store.log().clone(), limits)?;
+        {
+            let mut replay = store.replay(REPLAY_START);
+            while let Some(envelope) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
+                ledger.apply(&envelope?)?;
+            }
+        }
+        if ledger.head != expected {
+            return Err(CoordinatorError::InvalidHistory(
+                "replay did not reach durable head",
+            ));
+        }
+        // An execution intent with no result after restart is never replayed.
+        for entry in ledger.entries.values_mut() {
+            if entry.state == CommandState::Executing {
+                entry.state = CommandState::Uncertain;
+            }
+        }
+        Ok(Self {
+            store,
+            ledger,
+            stopped: false,
+        })
+    }
+    /// Stores new intent, or reuses the receipt for an identical delivery.
+    /// Only gateway receive time may differ on an otherwise identical retry.
+    pub async fn submit(&mut self, request: CommandRequest) -> Result<Receipt, CoordinatorError> {
+        self.ensure_running()?;
+        if let Some(entry) = self.ledger.admission(&request)? {
+            return Ok(Receipt::of(entry, true));
+        }
+        let id = request.id().clone();
+        self.commit(Record::CommandAudit(CommandAudit::requested(request)))
+            .await?;
+        self.receipt(&id, false)
+    }
+    /// Reviews the original sealed request once, using shared core policy.
+    /// Repeated review returns its existing receipt without appending another
+    /// approval. Authentication/guard acquisition remain injected by the caller.
+    pub async fn review(
+        &mut self,
+        id: &CommandId,
+        policy: Option<&CommandPolicy>,
+        state: &CommandReview,
+        gateway: ActorId,
+    ) -> Result<Receipt, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .ledger
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        if entry.state != CommandState::Pending {
+            return Ok(Receipt::of(entry, true));
+        }
+        let audit =
+            CommandAudit::reviewed(entry.root.clone(), &entry.request, policy, state, gateway)?;
+        self.commit(Record::CommandAudit(audit)).await?;
+        self.receipt(id, false)
+    }
+    /// Atomically review and claim the target. Only a fresh Pending request can
+    /// yield an operation; historical approvals and retries never dispatch.
+    pub async fn begin(
+        &mut self,
+        id: &CommandId,
+        policy: Option<&CommandPolicy>,
+        state: &CommandReview,
+        gateway: ActorId,
+        timeout: WriteTimeout,
+    ) -> Result<(Receipt, Option<NativeWrite>), CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .ledger
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        if entry.state != CommandState::Pending {
+            return Ok((Receipt::of(entry, true), None));
+        }
+        if self
+            .ledger
+            .active
+            .contains_key(&entry.request.target().id())
+        {
+            let audit = CommandAudit::denied(
+                entry.root.clone(),
+                &entry.request,
+                gateway,
+                state.now,
+                CommandRefusal::TargetBusy,
+            )?;
+            self.commit(Record::CommandAudit(audit)).await?;
+            return Ok((self.receipt(id, false)?, None));
+        }
+        let reviewed = self.review(id, policy, state, gateway.clone()).await?;
+        if reviewed.state != CommandState::Approved {
+            return Ok((reviewed, None));
+        }
+        let entry = self
+            .ledger
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        let operation = NativeWrite::from_request(&entry.request, timeout);
+        let event = ExecutionEvent::Attempt {
+            id: id.clone(),
+            approval: entry.latest.clone(),
+            baseline: state
+                .observation
+                .clone()
+                .ok_or(CoordinatorError::InvalidHistory("missing baseline"))?,
+        };
+        self.execution(gateway, state.now, event).await?;
+        Ok((self.receipt(id, false)?, Some(operation)))
+    }
+    /// Persists one driver outcome. Native acceptance retains the target claim.
+    pub async fn finish(
+        &mut self,
+        id: &CommandId,
+        outcome: WriteOutcome,
+        note: &str,
+        by: ActorId,
+        now: TimestampMs,
+    ) -> Result<Receipt, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .ledger
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        if !matches!(
+            entry.state,
+            CommandState::Executing | CommandState::AwaitingReadback
+        ) {
+            return self.receipt(id, true);
+        }
+        if entry.state == CommandState::AwaitingReadback && outcome != WriteOutcome::Uncertain {
+            return self.receipt(id, true);
+        }
+        let outcome = match outcome {
+            WriteOutcome::Accepted(n) => ExecutionResult::Accepted(n.get()),
+            WriteOutcome::Rejected(n) => ExecutionResult::Rejected(n.get()),
+            WriteOutcome::Uncertain => ExecutionResult::Uncertain,
+            WriteOutcome::NotSent(_) => ExecutionResult::NotSent,
+        };
+        let event = ExecutionEvent::Result {
+            id: id.clone(),
+            previous: entry.latest.clone(),
+            outcome,
+            note: note.into(),
+        };
+        self.execution(by, now, event).await?;
+        self.receipt(id, false)
+    }
+    /// Confirms only a fresh, Good, newer normal-source reading of this value.
+    pub async fn confirm(
+        &mut self,
+        id: &CommandId,
+        observation: CommandObservation,
+        by: ActorId,
+        now: TimestampMs,
+        max_age_ms: u32,
+    ) -> Result<Option<Receipt>, CoordinatorError> {
+        self.ensure_running()?;
+        let entry = self
+            .ledger
+            .entries
+            .get(id)
+            .ok_or(CoordinatorError::UnknownRequest)?;
+        let age = i128::from(now.get()) - i128::from(observation.at.get());
+        if !matches!(
+            entry.state,
+            CommandState::AwaitingReadback | CommandState::Uncertain
+        ) || age < 0
+            || age > i128::from(max_age_ms)
+            || observation.quality != Some(selvedge_core::QualityClass::Good)
+            || observation.channel != entry.request.target().id()
+            || observation.value != entry.request.value()
+            || entry.baseline.as_ref().is_none_or(|b| {
+                observation.record.log != b.record.log || observation.record.seq <= b.record.seq
+            })
+            || entry.started_at.is_none_or(|at| observation.at < at)
+        {
+            return Ok(None);
+        }
+        let event = ExecutionEvent::Confirmed {
+            id: id.clone(),
+            previous: entry.latest.clone(),
+            observation,
+        };
+        self.execution(by, now, event).await?;
+        Ok(Some(self.receipt(id, false)?))
+    }
+    /// Audits refused transport input without inventing a sensor/command value.
+    pub async fn reject_ingress(
+        &mut self,
+        by: ActorId,
+        id: Option<CommandId>,
+        digest: Hash32,
+        reason: &str,
+        now: TimestampMs,
+    ) -> Result<(), CoordinatorError> {
+        self.ensure_running()?;
+        self.execution(
+            by,
+            now,
+            ExecutionEvent::IngressRefused {
+                id,
+                digest,
+                reason: reason.into(),
+            },
+        )
+        .await
+    }
+    /// Returns original immutable intent for runtime guard revalidation.
+    pub fn request(&self, id: &CommandId) -> Option<&CommandRequest> {
+        self.ledger.entries.get(id).map(|e| &e.request)
+    }
+    /// Outstanding claims, including uncertain claims reconstructed on restart.
+    pub fn active(&self) -> Vec<(CommandId, CommandState, TimestampMs)> {
+        self.ledger
+            .active
+            .values()
+            .filter_map(|id| {
+                self.ledger.entries.get(id).map(|e| {
+                    (
+                        id.clone(),
+                        e.state,
+                        e.started_at.unwrap_or(e.request.context().received_at),
+                    )
+                })
+            })
+            .collect()
+    }
+    async fn execution(
+        &mut self,
+        by: ActorId,
+        now: TimestampMs,
+        event: ExecutionEvent,
+    ) -> Result<(), CoordinatorError> {
+        self.commit(Record::CommandExecution(CommandExecutionRecord::new(
+            by, now, event,
+        )?))
+        .await
+    }
+    /// Current durable receipt; lookup never mutates the coordinator.
+    pub fn lookup(&self, id: &CommandId) -> Option<Receipt> {
+        self.ledger
+            .entries
+            .get(id)
+            .map(|entry| Receipt::of(entry, true))
+    }
+    /// Returns the owned log so the composition root can close it gracefully.
+    pub fn into_store(self) -> L {
+        self.store
+    }
+    fn ensure_running(&self) -> Result<(), CoordinatorError> {
+        if self.stopped {
+            Err(CoordinatorError::Stopped)
+        } else {
+            Ok(())
+        }
+    }
+    fn receipt(&self, id: &CommandId, duplicate: bool) -> Result<Receipt, CoordinatorError> {
+        self.ledger
+            .entries
+            .get(id)
+            .map(|e| Receipt::of(e, duplicate))
+            .ok_or(CoordinatorError::InvalidHistory(
+                "append has no ledger entry",
+            ))
+    }
+    async fn commit(&mut self, record: Record) -> Result<(), CoordinatorError> {
+        // Set before awaiting: cancellation also leaves the coordinator stopped.
+        // A complete unacknowledged frame may survive; only reopening reconciles it.
+        self.stopped = true;
+        let envelopes = self.store.append(vec![record.clone()]).await?;
+        if envelopes.len() != 1 || envelopes.first().is_none_or(|e| e.record() != &record) {
+            return Err(CoordinatorError::InvalidHistory(
+                "store returned a different append",
+            ));
+        }
+        let envelope = envelopes
+            .first()
+            .ok_or(CoordinatorError::InvalidHistory("empty append"))?;
+        self.ledger.apply(envelope)?;
+        self.stopped = false;
+        Ok(())
+    }
+}

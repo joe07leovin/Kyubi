@@ -1,0 +1,20 @@
+[package]
+name = "selvedge-command-mqtt"
+description = "MQTT command intake and result transport, separate from Weft."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+selvedge-core.workspace = true
+rumqttc.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

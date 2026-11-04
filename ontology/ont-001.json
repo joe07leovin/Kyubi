@@ -1,0 +1,185 @@
+{
+  "comment": "ONT-001, version 0.1: the equipment classes and signal properties a mapping row may use (equipment_class, signal_property; ADR 0009). Our own wording. A parent names a broader term of the same list. synonyms: other ways a plant writes the term, matched whole and ignoring case (for a class, a tag prefix such as TK in TK-201; for a property, a word of the signal name). isa_letter: the ISA-5.1 first letter of an instrument tag that means the property. units: the code that is stored, how people write it, and the property it measures. must_have/can_have/cannot_have/parts: ADR 0017 rule fields; seed rules for tank and vessel are DRAFT — OT engineer review required before adding rules for other classes.",
+  "id": "ONT-001",
+  "version": "0.1",
+  "equipment_classes": [
+    {
+      "name": "tank",
+      "description": "An open or closed container that holds a liquid or solid between process steps.",
+      "parent": "vessel",
+      "synonyms": ["tk", "tnk"],
+      "must_have": ["level"],
+      "can_have": ["temperature"]
+    },
+    {
+      "name": "vessel",
+      "description": "An open or closed container that holds material, often under pressure or temperature.",
+      "can_have": ["level", "temperature", "pressure", "weight"]
+    },
+    {
+      "name": "reactor",
+      "description": "A vessel in which a chemical reaction takes place.",
+      "parent": "vessel",
+      "synonyms": ["r", "rx", "rct"]
+    },
+    {
+      "name": "crystallizer",
+      "description": "A vessel in which a dissolved substance is made to form crystals.",
+      "parent": "vessel"
+    },
+    {
+      "name": "centrifuge",
+      "description": "A machine that separates solids from liquid by spinning.",
+      "synonyms": ["cf"]
+    },
+    {
+      "name": "pump",
+      "description": "A machine that moves liquid through pipework.",
+      "synonyms": ["p", "pu", "pmp"]
+    },
+    {
+      "name": "agitator",
+      "description": "A driven stirrer that mixes the contents of a tank or vessel.",
+      "synonyms": ["ag", "agt"]
+    },
+    {
+      "name": "valve",
+      "description": "A device that opens, closes or throttles a flow.",
+      "synonyms": ["xv", "fv", "cv", "hv"]
+    },
+    {
+      "name": "boiler",
+      "description": "A vessel that heats water to make hot water or steam.",
+      "parent": "vessel"
+    },
+    {
+      "name": "heat-exchanger",
+      "description": "A device that moves heat from one stream to another without mixing them.",
+      "synonyms": ["hx", "exchanger"]
+    },
+    {
+      "name": "compressor",
+      "description": "A machine that raises the pressure of a gas.",
+      "synonyms": ["k", "cp"]
+    },
+    {
+      "name": "scrubber",
+      "description": "A device that removes gas or dust from an air stream with a liquid.",
+      "synonyms": ["sc", "scr"]
+    }
+  ],
+  "signal_properties": [
+    {
+      "name": "level",
+      "description": "How full a tank or vessel is.",
+      "synonyms": ["lvl"],
+      "isa_letter": "L"
+    },
+    {
+      "name": "temperature",
+      "description": "How hot or cold the material or equipment is.",
+      "synonyms": ["temp"],
+      "isa_letter": "T"
+    },
+    {
+      "name": "pressure",
+      "description": "Force per area in a vessel or pipe.",
+      "synonyms": ["press", "pres"],
+      "isa_letter": "P"
+    },
+    {
+      "name": "flow",
+      "description": "Amount of material passing a point per unit of time.",
+      "isa_letter": "F"
+    },
+    {
+      "name": "speed",
+      "description": "How fast a machine turns or moves.",
+      "synonyms": ["rpm"],
+      "isa_letter": "S"
+    },
+    {
+      "name": "position",
+      "description": "Where a movable part is, such as how far a valve is open.",
+      "synonyms": ["pos"],
+      "isa_letter": "Z"
+    },
+    {
+      "name": "state",
+      "description": "A discrete condition, such as on, off, open, closed or running.",
+      "synonyms": ["running", "on", "off", "open", "closed"]
+    },
+    {
+      "name": "analysis",
+      "description": "A measured composition or quality value that has no more specific property here.",
+      "isa_letter": "A"
+    },
+    {
+      "name": "ph",
+      "description": "Acidity or alkalinity of a liquid.",
+      "parent": "analysis"
+    },
+    {
+      "name": "conductivity",
+      "description": "How well a liquid carries electric current.",
+      "parent": "analysis",
+      "synonyms": ["cond"]
+    },
+    {
+      "name": "weight",
+      "description": "Mass of the contents or of a load.",
+      "isa_letter": "W"
+    },
+    {
+      "name": "power",
+      "description": "Rate of using or delivering energy."
+    },
+    {
+      "name": "energy",
+      "description": "Total energy used or delivered over time."
+    },
+    {
+      "name": "count",
+      "description": "A number of items or events."
+    }
+  ],
+  "units": [
+    { "code": "degC", "display": "°C", "measures": "temperature" },
+    { "code": "degF", "display": "°F", "measures": "temperature" },
+    { "code": "K", "display": "K", "measures": "temperature" },
+    { "code": "bar", "display": "bar", "measures": "pressure" },
+    { "code": "mbar", "display": "mbar", "measures": "pressure" },
+    { "code": "barg", "display": "barg", "measures": "pressure" },
+    { "code": "Pa", "display": "Pa", "measures": "pressure" },
+    { "code": "kPa", "display": "kPa", "measures": "pressure" },
+    { "code": "MPa", "display": "MPa", "measures": "pressure" },
+    { "code": "psi", "display": "psi", "measures": "pressure" },
+    { "code": "m3/h", "display": "m³/h", "measures": "flow" },
+    { "code": "m3/s", "display": "m³/s", "measures": "flow" },
+    { "code": "l/min", "display": "l/min", "measures": "flow" },
+    { "code": "l/h", "display": "l/h", "measures": "flow" },
+    { "code": "l/s", "display": "l/s", "measures": "flow" },
+    { "code": "kg/h", "display": "kg/h", "measures": "flow" },
+    { "code": "t/h", "display": "t/h", "measures": "flow" },
+    { "code": "gpm", "display": "gpm", "measures": "flow" },
+    { "code": "rpm", "display": "rpm", "measures": "speed" },
+    { "code": "rad/s", "display": "rad/s", "measures": "speed" },
+    { "code": "kg", "display": "kg", "measures": "weight" },
+    { "code": "g", "display": "g", "measures": "weight" },
+    { "code": "t", "display": "t", "measures": "weight" },
+    { "code": "pH", "display": "pH", "measures": "ph" },
+    { "code": "W", "display": "W", "measures": "power" },
+    { "code": "kW", "display": "kW", "measures": "power" },
+    { "code": "MW", "display": "MW", "measures": "power" },
+    { "code": "kWh", "display": "kWh", "measures": "energy" },
+    { "code": "MWh", "display": "MWh", "measures": "energy" },
+    { "code": "uS/cm", "display": "µS/cm", "measures": "conductivity" },
+    { "code": "mS/cm", "display": "mS/cm", "measures": "conductivity" },
+    { "code": "pct", "display": "%" },
+    { "code": "m", "display": "m" },
+    { "code": "mm", "display": "mm" },
+    { "code": "s", "display": "s" },
+    { "code": "min", "display": "min" },
+    { "code": "h", "display": "h" }
+  ]
+}

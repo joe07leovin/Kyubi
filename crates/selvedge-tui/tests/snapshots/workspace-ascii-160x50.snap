@@ -1,0 +1,305 @@
+TEXT 160x50
+ Selvedge  /  batch-plc  /  Engineering workspace     Metadata only
++Plant structure-------------------++Signals 1 / 4 | selected 4 (0 hidden)-------------------------------------------------------------------------------------+
+|                                  || Sel  Collect  Answer      Signal                    UoM     Conf    Equipment                                            |
+| v batch-plc (4)                  ||                                                                                                                          |
+| `-v pbg (4)                      || [x]  Off      [?] Not...  level                     -       High    TK-201温度                                           |
+|   `-v mixing (4)                 || [x]  Off      [?] Not...  temperature               -       Medium  TK-201                                               |
+|     +-v u200 (2)                 || [x]  Off      [?] Not...  level                     -       High    TK-201                                               |
+|     | +-- TK-201 (1)             || [x]  Off      [?] Not...  temperature               -       Medium  TK-201                                               |
+|     | `-- TK-201温度 (1)         ||                                                                                                                          |
+|     `-v u300 (2)                 ||                                                                                                                          |
+|       `-- TK-201 (2)             ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
+|                                  |+--------------------------------------------------------------------------------------------------------------------------+
+|                                  |+Inspector   [ ] tabs   i expand-------------------------------------------------------------------------------------------+
+|                                  || Meaning  Source  Review                                                                                                  |
+|                                  ||                                                                                                                          |
+|                                  || TK-201温度 / level                                                                                                       |
+|                                  ||                                                                                                                          |
+|                                  || Class           tank                                                                                                     |
+|                                  || Measurement     level                                                                                                    |
+|                                  || UoM             -                                                                                                        |
+|                                  || Range           - to -                                                                                                   |
+|                                  || Batch role      -                                                                                                        |
+|                                  ||                                                                                                                          |
+|                                  || Site            pbg                                                                                                      |
+|                                  || Area            mixing                                                                                                   |
+|                                  || Process unit    u200                                                                                                     |
+|                                  ||                                                                                                                          |
+|                                  ||                                                                                                                          |
++----------------------------------++--------------------------------------------------------------------------------------------------------------------------+
+Yes 0 | No 0 | Not sure 4 | Draft saved / unchanged
+All discovered signals: 4 visible signals selected; hidden selection cleared.
+Space select | * visible | b bulk | t pattern | [ ] inspector tabs | i details | / search | a apply | s save | ?
+STYLES (inclusive column ranges: foreground/background/modifiers)
+00:000-159 Reset/Reset/BOLD | REVERSED
+01:000-000 Reset/Reset/DIM
+01:001-015 Reset/Reset/BOLD | DIM
+01:016-035 Reset/Reset/DIM
+01:036-036 Reset/Reset/NONE
+01:037-073 Reset/Reset/BOLD
+01:074-159 Reset/Reset/NONE
+02:000-000 Reset/Reset/DIM
+02:001-034 Reset/Reset/NONE
+02:035-035 Reset/Reset/DIM
+02:036-037 Reset/Reset/NONE
+02:038-157 Reset/Reset/BOLD | UNDERLINED
+02:158-159 Reset/Reset/NONE
+03:000-000 Reset/Reset/DIM
+03:001-001 Reset/Reset/NONE
+03:002-016 Reset/Reset/BOLD
+03:017-034 Reset/Reset/NONE
+03:035-035 Reset/Reset/DIM
+03:036-159 Reset/Reset/NONE
+04:000-000 Reset/Reset/DIM
+04:001-034 Reset/Reset/NONE
+04:035-035 Reset/Reset/DIM
+04:036-037 Reset/Reset/NONE
+04:038-112 Reset/Reset/BOLD | REVERSED
+04:113-113 Reset/Reset/NONE
+04:114-114 Reset/Reset/BOLD | REVERSED
+04:115-115 Reset/Reset/NONE
+04:116-157 Reset/Reset/BOLD | REVERSED
+04:158-159 Reset/Reset/NONE
+05:000-000 Reset/Reset/DIM
+05:001-034 Reset/Reset/NONE
+05:035-035 Reset/Reset/DIM
+05:036-042 Reset/Reset/NONE
+05:043-045 Reset/Reset/DIM
+05:046-063 Reset/Reset/NONE
+05:064-074 Reset/Reset/BOLD
+05:075-159 Reset/Reset/NONE
+06:000-000 Reset/Reset/DIM
+06:001-034 Reset/Reset/NONE
+06:035-035 Reset/Reset/DIM
+06:036-042 Reset/Reset/NONE
+06:043-045 Reset/Reset/DIM
+06:046-063 Reset/Reset/NONE
+06:064-068 Reset/Reset/BOLD
+06:069-159 Reset/Reset/NONE
+07:000-000 Reset/Reset/DIM
+07:001-034 Reset/Reset/NONE
+07:035-035 Reset/Reset/DIM
+07:036-042 Reset/Reset/NONE
+07:043-045 Reset/Reset/DIM
+07:046-063 Reset/Reset/NONE
+07:064-074 Reset/Reset/BOLD
+07:075-159 Reset/Reset/NONE
+08:000-000 Reset/Reset/DIM
+08:001-034 Reset/Reset/NONE
+08:035-035 Reset/Reset/DIM
+08:036-159 Reset/Reset/NONE
+09:000-000 Reset/Reset/DIM
+09:001-034 Reset/Reset/NONE
+09:035-035 Reset/Reset/DIM
+09:036-159 Reset/Reset/NONE
+10:000-000 Reset/Reset/DIM
+10:001-034 Reset/Reset/NONE
+10:035-035 Reset/Reset/DIM
+10:036-159 Reset/Reset/NONE
+11:000-000 Reset/Reset/DIM
+11:001-034 Reset/Reset/NONE
+11:035-035 Reset/Reset/DIM
+11:036-159 Reset/Reset/NONE
+12:000-000 Reset/Reset/DIM
+12:001-034 Reset/Reset/NONE
+12:035-035 Reset/Reset/DIM
+12:036-159 Reset/Reset/NONE
+13:000-000 Reset/Reset/DIM
+13:001-034 Reset/Reset/NONE
+13:035-035 Reset/Reset/DIM
+13:036-159 Reset/Reset/NONE
+14:000-000 Reset/Reset/DIM
+14:001-034 Reset/Reset/NONE
+14:035-035 Reset/Reset/DIM
+14:036-159 Reset/Reset/NONE
+15:000-000 Reset/Reset/DIM
+15:001-034 Reset/Reset/NONE
+15:035-035 Reset/Reset/DIM
+15:036-159 Reset/Reset/NONE
+16:000-000 Reset/Reset/DIM
+16:001-034 Reset/Reset/NONE
+16:035-035 Reset/Reset/DIM
+16:036-159 Reset/Reset/NONE
+17:000-000 Reset/Reset/DIM
+17:001-034 Reset/Reset/NONE
+17:035-035 Reset/Reset/DIM
+17:036-159 Reset/Reset/NONE
+18:000-000 Reset/Reset/DIM
+18:001-034 Reset/Reset/NONE
+18:035-035 Reset/Reset/DIM
+18:036-159 Reset/Reset/NONE
+19:000-000 Reset/Reset/DIM
+19:001-034 Reset/Reset/NONE
+19:035-035 Reset/Reset/DIM
+19:036-159 Reset/Reset/NONE
+20:000-000 Reset/Reset/DIM
+20:001-034 Reset/Reset/NONE
+20:035-035 Reset/Reset/DIM
+20:036-159 Reset/Reset/NONE
+21:000-000 Reset/Reset/DIM
+21:001-034 Reset/Reset/NONE
+21:035-035 Reset/Reset/DIM
+21:036-159 Reset/Reset/NONE
+22:000-000 Reset/Reset/DIM
+22:001-034 Reset/Reset/NONE
+22:035-035 Reset/Reset/DIM
+22:036-159 Reset/Reset/NONE
+23:000-000 Reset/Reset/DIM
+23:001-034 Reset/Reset/NONE
+23:035-035 Reset/Reset/DIM
+23:036-159 Reset/Reset/NONE
+24:000-000 Reset/Reset/DIM
+24:001-034 Reset/Reset/NONE
+24:035-035 Reset/Reset/DIM
+24:036-159 Reset/Reset/NONE
+25:000-000 Reset/Reset/DIM
+25:001-034 Reset/Reset/NONE
+25:035-035 Reset/Reset/DIM
+25:036-159 Reset/Reset/NONE
+26:000-000 Reset/Reset/DIM
+26:001-034 Reset/Reset/NONE
+26:035-035 Reset/Reset/DIM
+26:036-159 Reset/Reset/NONE
+27:000-000 Reset/Reset/DIM
+27:001-034 Reset/Reset/NONE
+27:035-035 Reset/Reset/DIM
+27:036-159 Reset/Reset/NONE
+28:000-000 Reset/Reset/DIM
+28:001-034 Reset/Reset/NONE
+28:035-035 Reset/Reset/DIM
+28:036-159 Reset/Reset/NONE
+29:000-000 Reset/Reset/DIM
+29:001-034 Reset/Reset/NONE
+29:035-035 Reset/Reset/DIM
+29:036-159 Reset/Reset/NONE
+30:000-000 Reset/Reset/DIM
+30:001-034 Reset/Reset/NONE
+30:035-036 Reset/Reset/DIM
+30:037-067 Reset/Reset/BOLD | DIM
+30:068-159 Reset/Reset/DIM
+31:000-000 Reset/Reset/DIM
+31:001-034 Reset/Reset/NONE
+31:035-036 Reset/Reset/DIM
+31:037-037 Reset/Reset/NONE
+31:038-044 Reset/Reset/BOLD | UNDERLINED
+31:045-046 Reset/Reset/NONE
+31:047-052 Reset/Reset/DIM
+31:053-054 Reset/Reset/NONE
+31:055-060 Reset/Reset/DIM
+31:061-158 Reset/Reset/NONE
+31:159-159 Reset/Reset/DIM
+32:000-000 Reset/Reset/DIM
+32:001-034 Reset/Reset/NONE
+32:035-036 Reset/Reset/DIM
+32:037-158 Reset/Reset/NONE
+32:159-159 Reset/Reset/DIM
+33:000-000 Reset/Reset/DIM
+33:001-034 Reset/Reset/NONE
+33:035-036 Reset/Reset/DIM
+33:037-037 Reset/Reset/NONE
+33:038-044 Reset/Reset/BOLD
+33:045-045 Reset/Reset/NONE
+33:046-046 Reset/Reset/BOLD
+33:047-047 Reset/Reset/NONE
+33:048-055 Reset/Reset/BOLD
+33:056-158 Reset/Reset/NONE
+33:159-159 Reset/Reset/DIM
+34:000-000 Reset/Reset/DIM
+34:001-034 Reset/Reset/NONE
+34:035-036 Reset/Reset/DIM
+34:037-158 Reset/Reset/NONE
+34:159-159 Reset/Reset/DIM
+35:000-000 Reset/Reset/DIM
+35:001-034 Reset/Reset/NONE
+35:035-036 Reset/Reset/DIM
+35:037-037 Reset/Reset/NONE
+35:038-053 Reset/Reset/DIM
+35:054-158 Reset/Reset/NONE
+35:159-159 Reset/Reset/DIM
+36:000-000 Reset/Reset/DIM
+36:001-034 Reset/Reset/NONE
+36:035-036 Reset/Reset/DIM
+36:037-037 Reset/Reset/NONE
+36:038-053 Reset/Reset/DIM
+36:054-158 Reset/Reset/NONE
+36:159-159 Reset/Reset/DIM
+37:000-000 Reset/Reset/DIM
+37:001-034 Reset/Reset/NONE
+37:035-036 Reset/Reset/DIM
+37:037-037 Reset/Reset/NONE
+37:038-053 Reset/Reset/DIM
+37:054-158 Reset/Reset/NONE
+37:159-159 Reset/Reset/DIM
+38:000-000 Reset/Reset/DIM
+38:001-034 Reset/Reset/NONE
+38:035-036 Reset/Reset/DIM
+38:037-037 Reset/Reset/NONE
+38:038-053 Reset/Reset/DIM
+38:054-158 Reset/Reset/NONE
+38:159-159 Reset/Reset/DIM
+39:000-000 Reset/Reset/DIM
+39:001-034 Reset/Reset/NONE
+39:035-036 Reset/Reset/DIM
+39:037-037 Reset/Reset/NONE
+39:038-053 Reset/Reset/DIM
+39:054-158 Reset/Reset/NONE
+39:159-159 Reset/Reset/DIM
+40:000-000 Reset/Reset/DIM
+40:001-034 Reset/Reset/NONE
+40:035-036 Reset/Reset/DIM
+40:037-158 Reset/Reset/NONE
+40:159-159 Reset/Reset/DIM
+41:000-000 Reset/Reset/DIM
+41:001-034 Reset/Reset/NONE
+41:035-036 Reset/Reset/DIM
+41:037-037 Reset/Reset/NONE
+41:038-053 Reset/Reset/DIM
+41:054-158 Reset/Reset/NONE
+41:159-159 Reset/Reset/DIM
+42:000-000 Reset/Reset/DIM
+42:001-034 Reset/Reset/NONE
+42:035-036 Reset/Reset/DIM
+42:037-037 Reset/Reset/NONE
+42:038-053 Reset/Reset/DIM
+42:054-158 Reset/Reset/NONE
+42:159-159 Reset/Reset/DIM
+43:000-000 Reset/Reset/DIM
+43:001-034 Reset/Reset/NONE
+43:035-036 Reset/Reset/DIM
+43:037-037 Reset/Reset/NONE
+43:038-053 Reset/Reset/DIM
+43:054-158 Reset/Reset/NONE
+43:159-159 Reset/Reset/DIM
+44:000-000 Reset/Reset/DIM
+44:001-034 Reset/Reset/NONE
+44:035-036 Reset/Reset/DIM
+44:037-158 Reset/Reset/NONE
+44:159-159 Reset/Reset/DIM
+45:000-000 Reset/Reset/DIM
+45:001-034 Reset/Reset/NONE
+45:035-036 Reset/Reset/DIM
+45:037-158 Reset/Reset/NONE
+45:159-159 Reset/Reset/DIM
+46:000-159 Reset/Reset/DIM
+47:000-159 Reset/Reset/DIM
+48:000-159 Reset/Reset/DIM
+49:000-159 Reset/Reset/BOLD | REVERSED

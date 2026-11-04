@@ -1,0 +1,19 @@
+[package]
+name = "selvedge-mapping-xlsx"
+description = "Excel workbook adapter for the ISA-95/88 mapping file (ADR 0009): Equipment and Signals sheets with drop-downs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+selvedge-core.workspace = true
+calamine.workspace = true
+rust_xlsxwriter.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

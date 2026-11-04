@@ -1,0 +1,182 @@
+#![allow(dead_code)]
+use selvedge_core::mapping_review::ReviewSession;
+use selvedge_core::mapping_revision::ExportMetadata;
+use selvedge_core::mapping_rules::RawMappingRow;
+use selvedge_core::mapping_schema::MappingSchema;
+use selvedge_core::mapping_workspace::*;
+use selvedge_core::ports::WorkspaceIo;
+use selvedge_core::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+use std::sync::{Arc, Mutex};
+
+pub fn draft() -> MappingWorkspace {
+    let sources = (0..4)
+        .map(|i| SourceChannel {
+            device: DeviceId::new("batch-plc").unwrap(),
+            protocol: Protocol::OpcUa,
+            address: ChannelAddress::new(format!(
+                "nsu=urn:line;s=U{}.TK201.{}",
+                if i < 2 { 200 } else { 300 },
+                if i % 2 == 0 { "LT" } else { "TT" }
+            ))
+            .unwrap(),
+            encoding: PayloadEncoding::F64Be,
+        })
+        .collect::<Vec<_>>();
+    let rows = sources
+        .iter()
+        .enumerate()
+        .map(|(i, c)| RawMappingRow {
+            row: i + 2,
+            device: c.device.to_string(),
+            address: c.address.to_string(),
+            site: "pbg".into(),
+            area: "mixing".into(),
+            unit: if i < 2 { "u200" } else { "u300" }.into(),
+            equipment: if i == 0 { "TK-201温度" } else { "TK-201" }.into(),
+            signal: if i % 2 == 0 { "level" } else { "temperature" }.into(),
+            equipment_class: "tank".into(),
+            signal_property: if i % 2 == 0 { "level" } else { "temperature" }.into(),
+            confidence: if i % 2 == 0 { "High" } else { "Medium" }.into(),
+            confidence_reason: "Name and engineering metadata match".into(),
+            status: "suggested".into(),
+            ..Default::default()
+        })
+        .collect();
+    MappingWorkspace::new(
+        ReviewSession::new(rows, vec![], MappingSchema::current()),
+        sources,
+        vec![],
+        WorkspaceBase {
+            mapping: ExportMetadata {
+                base_digest: "none".into(),
+                captured_at: "2026-11-03 00:00 UTC".into(),
+            },
+            collection_digest: "a".repeat(64),
+        },
+    )
+    .unwrap()
+}
+#[derive(Default)]
+pub struct State {
+    pub patterns: Vec<selvedge_core::mapping_template::EquipmentTemplate>,
+    pub begins: usize,
+    pub cancels: usize,
+    pub saves: usize,
+    pub applies: usize,
+    pub saved: Option<MappingWorkspace>,
+    pub queued: Option<Result<WorkspaceLoad, String>>,
+    pub fail_apply: bool,
+    pub fail_save: bool,
+    pub not_saved_after_apply: bool,
+}
+pub struct Fake {
+    pub state: Arc<Mutex<State>>,
+    pub initial: Option<MappingWorkspace>,
+}
+impl WorkspaceIo for Fake {
+    fn connections(&self) -> Vec<WorkspaceConnection> {
+        vec![WorkspaceConnection {
+            id: DeviceId::new("batch-plc").unwrap(),
+            description: "OPC UA configured".into(),
+        }]
+    }
+    fn resume(&mut self) -> Result<Option<WorkspaceLoad>, String> {
+        Ok(self.initial.take().map(|workspace| WorkspaceLoad {
+            workspace,
+            saved: true,
+            notice: "Retained metadata; no live readings".into(),
+        }))
+    }
+    fn browse(&mut self, _: &DeviceId, _: Option<MappingWorkspace>) -> Result<(), String> {
+        self.state.lock().unwrap().begins += 1;
+        Ok(())
+    }
+    fn poll(&mut self) -> Option<Result<WorkspaceLoad, String>> {
+        self.state.lock().unwrap().queued.take()
+    }
+    fn cancel(&mut self) {
+        let mut s = self.state.lock().unwrap();
+        s.cancels += 1;
+        s.queued = None;
+    }
+    fn templates(&self) -> Result<Vec<String>, String> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .patterns
+            .iter()
+            .map(|p| p.name.clone())
+            .collect())
+    }
+    fn capture_template(
+        &mut self,
+        w: &MappingWorkspace,
+        key: &SignalKey,
+        name: &str,
+    ) -> Result<(), String> {
+        let pattern =
+            selvedge_core::mapping_template::capture(w, key, name).map_err(|e| e.to_string())?;
+        self.state.lock().unwrap().patterns.push(pattern);
+        Ok(())
+    }
+    fn propose_template(
+        &self,
+        w: &MappingWorkspace,
+        key: &SignalKey,
+        name: &str,
+    ) -> Result<selvedge_core::mapping_template::TemplateProposal, String> {
+        let patterns = &self.state.lock().unwrap().patterns;
+        let pattern = patterns
+            .iter()
+            .find(|p| p.name == name)
+            .ok_or_else(|| "no pattern".to_owned())?;
+        selvedge_core::mapping_template::propose(w, pattern, key).map_err(|e| e.to_string())
+    }
+    fn save(&mut self, w: &MappingWorkspace) -> Result<(), String> {
+        let mut s = self.state.lock().unwrap();
+        if s.fail_save {
+            return Err("external draft edit; save refused".into());
+        }
+        s.saves += 1;
+        s.saved = Some(w.clone());
+        Ok(())
+    }
+    fn preview(&self, w: &MappingWorkspace) -> Result<String, String> {
+        Ok(format!(
+            "Whole workspace: {} rows (includes hidden rows)\nCollection {} | mapping {}\nRestart required. [y] apply [Esc] cancel",
+            w.review().entries().len(),
+            w.collection().len(),
+            w.review().counts().yes
+        ))
+    }
+    fn apply(&mut self, w: &MappingWorkspace) -> Result<WorkspaceLoad, String> {
+        let mut s = self.state.lock().unwrap();
+        if s.fail_apply {
+            return Err("stale base; re-export".into());
+        }
+        s.applies += 1;
+        Ok(WorkspaceLoad {
+            workspace: w.clone(),
+            saved: !s.not_saved_after_apply,
+            notice: "Stored; restart required".into(),
+        })
+    }
+}
+pub fn app() -> (selvedge_tui::workspace::WorkspaceApp, Arc<Mutex<State>>) {
+    let state = Arc::new(Mutex::new(State::default()));
+    let mut app = selvedge_tui::workspace::WorkspaceApp::new(Box::new(Fake {
+        state: state.clone(),
+        initial: Some(draft()),
+    }));
+    app.utf8 = true;
+    app.no_color = false;
+    app.nerd_icons = false;
+    (app, state)
+}
+pub fn key(c: char) -> crossterm::event::KeyEvent {
+    crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Char(c),
+        crossterm::event::KeyModifiers::NONE,
+    )
+}

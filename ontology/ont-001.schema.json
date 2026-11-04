@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ont-001.schema.json",
+  "title": "ONT-001 ontology file",
+  "description": "The equipment classes and signal properties a mapping row may use, the words that suggest them, and the units table (ADR 0009). Names are segments ([a-z0-9-]). Uniqueness of names, synonyms and units, and the parent being in the same list, are checked by the loader.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "equipment_classes", "signal_properties"],
+  "properties": {
+    "comment": { "type": "string" },
+    "id": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "minLength": 1 },
+    "equipment_classes": { "$ref": "#/$defs/terms" },
+    "signal_properties": { "$ref": "#/$defs/terms" },
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "display"],
+        "properties": {
+          "code": { "type": "string", "pattern": "\\S" },
+          "display": { "type": "string", "pattern": "\\S" },
+          "measures": { "$ref": "#/$defs/name" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "name_list": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "terms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description"],
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "description": { "type": "string", "pattern": "\\S" },
+          "parent": { "$ref": "#/$defs/name" },
+          "synonyms": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[A-Za-z]+$" }
+          },
+          "isa_letter": { "type": "string", "pattern": "^[A-Z]$" },
+          "must_have": { "$ref": "#/$defs/name_list" },
+          "can_have": { "$ref": "#/$defs/name_list" },
+          "cannot_have": { "$ref": "#/$defs/name_list" },
+          "parts": { "$ref": "#/$defs/name_list" }
+        }
+      }
+    }
+  }
+}

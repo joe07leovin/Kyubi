@@ -1,0 +1,197 @@
+//! Sparkplug B protobuf types (ADR 0018, M6 step 7), hand-derived with
+//! `prost` from `sparkplug_b.proto` (Eclipse Tahu; vendored in
+//! `tests/fixtures/sparkplug/`). Only the fields Weft writes are declared;
+//! the rest (metadata, datasets, templates, extensions) are skipped on decode.
+
+use prost::Message;
+use selvedge_core::weft_sparkplug::{self as sp, MetricValue, PropertyValue as SpProp};
+
+/// `Payload`.
+#[derive(Clone, PartialEq, Message)]
+pub struct Payload {
+    /// Message time, ms.
+    #[prost(uint64, optional, tag = "1")]
+    pub timestamp: Option<u64>,
+    /// Metrics.
+    #[prost(message, repeated, tag = "2")]
+    pub metrics: Vec<Metric>,
+    /// Sparkplug `seq`.
+    #[prost(uint64, optional, tag = "3")]
+    pub seq: Option<u64>,
+    /// UUID (unused).
+    #[prost(string, optional, tag = "4")]
+    pub uuid: Option<String>,
+    /// Body (unused).
+    #[prost(bytes = "vec", optional, tag = "5")]
+    pub body: Option<Vec<u8>>,
+}
+
+/// `Payload.Metric`.
+#[derive(Clone, PartialEq, Message)]
+pub struct Metric {
+    /// Name.
+    #[prost(string, optional, tag = "1")]
+    pub name: Option<String>,
+    /// Alias.
+    #[prost(uint64, optional, tag = "2")]
+    pub alias: Option<u64>,
+    /// Source time, ms.
+    #[prost(uint64, optional, tag = "3")]
+    pub timestamp: Option<u64>,
+    /// `DataType` code.
+    #[prost(uint32, optional, tag = "4")]
+    pub datatype: Option<u32>,
+    /// Historical.
+    #[prost(bool, optional, tag = "5")]
+    pub is_historical: Option<bool>,
+    /// Transient (unused).
+    #[prost(bool, optional, tag = "6")]
+    pub is_transient: Option<bool>,
+    /// Null.
+    #[prost(bool, optional, tag = "7")]
+    pub is_null: Option<bool>,
+    /// Properties.
+    #[prost(message, optional, tag = "9")]
+    pub properties: Option<PropertySet>,
+    /// Value.
+    #[prost(oneof = "metric::Value", tags = "10, 11, 12, 13, 14, 15, 16")]
+    pub value: Option<metric::Value>,
+}
+
+/// `Payload.Metric` nested types.
+pub mod metric {
+    /// The `value` oneof.
+    #[derive(Clone, PartialEq, prost::Oneof)]
+    pub enum Value {
+        /// `int_value`.
+        #[prost(uint32, tag = "10")]
+        IntValue(u32),
+        /// `long_value`.
+        #[prost(uint64, tag = "11")]
+        LongValue(u64),
+        /// `float_value`.
+        #[prost(float, tag = "12")]
+        FloatValue(f32),
+        /// `double_value`.
+        #[prost(double, tag = "13")]
+        DoubleValue(f64),
+        /// `boolean_value`.
+        #[prost(bool, tag = "14")]
+        BooleanValue(bool),
+        /// `string_value`.
+        #[prost(string, tag = "15")]
+        StringValue(String),
+        /// `bytes_value`.
+        #[prost(bytes = "vec", tag = "16")]
+        BytesValue(Vec<u8>),
+    }
+}
+
+/// `Payload.PropertySet`.
+#[derive(Clone, PartialEq, Message)]
+pub struct PropertySet {
+    /// Keys.
+    #[prost(string, repeated, tag = "1")]
+    pub keys: Vec<String>,
+    /// Values, one per key.
+    #[prost(message, repeated, tag = "2")]
+    pub values: Vec<PropertyValue>,
+}
+
+/// `Payload.PropertyValue`.
+#[derive(Clone, PartialEq, Message)]
+pub struct PropertyValue {
+    /// `DataType` code.
+    #[prost(uint32, optional, tag = "1")]
+    pub r#type: Option<u32>,
+    /// Null.
+    #[prost(bool, optional, tag = "2")]
+    pub is_null: Option<bool>,
+    /// Value.
+    #[prost(oneof = "property_value::Value", tags = "3, 4, 8")]
+    pub value: Option<property_value::Value>,
+}
+
+/// `Payload.PropertyValue` nested types.
+pub mod property_value {
+    /// The `value` oneof (the variants Weft writes).
+    #[derive(Clone, PartialEq, prost::Oneof)]
+    pub enum Value {
+        /// `int_value`.
+        #[prost(uint32, tag = "3")]
+        IntValue(u32),
+        /// `long_value`.
+        #[prost(uint64, tag = "4")]
+        LongValue(u64),
+        /// `string_value`.
+        #[prost(string, tag = "8")]
+        StringValue(String),
+    }
+}
+
+const UINT32: u32 = 7;
+const UINT64: u32 = 8;
+const STRING: u32 = 12;
+
+fn property(value: &SpProp) -> PropertyValue {
+    use property_value::Value as V;
+    let (code, v) = match value {
+        SpProp::UInt32(v) => (UINT32, v.map(V::IntValue)),
+        SpProp::UInt64(v) => (UINT64, v.map(V::LongValue)),
+        SpProp::String(v) => (STRING, v.clone().map(V::StringValue)),
+    };
+    PropertyValue {
+        r#type: Some(code),
+        is_null: v.is_none().then_some(true),
+        value: v,
+    }
+}
+
+fn metric(m: &sp::Metric) -> Metric {
+    use metric::Value as V;
+    let value = m.value.as_ref().map(|v| match v {
+        MetricValue::Int(x) => V::IntValue(*x),
+        MetricValue::Long(x) => V::LongValue(*x),
+        MetricValue::Float(x) => V::FloatValue(*x),
+        MetricValue::Double(x) => V::DoubleValue(*x),
+        MetricValue::Boolean(x) => V::BooleanValue(*x),
+        MetricValue::String(x) => V::StringValue(x.clone()),
+        MetricValue::Bytes(x) => V::BytesValue(x.clone()),
+    });
+    let properties = (!m.properties.is_empty()).then(|| PropertySet {
+        keys: m.properties.iter().map(|p| p.key.to_owned()).collect(),
+        values: m.properties.iter().map(|p| property(&p.value)).collect(),
+    });
+    Metric {
+        name: m.name.clone(),
+        alias: m.alias,
+        timestamp: m.timestamp,
+        datatype: Some(m.datatype.code()),
+        is_historical: m.is_historical.then_some(true),
+        is_transient: None,
+        is_null: value.is_none().then_some(true),
+        properties,
+        value,
+    }
+}
+
+/// The protobuf form of a core payload.
+pub fn to_proto(payload: &sp::Payload) -> Payload {
+    Payload {
+        timestamp: payload.timestamp,
+        metrics: payload.metrics.iter().map(metric).collect(),
+        seq: payload.seq,
+        uuid: None,
+        body: None,
+    }
+}
+
+/// Encodes a core payload as Sparkplug B protobuf bytes.
+pub fn encode(payload: &sp::Payload) -> Vec<u8> {
+    to_proto(payload).encode_to_vec()
+}
+
+/// Decodes Sparkplug B protobuf bytes.
+pub fn decode(bytes: &[u8]) -> Result<Payload, prost::DecodeError> {
+    Payload::decode(bytes)
+}

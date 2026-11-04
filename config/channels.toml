@@ -1,0 +1,110 @@
+# Per-channel configuration: device, protocol, address, payload encoding,
+# and check limits/windows. OPC UA from M2 (ADR 0008); checks from M3.
+#
+# This file is the development example: Microsoft's opc-plc simulator in
+# Docker, the same server the automatic tests use:
+#
+#   docker run --rm -p 50000:50000 mcr.microsoft.com/iotedge/opc-plc \
+#     --pn=50000 --autoaccept --unsecuretransport
+#
+# Selvedge only reads (ADR 0008): it subscribes to the channels listed here and
+# never writes to, or calls methods on, any server.
+#
+# To find a device's variables, browse it and paste what you need from the
+# printed snippet (browsing never subscribes):
+#
+#   cargo run -p selvedge-bin -- browse --device opc-plc
+
+# This edge's id (ADR 0004): [a-z0-9-], 1 to 64 characters. It names the
+# edge's logs and is part of each OPC UA client's application URI
+# (urn:selvedge:<edge>:<device>). `--edge` or SELVEDGE_EDGE_ID overrides it.
+[edge]
+id = "edge-dev"
+# The first and second parts of every ISA-95 path (enterprise/site/area/unit/equipment/signal). `mapping
+# import` needs the enterprise, and a site on every row (the export fills it from here).
+enterprise = "gis"
+site = "pbg"
+# The ONT-001 lists for the mapping's equipment_class and signal_property, relative to this
+# file. Without it, or if it cannot be read, the shipped version 0.1 lists are used (with a
+# warning).
+ontology = "../ontology/ont-001.json"
+# The optional layers of the mapping workbook: machine place (isa95), batch tags (isa88), instrument
+# tags (isa51). Without this only isa95 is on.
+standards = ["isa95", "isa88", "isa51"]
+
+# Backfill (ADR 0015). A history value with the same value as a stored reading up to this many
+# milliseconds away in source time is a duplicate (the live copy is kept); a different value that
+# close is a conflict, stored too and counted in the gap's recovery record. Default 5.
+[backfill]
+dedupe_skew_ms = 5
+
+[[opcua.device]]
+id = "opc-plc"
+endpoint = "opc.tcp://localhost:50000"
+# Security "none" is for simulators only and must be acknowledged. At a site:
+#   security = { mode = "sign_and_encrypt" }   # the strongest policy offered, Aes256_Sha256_RsaPss first
+#   pki_dir = "/var/lib/selvedge/pki/<device>"   # one per device: own/, private/, trusted/, rejected/
+#   identity = { kind = "username", user = "selvedge-ro", password_file = "/run/secrets/<device>" }
+#   (or password_env = "<VARIABLE>"; or { kind = "x509", cert = "...", key = "..." })
+# Then create the client certificate and give it to the PLC's owner:
+#   cargo run -p selvedge-bin -- cert create --device <device>
+# Server certificates are never trusted automatically: an unknown one is put
+# in <pki_dir>/rejected/ and raises an alarm; move it to trusted/ to accept it.
+security = { mode = "none", acknowledge_insecure = true }
+identity = { kind = "anonymous" }
+publishing_interval_ms = 1000
+# How long the server keeps the subscription, and the values it queued,
+# without a publish request (as in an outage). Counted in publishing
+# intervals, rounded up, and never below three keep-alive periods (30
+# publishing intervals).
+subscription_lifetime_s = 60
+# Each reconnect attempt waits the delay plus up to jitter_percent of it, at
+# random, so clients that lost the same server do not retry together.
+reconnect = { initial_ms = 500, max_ms = 30000, jitter_percent = 50 }
+# Session close has its own 100..=30000 ms budget (default 5000),
+# shared with stopping its event poller. close_ms is subscription deletion.
+# How long connecting and waiting for the session may take.
+# connect_ms also bounds each reconnect attempt and creating a subscription;
+# a session that does not answer within it is replaced (packets dropped
+# silently leave its socket open). A connected session heard nothing from
+# (no publish response, no successful keep-alive) for dead_session_ms is
+# dropped without a delete or close and replaced; its keep-alive runs every
+# third of it, whatever the publishing interval. At least 1000 (ADR 0013).
+timeouts = { connect_ms = 10000, session_ms = 30000, close_ms = 30000, session_close_ms = 5000, dead_session_ms = 15000 }
+gap_heartbeat_s = 60
+# Values held between the OPC UA library and the stream. When it is full,
+# values are dropped and an Overflow gap is recorded. Left out, it is sized
+# when the subscription is created, from the server's revised rates: four
+# times what one publish can bring (per channel: publishing interval /
+# sampling interval, at most queue_size), and at least 32. A configured
+# value below that minimum (for the configured rates) is refused at startup.
+# delivery_queue_size = 1000
+# Memory the delivery queue may take, all channels together (estimated per
+# value). Past it values are dropped and recorded as Overflow gaps; never
+# unbounded growth, however many items.
+# delivery_queue_max_mib = 256
+browse = { root = "i=85", max_depth = 10, max_nodes = 10000 }
+
+# Addresses name the namespace by URI, never by index (ns=3 may change on restart).
+# Selvedge records what the server samples; changes between samples are
+# never seen. Critical/counter signals: sampling 0 or ≥2× change rate.
+# sampling_interval_ms defaults to the publishing interval. 0 asks for every
+# change, at the server's fastest; sampling at a value's own update rate
+# misses a change now and then (ADR 0013, step 2).
+[[opcua.device.channel]]
+node = "nsu=http://microsoft.com/Opc/OpcPlc/;s=StepUp"
+encoding = "u32be"
+sampling_interval_ms = 500
+# queue_size: values the server keeps for this channel. Left out: enough
+# for timeouts.dead_session_ms at the sampling interval (here 15 s / 500 ms
+# = 30), at most 200; sampling 0 gets 200. Set lower, Selvedge warns at
+# startup; a server that keeps fewer than asked is warned about too.
+# queue_size = 30
+
+[[opcua.device.channel]]
+node = "nsu=http://microsoft.com/Opc/OpcPlc/;s=AlternatingBoolean"
+encoding = "bool"
+
+[[opcua.device.channel]]
+node = "nsu=http://microsoft.com/Opc/OpcPlc/;s=RandomSignedInt32"
+encoding = "i32be"

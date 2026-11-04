@@ -1,0 +1,48 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      SELVEDGE_SKIP_DOCKER_TESTS: '1'
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: -D warnings
+    steps:
+      - name: Preserve snapshot line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - name: Toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Native build
+        id: build
+        run: cargo build --locked -p selvedge-bin -p selvedge-gateway
+      - name: Clippy
+        run: cargo clippy --locked -p selvedge-gateway -p selvedge-opcua-write -p selvedge-opcua-common -p selvedge-command-mqtt -p selvedge-command -p selvedge-core -p selvedge-fs -p selvedge-wal -p selvedge-mqtt -p selvedge-connectors -p selvedge-bin --all-targets -- -D warnings
+      - name: Storage, recovery, process crash and publisher tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cargo test --locked --no-fail-fast -p selvedge-gateway -p selvedge-opcua-write -p selvedge-opcua-common -p selvedge-command-mqtt -p selvedge-command -p selvedge-core -p selvedge-fs -p selvedge-wal -p selvedge-mqtt
+      - name: CLI and connector unit tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cargo test --locked -p selvedge-bin -p selvedge-connectors -p selvedge-tui --lib --bins
+      - name: Workspace selection and mapping activation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cargo test --locked -p selvedge-bin --test workspace_cli --test command_audit
+      - name: CLI smoke test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ./target/debug/selvedge.exe --help
+      - name: Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: selvedge-windows-x64
+          path: |
+            target/debug/selvedge.exe
+            target/debug/selvedge-gateway.exe

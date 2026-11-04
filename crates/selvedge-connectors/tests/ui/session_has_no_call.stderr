@@ -1,0 +1,14 @@
+error[E0599]: the method `call` exists for reference `&ReadOnlySession`, but its trait bounds were not satisfied
+  --> tests/ui/session_has_no_call.rs:13:21
+   |
+13 |     let _ = session.call(vec![CallMethodRequest::default()]).await;
+   |                     ^^^^ method cannot be called on `&ReadOnlySession` due to unsatisfied trait bounds
+   |
+  ::: src/opcua/session.rs
+   |
+   | pub struct ReadOnlySession {
+   | -------------------------- doesn't satisfy `ReadOnlySession: Fn<_>`
+   |
+   = note: the following trait bounds were not satisfied:
+           `ReadOnlySession: Fn<_>`
+           which is required by `&ReadOnlySession: Fn<_>`

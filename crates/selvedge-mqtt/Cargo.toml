@@ -1,0 +1,31 @@
+[package]
+name = "selvedge-mqtt"
+description = "MQTT adapter for Weft (WeftTransport over rumqttc, ADR 0018)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+selvedge-fs.workspace = true
+async-trait.workspace = true
+crc32c.workspace = true
+futures-core.workspace = true
+prost.workspace = true
+rumqttc.workspace = true
+selvedge-core.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tracing.workspace = true
+
+[dev-dependencies]
+prost-reflect.workspace = true
+protox.workspace = true
+selvedge-core = { workspace = true, features = ["test-support"] }
+selvedge-wal = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "test-util"] }
+
+[lints]
+workspace = true

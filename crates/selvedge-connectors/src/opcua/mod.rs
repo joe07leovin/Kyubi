@@ -1,0 +1,62 @@
+//! The OPC UA source (ADR 0008, 0011).
+//!
+//! Built step by step in milestone M2. So far: configuration, node
+//! addresses by namespace URI, mapping values to readings, the
+//! read-only session, browsing, subscriptions, and the source itself
+//! (reconnects, gaps, the stall watchdog, shutdown).
+
+mod backfill;
+mod backfill_hub;
+mod backoff;
+mod browse;
+mod certificate;
+mod config;
+mod history;
+mod history_support;
+mod insecure;
+mod mapping;
+mod node;
+mod properties;
+mod queue;
+mod session;
+mod source;
+mod subscription;
+mod transport;
+
+pub use backfill::{
+    BackfillChannel, BackfillJob, BackfillOutput, BackfillSettings, BackfillWorker, HistoryReader,
+    HistorySupportLookup, LiveLoad, StoredReadings,
+};
+pub use backfill_hub::BackfillHub;
+pub use browse::{
+    BrowseError, BrowseOptions, BrowseReport, BrowsedVariable, LimitReached, SkipReason, Skipped,
+    ValueRank, browse,
+};
+pub use certificate::{
+    CertificateError, ClientCertificate, DEFAULT_VALIDITY_DAYS, EXPIRY_WARNING, application_uri,
+    create_client_certificate, read_client_certificate,
+};
+pub use config::{
+    Browse, ConfigError, ConfigWarning, DELIVERY_QUEUE_FLOOR, DELIVERY_QUEUE_MARGIN,
+    DeliveryQueueSize, EndpointUrl, Identity, InsecureAcknowledged, Jitter, MAX_KEEP_ALIVE_COUNT,
+    MIN_DEAD_SESSION_MS, MIN_LIFETIME_COUNT, OpcUaChannel, OpcUaConfig, OpcUaDevice,
+    OpcUaDeviceBuilder, OpcUaSection, PasswordSource, Policy, PolicyChoice, Problem,
+    QUEUE_SIZE_CAP, QueueSizeOrigin, Reconnect, Security, Timeouts, delivery_queue_minimum,
+    queue_size_for, values_per_publish,
+};
+pub use history::{HistoryEnd, HistoryError, RawHistory, RawHistoryQuery};
+pub use history_support::{HistoryCapabilities, classify as classify_history_support};
+pub use insecure::{StaleFolders, remove_stale_insecure_folders};
+pub use mapping::{Mapped, MappingError, Received, map_data_value};
+pub use node::{
+    Identifier, Namespace, Namespaces, NodeAddress, NodeAddressError, STANDARD_NAMESPACE_URI,
+    UnaddressableNode, UnknownNamespace,
+};
+pub use properties::{EngineeringProperties, read_properties};
+pub use queue::OverflowCounters;
+pub use session::{
+    HistoryHandle, MonitoredItemId, ReadOnlySession, SessionError, SessionEvents, SubscriptionId,
+    SubscriptionSettings, verify_server_certificate,
+};
+pub use source::OpcUaSource;
+pub use subscription::{DeviceSubscription, RejectedChannel, Rejection};

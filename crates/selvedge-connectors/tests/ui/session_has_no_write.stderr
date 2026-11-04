@@ -1,0 +1,5 @@
+error[E0599]: no method named `write` found for reference `&ReadOnlySession` in the current scope
+ --> tests/ui/session_has_no_write.rs:6:21
+  |
+6 |     let _ = session.write(&[WriteValue::default()]).await;
+  |                     ^^^^^ method not found in `&ReadOnlySession`
