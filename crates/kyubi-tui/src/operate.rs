@@ -143,7 +143,7 @@ impl OperateApp {
                     && s.freshness(now, Duration::from_secs(5)) == Freshness::Fresh
             })
     }
-    fn trend(&self, now: TimestampMs, width: usize) -> String {
+    fn trend(&self, now: TimestampMs, width: usize) -> (String, f64, usize) {
         let width = width.min(WINDOW as usize);
         let end = now.get().div_euclid(1000);
         let visible: Vec<_> = (end - width as i64 + 1..=end)
@@ -155,7 +155,8 @@ impl OperateApp {
             })
             .collect();
         let max = visible.iter().flatten().copied().fold(0.0, f64::max);
-        visible
+        let samples = visible.iter().flatten().count();
+        let graph = visible
             .into_iter()
             .map(|point| match point {
                 None => {
@@ -178,7 +179,8 @@ impl OperateApp {
                     }
                 }
             })
-            .collect()
+            .collect();
+        (graph, max, samples)
     }
     /// Render at any terminal size, using timestamped cached evidence only.
     pub fn render(&self, frame: &mut Frame, now: TimestampMs) {
@@ -222,9 +224,8 @@ impl OperateApp {
                 };
                 (
                     format!(
-                        "{freshness:?} | last sampled {phase} | updated {} | instance {}",
-                        age(Some(s.at), now),
-                        s.instance.get()
+                        "Collector {phase} | {freshness:?} | sampled {}",
+                        age(Some(s.at), now)
                     ),
                     if self.usable(now) {
                         t.accent()
@@ -242,32 +243,34 @@ impl OperateApp {
             Paragraph::new(vec![
                 Line::styled(t.fit(&notice, area.width as usize), style),
                 Line::styled(
-                    " Session evidence and delivery acknowledgements are separate.",
+                    " Select a source or publisher below for its latest evidence.",
                     t.dim(),
                 ),
             ]),
             rows[1],
         );
+        let activity_height = rows[2].height.saturating_sub(3).clamp(3, 8);
+        let dashboard = Layout::vertical([Constraint::Length(activity_height), Constraint::Min(2)])
+            .split(rows[2]);
+        self.activity(frame, dashboard[0], now);
         if area.width >= 120 {
-            let nav = (area.width / 5).clamp(22, 30);
-            let right = (area.width / 3).clamp(36, 48);
             let columns = Layout::horizontal([
-                Constraint::Length(nav),
-                Constraint::Min(32),
-                Constraint::Length(right),
+                Constraint::Percentage(27),
+                Constraint::Percentage(30),
+                Constraint::Percentage(43),
             ])
-            .split(rows[2]);
-            self.sources(frame, columns[0], now);
-            self.activity(frame, columns[1], now);
+            .split(dashboard[1]);
+            self.connections(frame, columns[0], now, false);
+            self.connections(frame, columns[1], now, true);
             self.inspector(frame, columns[2], now);
+        } else if area.width >= 72 {
+            let columns =
+                Layout::horizontal([Constraint::Percentage(40), Constraint::Percentage(60)])
+                    .split(dashboard[1]);
+            self.connections(frame, columns[0], now, self.delivery);
+            self.inspector(frame, columns[1], now);
         } else {
-            let panes = Layout::vertical([
-                Constraint::Length(11.min(rows[2].height / 2 + 2)),
-                Constraint::Min(2),
-            ])
-            .split(rows[2]);
-            self.activity(frame, panes[0], now);
-            self.sources(frame, panes[1], now);
+            self.connections(frame, dashboard[1], now, self.delivery);
         }
         let mut hints = Vec::new();
         for (key, label) in [
@@ -308,16 +311,17 @@ impl OperateApp {
             self.overlay(frame, area, " Inspector ", Vec::new(), now, true);
         }
     }
-    fn sources(&self, frame: &mut Frame, area: Rect, now: TimestampMs) {
+    fn connections(&self, frame: &mut Frame, area: Rect, now: TimestampMs, delivery: bool) {
         let t = self.theme;
+        let focused = self.delivery == delivery;
         let block = panel(
-            if self.delivery {
-                " Delivery faces "
+            if delivery {
+                " Kyubi Host / publishers "
             } else {
                 " Sources "
             },
             t,
-            true,
+            focused,
         );
         let inside = block.inner(area);
         frame.render_widget(block, area);
@@ -327,18 +331,18 @@ impl OperateApp {
         };
         let capacity = inside.height.max(1) as usize;
         let mut lines = Vec::new();
-        if self.delivery {
+        if delivery {
             let start = self.face.saturating_sub(capacity / 2);
             for (i, f) in snapshot.faces.iter().enumerate().skip(start).take(capacity) {
                 let label = format!(
                     "{} {:<11} {}",
-                    if i == self.face { ">" } else { " " },
+                    if focused && i == self.face { ">" } else { " " },
                     link(f.link.map(|l| l.state)),
                     f.name
                 );
                 lines.push(Line::styled(
                     t.fit(&label, inside.width as usize),
-                    if i == self.face {
+                    if focused && i == self.face {
                         t.selection()
                     } else if self.usable(now) {
                         t.link(f.link.map(|l| l.state))
@@ -361,13 +365,17 @@ impl OperateApp {
             {
                 let label = format!(
                     "{} {:<11} {}",
-                    if i == self.source { ">" } else { " " },
+                    if focused && i == self.source {
+                        ">"
+                    } else {
+                        " "
+                    },
                     link(s.link.map(|l| l.state)),
                     s.device
                 );
                 lines.push(Line::styled(
                     t.fit(&label, inside.width as usize),
-                    if i == self.source {
+                    if focused && i == self.source {
                         t.selection()
                     } else if self.usable(now) {
                         t.link(s.link.map(|l| l.state))
@@ -404,87 +412,67 @@ impl OperateApp {
                 )
             },
         );
-        let rows = vec![
-            format!("Traffic   {rate}"),
-            format!(
-                "Payload   {} bytes/s",
-                s.payload_rate
-                    .map_or_else(|| "unavailable".into(), |r| format!("{:.1}", r.per_second))
+        let chart_width = usize::from(inside.width.min(60));
+        let (graph, peak, samples) = self.trend(now, chart_width);
+        let mut lines = vec![Line::styled(
+            t.fit(
+                &format!("Readings per second   {rate}"),
+                inside.width as usize,
             ),
+            t.heading(),
+        )];
+        if samples >= 2 && self.usable(now) {
+            lines.push(Line::styled(
+                t.fit(
+                    &format!("Last {chart_width}s | peak {peak:.1}/s | newest at right"),
+                    inside.width as usize,
+                ),
+                t.dim(),
+            ));
+            lines.push(Line::styled(graph, t.accent()));
+        } else {
+            lines.push(Line::styled(
+                if self.usable(now) {
+                    "Waiting for trend samples"
+                } else {
+                    "Trend unavailable"
+                },
+                t.dim(),
+            ));
+        }
+        let raw_head = s
+            .raw_head
+            .map_or_else(|| "unavailable".into(), |v| v.get().to_string());
+        let payload = s.payload_rate.map_or_else(
+            || "unavailable".into(),
+            |r| format!("{:.1} bytes/s", r.per_second),
+        );
+        for line in [
             format!(
-                "Sealed    {} values / {} gaps",
+                "WAL   {} readings | {} gaps | head {raw_head}",
                 s.sealed_values, s.sealed_gaps
             ),
             format!(
-                "Raw head  {}",
-                s.raw_head
-                    .map_or_else(|| "unavailable".into(), |v| v.get().to_string())
-            ),
-            format!(
-                "Append+sync {} / worst {}",
+                "Payload {payload} | WAL sync {} | worst {}",
                 duration(s.append),
                 duration(s.worst_append)
             ),
-            format!("Append failures {}", s.append_failures),
-        ];
-        let mut lines: Vec<_> = rows
-            .into_iter()
-            .map(|row| Line::raw(t.fit(&row, inside.width as usize)))
-            .collect();
+        ] {
+            lines.push(Line::raw(t.fit(&line, inside.width as usize)));
+        }
         lines.push(Line::styled(
-            format!("Trend: last {}s of 60s", inside.width.min(60)),
-            t.heading(),
-        ));
-        lines.push(Line::styled(
-            self.trend(now, inside.width as usize),
-            if self.usable(now) {
-                t.accent()
-            } else {
+            format!("WAL append failures   {}", s.append_failures),
+            if s.append_failures == 0 {
                 t.dim()
+            } else {
+                t.failure()
             },
         ));
-        if inside.height > 10 {
-            lines.push(Line::raw(""));
-            lines.push(Line::styled(
-                "DELIVERY / persisted raw-record backlog",
-                t.heading(),
-            ));
-            for (i, f) in s.faces.iter().enumerate() {
-                let text = format!(
-                    "{} {}: {} records / PUBACK {}",
-                    if self.delivery && self.face == i {
-                        ">"
-                    } else {
-                        " "
-                    },
-                    f.name,
-                    f.backlog_records
-                        .map_or_else(|| "unavailable".into(), |n| n.to_string()),
-                    duration(f.puback)
-                );
-                lines.push(Line::styled(
-                    t.fit(&text, inside.width as usize),
-                    if self.delivery && self.face == i {
-                        t.selection()
-                    } else {
-                        t.surface()
-                    },
-                ));
-            }
-            if let Some(d) = &s.decision {
-                lines.push(Line::raw(""));
-                lines.push(Line::styled("RUNTIME SELECTION", t.heading()));
-                lines.push(Line::raw(t.fit(
-                    &format!("{:?} / {}", d.outcome, d.record),
-                    inside.width as usize,
-                )));
-            }
-        }
         frame.render_widget(Paragraph::new(lines), inside);
     }
     fn inspector(&self, frame: &mut Frame, area: Rect, now: TimestampMs) {
         let t = self.theme;
-        let block = panel(" Inspector / evidence ", t, false);
+        let block = panel(" Selected connection ", t, false);
         let inside = block.inner(area);
         frame.render_widget(block, area);
         let mut lines = Vec::new();
@@ -663,14 +651,14 @@ mod tests {
         s.values_rate = None;
         app.update(Ok(s.clone()), s.at);
         assert_eq!(app.history.len(), 1);
-        assert!(app.trend(s.at, 60).chars().all(|c| c == '·'));
+        assert!(app.trend(s.at, 60).0.chars().all(|c| c == '·'));
         s.at = TimestampMs::new(1_004_000);
         s.values_rate = Some(kyubi_core::operations::Rate {
             per_second: 0.0,
             window: Duration::from_secs(1),
         });
         app.update(Ok(s.clone()), s.at);
-        assert!(app.trend(s.at, 5).ends_with("···▁"));
+        assert!(app.trend(s.at, 5).0.ends_with("···▁"));
         app.update(Ok(s.clone()), s.at);
         assert_eq!(
             app.history.len(),

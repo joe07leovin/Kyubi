@@ -71,6 +71,28 @@ fn snapshots_include_colours_selection_overlays_and_fallbacks() {
     check("operate-ascii-80x24.snap", &buffer);
     assert!(plain_text(&buffer).is_ascii());
 }
+
+#[test]
+fn dashboard_explains_the_trend_and_separates_sources_from_publishers() {
+    let theme = Theme::new(false, true);
+    let app = app(theme);
+    let compact = plain_text(&render(&app, 80, 24, 60_000));
+    assert!(compact.contains("Readings per second"));
+    assert!(compact.contains("Last 60s | peak"));
+    assert!(compact.contains("newest at right"));
+    assert!(compact.contains("Selected connection"));
+    let wide = plain_text(&render(&app, 160, 50, 60_000));
+    assert!(wide.contains("Sources"));
+    assert!(wide.contains("Kyubi Host / publishers"));
+
+    let mut first = OperateApp::new(theme);
+    let sample = fixture::snapshot();
+    let now = sample.at;
+    first.update(Ok(sample), now);
+    let text = plain_text(&render(&first, 80, 24, now.get()));
+    assert!(text.contains("Waiting for trend samples"));
+    assert!(!text.contains("newest at right"));
+}
 #[test]
 fn style_and_error_evidence_do_not_depend_on_colour() {
     let mut app = app(Theme::new(false, true));
