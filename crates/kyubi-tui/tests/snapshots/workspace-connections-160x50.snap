@@ -1,8 +1,8 @@
 TEXT 160x50
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
 ╭Plant structure───────────────────╮╭ Browse a connection ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│                                  ││Select a connection in the plant tree and press Enter to discover its signals.                                            │
-│ ▸ batch-plc                      ││                                                                                                                          │
+│                                  ││Select a connection and press Enter to discover its signals.                                                              │
+│ ▸ batch-plc                      ││m Model   o Ontology                                                                                                      │
 │   Not browsed                    ││                                                                                                                          │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │

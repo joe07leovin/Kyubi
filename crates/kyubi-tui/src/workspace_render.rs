@@ -2,6 +2,7 @@
 use crate::theme::Theme;
 use crate::workspace::{BULK_ACTIONS, ROW_FIELDS, Screen, WorkspaceApp};
 use kyubi_core::mapping_workspace::SignalKey;
+use kyubi_core::ports::{WorkspaceReference, WorkspaceReferenceKind};
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
@@ -43,11 +44,119 @@ fn overlay(frame: &mut Frame, area: Rect, title: &str, text: Text<'_>, t: Theme)
     );
 }
 
+fn render_reference(
+    frame: &mut Frame,
+    area: Rect,
+    t: Theme,
+    kind: WorkspaceReferenceKind,
+    data: Result<&WorkspaceReference, &String>,
+    cursor: usize,
+    scroll: u16,
+) {
+    let model = kind == WorkspaceReferenceKind::Model;
+    let title = if model { " Plant model " } else { " Ontology " };
+    let rows = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(4),
+        Constraint::Length(1),
+    ])
+    .split(area);
+    frame.render_widget(Block::default().style(t.surface()), area);
+    frame.render_widget(
+        Paragraph::new(" F1 Configure  /  Read-only reference").style(t.bar()),
+        rows[0],
+    );
+    frame.render_widget(
+        Paragraph::new(if model {
+            "Up/Down select | Enter class | PgUp/PgDn details | o Ontology | Esc back"
+        } else {
+            "Up/Down select | PgUp/PgDn details | m Model | Esc back"
+        })
+        .style(t.bar()),
+        rows[2],
+    );
+    let view = match data {
+        Ok(view) if !view.entries.is_empty() => view,
+        Ok(view) => {
+            frame.render_widget(
+                Paragraph::new(format!("{}\nNo entries to display.", view.summary))
+                    .wrap(Wrap { trim: true })
+                    .block(panel(title, t)),
+                rows[1],
+            );
+            return;
+        }
+        Err(error) => {
+            frame.render_widget(
+                Paragraph::new(error.as_str())
+                    .style(t.failure())
+                    .wrap(Wrap { trim: true })
+                    .block(panel(title, t)),
+                rows[1],
+            );
+            return;
+        }
+    };
+    let panes = if area.width >= 100 {
+        Layout::horizontal([Constraint::Percentage(42), Constraint::Percentage(58)]).split(rows[1])
+    } else {
+        Layout::vertical([Constraint::Percentage(44), Constraint::Percentage(56)]).split(rows[1])
+    };
+    let block = panel(title, t);
+    let inside = block.inner(panes[0]);
+    let capacity = usize::from(inside.height.saturating_sub(1));
+    let start = cursor.saturating_sub(capacity.saturating_sub(1));
+    let mut lines = vec![Line::styled(
+        t.fit(&view.summary, inside.width as usize),
+        t.dim(),
+    )];
+    lines.extend(
+        view.entries
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(capacity)
+            .map(|(index, entry)| {
+                Line::styled(
+                    t.fit(&entry.label, inside.width as usize),
+                    if index == cursor {
+                        t.selection()
+                    } else {
+                        t.surface()
+                    },
+                )
+            }),
+    );
+    frame.render_widget(Paragraph::new(lines).block(block), panes[0]);
+    if let Some(entry) = view.entries.get(cursor) {
+        let details = std::iter::once(Line::styled(entry.label.as_str(), t.heading()))
+            .chain(entry.details.iter().map(|line| Line::raw(line.as_str())))
+            .collect::<Vec<_>>();
+        frame.render_widget(
+            Paragraph::new(details)
+                .wrap(Wrap { trim: true })
+                .scroll((scroll, 0))
+                .block(panel(" Selected entry ", t)),
+            panes[1],
+        );
+    }
+}
+
 impl WorkspaceApp {
     /// Render metadata, explicit selection, collection intent and meaning.
     pub fn render(&mut self, frame: &mut Frame) {
         let t = Theme::new(self.no_color, self.utf8).with_nerd_icons(self.nerd_icons);
         let area = frame.area();
+        if let Screen::Reference {
+            kind,
+            data,
+            cursor,
+            scroll,
+        } = &self.screen
+        {
+            render_reference(frame, area, t, *kind, data.as_ref(), *cursor, *scroll);
+            return;
+        }
         frame.render_widget(Block::default().style(t.surface()), area);
         let chunks = Layout::default()
             .direction(Direction::Vertical)
@@ -346,7 +455,7 @@ impl WorkspaceApp {
             } else {
                 (
                     " Browse a connection ",
-                    "Select a connection in the plant tree and press Enter to discover its signals.",
+                    "Select a connection and press Enter to discover its signals.\nm Model   o Ontology",
                 )
             };
             frame.render_widget(Clear, table_area);
@@ -424,7 +533,7 @@ impl WorkspaceApp {
             frame.render_widget(Block::default().style(t.surface()), backdrop);
         }
         match &self.screen {
-            Screen::Review => {}
+            Screen::Review | Screen::Reference { .. } => {}
             Screen::Inspector { scroll } => {
                 let popup = centered(area, 100, area.height.saturating_sub(2));
                 frame.render_widget(Clear, popup);
@@ -640,7 +749,7 @@ impl WorkspaceApp {
                 centered(area, 92, 22),
                 "Workspace keys",
                 Text::raw(
-                    "Tab: connections / signals\nTree: Up/Down choose; Enter opens a branch or browses an empty connection\nLeft/Right fold/unfold; r refreshes the focused connection\nEsc during browse: cancel; previous draft unchanged\nSignals: j/k or arrows move; Enter/e edit meaning\n[ / ]: inspector Meaning / Source / Review pages\ni: expanded inspector; Left/Right tabs; j/k scroll; Esc back\n/: search; f: cycle All / Not sure / Yes / No\nSpace: select row; *: replace selection with visible signals in this branch\ng: select full equipment (connection + place + name)\nc: clear selection; hidden selections remain explicit\nb: selected actions, including multi-field form\nForm: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview\nPreview: y updates draft, Esc returns to the staged form\ny/n/u: THIS ROW mapping Yes / No / Not sure\ns: save retained draft; a: preview WHOLE workspace\nApply preview: j/k/PgDn scroll; y applies; Esc cancels\nr: refresh metadata preserving edits and original bases\nt: reviewed pattern capture / target proposals\nq or Ctrl+C: guarded quit; ? or Esc: close help\n\nBrowsing is not live collection. Collection and mapping\nanswers are independent. Apply requires run restart.\nNo export needed. No PLC writes.\nConnection creation/credentials remain in configuration.",
+                    "Tab: connections / signals\nm: plant model; o: ontology\nTree: Up/Down choose; Enter opens a branch or browses an empty connection\nLeft/Right fold/unfold; r refreshes the focused connection\nEsc during browse: cancel; previous draft unchanged\nSignals: j/k or arrows move; Enter/e edit meaning\n[ / ]: inspector Meaning / Source / Review pages\ni: expanded inspector; Left/Right tabs; j/k scroll; Esc back\n/: search; f: cycle All / Not sure / Yes / No\nSpace: select row; *: replace selection with visible signals in this branch\ng: select full equipment (connection + place + name)\nc: clear selection; hidden selections remain explicit\nb: selected actions, including multi-field form\nForm: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview\nPreview: y updates draft, Esc returns to the staged form\ny/n/u: THIS ROW mapping Yes / No / Not sure\ns: save retained draft; a: preview WHOLE workspace\nApply preview: j/k/PgDn scroll; y applies; Esc cancels\nr: refresh metadata preserving edits and original bases\nt: reviewed pattern capture / target proposals\nq or Ctrl+C: guarded quit; ? or Esc: close help\n\nBrowsing is not live collection. Collection and mapping\nanswers are independent. Apply requires run restart.\nNo export needed. No PLC writes.\nConnection creation/credentials remain in configuration.",
                 ),
                 t,
             );

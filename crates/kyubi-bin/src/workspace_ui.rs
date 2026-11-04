@@ -281,6 +281,18 @@ impl Backend {
 }
 
 impl WorkspaceIo for Backend {
+    fn reference(
+        &self,
+        kind: kyubi_core::ports::WorkspaceReferenceKind,
+    ) -> Result<kyubi_core::ports::WorkspaceReference, String> {
+        use kyubi_core::ports::WorkspaceReferenceKind::{Model, Ontology};
+        match kind {
+            Model => crate::model_show::reference(&self.config),
+            Ontology => crate::ontology_show::reference(&self.config),
+        }
+        .map_err(|error| format!("{error:#}"))
+    }
+
     fn connections(&self) -> Vec<WorkspaceConnection> {
         self.connections.clone()
     }

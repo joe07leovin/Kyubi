@@ -4,13 +4,24 @@ use kyubi_core::mapping_asset::AssetKey;
 use kyubi_core::mapping_review::ReviewFilter;
 use kyubi_core::mapping_rules::MappingStatus;
 use kyubi_core::mapping_workspace::{MappingWorkspace, RowField, SignalKey, WorkspaceConnection};
-use kyubi_core::ports::WorkspaceIo;
+use kyubi_core::ports::{WorkspaceIo, WorkspaceReference, WorkspaceReferenceKind};
 
 /// Overlay state; the connection/source/inspector panels remain underneath.
 #[derive(Debug, Clone)]
 pub enum Screen {
     /// Main workspace.
     Review,
+    /// Read-only model or ontology browser.
+    Reference {
+        /// Reference being viewed.
+        kind: WorkspaceReferenceKind,
+        /// Data loaded for this view or its read error.
+        data: Result<WorkspaceReference, String>,
+        /// Selected equipment or term.
+        cursor: usize,
+        /// Scroll offset of the selected entry's details.
+        scroll: u16,
+    },
     /// Full structured inspector, scrollable on small terminals.
     Inspector {
         /// Vertical scroll offset.
@@ -346,6 +357,53 @@ impl WorkspaceApp {
         }
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
+            Screen::Reference {
+                kind,
+                data,
+                mut cursor,
+                mut scroll,
+            } => {
+                match key.code {
+                    KeyCode::Esc | KeyCode::Char('q') => return false,
+                    KeyCode::Char('m') => {
+                        self.open_reference(WorkspaceReferenceKind::Model, None);
+                        return false;
+                    }
+                    KeyCode::Char('o') => {
+                        self.open_reference(WorkspaceReferenceKind::Ontology, None);
+                        return false;
+                    }
+                    KeyCode::Enter if kind == WorkspaceReferenceKind::Model => {
+                        if let Some(class) = data
+                            .as_ref()
+                            .ok()
+                            .and_then(|view| view.entries.get(cursor))
+                            .and_then(|entry| entry.class.as_deref())
+                        {
+                            self.open_reference(WorkspaceReferenceKind::Ontology, Some(class));
+                            return false;
+                        }
+                    }
+                    KeyCode::Up | KeyCode::Char('k') => {
+                        cursor = cursor.saturating_sub(1);
+                        scroll = 0;
+                    }
+                    KeyCode::Down | KeyCode::Char('j') => {
+                        let len = data.as_ref().map_or(0, |view| view.entries.len());
+                        cursor = cursor.saturating_add(1).min(len.saturating_sub(1));
+                        scroll = 0;
+                    }
+                    KeyCode::PageUp => scroll = scroll.saturating_sub(5),
+                    KeyCode::PageDown => scroll = scroll.saturating_add(5),
+                    _ => {}
+                }
+                self.screen = Screen::Reference {
+                    kind,
+                    data,
+                    cursor,
+                    scroll,
+                };
+            }
             Screen::Inspector { mut scroll } => match key.code {
                 KeyCode::Left | KeyCode::Char('[') => {
                     self.inspector_tab = self.inspector_tab.previous();
@@ -723,6 +781,34 @@ impl WorkspaceApp {
         false
     }
 
+    fn open_reference(&mut self, kind: WorkspaceReferenceKind, class: Option<&str>) {
+        let data = self.io.reference(kind).and_then(|view| {
+            if let Some(class) = class
+                && !view.entries.iter().any(|entry| entry.label == class)
+            {
+                return Err(format!(
+                    "Class {class} is absent from the configured ontology."
+                ));
+            }
+            Ok(view)
+        });
+        let cursor = class
+            .and_then(|class| {
+                data.as_ref()
+                    .ok()?
+                    .entries
+                    .iter()
+                    .position(|entry| entry.label == class)
+            })
+            .unwrap_or(0);
+        self.screen = Screen::Reference {
+            kind,
+            data,
+            cursor,
+            scroll: 0,
+        };
+    }
+
     fn review_key(&mut self, key: KeyEvent) -> bool {
         if key.code == KeyCode::Char('q')
             || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
@@ -748,6 +834,15 @@ impl WorkspaceApp {
         }
         if key.code == KeyCode::Char('i') {
             self.screen = Screen::Inspector { scroll: 0 };
+            return false;
+        }
+        if let KeyCode::Char(key @ ('m' | 'o')) = key.code {
+            let kind = if key == 'm' {
+                WorkspaceReferenceKind::Model
+            } else {
+                WorkspaceReferenceKind::Ontology
+            };
+            self.open_reference(kind, None);
             return false;
         }
         if self.connection_focus {

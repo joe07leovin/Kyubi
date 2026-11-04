@@ -268,6 +268,35 @@ pub trait DraftSave: Send {
     ) -> Result<crate::mapping_review::SerializedReview, String>;
 }
 
+/// Read-only reference available from Configure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceReferenceKind {
+    /// Applied plant model.
+    Model,
+    /// Configured ontology and effective rules.
+    Ontology,
+}
+
+/// One selectable entry in a workspace reference.
+#[derive(Debug, Clone)]
+pub struct WorkspaceReferenceEntry {
+    /// Equipment path or ontology term.
+    pub label: String,
+    /// Machine class to open from a model entry.
+    pub class: Option<String>,
+    /// Read-only detail lines for this entry.
+    pub details: Vec<String>,
+}
+
+/// Data for a Configure reference panel.
+#[derive(Debug, Clone)]
+pub struct WorkspaceReference {
+    /// Source identity or model summary.
+    pub summary: String,
+    /// Entries in display order.
+    pub entries: Vec<WorkspaceReferenceEntry>,
+}
+
 /// Composition boundary for the connection-first workspace. Network discovery
 /// runs outside the TUI thread; poll never blocks and cancellation is immediate.
 pub trait WorkspaceIo: Send {
@@ -285,6 +314,10 @@ pub trait WorkspaceIo: Send {
     fn poll(&mut self) -> Option<Result<crate::mapping_workspace::WorkspaceLoad, String>>;
     /// Cancel current discovery; late completions must be discarded.
     fn cancel(&mut self);
+    /// Read the applied model or ontology without changing the workspace.
+    fn reference(&self, _kind: WorkspaceReferenceKind) -> Result<WorkspaceReference, String> {
+        Err("workspace reference is unavailable".into())
+    }
     /// Saved reviewed equipment patterns available in this workspace.
     fn templates(&self) -> Result<Vec<String>, String> {
         Ok(Vec::new())

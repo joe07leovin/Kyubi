@@ -74,6 +74,34 @@ pub struct Fake {
     pub initial: Option<MappingWorkspace>,
 }
 impl WorkspaceIo for Fake {
+    fn reference(
+        &self,
+        kind: kyubi_core::ports::WorkspaceReferenceKind,
+    ) -> Result<kyubi_core::ports::WorkspaceReference, String> {
+        use kyubi_core::ports::{
+            WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind,
+        };
+        let entries = match kind {
+            WorkspaceReferenceKind::Model => vec![WorkspaceReferenceEntry {
+                label: "pbg / mixing / u200 / tank-201".into(),
+                class: Some("tank".into()),
+                details: vec!["level | batch-plc | m".into()],
+            }],
+            WorkspaceReferenceKind::Ontology => ["vessel", "tank"]
+                .into_iter()
+                .map(|label| WorkspaceReferenceEntry {
+                    label: label.into(),
+                    class: None,
+                    details: vec![format!("Rules for {label}")],
+                })
+                .collect(),
+        };
+        Ok(WorkspaceReference {
+            summary: "Test reference".into(),
+            entries,
+        })
+    }
+
     fn connections(&self) -> Vec<WorkspaceConnection> {
         vec![WorkspaceConnection {
             id: DeviceId::new("batch-plc").unwrap(),

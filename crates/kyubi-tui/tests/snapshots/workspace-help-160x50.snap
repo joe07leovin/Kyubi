@@ -15,6 +15,7 @@ TEXT 160x50
 │                                  ││                                                                                                                          │
 │                                 ╭Workspace keys────────────────────────────────────────────────────────────────────────────╮                                 │
 │                                 │ Tab: connections / signals                                                               │                                 │
+│                                 │ m: plant model; o: ontology                                                              │                                 │
 │                                 │ Tree: Up/Down choose; Enter opens a branch or browses an empty connection                │                                 │
 │                                 │ Left/Right fold/unfold; r refreshes the focused connection                               │                                 │
 │                                 │ Esc during browse: cancel; previous draft unchanged                                      │                                 │
@@ -27,13 +28,12 @@ TEXT 160x50
 │                                 │ c: clear selection; hidden selections remain explicit                                    │                                 │
 │                                 │ b: selected actions, including multi-field form                                          │                                 │
 │                                 │ Form: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview                        │                                 │
-│                                 │ Preview: y updates draft, Esc returns to the staged form                                 │                                 │
-│                                 │ y/n/u: THIS ROW mapping Yes / No / Not sure                                              │─────────────────────────────────╯
-│                                 │ s: save retained draft; a: preview WHOLE workspace                                       │─────────────────────────────────╮
+│                                 │ Preview: y updates draft, Esc returns to the staged form                                 │─────────────────────────────────╯
+│                                 │ y/n/u: THIS ROW mapping Yes / No / Not sure                                              │─────────────────────────────────╮
+│                                 │ s: save retained draft; a: preview WHOLE workspace                                       │                                 │
 │                                 │ Apply preview: j/k/PgDn scroll; y applies; Esc cancels                                   │                                 │
 │                                 │ r: refresh metadata preserving edits and original bases                                  │                                 │
 │                                 │ t: reviewed pattern capture / target proposals                                           │                                 │
-│                                 │ q or Ctrl+C: guarded quit; ? or Esc: close help                                          │                                 │
 │                                 ╰──────────────────────────────────────────────────────────────────────────────────────────╯                                 │
 │                                  ││ Measurement     level                                                                                                    │
 │                                  ││ UoM             —                                                                                                        │

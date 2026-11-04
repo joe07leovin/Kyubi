@@ -2,6 +2,7 @@ TEXT 80x24
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
 ╭╭Workspace keys──────────────────────────────────────────────────────────────╮╮
 ││ Tab: connections / signals                                                 ││
+││ m: plant model; o: ontology                                                ││
 ││ Tree: Up/Down choose; Enter opens a branch or browses an empty connection  ││
 ││ Left/Right fold/unfold; r refreshes the focused connection                 ││
 ││ Esc during browse: cancel; previous draft unchanged                        ││
@@ -11,16 +12,15 @@ TEXT 80x24
 ││ /: search; f: cycle All / Not sure / Yes / No                              ││
 ││ Space: select row; *: replace selection with visible signals in this       ││
 ││ branch                                                                     ││
-││ g: select full equipment (connection + place + name)                       ││
-││ c: clear selection; hidden selections remain explicit                      │╯
-││ b: selected actions, including multi-field form                            │╮
+││ g: select full equipment (connection + place + name)                       │╯
+││ c: clear selection; hidden selections remain explicit                      │╮
+││ b: selected actions, including multi-field form                            ││
 ││ Form: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview          ││
 ││ Preview: y updates draft, Esc returns to the staged form                   ││
 ││ y/n/u: THIS ROW mapping Yes / No / Not sure                                ││
 ││ s: save retained draft; a: preview WHOLE workspace                         ││
-││ Apply preview: j/k/PgDn scroll; y applies; Esc cancels                     ││
-╰│ r: refresh metadata preserving edits and original bases                    │╯
-Y│ t: reviewed pattern capture / target proposals                             │
+╰│ Apply preview: j/k/PgDn scroll; y applies; Esc cancels                     │╯
+Y│ r: refresh metadata preserving edits and original bases                    │
 A╰────────────────────────────────────────────────────────────────────────────╯
 Tab tree | Space select | b bulk | [ ] tabs | i details | a apply | s save | ?
 STYLES (inclusive column ranges: foreground/background/modifiers)

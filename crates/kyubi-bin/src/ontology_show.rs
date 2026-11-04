@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::Path;
 
 use anyhow::anyhow;
+use kyubi_core::ports::{WorkspaceReference, WorkspaceReferenceEntry};
 use serde_json::json;
 use termtree::Tree;
 
@@ -14,6 +15,63 @@ use crate::cli::OntologyShowArgs;
 use crate::mapping_view::Stored;
 use crate::ontology::{OntologyInfo, TermInfo};
 use crate::style::{self, Stream, Tone};
+
+pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
+    let channels = Channels::load(config).ok();
+    let path = channels.as_ref().and_then(|c| c.ontology.as_deref());
+    let info = crate::ontology::info(path).ok_or_else(|| anyhow!("no ontology can be read"))?;
+    let ontology = crate::ontology::load_or_shipped(path);
+    let stored = crate::mapping_view::load(config)?;
+    let usage = counts(&stored, |row| row.equipment_class.as_str());
+    let mut entries: Vec<_> =
+        info.machine_types
+            .iter()
+            .map(|term| {
+                let rules = ontology.effective_rules(&term.name);
+                let mut details = vec![
+                    term.description.clone(),
+                    format!(
+                        "Parent: {} | Mapped signals: {}",
+                        term.parent.as_deref().unwrap_or("None"),
+                        usage.get(term.name.as_str()).copied().unwrap_or(0),
+                    ),
+                ];
+                for (label, rules) in [
+                    ("Required", rules.must_have),
+                    ("Allowed", rules.can_have),
+                    ("Prohibited", rules.cannot_have),
+                    ("Parts", rules.parts),
+                ] {
+                    details.extend(rules.into_iter().map(|rule| {
+                        format!("{label}: {} (defined by {})", rule.measure, rule.origin)
+                    }));
+                }
+                WorkspaceReferenceEntry {
+                    label: term.name.clone(),
+                    class: None,
+                    details,
+                }
+            })
+            .collect();
+    let measure_usage = counts(&stored, |row| row.signal_property.as_str());
+    entries.extend(info.measures.iter().map(|term| WorkspaceReferenceEntry {
+        label: format!("Measure / {}", term.name),
+        class: None,
+        details: vec![
+            term.description.clone(),
+            format!("Parent: {}", term.parent.as_deref().unwrap_or("None")),
+            format!(
+                "Mapped signals: {}",
+                measure_usage.get(term.name.as_str()).copied().unwrap_or(0)
+            ),
+            format!("Synonyms: {}", term.synonyms.join(", ")),
+        ],
+    }));
+    Ok(WorkspaceReference {
+        summary: format!("{} v{} | Classes and measures", info.id, info.version),
+        entries,
+    })
+}
 
 /// Runs the command on the terminal.
 pub fn run(config: &Path, args: &OntologyShowArgs) -> anyhow::Result<()> {

@@ -9,6 +9,7 @@ use std::path::Path;
 use kyubi_core::SourceChannel;
 use kyubi_core::mapping_asset::AssetKey;
 use kyubi_core::mapping_rules::RawMappingRow;
+use kyubi_core::ports::{WorkspaceReference, WorkspaceReferenceEntry};
 use serde_json::json;
 use termtree::Tree;
 
@@ -18,6 +19,7 @@ use crate::style::{self, Stream, Tone};
 
 /// One signal of a piece of equipment.
 struct Signal {
+    device: String,
     name: String,
     measure: String,
     uom: String,
@@ -28,6 +30,7 @@ struct Signal {
 impl Signal {
     fn of(row: &RawMappingRow) -> Self {
         Self {
+            device: row.device.clone(),
             name: row.signal.clone(),
             measure: row.signal_property.clone(),
             uom: row.uom.clone(),
@@ -53,6 +56,46 @@ impl Signal {
         }
         parts.join(", ")
     }
+}
+
+pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
+    let channels = crate::workspace::load(config)?;
+    let stored = crate::mapping_view::load(config)?;
+    let configured = crate::mapping_import::configured_channels(&channels, false)?;
+    let model = Model::build(&stored, &configured, None);
+    let mut entries = Vec::new();
+    for (site, areas) in &model.sites {
+        for (area, units) in areas {
+            for (unit, equipment) in units {
+                for (name, (class, signals)) in equipment {
+                    let mut details = vec![format!(
+                        "Class: {}",
+                        if class.is_empty() {
+                            "Unspecified"
+                        } else {
+                            class
+                        }
+                    )];
+                    details.extend(signals.iter().map(|signal| {
+                        format!("{} | {} | {}", signal.name, signal.device, signal.details())
+                    }));
+                    entries.push(WorkspaceReferenceEntry {
+                        label: format!("{site} / {area} / {unit} / {name}"),
+                        class: (!class.is_empty()).then(|| class.clone()),
+                        details,
+                    });
+                }
+            }
+        }
+    }
+    Ok(WorkspaceReference {
+        summary: format!(
+            "Applied mapping | {} equipment | {} unmapped tags",
+            entries.len(),
+            model.unmapped()
+        ),
+        entries,
+    })
 }
 
 /// `equipment → (machine type, signals)`, per unit. Names are normalised (`AssetKey`), so

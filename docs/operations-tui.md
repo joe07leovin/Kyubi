@@ -9,9 +9,14 @@ inference and auto-promotion are not existing Kyubi capabilities.
 
 | Workspace | Purpose | Primary content |
 |---|---|---|
-| Configure | Engineer reviews collection and meaning | Existing connection tree, signals, inspector, bulk edits and Excel exchange. Keep these working. |
+| Configure | Engineer reviews collection and meaning | Connection tree, signals, inspector, bulk edits, Excel exchange, and read-only Model and Ontology views. |
 | Operate | See whether data is moving | Connector tree, traffic/rate trends, measured latency, WAL append health, publication lag and last runtime activation. |
 | Inspect | Follow evidence | Read-only raw/mapping/write WAL timeline, record details, hashes, command history and linked RecordRefs. |
+
+In Configure, press **m** for the applied plant model or **o** for the ontology.
+Select equipment in Model and press **Enter** to open its class in Ontology.
+Use **Page Up** and **Page Down** to scroll details, and **Esc** to return to
+Configure. Model reflects the applied mapping and excludes pending draft edits.
 
 Operate starts with three regions, using the existing Theme and terminal-native
 background. Width follows content and minimum usable sizes, rather than forcing

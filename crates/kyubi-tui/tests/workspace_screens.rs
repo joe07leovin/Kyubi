@@ -11,6 +11,32 @@ use ratatui::{
 };
 
 #[test]
+fn model_opens_the_selected_equipment_class_at_both_sizes() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use kyubi_tui::render::plain_text;
+
+    for (width, height) in [(80, 24), (160, 50)] {
+        let (mut app, _) = fake::app();
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        app.key(KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE));
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let screen = plain_text(terminal.backend().buffer());
+        assert!(screen.contains("Plant model"));
+        assert!(screen.contains("level | batch-plc | m"));
+
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let screen = plain_text(terminal.backend().buffer());
+        assert!(screen.contains("Ontology"));
+        assert!(screen.contains("Rules for tank"));
+        assert!(!screen.contains("Rules for vessel"));
+
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(matches!(app.screen, Screen::Review));
+    }
+}
+
+#[test]
 fn configure_explains_how_to_browse_and_shows_pending_discovery() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use kyubi_tui::{render::plain_text, workspace::WorkspaceApp};
