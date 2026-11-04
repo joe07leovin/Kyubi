@@ -109,6 +109,42 @@ fn paused_head_does_not_move_selection_and_follow_pauses_on_inspection() {
 }
 
 #[test]
+fn business_scans_empty_windows_until_it_finds_records() {
+    let mut app = InspectApp::business(Theme::new(false, true));
+    let mut empty = page();
+    empty.records.clear();
+    empty.head = SeqId::new(1500).ok();
+    empty.more = true;
+
+    for (after, through) in [(None, 500), (SeqId::new(500).ok(), 1000)] {
+        let (generation, job) = app.take_work().unwrap();
+        let kyubi_tui::inspect::Job::Page(request) = job else {
+            panic!("expected a page request");
+        };
+        assert_eq!(request.after, after);
+        assert_eq!(request.query, "kind:businessobservation");
+        empty.through = SeqId::new(through).ok();
+        app.receive(generation, Ok(Reply::Page(empty.clone())));
+    }
+
+    let (generation, job) = app.take_work().unwrap();
+    let kyubi_tui::inspect::Job::Page(request) = job else {
+        panic!("expected a page request");
+    };
+    assert_eq!(request.after, SeqId::new(1000).ok());
+    let mut found = empty;
+    found.records = vec![page().records.remove(0)];
+    found.records[0].reference.seq = SeqId::new(1100).unwrap();
+    found.records[0].kind = RecordType::BusinessObservation;
+    found.records[0].summary = "Corrective work order".into();
+    found.through = found.head;
+    found.more = false;
+    app.receive(generation, Ok(Reply::Page(found)));
+
+    assert!(app.take_work().is_none());
+    assert!(plain_text(&render(&app, 160, 50)).contains("Corrective work order"));
+}
+#[test]
 fn links_keep_chain_identity_missing_data_is_not_corruption_and_stale_replies_are_ignored() {
     let mut app = app(Theme::new(false, true));
     app.key(key(KeyCode::Char('l')));

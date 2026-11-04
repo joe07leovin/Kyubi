@@ -158,6 +158,18 @@ impl InspectApp {
                     self.follow = false;
                     return;
                 }
+                // A Business page should start at a match, even when the raw
+                // WAL contains several scan windows of telemetry in between.
+                if self.business
+                    && !self.request.query.is_empty()
+                    && page.records.is_empty()
+                    && page.more
+                    && page.through > self.request.after
+                {
+                    self.request.after = page.through;
+                    self.queue(Job::Page(self.request.clone()));
+                    return;
+                }
                 self.selected = self
                     .wanted
                     .and_then(|id| page.records.iter().position(|r| r.reference.seq == id))
