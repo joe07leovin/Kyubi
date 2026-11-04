@@ -2,13 +2,13 @@
 use crate::{
     operate::OperateApp,
     theme::Theme,
-    workspace::{Screen, WorkspaceApp},
+    workspace::{ReferenceBrowser, Screen, WorkspaceApp},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use kyubi_core::{
     TimestampMs,
     operations::{Snapshot, StatusError},
-    ports::WorkspaceIo,
+    ports::{WorkspaceIo, WorkspaceReferenceKind},
 };
 use ratatui::{
     Frame,
@@ -28,6 +28,10 @@ pub enum Tab {
     Inspect,
     /// Business revisions and their record context.
     Business,
+    /// Applied plant mapping.
+    Model,
+    /// Configured classes, measures, and inherited rules.
+    Ontology,
 }
 /// Persistent workspace controllers owned by one terminal session.
 pub struct Shell {
@@ -39,6 +43,9 @@ pub struct Shell {
     pub inspect: crate::inspect::InspectApp,
     /// Independent business evidence browser.
     pub business: crate::inspect::InspectApp,
+    model: Option<ReferenceBrowser>,
+    ontology: Option<ReferenceBrowser>,
+    ontology_linked: bool,
     /// Currently visible workspace.
     pub tab: Tab,
     /// Shared terminal theme.
@@ -55,6 +62,9 @@ impl Shell {
             operate: OperateApp::new(theme),
             inspect: crate::inspect::InspectApp::new(theme),
             business: crate::inspect::InspectApp::business(theme),
+            model: None,
+            ontology: None,
+            ontology_linked: false,
             tab: Tab::Configure,
             theme,
         }
@@ -69,7 +79,66 @@ impl Shell {
     pub fn status(&mut self, result: Result<Snapshot, StatusError>, now: TimestampMs) {
         self.operate.update(result, now);
     }
-    /// Switch with F1 through F4; Tab retains its existing in-workspace meaning.
+    fn show_reference(&mut self, tab: Tab) {
+        let (slot, kind) = if tab == Tab::Model {
+            (&mut self.model, WorkspaceReferenceKind::Model)
+        } else {
+            (&mut self.ontology, WorkspaceReferenceKind::Ontology)
+        };
+        if slot.is_none() {
+            *slot = Some(self.configure.reference(kind, None));
+        }
+        self.tab = tab;
+    }
+
+    fn reference_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Esc => {
+                self.tab = if self.tab == Tab::Ontology && self.ontology_linked {
+                    self.ontology_linked = false;
+                    Tab::Model
+                } else {
+                    Tab::Configure
+                };
+            }
+            KeyCode::Char('m') => self.show_reference(Tab::Model),
+            KeyCode::Char('o') => self.show_reference(Tab::Ontology),
+            KeyCode::Enter if self.tab == Tab::Model => {
+                if let Some(class) = self
+                    .model
+                    .as_ref()
+                    .and_then(ReferenceBrowser::selected_class)
+                {
+                    self.ontology = Some(
+                        self.configure
+                            .reference(WorkspaceReferenceKind::Ontology, Some(class)),
+                    );
+                    self.ontology_linked = true;
+                    self.tab = Tab::Ontology;
+                }
+            }
+            KeyCode::Char('r') => {
+                if self.tab == Tab::Model {
+                    self.model = None;
+                } else {
+                    self.ontology = None;
+                }
+                self.show_reference(self.tab);
+            }
+            _ => {
+                let browser = if self.tab == Tab::Model {
+                    &mut self.model
+                } else {
+                    &mut self.ontology
+                };
+                if let Some(browser) = browser {
+                    browser.navigate(code);
+                }
+            }
+        }
+    }
+
+    /// Switch with F1 through F6; Tab retains its existing in-workspace meaning.
     pub fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return false;
@@ -89,6 +158,14 @@ impl Shell {
             }
             KeyCode::F(4) => {
                 self.tab = Tab::Business;
+                return false;
+            }
+            KeyCode::F(5) => {
+                self.show_reference(Tab::Model);
+                return false;
+            }
+            KeyCode::F(6) => {
+                self.show_reference(Tab::Ontology);
                 return false;
             }
             _ => {}
@@ -111,6 +188,18 @@ impl Shell {
                 .key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
         }
         match self.tab {
+            Tab::Configure
+                if !self.configure.help
+                    && matches!(self.configure.screen, Screen::Review)
+                    && matches!(key.code, KeyCode::Char('m' | 'o')) =>
+            {
+                self.show_reference(if key.code == KeyCode::Char('m') {
+                    Tab::Model
+                } else {
+                    Tab::Ontology
+                });
+                false
+            }
             Tab::Configure => self.configure.key(key),
             Tab::Operate => self.operate.key(key),
             Tab::Business => {
@@ -119,6 +208,10 @@ impl Shell {
             }
             Tab::Inspect => {
                 self.inspect.key(key);
+                false
+            }
+            Tab::Model | Tab::Ontology => {
+                self.reference_key(key.code);
                 false
             }
         }
@@ -130,13 +223,36 @@ impl Shell {
             Tab::Operate => self.operate.render(frame, now),
             Tab::Inspect => self.inspect.render(frame),
             Tab::Business => self.business.render(frame),
+            Tab::Model | Tab::Ontology => {
+                let browser = if self.tab == Tab::Model {
+                    &self.model
+                } else {
+                    &self.ontology
+                };
+                if let Some(browser) = browser {
+                    crate::workspace_render::render_reference(
+                        frame,
+                        frame.area(),
+                        self.theme,
+                        browser,
+                        self.ontology_linked,
+                    );
+                }
+            }
         }
         let area = frame.area();
         let tabs = [
-            (Tab::Configure, " F1 Configure "),
-            (Tab::Operate, " F2 Operate "),
-            (Tab::Inspect, " F3 Inspect "),
-            (Tab::Business, " F4 Business "),
+            (
+                Tab::Configure,
+                "Configure",
+                "Cfg",
+                Color::Rgb(144, 188, 255),
+            ),
+            (Tab::Operate, "Operate", "Ops", Color::Rgb(99, 210, 238)),
+            (Tab::Inspect, "Inspect", "Log", Color::Rgb(252, 190, 104)),
+            (Tab::Business, "Business", "Biz", Color::Rgb(190, 158, 255)),
+            (Tab::Model, "Model", "Model", Color::Rgb(134, 219, 173)),
+            (Tab::Ontology, "Ontology", "Ont", Color::Rgb(239, 159, 193)),
         ];
         let chrome = if self.theme.no_color {
             self.theme.bar()
@@ -149,22 +265,34 @@ impl Shell {
             " Kyubi ",
             self.theme.heading().patch(self.theme.accent()),
         )];
-        for (tab, label) in tabs {
+        for (index, (tab, label, short, color)) in tabs.into_iter().enumerate() {
+            let label = if area.width >= 78 { label } else { short };
+            let icon = if self.configure.nerd_icons && self.theme.utf8 && area.width >= 80 {
+                match tab {
+                    Tab::Model => "\u{f1b3} ",
+                    Tab::Ontology => "\u{f0e8} ",
+                    _ => "",
+                }
+            } else {
+                ""
+            };
+            let key_style = if self.theme.no_color {
+                Style::default()
+            } else {
+                Style::default().fg(color)
+            };
+            let selection = if tab == self.tab {
+                self.theme.selection()
+            } else {
+                Style::default()
+            };
             spans.push(Span::styled(
-                label,
-                if tab == self.tab {
-                    self.theme.selection()
-                } else {
-                    Style::default()
-                },
+                format!(" F{} ", index + 1),
+                selection.patch(key_style),
             ));
+            spans.push(Span::styled(format!("{icon}{label}"), selection));
         }
-        if self.tab == Tab::Configure && matches!(self.configure.screen, Screen::Review) {
-            spans.push(Span::styled(" m ", self.theme.accent()));
-            spans.push(Span::raw("Model "));
-            spans.push(Span::styled(" o ", self.theme.accent()));
-            spans.push(Span::raw("Ontology"));
-        } else if self.tab != Tab::Configure {
+        if self.tab != Tab::Configure && area.width >= 92 {
             spans.push(Span::styled(" Read only", self.theme.dim()));
         }
         frame.render_widget(

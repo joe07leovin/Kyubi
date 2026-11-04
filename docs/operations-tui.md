@@ -13,10 +13,12 @@ inference and auto-promotion are not existing Kyubi capabilities.
 | Operate | See whether data is moving | Connector tree, traffic/rate trends, measured latency, WAL append health, publication lag and last runtime activation. |
 | Inspect | Follow evidence | Read-only raw/mapping/write WAL timeline, record details, hashes, command history and linked RecordRefs. |
 
-In Configure, press **m** for the applied plant model or **o** for the ontology.
-Select equipment in Model and press **Enter** to open its class in Ontology.
-Use **Page Up** and **Page Down** to scroll details, and **Esc** to return to
-Configure. Model reflects the applied mapping and excludes pending draft edits.
+Open the applied plant model with **F5 Model** or the ontology with **F6
+Ontology**. The **m** and **o** shortcuts also work from Configure. Select
+equipment in Model and press **Enter** to open its class. **Esc** from that
+class returns to the same equipment. Use **Page Up** and **Page Down** to scroll
+details and **r** to refresh either reference. Model reflects the applied mapping
+and excludes pending draft edits.
 
 Operate separates sealed ingress readings, publisher acknowledgement cursor
 movement, and sealed WAL writes into independently scaled trends. Egress sums

@@ -82,11 +82,18 @@ impl WorkspaceIo for Fake {
             WorkspaceReference, WorkspaceReferenceEntry, WorkspaceReferenceKind,
         };
         let entries = match kind {
-            WorkspaceReferenceKind::Model => vec![WorkspaceReferenceEntry {
-                label: "pbg / mixing / u200 / tank-201".into(),
-                class: Some("tank".into()),
-                details: vec!["level | batch-plc | m".into()],
-            }],
+            WorkspaceReferenceKind::Model => vec![
+                WorkspaceReferenceEntry {
+                    label: "pbg / mixing / u200 / tank-201".into(),
+                    class: Some("tank".into()),
+                    details: vec!["level | batch-plc | m".into()],
+                },
+                WorkspaceReferenceEntry {
+                    label: "pbg / mixing / u200 / vessel-202".into(),
+                    class: Some("vessel".into()),
+                    details: vec!["pressure | batch-plc | bar".into()],
+                },
+            ],
             WorkspaceReferenceKind::Ontology => ["vessel", "tank"]
                 .into_iter()
                 .map(|label| WorkspaceReferenceEntry {

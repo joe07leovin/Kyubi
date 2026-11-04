@@ -1,8 +1,9 @@
 //! Responsive workspace panels, using the existing terminal theme.
 use crate::theme::Theme;
+use crate::workspace::ReferenceBrowser;
 use crate::workspace::{BULK_ACTIONS, ROW_FIELDS, Screen, WorkspaceApp};
 use kyubi_core::mapping_workspace::SignalKey;
-use kyubi_core::ports::{WorkspaceReference, WorkspaceReferenceKind};
+use kyubi_core::ports::WorkspaceReferenceKind;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
@@ -44,15 +45,20 @@ fn overlay(frame: &mut Frame, area: Rect, title: &str, text: Text<'_>, t: Theme)
     );
 }
 
-fn render_reference(
+pub(crate) fn render_reference(
     frame: &mut Frame,
     area: Rect,
     t: Theme,
-    kind: WorkspaceReferenceKind,
-    data: Result<&WorkspaceReference, &String>,
-    cursor: usize,
-    scroll: u16,
+    browser: &ReferenceBrowser,
+    linked: bool,
 ) {
+    let ReferenceBrowser {
+        kind,
+        data,
+        cursor,
+        scroll,
+    } = browser;
+    let (kind, data, cursor, scroll) = (*kind, data.as_ref(), *cursor, *scroll);
     let model = kind == WorkspaceReferenceKind::Model;
     let title = if model { " Plant model " } else { " Ontology " };
     let rows = Layout::vertical([
@@ -63,14 +69,16 @@ fn render_reference(
     .split(area);
     frame.render_widget(Block::default().style(t.surface()), area);
     frame.render_widget(
-        Paragraph::new(" F1 Configure  /  Read-only reference").style(t.bar()),
+        Paragraph::new(" Kyubi  /  Read-only reference").style(t.bar()),
         rows[0],
     );
     frame.render_widget(
         Paragraph::new(if model {
-            "Up/Down select | Enter class | PgUp/PgDn details | o Ontology | Esc back"
+            "Up/Down select | Enter class | PgUp/PgDn details | r refresh | Esc back"
+        } else if linked {
+            "Up/Down select | PgUp/PgDn details | r refresh | Esc back to equipment"
         } else {
-            "Up/Down select | PgUp/PgDn details | m Model | Esc back"
+            "Up/Down select | PgUp/PgDn details | r refresh | Esc back"
         })
         .style(t.bar()),
         rows[2],
@@ -147,14 +155,8 @@ impl WorkspaceApp {
     pub fn render(&mut self, frame: &mut Frame) {
         let t = Theme::new(self.no_color, self.utf8).with_nerd_icons(self.nerd_icons);
         let area = frame.area();
-        if let Screen::Reference {
-            kind,
-            data,
-            cursor,
-            scroll,
-        } = &self.screen
-        {
-            render_reference(frame, area, t, *kind, data.as_ref(), *cursor, *scroll);
+        if let Screen::Reference(browser) = &self.screen {
+            render_reference(frame, area, t, browser, false);
             return;
         }
         frame.render_widget(Block::default().style(t.surface()), area);
@@ -533,7 +535,7 @@ impl WorkspaceApp {
             frame.render_widget(Block::default().style(t.surface()), backdrop);
         }
         match &self.screen {
-            Screen::Review | Screen::Reference { .. } => {}
+            Screen::Review | Screen::Reference(_) => {}
             Screen::Inspector { scroll } => {
                 let popup = centered(area, 100, area.height.saturating_sub(2));
                 frame.render_widget(Clear, popup);

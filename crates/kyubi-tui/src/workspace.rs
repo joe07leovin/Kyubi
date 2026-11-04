@@ -6,22 +6,51 @@ use kyubi_core::mapping_rules::MappingStatus;
 use kyubi_core::mapping_workspace::{MappingWorkspace, RowField, SignalKey, WorkspaceConnection};
 use kyubi_core::ports::{WorkspaceIo, WorkspaceReference, WorkspaceReferenceKind};
 
+/// Selection and scroll state for a read-only Configure reference.
+#[derive(Debug, Clone)]
+pub struct ReferenceBrowser {
+    pub(crate) kind: WorkspaceReferenceKind,
+    pub(crate) data: Result<WorkspaceReference, String>,
+    pub(crate) cursor: usize,
+    pub(crate) scroll: u16,
+}
+
+impl ReferenceBrowser {
+    pub(crate) fn selected_class(&self) -> Option<&str> {
+        self.data
+            .as_ref()
+            .ok()?
+            .entries
+            .get(self.cursor)?
+            .class
+            .as_deref()
+    }
+
+    pub(crate) fn navigate(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.cursor = self.cursor.saturating_sub(1);
+                self.scroll = 0;
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                let len = self.data.as_ref().map_or(0, |view| view.entries.len());
+                self.cursor = self.cursor.saturating_add(1).min(len.saturating_sub(1));
+                self.scroll = 0;
+            }
+            KeyCode::PageUp => self.scroll = self.scroll.saturating_sub(5),
+            KeyCode::PageDown => self.scroll = self.scroll.saturating_add(5),
+            _ => {}
+        }
+    }
+}
+
 /// Overlay state; the connection/source/inspector panels remain underneath.
 #[derive(Debug, Clone)]
 pub enum Screen {
     /// Main workspace.
     Review,
     /// Read-only model or ontology browser.
-    Reference {
-        /// Reference being viewed.
-        kind: WorkspaceReferenceKind,
-        /// Data loaded for this view or its read error.
-        data: Result<WorkspaceReference, String>,
-        /// Selected equipment or term.
-        cursor: usize,
-        /// Scroll offset of the selected entry's details.
-        scroll: u16,
-    },
+    Reference(ReferenceBrowser),
     /// Full structured inspector, scrollable on small terminals.
     Inspector {
         /// Vertical scroll offset.
@@ -357,12 +386,7 @@ impl WorkspaceApp {
         }
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
-            Screen::Reference {
-                kind,
-                data,
-                mut cursor,
-                mut scroll,
-            } => {
+            Screen::Reference(mut view) => {
                 match key.code {
                     KeyCode::Esc | KeyCode::Char('q') => return false,
                     KeyCode::Char('m') => {
@@ -373,36 +397,15 @@ impl WorkspaceApp {
                         self.open_reference(WorkspaceReferenceKind::Ontology, None);
                         return false;
                     }
-                    KeyCode::Enter if kind == WorkspaceReferenceKind::Model => {
-                        if let Some(class) = data
-                            .as_ref()
-                            .ok()
-                            .and_then(|view| view.entries.get(cursor))
-                            .and_then(|entry| entry.class.as_deref())
-                        {
+                    KeyCode::Enter if view.kind == WorkspaceReferenceKind::Model => {
+                        if let Some(class) = view.selected_class() {
                             self.open_reference(WorkspaceReferenceKind::Ontology, Some(class));
                             return false;
                         }
                     }
-                    KeyCode::Up | KeyCode::Char('k') => {
-                        cursor = cursor.saturating_sub(1);
-                        scroll = 0;
-                    }
-                    KeyCode::Down | KeyCode::Char('j') => {
-                        let len = data.as_ref().map_or(0, |view| view.entries.len());
-                        cursor = cursor.saturating_add(1).min(len.saturating_sub(1));
-                        scroll = 0;
-                    }
-                    KeyCode::PageUp => scroll = scroll.saturating_sub(5),
-                    KeyCode::PageDown => scroll = scroll.saturating_add(5),
-                    _ => {}
+                    _ => view.navigate(key.code),
                 }
-                self.screen = Screen::Reference {
-                    kind,
-                    data,
-                    cursor,
-                    scroll,
-                };
+                self.screen = Screen::Reference(view);
             }
             Screen::Inspector { mut scroll } => match key.code {
                 KeyCode::Left | KeyCode::Char('[') => {
@@ -781,7 +784,11 @@ impl WorkspaceApp {
         false
     }
 
-    fn open_reference(&mut self, kind: WorkspaceReferenceKind, class: Option<&str>) {
+    pub(crate) fn reference(
+        &self,
+        kind: WorkspaceReferenceKind,
+        class: Option<&str>,
+    ) -> ReferenceBrowser {
         let data = self.io.reference(kind).and_then(|view| {
             if let Some(class) = class
                 && !view.entries.iter().any(|entry| entry.label == class)
@@ -801,12 +808,16 @@ impl WorkspaceApp {
                     .position(|entry| entry.label == class)
             })
             .unwrap_or(0);
-        self.screen = Screen::Reference {
+        ReferenceBrowser {
             kind,
             data,
             cursor,
             scroll: 0,
-        };
+        }
+    }
+
+    fn open_reference(&mut self, kind: WorkspaceReferenceKind, class: Option<&str>) {
+        self.screen = Screen::Reference(self.reference(kind, class));
     }
 
     fn review_key(&mut self, key: KeyEvent) -> bool {
