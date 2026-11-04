@@ -65,5 +65,7 @@ fn tab_bar_clears_the_underlying_header() {
         .unwrap()
         .to_owned();
     assert!(line.contains("F3 Inspect"));
+    assert!(line.contains("m Model"));
+    assert!(line.contains("o Ontology"));
     assert!(!line.contains("Metadata"));
 }

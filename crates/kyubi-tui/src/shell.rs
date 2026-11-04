@@ -13,6 +13,7 @@ use kyubi_core::{
 use ratatui::{
     Frame,
     layout::Rect,
+    style::{Color, Style},
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -137,18 +138,33 @@ impl Shell {
             (Tab::Inspect, " F3 Inspect "),
             (Tab::Business, " F4 Business "),
         ];
-        let mut spans = vec![Span::styled(" Kyubi ", self.theme.heading())];
+        let chrome = if self.theme.no_color {
+            self.theme.bar()
+        } else {
+            Style::default()
+                .bg(Color::Rgb(28, 39, 56))
+                .fg(Color::Rgb(205, 216, 232))
+        };
+        let mut spans = vec![Span::styled(
+            " Kyubi ",
+            self.theme.heading().patch(self.theme.accent()),
+        )];
         for (tab, label) in tabs {
             spans.push(Span::styled(
                 label,
                 if tab == self.tab {
                     self.theme.selection()
                 } else {
-                    self.theme.dim()
+                    Style::default()
                 },
             ));
         }
-        if self.tab != Tab::Configure {
+        if self.tab == Tab::Configure && matches!(self.configure.screen, Screen::Review) {
+            spans.push(Span::styled(" m ", self.theme.accent()));
+            spans.push(Span::raw("Model "));
+            spans.push(Span::styled(" o ", self.theme.accent()));
+            spans.push(Span::raw("Ontology"));
+        } else if self.tab != Tab::Configure {
             spans.push(Span::styled(" Read only", self.theme.dim()));
         }
         frame.render_widget(
@@ -156,7 +172,7 @@ impl Shell {
             Rect::new(area.x, area.y, area.width, area.height.min(1)),
         );
         frame.render_widget(
-            Paragraph::new(Line::from(spans)).style(self.theme.bar()),
+            Paragraph::new(Line::from(spans)).style(chrome),
             Rect::new(area.x, area.y, area.width, area.height.min(1)),
         );
     }
