@@ -170,9 +170,116 @@ pub(crate) fn resolve(cli: &mut Cli) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Create a workspace using an operator-prepared WAL directory.
+pub(crate) fn bootstrap(cli: &mut Cli) -> anyhow::Result<bool> {
+    use std::io::IsTerminal as _;
+
+    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        bail!("no workspace selected; run kyubi open in a terminal or use kyubi workspace use DIR");
+    }
+    let registry = location()?;
+    let selection = kyubi_tui::run::setup_workspace(|fields| {
+        create_workspace(
+            &registry,
+            Path::new(&fields[0]),
+            Path::new(&fields[1]),
+            &fields[2],
+        )
+        .map_err(|error| format!("{error:#}"))
+    })?;
+    let Some(selection) = selection else {
+        return Ok(false);
+    };
+    cli.config = selection.config;
+    cli.state = Some(selection.state);
+    Ok(true)
+}
+
+fn create_workspace(
+    registry: &Path,
+    workspace: &Path,
+    wal: &Path,
+    collector: &str,
+) -> anyhow::Result<Selection> {
+    let collector = kyubi_core::EdgeId::new(collector)
+        .map_err(|error| anyhow::anyhow!("Invalid collector ID: {error}"))?;
+    if !workspace.is_absolute() || !wal.is_absolute() {
+        bail!("Enter absolute paths for the workspace and WAL directories");
+    }
+    let wal = wal
+        .canonicalize()
+        .context("WAL directory must already exist on the intended volume")?;
+    let filesystem = kyubi_wal::fs_kind::probe(&wal).context("Cannot identify WAL filesystem")?;
+    if !kyubi_wal::fs_kind::is_trusted(&filesystem) {
+        bail!("Unsupported WAL filesystem: {filesystem}");
+    }
+    if std::fs::read_dir(&wal)?.next().transpose()?.is_some() {
+        bail!("Choose an empty WAL directory for a new collector");
+    }
+    let state = workspace.join("state");
+    let edge = std::collections::BTreeMap::from([
+        ("id", collector.to_string()),
+        (
+            "log_dir",
+            wal.to_str()
+                .context("WAL path must be valid UTF-8")?
+                .to_owned(),
+        ),
+        (
+            "state_dir",
+            state
+                .to_str()
+                .context("Workspace path must be valid UTF-8")?
+                .to_owned(),
+        ),
+    ]);
+    let text = toml::to_string(&std::collections::BTreeMap::from([("edge", edge)]))?;
+    crate::channels::Channels::parse(&text)?;
+    std::fs::create_dir_all(workspace)?;
+    let config = workspace.join("channels.toml");
+    let _lock = crate::mapping_export::lock_destination(&config)?;
+    if config.try_exists()? {
+        bail!("Workspace already has channels.toml; use kyubi workspace use DIR");
+    }
+    if state.try_exists()? {
+        bail!("Workspace already has a state directory; choose a fresh workspace path");
+    }
+    crate::mapping_export::write_atomically(&config, text.as_bytes())?;
+    select(registry, workspace, None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bootstrap_requires_existing_empty_storage_and_preserves_existing_config() {
+        let temp = tempfile::tempdir().unwrap();
+        let workspace = temp.path().join("workspace");
+        let wal = temp.path().join("wal");
+        let registry = temp.path().join("active-workspace.json");
+        assert!(create_workspace(&registry, &workspace, &wal, "test-edge").is_err());
+        assert!(!workspace.exists());
+        assert!(!registry.exists());
+
+        std::fs::create_dir(&wal).unwrap();
+        let selection = create_workspace(&registry, &workspace, &wal, "test-edge").unwrap();
+        let original = std::fs::read(&selection.config).unwrap();
+        assert_eq!(
+            crate::channels::Channels::load(&selection.config)
+                .unwrap()
+                .log_dir(),
+            wal.canonicalize().unwrap()
+        );
+        assert_eq!(read(&registry).unwrap().unwrap().config, selection.config);
+        assert!(create_workspace(&registry, &workspace, &wal, "another-edge").is_err());
+        assert_eq!(std::fs::read(&selection.config).unwrap(), original);
+
+        std::fs::write(wal.join("existing"), b"evidence").unwrap();
+        let other = temp.path().join("other");
+        assert!(create_workspace(&registry, &other, &wal, "another-edge").is_err());
+        assert!(!other.exists());
+    }
     #[test]
     fn selection_is_absolute_atomic_and_does_not_modify_the_project() {
         let dir = tempfile::tempdir().unwrap();

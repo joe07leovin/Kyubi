@@ -109,6 +109,87 @@ fn install_panic_hook() {
     }));
 }
 
+/// Prompts for workspace and WAL paths and a collector ID. Enter submits
+/// the form to the application, which owns filesystem validation and writes.
+pub fn setup_workspace<T>(
+    mut create: impl FnMut(&[String; 3]) -> Result<T, String>,
+) -> io::Result<Option<T>> {
+    use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
+    use ratatui::text::{Line, Text};
+    use ratatui::widgets::{Paragraph, Wrap};
+
+    let mut terminal = init_terminal()?;
+    let result = (|| {
+        let labels = [
+            "Workspace directory",
+            "Existing empty WAL directory",
+            "Collector ID",
+        ];
+        let mut fields: [String; 3] = Default::default();
+        let mut selected = 0;
+        let mut error: Option<String> = None;
+        loop {
+            terminal.draw(|frame| {
+                let mut lines = vec![
+                    Line::from("Kyubi · Create workspace"),
+                    Line::from("Enter absolute paths. Confirm the WAL volume is mounted."),
+                    Line::from(""),
+                ];
+                lines.extend(labels.iter().zip(&fields).enumerate().map(
+                    |(index, (label, value))| {
+                        let marker = if index == selected { ">" } else { " " };
+                        Line::from(format!("{marker} {label}: {value}"))
+                    },
+                ));
+                lines.push(Line::from(""));
+                lines.push(Line::from(
+                    "Tab / Shift+Tab  Move   Enter  Create   Esc  Cancel",
+                ));
+                if let Some(message) = &error {
+                    lines.extend(Text::from(message.as_str()).lines);
+                }
+                frame.render_widget(
+                    Paragraph::new(lines).wrap(Wrap { trim: false }),
+                    frame.area(),
+                );
+            })?;
+            let Event::Key(key) = event::read()? else {
+                continue;
+            };
+            if key.kind == KeyEventKind::Release {
+                continue;
+            }
+            match key.code {
+                KeyCode::Esc => return Ok(None),
+                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    return Ok(None);
+                }
+                KeyCode::Tab | KeyCode::Down => selected = (selected + 1) % fields.len(),
+                KeyCode::BackTab | KeyCode::Up => {
+                    selected = (selected + fields.len() - 1) % fields.len();
+                }
+                KeyCode::Backspace => {
+                    fields[selected].pop();
+                }
+                KeyCode::Enter => match create(&fields) {
+                    Ok(workspace) => return Ok(Some(workspace)),
+                    Err(message) => error = Some(message),
+                },
+                KeyCode::Char(c)
+                    if !key
+                        .modifiers
+                        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                {
+                    fields[selected].push(c);
+                }
+                _ => {}
+            }
+        }
+    })();
+    restore_terminal(&mut terminal)?;
+    result
+}
+
 fn event_loop(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     session: ReviewSession,

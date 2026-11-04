@@ -84,6 +84,14 @@ fn run() -> anyhow::Result<()> {
     if !explicit_config && cli.command.is_some() {
         workspace_context::resolve(&mut cli)?;
     }
+    if !explicit_config
+        && cli.state.is_none()
+        && matches!(cli.command, Some(Command::Open { .. }))
+        && !cli.config.try_exists()?
+        && !workspace_context::bootstrap(&mut cli)?
+    {
+        return Ok(());
+    }
     style::init(cli.color);
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
