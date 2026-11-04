@@ -21,7 +21,7 @@ TEXT 80x24
 │                      ││ pbg / mixing / u200                                  │
 ╰──────────────────────╯╰──────────────────────────────────────────────────────╯
 Yes 0 | No 0 | Not sure 4 | Draft saved / unchanged
-All discovered signals: 4 visible signals selected; hidden selection cleared.
+All discovered signals: 4 visible signals selected; hidden selection cleared. *…
 Tab signals | Enter open / browse | Left/Right fold | r refresh | ? help | q qu…
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Reset/Reset/BOLD

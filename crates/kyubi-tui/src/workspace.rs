@@ -895,6 +895,23 @@ impl WorkspaceApp {
                         .iter()
                         .filter_map(|i| SignalKey::of_row(&w.review().entries()[*i].row).ok())
                         .collect::<Vec<_>>();
+                    if keys.is_empty() {
+                        self.message = "No visible signals. c clears the selection.".into();
+                        return false;
+                    }
+                    if keys.iter().all(|key| w.selected().contains(key)) {
+                        for key in keys {
+                            if let Err(e) = w.select(key, false) {
+                                self.message = e.to_string();
+                                return false;
+                            }
+                        }
+                        self.message = format!(
+                            "Visible selection cleared; {} hidden selections remain. c clears all.",
+                            w.selected().len()
+                        );
+                        return false;
+                    }
                     w.clear_selection();
                     for key in keys {
                         if let Err(e) = w.select(key, true) {
@@ -903,7 +920,7 @@ impl WorkspaceApp {
                         }
                     }
                     self.message = format!(
-                        "{} visible signals selected; hidden selection cleared.",
+                        "{} visible signals selected; hidden selection cleared. * toggles.",
                         w.selected().len()
                     );
                 }
@@ -911,6 +928,7 @@ impl WorkspaceApp {
             KeyCode::Char('c') => {
                 if let Some(w) = &mut self.draft {
                     w.clear_selection();
+                    self.message = "Selection cleared.".into();
                 }
             }
             KeyCode::Char('g') => {

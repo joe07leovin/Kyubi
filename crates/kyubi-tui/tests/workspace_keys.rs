@@ -76,6 +76,29 @@ fn hidden_selection_is_explicit_and_multi_field_cancel_returns_without_edits() {
     assert_eq!(a.draft.as_ref().unwrap().review().counts().yes, 0);
     assert!(a.draft.as_ref().unwrap().collection().is_empty());
 }
+
+#[test]
+fn select_all_toggles_visible_selection_and_clear_removes_hidden_selection() {
+    let (mut a, _) = app();
+    a.key(key('*'));
+    assert_eq!(a.draft.as_ref().unwrap().selected().len(), 4);
+    a.key(key('*'));
+    assert!(a.draft.as_ref().unwrap().selected().is_empty());
+    a.key(key('*'));
+    a.filter.text = Some("temperature".into());
+    a.key(key('*'));
+    assert_eq!(a.hidden_selection(), 2);
+    assert_eq!(a.draft.as_ref().unwrap().selected().len(), 2);
+    a.filter.text = Some("not-a-signal".into());
+    a.key(key('*'));
+    assert_eq!(a.hidden_selection(), 2);
+    a.key(key('c'));
+    let draft = a.draft.as_ref().unwrap();
+    assert!(draft.selected().is_empty());
+    assert!(draft.collection().is_empty());
+    assert_eq!(draft.review().counts().yes, 0);
+    assert!(!a.dirty);
+}
 #[test]
 fn equipment_selection_uses_full_identity_and_semantic_editor_never_changes_source() {
     let (mut a, _) = app();
@@ -277,6 +300,8 @@ fn tree_navigation_scopes_exact_ancestry_and_visible_selection_never_leaks_to_ot
     }
     press(&mut a, KeyCode::Enter);
     assert_eq!(a.view().len(), 2);
+    assert_eq!(a.hidden_selection(), 2);
+    a.key(key('*'));
     assert_eq!(a.hidden_selection(), 2);
     a.key(key('*'));
     assert_eq!(a.draft.as_ref().unwrap().selected().len(), 2);

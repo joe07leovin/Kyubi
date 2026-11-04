@@ -22,7 +22,7 @@ TEXT 80x24
  │                                                                            │
  │                                                                            │
  ╰────────────────────────────────────────────────────────────────────────────╯
-Tab tree | Space select | b bulk | [ ] tabs | i details | a apply | s save | ?
+Space toggle | * toggle visible | c clear all | b bulk | Tab tree | ? help
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Reset/Reset/BOLD
 01:000-000 Reset/Reset/NONE

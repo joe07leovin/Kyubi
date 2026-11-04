@@ -10,8 +10,8 @@ TEXT 80x24
 ││ [ / ]: inspector Meaning / Source / Review pages                           ││
 ││ i: expanded inspector; Left/Right tabs; j/k scroll; Esc back               ││
 ││ /: search; f: cycle All / Not sure / Yes / No                              ││
-││ Space: select row; *: replace selection with visible signals in this       ││
-││ branch                                                                     ││
+││ Space: toggle row; *: select visible or clear visible when all are         ││
+││ selected                                                                   ││
 ││ g: select full equipment (connection + place + name)                       │╯
 ││ c: clear selection; hidden selections remain explicit                      │╮
 ││ b: selected actions, including multi-field form                            ││
@@ -21,8 +21,8 @@ TEXT 80x24
 ││ s: save retained draft; a: preview WHOLE workspace                         ││
 ╰│ Apply preview: j/k/PgDn scroll; y applies; Esc cancels                     │╯
 Y│ r: refresh metadata preserving edits and original bases                    │
-A╰────────────────────────────────────────────────────────────────────────────╯
-Tab tree | Space select | b bulk | [ ] tabs | i details | a apply | s save | ?
+A╰────────────────────────────────────────────────────────────────────────────╯…
+Space toggle | * toggle visible | c clear all | b bulk | Tab tree | ? help
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Reset/Reset/BOLD
 01:000-000 Reset/Reset/DIM
