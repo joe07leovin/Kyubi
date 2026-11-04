@@ -267,10 +267,12 @@ impl Shell {
         )];
         for (index, (tab, label, short, color)) in tabs.into_iter().enumerate() {
             let label = if area.width >= 78 { label } else { short };
-            let icon = if self.configure.nerd_icons && self.theme.utf8 && area.width >= 80 {
-                match tab {
-                    Tab::Model => "\u{f1b3} ",
-                    Tab::Ontology => "\u{f0e8} ",
+            let icon = if self.theme.utf8 && area.width >= 80 {
+                match (tab, self.configure.nerd_icons) {
+                    (Tab::Model, true) => "\u{f1b3} ",
+                    (Tab::Ontology, true) => "\u{f0e8} ",
+                    (Tab::Model, false) => "▦ ",
+                    (Tab::Ontology, false) => "◇ ",
                     _ => "",
                 }
             } else {
