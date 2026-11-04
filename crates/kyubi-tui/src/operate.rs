@@ -8,16 +8,65 @@ use kyubi_core::{
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph},
 };
 use std::{collections::VecDeque, time::Duration};
 const WINDOW: i64 = 60;
+const INGRESS: usize = 0;
+const EGRESS: usize = 1;
+const WRITES: usize = 2;
+type Rates = [Option<f64>; 3];
+
+fn observed_rates(old: Option<&Snapshot>, new: &Snapshot) -> Rates {
+    let ingress = new
+        .values_rate
+        .map(|r| r.per_second)
+        .filter(|n| n.is_finite() && *n >= 0.0);
+    let Some(old) = old.filter(|s| s.instance == new.instance && s.phase == Phase::Running) else {
+        return [ingress, None, None];
+    };
+    let Some(ms) = new
+        .at
+        .get()
+        .checked_sub(old.at.get())
+        .filter(|&ms| (1..=5000).contains(&ms))
+    else {
+        return [ingress, None, None];
+    };
+    let per_second = |delta: u64| delta as f64 * 1000.0 / ms as f64;
+    let writes = new
+        .raw_head
+        .zip(old.raw_head)
+        .and_then(|(new, old)| new.get().checked_sub(old.get()))
+        .map(per_second);
+    let egress = (!new.faces.is_empty() && new.faces.len() == old.faces.len())
+        .then(|| {
+            new.faces
+                .iter()
+                .zip(&old.faces)
+                .try_fold(0_u64, |sum, (new, old)| {
+                    if new.name != old.name {
+                        return None;
+                    }
+                    let delta = new
+                        .acknowledged?
+                        .get()
+                        .checked_sub(old.acknowledged?.get())?;
+                    sum.checked_add(delta)
+                })
+        })
+        .flatten()
+        .map(per_second);
+    [ingress, egress, writes]
+}
+
 /// Bounded presentation state; all counters and rates come from StatusRead.
 pub struct OperateApp {
     snapshot: Option<Snapshot>,
     error: Option<String>,
-    history: VecDeque<(i64, Option<f64>)>,
+    history: VecDeque<(i64, Rates)>,
     source: usize,
     face: usize,
     delivery: bool,
@@ -77,12 +126,13 @@ impl OperateApp {
                     .as_ref()
                     .is_none_or(|old| old.at != snapshot.at);
                 if changed {
-                    let value = (snapshot.phase == Phase::Running
-                        && snapshot.freshness(now, Duration::from_secs(5)) == Freshness::Fresh)
-                        .then_some(snapshot.values_rate)
-                        .flatten()
-                        .map(|r| r.per_second)
-                        .filter(|n| n.is_finite() && *n >= 0.0);
+                    let value = if snapshot.phase == Phase::Running
+                        && snapshot.freshness(now, Duration::from_secs(5)) == Freshness::Fresh
+                    {
+                        observed_rates(self.snapshot.as_ref(), &snapshot)
+                    } else {
+                        [None; 3]
+                    };
                     if self.history.back().is_some_and(|(time, _)| *time == second) {
                         self.history.pop_back();
                     }
@@ -143,7 +193,7 @@ impl OperateApp {
                     && s.freshness(now, Duration::from_secs(5)) == Freshness::Fresh
             })
     }
-    fn trend(&self, now: TimestampMs, width: usize) -> (String, f64, usize) {
+    fn trend(&self, now: TimestampMs, width: usize, stream: usize) -> (String, f64, usize) {
         let width = width.min(WINDOW as usize);
         let end = now.get().div_euclid(1000);
         let visible: Vec<_> = (end - width as i64 + 1..=end)
@@ -151,7 +201,7 @@ impl OperateApp {
                 self.history
                     .iter()
                     .find(|(time, _)| *time == at)
-                    .and_then(|(_, value)| *value)
+                    .and_then(|(_, value)| value[stream])
             })
             .collect();
         let max = visible.iter().flatten().copied().fold(0.0, f64::max);
@@ -243,13 +293,14 @@ impl OperateApp {
             Paragraph::new(vec![
                 Line::styled(t.fit(&notice, area.width as usize), style),
                 Line::styled(
-                    " Select a source or publisher below for its latest evidence.",
+                    " Trends: oldest left, newest right | Tab switches sources/publishers",
                     t.dim(),
                 ),
             ]),
             rows[1],
         );
-        let activity_height = rows[2].height.saturating_sub(3).clamp(3, 8);
+        let card_height = if area.width >= 112 { 6 } else { 10 };
+        let activity_height = rows[2].height.saturating_sub(3).min(card_height);
         let dashboard = Layout::vertical([Constraint::Length(activity_height), Constraint::Min(2)])
             .split(rows[2]);
         self.activity(frame, dashboard[0], now);
@@ -392,83 +443,76 @@ impl OperateApp {
     }
     fn activity(&self, frame: &mut Frame, area: Rect, now: TimestampMs) {
         let t = self.theme;
-        let block = panel(" Activity / all sources ", t, false);
-        let inside = block.inner(area);
-        frame.render_widget(block, area);
-        let Some(s) = &self.snapshot else {
-            frame.render_widget(
-                Paragraph::new("Measurements unavailable").style(t.dim()),
-                inside,
-            );
-            return;
-        };
-        let rate = s.values_rate.map_or_else(
-            || "unavailable".into(),
-            |r| {
-                format!(
-                    "{:.1} values/s ({:.1}s window)",
-                    r.per_second,
-                    r.window.as_secs_f64()
-                )
-            },
-        );
-        let chart_width = usize::from(inside.width.min(60));
-        let (graph, peak, samples) = self.trend(now, chart_width);
-        let mut lines = vec![Line::styled(
-            t.fit(
-                &format!("Readings per second   {rate}"),
-                inside.width as usize,
+        let cards = [
+            (
+                "Ingress",
+                "Sealed readings/s",
+                Some(INGRESS),
+                Color::Rgb(99, 210, 238),
             ),
-            t.heading(),
-        )];
-        if samples >= 2 && self.usable(now) {
-            lines.push(Line::styled(
-                t.fit(
-                    &format!("Last {chart_width}s | peak {peak:.1}/s | newest at right"),
-                    inside.width as usize,
-                ),
-                t.dim(),
-            ));
-            lines.push(Line::styled(graph, t.accent()));
+            (
+                "Egress",
+                "ACK cursor records/s",
+                Some(EGRESS),
+                Color::Rgb(190, 158, 255),
+            ),
+            (
+                "WAL writes",
+                "Sealed raw records/s",
+                Some(WRITES),
+                Color::Rgb(252, 190, 104),
+            ),
+            ("Reads", "Read requests/s", None, Color::Rgb(134, 219, 173)),
+        ];
+        let wide = area.width >= 112;
+        let rows = if wide {
+            vec![area]
         } else {
-            lines.push(Line::styled(
-                if self.usable(now) {
-                    "Waiting for trend samples"
+            Layout::vertical([Constraint::Percentage(50); 2])
+                .split(area)
+                .to_vec()
+        };
+        let columns = if wide { 4 } else { 2 };
+        for (row, cards) in rows.into_iter().zip(cards.chunks(columns)) {
+            let panes = Layout::horizontal(vec![Constraint::Ratio(1, columns as u32); columns])
+                .spacing(1)
+                .split(row);
+            for (&(title, unit, stream, color), &pane) in cards.iter().zip(panes.iter()) {
+                let accent = if t.no_color {
+                    Style::default()
                 } else {
-                    "Trend unavailable"
-                },
-                t.dim(),
-            ));
+                    Style::default().fg(color)
+                };
+                let block = panel(title, t, false)
+                    .title_style(accent.add_modifier(Modifier::BOLD))
+                    .border_style(accent.add_modifier(Modifier::DIM));
+                let inside = block.inner(pane);
+                let width = usize::from(inside.width);
+                let mut lines = vec![Line::styled(t.fit(unit, width), t.dim())];
+                if let Some(stream) = stream {
+                    let chart_width = width.min(WINDOW as usize);
+                    let (graph, peak, samples) = self.trend(now, chart_width, stream);
+                    if self.usable(now) && samples >= 2 {
+                        lines.push(Line::styled(graph, accent));
+                        lines.push(Line::raw(
+                            t.fit(&format!("{chart_width}s | peak {peak:.1}/s"), width),
+                        ));
+                    } else {
+                        lines.push(Line::styled(
+                            if self.usable(now) {
+                                "Waiting for samples"
+                            } else {
+                                "No fresh measurements"
+                            },
+                            t.dim(),
+                        ));
+                    }
+                } else {
+                    lines.push(Line::styled("Not measured", t.dim()));
+                }
+                frame.render_widget(Paragraph::new(lines).block(block), pane);
+            }
         }
-        let raw_head = s
-            .raw_head
-            .map_or_else(|| "unavailable".into(), |v| v.get().to_string());
-        let payload = s.payload_rate.map_or_else(
-            || "unavailable".into(),
-            |r| format!("{:.1} bytes/s", r.per_second),
-        );
-        for line in [
-            format!(
-                "WAL   {} readings | {} gaps | head {raw_head}",
-                s.sealed_values, s.sealed_gaps
-            ),
-            format!(
-                "Payload {payload} | WAL sync {} | worst {}",
-                duration(s.append),
-                duration(s.worst_append)
-            ),
-        ] {
-            lines.push(Line::raw(t.fit(&line, inside.width as usize)));
-        }
-        lines.push(Line::styled(
-            format!("WAL append failures   {}", s.append_failures),
-            if s.append_failures == 0 {
-                t.dim()
-            } else {
-                t.failure()
-            },
-        ));
-        frame.render_widget(Paragraph::new(lines), inside);
     }
     fn inspector(&self, frame: &mut Frame, area: Rect, now: TimestampMs) {
         let t = self.theme;
@@ -529,6 +573,19 @@ impl OperateApp {
                     "Idle values can be healthy.".into(),
                 ]);
             }
+            lines.extend([
+                String::new(),
+                "WAL".into(),
+                format!(
+                    "{} readings | {} gaps | {} append failures",
+                    s.sealed_values, s.sealed_gaps, s.append_failures
+                ),
+                format!(
+                    "Append and sync: {} | worst {}",
+                    duration(s.append),
+                    duration(s.worst_append)
+                ),
+            ]);
             if let Some(d) = &s.decision {
                 lines.extend([
                     "".into(),
@@ -550,6 +607,7 @@ impl OperateApp {
                         | "SOURCE SESSION"
                         | "SOURCE-DELIVERED"
                         | "ACKNOWLEDGED PREFIX"
+                        | "WAL"
                         | "RUNTIME AUDIT"
                 ) {
                     t.heading()
@@ -636,6 +694,25 @@ mod fixture;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_rates_require_comparable_snapshots() {
+        use kyubi_core::SeqId;
+        let mut old = fixture::snapshot();
+        old.faces.truncate(1);
+        old.faces[0].acknowledged = SeqId::new(10).ok();
+        old.raw_head = SeqId::new(20).ok();
+        let mut new = old.clone();
+        new.at = TimestampMs::new(old.at.get() + 2000);
+        new.faces[0].acknowledged = SeqId::new(14).ok();
+        new.raw_head = SeqId::new(30).ok();
+        assert_eq!(observed_rates(Some(&old), &new)[EGRESS], Some(2.0));
+        assert_eq!(observed_rates(Some(&old), &new)[WRITES], Some(5.0));
+        new.faces[0].acknowledged = SeqId::new(9).ok();
+        assert_eq!(observed_rates(Some(&old), &new)[EGRESS], None);
+        new.instance = SeqId::new(old.instance.get() + 1).unwrap();
+        assert_eq!(observed_rates(Some(&old), &new)[WRITES], None);
+    }
     #[test]
     fn trends_are_bounded_reset_on_restart_and_leave_missing_samples_as_gaps() {
         let mut app = OperateApp::new(Theme::new(false, true));
@@ -651,14 +728,14 @@ mod tests {
         s.values_rate = None;
         app.update(Ok(s.clone()), s.at);
         assert_eq!(app.history.len(), 1);
-        assert!(app.trend(s.at, 60).0.chars().all(|c| c == '·'));
+        assert!(app.trend(s.at, 60, INGRESS).0.chars().all(|c| c == '·'));
         s.at = TimestampMs::new(1_004_000);
         s.values_rate = Some(kyubi_core::operations::Rate {
             per_second: 0.0,
             window: Duration::from_secs(1),
         });
         app.update(Ok(s.clone()), s.at);
-        assert!(app.trend(s.at, 5).0.ends_with("···▁"));
+        assert!(app.trend(s.at, 5, INGRESS).0.ends_with("···▁"));
         app.update(Ok(s.clone()), s.at);
         assert_eq!(
             app.history.len(),

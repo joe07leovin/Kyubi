@@ -1,19 +1,19 @@
 TEXT 160x50
  Kyubi  /  Operate                         Read only                                                                                                            
 Collector running | Fresh | sampled 0.0s ago                                                                                                                    
- Select a source or publisher below for its latest evidence.                                                                                                    
-╭ Activity / all sources ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│Readings per second   24.0 values/s (1.0s window)                                                                                                             │
-│Last 60s | peak 24.0/s | newest at right                                                                                                                      │
-│███████·███████·███████·███████·███████·███████·███████·████                                                                                                  │
-│WAL   1200 readings | 2 gaps | head 1250                                                                                                                      │
-│Payload 192.0 bytes/s | WAL sync 1.20 ms | worst 8.00 ms                                                                                                      │
-│WAL append failures   0                                                                                                                                       │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭ Sources ────────────────────────────────╭ Selected connection ─────────────────────────────────────────────────────╮─────────────────────────────────────────╮
-│  Up          batch-plc                  │DELIVERY                                                                  │                                         │
-│  Up          idle-plc                   │json                                                                      │                                         │
-│  Down        offline-plc                │Session: Up                                                               │                                         │
+ Trends: oldest left, newest right | Tab switches sources/publishers                                                                                            
+╭Ingress──────────────────────────────╮ ╭Egress────────────────────────────────╮ ╭WAL writes───────────────────────────╮ ╭Reads────────────────────────────────╮
+│Sealed readings/s                    │ │ACK cursor records/s                  │ │Sealed raw records/s                 │ │Read requests/s                      │
+│·███████·███████·███████·███████·████│ │Waiting for samples                   │ │▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁│ │Not measured                         │
+│37s | peak 24.0/s                    │ │                                      │ │37s | peak 0.0/s                     │ │                                     │
+│                                     │ │                                      │ │                                     │ │                                     │
+╰─────────────────────────────────────╯ ╰──────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯
+╭ Sources ────────────────────────────────╮╭ Kyubi Host / publishers ─────────────────────╮╭ Selected connection ──────────────────────────────────────────────╮
+│  Up          batch-plc                  ││> Up          json                            ││DELIVERY                                                           │
+│  Up          idle-plc                   ╭ Selected connection ─────────────────────────────────────────────────────╮                                         │
+│  Down        offline-plc                │DELIVERY                                                                  │                                         │
+│                                         │json                                                                      │                                         │
+│                                         │Session: Up                                                               │                                         │
 │                                         │Observed: 0.0s ago                                                        │                                         │
 │                                         │Broker: 127.0.0.1:18830                                                   │                                         │
 │                                         │                                                                          │                                         │
@@ -22,15 +22,15 @@ Collector running | Fresh | sampled 0.0s ago
 │                                         │Backlog: 2 raw records                                                    │                                         │
 │                                         │Last PUBACK: 4.00 ms                                                      │                                         │
 │                                         │Ack observed: 0.0s ago                                                    │                                         │
+│                                         │                                                                          │ append failures                         │
+│                                         │WAL                                                                       │ worst 8.00 ms                           │
+│                                         │1200 readings | 2 gaps | 0 append failures                                │                                         │
+│                                         │Append and sync: 1.20 ms | worst 8.00 ms                                  │                                         │
 │                                         │                                                                          │                                         │
 │                                         │RUNTIME AUDIT                                                             │                                         │
-│                                         │Activated                                                                 │                                         │
+│                                         │Activated                                                                 │ected                                    │
 │                                         │batch-demo/raw#1200                                                       │                                         │
-│                                         │workers ready; runtime selected                                           │ected                                    │
-│                                         │                                                                          │                                         │
-│                                         │                                                                          │                                         │
-│                                         │                                                                          │                                         │
-│                                         │                                                                          │                                         │
+│                                         │workers ready; runtime selected                                           │                                         │
 │                                         │                                                                          │                                         │
 │                                         │                                                                          │                                         │
 │                                         │                                                                          │                                         │
@@ -53,40 +53,128 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-159 Reset/Reset/BOLD
 01:000-043 Cyan/Reset/NONE
 01:044-159 Reset/Reset/NONE
-02:000-059 Reset/Reset/DIM
-02:060-159 Reset/Reset/NONE
-03:000-000 Reset/Reset/DIM
-03:001-024 Reset/Reset/BOLD | DIM
-03:025-159 Reset/Reset/DIM
-04:000-000 Reset/Reset/DIM
-04:001-049 Reset/Reset/BOLD
-04:050-158 Reset/Reset/NONE
-04:159-159 Reset/Reset/DIM
-05:000-040 Reset/Reset/DIM
-05:041-158 Reset/Reset/NONE
-05:159-159 Reset/Reset/DIM
-06:000-000 Reset/Reset/DIM
-06:001-060 Cyan/Reset/NONE
-06:061-158 Reset/Reset/NONE
-06:159-159 Reset/Reset/DIM
-07:000-000 Reset/Reset/DIM
-07:001-158 Reset/Reset/NONE
-07:159-159 Reset/Reset/DIM
-08:000-000 Reset/Reset/DIM
-08:001-158 Reset/Reset/NONE
-08:159-159 Reset/Reset/DIM
-09:000-023 Reset/Reset/DIM
-09:024-158 Reset/Reset/NONE
-09:159-159 Reset/Reset/DIM
-10:000-159 Reset/Reset/DIM
+02:000-067 Reset/Reset/DIM
+02:068-159 Reset/Reset/NONE
+03:000-000 Rgb(99, 210, 238)/Reset/DIM
+03:001-007 Rgb(99, 210, 238)/Reset/BOLD | DIM
+03:008-038 Rgb(99, 210, 238)/Reset/DIM
+03:039-039 Reset/Reset/NONE
+03:040-040 Rgb(190, 158, 255)/Reset/DIM
+03:041-046 Rgb(190, 158, 255)/Reset/BOLD | DIM
+03:047-079 Rgb(190, 158, 255)/Reset/DIM
+03:080-080 Reset/Reset/NONE
+03:081-081 Rgb(252, 190, 104)/Reset/DIM
+03:082-091 Rgb(252, 190, 104)/Reset/BOLD | DIM
+03:092-119 Rgb(252, 190, 104)/Reset/DIM
+03:120-120 Reset/Reset/NONE
+03:121-121 Rgb(134, 219, 173)/Reset/DIM
+03:122-126 Rgb(134, 219, 173)/Reset/BOLD | DIM
+03:127-159 Rgb(134, 219, 173)/Reset/DIM
+04:000-000 Rgb(99, 210, 238)/Reset/DIM
+04:001-017 Reset/Reset/DIM
+04:018-037 Reset/Reset/NONE
+04:038-038 Rgb(99, 210, 238)/Reset/DIM
+04:039-039 Reset/Reset/NONE
+04:040-040 Rgb(190, 158, 255)/Reset/DIM
+04:041-060 Reset/Reset/DIM
+04:061-078 Reset/Reset/NONE
+04:079-079 Rgb(190, 158, 255)/Reset/DIM
+04:080-080 Reset/Reset/NONE
+04:081-081 Rgb(252, 190, 104)/Reset/DIM
+04:082-101 Reset/Reset/DIM
+04:102-118 Reset/Reset/NONE
+04:119-119 Rgb(252, 190, 104)/Reset/DIM
+04:120-120 Reset/Reset/NONE
+04:121-121 Rgb(134, 219, 173)/Reset/DIM
+04:122-136 Reset/Reset/DIM
+04:137-158 Reset/Reset/NONE
+04:159-159 Rgb(134, 219, 173)/Reset/DIM
+05:000-000 Rgb(99, 210, 238)/Reset/DIM
+05:001-037 Rgb(99, 210, 238)/Reset/NONE
+05:038-038 Rgb(99, 210, 238)/Reset/DIM
+05:039-039 Reset/Reset/NONE
+05:040-040 Rgb(190, 158, 255)/Reset/DIM
+05:041-059 Reset/Reset/DIM
+05:060-078 Reset/Reset/NONE
+05:079-079 Rgb(190, 158, 255)/Reset/DIM
+05:080-080 Reset/Reset/NONE
+05:081-081 Rgb(252, 190, 104)/Reset/DIM
+05:082-118 Rgb(252, 190, 104)/Reset/NONE
+05:119-119 Rgb(252, 190, 104)/Reset/DIM
+05:120-120 Reset/Reset/NONE
+05:121-121 Rgb(134, 219, 173)/Reset/DIM
+05:122-133 Reset/Reset/DIM
+05:134-158 Reset/Reset/NONE
+05:159-159 Rgb(134, 219, 173)/Reset/DIM
+06:000-000 Rgb(99, 210, 238)/Reset/DIM
+06:001-037 Reset/Reset/NONE
+06:038-038 Rgb(99, 210, 238)/Reset/DIM
+06:039-039 Reset/Reset/NONE
+06:040-040 Rgb(190, 158, 255)/Reset/DIM
+06:041-078 Reset/Reset/NONE
+06:079-079 Rgb(190, 158, 255)/Reset/DIM
+06:080-080 Reset/Reset/NONE
+06:081-081 Rgb(252, 190, 104)/Reset/DIM
+06:082-118 Reset/Reset/NONE
+06:119-119 Rgb(252, 190, 104)/Reset/DIM
+06:120-120 Reset/Reset/NONE
+06:121-121 Rgb(134, 219, 173)/Reset/DIM
+06:122-158 Reset/Reset/NONE
+06:159-159 Rgb(134, 219, 173)/Reset/DIM
+07:000-000 Rgb(99, 210, 238)/Reset/DIM
+07:001-037 Reset/Reset/NONE
+07:038-038 Rgb(99, 210, 238)/Reset/DIM
+07:039-039 Reset/Reset/NONE
+07:040-040 Rgb(190, 158, 255)/Reset/DIM
+07:041-078 Reset/Reset/NONE
+07:079-079 Rgb(190, 158, 255)/Reset/DIM
+07:080-080 Reset/Reset/NONE
+07:081-081 Rgb(252, 190, 104)/Reset/DIM
+07:082-118 Reset/Reset/NONE
+07:119-119 Rgb(252, 190, 104)/Reset/DIM
+07:120-120 Reset/Reset/NONE
+07:121-121 Rgb(134, 219, 173)/Reset/DIM
+07:122-158 Reset/Reset/NONE
+07:159-159 Rgb(134, 219, 173)/Reset/DIM
+08:000-038 Rgb(99, 210, 238)/Reset/DIM
+08:039-039 Reset/Reset/NONE
+08:040-079 Rgb(190, 158, 255)/Reset/DIM
+08:080-080 Reset/Reset/NONE
+08:081-119 Rgb(252, 190, 104)/Reset/DIM
+08:120-120 Reset/Reset/NONE
+08:121-159 Rgb(134, 219, 173)/Reset/DIM
+09:000-000 Reset/Reset/DIM
+09:001-009 Reset/Reset/BOLD | DIM
+09:010-042 Reset/Reset/DIM
+09:043-043 Cyan/Reset/NONE
+09:044-068 Reset/Reset/BOLD
+09:069-090 Cyan/Reset/NONE
+09:091-091 Reset/Reset/DIM
+09:092-112 Reset/Reset/BOLD | DIM
+09:113-159 Reset/Reset/DIM
+10:000-000 Reset/Reset/DIM
+10:001-023 Green/Reset/NONE
+10:024-041 Reset/Reset/NONE
+10:042-042 Reset/Reset/DIM
+10:043-043 Cyan/Reset/NONE
+10:044-061 Cyan/Reset/BOLD | REVERSED
+10:062-089 Reset/Reset/NONE
+10:090-090 Cyan/Reset/NONE
+10:091-091 Reset/Reset/DIM
+10:092-099 Reset/Reset/BOLD
+10:100-158 Reset/Reset/NONE
+10:159-159 Reset/Reset/DIM
 11:000-000 Reset/Reset/DIM
-11:001-009 Reset/Reset/BOLD | DIM
-11:010-042 Reset/Reset/DIM
+11:001-022 Green/Reset/NONE
+11:023-041 Reset/Reset/NONE
+11:042-042 Reset/Reset/DIM
 11:043-063 Reset/Reset/BOLD | DIM
-11:064-159 Reset/Reset/DIM
+11:064-117 Reset/Reset/DIM
+11:118-158 Reset/Reset/NONE
+11:159-159 Reset/Reset/DIM
 12:000-000 Reset/Reset/DIM
-12:001-023 Green/Reset/NONE
-12:024-041 Reset/Reset/NONE
+12:001-025 Red/Reset/NONE
+12:026-041 Reset/Reset/NONE
 12:042-042 Reset/Reset/DIM
 12:043-050 Reset/Reset/BOLD
 12:051-116 Reset/Reset/NONE
@@ -94,16 +182,14 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 12:118-158 Reset/Reset/NONE
 12:159-159 Reset/Reset/DIM
 13:000-000 Reset/Reset/DIM
-13:001-022 Green/Reset/NONE
-13:023-041 Reset/Reset/NONE
+13:001-041 Reset/Reset/NONE
 13:042-042 Reset/Reset/DIM
 13:043-116 Reset/Reset/NONE
 13:117-117 Reset/Reset/DIM
 13:118-158 Reset/Reset/NONE
 13:159-159 Reset/Reset/DIM
 14:000-000 Reset/Reset/DIM
-14:001-025 Red/Reset/NONE
-14:026-041 Reset/Reset/NONE
+14:001-041 Reset/Reset/NONE
 14:042-042 Reset/Reset/DIM
 14:043-116 Reset/Reset/NONE
 14:117-117 Reset/Reset/DIM
@@ -176,8 +262,8 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 24:000-000 Reset/Reset/DIM
 24:001-041 Reset/Reset/NONE
 24:042-042 Reset/Reset/DIM
-24:043-055 Reset/Reset/BOLD
-24:056-116 Reset/Reset/NONE
+24:043-045 Reset/Reset/BOLD
+24:046-116 Reset/Reset/NONE
 24:117-117 Reset/Reset/DIM
 24:118-158 Reset/Reset/NONE
 24:159-159 Reset/Reset/DIM
@@ -205,7 +291,8 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 28:000-000 Reset/Reset/DIM
 28:001-041 Reset/Reset/NONE
 28:042-042 Reset/Reset/DIM
-28:043-116 Reset/Reset/NONE
+28:043-055 Reset/Reset/BOLD
+28:056-116 Reset/Reset/NONE
 28:117-117 Reset/Reset/DIM
 28:118-158 Reset/Reset/NONE
 28:159-159 Reset/Reset/DIM

@@ -1,25 +1,25 @@
 TEXT 80x24
  Kyubi  /  Operate                         Read only                            
 Collector running | Fresh | sampled 0.0s ago                                    
- S╭ Selected connection ─────────────────────────────────────────────────────╮  
-╭ │DELIVERY                                                                  │─╮
-│R│json                                                                      │ │
-│L│Session: Up                                                               │ │
-│█│Observed: 0.0s ago                                                        │ │
-│W│Broker: 127.0.0.1:18830                                                   │ │
-│P│                                                                          │ │
-│W│ACKNOWLEDGED PREFIX                                                       │ │
-╰─│Position: 1248                                                            │─╯
-╭ │Backlog: 2 raw records                                                    │─╮
-│>│Last PUBACK: 4.00 ms                                                      │ │
-│ │Ack observed: 0.0s ago                                                    │ │
+ T╭ Selected connection ─────────────────────────────────────────────────────╮  
+╭I│DELIVERY                                                                  │─╮
+│S│json                                                                      │ │
+│█│Session: Up                                                               │ │
+│3│Observed: 0.0s ago                                                        │ │
+╰─│Broker: 127.0.0.1:18830                                                   │─╯
+╭W│                                                                          │─╮
+│S│ACKNOWLEDGED PREFIX                                                       │ │
+│▁│Position: 1248                                                            │ │
+│3│Backlog: 2 raw records                                                    │ │
+╰─│Last PUBACK: 4.00 ms                                                      │─╯
+╭ │Ack observed: 0.0s ago                                                    │─╮
+│>│                                                                          │ │
+│ │WAL                                                                       │ │
+│ │1200 readings | 2 gaps | 0 append failures                                │ │
+│ │Append and sync: 1.20 ms | worst 8.00 ms                                  │ │
 │ │                                                                          │ │
 │ │RUNTIME AUDIT                                                             │ │
 │ │Activated                                                                 │ │
-│ │batch-demo/raw#1200                                                       │ │
-│ │workers ready; runtime selected                                           │ │
-│ │                                                                          │ │
-│ │                                                                          │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 ╰──────────────────────────────╯╰──────────────────────────────────────────────╯
 q quit  ? help  Tab sources  i info  j/k select                                 
@@ -31,85 +31,87 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 02:003-023 Reset/Reset/BOLD | DIM
 02:024-077 Reset/Reset/DIM
 02:078-079 Reset/Reset/NONE
-03:000-000 Reset/Reset/DIM
-03:001-001 Reset/Reset/BOLD | DIM
+03:000-000 Rgb(99, 210, 238)/Reset/DIM
+03:001-001 Rgb(99, 210, 238)/Reset/BOLD | DIM
 03:002-002 Reset/Reset/DIM
 03:003-010 Reset/Reset/BOLD
 03:011-076 Reset/Reset/NONE
-03:077-079 Reset/Reset/DIM
-04:000-000 Reset/Reset/DIM
-04:001-001 Reset/Reset/BOLD
-04:002-002 Reset/Reset/DIM
+03:077-077 Reset/Reset/DIM
+03:078-079 Rgb(190, 158, 255)/Reset/DIM
+04:000-000 Rgb(99, 210, 238)/Reset/DIM
+04:001-002 Reset/Reset/DIM
 04:003-076 Reset/Reset/NONE
 04:077-077 Reset/Reset/DIM
 04:078-078 Reset/Reset/NONE
-04:079-079 Reset/Reset/DIM
-05:000-002 Reset/Reset/DIM
+04:079-079 Rgb(190, 158, 255)/Reset/DIM
+05:000-000 Rgb(99, 210, 238)/Reset/DIM
+05:001-001 Rgb(99, 210, 238)/Reset/NONE
+05:002-002 Reset/Reset/DIM
 05:003-076 Reset/Reset/NONE
 05:077-077 Reset/Reset/DIM
 05:078-078 Reset/Reset/NONE
-05:079-079 Reset/Reset/DIM
-06:000-000 Reset/Reset/DIM
-06:001-001 Cyan/Reset/NONE
+05:079-079 Rgb(190, 158, 255)/Reset/DIM
+06:000-000 Rgb(99, 210, 238)/Reset/DIM
+06:001-001 Reset/Reset/NONE
 06:002-002 Reset/Reset/DIM
 06:003-076 Reset/Reset/NONE
 06:077-077 Reset/Reset/DIM
 06:078-078 Reset/Reset/NONE
-06:079-079 Reset/Reset/DIM
-07:000-000 Reset/Reset/DIM
-07:001-001 Reset/Reset/NONE
+06:079-079 Rgb(190, 158, 255)/Reset/DIM
+07:000-001 Rgb(99, 210, 238)/Reset/DIM
 07:002-002 Reset/Reset/DIM
 07:003-076 Reset/Reset/NONE
 07:077-077 Reset/Reset/DIM
-07:078-078 Reset/Reset/NONE
-07:079-079 Reset/Reset/DIM
-08:000-000 Reset/Reset/DIM
-08:001-001 Reset/Reset/NONE
+07:078-079 Rgb(190, 158, 255)/Reset/DIM
+08:000-000 Rgb(252, 190, 104)/Reset/DIM
+08:001-001 Rgb(252, 190, 104)/Reset/BOLD | DIM
 08:002-002 Reset/Reset/DIM
 08:003-076 Reset/Reset/NONE
 08:077-077 Reset/Reset/DIM
-08:078-078 Reset/Reset/NONE
-08:079-079 Reset/Reset/DIM
-09:000-002 Reset/Reset/DIM
+08:078-079 Rgb(134, 219, 173)/Reset/DIM
+09:000-000 Rgb(252, 190, 104)/Reset/DIM
+09:001-002 Reset/Reset/DIM
 09:003-021 Reset/Reset/BOLD
 09:022-076 Reset/Reset/NONE
 09:077-077 Reset/Reset/DIM
 09:078-078 Reset/Reset/NONE
-09:079-079 Reset/Reset/DIM
-10:000-002 Reset/Reset/DIM
+09:079-079 Rgb(134, 219, 173)/Reset/DIM
+10:000-000 Rgb(252, 190, 104)/Reset/DIM
+10:001-001 Rgb(252, 190, 104)/Reset/NONE
+10:002-002 Reset/Reset/DIM
 10:003-076 Reset/Reset/NONE
-10:077-079 Reset/Reset/DIM
-11:000-000 Cyan/Reset/NONE
-11:001-001 Reset/Reset/BOLD
+10:077-077 Reset/Reset/DIM
+10:078-078 Reset/Reset/NONE
+10:079-079 Rgb(134, 219, 173)/Reset/DIM
+11:000-000 Rgb(252, 190, 104)/Reset/DIM
+11:001-001 Reset/Reset/NONE
 11:002-002 Reset/Reset/DIM
 11:003-076 Reset/Reset/NONE
-11:077-079 Reset/Reset/DIM
-12:000-000 Cyan/Reset/NONE
-12:001-001 Cyan/Reset/BOLD | REVERSED
+11:077-077 Reset/Reset/DIM
+11:078-078 Reset/Reset/NONE
+11:079-079 Rgb(134, 219, 173)/Reset/DIM
+12:000-001 Rgb(252, 190, 104)/Reset/DIM
 12:002-002 Reset/Reset/DIM
 12:003-076 Reset/Reset/NONE
 12:077-077 Reset/Reset/DIM
-12:078-078 Reset/Reset/NONE
-12:079-079 Reset/Reset/DIM
+12:078-079 Rgb(134, 219, 173)/Reset/DIM
 13:000-000 Cyan/Reset/NONE
-13:001-001 Yellow/Reset/NONE
+13:001-001 Reset/Reset/BOLD
 13:002-002 Reset/Reset/DIM
 13:003-076 Reset/Reset/NONE
-13:077-077 Reset/Reset/DIM
-13:078-078 Reset/Reset/NONE
-13:079-079 Reset/Reset/DIM
+13:077-079 Reset/Reset/DIM
 14:000-000 Cyan/Reset/NONE
-14:001-001 Reset/Reset/NONE
+14:001-001 Cyan/Reset/BOLD | REVERSED
 14:002-002 Reset/Reset/DIM
 14:003-076 Reset/Reset/NONE
 14:077-077 Reset/Reset/DIM
 14:078-078 Reset/Reset/NONE
 14:079-079 Reset/Reset/DIM
 15:000-000 Cyan/Reset/NONE
-15:001-001 Reset/Reset/NONE
+15:001-001 Yellow/Reset/NONE
 15:002-002 Reset/Reset/DIM
-15:003-015 Reset/Reset/BOLD
-15:016-076 Reset/Reset/NONE
+15:003-005 Reset/Reset/BOLD
+15:006-076 Reset/Reset/NONE
 15:077-077 Reset/Reset/DIM
 15:078-078 Reset/Reset/NONE
 15:079-079 Reset/Reset/DIM
@@ -137,7 +139,8 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 19:000-000 Cyan/Reset/NONE
 19:001-001 Reset/Reset/NONE
 19:002-002 Reset/Reset/DIM
-19:003-076 Reset/Reset/NONE
+19:003-015 Reset/Reset/BOLD
+19:016-076 Reset/Reset/NONE
 19:077-077 Reset/Reset/DIM
 19:078-078 Reset/Reset/NONE
 19:079-079 Reset/Reset/DIM

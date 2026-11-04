@@ -77,9 +77,14 @@ fn dashboard_explains_the_trend_and_separates_sources_from_publishers() {
     let theme = Theme::new(false, true);
     let app = app(theme);
     let compact = plain_text(&render(&app, 80, 24, 60_000));
-    assert!(compact.contains("Readings per second"));
-    assert!(compact.contains("Last 60s | peak"));
-    assert!(compact.contains("newest at right"));
+    assert!(compact.contains("Ingress"));
+    assert!(compact.contains("Egress"));
+    assert!(compact.contains("WAL writes"));
+    assert!(compact.contains("Reads"));
+    assert!(compact.contains("Not measured"));
+    assert!(compact.contains("Sealed readings/s"));
+    assert!(compact.contains("peak"));
+    assert!(compact.contains("newest right"));
     assert!(compact.contains("Selected connection"));
     let wide = plain_text(&render(&app, 160, 50, 60_000));
     assert!(wide.contains("Sources"));
@@ -90,8 +95,8 @@ fn dashboard_explains_the_trend_and_separates_sources_from_publishers() {
     let now = sample.at;
     first.update(Ok(sample), now);
     let text = plain_text(&render(&first, 80, 24, now.get()));
-    assert!(text.contains("Waiting for trend samples"));
-    assert!(!text.contains("newest at right"));
+    assert!(text.contains("Waiting for samples"));
+    assert!(!text.contains("peak"));
 }
 #[test]
 fn style_and_error_evidence_do_not_depend_on_colour() {

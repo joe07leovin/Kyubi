@@ -1,15 +1,17 @@
 TEXT 80x24
  Kyubi  /  Operate                         Read only                            
 Collector running | Fresh | sampled 0.0s ago                                    
- Select a source or publisher below for its latest evidence.                    
-+ Activity / all sources ------------------------------------------------------+
-|Readings per second   24.0 values/s (1.0s window)                             |
-|Last 60s | peak 24.0/s | newest at right                                      |
-|@@@@@@@ @@@@@@@ @@@@@@@ @@@@@@@ @@@@@@@ @@@@@@@ @@@@@@@ @@@@                  |
-|WAL   1200 readings | 2 gaps | head 1250                                      |
-|Payload 192.0 bytes/s | WAL sync 1.20 ms | worst 8.00 ms                      |
-|WAL append failures   0                                                       |
-+------------------------------------------------------------------------------+
+ Trends: oldest left, newest right | Tab switches sources/publishers            
++Ingress-------------------------------+ +Egress-------------------------------+
+|Sealed readings/s                     | |ACK cursor records/s                 |
+|@ @@@@@@@ @@@@@@@ @@@@@@@ @@@@@@@ @@@@| |Waiting for samples                  |
+|38s | peak 24.0/s                     | |                                     |
++--------------------------------------+ +-------------------------------------+
++WAL writes----------------------------+ +Reads--------------------------------+
+|Sealed raw records/s                  | |Read requests/s                      |
+|______________________________________| |Not measured                         |
+|38s | peak 0.0/s                      | |                                     |
++--------------------------------------+ +-------------------------------------+
 + Sources ---------------------++ Selected connection -------------------------+
 |> Up          batch-plc       ||SOURCE SESSION                                |
 |  Up          idle-plc        ||batch-plc                                     |
@@ -19,58 +21,87 @@ Collector running | Fresh | sampled 0.0s ago
 |                              ||                                              |
 |                              ||SOURCE-DELIVERED                              |
 |                              ||Values: 1100                                  |
-|                              ||Payload bytes: 8800                           |
-|                              ||Last value: 0.0s ago                          |
 +------------------------------++----------------------------------------------+
 q quit  ? help  Tab delivery  i info  j/k select                                
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Reset/Reset/BOLD | REVERSED
 01:000-079 Reset/Reset/NONE
-02:000-059 Reset/Reset/DIM
-02:060-079 Reset/Reset/NONE
+02:000-067 Reset/Reset/DIM
+02:068-079 Reset/Reset/NONE
 03:000-000 Reset/Reset/DIM
-03:001-024 Reset/Reset/BOLD | DIM
-03:025-079 Reset/Reset/DIM
-04:000-000 Reset/Reset/DIM
-04:001-049 Reset/Reset/BOLD
-04:050-078 Reset/Reset/NONE
+03:001-007 Reset/Reset/BOLD | DIM
+03:008-039 Reset/Reset/DIM
+03:040-040 Reset/Reset/NONE
+03:041-041 Reset/Reset/DIM
+03:042-047 Reset/Reset/BOLD | DIM
+03:048-079 Reset/Reset/DIM
+04:000-017 Reset/Reset/DIM
+04:018-038 Reset/Reset/NONE
+04:039-039 Reset/Reset/DIM
+04:040-040 Reset/Reset/NONE
+04:041-061 Reset/Reset/DIM
+04:062-078 Reset/Reset/NONE
 04:079-079 Reset/Reset/DIM
-05:000-040 Reset/Reset/DIM
-05:041-078 Reset/Reset/NONE
+05:000-000 Reset/Reset/DIM
+05:001-038 Reset/Reset/NONE
+05:039-039 Reset/Reset/DIM
+05:040-040 Reset/Reset/NONE
+05:041-060 Reset/Reset/DIM
+05:061-078 Reset/Reset/NONE
 05:079-079 Reset/Reset/DIM
 06:000-000 Reset/Reset/DIM
-06:001-078 Reset/Reset/NONE
+06:001-038 Reset/Reset/NONE
+06:039-039 Reset/Reset/DIM
+06:040-040 Reset/Reset/NONE
+06:041-041 Reset/Reset/DIM
+06:042-078 Reset/Reset/NONE
 06:079-079 Reset/Reset/DIM
-07:000-000 Reset/Reset/DIM
-07:001-078 Reset/Reset/NONE
-07:079-079 Reset/Reset/DIM
+07:000-039 Reset/Reset/DIM
+07:040-040 Reset/Reset/NONE
+07:041-079 Reset/Reset/DIM
 08:000-000 Reset/Reset/DIM
-08:001-078 Reset/Reset/NONE
-08:079-079 Reset/Reset/DIM
-09:000-023 Reset/Reset/DIM
-09:024-078 Reset/Reset/NONE
+08:001-010 Reset/Reset/BOLD | DIM
+08:011-039 Reset/Reset/DIM
+08:040-040 Reset/Reset/NONE
+08:041-041 Reset/Reset/DIM
+08:042-046 Reset/Reset/BOLD | DIM
+08:047-079 Reset/Reset/DIM
+09:000-020 Reset/Reset/DIM
+09:021-038 Reset/Reset/NONE
+09:039-039 Reset/Reset/DIM
+09:040-040 Reset/Reset/NONE
+09:041-056 Reset/Reset/DIM
+09:057-078 Reset/Reset/NONE
 09:079-079 Reset/Reset/DIM
-10:000-079 Reset/Reset/DIM
-11:000-000 Reset/Reset/NONE
-11:001-009 Reset/Reset/BOLD
-11:010-031 Reset/Reset/NONE
-11:032-032 Reset/Reset/DIM
-11:033-053 Reset/Reset/BOLD | DIM
-11:054-079 Reset/Reset/DIM
-12:000-000 Reset/Reset/NONE
-12:001-023 Reset/Reset/BOLD | REVERSED
-12:024-031 Reset/Reset/NONE
-12:032-032 Reset/Reset/DIM
-12:033-046 Reset/Reset/BOLD
-12:047-078 Reset/Reset/NONE
-12:079-079 Reset/Reset/DIM
-13:000-031 Reset/Reset/NONE
+10:000-000 Reset/Reset/DIM
+10:001-038 Reset/Reset/NONE
+10:039-039 Reset/Reset/DIM
+10:040-040 Reset/Reset/NONE
+10:041-053 Reset/Reset/DIM
+10:054-078 Reset/Reset/NONE
+10:079-079 Reset/Reset/DIM
+11:000-000 Reset/Reset/DIM
+11:001-038 Reset/Reset/NONE
+11:039-039 Reset/Reset/DIM
+11:040-040 Reset/Reset/NONE
+11:041-041 Reset/Reset/DIM
+11:042-078 Reset/Reset/NONE
+11:079-079 Reset/Reset/DIM
+12:000-039 Reset/Reset/DIM
+12:040-040 Reset/Reset/NONE
+12:041-079 Reset/Reset/DIM
+13:000-000 Reset/Reset/NONE
+13:001-009 Reset/Reset/BOLD
+13:010-031 Reset/Reset/NONE
 13:032-032 Reset/Reset/DIM
-13:033-078 Reset/Reset/NONE
-13:079-079 Reset/Reset/DIM
-14:000-031 Reset/Reset/NONE
+13:033-053 Reset/Reset/BOLD | DIM
+13:054-079 Reset/Reset/DIM
+14:000-000 Reset/Reset/NONE
+14:001-023 Reset/Reset/BOLD | REVERSED
+14:024-031 Reset/Reset/NONE
 14:032-032 Reset/Reset/DIM
-14:033-078 Reset/Reset/NONE
+14:033-046 Reset/Reset/BOLD
+14:047-078 Reset/Reset/NONE
 14:079-079 Reset/Reset/DIM
 15:000-031 Reset/Reset/NONE
 15:032-032 Reset/Reset/DIM
@@ -86,8 +117,7 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 17:079-079 Reset/Reset/DIM
 18:000-031 Reset/Reset/NONE
 18:032-032 Reset/Reset/DIM
-18:033-048 Reset/Reset/BOLD
-18:049-078 Reset/Reset/NONE
+18:033-078 Reset/Reset/NONE
 18:079-079 Reset/Reset/DIM
 19:000-031 Reset/Reset/NONE
 19:032-032 Reset/Reset/DIM
@@ -95,7 +125,8 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 19:079-079 Reset/Reset/DIM
 20:000-031 Reset/Reset/NONE
 20:032-032 Reset/Reset/DIM
-20:033-078 Reset/Reset/NONE
+20:033-048 Reset/Reset/BOLD
+20:049-078 Reset/Reset/NONE
 20:079-079 Reset/Reset/DIM
 21:000-031 Reset/Reset/NONE
 21:032-032 Reset/Reset/DIM

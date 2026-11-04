@@ -18,6 +18,12 @@ Select equipment in Model and press **Enter** to open its class in Ontology.
 Use **Page Up** and **Page Down** to scroll details, and **Esc** to return to
 Configure. Model reflects the applied mapping and excludes pending draft edits.
 
+Operate separates sealed ingress readings, publisher acknowledgement cursor
+movement, and sealed WAL writes into independently scaled trends. Egress sums
+cursor advances across configured publication faces, so a raw record can
+contribute once per face. WAL writes count raw records, including evidence
+other than readings. Read request volume is not sampled by the collector.
+
 Operate starts with three regions, using the existing Theme and terminal-native
 background. Width follows content and minimum usable sizes, rather than forcing
 a golden ratio into a narrow terminal. At 80 columns, use one primary pane with
