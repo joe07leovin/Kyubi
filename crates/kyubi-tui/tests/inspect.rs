@@ -111,6 +111,7 @@ fn paused_head_does_not_move_selection_and_follow_pauses_on_inspection() {
 #[test]
 fn business_scans_empty_windows_until_it_finds_records() {
     let mut app = InspectApp::business(Theme::new(false, true));
+    assert!(plain_text(&render(&app, 80, 24)).contains("Loading evidence"));
     let mut empty = page();
     empty.records.clear();
     empty.head = SeqId::new(1500).ok();
@@ -123,6 +124,7 @@ fn business_scans_empty_windows_until_it_finds_records() {
         };
         assert_eq!(request.after, after);
         assert_eq!(request.query, "kind:businessobservation");
+        assert!(plain_text(&render(&app, 80, 24)).contains("Loading evidence"));
         empty.through = SeqId::new(through).ok();
         app.receive(generation, Ok(Reply::Page(empty.clone())));
     }
@@ -142,7 +144,9 @@ fn business_scans_empty_windows_until_it_finds_records() {
     app.receive(generation, Ok(Reply::Page(found)));
 
     assert!(app.take_work().is_none());
-    assert!(plain_text(&render(&app, 160, 50)).contains("Corrective work order"));
+    let screen = plain_text(&render(&app, 160, 50));
+    assert!(screen.contains("Corrective work order"));
+    assert!(!screen.contains("Loading evidence"));
 }
 #[test]
 fn links_keep_chain_identity_missing_data_is_not_corruption_and_stale_replies_are_ignored() {

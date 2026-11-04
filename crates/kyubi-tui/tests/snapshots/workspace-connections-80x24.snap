@@ -1,8 +1,8 @@
 TEXT 80x24
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
-╭Plant structure───────╮╭Signals 0 / 0 | selected 0 (0 hidden)─────────────────╮
-│                      ││ Sel  Collect  Answer      Signal                     │
-│ ▸ batch-plc          ││                                                      │
+╭Plant structure───────╮╭ Browse a connection ─────────────────────────────────╮
+│                      ││Select a connection in the plant tree and press Enter │
+│ ▸ batch-plc          ││to discover its signals.                              │
 │   Not browsed        ││                                                      │
 │                      ││                                                      │
 │                      ││                                                      │
@@ -29,15 +29,13 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 01:001-015 Reset/Reset/BOLD
 01:016-023 Cyan/Reset/NONE
 01:024-024 Reset/Reset/DIM
-01:025-061 Cyan/Reset/BOLD | DIM
-01:062-079 Reset/Reset/DIM
+01:025-045 Cyan/Reset/BOLD | DIM
+01:046-079 Reset/Reset/DIM
 02:000-000 Cyan/Reset/NONE
 02:001-022 Reset/Reset/NONE
 02:023-023 Cyan/Reset/NONE
 02:024-024 Reset/Reset/DIM
-02:025-025 Reset/Reset/NONE
-02:026-077 Cyan/Reset/BOLD | UNDERLINED
-02:078-078 Reset/Reset/NONE
+02:025-078 Reset/Reset/NONE
 02:079-079 Reset/Reset/DIM
 03:000-000 Cyan/Reset/NONE
 03:001-001 Reset/Reset/NONE

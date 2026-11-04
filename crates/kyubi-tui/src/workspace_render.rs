@@ -340,6 +340,23 @@ impl WorkspaceApp {
                 ),
             table_area,
         );
+        if self.busy || (self.draft.is_none() && !self.connections.is_empty()) {
+            let (title, message) = if self.busy {
+                (" Loading signals ", self.message.as_str())
+            } else {
+                (
+                    " Browse a connection ",
+                    "Select a connection in the plant tree and press Enter to discover its signals.",
+                )
+            };
+            frame.render_widget(Clear, table_area);
+            frame.render_widget(
+                Paragraph::new(message)
+                    .wrap(Wrap { trim: true })
+                    .block(panel(title, t)),
+                table_area,
+            );
+        }
         crate::workspace_inspector::render(frame, inspector, self, t, false, 0);
         let counts = self
             .draft

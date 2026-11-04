@@ -9,6 +9,34 @@ use ratatui::{
     buffer::Buffer,
     style::{Color, Modifier},
 };
+
+#[test]
+fn configure_explains_how_to_browse_and_shows_pending_discovery() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use kyubi_tui::{render::plain_text, workspace::WorkspaceApp};
+    use std::sync::{Arc, Mutex};
+
+    let state = Arc::new(Mutex::new(fake::State::default()));
+    let mut app = WorkspaceApp::new(Box::new(fake::Fake {
+        state: state.clone(),
+        initial: None,
+    }));
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    let mut render = |app: &mut WorkspaceApp| {
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        plain_text(terminal.backend().buffer())
+    };
+
+    assert!(render(&mut app).contains("Browse a connection"));
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(render(&mut app).contains("Loading signals"));
+    state.lock().unwrap().queued = Some(Err("Test browse failed".into()));
+    app.tick();
+    let screen = render(&mut app);
+    assert!(screen.contains("Test browse failed"));
+    assert!(!screen.contains("Loading signals"));
+}
+
 fn snapshot(buffer: &Buffer) -> String {
     let mut out = format!(
         "TEXT {}x{}\n{}STYLES (inclusive column ranges: foreground/background/modifiers)\n",

@@ -43,6 +43,7 @@ pub struct InspectApp {
     revision: u64,
     pending: Option<Job>,
     busy: bool,
+    reading_page: bool,
     follow: bool,
     observed: Option<SeqId>,
     error: Option<String>,
@@ -83,6 +84,7 @@ impl InspectApp {
             history: Vec::new(),
             revision: 1,
             busy: false,
+            reading_page: false,
             follow: false,
             observed: None,
             error: None,
@@ -110,11 +112,13 @@ impl InspectApp {
         }
         let job = self.pending.take()?;
         self.busy = true;
+        self.reading_page = matches!(job, Job::Page(_));
         Some((self.revision, job))
     }
     /// Apply a bounded completed read; preserve old rows on error but label them explicitly.
     pub fn receive(&mut self, generation: u64, result: Result<Reply, InspectError>) {
         self.busy = false;
+        self.reading_page = false;
         if generation != self.revision {
             return;
         }
@@ -494,6 +498,19 @@ impl InspectApp {
     }
     fn list(&self, frame: &mut Frame, area: Rect) {
         let t = self.theme;
+        if self.reading_page || matches!(self.pending, Some(Job::Page(_))) {
+            frame.render_widget(
+                Paragraph::new(if self.business {
+                    "Scanning the WAL for business records..."
+                } else {
+                    "Reading records from the WAL..."
+                })
+                .wrap(Wrap { trim: true })
+                .block(panel(" Loading evidence ", t)),
+                area,
+            );
+            return;
+        }
         let title = self.page.as_ref().map_or_else(
             || " Sealed timeline / waiting ".into(),
             |p| format!(" {} / UTC time / at most 50 matches ", p.log),
