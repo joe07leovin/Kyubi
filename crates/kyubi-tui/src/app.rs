@@ -525,23 +525,14 @@ impl App {
             self.status_message = Some("Nothing to apply".to_owned());
             return;
         }
-        let by_str = self
+        let by = self
             .ctx
             .by
-            .as_deref()
-            .or_else(|| {
-                // SAFETY: leaking a short env-var string is fine in a CLI process.
-                std::env::var("USER")
-                    .ok()
-                    .map(|s| -> &'static str { Box::leak(s.into_boxed_str()) })
-            })
-            .or_else(|| {
-                std::env::var("USERNAME")
-                    .ok()
-                    .map(|s| -> &'static str { Box::leak(s.into_boxed_str()) })
-            })
-            .unwrap_or("unknown");
-        let actor = match ActorId::new(by_str.to_owned()) {
+            .clone()
+            .or_else(|| std::env::var("USER").ok())
+            .or_else(|| std::env::var("USERNAME").ok())
+            .unwrap_or_else(|| "unknown".to_owned());
+        let actor = match ActorId::new(by) {
             Ok(a) => a,
             Err(e) => {
                 self.status_message = Some(format!("invalid actor: {e}"));
