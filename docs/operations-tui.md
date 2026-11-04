@@ -129,10 +129,12 @@ filter to see its revisions. Select a row and press **Enter** for the full
 record reference and original evidence. Use **PgDn** to scan additional pages.
 
 
-**F4 Business** in `kyubi open` shows recorded business revisions beside the
-selected record's context. Use **w** to narrow the view to openMAINT work orders,
-**/** to filter, and **Enter** to open WAL evidence. CRM and ERP observations
-can use this same view when present in the selected workspace.
+**F4 Business** groups observed records by dataset, connector instance and
+resource. The list shows the last sealed observation for each external ID.
+Use **Tab** to switch focus, **Enter** to open the exact WAL evidence, **w** for
+the revision timeline, and **Esc** to return to the catalog. **r** refreshes the
+catalog. It is read-only and holds up to 2,000 distinct records, with an explicit
+partial-results notice at capacity. Connector health requires separate telemetry.
 
 For a separate Business WAL, put `log_dir = "/path/to/business-wal"` in
 `channels.business.toml` alongside `channels.toml`. F4 uses that path and F3 uses

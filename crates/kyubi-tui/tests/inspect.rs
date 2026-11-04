@@ -30,6 +30,7 @@ fn page() -> Page {
                 device: Some("plc-a".into()),
                 channel: Some("channel-a".into()),
                 command: None,
+                business: None,
                 summary: "plc-a / nsu=urn:test;s=Level".into(),
                 details: vec![
                     ("Encoding".into(), "F64Be".into()),

@@ -4,6 +4,34 @@ use crate::{Hash32, LogId, LogKind, RecordRef, RecordType, SeqId, TimestampMs};
 pub const PAGE_LIMIT: usize = 50;
 /// Maximum records examined by one filtered page request.
 pub const SCAN_LIMIT: usize = 500;
+/// Stable observed connection and resource identity.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct BusinessGroup {
+    /// Dataset namespace.
+    pub scope: String,
+    /// Connector instance within the dataset.
+    pub instance: String,
+    /// Exact adapter-defined entity kind.
+    pub entity: String,
+}
+
+/// Adapter-projected display fields for a sealed business observation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BusinessPreview {
+    /// Grouping identity, independent of display labels.
+    pub group: BusinessGroup,
+    /// Vendor object identity within the group.
+    pub external_id: String,
+    /// Resource label, or the original entity kind as a fallback.
+    pub resource: String,
+    /// Vendor display identifier, or external ID as a fallback.
+    pub label: String,
+    /// Vendor-reported record status, when the adapter exposes one.
+    pub status: Option<String>,
+    /// Whether the latest sealed observation explicitly deleted the record.
+    pub deleted: bool,
+}
+
 /// Compact immutable evidence; never a mutable mapping row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Evidence {
@@ -23,6 +51,8 @@ pub struct Evidence {
     pub channel: Option<String>,
     /// Command correlation identity if present.
     pub command: Option<String>,
+    /// Typed business metadata for the generic Business browser.
+    pub business: Option<BusinessPreview>,
     /// Bounded human-readable summary.
     pub summary: String,
     /// Bounded original structured fields; payload previews are explicitly labelled.

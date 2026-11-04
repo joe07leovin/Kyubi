@@ -35,6 +35,7 @@ struct Bookmark {
 /// Immutable timeline browser with bounded navigation and follow buffers.
 pub struct InspectApp {
     business: bool,
+    catalog: Option<crate::business_catalog::Catalog>,
     request: PageRequest,
     page: Option<Page>,
     selected: usize,
@@ -63,6 +64,12 @@ impl InspectApp {
     pub fn business(theme: Theme) -> Self {
         Self::with_view(theme, true)
     }
+    /// Start the grouped Business browser with the existing evidence reader.
+    pub(crate) fn business_catalog(theme: Theme) -> Self {
+        let mut app = Self::business(theme);
+        app.catalog = Some(crate::business_catalog::Catalog::default());
+        app
+    }
     fn with_view(theme: Theme, business: bool) -> Self {
         let request = PageRequest {
             kind: LogKind::Raw,
@@ -76,6 +83,7 @@ impl InspectApp {
         };
         Self {
             business,
+            catalog: None,
             pending: Some(Job::Page(request.clone())),
             request,
             page: None,
@@ -124,6 +132,9 @@ impl InspectApp {
         }
         match result {
             Err(e) => {
+                if let Some(catalog) = &mut self.catalog {
+                    catalog.loading = false;
+                }
                 self.error = Some(e.to_string());
                 self.follow = false;
             }
@@ -151,6 +162,17 @@ impl InspectApp {
                 if page.records.len() > PAGE_LIMIT {
                     self.error = Some("Read failed: provider exceeded page limit".into());
                     self.follow = false;
+                    return;
+                }
+                if let Some(catalog) = &mut self.catalog
+                    && catalog.visible
+                {
+                    if catalog.accept(&page) && page.through > self.request.after {
+                        self.request.after = page.through;
+                        self.queue(Job::Page(self.request.clone()));
+                    } else {
+                        catalog.loading = false;
+                    }
                     return;
                 }
                 if let Some(wanted) = self.wanted
@@ -256,6 +278,54 @@ impl InspectApp {
     pub fn key(&mut self, key: KeyEvent) {
         if key.kind == KeyEventKind::Release {
             return;
+        }
+        if let Some(catalog) = &mut self.catalog {
+            if catalog.visible {
+                match key.code {
+                    KeyCode::Char('r') => {
+                        *catalog = crate::business_catalog::Catalog::default();
+                        self.request.after = None;
+                        self.queue(Job::Page(self.request.clone()));
+                    }
+                    KeyCode::Enter if !catalog.loading => {
+                        if let Some(reference) = catalog.reference() {
+                            catalog.visible = false;
+                            catalog.loading = false;
+                            self.jump(reference);
+                        }
+                    }
+                    KeyCode::Char('w') if !catalog.loading => {
+                        catalog.visible = false;
+                        catalog.loading = false;
+                        self.request = PageRequest {
+                            kind: LogKind::Raw,
+                            expected: None,
+                            after: None,
+                            query: BUSINESS.into(),
+                        };
+                        self.wanted = None;
+                        self.queue(Job::Page(self.request.clone()));
+                    }
+                    _ => catalog.key(key.code),
+                }
+                return;
+            }
+            if key.code == KeyCode::Esc && self.editing.is_none() && !self.help {
+                catalog.visible = true;
+                self.details = false;
+                self.wanted = None;
+                self.page = None;
+                self.pending = None;
+                self.revision = self.revision.wrapping_add(1);
+                self.error = None;
+                self.request = PageRequest {
+                    kind: LogKind::Raw,
+                    expected: None,
+                    after: None,
+                    query: BUSINESS.into(),
+                };
+                return;
+            }
         }
         if let Some(mut text) = self.editing.take() {
             match key.code {
@@ -395,6 +465,12 @@ impl InspectApp {
     /// Draw original source identities; there is no current-mapping overlay or whole-chain badge.
     pub fn render(&self, frame: &mut Frame) {
         let t = self.theme;
+        if let Some(catalog) = &self.catalog
+            && catalog.visible
+        {
+            catalog.render(frame, t, self.error.as_deref());
+            return;
+        }
         let area = frame.area();
         frame.render_widget(Block::default().style(t.surface()), area);
         let rows = Layout::vertical([

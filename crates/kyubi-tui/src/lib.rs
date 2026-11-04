@@ -28,4 +28,5 @@ pub mod operate;
 
 pub mod shell;
 
+mod business_catalog;
 pub mod inspect;

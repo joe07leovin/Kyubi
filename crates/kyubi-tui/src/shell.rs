@@ -61,7 +61,7 @@ impl Shell {
             configure,
             operate: OperateApp::new(theme),
             inspect: crate::inspect::InspectApp::new(theme),
-            business: crate::inspect::InspectApp::business(theme),
+            business: crate::inspect::InspectApp::business_catalog(theme),
             model: None,
             ontology: None,
             ontology_linked: false,

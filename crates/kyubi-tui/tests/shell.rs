@@ -120,3 +120,102 @@ fn model_class_link_returns_to_the_selected_equipment_and_preserves_configure() 
     shell.key(key(KeyCode::F(1)));
     assert!(matches!(&shell.configure.screen, Screen::Search(text) if text == "pending text"));
 }
+
+#[test]
+fn business_groups_connections_and_keeps_the_latest_revision_per_record() {
+    use kyubi_core::{EdgeId, Hash32, LogId, RecordRef, RecordType, SeqId, inspect::*};
+    use kyubi_tui::inspect::{Job, Reply};
+    let mut shell = Shell::new(
+        Box::new(fake::Fake {
+            state: Default::default(),
+            initial: None,
+        }),
+        Theme::new(true, true),
+    );
+    shell.key(key(KeyCode::F(4)));
+    let log = LogId::raw(EdgeId::new("demo").unwrap());
+    let row =
+        |seq, instance: &str, entity: &str, resource: &str, label: &str, status: &str| Evidence {
+            reference: RecordRef {
+                log: log.clone(),
+                seq: SeqId::new(seq).unwrap(),
+            },
+            hash: Hash32::from_bytes([0; 32]),
+            previous: Hash32::from_bytes([0; 32]),
+            kind: RecordType::BusinessObservation,
+            at: None,
+            device: None,
+            channel: None,
+            command: None,
+            business: Some(BusinessPreview {
+                group: BusinessGroup {
+                    scope: "demo".into(),
+                    instance: instance.into(),
+                    entity: entity.into(),
+                },
+                external_id: "123".into(),
+                resource: resource.into(),
+                label: label.into(),
+                status: Some(status.into()),
+                deleted: false,
+            }),
+            summary: label.into(),
+            details: Vec::new(),
+            links: Vec::new(),
+        };
+    let head = SeqId::new(4).ok();
+    let (generation, _) = shell.business.take_work().unwrap();
+    shell.business.receive(
+        generation,
+        Ok(Reply::Page(Page {
+            log: log.clone(),
+            records: vec![row(
+                1,
+                "cmms",
+                "work-order",
+                "Work orders",
+                "WO-1",
+                "Assignment",
+            )],
+            head,
+            through: SeqId::new(1).ok(),
+            more: true,
+        })),
+    );
+    let (generation, Job::Page(next)) = shell.business.take_work().unwrap() else {
+        panic!("expected the next evidence page");
+    };
+    assert_eq!(next.after, SeqId::new(1).ok());
+    shell.business.receive(
+        generation,
+        Ok(Reply::Page(Page {
+            log: log.clone(),
+            records: vec![
+                row(2, "crm", "case", "Cases", "Case 1", "Open"),
+                row(3, "cmms", "work-order", "Work orders", "WO-1", "Execution"),
+                row(4, "crm", "account", "Accounts", "Account 1", "Active"),
+            ],
+            head,
+            through: head,
+            more: false,
+        })),
+    );
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(0)))
+        .unwrap();
+    let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
+    assert!(text.contains("3 latest sealed records"));
+    assert!(text.contains("Work orders (1)"));
+    assert!(text.contains("Cases (1)"));
+    assert!(text.contains("Accounts (1)"));
+    assert_eq!(text.matches("demo/crm").count(), 1);
+    assert!(text.contains("Execution"));
+    assert!(!text.contains("Assignment"));
+    shell.key(key(KeyCode::Enter));
+    let (_, Job::Page(evidence)) = shell.business.take_work().unwrap() else {
+        panic!("expected an exact evidence request");
+    };
+    assert_eq!(evidence.expected, Some(log));
+    assert_eq!(evidence.after, SeqId::new(2).ok());
+}

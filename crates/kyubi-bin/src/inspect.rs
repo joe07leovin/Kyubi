@@ -302,6 +302,7 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
         device: None,
         channel: None,
         command: None,
+        business: None,
         summary: String::new(),
         details: Vec::new(),
         links: Vec::new(),
@@ -369,13 +370,31 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
         }
         Record::BusinessObservation(r) => {
             e.at = Some(r.received_at);
+            let corrective_order =
+                r.identity.entity_kind.as_str() == "cmdbuild.process.CorrectiveMaint";
+            let mut business = BusinessPreview {
+                group: BusinessGroup {
+                    scope: r.identity.scope.as_str().into(),
+                    instance: r.identity.instance.as_str().into(),
+                    entity: r.identity.entity_kind.as_str().into(),
+                },
+                external_id: r.identity.external_id.as_str().into(),
+                resource: if corrective_order {
+                    "Work orders".into()
+                } else {
+                    r.identity.entity_kind.as_str().into()
+                },
+                label: r.identity.external_id.as_str().into(),
+                status: None,
+                deleted: r.operation == kyubi_core::business::Operation::Deleted,
+            };
             e.summary = format!(
                 "business {}/{} {}",
                 r.identity.scope.as_str(),
                 r.identity.instance.as_str(),
                 r.identity.external_id.as_str()
             );
-            if r.identity.entity_kind.as_str() == "cmdbuild.process.CorrectiveMaint"
+            if corrective_order
                 && r.payload_kind == kyubi_core::business::PayloadKind::Json
                 && let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&r.payload)
             {
@@ -389,6 +408,12 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
                 let number = field("Number");
                 let status = field("_ProcessStatus_description");
                 let subject = field("ShortDescr");
+                if number != "—" {
+                    business.label.clone_from(&number);
+                }
+                if status != "—" {
+                    business.status = Some(status.clone());
+                }
                 e.summary = format!("{number} | {status} | {subject}");
                 fields.extend([
                     ("Work order", number),
@@ -396,6 +421,7 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
                     ("Subject", subject),
                 ]);
             }
+            e.business = Some(business);
             fields.extend([
                 ("Scope", r.identity.scope.as_str().to_owned()),
                 ("Instance", r.identity.instance.as_str().to_owned()),

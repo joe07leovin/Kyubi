@@ -1,6 +1,6 @@
 # ADR 0030: Business systems in the unified terminal and audited return path
 
-- **Status:** Direction accepted; business-specific workspace/actions not implemented.
+- **Status:** Read-only Business catalog implemented; outbound business actions pending.
 - **Date:** 2026-11-04
 - **Extends:** ADRs 0022, 0027, 0029.
 
