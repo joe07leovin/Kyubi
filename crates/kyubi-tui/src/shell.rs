@@ -261,10 +261,20 @@ impl Shell {
                 .bg(Color::Rgb(28, 39, 56))
                 .fg(Color::Rgb(205, 216, 232))
         };
-        let mut spans = vec![Span::styled(
+        let mut spans = Vec::new();
+        // A 16 × 4 fox silhouette encoded in eight Braille cells.
+        if self.theme.utf8 && area.width >= 96 {
+            let logo = if self.theme.no_color {
+                self.theme.heading()
+            } else {
+                self.theme.heading().fg(Color::Rgb(252, 190, 104))
+            };
+            spans.push(Span::styled(" ⠙⢶⡦⣤⣤⢴⡶⠋", logo));
+        }
+        spans.push(Span::styled(
             " Kyubi ",
             self.theme.heading().patch(self.theme.accent()),
-        )];
+        ));
         for (index, (tab, label, short, color)) in tabs.into_iter().enumerate() {
             let label = if area.width >= 78 { label } else { short };
             let icon = if self.theme.utf8 && area.width >= 80 {

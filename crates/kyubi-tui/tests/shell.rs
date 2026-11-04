@@ -69,6 +69,15 @@ fn tab_bar_clears_the_underlying_header() {
     assert!(line.contains("F6 ◇ Ontology"));
     assert!(!line.contains("Metadata"));
 
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(96, 24)).unwrap();
+    terminal
+        .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(0)))
+        .unwrap();
+    let screen = kyubi_tui::render::plain_text(terminal.backend().buffer());
+    let header = screen.lines().next().unwrap();
+    assert!(header.contains("⠙⢶⡦⣤⣤⢴⡶⠋ Kyubi"));
+    assert!(header.contains("F6 ◇ Ontology"));
+
     shell.configure.nerd_icons = true;
     terminal
         .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(0)))
