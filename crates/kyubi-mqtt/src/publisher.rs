@@ -29,9 +29,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_core::Stream;
 use kyubi_core::{
-    AckTracker, BoxFuture, CompactedView, Envelope, Latest, LogId, LogReplay, MessageKind,
-    Projected, Projection, PublishToken, SeqId, Sink, SinkError, WeftPosition, WeftProjection,
-    WeftTransport, status_json,
+    AckTracker, BoxFuture, CompactedView, Envelope, Latest, LogId, LogReplay, LogStoreError,
+    MessageKind, Projected, Projection, PublishToken, Record, SeqId, Sink, SinkError, WeftPosition,
+    WeftProjection, WeftTransport, status_json,
 };
 use tokio::time::{Instant, sleep, timeout};
 
@@ -52,9 +52,21 @@ pub struct OutgoingMessage {
 
 /// Turns a sealed record into its message, or `None` if it is not
 /// published (it then counts as delivered at once).
+#[async_trait]
 pub trait WeftEncoder: Send {
     /// The message for `envelope`, if any.
     fn encode(&mut self, envelope: &Envelope) -> Option<OutgoingMessage>;
+
+    /// Encode with access to sealed history. A read error leaves delivery
+    /// pending so a transient WAL failure cannot discard a recovery.
+    async fn encode_from_log(
+        &mut self,
+        envelope: &Envelope,
+        _log: &mut dyn LogReplay,
+        _retained_only: bool,
+    ) -> Result<Option<OutgoingMessage>, LogStoreError> {
+        Ok(self.encode(envelope))
+    }
 
     /// Records up to `through` are acknowledged and persisted; an encoder
     /// may forget state it kept only for them.
@@ -78,20 +90,35 @@ where
 /// Step 6: the topic map and the JSON payload. A `state` message may be
 /// retained (the view decides); a `_recovery` message never is. A recovery
 /// whose gap is unknown is logged and not published.
+#[async_trait]
 impl WeftEncoder for WeftProjection {
     fn encode(&mut self, envelope: &Envelope) -> Option<OutgoingMessage> {
-        match self.project(envelope) {
-            Projection::Publish(Projected { topic, message }) => Some(OutgoingMessage {
-                topic: topic.as_str().to_owned(),
-                retain: message.kind() == MessageKind::State,
-                payload: message.into_bytes(),
-            }),
-            Projection::NotPublished => None,
-            Projection::UnknownGap(gap) => {
-                tracing::warn!(seq = envelope.id().get(), gap = %gap, "weft: recovery of an unknown gap; not published");
-                None
+        outgoing(envelope, self.project(envelope))
+    }
+
+    async fn encode_from_log(
+        &mut self,
+        envelope: &Envelope,
+        log: &mut dyn LogReplay,
+        retained_only: bool,
+    ) -> Result<Option<OutgoingMessage>, LogStoreError> {
+        let mut channel = None;
+        if let Record::GapRecovery(recovery) = envelope.record() {
+            if retained_only {
+                return Ok(None);
+            }
+            let gap = &recovery.gap;
+            if &gap.log == log.log() && gap.seq < envelope.id() {
+                channel = read_batch(log, gap.seq, 1)
+                    .await?
+                    .first()
+                    .and_then(|entry| match entry.record() {
+                        Record::DataGap(data) if entry.id() == gap.seq => Some(data.channel),
+                        _ => None,
+                    });
             }
         }
+        Ok(outgoing(envelope, self.project_resolved(envelope, channel)))
     }
 
     fn delivered(&mut self, through: SeqId) {
@@ -100,6 +127,21 @@ impl WeftEncoder for WeftProjection {
 
     fn gap_entries(&self) -> usize {
         self.known_gaps()
+    }
+}
+
+fn outgoing(envelope: &Envelope, projection: Projection) -> Option<OutgoingMessage> {
+    match projection {
+        Projection::Publish(Projected { topic, message }) => Some(OutgoingMessage {
+            topic: topic.as_str().to_owned(),
+            retain: message.kind() == MessageKind::State,
+            payload: message.into_bytes(),
+        }),
+        Projection::NotPublished => None,
+        Projection::UnknownGap(gap) => {
+            tracing::warn!(seq = envelope.id().get(), gap = %gap, "weft: recovery of an unknown gap; not published");
+            None
+        }
     }
 }
 
@@ -279,9 +321,13 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         let mut read = 0;
         for envelope in batch {
             let seq = envelope.id();
-            let published = match self.encoder.encode(&envelope) {
-                None => false,
-                Some(msg) => {
+            let published = match self.encoder.encode_from_log(&envelope, log, false).await {
+                Err(err) => {
+                    tracing::warn!(error = %err, seq = seq.get(), "weft could not read projection evidence; retrying");
+                    break;
+                }
+                Ok(None) => false,
+                Ok(Some(msg)) => {
                     let latest = Latest::of(envelope.record());
                     let becomes = latest
                         .as_ref()
@@ -334,9 +380,16 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
                 break;
             };
             for envelope in &batch {
-                if let Some(msg) = self.encoder.encode(envelope) {
-                    let latest = Latest::of(envelope.record());
-                    view.observe(&msg.topic, envelope.id(), latest, &msg.payload);
+                match self.encoder.encode_from_log(envelope, log, true).await {
+                    Ok(Some(msg)) => {
+                        let latest = Latest::of(envelope.record());
+                        view.observe(&msg.topic, envelope.id(), latest, &msg.payload);
+                    }
+                    Ok(None) => {}
+                    Err(err) => {
+                        tracing::warn!(error = %err, "weft could not rebuild its view; retrying");
+                        return false;
+                    }
                 }
             }
             match last.next() {

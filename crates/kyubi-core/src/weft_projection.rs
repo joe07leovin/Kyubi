@@ -138,6 +138,29 @@ impl WeftProjection {
             }
             _ => return Projection::NotPublished,
         };
+        self.project_channel(envelope, channel)
+    }
+
+    /// Projects a record without retaining gap state. The caller resolves a
+    /// recovery's original gap from the same log before supplying its channel.
+    pub fn project_resolved(
+        &self,
+        envelope: &Envelope,
+        gap_channel: Option<ChannelId>,
+    ) -> Projection {
+        let channel = match envelope.record() {
+            Record::RawPayload(reading) => reading.channel.id(),
+            Record::DataGap(gap) => gap.channel,
+            Record::GapRecovery(recovery) => match gap_channel {
+                Some(channel) if recovery.gap.log == self.log => channel,
+                _ => return Projection::UnknownGap(recovery.gap.clone()),
+            },
+            _ => return Projection::NotPublished,
+        };
+        self.project_channel(envelope, channel)
+    }
+
+    fn project_channel(&self, envelope: &Envelope, channel: ChannelId) -> Projection {
         let Some(point) = self.map.point(&channel) else {
             return Projection::NotPublished;
         };

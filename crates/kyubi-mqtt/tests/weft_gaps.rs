@@ -223,8 +223,8 @@ async fn a_restart_births_the_gap_not_an_older_backfill_and_routes_the_recovery(
     ])
     .await
     .unwrap();
-    // A fresh process with no position: the view is rebuilt from record 1,
-    // so the recovery's gap is known before the replay reaches it.
+    // A fresh process with no position rebuilds the retained view and
+    // resolves the recovery from the original sealed gap during replay.
     let t = Fake::default();
     let mut p = open(&t, &file);
     turns(&mut p, &mut log, 5).await;
@@ -245,26 +245,33 @@ async fn a_recovery_after_a_restart_past_its_gap_is_published_on_recovery() {
     let dir = tempfile::tempdir().unwrap();
     let file = PositionFile::new(dir.path().join("weft.pos"));
     let mut log = InMemoryLogStore::new(sample_log());
-    log.append(vec![value(1000, 1, None), gap(3000)])
+    const GAPS: u64 = 256;
+    log.append((1..=GAPS).map(|seq| gap(seq as i64)).collect())
         .await
         .unwrap();
     let t1 = Fake::default();
     let mut p = open(&t1, &file);
-    turns(&mut p, &mut log, 3).await;
-    assert_eq!(p.persisted().map(SeqId::get), Some(2));
+    for _ in 0..=GAPS {
+        p.turn(&mut log).await;
+        assert_eq!(p.gap_entries(), 0);
+        if p.persisted().map(SeqId::get) == Some(GAPS) {
+            break;
+        }
+    }
+    assert_eq!(p.persisted().map(SeqId::get), Some(GAPS));
     drop(p);
 
-    // Weft restarts and resumes past the gap (position 2); only then is the
-    // gap's recovery sealed. The gap table is rebuilt from the whole log.
-    log.append(vec![recovery(2)]).await.unwrap();
+    // Restart past all gaps and seal a recovery referring to the oldest gap.
+    log.append(vec![recovery(1)]).await.unwrap();
     let t2 = Fake::default();
     let mut p = open(&t2, &file);
     turns(&mut p, &mut log, 3).await;
     let sent = t2.sent();
     assert_eq!(
         summary(&sent),
-        [(STATE, 2, true), (RECOVERY, 3, false)] // birth: the gap, then the recovery
+        [(STATE, GAPS, true), (RECOVERY, GAPS + 1, false)]
     );
-    assert_eq!(sent[1].1["recovery"]["gapRecord"], at(2).to_string());
-    assert_eq!(p.persisted().map(SeqId::get), Some(3));
+    assert_eq!(sent[1].1["recovery"]["gapRecord"], at(1).to_string());
+    assert_eq!(p.persisted().map(SeqId::get), Some(GAPS + 1));
+    assert_eq!(p.gap_entries(), 0);
 }
