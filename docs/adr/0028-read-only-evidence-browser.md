@@ -25,6 +25,13 @@ and responses carry generations so superseded pages cannot overwrite newer inten
 Cached readers reuse the existing WAL segment/index metadata; opening can still
 scan a large log and is not promised constant time.
 
+Business-only queries in F4 build a session-local index of business record
+sequence IDs while scanning the WAL. Each scan window uses one streaming read.
+Subsequent queries skip already scanned telemetry and load matching candidates
+through the verified reader. The index is bounded to 100,000 IDs and falls back
+to sequential paging at capacity. It stores no payloads or files, checks its
+scanned-through hash against the WAL, and rebuilds when the terminal is reopened.
+
 ## Bounds and evidence semantics
 
 Each page returns at most 50 previews, scans at most 500 original records and

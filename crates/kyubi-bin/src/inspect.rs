@@ -12,11 +12,106 @@ struct BusinessSettings {
     log_dir: PathBuf,
 }
 
+const BUSINESS_INDEX_CAPACITY: usize = 100_000;
+
+#[derive(Default)]
+struct BusinessIndex {
+    through: Option<ChainHead>,
+    ids: Vec<SeqId>,
+    saturated: bool,
+}
+
+fn read_one(reader: &WalReader, id: SeqId) -> Result<Option<Envelope>, InspectError> {
+    let after = SeqId::new(id.get() - 1).ok();
+    let limit = Limit::new(1).map_err(|e| InspectError::InvalidRequest(e.to_string()))?;
+    reader
+        .rows_since_blocking(after, limit)
+        .map(|rows| rows.into_iter().next().filter(|row| row.id() == id))
+        .map_err(|e| InspectError::ReadFailed(e.to_string()))
+}
+
+impl BusinessIndex {
+    fn validate(
+        &mut self,
+        reader: &WalReader,
+        head: Option<ChainHead>,
+    ) -> Result<(), InspectError> {
+        if let Some(anchor) = self.through {
+            let valid = match head {
+                Some(head) if head.id() == anchor.id() => head == anchor,
+                Some(head) if head.id() > anchor.id() => {
+                    read_one(reader, anchor.id())?.is_some_and(|row| row.hash() == anchor.hash())
+                }
+                _ => false,
+            };
+            if !valid {
+                *self = Self::default();
+                return Err(InspectError::ReadFailed(
+                    "Business index no longer matches the WAL. Refresh the page.".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn remember(&mut self, through: ChainHead, ids: Vec<SeqId>) {
+        if self.ids.len() + ids.len() > BUSINESS_INDEX_CAPACITY {
+            *self = Self {
+                saturated: true,
+                ..Self::default()
+            };
+        } else {
+            self.ids.extend(ids);
+            self.through = Some(through);
+        }
+    }
+
+    fn page(
+        &self,
+        reader: &WalReader,
+        after: Option<SeqId>,
+        filter: &Filter,
+        head: Option<SeqId>,
+    ) -> Result<Option<Page>, InspectError> {
+        let Some(anchor) = self.through.filter(|anchor| after < Some(anchor.id())) else {
+            return Ok(None);
+        };
+        let start = self.ids.partition_point(|id| Some(*id) <= after);
+        let mut through = anchor.id();
+        let mut records = Vec::new();
+        for (offset, &id) in self.ids[start..].iter().take(SCAN_LIMIT).enumerate() {
+            let row = read_one(reader, id)?
+                .filter(|row| matches!(row.record(), Record::BusinessObservation(_)))
+                .ok_or_else(|| {
+                    InspectError::ReadFailed(format!("Indexed business record {id} is unavailable"))
+                })?;
+            let evidence = preview(reader.log(), &row);
+            if filter.matches(&evidence) {
+                records.push(evidence);
+            }
+            if records.len() == PAGE_LIMIT
+                || (offset + 1 == SCAN_LIMIT && start + offset + 1 < self.ids.len())
+            {
+                through = id;
+                break;
+            }
+        }
+        Ok(Some(Page {
+            log: reader.log().clone(),
+            records,
+            head,
+            through: Some(through),
+            more: head.is_some_and(|head| through < head),
+        }))
+    }
+}
+
 pub(crate) struct Backend {
     config: PathBuf,
     business: bool,
     diagnostics: tracing::Dispatch,
     readers: HashMap<LogKind, WalReader>,
+    business_index: BusinessIndex,
 }
 impl Backend {
     pub fn new(config: &Path) -> Self {
@@ -25,6 +120,7 @@ impl Backend {
             business: false,
             diagnostics: tracing::dispatcher::get_default(Clone::clone),
             readers: HashMap::new(),
+            business_index: BusinessIndex::default(),
         }
     }
     pub fn business(config: &Path) -> Self {
@@ -102,7 +198,7 @@ impl Backend {
 impl EvidenceRead for Backend {
     fn page(&mut self, request: &PageRequest) -> Result<Page, InspectError> {
         let filter = Filter::parse(&request.query)?;
-        let reader = self.reader(request.kind)?;
+        let reader = self.reader(request.kind)?.clone();
         if request
             .expected
             .as_ref()
@@ -112,36 +208,58 @@ impl EvidenceRead for Backend {
                 "referenced chain is not this workspace's log".into(),
             ));
         }
-        let head = reader
+        let durable_head = reader
             .durable_head()
-            .map_err(|e| InspectError::ReadFailed(e.to_string()))?
-            .map(|h| h.id());
+            .map_err(|e| InspectError::ReadFailed(e.to_string()))?;
+        let head = durable_head.map(|h| h.id());
+        let indexed = self.business
+            && request.kind == LogKind::Raw
+            && request.query.split_whitespace().any(|term| {
+                term.strip_prefix("kind:")
+                    .is_some_and(|kind| kind.eq_ignore_ascii_case("businessobservation"))
+                    || term.starts_with("entity:")
+            })
+            && !self.business_index.saturated;
+        if indexed {
+            self.business_index.validate(&reader, durable_head)?;
+            if let Some(page) = self
+                .business_index
+                .page(&reader, request.after, &filter, head)?
+            {
+                return Ok(page);
+            }
+        }
+        let extend = indexed && request.after == self.business_index.through.map(|h| h.id());
         let mut through = request.after;
         let mut records = Vec::new();
-        for _ in 0..SCAN_LIMIT {
-            if through.is_some_and(|seq| head.is_none_or(|head| seq >= head)) {
-                break;
-            }
-            let rows = reader
-                .rows_since_blocking(
-                    through,
-                    Limit::new(1).map_err(|e| InspectError::InvalidRequest(e.to_string()))?,
-                )
-                .map_err(|e| InspectError::ReadFailed(e.to_string()))?;
-            let Some(row) = rows.first() else {
-                break;
-            };
-            if head.is_some_and(|head| row.id() > head) {
-                break;
-            }
-            through = Some(row.id());
-            let evidence = preview(reader.log(), row);
-            if filter.matches(&evidence) {
-                records.push(evidence);
-                if records.len() == PAGE_LIMIT {
-                    break;
+        let mut scanned = 0;
+        let mut additions = Vec::new();
+        let mut checkpoint = None;
+        reader
+            .visit_since_blocking(request.after, |row| {
+                if head.is_none_or(|head| row.id() > head) {
+                    return false;
                 }
-            }
+                scanned += 1;
+                through = Some(row.id());
+                let business = matches!(row.record(), Record::BusinessObservation(_));
+                if extend {
+                    checkpoint = Some(ChainHead::of(&row));
+                    if business {
+                        additions.push(row.id());
+                    }
+                }
+                if !indexed || business {
+                    let evidence = preview(reader.log(), &row);
+                    if filter.matches(&evidence) {
+                        records.push(evidence);
+                    }
+                }
+                scanned < SCAN_LIMIT && records.len() < PAGE_LIMIT
+            })
+            .map_err(|e| InspectError::ReadFailed(e.to_string()))?;
+        if let Some(checkpoint) = checkpoint {
+            self.business_index.remember(checkpoint, additions);
         }
         Ok(Page {
             log: reader.log().clone(),
@@ -537,6 +655,61 @@ mod tests {
         let last = backend.page(&empty).unwrap();
         assert!(!last.more);
         assert_eq!(last.through.unwrap().get(), 600);
+        writer.close().await.unwrap();
+    }
+    #[tokio::test]
+    async fn business_index_skips_a_scanned_telemetry_prefix_and_extends_after_append() {
+        let (_dir, mut backend, mut writer) = fixture().await;
+        backend.business = true;
+        for start in (1..=600).step_by(100) {
+            writer
+                .append((start..start + 100).map(|n| reading(n, 8)).collect())
+                .await
+                .unwrap();
+        }
+        let business = || {
+            Record::BusinessObservation(
+                kyubi_ingest_json::decode(include_bytes!(
+                    "../../../fixtures/business/submission-v1.json"
+                ))
+                .unwrap()
+                .observation(TimestampMs::new(700)),
+            )
+        };
+        writer.append(vec![business()]).await.unwrap();
+        writer.record_acked_head().await.unwrap();
+        let mut query = request();
+        query.query = "kind:businessobservation".into();
+        let cold = backend.page(&query).unwrap();
+        assert!(cold.records.is_empty());
+        assert_eq!(cold.through.unwrap().get(), SCAN_LIMIT as u64);
+        query.after = cold.through;
+        let found = backend.page(&query).unwrap();
+        assert_eq!(found.records.len(), 1);
+        assert_eq!(found.records[0].reference.seq.get(), 601);
+        assert!(!found.more);
+
+        query.after = None;
+        let warm = backend.page(&query).unwrap();
+        assert_eq!(warm.through, found.through);
+        assert_eq!(warm.records[0].hash, found.records[0].hash);
+        assert_eq!(backend.business_index.ids.len(), 1);
+
+        writer
+            .append(vec![reading(602, 8), business()])
+            .await
+            .unwrap();
+        writer.record_acked_head().await.unwrap();
+        let old_prefix = backend.page(&query).unwrap();
+        assert!(old_prefix.more);
+        query.after = old_prefix.through;
+        let tail = backend.page(&query).unwrap();
+        assert_eq!(tail.records.len(), 1);
+        assert_eq!(tail.records[0].reference.seq.get(), 603);
+        assert_eq!(backend.business_index.ids.len(), 2);
+        let reader = backend.reader(LogKind::Raw).unwrap().clone();
+        assert!(backend.business_index.validate(&reader, None).is_err());
+        assert!(backend.business_index.ids.is_empty());
         writer.close().await.unwrap();
     }
     #[tokio::test]

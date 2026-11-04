@@ -130,23 +130,33 @@ impl WalReader {
         since: Option<SeqId>,
         limit: Limit,
     ) -> Result<Vec<Envelope>, ReadError> {
+        let limit = limit.get() as usize;
+        let mut rows = Vec::with_capacity(limit.min(1024));
+        self.visit_since_blocking(since, |envelope| {
+            rows.push(envelope);
+            rows.len() < limit
+        })?;
+        Ok(rows)
+    }
+
+    /// Visits verified rows after `since` from one durable snapshot, in order.
+    /// Return false to stop. The reader does not accumulate the visited rows.
+    pub fn visit_since_blocking(
+        &self,
+        since: Option<SeqId>,
+        mut visit: impl FnMut(Envelope) -> bool,
+    ) -> Result<(), ReadError> {
         let snapshot = self.snapshot()?;
         let from = match since {
             None => SeqId::FIRST,
             Some(since) => match since.next() {
                 Ok(next) => next,
-                Err(_) => return Ok(Vec::new()),
+                Err(_) => return Ok(()),
             },
         };
-        let limit = limit.get() as usize;
-        let mut rows = Vec::with_capacity(limit.min(1024));
         let config = &self.inner.config;
-        let result = read::visit(config.storage.as_ref(), &snapshot, from, &mut |envelope| {
-            rows.push(envelope);
-            rows.len() < limit
-        });
-        match result {
-            Ok(()) => Ok(rows),
+        match read::visit(config.storage.as_ref(), &snapshot, from, &mut visit) {
+            Ok(()) => Ok(()),
             Err(failure) => {
                 read::raise(&failure, &config.log, config.alarms.as_ref(), &config.clock);
                 Err(failure.into_read_error())
