@@ -1,5 +1,5 @@
 """Synthetic CMDBuild-v3-shaped API; not an actual openMAINT installation."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
 import json
@@ -94,6 +94,23 @@ class OpenMaintTests(unittest.TestCase):
                 "scope": "demo-plant", "instance": "maint-assets", "resource": "DemoAsset",
                 "page_records": profile()["page_size"], "has_more": True,
             })
+
+    def test_stale_review_refuses_delivery_before_network_or_outbox(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            data = profile(self.base)
+            reviewed = Profile.load(json.dumps(data).encode()).digest
+            data["page_size"] += 1
+            path.write_text(json.dumps(data), encoding="utf-8")
+            outbox = Path(directory) / "outbox.db"
+            before = len(self.server.requests)
+            stderr = StringIO()
+            with redirect_stderr(stderr), self.assertRaises(SystemExit):
+                main(["--profile", str(path), "--expect-profile-digest", reviewed,
+                      "--outbox", str(outbox), "--ingress", self.base])
+            self.assertIn("profile changed after review", stderr.getvalue())
+            self.assertEqual(len(self.server.requests), before)
+            self.assertFalse(outbox.exists())
 
     def test_snapshot_hash_changes_only_with_submitted_entity(self):
         plugin,_=self.prepared()

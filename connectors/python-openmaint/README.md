@@ -106,6 +106,9 @@ It assumes `kyubi run` already has business ingress enabled, valid session/
 ingress secrets are available, the profile has been adapted to a verified server,
 and HTTPS is configured. It does not install or activate a background worker.
 Connector lifecycle and profile activation in the TUI remain forthcoming work.
+An orchestrator can pass `--expect-profile-digest` to require the exact
+canonical profile it reviewed. A mismatch fails before opening the outbox or
+contacting either endpoint.
 
 Acceptance on the real instance: observe one approved asset, observe its related
 work order through its actual resource API, change it using the vendor UI, and

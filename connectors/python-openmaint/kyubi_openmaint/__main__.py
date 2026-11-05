@@ -13,6 +13,7 @@ from kyubi_connector.runtime import poll_pages, poll_to_outbox
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path, required=True)
+    parser.add_argument("--expect-profile-digest", help="Require the reviewed canonical profile digest")
     parser.add_argument("--preview", action="store_true", help="Read one page and report its summary")
     parser.add_argument("--outbox", type=Path)
     parser.add_argument("--ingress")
@@ -24,6 +25,8 @@ def main(argv=None):
     if not args.preview and (args.outbox is None or args.ingress is None):
         parser.error("delivery requires --outbox and --ingress")
     profile = Profile.load(args.profile.read_bytes())
+    if args.expect_profile_digest is not None and args.expect_profile_digest != profile.digest:
+        parser.error("openMAINT profile changed after review")
     plugin = ADAPTERS[profile.connection.plugin](profile)
     if args.preview:
         reader = profile.reader(allow_loopback_http=args.allow_loopback_http)
