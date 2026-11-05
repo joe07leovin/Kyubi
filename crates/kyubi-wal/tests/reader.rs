@@ -318,14 +318,24 @@ async fn a_detached_reader_picks_up_new_segments() {
     w.append(sample_records(1..4)).await.unwrap();
     w.record_acked_head().await.unwrap();
     let detached = e.detached();
+    assert!(detached.sealed_ranges().unwrap().is_empty());
     for b in 1..6u64 {
         w.append(sample_records(b * 3 + 1..b * 3 + 4))
             .await
             .unwrap();
     }
+    // The live reader sees rollover immediately. The detached reader must
+    // wait until its acknowledgement covers the successor.
+    let sealed = w.reader().sealed_ranges().unwrap();
+    assert!(!sealed.is_empty());
+    assert!(detached.sealed_ranges().unwrap().is_empty());
     w.record_acked_head().await.unwrap();
+    assert_eq!(detached.sealed_ranges().unwrap(), sealed);
     assert!(e.segment_count() >= 3);
     let all = read_all(&detached, 4).await;
+    assert_eq!(sealed.len() + 1, e.segment_count());
+    assert_eq!(sealed.first().unwrap().start, all.first().unwrap().id());
+    assert!(sealed.last().unwrap().end <= all.last().unwrap().id());
     assert_eq!(ids(&all), (1..=18).collect::<Vec<_>>());
     assert_eq!(verify(&sample_log(), &all).unwrap(), w.head());
 }

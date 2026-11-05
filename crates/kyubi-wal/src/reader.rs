@@ -17,6 +17,7 @@
 
 use std::fmt;
 use std::io;
+use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
@@ -121,6 +122,28 @@ impl WalReader {
     /// ahead of the durable head; may lag it by the unprotected window.
     pub fn acked_head(&self) -> Result<Option<ChainHead>, ReadError> {
         Ok(self.snapshot()?.acked)
+    }
+
+    /// Sequence ranges of immutable segments visible to this reader.
+    ///
+    /// The start is inclusive and the end is the next segment's first
+    /// sequence. Wait for the successor to be visible at the durable head
+    /// before handing out a range. The current segment is never eligible.
+    pub fn sealed_ranges(&self) -> Result<Vec<Range<SeqId>>, ReadError> {
+        let snapshot = self.snapshot()?;
+        let Some(head) = snapshot.head else {
+            return Ok(Vec::new());
+        };
+        let Some((_, successors)) = snapshot.segments.split_first() else {
+            return Ok(Vec::new());
+        };
+        Ok(snapshot
+            .segments
+            .iter()
+            .zip(successors)
+            .take_while(|(_, next)| next.first_id <= head.id())
+            .map(|(segment, next)| segment.first_id..next.first_id)
+            .collect())
     }
 
     /// Up to `limit` rows with ids strictly after `since` (from the first
