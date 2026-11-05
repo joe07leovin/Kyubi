@@ -25,8 +25,9 @@ The [native delivery recovery track](native-delivery-recovery.md) now includes
 strict retained-key receipt validation, native v1 SQLite page storage and
 disposable bidirectional Python recovery/owner-fencing tests. Native delivery
 now also has [authenticated retained-page recovery](native-page-delivery.md)
-verified through the sole WAL writer. Source traversal/runtime composition
-remains pending; the active runner has not switched.
+verified through the sole WAL writer. [Generic JSON decoding and shared traversal](generic-json-snapshots.md)
+are implemented; live instance/runtime composition remains pending and the active
+runner has not switched.
 
 ## Current operator priority (2026-11-05)
 

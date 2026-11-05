@@ -199,7 +199,7 @@ fn fits_depth(value: &Value, remaining: usize) -> bool {
         _ => true,
     }
 }
-fn pointer(value: &str) -> Result<Vec<String>, MappingError> {
+pub(crate) fn pointer(value: &str) -> Result<Vec<String>, MappingError> {
     if value.chars().any(char::is_control) {
         return Err(MappingError::Path);
     }

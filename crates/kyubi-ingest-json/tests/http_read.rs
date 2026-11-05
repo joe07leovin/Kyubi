@@ -549,6 +549,51 @@ async fn native_http_and_rust_hosted_vendor_plugin_match_the_legacy_submission()
         assert_eq!(actual.config_digest, old.config_digest);
         assert_eq!(actual.content_digest, old.content_digest);
     }
+    // Feed the real language-plugin decoded page through the same native
+    // staging/recovery action used by the generic JSON snapshot adapter.
+    {
+        use kyubi_ingest_json::{
+            outbox::{Outbox, OutboxLimits},
+            traversal::*,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let limits = OutboxLimits {
+            items: NonZeroUsize::new(10).unwrap(),
+            bytes: NonZeroUsize::new(262144).unwrap(),
+            receipt_bytes: NonZeroUsize::new(8192).unwrap(),
+            database_bytes: NonZeroUsize::new(1048576).unwrap(),
+        };
+        let mut outbox = Outbox::open(
+            &dir.path().join("outbox.db"),
+            binding.scope.as_str(),
+            binding.instance.as_str(),
+            limits,
+        )
+        .unwrap();
+        let next = page.next_token.clone();
+        let mut page = Some(RetainedPage::from_decoded(page, limits.bytes).unwrap());
+        let result = traverse(
+            &mut outbox,
+            TraversalLimits {
+                pages: NonZeroUsize::new(1).unwrap(),
+            },
+            |token| {
+                assert_eq!(token, None);
+                Ok(page.take().unwrap())
+            },
+            |item| {
+                Ok(serde_json::to_vec(&json!({"version":1,"durable":true,"identity_digest":item.key.identity.to_string(),"content_digest":item.key.content.to_string(),"record_ref":{"log":"demo/raw","seq":7},"record_hash":"ab".repeat(32)})).unwrap())
+            },
+            || false,
+        );
+        if next.is_some() {
+            assert_eq!(result, Err(TraversalError::Budget));
+        } else {
+            assert_eq!(result.unwrap().pages, 1);
+        }
+        assert_eq!(outbox.checkpoint().unwrap(), next);
+        assert!(!outbox.has_page().unwrap());
+    }
     let request = String::from_utf8(received.await.unwrap()).unwrap();
     assert!(request.starts_with(&format!(
         "GET /openmaint/services/rest/v3/{} HTTP/1.1",

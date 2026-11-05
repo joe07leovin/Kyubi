@@ -15,7 +15,7 @@ use kyubi_core::{
     business::{self, IdentityPart, ObservationIdentity, Operation, PayloadKind, Revision},
     id::Hash32,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Upper bound on an encoded submission (hex expands bytes twofold).
 pub const MAX_BODY_BYTES: usize = 2_100_000;
@@ -37,7 +37,7 @@ pub struct Submission {
     /// Verified content hash.
     pub content_digest: Hash32,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Wire {
     version: u8,
@@ -53,7 +53,7 @@ struct Wire {
     payload_hex: String,
     content_digest: String,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "strategy", content = "value", deny_unknown_fields)]
 enum WireRevision {
     #[serde(rename = "native")]
@@ -178,6 +178,47 @@ pub fn decode(body: &[u8]) -> Result<Submission, Error> {
 }
 
 impl Submission {
+    /// Encode a newly decoded entity for staging, preserving exact payload bytes.
+    /// Never reconstruct an already retained request: resend its stored body.
+    pub fn encode(&self) -> Result<Vec<u8>, Error> {
+        if self.payload.len() > business::MAX_PAYLOAD_BYTES {
+            return Err(Error::BodyTooLarge);
+        }
+        let revision = match &self.identity.revision {
+            Revision::Native(value) => WireRevision::Native(value.as_str().into()),
+            Revision::Content(value) => WireRevision::Content(value.to_string()),
+        };
+        let wire = Wire {
+            version: 1,
+            scope: self.identity.scope.as_str().into(),
+            instance: self.identity.instance.as_str().into(),
+            entity_kind: self.identity.entity_kind.as_str().into(),
+            external_id: self.identity.external_id.as_str().into(),
+            revision,
+            config_digest: self.config_digest.to_string(),
+            source_updated_at_ms: self.source_updated_at_ms,
+            operation: match self.operation {
+                Operation::Upsert => "upsert",
+                Operation::Deleted => "deleted",
+            }
+            .into(),
+            payload_kind: match self.payload_kind {
+                PayloadKind::Json => "json",
+                PayloadKind::Bytes => "bytes",
+            }
+            .into(),
+            payload_hex: self
+                .payload
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+            content_digest: self.content_digest.to_string(),
+        };
+        let bytes =
+            crate::json::encode_bounded(&wire, MAX_BODY_BYTES).map_err(|_| Error::BodyTooLarge)?;
+        decode(&bytes)?;
+        Ok(bytes)
+    }
     /// Assigns local receipt time at the trusted ingress boundary.
     pub fn observation(
         self,
@@ -198,3 +239,5 @@ impl Submission {
 
 /// Explicitly enabled loopback HTTP transport over the durable port.
 pub mod server;
+pub mod snapshot;
+pub mod traversal;

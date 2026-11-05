@@ -1,8 +1,9 @@
 # Native business delivery and recovery
 
 Status: receipt validation, native v1 SQLite outbox storage and
-[retained-page delivery](native-page-delivery.md) implemented; source traversal
-and runtime composition remain planned. The active Python runner and its database
+[retained-page delivery](native-page-delivery.md) plus
+[generic JSON/shared traversal](generic-json-snapshots.md) implemented; live
+instance/runtime composition remains planned. The active Python runner and its database
 format are unchanged. This document tracks the migration required by ADR 0029.
 
 ## Implemented acknowledgement boundary
@@ -38,10 +39,10 @@ the SQLite database.
    implemented and exercised through the sole WAL writer. Require the composed
    runtime to recover before polling. Lost replies/cancellation retain state;
    content conflicts never trigger automatic retries.
-3. Compose native GET, vendor decoding, durable delivery and bounded traversal.
-   Align HTTP/RPC/outbox budgets, secret provisioning and cancellation. Empty
-   pages, repeated cursors, capacity exhaustion and partial delivery must remain
-   explicit. Keep all WAL writes behind the existing sole writer.
+3. Shared bounded traversal now bridges both native JSON and language-plugin
+   decoded pages into the same retention/recovery action. Compose it into live
+   instances with endpoint/auth/trust settings, aligned HTTP/RPC/outbox budgets,
+   ownership, health and cancellation. Keep all WAL writes behind the sole writer.
 4. Prove Python-to-Rust and Rust-to-Python recovery of pending/partially ACKed
    pages with immutable byte/hash/cursor known answers, competing owners,
    interrupted transactions, lost ACKs and duplicate ingress receipts. Switch
