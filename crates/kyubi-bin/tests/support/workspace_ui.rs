@@ -20,6 +20,26 @@ fn connection_preview_rejects_invalid_inputs_without_changing_configuration() {
     assert_eq!(std::fs::read(&config).unwrap(), before);
 }
 
+#[test]
+fn connection_save_requires_tested_settings_and_leaves_active_config_intact() {
+    let (dir, config) = fixture();
+    let before = std::fs::read(&config).unwrap();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let mut draft = ConnectionPreviewDraft {
+        id: "preview".into(),
+        endpoint: "opc.tcp://localhost".into(),
+        trust_directory: dir.path().display().to_string(),
+    };
+    assert!(backend.save_connection_proposal(&draft).is_err());
+    backend.verified_connection = Some(draft.clone());
+    let saved = backend.save_connection_proposal(&draft).unwrap();
+    assert!(saved.contains("Saved inactive proposal"));
+    assert_eq!(backend.save_connection_proposal(&draft).unwrap(), saved);
+    draft.endpoint = "opc.tcp://other-host".into();
+    assert!(backend.save_connection_proposal(&draft).is_err());
+    assert_eq!(std::fs::read(&config).unwrap(), before);
+}
+
 fn fixture() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("channels.toml");

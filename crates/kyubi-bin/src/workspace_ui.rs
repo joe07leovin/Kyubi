@@ -40,6 +40,8 @@ struct Backend {
     storage: kyubi_core::ports::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
     connection_worker: Option<Receiver<Result<String, String>>>,
+    pending_connection: Option<ConnectionPreviewDraft>,
+    verified_connection: Option<ConnectionPreviewDraft>,
     by: Option<String>,
     diagnostics: tracing::Dispatch,
     connections: Vec<WorkspaceConnection>,
@@ -113,6 +115,8 @@ impl Backend {
             },
             storage_worker: None,
             connection_worker: None,
+            pending_connection: None,
+            verified_connection: None,
             diagnostics,
             by,
             connections: channels
@@ -329,6 +333,7 @@ fn poll_probe(
 }
 
 fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::Result<String> {
+    validate_connection_endpoint(draft)?;
     let trust = Path::new(&draft.trust_directory);
     if !trust.is_absolute() || !trust.is_dir() {
         anyhow::bail!("Enter the absolute path of an existing OPC UA trust directory");
@@ -371,6 +376,51 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
     Ok(summary)
 }
 
+fn validate_connection_endpoint(draft: &ConnectionPreviewDraft) -> anyhow::Result<()> {
+    if draft.endpoint.contains(['@', '?', '#']) {
+        anyhow::bail!(
+            "Enter an OPC UA endpoint without credentials, query parameters or fragments"
+        );
+    }
+    Ok(())
+}
+
+fn write_connection_proposal(
+    state: &Path,
+    draft: &ConnectionPreviewDraft,
+) -> anyhow::Result<PathBuf> {
+    validate_connection_endpoint(draft)?;
+    use toml::Value::{Array, String as Text, Table};
+    let security = toml::Table::from_iter([("mode".into(), Text("sign_and_encrypt".into()))]);
+    let device = toml::Table::from_iter([
+        ("id".into(), Text(draft.id.clone())),
+        ("endpoint".into(), Text(draft.endpoint.clone())),
+        ("pki_dir".into(), Text(draft.trust_directory.clone())),
+        ("security".into(), Table(security)),
+    ]);
+    let opcua = toml::Table::from_iter([("device".into(), Array(vec![Table(device)]))]);
+    let text = toml::to_string(&toml::Table::from_iter([("opcua".into(), Table(opcua))]))?;
+    crate::channels::Channels::parse(&text)?;
+    let directory = state.join("connection-proposals");
+    std::fs::create_dir_all(&directory)?;
+    let digest = mapping_commit::digest_of(text.as_bytes());
+    let path = directory.join(format!("{digest}.toml"));
+    let _lock = crate::mapping_export::lock_destination(&path)?;
+    if path.try_exists()? {
+        if std::fs::read(&path)? != text.as_bytes() {
+            anyhow::bail!(
+                "Connection proposal has unexpected contents: {}",
+                path.display()
+            );
+        }
+    } else {
+        crate::mapping_export::write_atomically(&path, text.as_bytes())?;
+    }
+    kyubi_fs::sync_dir(&directory)?;
+    kyubi_fs::sync_dir(state)?;
+    Ok(path)
+}
+
 impl WorkspaceIo for Backend {
     fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
         Some(self.storage.clone())
@@ -395,18 +445,37 @@ impl WorkspaceIo for Backend {
         if self.connection_worker.is_some() {
             return Err("Previous connection preview is still running".into());
         }
-        let draft = draft.clone();
+        let proposed = draft.clone();
         let config = self.config.clone();
         let diagnostics = self.diagnostics.clone();
+        self.verified_connection = None;
         self.connection_worker = Some(start_probe("kyubi-connection-preview", move || {
             let _diagnostics = tracing::dispatcher::set_default(&diagnostics);
-            preview_connection(&config, &draft)
+            preview_connection(&config, &proposed)
         })?);
+        self.pending_connection = Some(draft.clone());
         Ok(())
     }
 
     fn poll_connection_preview(&mut self) -> Option<Result<String, String>> {
-        poll_probe(&mut self.connection_worker)
+        let result = poll_probe(&mut self.connection_worker)?;
+        let pending = self.pending_connection.take();
+        if result.is_ok() {
+            self.verified_connection = pending;
+        }
+        Some(result)
+    }
+
+    fn save_connection_proposal(
+        &mut self,
+        draft: &ConnectionPreviewDraft,
+    ) -> Result<String, String> {
+        if self.verified_connection.as_ref() != Some(draft) {
+            return Err("Test these exact connection settings before saving a proposal".into());
+        }
+        write_connection_proposal(&self.storage.state, draft)
+            .map(|path| format!("Saved inactive proposal: {}", path.display()))
+            .map_err(|error| format!("{error:#}"))
     }
 
     fn reference(

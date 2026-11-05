@@ -186,11 +186,11 @@ impl WorkspaceApp {
                 lines.extend(message.lines().map(Line::from));
             }
             lines.push(Line::styled(
-                "Tab Field | Enter Test | Esc Back",
+                "Tab Field | Enter Test | Ctrl+S Save tested proposal | Esc Back",
                 t.accent(),
             ));
             lines.push(Line::from(
-                "Preview leaves the active configuration and collection unchanged.",
+                "Proposals stay inactive. Active configuration and collection are unchanged.",
             ));
             frame.render_widget(
                 Paragraph::new(lines)

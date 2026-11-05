@@ -320,6 +320,13 @@ pub trait WorkspaceIo: Send {
     fn poll_connection_preview(&mut self) -> Option<Result<String, String>> {
         None
     }
+    /// Save the exact successfully tested connection as a separate proposal.
+    fn save_connection_proposal(
+        &mut self,
+        _draft: &ConnectionPreviewDraft,
+    ) -> Result<String, String> {
+        Err("Connection proposal saving unavailable".into())
+    }
     /// Configured connections; adding/editing credentials remains in config.
     fn connections(&self) -> Vec<crate::mapping_workspace::WorkspaceConnection>;
     /// Resume a retained draft without rebasing its captured bases.
@@ -386,7 +393,7 @@ pub struct WorkspaceStoragePaths {
 
 /// Inputs for a proposed connection. The trust directory is a reference to
 /// existing certificate material and does not carry credentials.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConnectionPreviewDraft {
     /// Proposed connection identifier.
     pub id: String,

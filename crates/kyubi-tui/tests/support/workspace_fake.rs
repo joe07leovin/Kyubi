@@ -104,6 +104,13 @@ impl WorkspaceIo for Fake {
     fn poll_connection_preview(&mut self) -> Option<Result<String, String>> {
         Some(Ok("Connected. Discovered fixture signals.".into()))
     }
+
+    fn save_connection_proposal(
+        &mut self,
+        _draft: &kyubi_core::ports::ConnectionPreviewDraft,
+    ) -> Result<String, String> {
+        Ok("Saved inactive proposal".into())
+    }
     fn reference(
         &self,
         kind: kyubi_core::ports::WorkspaceReferenceKind,

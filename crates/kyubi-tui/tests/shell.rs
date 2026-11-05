@@ -35,6 +35,12 @@ fn connection_preview_displays_result_and_keeps_review_draft() {
     let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
     assert!(text.contains("Discovered fixture signals"));
     assert!(text.contains("Sign and encrypt"));
+    shell.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    terminal
+        .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(i64::default())))
+        .unwrap();
+    let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
+    assert!(text.contains("Saved inactive proposal"));
     shell.key(key(KeyCode::Esc));
     assert!(matches!(shell.configure.screen, Screen::Review));
     assert!(shell.configure.dirty);

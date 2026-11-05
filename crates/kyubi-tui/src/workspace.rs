@@ -470,6 +470,9 @@ impl WorkspaceApp {
                             }
                             Err(error) => form.result = Some(Err(error)),
                         },
+                        KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                            form.result = Some(self.io.save_connection_proposal(&form.draft));
+                        }
                         KeyCode::Backspace => {
                             if let Some(input) = form.input() {
                                 input.pop();
