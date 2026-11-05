@@ -12,6 +12,12 @@ the next Rust integration-host slice; the TUI still uses its compatibility runne
 Current priority is the Rust integration host. Parquet and TUI rows below also
 record shipped baseline work; their remaining items do not replace that priority.
 
+The accepted [business schema workflow](business-schema-workflow.md) adds
+connection-scoped standard/custom-field discovery, reviewed model/ontology
+mapping, schema drift review and protected actions. Build discovery after native
+delivery migration; integrate mapping into TUI setup and protected actions into
+audited CMMS write-back. The linked slices include concrete acceptance tests.
+
 | Order | Build | Complete when |
 |---|---|---|
 | Rust integration host | Generic endpoints and vendor plugins share one Rust runtime. Bounded JSON projection, read-only process supervision, typed read results and openMAINT's pure vendor entry point are implemented. Next: native transport/delivery/checkpoints and compatibility migration. See [JSON flows](json-flows.md) and [plugin process contract](plugin-process.md) for current limits. | A generic JSON fixture and a vendor-plugin fixture use the same host guarantees. Python is optional; existing profiles, source revisions, pending outbox entries and checkpoints survive migration. |

@@ -14,6 +14,15 @@ later behind the same observation/ingestion contract.
 
 ## Layers and ownership
 
+### Custom-field discovery and review (2026-11-05)
+
+Adopt the [business schema workflow](../business-schema-workflow.md) for
+connection-scoped standard/custom-field discovery, reviewed model/ontology
+mappings, schema drift and protected actions. Vendor metadata stays in plugins;
+Rust owns validation, revision control and audit. Missing metadata never grants
+write permission, and signature requirements cannot be bypassed by JSON mapping.
+This is planned work; existing read contracts do not yet implement discovery.
+
 ### Generic endpoints and vendor plugins (2026-11-05)
 
 Keep both connection paths: a generic endpoint adapter configured with bounded
