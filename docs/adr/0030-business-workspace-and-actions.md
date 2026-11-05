@@ -167,6 +167,16 @@ This is a reusable runtime primitive, not business intake enabled in the gateway
 CLI. Authentication, WAL provenance resolution, bounded admission and active
 policy/ownership checks must be composed before a production business call.
 
+The gateway evidence resolver now reads an exact record through the existing
+verified WAL reader and checks its raw-log identity, resource and connector
+profile. It accepts no caller-supplied observation payload and keeps no new
+payload cache. Native WAL tests reject foreign/missing/non-business records,
+profile/resource mismatches and damage introduced after opening the reader.
+Resolution uses blocking file I/O and belongs on a bounded file worker outside
+the audit lock. Freshness/deletion/revision checks remain in policy review;
+resolution alone does not establish the newest vendor revision or authenticate
+the requester. Business intake and runtime composition remain pending.
+
 Business retention is bounded by both command count and aggregate parameter
 bytes. The convenience constructor uses the existing one-payload business byte
 bound for the aggregate budget; deployment composition can supply an explicit
