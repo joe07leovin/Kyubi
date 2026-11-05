@@ -421,7 +421,7 @@ pub(crate) fn lock_destination(path: &Path) -> anyhow::Result<DestinationLock> {
 }
 
 /// Creates a new file next to `path` that no other export, in this process or another, uses.
-fn create_temporary(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+pub(crate) fn create_temporary(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let name = path
         .file_name()

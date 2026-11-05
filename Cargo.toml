@@ -10,6 +10,7 @@ members = [
     "crates/kyubi-opcua-common",
     "crates/kyubi-fs",
     "crates/kyubi-wal",
+    "crates/kyubi-parquet",
     "crates/kyubi-connectors",
     "crates/kyubi-checks",
     "crates/kyubi-mapping-csv",
@@ -40,6 +41,7 @@ kyubi-command = { path = "crates/kyubi-command" }
 kyubi-core = { path = "crates/kyubi-core" }
 kyubi-ingest-json = { path = "crates/kyubi-ingest-json" }
 kyubi-wal = { path = "crates/kyubi-wal" }
+kyubi-parquet = { path = "crates/kyubi-parquet" }
 kyubi-connectors = { path = "crates/kyubi-connectors" }
 kyubi-checks = { path = "crates/kyubi-checks" }
 kyubi-mapping-csv = { path = "crates/kyubi-mapping-csv" }

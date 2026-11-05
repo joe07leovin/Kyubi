@@ -20,8 +20,9 @@ const NEW: [&str; 4] = [
     "kyubi-command-mqtt",
     "kyubi-gateway",
 ];
-const ADAPTERS: [&str; 9] = [
+const ADAPTERS: &[&str] = &[
     "kyubi-wal",
+    "kyubi-parquet",
     "kyubi-connectors",
     "kyubi-checks",
     "kyubi-api",
@@ -143,7 +144,7 @@ fn core_depends_on_no_workspace_crate() {
 fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    for adapter in ADAPTERS {
+    for &adapter in ADAPTERS {
         let deps = normal_workspace_deps(ws[adapter], &ws);
         let mut allowed = BTreeSet::from([CORE.to_string()]);
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {

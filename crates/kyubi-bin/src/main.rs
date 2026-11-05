@@ -23,6 +23,7 @@ mod ontology_proposals;
 mod ontology_show;
 mod operations;
 mod ops_metrics;
+mod parquet_export;
 mod run;
 mod run_alarms;
 mod run_backfill;
@@ -81,7 +82,10 @@ fn run() -> anyhow::Result<()> {
     if workspace_context::handle(&cli)? {
         return Ok(());
     }
-    if !explicit_config && cli.command.is_some() {
+    if !explicit_config
+        && cli.command.is_some()
+        && !matches!(cli.command, Some(Command::ExportParquet { .. }))
+    {
         workspace_context::resolve(&mut cli)?;
     }
     if !explicit_config
@@ -119,6 +123,12 @@ fn run() -> anyhow::Result<()> {
         Some(Command::Status { json }) => operations::status(&cli.config, *json),
         Some(Command::Open { by }) => workspace::ui::open(&cli.config, by.clone()),
         Some(Command::Export { file }) => workspace::ui::export_book(&cli.config, file),
+        Some(Command::ExportParquet {
+            log,
+            from,
+            batch_rows,
+            file,
+        }) => parquet_export::export(log, kyubi_core::SeqId::new(from.get())?, *batch_rows, file),
         Some(Command::Import(args)) => workspace::ui::import_book(&cli.config, args),
         Some(Command::Check { file }) => {
             let file = match file {

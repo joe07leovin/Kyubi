@@ -56,6 +56,20 @@ pub enum Command {
     },
     /// Export the retained workspace to an Excel workbook.
     Export { file: PathBuf },
+    /// Export one sealed WAL segment to a new Parquet file.
+    ExportParquet {
+        /// WAL directory containing the segment.
+        #[arg(long)]
+        log: PathBuf,
+        /// First record of the sealed segment.
+        #[arg(long)]
+        from: std::num::NonZeroU64,
+        /// Maximum rows to buffer per batch and row group.
+        #[arg(long)]
+        batch_rows: std::num::NonZeroUsize,
+        /// Destination file, which must not exist.
+        file: PathBuf,
+    },
     /// Preview a workspace workbook; --save retains it and --yes applies it.
     Import(WorkspaceBookImportArgs),
     /// Check a mapping file, or the active stored mapping when omitted.

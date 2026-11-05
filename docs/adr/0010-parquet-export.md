@@ -1,8 +1,23 @@
 # ADR 0010: Parquet export
 
-- **Status:** Proposed
+- **Status:** Sealed-segment CLI export implemented. Mapping and automatic export remain proposed.
 - **Date:** 2026-10-30
 - **Milestone:** M6b (after Kyubi Host, M6)
+
+## First CLI slice
+
+`kyubi export-parquet --log <wal-dir> --from <segment-first-record>
+--batch-rows <row-limit> <destination.parquet>` exports a single acknowledged
+sealed segment. Find its first record in the segment filename. The destination
+directory must support hard links for atomic publication without overwrite.
+Choose the row limit for the collector's memory budget.
+
+The current schema preserves the log, sequence, binary envelope hash and record
+kind for every record. Readings include source address, channel ID, timestamps,
+quality, and typed scalar values. Gaps include channel ID, cause code and span.
+Other record kinds retain their evidence references. Opaque OPC UA payloads
+retain their references and leave value columns empty. Applied mapping names,
+units, batch context, and automatic partitioning remain follow-up work.
 
 ## Context
 
