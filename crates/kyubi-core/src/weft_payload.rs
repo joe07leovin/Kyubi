@@ -413,45 +413,20 @@ impl Decoded {
 }
 
 fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> Decoded {
+    use crate::channel::ScalarValue;
+    if let Some(value) = encoding.decode_scalar(bytes) {
+        return match value {
+            ScalarValue::Float32(value) => {
+                float(f64::from(value), || float_text(value, f64::from(value)))
+            }
+            ScalarValue::Float64(value) => float(value, || float_text(value, value)),
+            ScalarValue::Signed(value) => Decoded::ok(value.to_string()),
+            ScalarValue::Unsigned(value) => Decoded::ok(value.to_string()),
+            ScalarValue::Boolean(value) => Decoded::ok(value.to_string()),
+        };
+    }
     use PayloadEncoding as E;
     match encoding {
-        E::F32Be => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            let v = f32::from_be_bytes(b);
-            float(f64::from(v), || float_text(v, f64::from(v)))
-        }),
-        E::F64Be => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            let v = f64::from_be_bytes(b);
-            float(v, || float_text(v, v))
-        }),
-        E::I8 => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            Decoded::ok(i8::from_be_bytes(b).to_string())
-        }),
-        E::U8 => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            Decoded::ok(u8::from_be_bytes(b).to_string())
-        }),
-        E::I16Be => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            Decoded::ok(i16::from_be_bytes(b).to_string())
-        }),
-        E::U16Be => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            Decoded::ok(u16::from_be_bytes(b).to_string())
-        }),
-        E::I32Be => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            Decoded::ok(i32::from_be_bytes(b).to_string())
-        }),
-        E::U32Be => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            Decoded::ok(u32::from_be_bytes(b).to_string())
-        }),
-        E::I64Be => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            Decoded::ok(i64::from_be_bytes(b).to_string())
-        }),
-        E::U64Be => fixed(bytes).map_or_else(Decoded::bad, |b| {
-            Decoded::ok(u64::from_be_bytes(b).to_string())
-        }),
-        E::Bool => match bytes {
-            [0] => Decoded::ok("false".to_owned()),
-            [1] => Decoded::ok("true".to_owned()),
-            _ => Decoded::bad(),
-        },
         E::Utf8 => {
             std::str::from_utf8(bytes).map_or_else(|_| Decoded::bad(), |s| Decoded::ok(quote(s)))
         }
@@ -477,12 +452,8 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> Decoded {
             marker: Some("opcua-binary"),
             floor: QualityClass::Uncertain,
         },
+        _ => Decoded::bad(),
     }
-}
-
-/// The bytes as an array of exactly `N`, if they are that long.
-fn fixed<const N: usize>(bytes: &[u8]) -> Option<[u8; N]> {
-    bytes.try_into().ok()
 }
 
 fn float(value: f64, text: impl FnOnce() -> String) -> Decoded {

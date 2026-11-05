@@ -76,7 +76,52 @@ pub enum PayloadEncoding {
     OpcUaBinary = 15,
 }
 
+/// Primitive value decoded from a canonical scalar payload.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ScalarValue {
+    /// Single-precision floating-point value.
+    Float32(f32),
+    /// Double-precision floating-point value.
+    Float64(f64),
+    /// Signed integer, widened exactly.
+    Signed(i64),
+    /// Unsigned integer, widened exactly.
+    Unsigned(u64),
+    /// Boolean value.
+    Boolean(bool),
+}
+
+fn fixed<const N: usize>(bytes: &[u8]) -> Option<[u8; N]> {
+    bytes.try_into().ok()
+}
+
 impl PayloadEncoding {
+    /// Decode a canonical primitive without converting it to a wire format.
+    /// Malformed, textual, opaque and protocol-specific payloads return None.
+    pub fn decode_scalar(self, bytes: &[u8]) -> Option<ScalarValue> {
+        use ScalarValue::{Boolean, Float32, Float64, Signed, Unsigned};
+        const ENCODED_FALSE: u8 = 0x00;
+        const ENCODED_TRUE: u8 = 0x01;
+        Some(match self {
+            Self::F32Be => Float32(f32::from_be_bytes(fixed(bytes)?)),
+            Self::F64Be => Float64(f64::from_be_bytes(fixed(bytes)?)),
+            Self::I8 => Signed(i8::from_be_bytes(fixed(bytes)?).into()),
+            Self::I16Be => Signed(i16::from_be_bytes(fixed(bytes)?).into()),
+            Self::I32Be => Signed(i32::from_be_bytes(fixed(bytes)?).into()),
+            Self::I64Be => Signed(i64::from_be_bytes(fixed(bytes)?)),
+            Self::U8 => Unsigned(u8::from_be_bytes(fixed(bytes)?).into()),
+            Self::U16Be => Unsigned(u16::from_be_bytes(fixed(bytes)?).into()),
+            Self::U32Be => Unsigned(u32::from_be_bytes(fixed(bytes)?).into()),
+            Self::U64Be => Unsigned(u64::from_be_bytes(fixed(bytes)?)),
+            Self::Bool => match bytes {
+                [ENCODED_FALSE] => Boolean(false),
+                [ENCODED_TRUE] => Boolean(true),
+                _ => return None,
+            },
+            Self::Json | Self::Utf8 | Self::Bytes | Self::OpcUaBinary => return None,
+        })
+    }
+
     /// Returns the stable code used in hash encodings.
     pub const fn code(self) -> u8 {
         self as u8
@@ -231,6 +276,30 @@ impl SourceChannel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scalar_decode_preserves_values_before_output_policy() {
+        assert_eq!(
+            PayloadEncoding::U64Be.decode_scalar(&u64::MAX.to_be_bytes()),
+            Some(ScalarValue::Unsigned(u64::MAX))
+        );
+        assert_eq!(
+            PayloadEncoding::I64Be.decode_scalar(&i64::MIN.to_be_bytes()),
+            Some(ScalarValue::Signed(i64::MIN))
+        );
+        let negative_zero = -f64::default();
+        let Some(ScalarValue::Float64(decoded)) =
+            PayloadEncoding::F64Be.decode_scalar(&negative_zero.to_be_bytes())
+        else {
+            panic!("expected a double-precision value");
+        };
+        assert_eq!(decoded.to_bits(), negative_zero.to_bits());
+        assert_eq!(
+            PayloadEncoding::F32Be.decode_scalar(&f32::INFINITY.to_be_bytes()),
+            Some(ScalarValue::Float32(f32::INFINITY))
+        );
+        assert_eq!(PayloadEncoding::Bool.decode_scalar(&[u8::MAX]), None);
+    }
 
     fn channel() -> SourceChannel {
         SourceChannel {
