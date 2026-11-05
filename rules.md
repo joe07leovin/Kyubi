@@ -26,6 +26,12 @@ explicit user-visible outcome; it is not automatically a completed milestone.
   declared capabilities/ports, not name checks or vendor conditionals.
 - Identify compatibility, data/audit, security, resource and concurrency risks;
   choose the focused regression/workflow checks before implementing.
+- Record one acceptance checklist for the complete requested outcome in the
+  existing relevant task/roadmap document. Carry unfinished items across passes;
+  do not replace it with a smaller checklist after implementing only a component.
+  For a small fix, a concise task/commit record is sufficient. Do not create a
+  parallel tracking system. Link the applicable configuration/adapter contracts
+  below and identify which acceptance items this pass actually satisfies.
 
 ### During implementation: enforce boundaries and usability
 
@@ -56,6 +62,8 @@ body or task report is sufficient, and no new reporting service is required.
 |---|---|
 | Scope and ownership | Correct private checkout; only this pass's files; existing edits preserved. |
 | Agnosticism and coupling | Shared capability/adapter/composition boundaries identified; dependencies point inward; another adapter does not require shared UI/domain/runtime edits. |
+| Configuration | Every affected tunable has a declared setting, unit, validation, authority, file/TUI access and activation behavior; remaining literals are classified under the contract below. |
+| Adapter extensibility | For adapter-host/setup changes, installed-package discovery, shared wizard and lifecycle evidence meet the plug-and-play contract below; a trait alone is insufficient. |
 | Reuse | Existing mechanisms reused; no parallel implementation of durability, certificates, retries, policy or lifecycle. Claimed shared features work with two materially different consumers. |
 | Operator outcome and TUI | Acceptance path works through its normal entry point; consistent design/states; no raw JSON in ordinary flows; reopen/activation/collection evidence where relevant. |
 | Safety and compatibility | Existing formats/data/callers preserved; WAL, approvals, independent readback, ownership and ambiguous outcomes protected where affected. |
@@ -73,6 +81,97 @@ accuracy and delivery, with code/UI/runtime gates explicitly inapplicable.
 After a verified pass, continue the next already-authorized roadmap item without
 routine approval. Never substitute completion of a supporting pass for completion
 of the requested operator workflow.
+
+## Non-negotiable configuration acceptance contract
+
+- Operator-adjustable behavior belongs in documented settings, including adapter
+  settings, limits, capacities, retries, timeouts, refresh/poll intervals, paths,
+  endpoints and tunable presentation. This applies to every affected language,
+  adapter and platform, not just the Rust host or currently used demo.
+- Provide a settings-file interface and the common TUI interface over the same
+  validated schema and update action. Declare the single revision authority for
+  each setting and its precedence explicitly. A database or a bootstrap-only
+  asset is not a substitute for the requested operator settings-file workflow.
+  No competing live values, silent fallback or undocumented overrides.
+- Reuse existing validation, revisions and audit infrastructure. Do not add a
+  store, configuration framework or service merely to relocate literals. Changes
+  to existing authority require a tested migration preserving saved values,
+  provenance, secrets/references, stale-edit protection and recovery. Historical
+  ADRs describe shipped behavior; they do not waive newer acceptance requirements.
+- Declare name, meaning, unit, default source, allowed range, owning component,
+  secret treatment and activation/restart behavior for each setting. Load and
+  validate a snapshot at the appropriate boundary; inject it into consumers.
+  No SQL/file reads per observation or render, and no duplicated UI/CLI policy.
+- Reject deployment-tuning literals in production paths. Renaming a tunable to
+  a const, hiding it in Default/fallback code, or copying it into another adapter
+  does not satisfy this rule. Defaults belong in the owned settings asset/schema.
+- Classify remaining numeric/string literals in the affected paths: configurable
+  policy; immutable protocol/format/mathematical definition; structural arithmetic;
+  test fixture; or unresolved. Fixed definitions must be named/owned where that
+  clarifies their meaning. A safety ceiling must have a documented invariant;
+  do not relabel an arbitrary operating default as a ceiling to avoid configuring it.
+- Acceptance includes a non-default value through file and TUI, shared validation
+  and stale-edit rejection, reopen/restart, actual consumer behavior and visible
+  invalid/missing/corrupt-store handling on disposable state. Merely storing a
+  value does not prove its consumer uses it. Test precedence and migration when
+  authority changes; preserve the previous active snapshot after failed activation.
+- Do not claim "fully configurable", "all numbers moved" or "no magic numbers"
+  from a partial search/migration. Such a claim requires a repository-wide inventory
+  with every relevant match classified and unresolved tunables closed. For a scoped
+  fix, name the exact covered paths and retain outstanding work in the checklist.
+
+## Non-negotiable plug-and-play acceptance contract
+
+- An adapter is an independently identified implementation, not a protocol name
+  or a configured endpoint. Multiple implementations of the same protocol,
+  including a second OPC UA adapter, must coexist without identity collisions.
+- An installed adapter package declares its versioned identity, configuration
+  schema, capabilities, resource kinds and supported operations. The shared host
+  discovers/registers it and the same wizard renders its declared requirements.
+  Package installation/registration is allowed; editing shared host/domain/TUI
+  source or adding a vendor switch is not the plug-and-play installation workflow.
+- Cover the actual operator path: install/register, discover/select adapter,
+  enter settings and credential/trust references, test, discover or declare
+  resources according to capability, select data, review/activate, collect and
+  inspect sealed WAL evidence. Reopen and continue collection. Unsupported
+  capabilities must be explicit, with an actionable supported path where possible.
+- Support native and external-process boundaries without making an in-process
+  Rust trait the only extension point. Language-neutral contracts must include
+  the lifecycle/data operations needed by the claimed adapter class. A business
+  page-decoding contract is not proof of a live PLC streaming-adapter contract.
+- Rust owns shared admission/budgets, supervision, cancellation, restart/reconnect
+  coordination, credentials, durable delivery/acknowledgement and audit. Adapters
+  own protocol/session/driver rules behind those ports. Do not duplicate the host
+  lifecycle or grant device writes through a read-only ingress capability.
+- Prove host extensibility with two independent adapter implementations, including
+  a replaceable second OPC UA implementation for the same-protocol requirement,
+  plus a materially different consumer for claims of protocol independence.
+  Exercise an external-process consumer for language-neutral hosting claims.
+  Label fixtures and unqualified languages/platforms honestly; these proofs are
+  required for the corresponding host milestone, not for unrelated narrow fixes.
+- Acceptance must also cover invalid manifests/settings, duplicate identities,
+  unsupported versions/capabilities, disconnect, cancellation, failed activation,
+  bounded backpressure and restart/recovery. Check that adding the second package
+  needs no shared source edits and preserves source identity, WAL and receipts.
+- Do not call a trait, static factory, hardcoded registration, saved proposal,
+  isolated decoder test or one successful connection "plug-and-play complete".
+  They are supporting code until the installed-package workflow passes.
+
+## No bypass or completion by relabelling
+
+Budget, convenience, the first installed adapter and passing unit tests are not
+exceptions to these contracts. Do not silently weaken them, mark required missing
+work NOT APPLICABLE, defer it under a new milestone, or edit the guidelines to
+legitimise the current implementation. Only an explicit user scope/requirement
+change can change acceptance; record it without rewriting historical evidence.
+
+Before delivery, report each acceptance item as VERIFIED with concrete evidence,
+UNFINISHED with the remaining work, or BLOCKED with the actual dependency. A
+smaller supporting change may be committed honestly, but the requested workflow
+remains unfinished and authorized work continues. Completion requires the normal
+CLI/TUI path against the real backend/event loop, not only separate controller
+and backend tests. Guidelines/checklists alone do not constitute executable
+enforcement or prove the implementation now complies.
 
 ## 1. Verify ownership and preserve work
 

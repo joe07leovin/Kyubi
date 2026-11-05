@@ -10,3 +10,12 @@ ADRs; preserve the user's current task scope and existing work.
 
 A failed required gate blocks a completion claim. Protocol/vendor behavior stays
 in adapters; reusable mechanisms stay shared; composition only wires them.
+
+**Hard requirements:** follow the Configuration and Plug-and-play acceptance
+contracts in rules.md. Before editing, record the user's complete acceptance
+checklist; before delivery, attach evidence to each applicable item. Do not
+narrow that checklist to the component just implemented, waive missing operator
+flows, or substitute a trait, database, fixture or document for a working feature.
+Earlier implementations and ADRs are evidence of current behavior, not permission
+to bypass a newer user requirement. These instructions are mandatory review gates;
+do not imply automated enforcement exists unless its actual checks are present.
