@@ -84,6 +84,25 @@ in Business:
 
 ## Deployment direction, deferred
 
+### Business action port (2026-11-05)
+
+`kyubi-command::business` provides a separate business driver port with
+dataset/instance/resource ownership, expected observation revision, named action,
+bounded exact parameter bytes and the existing single-attempt deadline.
+It distinguishes accepted, rejected, precondition failed, uncertain and
+definitely not sent outcomes. Accepted still requires independent readback.
+The port adds no source write method, vendor transport or new dependency.
+
+Focused adapter tests cover foreign-instance refusal without dispatch, isolated
+uncertain outcomes, exact parameters and the existing business payload bound.
+The port is data, not an execution permit. Durable business lifecycle records,
+policy/review orchestration, process transport, TUI actions and live qualification
+remain pending; no production business mutation is enabled.
+
+The existing local Docker demo was healthy after restart. A single default-demo
+login attempt returned a generic server error. No work order was changed.
+Live stale-activity/concurrency/least-privilege tests remain unverified.
+
 Location hierarchy and collector assignment are separate. Organisation/continent/
 country/site/floor/zone/equipment is configurable; floors/zones need not exist at
 every site. Stable collector, dataset and asset identities do not depend on a

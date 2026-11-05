@@ -5,6 +5,7 @@
 //! a write method, connects to a broker/device, or executes approved commands.
 //! Execution claims and outcomes are durable. Per-driver worker scheduling stays
 //! in the composition root; historical approval is never an execution permit.
+pub mod business;
 mod coordinator;
 mod ledger;
 pub mod ports;
