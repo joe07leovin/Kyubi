@@ -45,6 +45,9 @@ then **Ctrl+R** and **y** to review and configure the first connection in a fres
 workspace. Browse that connection, select signals, and review and apply the
 collection before running `kyubi run`.
 
+**Shift+B** previews an openMAINT dataset using the workspace's
+[business preview settings](connectors/python-openmaint/README.md).
+
 Use `kyubi status` for runtime status and `kyubi verify` to check the WAL. See
 the [setup walkthrough](docs/getting-started.md), [Windows setup](docs/windows.md),
 [the local demo](docs/workspace-demo.md), and [terminal shortcuts](docs/workspace-shortcuts.md).
@@ -56,7 +59,7 @@ the [setup walkthrough](docs/getting-started.md), [Windows setup](docs/windows.m
 | Local WAL | Durable acknowledgements, hash-chain verification, explicit gaps, replay, and supported backfill. |
 | Kokonoe | MQTT JSON and Sparkplug B publishing with persisted delivery positions. Existing installations configure it under `[weft]`; topic names remain compatible. [Mosquitto guide](docs/weft/README.md) |
 | Parquet | `kyubi export-parquet` exports one acknowledged sealed segment, including typed scalar values, gaps, and original record hashes. DuckDB verified the output independently. Mapping enrichment and automatic partitioning remain open. [Export guide](docs/adr/0010-parquet-export.md#first-cli-slice) |
-| Business sources | Authenticated durable ingress with a Python connector SDK. openMAINT can preview a page without delivery, or deliver observations through its outbox. Configure integration and business write-back remain open. [SDK](connectors/python/README.md) · [openMAINT adapter](connectors/python-openmaint/README.md) |
+| Business sources | Authenticated durable ingress with a Python connector SDK. openMAINT can preview a page from Configure without delivery, or deliver observations through its outbox. Profile activation and business write-back remain open. [SDK](connectors/python/README.md) · [openMAINT adapter](connectors/python-openmaint/README.md) |
 | Audited commands | The separate opt-in gateway supports a loopback OPC UA simulator write with independent approval, WAL evidence, and confirmation from the normal read path. [Gateway guide](docs/command-gateway.md) |
 | Nexo and cloud sync | Fleet registration, site-scoped access, and network replication are planned. WAL import already verifies sealed envelopes and rejects forks. [Cloud WAL design](docs/adr/0004-edge-seals-cloud-stores.md) |
 

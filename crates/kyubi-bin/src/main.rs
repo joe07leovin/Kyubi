@@ -2,6 +2,7 @@
 //! pipeline, and owns startup and graceful shutdown.
 
 mod browse;
+mod business_preview;
 mod cert;
 mod channels;
 mod cli;

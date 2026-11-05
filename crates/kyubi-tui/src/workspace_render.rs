@@ -159,6 +159,25 @@ impl WorkspaceApp {
             render_reference(frame, area, t, browser, false);
             return;
         }
+        if let Screen::BusinessPreview(status) = &self.screen {
+            let mut lines = vec![Line::styled("Business connection preview", t.heading())];
+            match status {
+                None => lines.push(Line::from("Reading one page…")),
+                Some(Ok(message) | Err(message)) => lines.extend(message.lines().map(Line::from)),
+            }
+            lines.push(Line::from(
+                "Preview leaves collection and delivery unchanged.",
+            ));
+            lines.push(Line::styled("r Retry | Esc Back", t.accent()));
+            frame.render_widget(
+                Paragraph::new(lines)
+                    .block(Block::default().borders(Borders::ALL))
+                    .wrap(ratatui::widgets::Wrap { trim: false })
+                    .style(t.surface()),
+                area,
+            );
+            return;
+        }
         if let Screen::ConnectionPreview(form) = &self.screen {
             if let Some(review) = &form.review {
                 frame.render_widget(
@@ -631,6 +650,7 @@ impl WorkspaceApp {
             Screen::Review
             | Screen::Reference(_)
             | Screen::Storage { .. }
+            | Screen::BusinessPreview(_)
             | Screen::ConnectionPreview(_) => {}
             Screen::Inspector { scroll } => {
                 let popup = centered(area, 100, area.height.saturating_sub(2));
@@ -847,7 +867,7 @@ impl WorkspaceApp {
                 centered(area, 92, 22),
                 "Workspace keys",
                 Text::raw(
-                    "Tab: connections / signals\nm: plant model; o: ontology; S: storage paths; A: add connection\nTree: Up/Down choose; Enter opens a branch or browses an empty connection\nLeft/Right fold/unfold; r refreshes the focused connection\nEsc during browse: cancel; previous draft unchanged\nSignals: j/k or arrows move; Enter/e edit meaning\n[ / ]: inspector Meaning / Source / Review pages\ni: expanded inspector; Left/Right tabs; j/k scroll; Esc back\n/: search; f: cycle All / Not sure / Yes / No\nSpace: toggle row; *: select visible or clear visible when all are selected\ng: select full equipment (connection + place + name)\nc: clear selection; hidden selections remain explicit\nb: selected actions, including multi-field form\nForm: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview\nPreview: y updates draft, Esc returns to the staged form\ny/n/u: THIS ROW mapping Yes / No / Not sure\ns: save retained draft; a: preview WHOLE workspace\nApply preview: j/k/PgDn scroll; y applies; Esc cancels\nr: refresh metadata preserving edits and original bases\nt: reviewed pattern capture / target proposals\nq or Ctrl+C: guarded quit; ? or Esc: close help\n\nBrowsing is not live collection. Collection and mapping\nanswers are independent. Apply requires run restart.\nNo export needed. No PLC writes.\nConnection creation/credentials remain in configuration.",
+                    "Tab: connections / signals\nm: plant model; o: ontology; S: storage paths; A: add connection\nB: preview business connection\nTree: Up/Down choose; Enter opens a branch or browses an empty connection\nLeft/Right fold/unfold; r refreshes the focused connection\nEsc during browse: cancel; previous draft unchanged\nSignals: j/k or arrows move; Enter/e edit meaning\n[ / ]: inspector Meaning / Source / Review pages\ni: expanded inspector; Left/Right tabs; j/k scroll; Esc back\n/: search; f: cycle All / Not sure / Yes / No\nSpace: toggle row; *: select visible or clear visible when all are selected\ng: select full equipment (connection + place + name)\nc: clear selection; hidden selections remain explicit\nb: selected actions, including multi-field form\nForm: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview\nPreview: y updates draft, Esc returns to the staged form\ny/n/u: THIS ROW mapping Yes / No / Not sure\ns: save retained draft; a: preview WHOLE workspace\nApply preview: j/k/PgDn scroll; y applies; Esc cancels\nr: refresh metadata preserving edits and original bases\nt: reviewed pattern capture / target proposals\nq or Ctrl+C: guarded quit; ? or Esc: close help\n\nBrowsing is not live collection. Collection and mapping\nanswers are independent. Apply requires run restart.\nNo export needed. No PLC writes.\nConnection creation/credentials remain in configuration.",
                 ),
                 t,
             );

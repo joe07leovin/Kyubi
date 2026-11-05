@@ -320,6 +320,14 @@ pub trait WorkspaceIo: Send {
     fn poll_connection_preview(&mut self) -> Option<Result<String, String>> {
         None
     }
+    /// Start the workspace's configured read-only business preview.
+    fn start_business_preview(&mut self) -> Result<(), String> {
+        Err("Business preview unavailable".into())
+    }
+    /// Poll the business adapter worker without blocking.
+    fn poll_business_preview(&mut self) -> Option<Result<String, String>> {
+        None
+    }
     /// Save the exact successfully tested connection as a separate proposal.
     fn save_connection_proposal(
         &mut self,

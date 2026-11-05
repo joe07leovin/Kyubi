@@ -58,6 +58,8 @@ pub enum Screen {
     },
     /// Read-only OPC UA connection preview.
     ConnectionPreview(ConnectionPreviewForm),
+    /// Read-only business preview. None while the adapter is running.
+    BusinessPreview(Option<Result<String, String>>),
     /// Read-only model or ontology browser.
     Reference(ReferenceBrowser),
     /// Full structured inspector, scrollable on small terminals.
@@ -334,6 +336,16 @@ impl WorkspaceApp {
         }
         false
     }
+
+    pub(crate) fn poll_business_preview(&mut self) -> bool {
+        if let Some(result) = self.io.poll_business_preview()
+            && let Screen::BusinessPreview(status) = &mut self.screen
+        {
+            *status = Some(result);
+            return true;
+        }
+        false
+    }
     /// Stable session indices matching current filters.
     pub fn view(&self) -> Vec<usize> {
         self.draft
@@ -418,6 +430,7 @@ impl WorkspaceApp {
                 self.screen,
                 Screen::Storage { .. }
                     | Screen::ConnectionPreview(_)
+                    | Screen::BusinessPreview(_)
                     | Screen::Search(_)
                     | Screen::CaptureTemplate { .. }
                     | Screen::BulkFields(crate::bulk_form::BulkForm { editing: true, .. })
@@ -449,6 +462,14 @@ impl WorkspaceApp {
         }
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
+            Screen::BusinessPreview(mut status) => {
+                if key.code == KeyCode::Char('r') {
+                    status = self.io.start_business_preview().err().map(Err);
+                }
+                if key.code != KeyCode::Esc {
+                    self.screen = Screen::BusinessPreview(status);
+                }
+            }
             Screen::ConnectionPreview(mut form) => {
                 if let Some(review) = &form.review {
                     match key.code {
@@ -972,6 +993,10 @@ impl WorkspaceApp {
     }
 
     fn review_key(&mut self, key: KeyEvent) -> bool {
+        if key.code == KeyCode::Char('B') {
+            self.screen = Screen::BusinessPreview(self.io.start_business_preview().err().map(Err));
+            return false;
+        }
         if key.code == KeyCode::Char('A') {
             self.screen = Screen::ConnectionPreview(ConnectionPreviewForm::default());
             return false;

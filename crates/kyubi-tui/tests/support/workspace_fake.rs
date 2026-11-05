@@ -75,6 +75,13 @@ pub struct Fake {
     pub initial: Option<MappingWorkspace>,
 }
 impl WorkspaceIo for Fake {
+    fn start_business_preview(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn poll_business_preview(&mut self) -> Option<Result<String, String>> {
+        Some(Ok("plant/maintenance · WorkOrder".into()))
+    }
     fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
         Some(kyubi_core::ports::WorkspaceStoragePaths {
             config: "fixture/channels.toml".into(),

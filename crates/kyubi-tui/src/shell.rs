@@ -80,6 +80,7 @@ impl Shell {
     pub fn tick(&mut self) {
         self.configure.poll_storage();
         self.configure.poll_connection_preview();
+        self.configure.poll_business_preview();
         if self.configure.busy {
             self.configure.tick();
         }

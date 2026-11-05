@@ -78,6 +78,21 @@ To test a profile before enabling delivery, run the connector with
 prints the dataset, resource, record count and whether more pages are
 available. The preview requires the vendor session reference only.
 
+In Configure, **Shift+B** runs the same preview using a
+`business-preview.toml` beside the workspace's `channels.toml`:
+
+```toml
+python = "/absolute/path/to/python"
+profile = "/absolute/path/to/openmaint.json"
+timeout_ms = 10000
+max_response_bytes = 4096
+```
+
+Use an interpreter with both Kyubi connector packages installed. On Windows,
+use absolute Windows paths in TOML literal strings. Provision the session in
+the environment named by the profile before starting the TUI. For an explicit
+local HTTP fixture, set `allow_loopback_http = true` in the preview settings.
+
 The developer-only one-traversal entry point is:
 
 ```sh
@@ -90,8 +105,7 @@ PYTHONPATH=connectors/python:connectors/python-openmaint python3 -m kyubi_openma
 It assumes `kyubi run` already has business ingress enabled, valid session/
 ingress secrets are available, the profile has been adapted to a verified server,
 and HTTPS is configured. It does not install or activate a background worker.
-The intended product entry remains the unified Kyubi TUI; lifecycle and profile
-activation there are forthcoming work, not a second permanent command UI.
+Connector lifecycle and profile activation in the TUI remain forthcoming work.
 
 Acceptance on the real instance: observe one approved asset, observe its related
 work order through its actual resource API, change it using the vendor UI, and

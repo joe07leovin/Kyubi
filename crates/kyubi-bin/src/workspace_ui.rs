@@ -41,6 +41,7 @@ struct Backend {
     storage: kyubi_core::ports::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
     connection_worker: Option<Receiver<Result<String, String>>>,
+    business_preview_worker: Option<Receiver<Result<String, String>>>,
     pending_connection: Option<ConnectionPreviewDraft>,
     verified_connection: Option<ConnectionPreviewDraft>,
     saved_connection: Option<(ConnectionPreviewDraft, PathBuf)>,
@@ -125,6 +126,7 @@ impl Backend {
             },
             storage_worker: None,
             connection_worker: None,
+            business_preview_worker: None,
             pending_connection: None,
             verified_connection: None,
             saved_connection: None,
@@ -570,6 +572,21 @@ impl WorkspaceIo for Backend {
 
     fn poll_storage_check(&mut self) -> Option<Result<String, String>> {
         poll_probe(&mut self.storage_worker)
+    }
+
+    fn start_business_preview(&mut self) -> Result<(), String> {
+        if self.business_preview_worker.is_none() {
+            let config = self.config.clone();
+            self.business_preview_worker =
+                Some(start_probe("kyubi-business-preview", move || {
+                    crate::business_preview::openmaint(&config)
+                })?);
+        }
+        Ok(())
+    }
+
+    fn poll_business_preview(&mut self) -> Option<Result<String, String>> {
+        poll_probe(&mut self.business_preview_worker)
     }
 
     fn start_connection_preview(&mut self, draft: &ConnectionPreviewDraft) -> Result<(), String> {

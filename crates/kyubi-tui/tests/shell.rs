@@ -13,6 +13,32 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 
 #[test]
+fn business_connection_preview_reports_result_without_changing_the_review_draft() {
+    let io = fake::Fake {
+        state: Default::default(),
+        initial: Some(fake::draft()),
+    };
+    let mut shell = Shell::new(Box::new(io), Theme::new(true, true));
+    shell.configure.dirty = true;
+    shell.key(key(KeyCode::Char('B')));
+    assert!(matches!(
+        shell.configure.screen,
+        Screen::BusinessPreview(None)
+    ));
+    shell.tick();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(i64::default())))
+        .unwrap();
+    assert!(
+        kyubi_tui::render::plain_text(terminal.backend().buffer()).contains("plant/maintenance")
+    );
+    shell.key(key(KeyCode::Esc));
+    assert!(matches!(shell.configure.screen, Screen::Review));
+    assert!(shell.configure.dirty);
+}
+
+#[test]
 fn first_connection_is_configured_only_after_review_confirmation() {
     let state = std::sync::Arc::new(std::sync::Mutex::new(fake::State::default()));
     let io = fake::Fake {

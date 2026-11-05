@@ -218,6 +218,7 @@ pub fn run_workspace(io: Box<dyn kyubi_core::ports::WorkspaceIo>) -> io::Result<
         loop {
             redraw |= app.poll_storage();
             redraw |= app.poll_connection_preview();
+            redraw |= app.poll_business_preview();
             if app.busy || redraw {
                 let was_busy = app.busy;
                 app.tick();
