@@ -16,6 +16,33 @@ plant adapter today. Business observations use a separate connector contract,
 with a Python SDK and a read-only openMAINT adapter. Destination adapters can
 rebuild their outputs from the WAL.
 
+## Kyubi data path
+
+Kyubi incorporates the Rosetta design for evidence, validation, identity, and
+egress into one product architecture.
+
+1. **Ingress and evidence.** Adapters acquire observations. Kyubi durably seals
+   them in the local WAL before downstream processing. Gaps and recovery
+   references preserve what happened when a source was interrupted.
+2. **Fast path.** The design calls for bounded, deterministic checks such as
+   source quality, units, rate, range, and spikes. A reading can be provisionally
+   accepted against a commissioned identity while windowed validation is
+   pending. The full fast-path validation workflow is planned.
+3. **Slow path.** The design calls for per-signal windowed checks selected by
+   measurement class and sampling characteristics. Goertzel tracks expected
+   frequencies, FFT surveys the spectrum, and AR pole estimation with a
+   Laplace-domain mapping characterises fitted dynamics where applicable.
+   Conservation checks compare related measurements. Verdicts should reference
+   the original WAL range. The classifier may propose instrument bindings for
+   human commissioning. This workflow is deferred while the model design is
+   being decided.
+4. **Egress.** Destination adapters project from sealed evidence. Kokonoe serves
+   live MQTT JSON and Sparkplug B. Parquet provides portable historical
+   extracts. The planned fact ledger will link observations, validation
+   verdicts, and commissioned identities so historians, databases, and business
+   systems can consume a governed view. Site policy will control what Nexo can
+   replicate. Audited commands have a separate approval and readback path.
+
 ## Install and open a workspace
 
 Start with the [release package guide](docs/install.md). The candidate workflow

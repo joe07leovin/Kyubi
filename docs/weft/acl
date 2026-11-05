@@ -11,8 +11,8 @@ topic write weft/#
 topic write weft-meta/#
 topic write spBv1.0/plant/#
 
-# KairOS (Sparkplug host and JSON reader): read only.
-user kairos
+# Egress reader (Sparkplug host and JSON reader): read only.
+user egress
 topic read spBv1.0/plant/#
 topic read weft/#
 
