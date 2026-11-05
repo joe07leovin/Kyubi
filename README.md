@@ -18,8 +18,8 @@ rebuild their outputs from the WAL.
 
 ## Kyubi data path
 
-Kyubi incorporates the Rosetta design for evidence, validation, identity, and
-egress into one product architecture.
+Kyubi’s data path separates durable evidence, validation, identity, and
+egress.
 
 1. **Ingress and evidence.** Adapters acquire observations. Kyubi durably seals
    them in the local WAL before downstream processing. Gaps and recovery
