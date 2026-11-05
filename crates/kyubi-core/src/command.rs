@@ -63,6 +63,30 @@ pub struct CommandContext {
     /// Digest of the exact allowlist, limits and approval policy requested.
     pub policy: Hash32,
 }
+impl CommandContext {
+    /// Validates shared actor, reason and lifetime shape without authorising it.
+    pub fn validate(&self) -> Result<(), ValueError> {
+        if !identity_valid(&self.by)
+            || self.reason.trim().is_empty()
+            || self.reason.len() > 512
+            || self.reason.chars().any(char::is_control)
+        {
+            return Err(invalid("invalid requester or reason"));
+        }
+        if self.expires_at <= self.issued_at {
+            return Err(invalid("expiry must follow issue time"));
+        }
+        Ok(())
+    }
+    /// Delivery-stable metadata; a retry may have a different receive time.
+    pub fn same_intent(&self, other: &Self) -> bool {
+        self.by == other.by
+            && self.issued_at == other.issued_at
+            && self.expires_at == other.expires_at
+            && self.reason == other.reason
+            && self.policy == other.policy
+    }
+}
 
 /// One protocol-neutral Int16 command. The first value type is intentionally
 /// narrow; adapters validate and encode native addresses and values. No OPC UA
@@ -85,16 +109,7 @@ impl CommandRequest {
         if !target_valid(&target) {
             return Err(invalid("target must be a bounded Int16 channel"));
         }
-        if !identity_valid(&context.by)
-            || context.reason.trim().is_empty()
-            || context.reason.len() > 512
-            || context.reason.chars().any(char::is_control)
-        {
-            return Err(invalid("invalid requester or reason"));
-        }
-        if context.expires_at <= context.issued_at {
-            return Err(invalid("expiry must follow issue time"));
-        }
+        context.validate()?;
         Ok(Self {
             id,
             target,
@@ -120,11 +135,7 @@ impl CommandRequest {
         self.id == other.id
             && self.target == other.target
             && self.value == other.value
-            && self.context.by == other.context.by
-            && self.context.issued_at == other.context.issued_at
-            && self.context.expires_at == other.context.expires_at
-            && self.context.reason == other.context.reason
-            && self.context.policy == other.context.policy
+            && self.context.same_intent(&other.context)
     }
 
     /// Original request context, including the policy revision digest.

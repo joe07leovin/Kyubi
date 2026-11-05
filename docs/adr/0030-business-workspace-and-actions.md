@@ -99,9 +99,18 @@ The port is data, not an execution permit. Durable business lifecycle records,
 policy/review orchestration, process transport, TUI actions and live qualification
 remain pending; no production business mutation is enabled.
 
-The existing local Docker demo was healthy after restart. A single default-demo
-login attempt returned a generic server error. No work order was changed.
-Live stale-activity/concurrency/least-privilege tests remain unverified.
+The existing local Docker demo was healthy after restart. The initial session
+request returned a generic error; using the manual's service scope and explicit
+session-ID return parameters restored authenticated reads. All three instances
+and their activity IDs were read, including the Execution instance. No work order
+was changed. Live stale-activity/concurrency/least-privilege tests remain unverified.
+
+The core business action request now binds exact resource/action/parameter bytes,
+expected observation revision and the common requester/policy/reason/expiry
+context. Only receive time may change on an identical retry. The shared context
+validation is also used by scalar requests; their canonical audit bytes remain
+unchanged. Driver data can be extracted without carrying policy or actor details
+into the vendor port. This is a request contract, not a completed business ledger.
 
 Location hierarchy and collector assignment are separate. Organisation/continent/
 country/site/floor/zone/equipment is configurable; floors/zones need not exist at

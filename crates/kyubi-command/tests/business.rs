@@ -74,3 +74,24 @@ fn mutation_parameters_share_the_existing_business_payload_bound() {
     assert!(operation(vec![0; MAX_PAYLOAD_BYTES]).is_ok());
     assert!(operation(vec![0; MAX_PAYLOAD_BYTES + 1]).is_err());
 }
+
+#[test]
+fn driver_data_is_extracted_without_changing_the_reviewed_request() {
+    let context = kyubi_core::testing::command::request("context")
+        .context()
+        .clone();
+    let native = operation(b"exact parameters".to_vec()).unwrap();
+    let request = kyubi_core::business_action::BusinessActionRequest::new(
+        native.id().clone(),
+        native.target().clone(),
+        native.expected().clone(),
+        native.action().clone(),
+        native.parameters().to_vec(),
+        context,
+    )
+    .unwrap();
+    assert_eq!(
+        BusinessWrite::from_request(&request, native.timeout()),
+        native
+    );
+}

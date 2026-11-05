@@ -3,20 +3,9 @@
 use crate::{NotSentReason, WriteTimeout};
 use kyubi_core::BoxFuture;
 use kyubi_core::business::{BusinessError, IdentityPart, Revision, payload_digest};
+use kyubi_core::business_action::BusinessActionRequest;
+pub use kyubi_core::business_action::BusinessTarget;
 use kyubi_core::command::CommandId;
-
-/// Exact resource ownership, independent of vendor URLs and location paths.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct BusinessTarget {
-    /// Stable dataset namespace.
-    pub scope: IdentityPart,
-    /// Configured adapter instance.
-    pub instance: IdentityPart,
-    /// Explicit vendor resource kind.
-    pub entity_kind: IdentityPart,
-    /// Exact external resource identity.
-    pub external_id: IdentityPart,
-}
 
 /// Bounded data for one business mutation attempt, never an execution permit.
 ///
@@ -32,6 +21,17 @@ pub struct BusinessWrite {
     timeout: WriteTimeout,
 }
 impl BusinessWrite {
+    /// Extracts driver data from a validated request, without granting approval.
+    pub fn from_request(request: &BusinessActionRequest, timeout: WriteTimeout) -> Self {
+        Self {
+            id: request.id().clone(),
+            target: request.target().clone(),
+            expected: request.expected().clone(),
+            action: request.action().clone(),
+            parameters: request.parameters().to_vec(),
+            timeout,
+        }
+    }
     /// Retains exact parameter bytes under the shared business payload bound.
     /// The adapter must validate its supported action and parameter schema before
     /// sending. A content revision alone does not provide an atomic vendor guard.
