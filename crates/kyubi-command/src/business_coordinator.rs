@@ -40,6 +40,8 @@ struct Ledger {
     roots: HashMap<SeqId, CommandId>,
     limits: LedgerLimits,
     active: HashMap<kyubi_core::business_action::BusinessTarget, CommandId>,
+    parameter_bytes: usize,
+    parameter_budget: usize,
 }
 impl Ledger {
     fn admission(
@@ -54,6 +56,13 @@ impl Ledger {
         }
         if self.entries.len() >= self.limits.max_commands() {
             return Err(CoordinatorError::Capacity);
+        }
+        if self
+            .parameter_bytes
+            .checked_add(request.parameters().len())
+            .is_none_or(|bytes| bytes > self.parameter_budget)
+        {
+            return Err(CoordinatorError::ParameterCapacity);
         }
         Ok(None)
     }
@@ -85,6 +94,7 @@ impl Projection for Ledger {
                 ));
             }
             self.roots.insert(envelope.id(), request.id().clone());
+            self.parameter_bytes += request.parameters().len();
             self.entries.insert(
                 request.id().clone(),
                 Entry {
@@ -162,7 +172,25 @@ pub struct BusinessCoordinator<L: LogStore> {
 impl<L: LogStore> BusinessCoordinator<L> {
     /// Reconstructs retained identities and validates all request/review history.
     /// Never open an existing scalar command journal as a business journal.
+    /// Aggregate retained parameters default to the shared business payload bound.
+    /// Use an explicit budget when the deployment needs more retained data.
     pub async fn open(store: L, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
+        Self::open_bounded(store, limits, kyubi_core::business::MAX_PAYLOAD_BYTES).await
+    }
+    /// Opens with deployment-configured identity and aggregate parameter bounds.
+    /// Replays exceeding either bound fail closed without evicting old identities.
+    pub async fn open_with_parameter_budget(
+        store: L,
+        limits: LedgerLimits,
+        parameter_budget: std::num::NonZeroUsize,
+    ) -> Result<Self, CoordinatorError> {
+        Self::open_bounded(store, limits, parameter_budget.get()).await
+    }
+    async fn open_bounded(
+        store: L,
+        limits: LedgerLimits,
+        parameter_budget: usize,
+    ) -> Result<Self, CoordinatorError> {
         if store.log().kind != LogKind::Write {
             return Err(CoordinatorError::InvalidHistory(
                 "business coordinator requires Write log",
@@ -175,6 +203,8 @@ impl<L: LogStore> BusinessCoordinator<L> {
             roots: HashMap::new(),
             limits,
             active: HashMap::new(),
+            parameter_bytes: 0,
+            parameter_budget,
         };
         let mut journal = Journal::open(store, ledger).await?;
         for entry in journal.state.entries.values_mut() {
@@ -183,6 +213,11 @@ impl<L: LogStore> BusinessCoordinator<L> {
             }
         }
         Ok(Self { journal })
+    }
+    /// Sum of retained request parameter lengths, excluding bounded metadata
+    /// and transient serialization/adapter buffers; not a process memory metric.
+    pub fn retained_parameter_bytes(&self) -> usize {
+        self.journal.state.parameter_bytes
     }
     /// Stores once or returns the unchanged durable receipt for an exact retry.
     /// Capacity exhaustion preserves old identities rather than evicting them.

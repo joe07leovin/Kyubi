@@ -38,6 +38,9 @@ pub enum CoordinatorError {
     /// Retained identity capacity exhausted; no eviction is performed.
     #[error("command identity capacity reached")]
     Capacity,
+    /// Business parameter retention exceeded the configured aggregate budget.
+    #[error("business parameter byte budget reached; increase the budget before retrying")]
+    ParameterCapacity,
     /// No matching durable request.
     #[error("unknown command request")]
     UnknownRequest,

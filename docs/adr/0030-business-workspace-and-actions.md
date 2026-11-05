@@ -154,6 +154,17 @@ atomic-precondition qualification and Business-tab action input remain pending.
 The ledger alone enables no vendor transport and establishes no least-privilege
 or production deployment qualification.
 
+Business retention is bounded by both command count and aggregate parameter
+bytes. The convenience constructor uses the existing one-payload business byte
+bound for the aggregate budget; deployment composition can supply an explicit
+nonzero budget through `open_with_parameter_budget`. Exact retries consume no
+additional budget. At capacity, admission refuses new requests and keeps prior
+receipts. Reopening with a budget below retained history refuses startup rather
+than dropping identities; increase the configured budget to reopen safely.
+`retained_parameter_bytes` measures parameters only, not total process memory.
+Identity strings and other metadata remain bounded by their existing contracts
+and the command count. There is no automatic audit deletion or identity eviction.
+
 ## Deployment direction, deferred
 
 Location hierarchy and collector assignment are separate. Organisation/continent/

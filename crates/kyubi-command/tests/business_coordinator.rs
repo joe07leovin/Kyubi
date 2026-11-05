@@ -903,3 +903,74 @@ async fn simultaneous_requests_have_one_resource_owner_and_other_resources_can_s
     );
     assert_eq!(coordinator.active().len(), 2);
 }
+
+#[tokio::test]
+async fn aggregate_parameter_budget_refuses_growth_without_forgetting_receipts() {
+    use std::num::NonZeroUsize;
+    let mut coordinator = BusinessCoordinator::open_with_parameter_budget(
+        InMemoryLogStore::new(f::log()),
+        limits(),
+        NonZeroUsize::new(4).unwrap(),
+    )
+    .await
+    .unwrap();
+    coordinator.submit(request("one")).await.unwrap();
+    coordinator.submit(request("two")).await.unwrap();
+    assert_eq!(coordinator.retained_parameter_bytes(), 4);
+    let head = coordinator.lookup(request("two").id()).unwrap().latest;
+    assert!(matches!(
+        coordinator.submit(request("three")).await,
+        Err(CoordinatorError::ParameterCapacity)
+    ));
+    assert!(
+        coordinator
+            .submit(retry(&request("one")))
+            .await
+            .unwrap()
+            .duplicate
+    );
+    assert_eq!(coordinator.retained_parameter_bytes(), 4);
+    let store = coordinator.into_store();
+    assert_eq!(store.head().unwrap().id(), head.seq);
+    let mut reopened = BusinessCoordinator::open_with_parameter_budget(
+        store,
+        limits(),
+        NonZeroUsize::new(6).unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reopened.retained_parameter_bytes(), 4);
+    reopened.submit(request("three")).await.unwrap();
+    assert_eq!(reopened.retained_parameter_bytes(), 6);
+    assert!(matches!(
+        BusinessCoordinator::open_with_parameter_budget(
+            reopened.into_store(),
+            limits(),
+            NonZeroUsize::new(5).unwrap()
+        )
+        .await,
+        Err(CoordinatorError::ParameterCapacity)
+    ));
+}
+#[tokio::test]
+async fn default_business_budget_does_not_multiply_payload_limit_by_command_count() {
+    let original = request("large");
+    let large = BusinessActionRequest::new(
+        original.id().clone(),
+        original.target().clone(),
+        original.expected().clone(),
+        original.action().clone(),
+        vec![0; MAX_PAYLOAD_BYTES],
+        original.context().clone(),
+    )
+    .unwrap();
+    let mut coordinator = BusinessCoordinator::open(InMemoryLogStore::new(f::log()), limits())
+        .await
+        .unwrap();
+    coordinator.submit(large).await.unwrap();
+    assert_eq!(coordinator.retained_parameter_bytes(), MAX_PAYLOAD_BYTES);
+    assert!(matches!(
+        coordinator.submit(request("another")).await,
+        Err(CoordinatorError::ParameterCapacity)
+    ));
+}
