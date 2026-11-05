@@ -108,10 +108,22 @@ class _Snapshot:
             raise ConnectorError("invalid openMAINT entity identity/type")
         return value
 
-    def read_page(self, reader, token):
+    def plan_read(self, token):
+        """Pure vendor GET components; the host owns HTTP and credentials."""
         offset = self._offset(token)
-        path = self.route.format(self.profile.class_name) + "?" + urlencode({"start": offset, "limit": self.profile.page_size, **self.query_options})
-        body = reader.get_json(path)
+        return {"path": self.route.format(self.profile.class_name).split("/"),
+                "query": [{"name": name, "value": str(value)} for name, value in
+                          {"start": offset, "limit": self.profile.page_size, **self.query_options}.items()]}
+
+    def read_page(self, reader, token):
+        """Compatibility runner using the same pure plan and decoder."""
+        plan = self.plan_read(token)
+        path = "/".join(plan["path"]) + "?" + urlencode([(field["name"], field["value"]) for field in plan["query"]])
+        return self.decode_page(reader.get_json(path), token)
+
+    def decode_page(self, body, token):
+        """Interpret a supplied response; no HTTP/outbox/WAL ownership."""
+        offset = self._offset(token)
         if not isinstance(body, dict) or body.get("success") is not True or not isinstance(body.get("data"), list):
             raise ConnectorError("openMAINT resource response failed or changed schema")
         values = body["data"]

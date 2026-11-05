@@ -20,8 +20,22 @@ The reference is a protocol baseline, not a recommendation to deploy an old vers
 ## Boundaries
 
 This independently installable vendor package depends on the shared connector
-SDK, never another vendor. HTTP/TLS/retry/body limits, outbox, checkpoints and
-WAL ingress are reused unchanged. No Rust changes are needed for this preparation.
+SDK, never another vendor. The compatibility runner still uses its existing
+Python HTTP, outbox and checkpoint services. Its launch commands and state remain
+unchanged during migration to the Rust host.
+
+The new `python -I -m kyubi_openmaint.host` entry point is a pure read plugin for
+an interpreter where the approved package and SDK are installed. It implements
+the [Rust process contract](../../docs/plugin-process.md): vendor read planning,
+response interpretation and the unchanged entity/submission encoder. It does not
+open HTTP, resolve a session value, poll, open an outbox, deliver data or own a WAL.
+Rust owns process supervision and result validation; native HTTP/delivery and
+checkpoint migration remain pending before the TUI switches to this path.
+
+Both runners share `plan_read`, `decode_page` and `encode`. Compatibility fixtures
+were frozen from the previous runner before extraction, including its profile
+digest, request path, Unicode/floating payload bytes and next-page token. Python
+tests and the real Rust-to-Python host test preserve those exact submissions.
 
 Select one concrete class per profile/instance/outbox. `DemoAsset` in
 `examples/profile.json` is a placeholder, **not a standard openMAINT class**.

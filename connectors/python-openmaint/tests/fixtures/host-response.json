@@ -1,0 +1,24 @@
+{
+  "success": true,
+  "data": [
+    {
+      "_id": 1,
+      "_type": "DemoAsset",
+      "Code": "P-001",
+      "VendorStatus": "InService",
+      "Label": "Café",
+      "Scale": 1.0
+    },
+    {
+      "_id": 2,
+      "_type": "DemoAsset",
+      "Code": "P-002",
+      "VendorStatus": "InService",
+      "Label": "Café",
+      "Scale": 1.0
+    }
+  ],
+  "meta": {
+    "total": 3
+  }
+}

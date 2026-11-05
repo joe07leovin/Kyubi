@@ -110,7 +110,24 @@ source bytes and identity hashes, page conflicts and aggregate budgets. The
 Python fixture also exchanges a typed plan and an existing business submission
 through the real process host without changing its payload or identity.
 
-Next extract openMAINT's pure vendor planning/decoding behind this contract, add
-the native bounded HTTP host and
+openMAINT's pure vendor planning/decoding is now exposed through
+`kyubi_openmaint.host`, with the compatibility runner sharing those functions.
+Its plan_read parameters are profile_hex (the unchanged profile file bytes as
+lowercase hex), expected_profile_digest (the existing canonical profile digest),
+and token (null or the existing opaque continuation). decode_page adds
+response_hex, containing the separately acquired HTTP body bytes. Describe needs
+no profile or credentials. Unexpected parameters and stale profile digests fail.
+The new entry rejects duplicate JSON keys in supplied HTTP bodies and non-JSON
+constants. The existing session environment reference is validated as profile
+metadata but no session value is resolved by this entry point.
+
+The Rust host's real openMAINT-process fixture verifies profile attribution,
+source payload bytes, identity/content hashes and page continuation against
+fixtures captured before extraction. This proves pure vendor compatibility,
+not native HTTP, live write-back or migration of pending outbox state. A source
+checkout reports plugin_version as checkout when installed package metadata is
+unavailable; discovery is informational, not package attestation.
+
+Next add the native bounded HTTP host and
 checkpoint/outbox migration proof, then switch the TUI. Business mutation remains
 on the separate audited execution path.
