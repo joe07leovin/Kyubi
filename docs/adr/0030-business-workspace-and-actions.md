@@ -154,6 +154,19 @@ atomic-precondition qualification and Business-tab action input remain pending.
 The ledger alone enables no vendor transport and establishes no least-privilege
 or production deployment qualification.
 
+The gateway library now provides a per-instance business worker. It enforces the
+smaller of native timeout and remaining request lifetime, including scheduling
+delay before dispatch. Timeout, panic, cancellation or a native uncertain result
+quarantines the instance. It never retries or turns acceptance into confirmation.
+There is no shared audit lock across its vendor call. Memory fixtures prove
+independent workers and cancellation; a real-WAL test seals timeout uncertainty
+and verifies retained ownership after reopen. Non-cooperative blocking SDKs may
+require process isolation; aborting a task is not proof of vendor cancellation.
+
+This is a reusable runtime primitive, not business intake enabled in the gateway
+CLI. Authentication, WAL provenance resolution, bounded admission and active
+policy/ownership checks must be composed before a production business call.
+
 Business retention is bounded by both command count and aggregate parameter
 bytes. The convenience constructor uses the existing one-payload business byte
 bound for the aggregate budget; deployment composition can supply an explicit
