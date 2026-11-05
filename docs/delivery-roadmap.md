@@ -18,5 +18,12 @@ sealed data through MQTT and Sparkplug B. Nexo coordinates sites. Keep these
 boundaries vendor-neutral and expose application actions that the TUI, CLI, and
 future web interface can share.
 
+The reusable business adapter/runtime belongs in Rust. Vendor plugins may use
+Python, Java, C#, Rust or another language through a bounded versioned contract.
+The existing Python HTTP/traversal/outbox runner is transitional: migrate those
+shared responsibilities to the Rust host while preserving profiles, revisions,
+outboxes and checkpoints. This is part of business runtime composition before
+switching the TUI to the new host; see ADR 0029's language boundary correction.
+
 ML classification, the REPL, and logo redesign are deferred. Patent preparation
 can proceed confidentially alongside development.

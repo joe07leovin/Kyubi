@@ -14,6 +14,37 @@ later behind the same observation/ingestion contract.
 
 ## Layers and ownership
 
+### Language boundary correction (2026-11-05)
+
+The user clarified that the reusable business adapter and host runtime belong
+in Rust. Vendor plugins may be Rust, Python, Java, C# or another language through
+a versioned, bounded process/wire contract. Python is optional plugin support,
+not a dependency of the generic business runtime. openMAINT is the first vendor
+plugin; CMMS, CRM and ERP reuse the same Rust adapter boundary.
+
+Rust owns lifecycle/scheduling, resource budgets, supervision, common transport
+services, secret-reference handling, retry policy, durable delivery/checkpoints,
+authentication/authorization, approval, execution ownership and WAL audit.
+Plugins own vendor capabilities, endpoints and schemas, continuation/revision
+semantics, parameter translation and action/readback interpretation. A required
+vendor SDK stays isolated in its plugin; host budgets and authorization still
+apply. A plugin cannot own the WAL writer or approve/retry its own mutations.
+
+Current implementation differs from this target: shared HTTP, traversal, SQLite
+outbox and delivery orchestration still run in the Python SDK, and the TUI
+launches that runner. Rust already owns durable ingress, WAL, command ledger,
+worker supervision and evidence resolution. The Python runtime is a transitional
+implementation to migrate, not the final host architecture. Earlier Python SDK
+gates below describe shipped preparation and are superseded for future runtime
+ownership by this decision.
+
+Migration must preserve existing profiles, instance IDs, submitted bytes and
+revision hashes, checkpoint/outbox contents, duplicate receipts and WAL history.
+Define the language-neutral plugin protocol, implement its Rust host, qualify
+openMAINT through it, then switch the TUI. Keep the old path usable until
+cross-runtime recovery and compatibility tests pass; do not silently reinterpret
+or discard pending Python outbox entries.
+
 | Layer | Owns | Must not own |
 |---|---|---|
 | Connector configuration/control | Installed plugin selection, instance identity, resource selection, secret references, schedules, limits, config digest, lifecycle and audit | Vendor schemas, executable scripts embedded in config, credentials in audit records |
