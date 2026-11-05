@@ -352,25 +352,14 @@ pub fn review(
     if request.target != policy.target {
         return Err(R::NotAllowlisted);
     }
-    if state.authenticated_requester.as_ref() != Some(&request.context.by)
-        || !policy.requesters.contains(&request.context.by)
-    {
-        return Err(R::RequesterDenied);
-    }
-    if request.context.policy != policy.digest {
-        return Err(R::PolicyChanged);
-    }
-    if state.now >= request.context.expires_at {
-        return Err(R::Expired);
-    }
-    if state.now < request.context.issued_at || state.now < request.context.received_at {
-        return Err(R::FutureRequest);
-    }
-    let ttl =
-        i128::from(request.context.expires_at.get()) - i128::from(request.context.issued_at.get());
-    if ttl > i128::from(policy.limits.max_ttl_ms) {
-        return Err(R::LifetimeExceeded);
-    }
+    review_request_context(
+        &request.context,
+        policy.digest,
+        &policy.requesters,
+        state.authenticated_requester.as_ref(),
+        state.now,
+        policy.limits.max_ttl_ms,
+    )?;
     let observation = state
         .observation
         .as_ref()
@@ -398,11 +387,47 @@ pub fn review(
     if !state.rate_limit_ok {
         return Err(R::RateLimited);
     }
-    let approver = state.approver.as_ref().ok_or(R::ApprovalRequired)?;
-    if *approver == request.context.by {
+    review_approver(&request.context, &policy.approvers, state.approver.as_ref())
+}
+
+pub(crate) fn review_request_context(
+    context: &CommandContext,
+    policy: Hash32,
+    requesters: &[ActorId],
+    authenticated: Option<&ActorId>,
+    now: TimestampMs,
+    max_ttl_ms: u32,
+) -> Result<(), CommandRefusal> {
+    use CommandRefusal as R;
+    if authenticated != Some(&context.by) || !requesters.contains(&context.by) {
+        return Err(R::RequesterDenied);
+    }
+    if context.policy != policy {
+        return Err(R::PolicyChanged);
+    }
+    if now >= context.expires_at {
+        return Err(R::Expired);
+    }
+    if now < context.issued_at || now < context.received_at {
+        return Err(R::FutureRequest);
+    }
+    let ttl = i128::from(context.expires_at.get()) - i128::from(context.issued_at.get());
+    if ttl > i128::from(max_ttl_ms) {
+        return Err(R::LifetimeExceeded);
+    }
+    Ok(())
+}
+pub(crate) fn review_approver(
+    context: &CommandContext,
+    approvers: &[ActorId],
+    authenticated: Option<&ActorId>,
+) -> Result<(), CommandRefusal> {
+    use CommandRefusal as R;
+    let approver = authenticated.ok_or(R::ApprovalRequired)?;
+    if *approver == context.by {
         return Err(R::SelfApproval);
     }
-    if !policy.approvers.contains(approver) {
+    if !identity_valid(approver) || !approvers.contains(approver) {
         return Err(R::ApproverDenied);
     }
     Ok(())

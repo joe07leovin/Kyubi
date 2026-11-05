@@ -154,3 +154,177 @@ fn invalid_context_and_unbounded_parameters_are_refused() {
         .is_err()
     );
 }
+
+fn policy() -> kyubi_core::business_action::BusinessActionPolicy {
+    use std::num::NonZeroU32;
+    kyubi_core::business_action::BusinessActionPolicy {
+        target: target(),
+        action: part("reschedule"),
+        digest: context().policy,
+        connection_digest: Hash32::from_bytes([3; 32]),
+        requesters: vec![context().by],
+        approvers: vec![ActorId::new("reviewer").unwrap()],
+        max_ttl_ms: NonZeroU32::new(100).unwrap(),
+        max_observation_age_ms: NonZeroU32::new(20).unwrap(),
+    }
+}
+fn state() -> kyubi_core::business_action::BusinessActionReview {
+    use kyubi_core::business::*;
+    use kyubi_core::business_action::*;
+    let payload = b"{}".to_vec();
+    BusinessActionReview {
+        now: TimestampMs::new(110),
+        requester: Some(context().by),
+        approver: Some(ActorId::new("reviewer").unwrap()),
+        kill_switch: Some(false),
+        retained: false,
+        rate_limit_ok: true,
+        ownership_ok: true,
+        observation: Some(BusinessActionObservation {
+            record: kyubi_core::testing::command::state()
+                .observation
+                .unwrap()
+                .record,
+            observation: BusinessObservation {
+                identity: ObservationIdentity {
+                    scope: target().scope,
+                    instance: target().instance,
+                    entity_kind: target().entity_kind,
+                    external_id: target().external_id,
+                    revision: Revision::Native(part("r1")),
+                },
+                config_digest: Hash32::from_bytes([3; 32]),
+                source_updated_at_ms: None,
+                received_at: TimestampMs::new(100),
+                operation: Operation::Upsert,
+                payload_kind: PayloadKind::Json,
+                content_digest: content_digest(Operation::Upsert, PayloadKind::Json, &payload)
+                    .unwrap(),
+                payload,
+            },
+        }),
+    }
+}
+#[test]
+fn business_review_requires_independent_approval_and_fresh_matching_wal_evidence() {
+    use kyubi_core::business_action::review;
+    use kyubi_core::command::CommandRefusal as R;
+    assert_eq!(review(&original(), Some(&policy()), &state()), Ok(()));
+    assert_eq!(review(&original(), None, &state()), Err(R::NotAllowlisted));
+    for (field, refusal) in [
+        ("unknown-kill", R::KillStateUnknown),
+        ("kill", R::KillSwitch),
+        ("retained", R::Retained),
+        ("requester", R::RequesterDenied),
+        ("expired", R::Expired),
+        ("future", R::FutureRequest),
+        ("observation", R::ObservationUnavailable),
+        ("foreign", R::ObservationUnavailable),
+        ("connection", R::ObservationUnavailable),
+        ("wrong-log", R::ObservationUnavailable),
+        ("revision", R::ObservationUnavailable),
+        ("corrupt", R::ObservationUnusable),
+        ("deleted", R::ObservationUnusable),
+        ("stale", R::ObservationStale),
+        ("future-observation", R::ObservationStale),
+        ("busy", R::TargetBusy),
+        ("rate", R::RateLimited),
+        ("approval", R::ApprovalRequired),
+        ("self", R::SelfApproval),
+        ("reviewer", R::ApproverDenied),
+    ] {
+        let mut state = state();
+        match field {
+            "unknown-kill" => state.kill_switch = None,
+            "kill" => state.kill_switch = Some(true),
+            "retained" => state.retained = true,
+            "requester" => state.requester = None,
+            "expired" => state.now = TimestampMs::new(200),
+            "future" => state.now = TimestampMs::new(99),
+            "observation" => state.observation = None,
+            "foreign" => {
+                state
+                    .observation
+                    .as_mut()
+                    .unwrap()
+                    .observation
+                    .identity
+                    .instance = part("erp")
+            }
+            "connection" => {
+                state
+                    .observation
+                    .as_mut()
+                    .unwrap()
+                    .observation
+                    .config_digest = Hash32::from_bytes([9; 32]);
+            }
+            "wrong-log" => {
+                state.observation.as_mut().unwrap().record.log.kind = kyubi_core::LogKind::Write;
+            }
+            "revision" => {
+                state
+                    .observation
+                    .as_mut()
+                    .unwrap()
+                    .observation
+                    .identity
+                    .revision = Revision::Native(part("r2"))
+            }
+            "corrupt" => state
+                .observation
+                .as_mut()
+                .unwrap()
+                .observation
+                .payload
+                .push(0),
+            "deleted" => {
+                state.observation.as_mut().unwrap().observation.operation =
+                    kyubi_core::business::Operation::Deleted
+            }
+            "stale" => {
+                state.observation.as_mut().unwrap().observation.received_at = TimestampMs::new(89)
+            }
+            "future-observation" => {
+                state.observation.as_mut().unwrap().observation.received_at = TimestampMs::new(111)
+            }
+            "busy" => state.ownership_ok = false,
+            "rate" => state.rate_limit_ok = false,
+            "approval" => state.approver = None,
+            "self" => state.approver = Some(context().by),
+            _ => state.approver = Some(ActorId::new("outsider").unwrap()),
+        }
+        assert_eq!(
+            review(&original(), Some(&policy()), &state),
+            Err(refusal),
+            "{field}"
+        );
+    }
+    let mut changed = policy();
+    changed.action = part("cancel");
+    assert_eq!(
+        review(&original(), Some(&changed), &state()),
+        Err(R::NotAllowlisted)
+    );
+    changed = policy();
+    changed.digest = Hash32::from_bytes([7; 32]);
+    assert_eq!(
+        review(&original(), Some(&changed), &state()),
+        Err(R::PolicyChanged)
+    );
+    changed = policy();
+    changed.max_ttl_ms = std::num::NonZeroU32::new(99).unwrap();
+    assert_eq!(
+        review(&original(), Some(&changed), &state()),
+        Err(R::LifetimeExceeded)
+    );
+    let mut invalid_reviewer = state();
+    let invalid = ActorId::new("\u{1b}reviewer").unwrap();
+    invalid_reviewer.approver = Some(invalid.clone());
+    changed = policy();
+    changed.approvers = vec![invalid];
+    assert_eq!(
+        review(&original(), Some(&changed), &invalid_reviewer),
+        Err(R::ApproverDenied)
+    );
+}

@@ -112,6 +112,16 @@ validation is also used by scalar requests; their canonical audit bytes remain
 unchanged. Driver data can be extracted without carrying policy or actor details
 into the vendor port. This is a request contract, not a completed business ledger.
 
+Local business review now reuses the scalar command identity, expiry and separate
+approver checks. It requires an exact capability policy, matching connector
+profile and raw-WAL resource revision, valid non-deleted content, bounded evidence
+age, known disabled kill switch, rate permission and durable-claim permission.
+The application must resolve evidence from the verified WAL; caller-created
+structs do not establish provenance. Approval still grants no dispatch permit.
+Focused refusal tests cover each guard and existing scalar known-answer tests
+retain the previous audit encoding. Vendor atomic preconditions, typed durable
+business lifecycle records and execution wiring remain the next work.
+
 Location hierarchy and collector assignment are separate. Organisation/continent/
 country/site/floor/zone/equipment is configurable; floors/zones need not exist at
 every site. Stable collector, dataset and asset identities do not depend on a
