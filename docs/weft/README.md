@@ -1,4 +1,7 @@
-# Kyubi Host on Mosquitto: ACLs and the manual demo (ADR 0018, step 8)
+# Kokonoe on Mosquitto: ACLs and the manual demo (ADR 0018, step 8)
+
+Kokonoe is Kyubi's publishing layer. The existing `[weft]` configuration
+section and MQTT topic names are used throughout this demo.
 
 - [mosquitto.conf](mosquitto.conf): no anonymous access, password file, ACL file, persistence.
 - [acl](acl): the `kyubi` user can only write `weft/#`, `weft-meta/#` and
@@ -28,7 +31,7 @@ docker run --rm -d --name weft-mosquitto -p 1883:1883 -v "$PWD/demo-weft:/mosqui
 docker run --rm -d --name opc-plc -p 50000:50000 mcr.microsoft.com/iotedge/opc-plc \
   --pn=50000 --autoaccept --unsecuretransport
 
-# 3. A config with Kyubi Host on. Unmapped channels are published (JSON only) so values show up
+# 3. A config with Kokonoe on. Unmapped channels are published (JSON only) so values show up
 #    without a mapping. Sparkplug carries mapped points only, so before a mapping is
 #    imported it shows just NBIRTH and NDEATH.
 cp config/channels.toml demo-weft/channels.toml

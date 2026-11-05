@@ -96,7 +96,7 @@ activation there are forthcoming work, not a second permanent command UI.
 Acceptance on the real instance: observe one approved asset, observe its related
 work order through its actual resource API, change it using the vendor UI, and
 verify distinct immutable WAL records and safe duplicate retries. Reviewed links,
-business Kyubi Host projection and outbound actions follow as separate milestones.
+business Kokonoe projection and outbound actions follow as separate milestones.
 
 
 For workflows, set `connection.plugin` to `openmaint_v3_process_instances`,
