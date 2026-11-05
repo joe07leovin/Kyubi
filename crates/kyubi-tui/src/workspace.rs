@@ -149,6 +149,7 @@ pub struct ConnectionPreviewForm {
     pub(crate) field: usize,
     pub(crate) pending: bool,
     pub(crate) result: Option<Result<String, String>>,
+    pub(crate) review: Option<kyubi_core::ports::ConnectionReview>,
 }
 
 impl ConnectionPreviewForm {
@@ -449,6 +450,30 @@ impl WorkspaceApp {
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
             Screen::ConnectionPreview(mut form) => {
+                if let Some(review) = &form.review {
+                    match key.code {
+                        KeyCode::Esc => form.review = None,
+                        KeyCode::Char('y') => {
+                            match self
+                                .io
+                                .confirm_first_connection(&form.draft, &review.digest)
+                            {
+                                Ok(message) => {
+                                    self.connections = self.io.connections();
+                                    self.message = message;
+                                    return false;
+                                }
+                                Err(error) => {
+                                    form.review = None;
+                                    form.result = Some(Err(error));
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    self.screen = Screen::ConnectionPreview(form);
+                    return false;
+                }
                 if key.code == KeyCode::Esc {
                     return false;
                 }
@@ -472,6 +497,16 @@ impl WorkspaceApp {
                         },
                         KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                             form.result = Some(self.io.save_connection_proposal(&form.draft));
+                        }
+                        KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                            if self.draft.is_some() || self.dirty {
+                                form.result = Some(Err("Resolve the existing review draft before configuring a first connection.".into()));
+                            } else {
+                                match self.io.review_first_connection(&form.draft) {
+                                    Ok(review) => form.review = Some(review),
+                                    Err(error) => form.result = Some(Err(error)),
+                                }
+                            }
                         }
                         KeyCode::Backspace => {
                             if let Some(input) = form.input() {

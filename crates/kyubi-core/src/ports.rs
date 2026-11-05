@@ -327,6 +327,21 @@ pub trait WorkspaceIo: Send {
     ) -> Result<String, String> {
         Err("Connection proposal saving unavailable".into())
     }
+    /// Review the saved proposal against the current workspace.
+    fn review_first_connection(
+        &self,
+        _draft: &ConnectionPreviewDraft,
+    ) -> Result<ConnectionReview, String> {
+        Err("Connection review unavailable".into())
+    }
+    /// Confirm the exact reviewed first connection.
+    fn confirm_first_connection(
+        &mut self,
+        _draft: &ConnectionPreviewDraft,
+        _digest: &str,
+    ) -> Result<String, String> {
+        Err("Connection confirmation unavailable".into())
+    }
     /// Configured connections; adding/editing credentials remains in config.
     fn connections(&self) -> Vec<crate::mapping_workspace::WorkspaceConnection>;
     /// Resume a retained draft without rebasing its captured bases.
@@ -401,6 +416,15 @@ pub struct ConnectionPreviewDraft {
     pub endpoint: String,
     /// Path to the adapter's certificate trust material.
     pub trust_directory: String,
+}
+
+/// A review of the proposed configuration before it is written.
+#[derive(Debug, Clone)]
+pub struct ConnectionReview {
+    /// Digest binding the proposal to the workspace being reviewed.
+    pub digest: String,
+    /// Operator-facing description of the proposed connection.
+    pub summary: String,
 }
 
 #[cfg(test)]

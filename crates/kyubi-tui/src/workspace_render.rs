@@ -160,6 +160,23 @@ impl WorkspaceApp {
             return;
         }
         if let Screen::ConnectionPreview(form) = &self.screen {
+            if let Some(review) = &form.review {
+                frame.render_widget(
+                    Paragraph::new(vec![
+                        Line::styled("Review first connection", t.heading()),
+                        Line::from(review.summary.as_str()),
+                        Line::from(
+                            "Collection remains disabled until signals are selected and applied.",
+                        ),
+                        Line::styled("y Configure | Esc Back", t.accent()),
+                    ])
+                    .block(Block::default().borders(Borders::ALL))
+                    .wrap(ratatui::widgets::Wrap { trim: false })
+                    .style(t.surface()),
+                    area,
+                );
+                return;
+            }
             let mut lines = vec![
                 Line::styled("Add connection · OPC UA preview", t.heading()),
                 Line::from("Sign and encrypt · Anonymous login · Explicit certificate trust"),
@@ -186,7 +203,7 @@ impl WorkspaceApp {
                 lines.extend(message.lines().map(Line::from));
             }
             lines.push(Line::styled(
-                "Tab Field | Enter Test | Ctrl+S Save tested proposal | Esc Back",
+                "Tab Field | Enter Test | Ctrl+S Save proposal | Ctrl+R Review | Esc Back",
                 t.accent(),
             ));
             lines.push(Line::from(

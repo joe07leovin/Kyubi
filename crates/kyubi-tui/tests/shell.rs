@@ -13,6 +13,32 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 
 #[test]
+fn first_connection_is_configured_only_after_review_confirmation() {
+    let state = std::sync::Arc::new(std::sync::Mutex::new(fake::State::default()));
+    let io = fake::Fake {
+        state: state.clone(),
+        initial: None,
+    };
+    let mut shell = Shell::new(Box::new(io), Theme::new(true, true));
+    shell.key(key(KeyCode::Char('A')));
+    shell.key(key(KeyCode::Char('p')));
+    shell.key(key(KeyCode::Enter));
+    shell.tick();
+    shell.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(state.lock().unwrap().confirmed_connection.is_none());
+    shell.key(key(KeyCode::Esc));
+    assert!(state.lock().unwrap().confirmed_connection.is_none());
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    shell.key(key(KeyCode::Char('y')));
+    assert_eq!(
+        state.lock().unwrap().confirmed_connection.as_deref(),
+        Some("p")
+    );
+    assert!(matches!(shell.configure.screen, Screen::Review));
+}
+
+#[test]
 fn connection_preview_displays_result_and_keeps_review_draft() {
     let io = fake::Fake {
         state: Default::default(),

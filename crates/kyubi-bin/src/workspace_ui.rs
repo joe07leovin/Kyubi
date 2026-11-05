@@ -2,7 +2,7 @@
 use super::*;
 use kyubi_core::mapping_revision::ExportMetadata;
 use kyubi_core::mapping_workspace::{WorkspaceConnection, WorkspaceLoad};
-use kyubi_core::ports::{ConnectionPreviewDraft, WorkspaceIo};
+use kyubi_core::ports::{ConnectionPreviewDraft, ConnectionReview, WorkspaceIo};
 use kyubi_core::{ChannelAddress, DeviceId, Protocol};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -43,6 +43,7 @@ struct Backend {
     connection_worker: Option<Receiver<Result<String, String>>>,
     pending_connection: Option<ConnectionPreviewDraft>,
     verified_connection: Option<ConnectionPreviewDraft>,
+    saved_connection: Option<(ConnectionPreviewDraft, PathBuf)>,
     by: Option<String>,
     diagnostics: tracing::Dispatch,
     connections: Vec<WorkspaceConnection>,
@@ -89,6 +90,14 @@ pub(crate) fn open(config: &Path, by: Option<String>) -> anyhow::Result<()> {
 }
 
 impl Backend {
+    fn saved_proposal(&self, draft: &ConnectionPreviewDraft) -> Result<&Path, String> {
+        self.saved_connection
+            .as_ref()
+            .filter(|(saved, _)| saved == draft)
+            .map(|(_, path)| path.as_path())
+            .ok_or_else(|| "Save these exact connection settings before review".into())
+    }
+
     fn new(config: &Path, by: Option<String>) -> anyhow::Result<Self> {
         let channels = load_for_edit(config)?;
         let store = crate::state::store(config);
@@ -118,6 +127,7 @@ impl Backend {
             connection_worker: None,
             pending_connection: None,
             verified_connection: None,
+            saved_connection: None,
             diagnostics,
             by,
             connections: channels
@@ -519,6 +529,12 @@ pub(crate) fn add_first_connection(
     };
     let _workspace =
         crate::mapping_export::lock_destination(&crate::state::dir(config).join(DRAFT))?;
+    let id = confirm_connection(config, proposal, expected)?;
+    println!("Configured {id}. Open Configure to browse and select signals.");
+    Ok(())
+}
+
+fn confirm_connection(config: &Path, proposal: &Path, expected: &str) -> anyhow::Result<String> {
     let _config = crate::mapping_export::lock_destination(config)?;
     let store = crate::state::store(config);
     let _revision = crate::mapping_export::lock_destination(&store)?;
@@ -533,8 +549,7 @@ pub(crate) fn add_first_connection(
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or(Path::new(".")),
     )?;
-    println!("Configured {id}. Open Configure to browse and select signals.");
-    Ok(())
+    Ok(id)
 }
 
 impl WorkspaceIo for Backend {
@@ -589,9 +604,47 @@ impl WorkspaceIo for Backend {
         if self.verified_connection.as_ref() != Some(draft) {
             return Err("Test these exact connection settings before saving a proposal".into());
         }
-        write_connection_proposal(&self.storage.state, draft)
-            .map(|path| format!("Saved inactive proposal: {}", path.display()))
-            .map_err(|error| format!("{error:#}"))
+        let path = write_connection_proposal(&self.storage.state, draft)
+            .map_err(|error| format!("{error:#}"))?;
+        let message = format!("Saved inactive proposal: {}", path.display());
+        self.saved_connection = Some((draft.clone(), path));
+        Ok(message)
+    }
+
+    fn review_first_connection(
+        &self,
+        draft: &ConnectionPreviewDraft,
+    ) -> Result<ConnectionReview, String> {
+        let path = self.saved_proposal(draft)?;
+        let (digest, _, summary) =
+            first_connection_candidate(&self.config, path).map_err(|error| format!("{error:#}"))?;
+        Ok(ConnectionReview { digest, summary })
+    }
+
+    fn confirm_first_connection(
+        &mut self,
+        draft: &ConnectionPreviewDraft,
+        digest: &str,
+    ) -> Result<String, String> {
+        let path = self.saved_proposal(draft)?;
+        let id = DeviceId::new(&draft.id).map_err(|error| error.to_string())?;
+        let description =
+            confirm_connection(&self.config, path, digest).map_err(|error| format!("{error:#}"))?;
+        match capture(&self.config, &crate::state::store(&self.config)) {
+            Ok(collection) => {
+                self.collection = collection;
+                self.connections.push(WorkspaceConnection {
+                    id,
+                    description: "OPC UA; configured, not live".into(),
+                });
+                Ok(format!(
+                    "Configured {description}. Browse and select signals to start collection."
+                ))
+            }
+            Err(error) => Ok(format!(
+                "Configured {description}. Reopen Kyubi to refresh the workspace: {error:#}"
+            )),
+        }
     }
 
     fn reference(

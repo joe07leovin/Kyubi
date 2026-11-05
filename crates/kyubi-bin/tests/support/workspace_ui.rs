@@ -61,8 +61,19 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
     std::fs::write(&config, &edited).unwrap();
     assert!(add_first_connection(&config, &proposal, Some(&reviewed)).is_err());
     assert_eq!(std::fs::read_to_string(&config).unwrap(), edited);
-    let (reviewed, _, _) = first_connection_candidate(&config, &proposal).unwrap();
-    add_first_connection(&config, &proposal, Some(&reviewed)).unwrap();
+    let mut backend = Backend::new(&config, None).unwrap();
+    backend.verified_connection = Some(draft.clone());
+    backend.save_connection_proposal(&draft).unwrap();
+    let review = backend.review_first_connection(&draft).unwrap();
+    backend
+        .confirm_first_connection(&draft, &review.digest)
+        .unwrap();
+    assert!(
+        backend
+            .connections()
+            .iter()
+            .any(|connection| connection.id.as_str() == draft.id)
+    );
     let applied = std::fs::read_to_string(&config).unwrap();
     assert!(applied.starts_with(&edited));
     let channels = Channels::load(&config).unwrap();
@@ -71,7 +82,11 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
     };
     assert_eq!(device.id.as_str(), draft.id);
     assert!(device.channels.is_empty());
-    assert!(add_first_connection(&config, &proposal, Some(&reviewed)).is_err());
+    assert!(
+        backend
+            .confirm_first_connection(&draft, &review.digest)
+            .is_err()
+    );
 }
 
 fn fixture() -> (tempfile::TempDir, PathBuf) {

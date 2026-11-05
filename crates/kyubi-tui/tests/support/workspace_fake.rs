@@ -68,6 +68,7 @@ pub struct State {
     pub fail_apply: bool,
     pub fail_save: bool,
     pub not_saved_after_apply: bool,
+    pub confirmed_connection: Option<String>,
 }
 pub struct Fake {
     pub state: Arc<Mutex<State>>,
@@ -110,6 +111,27 @@ impl WorkspaceIo for Fake {
         _draft: &kyubi_core::ports::ConnectionPreviewDraft,
     ) -> Result<String, String> {
         Ok("Saved inactive proposal".into())
+    }
+    fn review_first_connection(
+        &self,
+        draft: &kyubi_core::ports::ConnectionPreviewDraft,
+    ) -> Result<kyubi_core::ports::ConnectionReview, String> {
+        Ok(kyubi_core::ports::ConnectionReview {
+            digest: draft.id.clone(),
+            summary: format!("Review {}", draft.id),
+        })
+    }
+
+    fn confirm_first_connection(
+        &mut self,
+        draft: &kyubi_core::ports::ConnectionPreviewDraft,
+        digest: &str,
+    ) -> Result<String, String> {
+        if draft.id != digest {
+            return Err("Review changed".into());
+        }
+        self.state.lock().unwrap().confirmed_connection = Some(draft.id.clone());
+        Ok("Configured fixture".into())
     }
     fn reference(
         &self,
