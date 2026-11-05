@@ -159,6 +159,33 @@ impl WorkspaceApp {
             render_reference(frame, area, t, browser, false);
             return;
         }
+        if let Screen::Storage(paths) = &self.screen {
+            let mut lines = vec![
+                Line::styled("Workspace storage", t.heading()),
+                Line::from("Configured paths"),
+            ];
+            if let Some(paths) = paths {
+                lines.extend([
+                    Line::from(format!("Configuration  {}", paths.config.display())),
+                    Line::from(format!("Runtime state  {}", paths.state.display())),
+                    Line::from(format!("Raw WAL        {}", paths.wal.display())),
+                ]);
+            } else {
+                lines.push(Line::from("Storage paths unavailable"));
+            }
+            lines.push(Line::from(
+                "Volume identity, capacity and encryption are unverified.",
+            ));
+            lines.push(Line::styled("Esc Back", t.accent()));
+            frame.render_widget(
+                Paragraph::new(lines)
+                    .block(Block::default().borders(Borders::ALL))
+                    .wrap(ratatui::widgets::Wrap { trim: false })
+                    .style(t.surface()),
+                area,
+            );
+            return;
+        }
         frame.render_widget(Block::default().style(t.surface()), area);
         let chunks = Layout::default()
             .direction(Direction::Vertical)
@@ -535,7 +562,7 @@ impl WorkspaceApp {
             frame.render_widget(Block::default().style(t.surface()), backdrop);
         }
         match &self.screen {
-            Screen::Review | Screen::Reference(_) => {}
+            Screen::Review | Screen::Reference(_) | Screen::Storage(_) => {}
             Screen::Inspector { scroll } => {
                 let popup = centered(area, 100, area.height.saturating_sub(2));
                 frame.render_widget(Clear, popup);
@@ -751,7 +778,7 @@ impl WorkspaceApp {
                 centered(area, 92, 22),
                 "Workspace keys",
                 Text::raw(
-                    "Tab: connections / signals\nm: plant model; o: ontology\nTree: Up/Down choose; Enter opens a branch or browses an empty connection\nLeft/Right fold/unfold; r refreshes the focused connection\nEsc during browse: cancel; previous draft unchanged\nSignals: j/k or arrows move; Enter/e edit meaning\n[ / ]: inspector Meaning / Source / Review pages\ni: expanded inspector; Left/Right tabs; j/k scroll; Esc back\n/: search; f: cycle All / Not sure / Yes / No\nSpace: toggle row; *: select visible or clear visible when all are selected\ng: select full equipment (connection + place + name)\nc: clear selection; hidden selections remain explicit\nb: selected actions, including multi-field form\nForm: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview\nPreview: y updates draft, Esc returns to the staged form\ny/n/u: THIS ROW mapping Yes / No / Not sure\ns: save retained draft; a: preview WHOLE workspace\nApply preview: j/k/PgDn scroll; y applies; Esc cancels\nr: refresh metadata preserving edits and original bases\nt: reviewed pattern capture / target proposals\nq or Ctrl+C: guarded quit; ? or Esc: close help\n\nBrowsing is not live collection. Collection and mapping\nanswers are independent. Apply requires run restart.\nNo export needed. No PLC writes.\nConnection creation/credentials remain in configuration.",
+                    "Tab: connections / signals\nm: plant model; o: ontology; S: storage paths\nTree: Up/Down choose; Enter opens a branch or browses an empty connection\nLeft/Right fold/unfold; r refreshes the focused connection\nEsc during browse: cancel; previous draft unchanged\nSignals: j/k or arrows move; Enter/e edit meaning\n[ / ]: inspector Meaning / Source / Review pages\ni: expanded inspector; Left/Right tabs; j/k scroll; Esc back\n/: search; f: cycle All / Not sure / Yes / No\nSpace: toggle row; *: select visible or clear visible when all are selected\ng: select full equipment (connection + place + name)\nc: clear selection; hidden selections remain explicit\nb: selected actions, including multi-field form\nForm: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview\nPreview: y updates draft, Esc returns to the staged form\ny/n/u: THIS ROW mapping Yes / No / Not sure\ns: save retained draft; a: preview WHOLE workspace\nApply preview: j/k/PgDn scroll; y applies; Esc cancels\nr: refresh metadata preserving edits and original bases\nt: reviewed pattern capture / target proposals\nq or Ctrl+C: guarded quit; ? or Esc: close help\n\nBrowsing is not live collection. Collection and mapping\nanswers are independent. Apply requires run restart.\nNo export needed. No PLC writes.\nConnection creation/credentials remain in configuration.",
                 ),
                 t,
             );

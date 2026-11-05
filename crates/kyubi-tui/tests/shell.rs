@@ -11,6 +11,29 @@ use kyubi_tui::{
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
+
+#[test]
+fn storage_panel_shows_paths_without_discarding_configure_edits() {
+    let io = fake::Fake {
+        state: Default::default(),
+        initial: Some(fake::draft()),
+    };
+    let mut shell = Shell::new(Box::new(io), Theme::new(true, true));
+    shell.configure.dirty = true;
+    shell.key(key(KeyCode::Char('S')));
+    assert!(matches!(shell.configure.screen, Screen::Storage(Some(_))));
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(i64::default())))
+        .unwrap();
+    let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
+    assert!(text.contains("Workspace storage"));
+    assert!(text.contains("fixture/raw"));
+    assert!(text.contains("encryption are unverified"));
+    shell.key(key(KeyCode::Esc));
+    assert!(matches!(shell.configure.screen, Screen::Review));
+    assert!(shell.configure.dirty);
+}
 #[test]
 fn tabs_retain_edit_buffers_and_guard_global_quit() {
     let io = fake::Fake {

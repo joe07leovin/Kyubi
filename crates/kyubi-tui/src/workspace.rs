@@ -49,6 +49,8 @@ impl ReferenceBrowser {
 pub enum Screen {
     /// Main workspace.
     Review,
+    /// Configured storage paths, independent of the collector's runtime health.
+    Storage(Option<kyubi_core::ports::WorkspaceStoragePaths>),
     /// Read-only model or ontology browser.
     Reference(ReferenceBrowser),
     /// Full structured inspector, scrollable on small terminals.
@@ -355,7 +357,8 @@ impl WorkspaceApp {
         if key.code == KeyCode::Char('?')
             && !matches!(
                 self.screen,
-                Screen::Search(_)
+                Screen::Storage(_)
+                    | Screen::Search(_)
                     | Screen::CaptureTemplate { .. }
                     | Screen::BulkFields(crate::bulk_form::BulkForm { editing: true, .. })
                     | Screen::Edit { editing: true, .. }
@@ -386,6 +389,11 @@ impl WorkspaceApp {
         }
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
+            Screen::Storage(paths) => {
+                if !matches!(key.code, KeyCode::Esc | KeyCode::Char('S' | 'q')) {
+                    self.screen = Screen::Storage(paths);
+                }
+            }
             Screen::Reference(mut view) => {
                 match key.code {
                     KeyCode::Esc | KeyCode::Char('q') => return false,
@@ -821,6 +829,10 @@ impl WorkspaceApp {
     }
 
     fn review_key(&mut self, key: KeyEvent) -> bool {
+        if key.code == KeyCode::Char('S') {
+            self.screen = Screen::Storage(self.io.storage_paths());
+            return false;
+        }
         if key.code == KeyCode::Char('q')
             || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
         {

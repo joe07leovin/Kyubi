@@ -15,7 +15,7 @@ TEXT 160x50
 │                                  ││                                                                                                                          │
 │                                 ╭Workspace keys────────────────────────────────────────────────────────────────────────────╮                                 │
 │                                 │ Tab: connections / signals                                                               │                                 │
-│                                 │ m: plant model; o: ontology                                                              │                                 │
+│                                 │ m: plant model; o: ontology; S: storage paths                                            │                                 │
 │                                 │ Tree: Up/Down choose; Enter opens a branch or browses an empty connection                │                                 │
 │                                 │ Left/Right fold/unfold; r refreshes the focused connection                               │                                 │
 │                                 │ Esc during browse: cancel; previous draft unchanged                                      │                                 │

@@ -37,6 +37,7 @@ struct Discovery {
 /// Production composition; no adapter types cross into the terminal crate.
 struct Backend {
     config: PathBuf,
+    storage: kyubi_core::ports::WorkspaceStoragePaths,
     by: Option<String>,
     diagnostics: tracing::Dispatch,
     connections: Vec<WorkspaceConnection>,
@@ -103,6 +104,11 @@ impl Backend {
         );
         Ok(Self {
             config: config.to_owned(),
+            storage: kyubi_core::ports::WorkspaceStoragePaths {
+                config: config.to_owned(),
+                state: folder,
+                wal: channels.log_dir(),
+            },
             diagnostics,
             by,
             connections: channels
@@ -291,6 +297,9 @@ impl Backend {
 }
 
 impl WorkspaceIo for Backend {
+    fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
+        Some(self.storage.clone())
+    }
     fn reference(
         &self,
         kind: kyubi_core::ports::WorkspaceReferenceKind,

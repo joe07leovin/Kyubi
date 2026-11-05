@@ -74,6 +74,13 @@ pub struct Fake {
     pub initial: Option<MappingWorkspace>,
 }
 impl WorkspaceIo for Fake {
+    fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
+        Some(kyubi_core::ports::WorkspaceStoragePaths {
+            config: "fixture/channels.toml".into(),
+            state: "fixture/state".into(),
+            wal: "fixture/raw".into(),
+        })
+    }
     fn reference(
         &self,
         kind: kyubi_core::ports::WorkspaceReferenceKind,

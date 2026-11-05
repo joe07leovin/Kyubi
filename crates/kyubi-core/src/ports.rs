@@ -300,6 +300,10 @@ pub struct WorkspaceReference {
 /// Composition boundary for the connection-first workspace. Network discovery
 /// runs outside the TUI thread; poll never blocks and cancellation is immediate.
 pub trait WorkspaceIo: Send {
+    /// Configured storage paths, available without a filesystem probe.
+    fn storage_paths(&self) -> Option<WorkspaceStoragePaths> {
+        None
+    }
     /// Configured connections; adding/editing credentials remains in config.
     fn connections(&self) -> Vec<crate::mapping_workspace::WorkspaceConnection>;
     /// Resume a retained draft without rebasing its captured bases.
@@ -350,6 +354,18 @@ pub trait WorkspaceIo: Send {
         &mut self,
         draft: &crate::mapping_workspace::MappingWorkspace,
     ) -> Result<crate::mapping_workspace::WorkspaceLoad, String>;
+}
+
+/// Effective workspace storage locations. Path configuration alone does not
+/// establish volume identity, available capacity, or encryption.
+#[derive(Debug, Clone)]
+pub struct WorkspaceStoragePaths {
+    /// Workspace configuration file.
+    pub config: std::path::PathBuf,
+    /// Runtime state and mapping directory.
+    pub state: std::path::PathBuf,
+    /// Raw evidence log directory.
+    pub wal: std::path::PathBuf,
 }
 
 #[cfg(test)]
