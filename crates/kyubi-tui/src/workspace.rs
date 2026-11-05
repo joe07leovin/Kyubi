@@ -50,7 +50,12 @@ pub enum Screen {
     /// Main workspace.
     Review,
     /// Configured storage paths, independent of the collector's runtime health.
-    Storage(Option<kyubi_core::ports::WorkspaceStoragePaths>),
+    Storage {
+        /// Effective paths captured when the panel opened.
+        paths: Option<kyubi_core::ports::WorkspaceStoragePaths>,
+        /// Filesystem result, or None while the worker is running.
+        check: Option<Result<String, String>>,
+    },
     /// Read-only model or ontology browser.
     Reference(ReferenceBrowser),
     /// Full structured inspector, scrollable on small terminals.
@@ -275,6 +280,16 @@ impl WorkspaceApp {
         }
         self.cursor = self.cursor.min(self.view().len().saturating_sub(1));
     }
+
+    pub(crate) fn poll_storage(&mut self) -> bool {
+        if let Some(result) = self.io.poll_storage_check()
+            && let Screen::Storage { check, .. } = &mut self.screen
+        {
+            *check = Some(result);
+            return true;
+        }
+        false
+    }
     /// Stable session indices matching current filters.
     pub fn view(&self) -> Vec<usize> {
         self.draft
@@ -357,7 +372,7 @@ impl WorkspaceApp {
         if key.code == KeyCode::Char('?')
             && !matches!(
                 self.screen,
-                Screen::Storage(_)
+                Screen::Storage { .. }
                     | Screen::Search(_)
                     | Screen::CaptureTemplate { .. }
                     | Screen::BulkFields(crate::bulk_form::BulkForm { editing: true, .. })
@@ -389,9 +404,12 @@ impl WorkspaceApp {
         }
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
-            Screen::Storage(paths) => {
+            Screen::Storage { paths, mut check } => {
+                if key.code == KeyCode::Char('r') {
+                    check = self.io.start_storage_check().err().map(Err);
+                }
                 if !matches!(key.code, KeyCode::Esc | KeyCode::Char('S' | 'q')) {
-                    self.screen = Screen::Storage(paths);
+                    self.screen = Screen::Storage { paths, check };
                 }
             }
             Screen::Reference(mut view) => {
@@ -830,7 +848,10 @@ impl WorkspaceApp {
 
     fn review_key(&mut self, key: KeyEvent) -> bool {
         if key.code == KeyCode::Char('S') {
-            self.screen = Screen::Storage(self.io.storage_paths());
+            self.screen = Screen::Storage {
+                paths: self.io.storage_paths(),
+                check: self.io.start_storage_check().err().map(Err),
+            };
             return false;
         }
         if key.code == KeyCode::Char('q')

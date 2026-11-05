@@ -159,7 +159,7 @@ impl WorkspaceApp {
             render_reference(frame, area, t, browser, false);
             return;
         }
-        if let Screen::Storage(paths) = &self.screen {
+        if let Screen::Storage { paths, check } = &self.screen {
             let mut lines = vec![
                 Line::styled("Workspace storage", t.heading()),
                 Line::from("Configured paths"),
@@ -173,10 +173,17 @@ impl WorkspaceApp {
             } else {
                 lines.push(Line::from("Storage paths unavailable"));
             }
+            lines.push(match check {
+                None => Line::from("Checking WAL filesystem…"),
+                Some(Ok(filesystem)) => {
+                    Line::from(format!("WAL filesystem: {filesystem} (supported)"))
+                }
+                Some(Err(error)) => Line::from(error.as_str()),
+            });
             lines.push(Line::from(
                 "Volume identity, capacity and encryption are unverified.",
             ));
-            lines.push(Line::styled("Esc Back", t.accent()));
+            lines.push(Line::styled("r Recheck | Esc Back", t.accent()));
             frame.render_widget(
                 Paragraph::new(lines)
                     .block(Block::default().borders(Borders::ALL))
@@ -562,7 +569,7 @@ impl WorkspaceApp {
             frame.render_widget(Block::default().style(t.surface()), backdrop);
         }
         match &self.screen {
-            Screen::Review | Screen::Reference(_) | Screen::Storage(_) => {}
+            Screen::Review | Screen::Reference(_) | Screen::Storage { .. } => {}
             Screen::Inspector { scroll } => {
                 let popup = centered(area, 100, area.height.saturating_sub(2));
                 frame.render_widget(Clear, popup);

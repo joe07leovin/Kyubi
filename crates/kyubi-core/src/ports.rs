@@ -304,6 +304,14 @@ pub trait WorkspaceIo: Send {
     fn storage_paths(&self) -> Option<WorkspaceStoragePaths> {
         None
     }
+    /// Start a read-only check of the configured WAL filesystem.
+    fn start_storage_check(&mut self) -> Result<(), String> {
+        Err("Storage check unavailable".into())
+    }
+    /// Poll without blocking the terminal.
+    fn poll_storage_check(&mut self) -> Option<Result<String, String>> {
+        None
+    }
     /// Configured connections; adding/editing credentials remains in config.
     fn connections(&self) -> Vec<crate::mapping_workspace::WorkspaceConnection>;
     /// Resume a retained draft without rebasing its captured bases.

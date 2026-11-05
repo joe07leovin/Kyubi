@@ -38,6 +38,7 @@ struct Discovery {
 struct Backend {
     config: PathBuf,
     storage: kyubi_core::ports::WorkspaceStoragePaths,
+    storage_worker: Option<Receiver<Result<String, String>>>,
     by: Option<String>,
     diagnostics: tracing::Dispatch,
     connections: Vec<WorkspaceConnection>,
@@ -109,6 +110,7 @@ impl Backend {
                 state: folder,
                 wal: channels.log_dir(),
             },
+            storage_worker: None,
             diagnostics,
             by,
             connections: channels
@@ -299,6 +301,34 @@ impl Backend {
 impl WorkspaceIo for Backend {
     fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
         Some(self.storage.clone())
+    }
+
+    fn start_storage_check(&mut self) -> Result<(), String> {
+        if self.storage_worker.is_some() {
+            return Ok(());
+        }
+        let wal = self.storage.wal.clone();
+        let (send, receive) = mpsc::channel();
+        std::thread::Builder::new()
+            .name("kyubi-storage-check".into())
+            .spawn(move || {
+                let result = crate::workspace_context::check_wal_filesystem(&wal)
+                    .map_err(|error| format!("{error:#}"));
+                let _ = send.send(result);
+            })
+            .map_err(|error| format!("Cannot start storage check: {error}"))?;
+        self.storage_worker = Some(receive);
+        Ok(())
+    }
+
+    fn poll_storage_check(&mut self) -> Option<Result<String, String>> {
+        let result = match self.storage_worker.as_ref()?.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => Err("Storage check stopped".into()),
+        };
+        self.storage_worker = None;
+        Some(result)
     }
     fn reference(
         &self,

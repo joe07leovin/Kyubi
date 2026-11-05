@@ -209,10 +209,7 @@ fn create_workspace(
     let wal = wal
         .canonicalize()
         .context("WAL directory must already exist on the intended volume")?;
-    let filesystem = kyubi_wal::fs_kind::probe(&wal).context("Cannot identify WAL filesystem")?;
-    if !kyubi_wal::fs_kind::is_trusted(&filesystem) {
-        bail!("Unsupported WAL filesystem: {filesystem}");
-    }
+    check_wal_filesystem(&wal)?;
     if std::fs::read_dir(&wal)?.next().transpose()?.is_some() {
         bail!("Choose an empty WAL directory for a new collector");
     }
@@ -248,6 +245,19 @@ fn create_workspace(
     select(registry, workspace, None)
 }
 
+pub(crate) fn check_wal_filesystem(wal: &Path) -> anyhow::Result<String> {
+    let metadata = std::fs::metadata(wal)
+        .with_context(|| format!("Cannot access WAL directory {}", wal.display()))?;
+    if !metadata.is_dir() {
+        bail!("WAL path is not a directory: {}", wal.display());
+    }
+    let filesystem = kyubi_wal::fs_kind::probe(wal).context("Cannot identify WAL filesystem")?;
+    if !kyubi_wal::fs_kind::is_trusted(&filesystem) {
+        bail!("Unsupported WAL filesystem: {filesystem}");
+    }
+    Ok(filesystem)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +286,7 @@ mod tests {
         assert_eq!(std::fs::read(&selection.config).unwrap(), original);
 
         std::fs::write(wal.join("existing"), b"evidence").unwrap();
+        assert!(check_wal_filesystem(&wal.join("existing")).is_err());
         let other = temp.path().join("other");
         assert!(create_workspace(&registry, &other, &wal, "another-edge").is_err());
         assert!(!other.exists());

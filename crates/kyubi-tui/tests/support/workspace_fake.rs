@@ -81,6 +81,14 @@ impl WorkspaceIo for Fake {
             wal: "fixture/raw".into(),
         })
     }
+
+    fn start_storage_check(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn poll_storage_check(&mut self) -> Option<Result<String, String>> {
+        Some(Ok("fixture-fs".into()))
+    }
     fn reference(
         &self,
         kind: kyubi_core::ports::WorkspaceReferenceKind,
