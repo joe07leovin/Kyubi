@@ -9,6 +9,11 @@ The [native HTTP GET primitive](native-http-read.md) is implemented and fixture
 tested. Native delivery/checkpoint composition and compatibility migration remain
 the next Rust integration-host slice; the TUI still uses its compatibility runner.
 
+The [native delivery recovery track](native-delivery-recovery.md) now includes
+strict retained-key receipt validation and a disposable Python outbox restart
+compatibility test. Native persistent page storage and delivery composition are
+still pending; the active runner has not switched.
+
 Current priority is the Rust integration host. Parquet and TUI rows below also
 record shipped baseline work; their remaining items do not replace that priority.
 
