@@ -73,6 +73,11 @@ in the [explicit ingress allowlist](../../docs/business-durable-ingress.md).
 Changing page size while a page is pending requires completing/recovering it with
 the old profile first; never delete pending recovery state to bypass a mismatch.
 
+To test a profile before enabling delivery, run the connector with
+`--profile /absolute/path/openmaint.json --preview`. It reads one page and
+prints the dataset, resource, record count and whether more pages are
+available. The preview requires the vendor session reference only.
+
 The developer-only one-traversal entry point is:
 
 ```sh

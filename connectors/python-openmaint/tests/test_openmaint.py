@@ -1,13 +1,18 @@
 """Synthetic CMDBuild-v3-shaped API; not an actual openMAINT installation."""
+from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import StringIO
 import json
+import os
 from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from kyubi_openmaint import Profile, Cards
+from kyubi_openmaint.__main__ import main
 from kyubi_connector.contract import identity_digest
 from kyubi_connector.http import ConnectorError
 from kyubi_connector.outbox import Outbox
@@ -74,6 +79,21 @@ class OpenMaintTests(unittest.TestCase):
         self.assertEqual(encoded["revision"]["strategy"],"content_sha256")
         self.assertEqual(plugin.capabilities["stable_order"],False)
         self.assertFalse(plugin.capabilities["explicit_deletions"])
+
+    def test_cli_preview_reads_one_page_without_delivery_or_sensitive_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            path.write_text(json.dumps(profile(self.base)), encoding="utf-8")
+            stdout = StringIO()
+            before = len(self.server.requests)
+            with patch.dict(os.environ, {"OPENMAINT_SESSION": "fixture-session"}), redirect_stdout(stdout):
+                main(["--profile", str(path), "--preview", "--allow-loopback-http"])
+            self.assertEqual(len(self.server.requests) - before, 1)
+            self.assertEqual(set(Path(directory).iterdir()), {path})
+            self.assertEqual(json.loads(stdout.getvalue()), {
+                "scope": "demo-plant", "instance": "maint-assets", "resource": "DemoAsset",
+                "page_records": profile()["page_size"], "has_more": True,
+            })
 
     def test_snapshot_hash_changes_only_with_submitted_entity(self):
         plugin,_=self.prepared()

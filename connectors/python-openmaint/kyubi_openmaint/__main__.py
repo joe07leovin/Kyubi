@@ -1,23 +1,42 @@
-"""Developer-only one traversal; no daemon, auto-approval or business writes."""
+"""Preview an openMAINT source or deliver one read-only traversal."""
 import argparse
+from contextlib import closing
+import json
 import os
 from pathlib import Path
 from .plugin import Profile, ADAPTERS
 from kyubi_connector.ingress import IngressClient
 from kyubi_connector.outbox import Outbox
-from kyubi_connector.runtime import poll_to_outbox
+from kyubi_connector.runtime import poll_pages, poll_to_outbox
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path, required=True)
-    parser.add_argument("--outbox", type=Path, required=True)
-    parser.add_argument("--ingress", required=True)
+    parser.add_argument("--preview", action="store_true", help="Read one page and report its summary")
+    parser.add_argument("--outbox", type=Path)
+    parser.add_argument("--ingress")
     parser.add_argument("--ingress-token-env", default="KYUBI_BUSINESS_TOKEN")
     parser.add_argument("--allow-loopback-http", action="store_true", help="Allow HTTP for a local demo")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.preview and (args.outbox is not None or args.ingress is not None):
+        parser.error("--preview cannot be combined with --outbox or --ingress")
+    if not args.preview and (args.outbox is None or args.ingress is None):
+        parser.error("delivery requires --outbox and --ingress")
     profile = Profile.load(args.profile.read_bytes())
     plugin = ADAPTERS[profile.connection.plugin](profile)
+    if args.preview:
+        reader = profile.reader(allow_loopback_http=args.allow_loopback_http)
+        with closing(poll_pages(plugin, reader)) as pages:
+            page = next(pages)
+        print(json.dumps({
+            "scope": profile.connection.scope,
+            "instance": profile.connection.instance,
+            "resource": profile.class_name,
+            "page_records": len(page.entities),
+            "has_more": page.next_token is not None,
+        }))
+        return
     token = os.environ.get(args.ingress_token_env)
     sender = IngressClient(args.ingress, token=token)
     reader = profile.reader(allow_loopback_http=args.allow_loopback_http)
