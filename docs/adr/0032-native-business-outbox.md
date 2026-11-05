@@ -38,4 +38,6 @@ state before retry, not an assumption that no local effect occurred.
 
 No live database migration, active-runner switch, HTTP sender, automatic retries,
 wizard registration, configuration DB or write-back is enabled by this slice.
+The subsequent [native page-delivery slice](../native-page-delivery.md) adds
+authenticated ingress sending/recovery without switching the active runner.
 See [recovery evidence and remaining order](../native-delivery-recovery.md).

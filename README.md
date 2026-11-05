@@ -33,6 +33,9 @@ OPC UA identity/leaf trust and reviewed HTTPS CA roots without sharing their
 protocol rules. Generic HTTPS connection setup in the TUI remains planned.
 The existing Python read runner remains supported during migration of its shared
 runtime responsibilities into Rust.
+Native [page storage/recovery](docs/native-delivery-recovery.md) preserves the
+existing Python outbox format and has an authenticated delivery-to-WAL rehearsal;
+scheduled native business instances and generic TUI setup remain unfinished.
 
 ## Kyubi data path
 

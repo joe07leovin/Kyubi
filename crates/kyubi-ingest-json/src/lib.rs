@@ -1,7 +1,9 @@
 //! Strict v1 wire decoder for external business connectors.
 //! Optional loopback transport delegates durability to the core ingestion port.
 //! No independent WAL writer or vendor logic is implemented here.
+pub mod delivery;
 pub mod http_read;
+mod ingress_protocol;
 mod json;
 pub mod mapping;
 pub mod outbox;

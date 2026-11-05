@@ -289,4 +289,132 @@ mod tests {
         }
         wal.close().await.unwrap();
     }
+
+    #[tokio::test]
+    async fn native_retained_delivery_uses_existing_writer_and_independent_wal_readback() {
+        use kyubi_ingest_json::{
+            delivery::{IngressSender, recover_page},
+            http_read::HttpReadLimits,
+            outbox::{Outbox, OutboxLimits},
+            receipt::AcceptedReceipt,
+        };
+        use std::num::{NonZeroU64, NonZeroUsize};
+        let dir = tempfile::tempdir().unwrap();
+        let config = WalConfig::builder(
+            dir.path().join("raw"),
+            LogId::raw(EdgeId::new("native-delivery").unwrap()),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()) as Arc<dyn AlarmSink>,
+        )
+        .build()
+        .unwrap();
+        let mut wal = WalWriter::<Sealing>::open(config.clone()).await.unwrap();
+        let stop = CancellationToken::new();
+        let (port, mut requests) = channel(stop.clone());
+        let writer = tokio::spawn(async move {
+            let mut index = rebuild(&wal, 5).await.unwrap();
+            for _ in 0..2 {
+                let request = requests.recv().await.unwrap();
+                seal(
+                    &mut wal,
+                    &mut index,
+                    request,
+                    &crate::run_backfill::Recent::default(),
+                    &crate::run::Counters::default(),
+                    &CancellationToken::new(),
+                )
+                .await
+                .unwrap();
+            }
+            wal.close().await.unwrap();
+        });
+        let listener = kyubi_ingest_json::server::bind("127.0.0.1:0".parse().unwrap())
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        let token = "disposable-fixture-token".repeat(2);
+        let policy = kyubi_ingest_json::server::Policy::new(
+            token.clone(),
+            vec![("plant-a".into(), "cmms-1".into())],
+        )
+        .unwrap();
+        let server_stop = stop.clone();
+        let server = tokio::spawn(async move {
+            kyubi_ingest_json::server::serve(listener, policy, port, server_stop)
+                .await
+                .unwrap()
+        });
+        let sender = IngressSender::new(
+            address,
+            token,
+            HttpReadLimits {
+                timeout_ms: NonZeroU64::new(2000).unwrap(),
+                response_bytes: NonZeroUsize::new(8192).unwrap(),
+                response_header_bytes: NonZeroUsize::new(4096).unwrap(),
+                request_target_bytes: NonZeroUsize::new(1024).unwrap(),
+                max_in_flight: NonZeroUsize::new(1).unwrap(),
+            },
+        )
+        .unwrap();
+        let path = dir.path().join("outbox.db");
+        let limits = OutboxLimits {
+            items: NonZeroUsize::new(5).unwrap(),
+            bytes: NonZeroUsize::new(262144).unwrap(),
+            receipt_bytes: NonZeroUsize::new(8192).unwrap(),
+            database_bytes: NonZeroUsize::new(1048576).unwrap(),
+        };
+        let mut outbox = Outbox::open(&path, "plant-a", "cmms-1", limits).unwrap();
+        let body = include_bytes!("../../../fixtures/business/submission-v1.json");
+        outbox
+            .stage([body.as_slice()], None, Some("next-page"))
+            .unwrap();
+        let pending = outbox.next_pending().unwrap().unwrap();
+        let first = sender
+            .send(&pending, &CancellationToken::new())
+            .await
+            .unwrap();
+        let first = AcceptedReceipt::decode(&first, pending.key, limits.receipt_bytes).unwrap();
+        // Simulate exit after remote sealing but before persisting the reply.
+        drop(outbox);
+        let runtime = tokio::runtime::Handle::current();
+        let (outbox, report, repeated) = tokio::task::spawn_blocking(move || {
+            let mut outbox = Outbox::open(&path, "plant-a", "cmms-1", limits).unwrap();
+            let mut repeated = None;
+            let report = recover_page(
+                &mut outbox,
+                |pending| {
+                    let body = runtime.block_on(sender.send(pending, &CancellationToken::new()))?;
+                    repeated = Some(
+                        AcceptedReceipt::decode(&body, pending.key, limits.receipt_bytes).unwrap(),
+                    );
+                    Ok(body)
+                },
+                || false,
+            )
+            .unwrap();
+            (outbox, report, repeated.unwrap())
+        })
+        .await
+        .unwrap();
+        assert_eq!(first, repeated);
+        assert!(report.completed);
+        assert_eq!(report.acknowledged, 1);
+        assert_eq!(outbox.checkpoint().unwrap().as_deref(), Some("next-page"));
+        assert!(!outbox.has_page().unwrap());
+        writer.await.unwrap();
+        stop.cancel();
+        server.await.unwrap();
+        let reader = kyubi_wal::WalReader::open_detached(config).unwrap();
+        let rows = reader
+            .rows_since_blocking(None, kyubi_core::Limit::new(2).unwrap())
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id(), first.record.seq);
+        assert_eq!(*rows[0].hash(), first.hash);
+        let Record::BusinessObservation(saved) = rows[0].record() else {
+            panic!("expected sealed business evidence")
+        };
+        assert_eq!(saved.payload, observation().payload);
+        assert_eq!(saved.identity, observation().identity);
+    }
 }

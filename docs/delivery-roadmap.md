@@ -24,7 +24,9 @@ the next Rust integration-host slice; the TUI still uses its compatibility runne
 The [native delivery recovery track](native-delivery-recovery.md) now includes
 strict retained-key receipt validation, native v1 SQLite page storage and
 disposable bidirectional Python recovery/owner-fencing tests. Native delivery
-composition remains pending; the active runner has not switched.
+now also has [authenticated retained-page recovery](native-page-delivery.md)
+verified through the sole WAL writer. Source traversal/runtime composition
+remains pending; the active runner has not switched.
 
 ## Current operator priority (2026-11-05)
 

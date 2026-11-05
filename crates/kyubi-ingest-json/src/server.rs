@@ -22,10 +22,7 @@ pub struct Policy {
 impl Policy {
     /// A local bearer credential and 1–64 approved dataset/instance pairs.
     pub fn new(token: String, sources: Vec<(String, String)>) -> Result<Self, &'static str> {
-        if !(32..=256).contains(&token.len())
-            || !token.bytes().all(|b| b.is_ascii_graphic())
-            || sources.is_empty()
-            || sources.len() > 64
+        if !crate::ingress_protocol::valid_token(&token) || sources.is_empty() || sources.len() > 64
         {
             return Err("invalid business ingress policy");
         }
@@ -115,7 +112,11 @@ async fn handle(
         return reply(&mut socket, 400, b"{}").await;
     };
     let mut lines = text.split("\r\n");
-    if lines.next() != Some("POST /business/v1/observations HTTP/1.1") {
+    let request_line = format!(
+        "POST {} HTTP/1.1",
+        crate::ingress_protocol::OBSERVATIONS_PATH
+    );
+    if lines.next() != Some(request_line.as_str()) {
         return reply(&mut socket, 404, b"{}").await;
     }
     let mut length = None;
@@ -181,13 +182,22 @@ async fn handle(
             let body=serde_json::to_vec(&serde_json::json!({"version":1,"durable":true,"identity_digest":receipt.key.identity.to_string(),"content_digest":receipt.key.content.to_string(),"record_ref":{"log":receipt.record.log.to_string(),"seq":receipt.record.seq.get()},"record_hash":receipt.hash.to_string()})).map_err(std::io::Error::other)?;
             reply(
                 &mut socket,
-                if receipt.duplicate { 200 } else { 201 },
+                if receipt.duplicate {
+                    crate::ingress_protocol::ACCEPTED_DUPLICATE
+                } else {
+                    crate::ingress_protocol::ACCEPTED_NEW
+                },
                 &body,
             )
             .await
         }
         Err(IngestError::Admission(BusinessError::RevisionConflict)) => {
-            reply(&mut socket, 409, b"{}").await
+            reply(
+                &mut socket,
+                crate::ingress_protocol::REVISION_CONFLICT,
+                b"{}",
+            )
+            .await
         }
         Err(IngestError::Admission(BusinessError::IndexFull)) => {
             reply(&mut socket, 507, b"{}").await

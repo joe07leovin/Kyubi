@@ -297,10 +297,31 @@ impl HttpReadTransport {
             .try_acquire()
             .map_err(|_| HttpReadError::Busy)?;
         let target = self.target(plan)?;
+        self.execute(self.client.get(target)).await
+    }
+    /// Host-only durable-ingress POST. Plugins retain the GET-only plan contract.
+    pub(crate) async fn post_submission(
+        &self,
+        plan: &ReadPlan,
+        body: &[u8],
+    ) -> Result<ReadResponse, HttpReadError> {
+        let _permit = self
+            .capacity
+            .try_acquire()
+            .map_err(|_| HttpReadError::Busy)?;
+        if body.len() > crate::MAX_BODY_BYTES {
+            return Err(HttpReadError::Budget);
+        }
+        let target = self.target(plan)?;
+        self.execute(self.client.post(target).body(body.to_vec()))
+            .await
+    }
+    async fn execute(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<ReadResponse, HttpReadError> {
         let read = async {
-            let mut response = self
-                .client
-                .get(target)
+            let mut response = request
                 .headers(self.headers.clone())
                 .send()
                 .await

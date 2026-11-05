@@ -1,7 +1,8 @@
 # Native business delivery and recovery
 
-Status: receipt validation and native v1 SQLite outbox storage implemented;
-delivery composition remains planned. The active Python runner and its database
+Status: receipt validation, native v1 SQLite outbox storage and
+[retained-page delivery](native-page-delivery.md) implemented; source traversal
+and runtime composition remain planned. The active Python runner and its database
 format are unchanged. This document tracks the migration required by ADR 0029.
 
 ## Implemented acknowledgement boundary
@@ -33,11 +34,10 @@ the SQLite database.
    fencing; see [ADR 0032](adr/0032-native-business-outbox.md). Continue qualification
    before switching an active instance. Never discard pending entries to make
    migration succeed.
-2. Recover delivery before polling. Retain a full validated page atomically,
-   send original bytes, persist exact authenticated receipts, then atomically
-   advance its cursor only when all items are acknowledged. Lost replies and
-   cancellation leave unchanged bytes available for retry. Do not retry content
-   conflicts automatically or weaken durable-ingress dedupe guarantees.
+2. Native retained-page recovery and authenticated ingress sending are now
+   implemented and exercised through the sole WAL writer. Require the composed
+   runtime to recover before polling. Lost replies/cancellation retain state;
+   content conflicts never trigger automatic retries.
 3. Compose native GET, vendor decoding, durable delivery and bounded traversal.
    Align HTTP/RPC/outbox budgets, secret provisioning and cancellation. Empty
    pages, repeated cursors, capacity exhaustion and partial delivery must remain
@@ -80,9 +80,10 @@ unchanged receipt encoding, and owner fencing in both directions. Without that
 setting the interoperability case reports that it was not configured. Use the
 [Linux runner](platform-checks.md) or explicitly set the native Python path.
 
-This adapter does not poll or send HTTP. The next application slice must recover
-delivery before polling, obtain receipts only from authenticated ingress, and
-retain ambiguous sends for reconciliation. The wizard must consume that complete
+The storage adapter itself does not poll or send HTTP. The shared delivery
+action supplies the sender/recovery loop; the next application slice must
+compose source polling after recovery and retain ambiguous sends for reconciliation.
+The wizard must consume that complete
 application action rather than advertising this storage primitive as a running
 connection. GMP/CFR, physical storage/power loss, soaks and other platform claims
 remain on the verification track.
