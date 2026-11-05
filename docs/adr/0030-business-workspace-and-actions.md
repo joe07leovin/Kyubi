@@ -84,6 +84,28 @@ in Business:
 
 ## Business action foundation (2026-11-05)
 
+### Live action discovery (2026-11-05)
+
+Authenticated read-only discovery against the healthy local openMAINT 2.4.2 /
+CMDBuild 4.2.0 demo returned lookup code `CM-Execution_Back`, labelled
+"Reschedule activity". The demo-specific lookup ID is 261336; this is discovery
+evidence, not a portable adapter constant or permission to execute it.
+
+The CM-Execution task reports Action, ExecStartDate and ExecEndDate as mandatory
+writable fields, alongside optional Outcome, ProcessNotes and Assignee. The
+CM-Assignment task permits ExpExecStartDate and reports Action and Site as
+mandatory. The existing Execution instance has a start date and no end date.
+These metadata flags do not establish which fields the server requires when
+advancing the Back action, or prove its resulting workflow state. The action name
+indicates a return transition; a direct date update in Execution is not qualified.
+
+Before implementing a mutation, qualify the explicit transition body on a
+disposable order, then independently read the resulting task/state through the
+normal adapter. Keep changing a planned date and returning a task for rescheduling
+as separate capabilities if the vendor workflow requires separate actions. Also
+prove stale activity/concurrent-request behavior and least-privilege access.
+No work order was changed by this discovery.
+
 `kyubi-command::business` provides a separate business driver port with
 dataset/instance/resource ownership, expected observation revision, named action,
 bounded exact parameter bytes and the existing single-attempt deadline.
