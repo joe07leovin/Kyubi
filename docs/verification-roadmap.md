@@ -5,6 +5,7 @@ These checks govern release and support claims. Continue independent
 
 | Check | Status | Evidence needed |
 |---|---|---|
+| Scoped Linux certificate checks | Passed locally on Linux x86-64 in Docker on 2026-11-05, Rust 1.99.1, unprivileged user. | [One-command runner](platform-checks.md): filesystem permissions, shared review/trust and real HTTPS tests, scoped formatting/Clippy. Windows filesystem gate also passed. ARM64 emulation is selectable but not yet qualified. This is not the full Linux release gate. |
 | Local Windows package and upgrade | Passed for the locally built optimized candidate. | Archive checksum, clean PATH smoke test, and unchanged workspace selection and WAL head across the upgrade of a disposable copy with 51,169 records. |
 | Private GitHub release candidate | Pending authenticated Actions and Releases access. | Verify the `v0.1.0-rc.2` jobs and draft assets for Windows x64, Linux x64, Linux ARM64, and Apple Silicon. Verify checksums and repeat the upgrade against the downloaded Windows artifact. |
 | Raspberry Pi | Pending device access. | Record model, OS, architecture, and storage. Install the matching candidate and verify collection, WAL integrity, resource use, and catch-up after disconnect. |

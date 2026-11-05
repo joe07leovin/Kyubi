@@ -157,6 +157,30 @@ pub fn filesystem(dir: &Path) -> io::Result<String> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn private_permissions_restrict_existing_material_without_changing_bytes() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let private = dir.path().join("private");
+        std::fs::create_dir(&private).unwrap();
+        std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o777)).unwrap();
+        private_directory(&private).unwrap();
+        assert_eq!(
+            std::fs::metadata(&private).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let key = private.join("key");
+        std::fs::write(&key, b"disposable fixture").unwrap();
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o666)).unwrap();
+        owner_only(&key).unwrap();
+        assert_eq!(
+            std::fs::metadata(&key).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(std::fs::read(&key).unwrap(), b"disposable fixture");
+        assert!(private_directory(&key).is_err());
+    }
     #[test]
     fn replace_open_destination_and_unicode_path() {
         use std::io::Write;

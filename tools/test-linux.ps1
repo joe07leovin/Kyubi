@@ -1,0 +1,55 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('linux/amd64', 'linux/arm64')]
+    [string]$Platform = 'linux/amd64'
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path $PSScriptRoot -Parent
+$snapshot = Join-Path ([IO.Path]::GetTempPath()) ('kyubi-linux-check-' + [guid]::NewGuid())
+$architecture = $Platform.Split('/')[1]
+$image = "kyubi-certificate-check:$architecture"
+$container = 'kyubi-certificate-check-' + [guid]::NewGuid().ToString('N')
+$log = Join-Path ([IO.Path]::GetTempPath()) ($container + '.log')
+$version = [regex]::Match((Get-Content (Join-Path $repo 'rust-toolchain.toml') -Raw), 'channel\s*=\s*"([0-9.]+)"').Groups[1].Value
+if (!$version) { throw 'Expected an exact Rust version in rust-toolchain.toml' }
+
+try {
+    New-Item -ItemType Directory -Path $snapshot | Out-Null
+    # Include working edits to tracked files; exclude .git, demo data and untracked secrets.
+    $files = & git -C $repo -c core.quotepath=false ls-files
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate tracked source' }
+    $untrackedSource = & git -C $repo ls-files --others --exclude-standard -- crates config connectors ontology Cargo.toml Cargo.lock
+    if ($LASTEXITCODE -ne 0 -or $untrackedSource) { throw 'Track new source files before testing; this runner snapshots tracked files only' }
+    foreach ($file in $files) {
+        $source = Join-Path $repo $file
+        if (!(Test-Path -LiteralPath $source -PathType Leaf)) { continue }
+        $destination = Join-Path $snapshot $file
+        New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+        Copy-Item -LiteralPath $source -Destination $destination
+    }
+    Write-Host "Building $Platform test image with Rust $version. Log: $log"
+    Write-Host ('Source: ' + (& git -C $repo rev-parse HEAD) + '; includes working edits to tracked files')
+    & docker build --platform $Platform --build-arg "RUST_VERSION=$version" -t $image (Join-Path $PSScriptRoot 'platform-check') *> $log
+    if ($LASTEXITCODE -ne 0) { throw "Linux test image build failed; see $log" }
+    # Named caches are Linux-only and separated by architecture. No host Docker socket.
+    $run = @('run', '--rm', '--name', $container, '--platform', $Platform,
+        '--mount', "type=bind,source=$snapshot,target=/workspace,readonly",
+        '--mount', "type=volume,source=kyubi-check-$architecture-target,target=/build",
+        '--mount', "type=volume,source=kyubi-check-$architecture-registry,target=/cargo/registry",
+        $image, 'sh', '-ec',
+        'chown -R kyubi-check:kyubi-check /build /cargo; exec runuser -u kyubi-check -- sh -ec ''id; uname -sm; rustc --version; cargo fmt --all --check; cargo clippy --locked -p kyubi-fs -p kyubi-security -p kyubi-ingest-json --all-targets -- -D warnings; cargo test --locked -p kyubi-fs -p kyubi-security -p kyubi-ingest-json''')
+    Write-Host "Running scoped Linux checks. Log: $log"
+    & docker @run *>> $log
+    if ($LASTEXITCODE -ne 0) { throw "Linux checks failed; see $log" }
+    Write-Host "PASS: $Platform certificate/filesystem/HTTP checks. Log: $log"
+} finally {
+    # Remove only our disposable source snapshot, after checking its resolved location.
+    $resolved = [IO.Path]::GetFullPath($snapshot)
+    $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    if ($resolved.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and
+        (Split-Path $resolved -Leaf).StartsWith('kyubi-linux-check-') -and
+        (Test-Path -LiteralPath $resolved)) {
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}
