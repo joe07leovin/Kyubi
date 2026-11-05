@@ -127,6 +127,17 @@ shows the actor and linked evidence without dumping action parameters. This does
 not implement the business coordinator or enable vendor mutation. Existing
 scalar command journals must not be repurposed as business ledgers.
 
+The business coordinator now retains bounded request identities, reuses original
+receipts for identical deliveries, rejects changed intent and seals each review
+once. Reopening validates the hash chain, request references, review transitions,
+independent approver, policy and approval time bounds. Historical approvals never
+dispatch. Scalar and business coordinators share the same internal journal for
+sync-before-receipt, full replay and stopped-on-error/cancellation behavior.
+An append whose returned envelope disagrees with the durable head is refused
+before updating the in-memory projection. Tests exercise both coordinators,
+memory and real-WAL recovery, capacity, malformed history and failed/cancelled
+appends. Business execution claims/outcomes remain pending at this boundary.
+
 ## Deployment direction, deferred
 
 Location hierarchy and collector assignment are separate. Organisation/continent/

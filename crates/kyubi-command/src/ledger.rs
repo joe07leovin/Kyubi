@@ -2,10 +2,7 @@ use crate::CoordinatorError;
 use kyubi_core::command::CommandObservation;
 use kyubi_core::command::{CommandAudit, CommandId, CommandRefusal, CommandRequest};
 use kyubi_core::command_execution::{CommandExecutionRecord, ExecutionEvent, ExecutionResult};
-use kyubi_core::{
-    ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef, SeqId, verify,
-    verify_from,
-};
+use kyubi_core::{ChainHead, Envelope, LogId, LogKind, QualityClass, Record, RecordRef};
 use kyubi_core::{ChannelId, TimestampMs};
 use std::collections::HashMap;
 
@@ -95,13 +92,7 @@ impl Ledger {
         Ok(None)
     }
     pub(crate) fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
-        let next = match self.head {
-            Some(head) => verify_from(head, std::iter::once(envelope.clone()))
-                .map_err(|_| CoordinatorError::InvalidHistory("broken command chain"))?,
-            None => verify(&self.log, std::iter::once(envelope.clone()))
-                .map_err(|_| CoordinatorError::InvalidHistory("foreign or broken command genesis"))?
-                .ok_or(CoordinatorError::InvalidHistory("missing command envelope"))?,
-        };
+        let next = crate::journal::next_head(&self.log, self.head, envelope)?;
         if let Record::CommandExecution(event) = envelope.record() {
             self.execution(envelope, event)?;
             self.head = Some(next);
@@ -269,5 +260,12 @@ fn validate_review(audit: &CommandAudit, request: &CommandRequest) -> Result<(),
     }
     Ok(())
 }
-/// Start of a full replay; no delivery position is mistaken for an execution bookmark.
-pub(crate) const REPLAY_START: SeqId = SeqId::FIRST;
+
+impl crate::journal::Projection for Ledger {
+    fn head(&self) -> Option<ChainHead> {
+        self.head
+    }
+    fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
+        Ledger::apply(self, envelope)
+    }
+}

@@ -111,6 +111,14 @@ impl BusinessActionAudit {
     pub fn is_approved(&self) -> bool {
         matches!(self.0, Body::Approved { .. })
     }
+    /// Policy revision retained by a request or approval.
+    pub fn policy_digest(&self) -> Option<Hash32> {
+        match &self.0 {
+            Body::Requested(request) => Some(request.context().policy),
+            Body::Approved { policy, .. } => Some(*policy),
+            Body::Rejected { .. } => None,
+        }
+    }
     /// Stable refusal code for a rejected decision.
     pub fn refusal(&self) -> Option<CommandRefusal> {
         if let Body::Rejected { reason, .. } = self.0 {

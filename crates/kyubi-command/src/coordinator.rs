@@ -1,11 +1,11 @@
-use crate::ledger::{Entry, Ledger, REPLAY_START};
+use crate::journal::Journal;
+use crate::ledger::{Entry, Ledger};
 use crate::{CommandState, LedgerLimits, NativeWrite, WriteOutcome, WriteTimeout};
 use kyubi_core::command::{CommandAudit, CommandId, CommandPolicy, CommandRequest, CommandReview};
 use kyubi_core::command::{CommandObservation, CommandRefusal};
 use kyubi_core::command_execution::{CommandExecutionRecord, ExecutionEvent, ExecutionResult};
 use kyubi_core::{ActorId, LogStore, LogStoreError, Record, RecordRef, ValueError};
 use kyubi_core::{Hash32, TimestampMs};
-use std::future::poll_fn;
 
 /// A durable request/review receipt, or the receipt reused for a duplicate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,44 +59,27 @@ pub enum CoordinatorError {
 /// This component never receives a WriteDriver, connects to a device, or turns
 /// historical approval into an automatic write. Replayed approval is data.
 pub struct CommandCoordinator<L: LogStore> {
-    store: L,
-    ledger: Ledger,
-    stopped: bool,
+    journal: Journal<L, Ledger>,
 }
 impl<L: LogStore> CommandCoordinator<L> {
     /// Replays/validates the complete bounded identity ledger before accepting
     /// requests. Capacity or malformed history fails closed at startup.
     pub async fn open(store: L, limits: LedgerLimits) -> Result<Self, CoordinatorError> {
-        let expected = store.head();
-        let mut ledger = Ledger::new(store.log().clone(), limits)?;
-        {
-            let mut replay = store.replay(REPLAY_START);
-            while let Some(envelope) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
-                ledger.apply(&envelope?)?;
-            }
-        }
-        if ledger.head != expected {
-            return Err(CoordinatorError::InvalidHistory(
-                "replay did not reach durable head",
-            ));
-        }
-        // An execution intent with no result after restart is never replayed.
-        for entry in ledger.entries.values_mut() {
+        let ledger = Ledger::new(store.log().clone(), limits)?;
+        let mut journal = Journal::open(store, ledger).await?;
+        // Replayed in-flight attempts retain ownership and never dispatch again.
+        for entry in journal.state.entries.values_mut() {
             if entry.state == CommandState::Executing {
                 entry.state = CommandState::Uncertain;
             }
         }
-        Ok(Self {
-            store,
-            ledger,
-            stopped: false,
-        })
+        Ok(Self { journal })
     }
     /// Stores new intent, or reuses the receipt for an identical delivery.
     /// Only gateway receive time may differ on an otherwise identical retry.
     pub async fn submit(&mut self, request: CommandRequest) -> Result<Receipt, CoordinatorError> {
         self.ensure_running()?;
-        if let Some(entry) = self.ledger.admission(&request)? {
+        if let Some(entry) = self.journal.state.admission(&request)? {
             return Ok(Receipt::of(entry, true));
         }
         let id = request.id().clone();
@@ -116,7 +99,8 @@ impl<L: LogStore> CommandCoordinator<L> {
     ) -> Result<Receipt, CoordinatorError> {
         self.ensure_running()?;
         let entry = self
-            .ledger
+            .journal
+            .state
             .entries
             .get(id)
             .ok_or(CoordinatorError::UnknownRequest)?;
@@ -140,7 +124,8 @@ impl<L: LogStore> CommandCoordinator<L> {
     ) -> Result<(Receipt, Option<NativeWrite>), CoordinatorError> {
         self.ensure_running()?;
         let entry = self
-            .ledger
+            .journal
+            .state
             .entries
             .get(id)
             .ok_or(CoordinatorError::UnknownRequest)?;
@@ -148,7 +133,8 @@ impl<L: LogStore> CommandCoordinator<L> {
             return Ok((Receipt::of(entry, true), None));
         }
         if self
-            .ledger
+            .journal
+            .state
             .active
             .contains_key(&entry.request.target().id())
         {
@@ -167,7 +153,8 @@ impl<L: LogStore> CommandCoordinator<L> {
             return Ok((reviewed, None));
         }
         let entry = self
-            .ledger
+            .journal
+            .state
             .entries
             .get(id)
             .ok_or(CoordinatorError::UnknownRequest)?;
@@ -194,7 +181,8 @@ impl<L: LogStore> CommandCoordinator<L> {
     ) -> Result<Receipt, CoordinatorError> {
         self.ensure_running()?;
         let entry = self
-            .ledger
+            .journal
+            .state
             .entries
             .get(id)
             .ok_or(CoordinatorError::UnknownRequest)?;
@@ -233,7 +221,8 @@ impl<L: LogStore> CommandCoordinator<L> {
     ) -> Result<Option<Receipt>, CoordinatorError> {
         self.ensure_running()?;
         let entry = self
-            .ledger
+            .journal
+            .state
             .entries
             .get(id)
             .ok_or(CoordinatorError::UnknownRequest)?;
@@ -284,15 +273,16 @@ impl<L: LogStore> CommandCoordinator<L> {
     }
     /// Returns original immutable intent for runtime guard revalidation.
     pub fn request(&self, id: &CommandId) -> Option<&CommandRequest> {
-        self.ledger.entries.get(id).map(|e| &e.request)
+        self.journal.state.entries.get(id).map(|e| &e.request)
     }
     /// Outstanding claims, including uncertain claims reconstructed on restart.
     pub fn active(&self) -> Vec<(CommandId, CommandState, TimestampMs)> {
-        self.ledger
+        self.journal
+            .state
             .active
             .values()
             .filter_map(|id| {
-                self.ledger.entries.get(id).map(|e| {
+                self.journal.state.entries.get(id).map(|e| {
                     (
                         id.clone(),
                         e.state,
@@ -315,24 +305,22 @@ impl<L: LogStore> CommandCoordinator<L> {
     }
     /// Current durable receipt; lookup never mutates the coordinator.
     pub fn lookup(&self, id: &CommandId) -> Option<Receipt> {
-        self.ledger
+        self.journal
+            .state
             .entries
             .get(id)
             .map(|entry| Receipt::of(entry, true))
     }
     /// Returns the owned log so the composition root can close it gracefully.
     pub fn into_store(self) -> L {
-        self.store
+        self.journal.into_store()
     }
     fn ensure_running(&self) -> Result<(), CoordinatorError> {
-        if self.stopped {
-            Err(CoordinatorError::Stopped)
-        } else {
-            Ok(())
-        }
+        self.journal.ensure_running()
     }
     fn receipt(&self, id: &CommandId, duplicate: bool) -> Result<Receipt, CoordinatorError> {
-        self.ledger
+        self.journal
+            .state
             .entries
             .get(id)
             .map(|e| Receipt::of(e, duplicate))
@@ -341,20 +329,6 @@ impl<L: LogStore> CommandCoordinator<L> {
             ))
     }
     async fn commit(&mut self, record: Record) -> Result<(), CoordinatorError> {
-        // Set before awaiting: cancellation also leaves the coordinator stopped.
-        // A complete unacknowledged frame may survive; only reopening reconciles it.
-        self.stopped = true;
-        let envelopes = self.store.append(vec![record.clone()]).await?;
-        if envelopes.len() != 1 || envelopes.first().is_none_or(|e| e.record() != &record) {
-            return Err(CoordinatorError::InvalidHistory(
-                "store returned a different append",
-            ));
-        }
-        let envelope = envelopes
-            .first()
-            .ok_or(CoordinatorError::InvalidHistory("empty append"))?;
-        self.ledger.apply(envelope)?;
-        self.stopped = false;
-        Ok(())
+        self.journal.commit(record).await
     }
 }
