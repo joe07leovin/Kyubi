@@ -22,7 +22,12 @@ Sparkplug B, and Parquet egress. The current native adapter interfaces are
 Rust. An external egress adapter can consume the documented wire outputs
 in its own language.
 
-The integration roadmap keeps both configurable JSON endpoints and vendor\n+plugins on a shared Rust host. A bounded Rust [JSON projection](docs/json-flows.md)\n+is implemented; generic endpoint hosting and the language-neutral plugin host\n+remain in development. The existing Python read runner remains supported during\n+migration of its shared runtime responsibilities into Rust.
+The integration roadmap keeps both configurable JSON endpoints and vendor
+plugins on a shared Rust host. A bounded Rust [JSON projection](docs/json-flows.md)
+and a read-only [plugin process exchange](docs/plugin-process.md) are implemented.
+Generic endpoint hosting and full vendor runtime composition remain in development.
+The existing Python read runner remains supported during migration of its shared
+runtime responsibilities into Rust.
 
 ## Kyubi data path
 
