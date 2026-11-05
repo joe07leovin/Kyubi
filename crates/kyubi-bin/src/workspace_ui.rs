@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 const BROWSE_BOUND: Duration = Duration::from_secs(90);
 const DRAFT: &str = "workspace-draft.json";
+const CONNECTION_PROPOSALS: &str = "connection-proposals";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -333,7 +334,7 @@ fn poll_probe(
 }
 
 fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::Result<String> {
-    validate_connection_endpoint(draft)?;
+    validate_connection_endpoint(&draft.endpoint)?;
     let trust = Path::new(&draft.trust_directory);
     if !trust.is_absolute() || !trust.is_dir() {
         anyhow::bail!("Enter the absolute path of an existing OPC UA trust directory");
@@ -376,8 +377,8 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
     Ok(summary)
 }
 
-fn validate_connection_endpoint(draft: &ConnectionPreviewDraft) -> anyhow::Result<()> {
-    if draft.endpoint.contains(['@', '?', '#']) {
+fn validate_connection_endpoint(endpoint: &str) -> anyhow::Result<()> {
+    if endpoint.contains(['@', '?', '#']) {
         anyhow::bail!(
             "Enter an OPC UA endpoint without credentials, query parameters or fragments"
         );
@@ -389,7 +390,7 @@ fn write_connection_proposal(
     state: &Path,
     draft: &ConnectionPreviewDraft,
 ) -> anyhow::Result<PathBuf> {
-    validate_connection_endpoint(draft)?;
+    validate_connection_endpoint(&draft.endpoint)?;
     use toml::Value::{Array, String as Text, Table};
     let security = toml::Table::from_iter([("mode".into(), Text("sign_and_encrypt".into()))]);
     let device = toml::Table::from_iter([
@@ -401,7 +402,7 @@ fn write_connection_proposal(
     let opcua = toml::Table::from_iter([("device".into(), Array(vec![Table(device)]))]);
     let text = toml::to_string(&toml::Table::from_iter([("opcua".into(), Table(opcua))]))?;
     crate::channels::Channels::parse(&text)?;
-    let directory = state.join("connection-proposals");
+    let directory = state.join(CONNECTION_PROPOSALS);
     std::fs::create_dir_all(&directory)?;
     let digest = mapping_commit::digest_of(text.as_bytes());
     let path = directory.join(format!("{digest}.toml"));
@@ -419,6 +420,121 @@ fn write_connection_proposal(
     kyubi_fs::sync_dir(&directory)?;
     kyubi_fs::sync_dir(state)?;
     Ok(path)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConnectionProposal {
+    opcua: ProposedOpcUa,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProposedOpcUa {
+    device: Vec<ProposedDevice>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProposedDevice {
+    id: String,
+    endpoint: String,
+    pki_dir: String,
+    security: ProposedSecurity,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProposedSecurity {
+    mode: String,
+}
+
+fn first_connection_candidate(
+    config: &Path,
+    proposal: &Path,
+) -> anyhow::Result<(String, String, String)> {
+    let state = crate::state::dir(config);
+    let directory = state.join(CONNECTION_PROPOSALS).canonicalize()?;
+    let proposal = proposal.canonicalize()?;
+    let text = std::fs::read_to_string(&proposal)?;
+    let expected_name = format!("{}.toml", mapping_commit::digest_of(text.as_bytes()));
+    if proposal.parent() != Some(directory.as_path())
+        || proposal.file_name().and_then(|name| name.to_str()) != Some(expected_name.as_str())
+    {
+        anyhow::bail!("Use an unchanged proposal saved by this workspace");
+    }
+    let proposal: ConnectionProposal = toml::from_str(&text)?;
+    let [device] = proposal.opcua.device.as_slice() else {
+        anyhow::bail!("A proposal must contain exactly one OPC UA connection");
+    };
+    if device.security.mode != "sign_and_encrypt" {
+        anyhow::bail!("A first connection must use sign-and-encrypt");
+    }
+    validate_connection_endpoint(&device.endpoint)?;
+    let trust = Path::new(&device.pki_dir);
+    if !trust.is_absolute() || !trust.is_dir() {
+        anyhow::bail!("The proposal's OPC UA trust directory is unavailable");
+    }
+    let base = config_text(config)?;
+    let store = crate::state::store(config);
+    if !Channels::parse(&base)?.opcua.devices.is_empty()
+        || mapping_bundle::current_name(&store)?.is_some()
+        || mapping_bundle::read_marker(&store)?.is_some()
+        || mapping_bundle::current(&store)?.mapping.try_exists()?
+        || state.join(DRAFT).try_exists()?
+    {
+        anyhow::bail!("Adding a connection to an established workspace needs a combined revision");
+    }
+    let quote = |value: &str| toml::Value::String(value.to_owned()).to_string();
+    let candidate = format!(
+        "{base}\n[[opcua.device]]\nid = {}\nendpoint = {}\npki_dir = {}\nsecurity = {{ mode = \"sign_and_encrypt\" }}\n",
+        quote(&device.id),
+        quote(&device.endpoint),
+        quote(&device.pki_dir),
+    );
+    Channels::parse(&candidate)?;
+    Ok((
+        mapping_commit::digest_of(candidate.as_bytes()),
+        candidate,
+        format!(
+            "{} at {} (PKI: {})",
+            device.id,
+            device.endpoint,
+            trust.display()
+        ),
+    ))
+}
+
+pub(crate) fn add_first_connection(
+    config: &Path,
+    proposal: &Path,
+    confirm_base: Option<&str>,
+) -> anyhow::Result<()> {
+    let Some(expected) = confirm_base else {
+        let (base, _, id) = first_connection_candidate(config, proposal)?;
+        println!(
+            "Proposed first connection: {id}\nCollection remains disabled.\nConfirm base: {base}"
+        );
+        return Ok(());
+    };
+    let _workspace =
+        crate::mapping_export::lock_destination(&crate::state::dir(config).join(DRAFT))?;
+    let _config = crate::mapping_export::lock_destination(config)?;
+    let store = crate::state::store(config);
+    let _revision = crate::mapping_export::lock_destination(&store)?;
+    let (base, candidate, id) = first_connection_candidate(config, proposal)?;
+    if expected != base {
+        anyhow::bail!("Workspace configuration or proposal changed; review the connection again");
+    }
+    crate::mapping_export::write_atomically(config, candidate.as_bytes())?;
+    kyubi_fs::sync_dir(
+        config
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )?;
+    println!("Configured {id}. Open Configure to browse and select signals.");
+    Ok(())
 }
 
 impl WorkspaceIo for Backend {

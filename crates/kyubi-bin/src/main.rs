@@ -164,6 +164,10 @@ fn run() -> anyhow::Result<()> {
         Some(Command::Workspace(cli::WorkspaceCommand::Apply(args))) => {
             workspace::apply(&cli.config, args)
         }
+        Some(Command::Workspace(cli::WorkspaceCommand::AddConnection {
+            proposal,
+            confirm_base,
+        })) => workspace::ui::add_first_connection(&cli.config, proposal, confirm_base.as_deref()),
         Some(Command::Browse(args)) => browse::run(&cli.config, args),
         Some(Command::Run(args)) => run::run(&cli.config, args),
         Some(Command::Read(args)) => log_view::read(&cli.config, args),

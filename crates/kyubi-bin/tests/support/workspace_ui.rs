@@ -40,6 +40,40 @@ fn connection_save_requires_tested_settings_and_leaves_active_config_intact() {
     assert_eq!(std::fs::read(&config).unwrap(), before);
 }
 
+#[test]
+fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("channels.toml");
+    let state = dir.path().join("state");
+    let original = format!(
+        "# Keep this comment\n[edge]\nid = \"test-edge\"\nstate_dir = {:?}\n",
+        state
+    );
+    std::fs::write(&config, &original).unwrap();
+    let draft = ConnectionPreviewDraft {
+        id: "new-plc".into(),
+        endpoint: "opc.tcp://localhost".into(),
+        trust_directory: dir.path().display().to_string(),
+    };
+    let proposal = write_connection_proposal(&state, &draft).unwrap();
+    let (reviewed, _, _) = first_connection_candidate(&config, &proposal).unwrap();
+    let edited = format!("{original}\n# Concurrent edit\n");
+    std::fs::write(&config, &edited).unwrap();
+    assert!(add_first_connection(&config, &proposal, Some(&reviewed)).is_err());
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), edited);
+    let (reviewed, _, _) = first_connection_candidate(&config, &proposal).unwrap();
+    add_first_connection(&config, &proposal, Some(&reviewed)).unwrap();
+    let applied = std::fs::read_to_string(&config).unwrap();
+    assert!(applied.starts_with(&edited));
+    let channels = Channels::load(&config).unwrap();
+    let [device] = channels.opcua.devices.as_slice() else {
+        panic!("expected one configured device");
+    };
+    assert_eq!(device.id.as_str(), draft.id);
+    assert!(device.channels.is_empty());
+    assert!(add_first_connection(&config, &proposal, Some(&reviewed)).is_err());
+}
+
 fn fixture() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("channels.toml");

@@ -742,6 +742,14 @@ pub enum WorkspaceCommand {
     },
     /// Preview a combined revision; --yes applies it and requires run restart.
     Apply(WorkspaceApplyArgs),
+    /// Review an inactive proposal for the first connection in a fresh workspace.
+    AddConnection {
+        /// Proposal TOML saved by Configure.
+        proposal: PathBuf,
+        /// Candidate digest printed by review. Supplying it confirms the change.
+        #[arg(long)]
+        confirm_base: Option<String>,
+    },
 }
 
 /// Inputs to the combined revision transaction.
