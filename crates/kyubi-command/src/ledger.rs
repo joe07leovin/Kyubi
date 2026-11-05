@@ -219,7 +219,12 @@ impl Ledger {
                     ))?;
                 if !matches!(
                     entry.state,
-                    CommandState::AwaitingReadback | CommandState::Uncertain
+                    // Reconciliation after reopen can directly follow an orphan
+                    // intent. Replay sees Executing until recovery normalization.
+                    // Live confirm still requires AwaitingReadback or Uncertain.
+                    CommandState::Executing
+                        | CommandState::AwaitingReadback
+                        | CommandState::Uncertain
                 ) || self.active.get(&channel) != Some(id)
                     || observation.channel != channel
                     || observation.record.log != base.record.log

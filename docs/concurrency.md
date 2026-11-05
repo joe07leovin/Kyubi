@@ -69,6 +69,13 @@ hardware crash qualification.
 
 ## Existing test locations
 
+An orphaned scalar execution can be reconciled by fresh normal-source evidence
+after restart. Its stored confirmation also replays on subsequent restarts:
+the replay validator accepts that confirmation directly after the original
+execution intent, while live confirmation still requires AwaitingReadback or
+recovered Uncertain state. This changes no encoding and never reissues a write.
+The Windows real-WAL regression covers both restarts and the live-state guard.
+
 - `tools/command-demo/rehearse.py`: real principals, Busy and round trip.
 - `crates/kyubi-command/tests/execution.rs`: ownership, replay and independent targets.
 - `crates/kyubi-command/tests/concurrency.rs`

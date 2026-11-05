@@ -89,6 +89,80 @@ async fn acceptance_is_not_confirmation_and_duplicate_does_not_dispatch() {
     assert!(c.active().is_empty());
     assert!(begin(&mut c, "three").await.1.is_some());
 }
+
+#[tokio::test]
+async fn orphan_confirmation_remains_replayable_after_a_second_wal_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = || {
+        WalConfig::builder(
+            dir.path(),
+            f::log(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .build()
+        .unwrap()
+    };
+    let mut c = CommandCoordinator::open(
+        WalWriter::<Sealing>::open(config()).await.unwrap(),
+        limits(),
+    )
+    .await
+    .unwrap();
+    assert!(begin(&mut c, "one").await.1.is_some());
+    let mut premature = f::observation();
+    premature.value = f::request("one").value();
+    premature.record.seq = premature.record.seq.next().unwrap();
+    premature.at = TimestampMs::new(f::ISSUED + 35);
+    assert!(
+        c.confirm(
+            f::request("one").id(),
+            premature,
+            actor(),
+            TimestampMs::new(f::ISSUED + 40),
+            5000
+        )
+        .await
+        .unwrap()
+        .is_none()
+    );
+    c.into_store().close().await.unwrap();
+    let mut c = CommandCoordinator::open(
+        WalWriter::<Sealing>::open(config()).await.unwrap(),
+        limits(),
+    )
+    .await
+    .unwrap();
+    let id = f::request("one").id().clone();
+    assert_eq!(c.lookup(&id).unwrap().state, CommandState::Uncertain);
+    assert!(begin(&mut c, "one").await.1.is_none());
+    let mut observation = f::observation();
+    observation.value = f::request("one").value();
+    observation.record.seq = observation.record.seq.next().unwrap();
+    observation.at = TimestampMs::new(f::ISSUED + 35);
+    assert!(
+        c.confirm(
+            &id,
+            observation,
+            actor(),
+            TimestampMs::new(f::ISSUED + 40),
+            5000
+        )
+        .await
+        .unwrap()
+        .is_some()
+    );
+    c.into_store().close().await.unwrap();
+    let c = CommandCoordinator::open(
+        WalWriter::<Sealing>::open(config()).await.unwrap(),
+        limits(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(c.lookup(&id).unwrap().state, CommandState::Confirmed);
+    assert!(c.active().is_empty());
+    c.into_store().close().await.unwrap();
+}
 #[tokio::test]
 async fn in_flight_claim_survives_real_wal_restart_and_never_reexecutes() {
     let dir = tempfile::tempdir().unwrap();
