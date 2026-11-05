@@ -105,3 +105,25 @@ fn duplicate_registration_fails_closed_and_small_terminal_renders() {
     shell.key(key(KeyCode::Esc));
     assert!(matches!(shell.configure.screen, Screen::Review));
 }
+
+#[test]
+fn existing_clean_mapping_can_review_but_unsaved_mapping_edits_block_setup() {
+    for dirty in [false, true] {
+        let (mut shell, state) = shell();
+        shell.configure.draft = Some(fake::draft());
+        shell.configure.dirty = dirty;
+        shell.key(key(KeyCode::Char('A')));
+        shell.key(key(KeyCode::Enter));
+        shell.key(key(KeyCode::Char('x')));
+        shell.key(key(KeyCode::Enter));
+        shell.tick();
+        shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        let rendered = text(&mut shell, 100, 28);
+        if dirty {
+            assert!(rendered.contains("Resolve the existing mapping draft"));
+        } else {
+            assert!(rendered.contains("Review business fixture"));
+        }
+        assert!(!state.lock().unwrap().setup_confirmed);
+    }
+}

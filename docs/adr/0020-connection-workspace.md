@@ -62,6 +62,24 @@ an explicit preview of matched, missing, duplicate and uncertain fields.
 
 ## One coherent revision
 
+### Reviewed connection additions (2026-11-05)
+
+Established-workspace OPC UA setup reuses the existing bundle transaction.
+Collection v1 gains an optional `opcua_connections` list containing only secured
+connection additions and PKI references; absence/empty lists retain legacy
+serialization. Base channels.toml and mapping bytes are not rewritten. Connection
+IDs cannot replace base or previously added devices, and additions are always
+sign-and-encrypt. The full revision digest, marker/recovery and actor history
+cover the additions together with collection intent. New connections start with
+no collected channels; discovery/selection/apply remains separately reviewed.
+
+An already-applied retained draft may refresh across empty additions only after
+exact prior collection and mapping checks. Unresolved changes remain retained
+and block connection review. Host candidate capture holds the revision lock and
+commit rechecks both bases. Old binaries that reject the optional field must
+not be used to downgrade an extended workspace. Business setup remains a
+separate adapter registration; do not encode business resources as OPC UA devices.
+
 The pure workspace prepares one immutable candidate containing:
 
 - Export provenance for the opening mapping and a digest of the opening collection

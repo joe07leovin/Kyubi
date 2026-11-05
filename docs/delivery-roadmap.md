@@ -5,6 +5,13 @@ Development continues while access and hardware checks wait on the
 own scoped tests before it is pushed. Each support claim has its own release
 gate.
 
+OPC UA setup now adds connections to established workspaces through the existing
+combined revision transaction, preserving active mappings/collection and clean
+retained drafts. A Windows secured simulator rehearsal covered setup callbacks,
+reopen, selection/apply, a real source reading and verified disposable WAL.
+Generic business setup and manual native-terminal/live-handover qualification
+remain open; see [setup status](adapter-connection-setup.md).
+
 The [native HTTP GET primitive](native-http-read.md) is implemented and fixture
 tested. Native delivery/checkpoint composition and compatibility migration remain
 the next Rust integration-host slice; the TUI still uses its compatibility runner.

@@ -231,7 +231,16 @@ impl Backend {
         self.restore(saved).map(Some)
     }
 
-    fn restore(&mut self, saved: Saved) -> anyhow::Result<WorkspaceLoad> {
+    fn restore(&mut self, mut saved: Saved) -> anyhow::Result<WorkspaceLoad> {
+        let store = crate::state::store(&self.config);
+        let current_base = collection_head(&self.config, &store)?;
+        if saved.collection_base != current_base
+            && let Some(collection) = applied_draft_collection(&self.config, &saved)?
+        {
+            saved.collection = collection.clone();
+            saved.original_collection = collection;
+            saved.collection_base = current_base;
+        }
         if saved.version != 1 {
             return Err(anyhow!("unsupported retained workspace version"));
         }
@@ -463,10 +472,7 @@ struct ProposedSecurity {
     mode: String,
 }
 
-fn first_connection_candidate(
-    config: &Path,
-    proposal: &Path,
-) -> anyhow::Result<(String, String, String)> {
+fn read_connection_proposal(config: &Path, proposal: &Path) -> anyhow::Result<ProposedDevice> {
     let state = crate::state::dir(config);
     let directory = state.join(CONNECTION_PROPOSALS).canonicalize()?;
     let proposal = proposal.canonicalize()?;
@@ -477,18 +483,32 @@ fn first_connection_candidate(
     {
         anyhow::bail!("Use an unchanged proposal saved by this workspace");
     }
-    let proposal: ConnectionProposal = toml::from_str(&text)?;
+    let mut proposal: ConnectionProposal = toml::from_str(&text)?;
     let [device] = proposal.opcua.device.as_slice() else {
         anyhow::bail!("A proposal must contain exactly one OPC UA connection");
     };
     if device.security.mode != "sign_and_encrypt" {
-        anyhow::bail!("A first connection must use sign-and-encrypt");
+        anyhow::bail!("A new connection must use sign-and-encrypt");
     }
     validate_connection_endpoint(&device.endpoint)?;
     let trust = Path::new(&device.pki_dir);
     if !trust.is_absolute() || !trust.is_dir() {
         anyhow::bail!("The proposal's OPC UA trust directory is unavailable");
     }
+    proposal
+        .opcua
+        .device
+        .pop()
+        .ok_or_else(|| anyhow!("Missing proposed connection"))
+}
+
+fn first_connection_candidate(
+    config: &Path,
+    proposal: &Path,
+) -> anyhow::Result<(String, String, String)> {
+    let device = read_connection_proposal(config, proposal)?;
+    let state = crate::state::dir(config);
+    let trust = Path::new(&device.pki_dir);
     let base = config_text(config)?;
     let store = crate::state::store(config);
     if !Channels::parse(&base)?.opcua.devices.is_empty()
@@ -525,6 +545,14 @@ pub(crate) fn add_first_connection(
     confirm_base: Option<&str>,
 ) -> anyhow::Result<()> {
     let Some(expected) = confirm_base else {
+        if established_workspace(config)? {
+            let candidate = additional_connection_candidate(config, proposal)?;
+            println!(
+                "Proposed connection: {}\nExisting collection and mappings are preserved; new collection is disabled.\nConfirm base: {}",
+                candidate.description, candidate.digest
+            );
+            return Ok(());
+        }
         let (base, _, id) = first_connection_candidate(config, proposal)?;
         println!(
             "Proposed first connection: {id}\nCollection remains disabled.\nConfirm base: {base}"
@@ -533,7 +561,11 @@ pub(crate) fn add_first_connection(
     };
     let _workspace =
         crate::mapping_export::lock_destination(&crate::state::dir(config).join(DRAFT))?;
-    let id = confirm_connection(config, proposal, expected)?;
+    let id = if established_workspace(config)? {
+        confirm_additional_connection(config, proposal, expected, None)?
+    } else {
+        confirm_connection(config, proposal, expected)?
+    };
     println!("Configured {id}. Open Configure to browse and select signals.");
     Ok(())
 }
@@ -554,6 +586,185 @@ fn confirm_connection(config: &Path, proposal: &Path, expected: &str) -> anyhow:
             .unwrap_or(Path::new(".")),
     )?;
     Ok(id)
+}
+
+fn established_workspace(config: &Path) -> anyhow::Result<bool> {
+    let store = crate::state::store(config);
+    Ok(!Channels::load(config)?.opcua.devices.is_empty()
+        || mapping_bundle::current_name(&store)?.is_some()
+        || mapping_bundle::current(&store)?.mapping.try_exists()?)
+}
+
+struct AdditionalConnection {
+    digest: String,
+    collection_base: String,
+    mapping_base: String,
+    collection: Vec<u8>,
+    mapping: Vec<u8>,
+    description: String,
+}
+
+/// Rebase only an already-applied draft across empty connection additions.
+/// Saved engineer edits, mapping changes and nonempty collection changes refuse.
+fn applied_draft_collection(config: &Path, saved: &Saved) -> anyhow::Result<Option<Collection>> {
+    let store = crate::state::store(config);
+    if saved.version != 1
+        || serde_json::to_vec(&saved.collection)? != serde_json::to_vec(&saved.original_collection)?
+    {
+        return Ok(None);
+    }
+    let Some(metadata) = kyubi_mapping_csv::read_export_metadata(saved.mapping.as_bytes())? else {
+        return Ok(None);
+    };
+    let mapping_base = mapping_commit::head_digest(&store)?;
+    if mapping_base == "none" || metadata.base_digest != mapping_base {
+        return Ok(None);
+    }
+    let current_mapping = std::fs::read(mapping_bundle::current(&store)?.mapping)?;
+    if kyubi_mapping_csv::write_mapping(&kyubi_mapping_csv::read_mapping(
+        saved.mapping.as_bytes(),
+    )?)? != kyubi_mapping_csv::write_mapping(&kyubi_mapping_csv::read_mapping(
+        &current_mapping,
+    )?)? {
+        return Ok(None);
+    }
+    let current = capture(config, &store)?;
+    let mut previous = current.clone();
+    let added: BTreeSet<_> = current
+        .opcua_connections
+        .iter()
+        .filter(|connection| {
+            !saved
+                .collection
+                .opcua_connections
+                .iter()
+                .any(|old| old.id == connection.id)
+        })
+        .map(|connection| connection.id.clone())
+        .collect();
+    if current
+        .devices
+        .iter()
+        .any(|device| added.contains(&device.id) && !device.channels.is_empty())
+    {
+        return Ok(None);
+    }
+    previous
+        .opcua_connections
+        .retain(|connection| !added.contains(&connection.id));
+    previous
+        .devices
+        .retain(|device| !added.contains(&device.id));
+    if serde_json::to_vec(&previous)? != serde_json::to_vec(&saved.collection)? {
+        return Ok(None);
+    }
+    Ok(Some(current))
+}
+fn additional_connection_candidate(
+    config: &Path,
+    proposal: &Path,
+) -> anyhow::Result<AdditionalConnection> {
+    let store = crate::state::store(config);
+    // Capture mapping, collection and their bases from one revision. Releasing
+    // this read/review lock before commit is safe: commit rechecks both bases.
+    let _revision = crate::mapping_export::lock_destination(&store)?;
+    mapping_commit::verify_active(&store)?;
+    if mapping_bundle::read_marker(&store)?.is_some() {
+        anyhow::bail!("Resolve the pending revision before adding a connection");
+    }
+    let draft_path = crate::state::dir(config).join(DRAFT);
+    let retained = file_digest(&draft_path)?;
+    if retained.is_some() {
+        let saved: Saved = serde_json::from_slice(&std::fs::read(&draft_path)?)?;
+        if applied_draft_collection(config, &saved)?.is_none() {
+            anyhow::bail!(
+                "Apply or explicitly retain unresolved mapping edits before adding a connection"
+            );
+        }
+    }
+    let device = read_connection_proposal(config, proposal)?;
+    let active = load_for_edit(config)?;
+    if active
+        .opcua
+        .devices
+        .iter()
+        .any(|configured| configured.id.as_str() == device.id)
+    {
+        anyhow::bail!("Connection ID already configured; choose a unique ID");
+    }
+    let mut collection = capture(config, &store)?;
+    collection.opcua_connections.push(OpcUaConnection {
+        id: device.id.clone(),
+        endpoint: device.endpoint.clone(),
+        pki_dir: device.pki_dir.clone(),
+    });
+    collection.devices.push(Device {
+        id: device.id.clone(),
+        channels: Vec::new(),
+    });
+    let collection = serde_json::to_vec_pretty(&collection)?;
+    validate_collection(config, &collection)?;
+    let mapping_base = mapping_commit::head_digest(&store)?;
+    let mapping = if mapping_base == "none" {
+        kyubi_mapping_csv::write_mapping(&[])?
+    } else {
+        std::fs::read(mapping_bundle::current(&store)?.mapping)?
+    };
+    let collection_base = collection_head(config, &store)?;
+    let digest = mapping_commit::digest_of(&serde_json::to_vec(&(
+        &mapping_base,
+        &collection_base,
+        &collection,
+        &retained,
+    ))?);
+    Ok(AdditionalConnection {
+        digest,
+        mapping_base,
+        collection_base,
+        mapping,
+        collection,
+        description: format!(
+            "{} at {} (PKI: {})",
+            device.id, device.endpoint, device.pki_dir
+        ),
+    })
+}
+fn confirm_additional_connection(
+    config: &Path,
+    proposal: &Path,
+    expected: &str,
+    by: Option<&str>,
+) -> anyhow::Result<String> {
+    let candidate = additional_connection_candidate(config, proposal)?;
+    if candidate.digest != expected {
+        anyhow::bail!("Workspace configuration or proposal changed; review the connection again");
+    }
+    let store = crate::state::store(config);
+    let active = validate_collection(config, &candidate.collection)?;
+    let change = kyubi_core::MappingChange {
+        by: crate::mapping_history::who(by)?,
+        at: crate::log_view::now(),
+        file: "connection-proposal.toml".into(),
+        added: 0,
+        changed: 0,
+        removed: 0,
+        approved: Default::default(),
+        provenance: None,
+    };
+    mapping_commit::commit_inner(
+        &store,
+        &candidate.mapping,
+        None,
+        &active.edge_id(None)?,
+        change,
+        &candidate.mapping_base,
+        Some(mapping_commit::CollectionCommit {
+            config,
+            expected: &candidate.collection_base,
+            bytes: &candidate.collection,
+        }),
+    )?;
+    Ok(candidate.description)
 }
 
 impl WorkspaceIo for Backend {
@@ -719,6 +930,14 @@ impl WorkspaceIo for Backend {
         draft: &ConnectionPreviewDraft,
     ) -> Result<ConnectionReview, String> {
         let path = self.saved_proposal(draft)?;
+        if established_workspace(&self.config).map_err(|error| format!("{error:#}"))? {
+            let candidate = additional_connection_candidate(&self.config, path)
+                .map_err(|error| format!("{error:#}"))?;
+            return Ok(ConnectionReview {
+                digest: candidate.digest,
+                summary: candidate.description,
+            });
+        }
         let (digest, _, summary) =
             first_connection_candidate(&self.config, path).map_err(|error| format!("{error:#}"))?;
         Ok(ConnectionReview { digest, summary })
@@ -732,7 +951,12 @@ impl WorkspaceIo for Backend {
         let path = self.saved_proposal(draft)?;
         let id = DeviceId::new(&draft.id).map_err(|error| error.to_string())?;
         let description =
-            confirm_connection(&self.config, path, digest).map_err(|error| format!("{error:#}"))?;
+            if established_workspace(&self.config).map_err(|error| format!("{error:#}"))? {
+                confirm_additional_connection(&self.config, path, digest, self.by.as_deref())
+            } else {
+                confirm_connection(&self.config, path, digest)
+            }
+            .map_err(|error| format!("{error:#}"))?;
         match capture(&self.config, &crate::state::store(&self.config)) {
             Ok(collection) => {
                 self.collection = collection;

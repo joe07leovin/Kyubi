@@ -18,12 +18,13 @@ use opcua::client::SessionPollResult;
 use opcua::types::StatusCode;
 use tokio::sync::watch;
 
+#[cfg(test)]
 use crate::channels::Channels;
 use crate::cli::BrowseArgs;
 
 /// Runs the command.
 pub fn run(config: &Path, args: &BrowseArgs) -> anyhow::Result<()> {
-    let channels = Channels::load(config)?;
+    let channels = crate::workspace::load_for_edit(config)?;
     for warning in channels.opcua.startup_warnings() {
         tracing::warn!("{warning}");
     }

@@ -23,6 +23,7 @@ pub struct SetupScreen {
     tested: bool,
     result: Option<Result<SetupReport, String>>,
     review: Option<SetupReview>,
+    configured: bool,
 }
 impl SetupScreen {
     /// Invalid/ambiguous declarations fail closed before editable forms open.
@@ -46,6 +47,7 @@ impl SetupScreen {
                 ))
             },
             review: None,
+            configured: false,
         }
     }
     /// Poll only the setup worker; terminal input never performs network I/O.
@@ -59,6 +61,10 @@ impl SetupScreen {
             return true;
         }
         false
+    }
+    /// Distinguish successful configuration from simply leaving the form.
+    pub fn did_configure(&self) -> bool {
+        self.configured
     }
     /// True closes the form. Activation messages go back to the workspace.
     pub fn key(
@@ -79,6 +85,7 @@ impl SetupScreen {
                         match io.confirm_setup(draft, &review.digest) {
                             Ok(result) => {
                                 *message = result;
+                                self.configured = true;
                                 return true;
                             }
                             Err(error) => {

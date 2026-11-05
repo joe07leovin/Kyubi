@@ -10,12 +10,11 @@ use std::path::Path;
 use kyubi_connectors::opcua::{application_uri, create_client_certificate};
 
 use crate::browse::find;
-use crate::channels::Channels;
 use crate::cli::CertCreateArgs;
 
 /// Runs `cert create`.
 pub fn create(config: &Path, args: &CertCreateArgs) -> anyhow::Result<()> {
-    let channels = Channels::load(config)?;
+    let channels = crate::workspace::load_for_edit(config)?;
     let device = find(&channels.opcua, &args.device)?;
     let edge = channels.edge_id(args.edge.as_deref())?;
     let cert = create_client_certificate(device, &edge, args.days, args.replace)?;

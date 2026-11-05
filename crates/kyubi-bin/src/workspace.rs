@@ -1,5 +1,6 @@
 //! Durable workspace collection overlays and the composition boundary (ADR 0020).
-//! Credentials and connection settings stay in the original configuration.
+//! Existing connection settings stay in the original configuration; reviewed
+//! OPC UA additions are kept with collection intent in immutable bundles.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -21,6 +22,17 @@ pub(crate) struct Collection {
     /// Binds non-channel adapter settings without copying credentials to a draft.
     pub config_digest: String,
     pub devices: Vec<Device>,
+    /// Reviewed OPC UA additions live with collection intent in the same bundle.
+    /// Absent in older revisions; empty additions preserve their serialized shape.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opcua_connections: Vec<OpcUaConnection>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OpcUaConnection {
+    pub id: String,
+    pub endpoint: String,
+    pub pki_dir: String,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,9 +88,8 @@ fn decode(bytes: &[u8]) -> anyhow::Result<Collection> {
     Ok(collection)
 }
 
-/// Rebuild only the channel lists. Endpoint/security/reconnect/queue limits and
-/// credential references remain in the original connector configuration and are
-/// revalidated by the existing connector validator for every candidate.
+/// Preserve base connector settings, insert reviewed secured additions, then
+/// rebuild channel lists. Every candidate uses the existing connector validator.
 fn overlay(
     config: &Path,
     text: &str,
@@ -91,6 +102,57 @@ fn overlay(
         ));
     }
     let mut document: toml::Value = toml::from_str(text)?;
+    if !collection.opcua_connections.is_empty() {
+        let opcua = document
+            .as_table_mut()
+            .ok_or_else(|| anyhow!("invalid configuration"))?
+            .entry("opcua")
+            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+        let devices = opcua
+            .as_table_mut()
+            .ok_or_else(|| anyhow!("invalid OPC UA configuration"))?
+            .entry("device")
+            .or_insert_with(|| toml::Value::Array(Vec::new()))
+            .as_array_mut()
+            .ok_or_else(|| anyhow!("invalid OPC UA connections"))?;
+        for connection in &collection.opcua_connections {
+            if !Path::new(&connection.pki_dir).is_absolute() {
+                return Err(anyhow!(
+                    "additional connection needs an absolute PKI trust directory"
+                ));
+            }
+            if devices.iter().any(|device| {
+                device.get("id").and_then(toml::Value::as_str) == Some(connection.id.as_str())
+            }) {
+                return Err(anyhow!(
+                    "connection ID already configured: {}",
+                    connection.id
+                ));
+            }
+            let mut device = toml::Table::new();
+            device.insert("id".into(), toml::Value::String(connection.id.clone()));
+            device.insert(
+                "endpoint".into(),
+                toml::Value::String(connection.endpoint.clone()),
+            );
+            device.insert(
+                "pki_dir".into(),
+                toml::Value::String(connection.pki_dir.clone()),
+            );
+            device.insert(
+                "security".into(),
+                toml::Value::Table(
+                    [(
+                        "mode".into(),
+                        toml::Value::String("sign_and_encrypt".into()),
+                    )]
+                    .into_iter()
+                    .collect(),
+                ),
+            );
+            devices.push(toml::Value::Table(device));
+        }
+    }
     let devices = document
         .get_mut("opcua")
         .and_then(|v| v.get_mut("device"))
@@ -230,6 +292,7 @@ pub(crate) fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection>
     let channels = Channels::load(config)?;
     Ok(Collection {
         version: 1,
+        opcua_connections: Vec::new(),
         config_digest: mapping_commit::digest_of(config_text(config)?.as_bytes()),
         devices: channels
             .opcua

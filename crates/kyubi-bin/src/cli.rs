@@ -742,7 +742,7 @@ pub enum WorkspaceCommand {
     },
     /// Preview a combined revision; --yes applies it and requires run restart.
     Apply(WorkspaceApplyArgs),
-    /// Review an inactive proposal for the first connection in a fresh workspace.
+    /// Review an inactive connection proposal without changing existing collection.
     AddConnection {
         /// Proposal TOML saved by Configure.
         proposal: PathBuf,

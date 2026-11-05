@@ -514,13 +514,21 @@ impl WorkspaceApp {
                 self.screen = Screen::BusinessPreview(status);
             }
             Screen::Setup(mut form) => {
-                if form.key(
-                    key,
-                    self.io.as_mut(),
-                    &mut self.message,
-                    self.draft.is_some() || self.dirty,
-                ) {
+                if form.key(key, self.io.as_mut(), &mut self.message, self.dirty) {
                     self.connections = self.io.connections();
+                    if form.did_configure() {
+                        match self.io.resume() {
+                            Ok(load) => {
+                                self.dirty = load.as_ref().is_some_and(|load| !load.saved);
+                                self.draft = load.map(|load| load.workspace);
+                                self.connection = self.connections.len().saturating_sub(1);
+                                self.connection_focus = true;
+                            }
+                            Err(error) => self
+                                .message
+                                .push_str(&format!(" Retained draft refresh: {error}")),
+                        }
+                    }
                 } else {
                     self.screen = Screen::Setup(form);
                 }

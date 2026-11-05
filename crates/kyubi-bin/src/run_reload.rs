@@ -628,6 +628,7 @@ encoding="f64be"
         let bytes = std::fs::read(held.mapping).unwrap();
         let collection = crate::workspace::Collection {
             version: 1,
+            opcua_connections: Vec::new(),
             config_digest: crate::mapping_commit::digest_of(&std::fs::read(&watch.config).unwrap()),
             devices: vec![crate::workspace::Device {
                 id: "plc".into(),

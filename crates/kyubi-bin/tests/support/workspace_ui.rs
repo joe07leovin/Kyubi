@@ -47,6 +47,268 @@ fn connection_preview_rejects_invalid_inputs_without_changing_configuration() {
 }
 
 #[test]
+fn additional_connection_preserves_config_mapping_and_collection_through_reopen_and_apply() {
+    let (dir, config) = fixture();
+    let mut backend = Backend::new(&config, Some("tester".into())).unwrap();
+    let mut original = discover_fixture(&config, &mut backend, None, &report());
+    let key = SignalKey::of(&original.catalog()[0]);
+    original.answer_row(&key, MappingStatus::Confirmed).unwrap();
+    backend.apply(&original).unwrap();
+    let store = crate::state::store(&config);
+    let config_before = std::fs::read(&config).unwrap();
+    let mapping_before = std::fs::read(mapping_bundle::current(&store).unwrap().mapping).unwrap();
+    let baseline = capture(&config, &store).unwrap();
+    let retained_before = std::fs::read(&backend.path).unwrap();
+    let draft = ConnectionPreviewDraft {
+        id: "second-plc".into(),
+        endpoint: "opc.tcp://127.0.0.1:4841".into(),
+        trust_directory: dir.path().display().to_string(),
+    };
+    backend.verified_connection = Some(draft.clone());
+    backend.save_connection_proposal(&draft).unwrap();
+    {
+        let store = crate::state::store(&config);
+        let _competing_revision = crate::mapping_export::lock_destination(&store).unwrap();
+        assert!(backend.review_first_connection(&draft).is_err());
+    }
+    let review = backend.review_first_connection(&draft).unwrap();
+    backend
+        .confirm_first_connection(&draft, &review.digest)
+        .unwrap();
+    assert_eq!(std::fs::read(&backend.path).unwrap(), retained_before);
+    let refreshed = backend.resume().unwrap().unwrap();
+    assert_eq!(
+        refreshed.workspace.base().collection_digest,
+        collection_head(&config, &store).unwrap()
+    );
+    assert_eq!(std::fs::read(&config).unwrap(), config_before);
+    assert_eq!(
+        std::fs::read(mapping_bundle::current(&store).unwrap().mapping).unwrap(),
+        mapping_before
+    );
+    assert_eq!(
+        serde_json::to_value(&capture(&config, &store).unwrap().devices[0]).unwrap(),
+        serde_json::to_value(&baseline.devices[0]).unwrap()
+    );
+    let active = load(&config).unwrap();
+    assert_eq!(active.opcua.devices.len(), 2);
+    assert_eq!(active.opcua.devices[0].channels.len(), 1);
+    assert!(active.opcua.devices[1].channels.is_empty());
+    drop(backend);
+    let mut backend = Backend::new(&config, Some("tester".into())).unwrap();
+    assert!(
+        backend
+            .connections()
+            .iter()
+            .any(|connection| connection.id.as_str() == "second-plc")
+    );
+    let channels = load_for_edit(&config).unwrap();
+    let discovered = merge_discovery(
+        &config,
+        &DeviceId::new("second-plc").unwrap(),
+        None,
+        &channels,
+        &report(),
+        &Default::default(),
+        &mut backend.collection,
+    )
+    .unwrap();
+    backend.collection = discovered.collection;
+    let mut selected = discovered.draft;
+    let key = SignalKey {
+        device: DeviceId::new("second-plc").unwrap(),
+        address: ChannelAddress::new("nsu=urn:line;s=A").unwrap(),
+    };
+    selected.select(key.clone(), true).unwrap();
+    selected.collect_selected(true);
+    backend.apply(&selected).unwrap();
+    let active = load(&config).unwrap();
+    assert_eq!(active.opcua.devices[0].channels.len(), 1);
+    assert_eq!(active.opcua.devices[1].channels.len(), 1);
+    assert_eq!(std::fs::read(&config).unwrap(), config_before);
+    mapping_commit::verify_active(&store).unwrap();
+}
+
+#[test]
+fn live_secured_setup_collects_and_seals_from_the_reopened_connection() {
+    use kyubi_core::{LogStore as _, Source as _};
+    let Some(endpoint) = std::env::var_os("KYUBI_TEST_OPCUA_SETUP_ENDPOINT") else {
+        return;
+    };
+    let certificate =
+        std::env::var_os("KYUBI_TEST_OPCUA_SETUP_CERT").expect("public fixture server certificate");
+    let (dir, config) = fixture();
+    let pki = dir.path().join("second-pki");
+    std::fs::create_dir(&pki).unwrap();
+    let edge = Channels::load(&config).unwrap().edge_id(None).unwrap();
+    let device =
+        kyubi_connectors::opcua::OpcUaDevice::builder("second-plc", endpoint.to_str().unwrap())
+            .secured_strongest(true, &pki)
+            .build()
+            .unwrap();
+    kyubi_connectors::opcua::create_client_certificate(&device, &edge, 1, false).unwrap();
+    let trusted = opcua::crypto::CertificateStore::new(&pki).trusted_certs_dir();
+    std::fs::create_dir_all(&trusted).unwrap();
+    let certificate = std::fs::read(certificate).unwrap();
+    let parsed = opcua::crypto::X509::from_der(&certificate).unwrap();
+    let name = opcua::crypto::CertificateStore::cert_file_name(&parsed);
+    std::fs::write(trusted.join(name), certificate).unwrap();
+    let draft = ConnectionPreviewDraft {
+        id: "second-plc".into(),
+        endpoint: endpoint.to_str().unwrap().into(),
+        trust_directory: pki.display().to_string(),
+    };
+    let mut backend = Backend::new(&config, Some("fixture-operator".into())).unwrap();
+    backend.start_connection_preview(&draft).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(100);
+    loop {
+        if let Some(result) = backend.poll_connection_preview() {
+            result.unwrap();
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "setup test deadline");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    backend.save_connection_proposal(&draft).unwrap();
+    let review = backend.review_first_connection(&draft).unwrap();
+    backend
+        .confirm_first_connection(&draft, &review.digest)
+        .unwrap();
+    drop(backend);
+    let mut backend = Backend::new(&config, Some("fixture-operator".into())).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let channels = load_for_edit(&config).unwrap();
+    let device = crate::browse::find(&channels.opcua, "second-plc").unwrap();
+    let report = runtime
+        .block_on(crate::browse::with_session(
+            device,
+            &edge,
+            async |session| {
+                Ok(
+                    kyubi_connectors::opcua::browse(session, &device.browse, Default::default())
+                        .await?,
+                )
+            },
+        ))
+        .unwrap();
+    let point = report
+        .variables
+        .iter()
+        .find(|variable| variable.node.to_string().contains("StepUp"))
+        .expect("fixture counter");
+    let selected_key = SignalKey {
+        device: device.id.clone(),
+        address: ChannelAddress::new(point.node.to_string()).unwrap(),
+    };
+    let found = merge_discovery(
+        &config,
+        &device.id,
+        None,
+        &channels,
+        &report,
+        &Default::default(),
+        &mut backend.collection,
+    )
+    .unwrap();
+    backend.collection = found.collection;
+    let mut selected = found.draft;
+    selected.select(selected_key.clone(), true).unwrap();
+    selected.collect_selected(true);
+    backend.apply(&selected).unwrap();
+    drop(backend);
+    let active = load(&config).unwrap();
+    let device = crate::browse::find(&active.opcua, "second-plc")
+        .unwrap()
+        .clone();
+    assert_eq!(device.channels.len(), 1);
+    let channel = device.channels[0].source_channel(&device.id).id();
+    let wal_dir = dir.path().join("live-wal");
+    runtime.block_on(async {
+        let mut source=kyubi_connectors::opcua::OpcUaSource::new(device,edge.clone(),kyubi_core::RunId::new(1),Arc::new(kyubi_connectors::SystemClock::new()),Arc::new(crate::log_view::NoAlarms));
+        source.connect().await.unwrap();
+        let stop=CancellationToken::new();
+        let mut stream=source.run(Box::pin(stop.clone().cancelled_owned()));
+        let reading=tokio::time::timeout(Duration::from_secs(30),async {
+            loop {
+                let event=std::future::poll_fn(|cx|stream.as_mut().poll_next(cx)).await.unwrap().unwrap();
+                if matches!(&event,kyubi_core::SourceEvent::Reading(value) if value.channel.id()==channel) {break event;}
+            }
+        }).await.unwrap();
+        stop.cancel();
+        tokio::time::timeout(Duration::from_secs(15),async {while std::future::poll_fn(|cx|stream.as_mut().poll_next(cx)).await.is_some() {}}).await.unwrap();
+        drop(stream);
+        let config=kyubi_wal::WalConfig::builder(&wal_dir,kyubi_core::LogId::raw(edge),kyubi_wal::LogMode::Sealing,Arc::new(crate::log_view::NoAlarms)).build().unwrap();
+        let mut wal=kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(config).await.unwrap();
+        assert_eq!(wal.append(vec![kyubi_core::Record::from(reading)]).await.unwrap().len(),1);
+        wal.close().await.unwrap();
+    });
+    crate::log_view::verify_to(&wal_dir, &mut Vec::new()).unwrap();
+}
+
+#[test]
+fn additional_connection_rejects_duplicate_stale_and_retained_draft_without_mutation() {
+    let (dir, config) = fixture();
+    let mut backend = Backend::new(&config, Some("tester".into())).unwrap();
+    let draft = ConnectionPreviewDraft {
+        id: "second-plc".into(),
+        endpoint: "opc.tcp://127.0.0.1:4841".into(),
+        trust_directory: dir.path().display().to_string(),
+    };
+    backend.verified_connection = Some(draft.clone());
+    backend.save_connection_proposal(&draft).unwrap();
+    let review = backend.review_first_connection(&draft).unwrap();
+    let changed = format!(
+        "{}\n# concurrent edit\n",
+        std::fs::read_to_string(&config).unwrap()
+    );
+    std::fs::write(&config, &changed).unwrap();
+    assert!(
+        backend
+            .confirm_first_connection(&draft, &review.digest)
+            .is_err()
+    );
+    assert!(
+        mapping_bundle::current_name(&crate::state::store(&config))
+            .unwrap()
+            .is_none()
+    );
+    std::fs::write(dir.path().join("state").join(DRAFT), b"retained").unwrap();
+    assert!(backend.review_first_connection(&draft).is_err());
+    std::fs::remove_file(dir.path().join("state").join(DRAFT)).unwrap();
+    let mut duplicate = draft.clone();
+    duplicate.id = "plc".into();
+    backend.verified_connection = Some(duplicate.clone());
+    backend.save_connection_proposal(&duplicate).unwrap();
+    assert!(backend.review_first_connection(&duplicate).is_err());
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), changed);
+}
+
+#[test]
+fn additional_connection_cli_reviews_then_commits_the_same_combined_revision() {
+    let (dir, config) = fixture();
+    let before = std::fs::read(&config).unwrap();
+    let draft = ConnectionPreviewDraft {
+        id: "cli-plc".into(),
+        endpoint: "opc.tcp://127.0.0.1:4841".into(),
+        trust_directory: dir.path().display().to_string(),
+    };
+    let proposal = write_connection_proposal(&crate::state::dir(&config), &draft).unwrap();
+    add_first_connection(&config, &proposal, None).unwrap();
+    assert!(
+        mapping_bundle::current_name(&crate::state::store(&config))
+            .unwrap()
+            .is_none()
+    );
+    let review = additional_connection_candidate(&config, &proposal).unwrap();
+    add_first_connection(&config, &proposal, Some(&review.digest)).unwrap();
+    assert_eq!(std::fs::read(&config).unwrap(), before);
+    assert_eq!(load(&config).unwrap().opcua.devices.len(), 2);
+}
+
+#[test]
 fn connection_save_requires_tested_settings_and_leaves_active_config_intact() {
     let (dir, config) = fixture();
     let before = std::fs::read(&config).unwrap();

@@ -1,6 +1,6 @@
 id = "opcua"
 label = "OPC UA"
-description = "Read-only discovery · Sign and encrypt · Anonymous login · First-connection activation only"
+description = "Read-only discovery · Sign and encrypt · Anonymous login · Reviewed connection activation"
 
 [[fields]]
 id = "id"
