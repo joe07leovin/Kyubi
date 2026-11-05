@@ -111,6 +111,9 @@ deployment requires validation for its intended use.
 
 ## Development
 
+Every developer and agent must read [rules.md](rules.md) before each development
+pass and follow its before-editing, implementation and pre-commit gates.
+
 The repository pins the Rust toolchain in [rust-toolchain.toml](rust-toolchain.toml).
 The domain and ports live in `crates/kyubi-core`. Protocol, storage, publishing,
 and export adapters live in their own crates. `crates/kyubi-bin` wires them

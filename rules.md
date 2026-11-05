@@ -5,6 +5,75 @@ planning, editing, reviewing or claiming completion. Follow the user's current
 scope and explicit decisions; do not silently weaken these rules or treat a
 roadmap as permission for unrelated changes.
 
+## Mandatory workflow for every development pass
+
+This applies to every developer, human or agent, and every bug fix, feature,
+refactor, review or documentation pass. Reading these rules is the first step,
+not something to do only when reminded. A pass is one coherent change with an
+explicit user-visible outcome; it is not automatically a completed milestone.
+
+### Before editing: establish the contract
+
+- Read this file and applicable instructions; verify checkout/origin/status.
+- State the requested outcome, current evidence, acceptance criteria and scope.
+  Identify the actual CLI/TUI entry point and what must work after reopening.
+- Identify ownership: shared domain/application capability, infrastructure,
+  adapter-specific rule, composition registration, and presentation. Explain
+  dependency direction and which existing ports/components will be reused.
+- Perform the variation check: what changes for a different protocol, vendor,
+  plugin language, UI, OS, storage location or cloud? Shared code must not need
+  edits merely because a new adapter is added. Put actual differences behind
+  declared capabilities/ports, not name checks or vendor conditionals.
+- Identify compatibility, data/audit, security, resource and concurrency risks;
+  choose the focused regression/workflow checks before implementing.
+
+### During implementation: enforce boundaries and usability
+
+- Implement common mechanisms in shared capabilities and protocol rules in
+  adapters. Composition may register/wire concrete implementations; it must not
+  become the home for reusable business logic or duplicate lifecycle engines.
+- Reject new shared-layer protocol/vendor imports, identity-name checks,
+  duplicated generic services, hardcoded endpoints/paths, platform assumptions
+  and deployment-tuning literals. Use validated settings and injected ports.
+- Check SOLID, cohesion, coupling and dependency direction in the actual diff.
+  Calling a class generic or exposing a trait does not establish loose coupling.
+- Include the shared TUI design, all relevant states, actionable errors and
+  structured presentation in the same pass. Reuse the application action across
+  interfaces; do not implement separate policy in a screen or transport handler.
+- Preserve existing data/callers and safety guarantees. Exercise failure,
+  cancellation, duplicate/stale/concurrent requests and recovery where affected.
+- If evidence exposes a boundary mistake, correct it before making another copy.
+  Do not defer architecture or usability debt merely to report a milestone done.
+
+### Before committing: mandatory review gates
+
+Review every item below against the final diff. Record PASS with concrete
+evidence, NOT APPLICABLE with a reason, or BLOCKED with the remaining work in
+the change's review/validation notes. Keep this proportionate; a short commit
+body or task report is sufficient, and no new reporting service is required.
+
+| Gate | Required evidence |
+|---|---|
+| Scope and ownership | Correct private checkout; only this pass's files; existing edits preserved. |
+| Agnosticism and coupling | Shared capability/adapter/composition boundaries identified; dependencies point inward; another adapter does not require shared UI/domain/runtime edits. |
+| Reuse | Existing mechanisms reused; no parallel implementation of durability, certificates, retries, policy or lifecycle. Claimed shared features work with two materially different consumers. |
+| Operator outcome and TUI | Acceptance path works through its normal entry point; consistent design/states; no raw JSON in ordinary flows; reopen/activation/collection evidence where relevant. |
+| Safety and compatibility | Existing formats/data/callers preserved; WAL, approvals, independent readback, ownership and ambiguous outcomes protected where affected. |
+| Security and resource bounds | Secret handling, trust/encryption, memory/queue/disk growth, timeouts, concurrency and cancellation reviewed where affected. |
+| Verification | Required scoped gates passed; regression and original-workflow evidence recorded; failures diagnosed and qualification gaps named. |
+| Documentation and delivery | Documentation matches behavior; precise completion scope; one coherent commit, verified private push, meaningful tag if warranted. |
+
+A failed or blocked required gate prevents calling the pass complete. Do not
+mark agnosticism NOT APPLICABLE merely because only one adapter is currently
+installed. A narrow adapter-only fix need not invent a second protocol, but
+must not introduce shared coupling; a shared-capability claim needs the second
+consumer proof. Documentation-only work still checks scope, architectural
+accuracy and delivery, with code/UI/runtime gates explicitly inapplicable.
+
+After a verified pass, continue the next already-authorized roadmap item without
+routine approval. Never substitute completion of a supporting pass for completion
+of the requested operator workflow.
+
 ## 1. Verify ownership and preserve work
 
 - Before editing, confirm branch, HEAD, working tree and origin. Work only in
