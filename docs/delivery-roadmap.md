@@ -12,6 +12,11 @@ reopen, selection/apply, a real source reading and verified disposable WAL.
 Generic business setup and manual native-terminal/live-handover qualification
 remain open; see [setup status](adapter-connection-setup.md).
 
+Secured OPC UA preparation is part of Add connection: optional managed PKI,
+reviewed client identity creation/public certificate display and explicit review
+of an observed server leaf. Existing material is never silently replaced.
+The PLC owner's client-trust decision remains external to Kyubi.
+
 The [native HTTP GET primitive](native-http-read.md) is implemented and fixture
 tested. Native delivery/checkpoint composition and compatibility migration remain
 the next Rust integration-host slice; the TUI still uses its compatibility runner.

@@ -33,8 +33,9 @@ pub use browse::{
     ValueRank, browse,
 };
 pub use certificate::{
-    CertificateError, ClientCertificate, DEFAULT_VALIDITY_DAYS, EXPIRY_WARNING, application_uri,
-    create_client_certificate, read_client_certificate,
+    CertificateError, ClientCertificate, DEFAULT_VALIDITY_DAYS, EXPIRY_WARNING,
+    ServerCertificateDetails, application_uri, create_client_certificate,
+    inspect_server_certificate, read_client_certificate,
 };
 pub use config::{
     Browse, ConfigError, ConfigWarning, DELIVERY_QUEUE_FLOOR, DELIVERY_QUEUE_MARGIN,

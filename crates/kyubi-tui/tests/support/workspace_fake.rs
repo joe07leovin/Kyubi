@@ -73,12 +73,63 @@ pub struct State {
     pub setup_adapters: Vec<kyubi_core::connection_setup::SetupAdapter>,
     pub setup_tested: Option<kyubi_core::connection_setup::SetupDraft>,
     pub setup_confirmed: bool,
+    pub setup_action_started: bool,
+    pub setup_action_completed: bool,
 }
 pub struct Fake {
     pub state: Arc<Mutex<State>>,
     pub initial: Option<MappingWorkspace>,
 }
 impl WorkspaceIo for Fake {
+    fn review_setup_action(
+        &self,
+        _draft: &kyubi_core::connection_setup::SetupDraft,
+        _action: &str,
+    ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+        Ok(kyubi_core::connection_setup::SetupReview {
+            digest: "action-binding".into(),
+            report: kyubi_core::connection_setup::SetupReport {
+                summary: "Review local preparation".into(),
+                details: vec![
+                    ("SHA-256".into(), "ab".repeat(32)),
+                    (
+                        "Verification".into(),
+                        "Compare independently before confirming".into(),
+                    ),
+                ],
+            },
+        })
+    }
+    fn start_setup_action(
+        &mut self,
+        _draft: &kyubi_core::connection_setup::SetupDraft,
+        _action: &str,
+        digest: &str,
+    ) -> Result<(), String> {
+        assert_eq!(digest, "action-binding");
+        let mut state = self.state.lock().unwrap();
+        state.setup_action_started = true;
+        state.setup_action_completed = false;
+        Ok(())
+    }
+    fn poll_setup_action(
+        &mut self,
+    ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
+        let mut state = self.state.lock().unwrap();
+        if state.setup_action_started && !state.setup_action_completed {
+            state.setup_action_completed = true;
+            Some(Ok(kyubi_core::connection_setup::SetupReport {
+                summary: "Local preparation completed".into(),
+                details: vec![("Public certificate".into(), "fixture/own/cert.der".into())],
+            }))
+        } else {
+            None
+        }
+    }
+    fn setup_action_busy(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        state.setup_action_started && !state.setup_action_completed
+    }
     fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
         Ok(self.state.lock().unwrap().setup_adapters.clone())
     }

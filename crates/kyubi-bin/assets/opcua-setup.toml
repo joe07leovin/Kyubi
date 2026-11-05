@@ -2,6 +2,18 @@ id = "opcua"
 label = "OPC UA"
 description = "Read-only discovery · Sign and encrypt · Anonymous login · Reviewed connection activation"
 
+[[actions]]
+id = "client_identity"
+label = "Create or show client certificate"
+
+[[actions]]
+id = "trust_server"
+label = "Review and trust observed server certificate"
+
+[security]
+validity_days = 730
+certificate_bytes = 65536
+
 [[fields]]
 id = "id"
 label = "Connection ID"
@@ -18,7 +30,7 @@ max_bytes = 4096
 
 [[fields]]
 id = "trust_directory"
-label = "PKI trust directory"
-help = "Absolute path to existing, explicitly reviewed certificate trust"
-required = true
+label = "PKI directory (optional)"
+help = "Leave blank for a workspace-managed identity; Ctrl+P opens certificate preparation"
+required = false
 max_bytes = 32768

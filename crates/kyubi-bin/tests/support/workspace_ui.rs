@@ -3,6 +3,9 @@ use super::*;
 use kyubi_connectors::opcua::{BrowseReport, BrowsedVariable, LimitReached, ValueRank};
 use kyubi_core::mapping_workspace::{RowField, SharedField};
 use kyubi_core::{ActorId, PayloadEncoding};
+#[path = "../../../kyubi-connectors/tests/support/certs.rs"]
+#[allow(dead_code)]
+mod certificate_fixture;
 
 #[test]
 fn registered_setup_schema_and_host_binding_reject_untested_or_unknown_settings() {
@@ -138,27 +141,60 @@ fn live_secured_setup_collects_and_seals_from_the_reopened_connection() {
     let certificate =
         std::env::var_os("KYUBI_TEST_OPCUA_SETUP_CERT").expect("public fixture server certificate");
     let (dir, config) = fixture();
-    let pki = dir.path().join("second-pki");
-    std::fs::create_dir(&pki).unwrap();
     let edge = Channels::load(&config).unwrap().edge_id(None).unwrap();
-    let device =
-        kyubi_connectors::opcua::OpcUaDevice::builder("second-plc", endpoint.to_str().unwrap())
-            .secured_strongest(true, &pki)
-            .build()
-            .unwrap();
-    kyubi_connectors::opcua::create_client_certificate(&device, &edge, 1, false).unwrap();
-    let trusted = opcua::crypto::CertificateStore::new(&pki).trusted_certs_dir();
-    std::fs::create_dir_all(&trusted).unwrap();
-    let certificate = std::fs::read(certificate).unwrap();
-    let parsed = opcua::crypto::X509::from_der(&certificate).unwrap();
-    let name = opcua::crypto::CertificateStore::cert_file_name(&parsed);
-    std::fs::write(trusted.join(name), certificate).unwrap();
-    let draft = ConnectionPreviewDraft {
-        id: "second-plc".into(),
-        endpoint: endpoint.to_str().unwrap().into(),
-        trust_directory: pki.display().to_string(),
-    };
     let mut backend = Backend::new(&config, Some("fixture-operator".into())).unwrap();
+    let setup = kyubi_core::connection_setup::SetupDraft {
+        adapter: "opcua".into(),
+        values: [
+            ("id".into(), "second-plc".into()),
+            ("endpoint".into(), endpoint.to_str().unwrap().into()),
+            ("trust_directory".into(), String::new()),
+        ]
+        .into(),
+    };
+    let draft = opcua_setup_draft(&config, &setup).unwrap();
+    let pki = Path::new(&draft.trust_directory);
+    assert!(!pki.exists());
+    let review = backend
+        .review_setup_action(&setup, "client_identity")
+        .unwrap();
+    assert!(!pki.exists());
+    backend
+        .start_setup_action(&setup, "client_identity", &review.digest)
+        .unwrap();
+    wait_setup_action(&mut backend).unwrap();
+    backend.start_connection_preview(&draft).unwrap();
+    assert!(
+        wait_connection_test(&mut backend)
+            .unwrap_err()
+            .contains("not trusted")
+    );
+    let review = backend.review_setup_action(&setup, "trust_server").unwrap();
+    let expected = mapping_commit::digest_of(&std::fs::read(certificate).unwrap());
+    assert!(
+        review
+            .report
+            .details
+            .iter()
+            .any(|(label, value)| label == "SHA-256" && value == &expected)
+    );
+    let store = opcua::crypto::CertificateStore::new(pki);
+    assert_eq!(
+        std::fs::read_dir(store.trusted_certs_dir())
+            .unwrap()
+            .count(),
+        0
+    );
+    backend
+        .start_setup_action(&setup, "trust_server", &review.digest)
+        .unwrap();
+    wait_setup_action(&mut backend).unwrap();
+    assert_eq!(
+        std::fs::read_dir(store.trusted_certs_dir())
+            .unwrap()
+            .count(),
+        1
+    );
     backend.start_connection_preview(&draft).unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(100);
     loop {
@@ -246,6 +282,191 @@ fn live_secured_setup_collects_and_seals_from_the_reopened_connection() {
         wal.close().await.unwrap();
     });
     crate::log_view::verify_to(&wal_dir, &mut Vec::new()).unwrap();
+}
+
+fn wait_setup_action(
+    backend: &mut Backend,
+) -> Result<kyubi_core::connection_setup::SetupReport, String> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(100);
+    loop {
+        if let Some(result) = backend.poll_setup_action() {
+            return result;
+        }
+        assert!(std::time::Instant::now() < deadline, "local setup deadline");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+fn wait_connection_test(backend: &mut Backend) -> Result<String, String> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(100);
+    loop {
+        if let Some(result) = backend.poll_connection_preview() {
+            return result;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "connection test deadline"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn certificate_preparation_requires_confirmation_and_preserves_existing_identity() {
+    let (_dir, config) = fixture();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let setup = kyubi_core::connection_setup::SetupDraft {
+        adapter: "opcua".into(),
+        values: [
+            ("id".into(), "new".into()),
+            ("endpoint".into(), "opc.tcp://localhost:4840".into()),
+            ("trust_directory".into(), String::new()),
+        ]
+        .into(),
+    };
+    let draft = opcua_setup_draft(&config, &setup).unwrap();
+    let store = opcua::crypto::CertificateStore::new(Path::new(&draft.trust_directory));
+    let review = backend
+        .review_setup_action(&setup, "client_identity")
+        .unwrap();
+    assert!(!Path::new(&draft.trust_directory).exists());
+    backend
+        .start_setup_action(&setup, "client_identity", "stale-review")
+        .unwrap();
+    assert!(wait_setup_action(&mut backend).is_err());
+    assert!(!Path::new(&draft.trust_directory).exists());
+    backend
+        .start_setup_action(&setup, "client_identity", &review.digest)
+        .unwrap();
+    let result = wait_setup_action(&mut backend).unwrap();
+    assert!(result.details.iter().any(|(label, _)| label == "SHA-256"));
+    let before = (
+        file_digest(&store.own_certificate_path()).unwrap(),
+        file_digest(&store.own_private_key_path()).unwrap(),
+    );
+    let review = backend
+        .review_setup_action(&setup, "client_identity")
+        .unwrap();
+    backend
+        .start_setup_action(&setup, "client_identity", &review.digest)
+        .unwrap();
+    wait_setup_action(&mut backend).unwrap();
+    assert_eq!(
+        before,
+        (
+            file_digest(&store.own_certificate_path()).unwrap(),
+            file_digest(&store.own_private_key_path()).unwrap()
+        )
+    );
+    std::fs::remove_file(store.own_certificate_path()).unwrap();
+    assert!(
+        backend
+            .review_setup_action(&setup, "client_identity")
+            .is_err()
+    );
+    assert_eq!(
+        file_digest(&store.own_private_key_path()).unwrap(),
+        before.1
+    );
+}
+
+#[test]
+fn server_trust_is_pinned_to_the_observed_connection_and_refuses_changed_material() {
+    let (dir, config) = fixture();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let setup = kyubi_core::connection_setup::SetupDraft {
+        adapter: "opcua".into(),
+        values: [
+            ("id".into(), "new".into()),
+            ("endpoint".into(), "opc.tcp://localhost:4840".into()),
+            (
+                "trust_directory".into(),
+                dir.path().join("pki").display().to_string(),
+            ),
+        ]
+        .into(),
+    };
+    let draft = opcua_setup_draft(&config, &setup).unwrap();
+    let store = opcua::crypto::CertificateStore::new(Path::new(&draft.trust_directory));
+    store.ensure_pki_path().unwrap();
+    assert!(backend.review_setup_action(&setup, "trust_server").is_err());
+    let now = std::time::SystemTime::now();
+    let made = certificate_fixture::server_certificate(
+        dir.path(),
+        "urn:kyubi:setup-fixture",
+        now - Duration::from_secs(60),
+        now + Duration::from_secs(3600),
+    );
+    let bytes = made.der;
+    let certificate = opcua::crypto::X509::from_der(&bytes).unwrap();
+    let wrong_host =
+        kyubi_connectors::opcua::OpcUaDevice::builder("new", "opc.tcp://wrong.invalid:4840")
+            .secured_strongest(true, dir.path())
+            .build()
+            .unwrap();
+    assert!(matches!(
+        kyubi_connectors::opcua::inspect_server_certificate(
+            &wrong_host,
+            &bytes,
+            crate::log_view::now()
+        ),
+        Err(kyubi_connectors::opcua::SessionError::ServerCertificateHostname { .. })
+    ));
+    let correct_host =
+        kyubi_connectors::opcua::OpcUaDevice::builder("new", "opc.tcp://localhost:4840")
+            .secured_strongest(true, dir.path())
+            .build()
+            .unwrap();
+    let expired = kyubi_core::TimestampMs::new(
+        certificate
+            .not_after()
+            .unwrap()
+            .timestamp_millis()
+            .saturating_add(1),
+    );
+    assert!(matches!(
+        kyubi_connectors::opcua::inspect_server_certificate(&correct_host, &bytes, expired),
+        Err(kyubi_connectors::opcua::SessionError::ServerCertificateExpired { .. })
+    ));
+    let name = opcua::crypto::CertificateStore::cert_file_name(&certificate);
+    let rejected = store.rejected_certs_dir().join(&name);
+    let target = store.trusted_certs_dir().join(&name);
+    std::fs::write(&rejected, &bytes).unwrap();
+    let error = anyhow::Error::new(
+        kyubi_connectors::opcua::SessionError::ServerCertificateUntrusted {
+            thumbprint: certificate.thumbprint().as_hex_string(),
+            file: rejected.clone(),
+        },
+    );
+    *backend.observed_certificate.lock().unwrap() = setup_security::observed(&draft, &error);
+    let review = backend.review_setup_action(&setup, "trust_server").unwrap();
+    assert!(!target.exists());
+    std::fs::write(&rejected, b"changed").unwrap();
+    assert!(backend.review_setup_action(&setup, "trust_server").is_err());
+    backend
+        .start_setup_action(&setup, "trust_server", &review.digest)
+        .unwrap_err();
+    assert!(!target.exists());
+    std::fs::write(&rejected, &bytes).unwrap();
+    let mut changed = setup.clone();
+    changed
+        .values
+        .insert("endpoint".into(), "opc.tcp://other.invalid:4840".into());
+    assert!(
+        backend
+            .review_setup_action(&changed, "trust_server")
+            .is_err()
+    );
+    std::fs::write(&target, b"existing-trust").unwrap();
+    assert!(backend.review_setup_action(&setup, "trust_server").is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"existing-trust");
+    std::fs::remove_file(&target).unwrap();
+    backend
+        .start_setup_action(&setup, "trust_server", &review.digest)
+        .unwrap();
+    wait_setup_action(&mut backend).unwrap();
+    assert_eq!(std::fs::read(&target).unwrap(), bytes);
+    assert!(!rejected.exists());
+    assert!(!store.own_private_key_path().exists());
 }
 
 #[test]

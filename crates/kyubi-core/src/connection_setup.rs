@@ -28,6 +28,16 @@ pub struct SetupAdapter {
     pub description: String,
     /// Ordered settings displayed by the shared form.
     pub fields: Vec<SetupField>,
+    /// Explicit host-reviewed setup operations; the renderer does not dispatch vendors.
+    pub actions: Vec<SetupAction>,
+}
+/// Adapter-declared local preparation or trust-review operation.
+#[derive(Debug, Clone)]
+pub struct SetupAction {
+    /// Stable host dispatch identifier.
+    pub id: String,
+    /// Operator-facing action name.
+    pub label: String,
 }
 /// Exact proposed settings. No executable configuration or credential values.
 #[derive(Clone, PartialEq, Eq)]
@@ -70,11 +80,17 @@ impl SetupAdapter {
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
         }
         let mut names = std::collections::BTreeSet::new();
+        let mut actions = std::collections::BTreeSet::new();
         if !identifier(&self.id)
             || self.label.trim().is_empty()
             || self.fields.is_empty()
             || self.fields.iter().any(|field| {
                 !identifier(&field.id) || field.label.trim().is_empty() || !names.insert(&field.id)
+            })
+            || self.actions.iter().any(|action| {
+                !identifier(&action.id)
+                    || action.label.trim().is_empty()
+                    || !actions.insert(&action.id)
             })
         {
             return Err("Invalid adapter setup declaration");

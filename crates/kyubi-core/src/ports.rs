@@ -316,6 +316,33 @@ pub trait WorkspaceIo: Send {
         None
     }
     /// Review only successfully tested settings, binding the current workspace.
+    fn review_setup_action(
+        &self,
+        _draft: &crate::connection_setup::SetupDraft,
+        _action: &str,
+    ) -> Result<crate::connection_setup::SetupReview, String> {
+        Err("Adapter preparation unavailable".into())
+    }
+    /// Execute only the exact explicitly reviewed local setup action.
+    fn start_setup_action(
+        &mut self,
+        _draft: &crate::connection_setup::SetupDraft,
+        _action: &str,
+        _digest: &str,
+    ) -> Result<(), String> {
+        Err("Adapter preparation unavailable".into())
+    }
+    /// Poll local preparation independently of read-only connection testing.
+    fn poll_setup_action(
+        &mut self,
+    ) -> Option<Result<crate::connection_setup::SetupReport, String>> {
+        None
+    }
+    /// An explicitly approved local mutation must settle before normal UI quit.
+    fn setup_action_busy(&self) -> bool {
+        false
+    }
+    /// Review only successfully tested settings, binding the current workspace.
     fn review_setup(
         &mut self,
         _draft: &crate::connection_setup::SetupDraft,

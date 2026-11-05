@@ -34,13 +34,51 @@ Existing WorkspaceIo implementors without a setup registration retain the legacy
 preview path for compatibility.
 
 Only OPC UA setup is registered in production so far. It requires
-sign-and-encrypt, anonymous login and an existing client identity with explicit
-server certificate trust. Established workspaces now add connections through the
+sign-and-encrypt and anonymous login. The TUI can now create/show its local client
+identity and explicitly review a captured server certificate; no PKI folder or
+manual certificate-generation command is required for a new managed identity.
+Established workspaces add connections through the
 existing combined mapping/collection revision transaction. The original config,
 mapping bytes and existing collection are preserved. New connections remain
 uncollected until signals are browsed, selected and applied. The old
 preconfigured openMAINT preview remains on Shift+B; it is not generic setup.
 No generic business adapter is advertised as installed before its runtime works.
+
+### Preparing a secured endpoint from scratch
+
+1. Enter a unique ID and endpoint. Leave PKI directory blank for the
+   workspace-managed identity, or enter an absolute directory for an existing one.
+2. Press Ctrl+P, select Create or show client certificate, review and confirm
+   with y. Esc returns from the result to settings. New private keys are owner-only
+   and never exported. Existing certificates/keys are not replaced; partial
+   identities require explicit repair rather than automatic regeneration.
+3. The result shows the public certificate path, application URI, fingerprint
+   and validity. Give only that public certificate to the PLC owner for read-only
+   access. Kyubi cannot approve its client on somebody else's server.
+4. Press Enter to test. An unknown server leaf is captured from that exact
+   attempt and remains untrusted. Ctrl+P offers Review and trust observed server
+   certificate. Review endpoint, subject, complete SHA-256 and validity; compare
+   the fingerprint independently with the owner before confirming y.
+5. Esc returns to settings; Enter tests again with all normal hostname, expiry,
+   URI and policy validation still enabled. Wrong-host or expired leaves cannot
+   be approved through preparation. Server-side client approval remains necessary
+   when required by the PLC.
+6. Only a successful test enables Ctrl+R configuration review and y confirmation.
+   Then browse/select signals and apply collection as above.
+
+Preparation is adapter-declared, not an OPC UA branch in the TUI. Local actions
+run off the UI thread, have their own review and do not count as a successful
+connection test. Details wrap and scroll so paths/fingerprints remain readable.
+Leaving an approved action does not retry/cancel it; normal quit waits for it to
+settle. Changing settings or the captured certificate invalidates the review.
+Only the pinned leaf moves from rejected to trusted; other trust material stays.
+
+Approved/completed local review receipts are flushed under
+`security-setup-receipts`, with OS actor, connection, time, review digest and
+certificate fingerprint. They contain no private key or session credential.
+They are local preparation evidence, not command approvals or a new WAL format;
+regulatory qualification remains on its separate verification track. A failure
+after a local effect remains visible and must be inspected before retrying.
 
 ## Verification and remaining acceptance
 
@@ -63,7 +101,10 @@ block setup review. No retained draft file is deleted by adding a connection.
 
 The Windows live rehearsal explicitly set `KYUBI_TEST_OPCUA_SETUP_ENDPOINT` and
 `KYUBI_TEST_OPCUA_SETUP_CERT` to a disposable simulator with a matching localhost
-certificate. It exercised the production setup backend's bounded test, proposal,
+certificate. It starts with no client identity or trusted leaf, creates the
+identity through reviewed preparation, captures the unknown server leaf, compares
+its displayed fingerprint against an independently obtained fixture certificate,
+explicitly trusts it, then retests. It exercises the backend's proposal,
 review, confirmation, reopen, browse and collection apply, then obtained a real
 reading through the normal source adapter, sealed it in a disposable WAL and
 verified the WAL. Without both settings that optional case does not run. The old

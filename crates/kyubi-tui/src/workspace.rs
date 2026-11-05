@@ -346,6 +346,13 @@ impl WorkspaceApp {
         if let Screen::Setup(form) = &mut self.screen {
             return form.poll(self.io.as_mut());
         }
+        if let Some(result) = self.io.poll_setup_action() {
+            self.message = match result {
+                Ok(report) => report.summary,
+                Err(error) => error,
+            };
+            return true;
+        }
         if let Some(result) = self.io.poll_connection_preview()
             && let Screen::ConnectionPreview(form) = &mut self.screen
             && form.pending
@@ -1092,6 +1099,10 @@ impl WorkspaceApp {
         if key.code == KeyCode::Char('q')
             || (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
         {
+            if self.io.setup_action_busy() {
+                self.message="Wait for approved local preparation to finish before quitting; no action is retried automatically.".into();
+                return false;
+            }
             if self.dirty {
                 self.screen = Screen::Quit;
                 return false;

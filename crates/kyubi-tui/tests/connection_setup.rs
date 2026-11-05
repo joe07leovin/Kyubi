@@ -21,6 +21,7 @@ fn adapter() -> SetupAdapter {
             required: true,
             max_bytes: std::num::NonZeroUsize::new(8).unwrap(),
         }],
+        actions: Vec::new(),
     }
 }
 fn shell() -> (Shell, Arc<Mutex<fake::State>>) {
@@ -126,4 +127,57 @@ fn existing_clean_mapping_can_review_but_unsaved_mapping_edits_block_setup() {
         }
         assert!(!state.lock().unwrap().setup_confirmed);
     }
+}
+
+#[test]
+fn local_preparation_requires_its_own_review_and_is_not_a_successful_connection_test() {
+    let (mut shell, state) = shell();
+    state.lock().unwrap().setup_adapters[0].actions =
+        vec![kyubi_core::connection_setup::SetupAction {
+            id: "prepare".into(),
+            label: "Prepare identity".into(),
+        }];
+    shell.key(key(KeyCode::Char('A')));
+    shell.key(key(KeyCode::Enter));
+    shell.key(key(KeyCode::Char('x')));
+    shell.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL));
+    assert!(text(&mut shell, 100, 28).contains("Prepare identity"));
+    shell.key(key(KeyCode::Char('y')));
+    assert!(!state.lock().unwrap().setup_action_started);
+    shell.key(key(KeyCode::Enter));
+    assert!(text(&mut shell, 100, 28).contains(&"ab".repeat(32)));
+    shell.key(key(KeyCode::Esc));
+    assert!(!state.lock().unwrap().setup_action_started);
+    shell.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL));
+    shell.key(key(KeyCode::Enter));
+    shell.key(key(KeyCode::Char('y')));
+    assert!(state.lock().unwrap().setup_action_started);
+    shell.tick();
+    assert!(text(&mut shell, 100, 28).contains("fixture/own/cert.der"));
+    shell.key(key(KeyCode::Esc));
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(text(&mut shell, 100, 28).contains("Test these exact settings"));
+    assert!(!state.lock().unwrap().setup_confirmed);
+}
+
+#[test]
+fn leaving_approved_preparation_keeps_quit_guard_until_background_completion() {
+    let (mut shell, state) = shell();
+    state.lock().unwrap().setup_adapters[0].actions =
+        vec![kyubi_core::connection_setup::SetupAction {
+            id: "prepare".into(),
+            label: "Prepare identity".into(),
+        }];
+    shell.key(key(KeyCode::Char('A')));
+    shell.key(key(KeyCode::Enter));
+    shell.key(key(KeyCode::Char('x')));
+    shell.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL));
+    shell.key(key(KeyCode::Enter));
+    shell.key(key(KeyCode::Char('y')));
+    shell.key(key(KeyCode::Esc));
+    assert!(!shell.key(key(KeyCode::Char('q'))));
+    assert!(text(&mut shell, 100, 28).contains("Wait for approved local preparation"));
+    shell.tick();
+    assert!(state.lock().unwrap().setup_action_completed);
+    assert!(shell.key(key(KeyCode::Char('q'))));
 }

@@ -25,6 +25,66 @@ pub const EXPIRY_WARNING: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// The RSA key size: 2048 bits, which every accepted policy allows.
 const KEY_BITS: u32 = 2048;
 
+/// Public server identity presented for an operator's trust decision.
+#[derive(Debug, Clone)]
+pub struct ServerCertificateDetails {
+    /// Certificate subject, without terminal control characters.
+    pub subject: String,
+    /// SHA-1 fingerprint used by OPC UA server administration tools.
+    pub thumbprint: String,
+    /// Beginning of validity, RFC 3339.
+    pub not_before: String,
+    /// End of validity, RFC 3339.
+    pub not_after: String,
+}
+/// Inspect a proposed trust leaf without trusting it. Full endpoint/policy/URI
+/// validation still runs during the subsequent normal connection test.
+pub fn inspect_server_certificate(
+    device: &OpcUaDevice,
+    bytes: &[u8],
+    now: TimestampMs,
+) -> Result<ServerCertificateDetails, super::session::SessionError> {
+    use super::session::SessionError;
+    let invalid = |reason: String| SessionError::ServerCertificateInvalid {
+        thumbprint: "unknown".into(),
+        reason,
+    };
+    let certificate =
+        X509::from_der(bytes).map_err(|_| invalid("Unreadable certificate".into()))?;
+    let thumbprint = certificate.thumbprint().as_hex_string();
+    certificate
+        .is_hostname_valid(device.endpoint.host())
+        .map_err(|_| SessionError::ServerCertificateHostname {
+            thumbprint: thumbprint.clone(),
+            host: device.endpoint.host().into(),
+        })?;
+    let before = certificate
+        .not_before()
+        .map_err(|_| invalid("Invalid certificate validity".into()))?;
+    let after = certificate
+        .not_after()
+        .map_err(|_| invalid("Invalid certificate validity".into()))?;
+    if before.timestamp_millis() > now.get() || after.timestamp_millis() <= now.get() {
+        return Err(SessionError::ServerCertificateExpired {
+            thumbprint,
+            not_before: before.to_rfc3339(),
+            not_after: after.to_rfc3339(),
+        });
+    }
+    let subject = certificate.subject_name();
+    if subject.chars().any(char::is_control) {
+        return Err(invalid(
+            "Certificate subject contains control characters".into(),
+        ));
+    }
+    Ok(ServerCertificateDetails {
+        subject,
+        thumbprint,
+        not_before: before.to_rfc3339(),
+        not_after: after.to_rfc3339(),
+    })
+}
+
 /// A device's client certificate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientCertificate {

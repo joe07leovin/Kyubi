@@ -16,6 +16,8 @@ use tokio_util::sync::CancellationToken;
 const BROWSE_BOUND: Duration = Duration::from_secs(90);
 const DRAFT: &str = "workspace-draft.json";
 const CONNECTION_PROPOSALS: &str = "connection-proposals";
+#[path = "setup_security.rs"]
+mod setup_security;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,6 +43,9 @@ struct Backend {
     storage: kyubi_core::ports::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
     connection_worker: Option<Receiver<Result<String, String>>>,
+    setup_action_worker:
+        Option<Receiver<Result<kyubi_core::connection_setup::SetupReport, String>>>,
+    observed_certificate: Arc<std::sync::Mutex<Option<setup_security::ObservedCertificate>>>,
     business_preview_worker: Option<Receiver<Result<crate::business_preview::Preview, String>>>,
     business_delivery_worker: Option<Receiver<Result<String, String>>>,
     business_delivery: Option<crate::business_preview::DeliveryPlan>,
@@ -128,6 +133,8 @@ impl Backend {
             },
             storage_worker: None,
             connection_worker: None,
+            setup_action_worker: None,
+            observed_certificate: Default::default(),
             business_preview_worker: None,
             business_delivery_worker: None,
             business_delivery: None,
@@ -360,7 +367,17 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
     validate_connection_endpoint(&draft.endpoint)?;
     let trust = Path::new(&draft.trust_directory);
     if !trust.is_absolute() || !trust.is_dir() {
-        anyhow::bail!("Enter the absolute path of an existing OPC UA trust directory");
+        anyhow::bail!(
+            "Enter an absolute path for PKI, or leave it blank for a managed identity. Use Ctrl+P to create or show the client certificate before testing."
+        );
+    }
+    let identity = opcua::crypto::CertificateStore::new(trust);
+    if !identity.own_certificate_path().try_exists()?
+        || !identity.own_private_key_path().try_exists()?
+    {
+        anyhow::bail!(
+            "Client identity is not ready. Use Ctrl+P → Create or show client certificate, then ask the PLC owner to trust its public certificate."
+        );
     }
     let channels = crate::channels::Channels::load(config)?;
     let device = kyubi_connectors::opcua::OpcUaDevice::builder(&draft.id, &draft.endpoint)
@@ -775,7 +792,7 @@ impl WorkspaceIo for Backend {
         &mut self,
         draft: &kyubi_core::connection_setup::SetupDraft,
     ) -> Result<(), String> {
-        let legacy = opcua_setup_draft(draft)?;
+        let legacy = opcua_setup_draft(&self.config, draft)?;
         self.start_connection_preview(&legacy)
     }
     fn poll_setup_test(
@@ -792,7 +809,7 @@ impl WorkspaceIo for Backend {
         &mut self,
         draft: &kyubi_core::connection_setup::SetupDraft,
     ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
-        let legacy = opcua_setup_draft(draft)?;
+        let legacy = opcua_setup_draft(&self.config, draft)?;
         self.save_connection_proposal(&legacy)?;
         let review = self.review_first_connection(&legacy)?;
         Ok(kyubi_core::connection_setup::SetupReview {
@@ -814,8 +831,52 @@ impl WorkspaceIo for Backend {
         draft: &kyubi_core::connection_setup::SetupDraft,
         digest: &str,
     ) -> Result<String, String> {
-        let legacy = opcua_setup_draft(draft)?;
+        let legacy = opcua_setup_draft(&self.config, draft)?;
         self.confirm_first_connection(&legacy, digest)
+    }
+    fn review_setup_action(
+        &self,
+        draft: &kyubi_core::connection_setup::SetupDraft,
+        action: &str,
+    ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+        if self.connection_worker.is_some() || self.setup_action_worker.is_some() {
+            return Err("Wait for the current setup operation to finish".into());
+        }
+        let draft = opcua_setup_draft(&self.config, draft)?;
+        let observed = self
+            .observed_certificate
+            .lock()
+            .map_err(|_| "Certificate review unavailable")?;
+        setup_security::review(&self.config, &draft, action, observed.as_ref())
+            .map_err(|error| format!("{error:#}"))
+    }
+    fn start_setup_action(
+        &mut self,
+        draft: &kyubi_core::connection_setup::SetupDraft,
+        action: &str,
+        digest: &str,
+    ) -> Result<(), String> {
+        self.review_setup_action(draft, action)?;
+        let draft = opcua_setup_draft(&self.config, draft)?;
+        let observed = self
+            .observed_certificate
+            .lock()
+            .map_err(|_| "Certificate review unavailable")?
+            .clone();
+        let (config, action, digest) = (self.config.clone(), action.to_owned(), digest.to_owned());
+        self.verified_connection = None;
+        self.setup_action_worker = Some(start_probe("kyubi-setup-security", move || {
+            setup_security::execute(&config, &draft, &action, &digest, observed.as_ref())
+        })?);
+        Ok(())
+    }
+    fn poll_setup_action(
+        &mut self,
+    ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
+        poll_probe(&mut self.setup_action_worker)
+    }
+    fn setup_action_busy(&self) -> bool {
+        self.setup_action_worker.is_some()
     }
     fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
         Some(self.storage.clone())
@@ -887,16 +948,31 @@ impl WorkspaceIo for Backend {
     }
 
     fn start_connection_preview(&mut self, draft: &ConnectionPreviewDraft) -> Result<(), String> {
-        if self.connection_worker.is_some() {
+        if self.connection_worker.is_some() || self.setup_action_worker.is_some() {
             return Err("Previous connection preview is still running".into());
         }
         let proposed = draft.clone();
         let config = self.config.clone();
         let diagnostics = self.diagnostics.clone();
         self.verified_connection = None;
+        let observed = self.observed_certificate.clone();
+        *observed
+            .lock()
+            .map_err(|_| "Certificate review unavailable")? = None;
         self.connection_worker = Some(start_probe("kyubi-connection-preview", move || {
             let _diagnostics = tracing::dispatcher::set_default(&diagnostics);
-            preview_connection(&config, &proposed)
+            let result = preview_connection(&config, &proposed);
+            if let Err(error) = &result {
+                let captured = setup_security::observed(&proposed, error);
+                let has_certificate = captured.is_some();
+                *observed
+                    .lock()
+                    .map_err(|_| anyhow!("Certificate review unavailable"))? = captured;
+                if has_certificate {
+                    return result.map_err(|error|error.context("Server certificate awaits explicit review. Use Ctrl+P → Review and trust observed server certificate, compare its fingerprint independently, then test again"));
+                }
+            }
+            result
         })?);
         self.pending_connection = Some(draft.clone());
         Ok(())
@@ -1238,6 +1314,14 @@ fn opcua_setup_schema() -> Result<kyubi_core::connection_setup::SetupAdapter, St
         label: String,
         description: String,
         fields: Vec<Field>,
+        actions: Vec<Action>,
+        security: setup_security::Settings,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Action {
+        id: String,
+        label: String,
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -1250,10 +1334,19 @@ fn opcua_setup_schema() -> Result<kyubi_core::connection_setup::SetupAdapter, St
     }
     let manifest: Manifest = toml::from_str(include_str!("../assets/opcua-setup.toml"))
         .map_err(|_| "Invalid bundled adapter setup declaration".to_owned())?;
+    let _security = manifest.security;
     Ok(SetupAdapter {
         id: manifest.id,
         label: manifest.label,
         description: manifest.description,
+        actions: manifest
+            .actions
+            .into_iter()
+            .map(|action| kyubi_core::connection_setup::SetupAction {
+                id: action.id,
+                label: action.label,
+            })
+            .collect(),
         fields: manifest
             .fields
             .into_iter()
@@ -1269,6 +1362,7 @@ fn opcua_setup_schema() -> Result<kyubi_core::connection_setup::SetupAdapter, St
 }
 
 fn opcua_setup_draft(
+    config: &Path,
     draft: &kyubi_core::connection_setup::SetupDraft,
 ) -> Result<ConnectionPreviewDraft, String> {
     opcua_setup_schema()?
@@ -1284,10 +1378,23 @@ fn opcua_setup_draft(
             .cloned()
             .ok_or_else(|| "Missing adapter setting".to_owned())
     };
+    let id = value("id")?;
+    let directory = value("trust_directory")?;
+    let directory = if directory.is_empty() {
+        crate::state::dir(config)
+            .canonicalize()
+            .map_err(|error| error.to_string())?
+            .join("opcua-identities")
+            .join(mapping_commit::digest_of(id.as_bytes()))
+            .display()
+            .to_string()
+    } else {
+        directory
+    };
     Ok(ConnectionPreviewDraft {
-        id: value("id")?,
+        id,
         endpoint: value("endpoint")?,
-        trust_directory: value("trust_directory")?,
+        trust_directory: directory,
     })
 }
 impl Drop for Backend {

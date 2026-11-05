@@ -17,6 +17,12 @@ pub fn create(config: &Path, args: &CertCreateArgs) -> anyhow::Result<()> {
     let channels = crate::workspace::load_for_edit(config)?;
     let device = find(&channels.opcua, &args.device)?;
     let edge = channels.edge_id(args.edge.as_deref())?;
+    let _identity_lock = if let Some(pki) = device.security.pki_dir() {
+        crate::mapping_bundle::create_dir_durable(pki)?;
+        Some(crate::mapping_export::lock_destination(&pki.join("setup"))?)
+    } else {
+        None
+    };
     let cert = create_client_certificate(device, &edge, args.days, args.replace)?;
     println!(
         "Created the client certificate of OPC UA device {:?}.

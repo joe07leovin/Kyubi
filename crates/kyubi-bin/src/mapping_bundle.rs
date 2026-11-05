@@ -215,7 +215,7 @@ fn sync_dir(dir: &Path) -> anyhow::Result<()> {
 /// Creates `dir` and any missing ancestors, flushing each parent so the new entries are durable.
 /// An ancestor that already exists is left alone; a level another process created in the meantime
 /// is accepted.
-fn create_dir_durable(dir: &Path) -> anyhow::Result<()> {
+pub(crate) fn create_dir_durable(dir: &Path) -> anyhow::Result<()> {
     let mut missing = Vec::new();
     let mut level = dir;
     while !level.exists() {

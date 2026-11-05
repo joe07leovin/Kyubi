@@ -24,6 +24,12 @@ pub struct SetupScreen {
     result: Option<Result<SetupReport, String>>,
     review: Option<SetupReview>,
     configured: bool,
+    actions_open: bool,
+    action_cursor: usize,
+    action_review: Option<String>,
+    working_action: bool,
+    action_report: bool,
+    report_scroll: u16,
 }
 impl SetupScreen {
     /// Invalid/ambiguous declarations fail closed before editable forms open.
@@ -48,15 +54,28 @@ impl SetupScreen {
             },
             review: None,
             configured: false,
+            actions_open: false,
+            action_cursor: 0,
+            action_review: None,
+            working_action: false,
+            action_report: false,
+            report_scroll: 0,
         }
     }
     /// Poll only the setup worker; terminal input never performs network I/O.
     pub fn poll(&mut self, io: &mut dyn WorkspaceIo) -> bool {
         if self.pending
-            && let Some(result) = io.poll_setup_test()
+            && let Some(result) = if self.working_action {
+                io.poll_setup_action()
+            } else {
+                io.poll_setup_test()
+            }
         {
             self.pending = false;
-            self.tested = result.is_ok();
+            self.tested = !self.working_action && result.is_ok();
+            self.action_report = self.working_action && result.is_ok();
+            self.report_scroll = 0;
+            self.working_action = false;
             self.result = Some(result);
             return true;
         }
@@ -77,11 +96,55 @@ impl SetupScreen {
         if self.pending {
             return key.code == KeyCode::Esc;
         }
+        if self.action_report || self.review.is_some() {
+            match key.code {
+                KeyCode::Down => {
+                    self.report_scroll = self.report_scroll.saturating_add(1);
+                    return false;
+                }
+                KeyCode::Up => {
+                    self.report_scroll = self.report_scroll.saturating_sub(1);
+                    return false;
+                }
+                KeyCode::PageDown => {
+                    self.report_scroll = self.report_scroll.saturating_add(5);
+                    return false;
+                }
+                KeyCode::PageUp => {
+                    self.report_scroll = self.report_scroll.saturating_sub(5);
+                    return false;
+                }
+                _ => {}
+            }
+        }
+        if self.action_report {
+            if key.code == KeyCode::Esc {
+                self.action_report = false;
+            }
+            return false;
+        }
         if let Some(review) = &self.review {
             match key.code {
-                KeyCode::Esc => self.review = None,
+                KeyCode::Esc => {
+                    self.review = None;
+                    self.action_review = None;
+                }
                 KeyCode::Char('y') => {
                     if let Some(draft) = &self.draft {
+                        if let Some(action) = &self.action_review {
+                            match io.start_setup_action(draft, action, &review.digest) {
+                                Ok(()) => {
+                                    self.pending = true;
+                                    self.working_action = true;
+                                    self.tested = false;
+                                    self.result = None;
+                                }
+                                Err(error) => self.result = Some(Err(error)),
+                            }
+                            self.review = None;
+                            self.action_review = None;
+                            return false;
+                        }
                         match io.confirm_setup(draft, &review.digest) {
                             Ok(result) => {
                                 *message = result;
@@ -97,6 +160,40 @@ impl SetupScreen {
                     }
                 }
                 _ => {}
+            }
+            return false;
+        }
+        if self.actions_open {
+            if key.code == KeyCode::Esc {
+                self.actions_open = false;
+                return false;
+            }
+            if let (Some(adapter), Some(draft)) = (self.adapters.get(self.selected), &self.draft) {
+                match key.code {
+                    KeyCode::Up => self.action_cursor = self.action_cursor.saturating_sub(1),
+                    KeyCode::Down => {
+                        self.action_cursor =
+                            (self.action_cursor + 1).min(adapter.actions.len().saturating_sub(1))
+                    }
+                    KeyCode::Enter => {
+                        if let Some(action) = adapter.actions.get(self.action_cursor) {
+                            match adapter
+                                .validate_draft(draft)
+                                .map_err(str::to_owned)
+                                .and_then(|()| io.review_setup_action(draft, &action.id))
+                            {
+                                Ok(review) => {
+                                    self.report_scroll = 0;
+                                    self.review = Some(review);
+                                    self.action_review = Some(action.id.clone());
+                                }
+                                Err(error) => self.result = Some(Err(error)),
+                            }
+                        }
+                        self.actions_open = false;
+                    }
+                    _ => {}
+                }
             }
             return false;
         }
@@ -136,6 +233,11 @@ impl SetupScreen {
             return false;
         };
         match key.code {
+            KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.actions_open = true;
+                self.action_cursor = 0;
+                self.result = None;
+            }
             KeyCode::Tab | KeyCode::Down => self.field = (self.field + 1) % adapter.fields.len(),
             KeyCode::BackTab | KeyCode::Up => {
                 self.field = self
@@ -166,7 +268,10 @@ impl SetupScreen {
                     self.result = Some(Err("Test these exact settings before review".into()));
                 } else {
                     match io.review_setup(draft) {
-                        Ok(review) => self.review = Some(review),
+                        Ok(review) => {
+                            self.report_scroll = 0;
+                            self.review = Some(review)
+                        }
                         Err(error) => self.result = Some(Err(error)),
                     }
                 }
@@ -210,7 +315,15 @@ impl SetupScreen {
         let stage = if self.review.is_some() {
             "Review"
         } else if self.pending {
-            "Testing…"
+            if self.working_action {
+                "Preparing…"
+            } else {
+                "Testing…"
+            }
+        } else if self.actions_open {
+            "Adapter preparation"
+        } else if self.action_report {
+            "Preparation result"
         } else if self.draft.is_some() {
             "Settings"
         } else {
@@ -224,19 +337,49 @@ impl SetupScreen {
             .block(panel(" Connection setup ", t)),
             sections[0],
         );
-        if let Some(review) = &self.review {
-            let rows = review
-                .report
+        if let Some(report) = self
+            .review
+            .as_ref()
+            .map(|review| &review.report)
+            .or_else(|| {
+                if self.action_report {
+                    self.result.as_ref().and_then(|result| result.as_ref().ok())
+                } else {
+                    None
+                }
+            })
+        {
+            let lines = report
                 .details
                 .iter()
-                .map(|(label, value)| Row::new([label.as_str(), value.as_str()]));
+                .flat_map(|(label, value)| {
+                    [
+                        Line::styled(label, t.accent()),
+                        Line::from(value.as_str()),
+                        Line::from(""),
+                    ]
+                })
+                .collect::<Vec<_>>();
             frame.render_widget(
-                Table::new(
-                    rows,
-                    [Constraint::Percentage(30), Constraint::Percentage(70)],
-                )
-                .block(panel(&review.report.summary, t)),
+                Paragraph::new(lines)
+                    .wrap(Wrap { trim: false })
+                    .scroll((self.report_scroll, 0))
+                    .block(panel(&report.summary, t)),
                 sections[1],
+            );
+        } else if self.actions_open {
+            let rows = self
+                .adapters
+                .get(self.selected)
+                .into_iter()
+                .flat_map(|adapter| adapter.actions.iter())
+                .map(|action| Row::new([action.label.as_str()]));
+            frame.render_stateful_widget(
+                Table::new(rows, [Constraint::Percentage(100)])
+                    .row_highlight_style(t.selection())
+                    .block(panel(" Adapter actions (explicit review required) ", t)),
+                sections[1],
+                &mut TableState::default().with_selected(Some(self.action_cursor)),
             );
         } else if let Some(draft) = &self.draft {
             if let Some(adapter) = self.adapters.get(self.selected) {
@@ -283,7 +426,7 @@ impl SetupScreen {
         let mut lines = Vec::new();
         if self.pending {
             lines.push(Line::styled(
-                    "Testing connection… Esc leaves the form; the bounded test finishes in the background.",
+                    if self.working_action {"Applying the approved local action… Esc leaves it running in the background."} else {"Testing connection… Esc leaves the form; the bounded test finishes in the background."},
                 t.warning(),
             ));
         } else if let Some(result) = &self.result {
@@ -311,10 +454,14 @@ impl SetupScreen {
             ));
         }
         lines.push(Line::styled(
-            if self.review.is_some() {
-                "y Confirm reviewed configuration | Esc Back"
+            if self.action_report {
+                "↑↓/PgDn Details | Esc Settings; test the connection next"
+            } else if self.actions_open {
+                "↑↓ Select action | Enter Review | Esc Back"
+            } else if self.review.is_some() {
+                "↑↓/PgDn Details | y Confirm reviewed action | Esc Back"
             } else if self.draft.is_some() {
-                "Tab Field | Enter Test | Ctrl+R Review | Esc Back"
+                "Tab Field | Ctrl+P Prepare | Enter Test | Ctrl+R Review | Esc Back"
             } else {
                 "↑↓ Select adapter | Enter Configure | Esc Back"
             },
