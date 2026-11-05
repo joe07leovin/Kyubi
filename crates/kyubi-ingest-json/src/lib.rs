@@ -7,6 +7,7 @@ pub mod mapping;
 pub mod plugin;
 pub mod plugin_host;
 pub mod receipt;
+pub mod tls_profile;
 use kyubi_core::{
     business::{self, IdentityPart, ObservationIdentity, Operation, PayloadKind, Revision},
     id::Hash32,

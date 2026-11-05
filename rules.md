@@ -222,8 +222,8 @@ of the requested operator workflow.
 
 ## Current architecture correction
 
-The OPC UA setup flow works against a simulator, but common certificate
-orchestration still needs extraction from its OPC UA implementation. The next
-shared-security milestone must preserve that flow and demonstrate reuse with
-HTTPS before it is called protocol-agnostic. Generic business connection setup
-remains unfinished. Do not repeat the same vendor-first implementation pattern.
+Common certificate orchestration now lives in kyubi-security, with distinct
+OPC UA and HTTPS profiles and real secured-workflow tests. See
+docs/shared-certificate-preparation.md for evidence and qualification limits.
+Generic business connection setup, HTTPS setup UI and mTLS remain unfinished.
+Do not repeat the same vendor-first implementation pattern.

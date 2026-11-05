@@ -28,6 +28,9 @@ and a read-only [plugin process exchange](docs/plugin-process.md) are implemente
 A bounded [native HTTP GET transport](docs/native-http-read.md) preserves source
 bytes through the pure openMAINT plugin in compatibility fixtures.
 Generic endpoint hosting and full vendor runtime composition remain in development.
+Shared [certificate preparation](docs/shared-certificate-preparation.md) supports
+OPC UA identity/leaf trust and reviewed HTTPS CA roots without sharing their
+protocol rules. Generic HTTPS connection setup in the TUI remains planned.
 The existing Python read runner remains supported during migration of its shared
 runtime responsibilities into Rust.
 

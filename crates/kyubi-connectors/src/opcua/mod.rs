@@ -10,6 +10,8 @@ mod backfill_hub;
 mod backoff;
 mod browse;
 mod certificate;
+mod security_profile;
+pub use security_profile::OpcUaCertificateProfile;
 mod config;
 mod history;
 mod history_support;

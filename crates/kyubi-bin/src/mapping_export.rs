@@ -388,7 +388,7 @@ fn kept_file(config: &Path, args: &MappingExportArgs) -> Option<PathBuf> {
 /// a lock on it would not outlive the write). The sidecar stays; it is empty.
 #[derive(Debug)]
 pub(crate) struct DestinationLock {
-    _file: std::fs::File,
+    _lease: kyubi_fs::FileLease,
 }
 
 /// Takes the exclusive lock for exports to `path`. A second export to the same file, while one
@@ -401,22 +401,14 @@ pub(crate) fn lock_destination(path: &Path) -> anyhow::Result<DestinationLock> {
     let mut lock_name = name.to_os_string();
     lock_name.push(".lock");
     let lock_path = path.with_file_name(lock_name);
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&lock_path)
-        .with_context(|| format!("cannot open the lock file {}", lock_path.display()))?;
-    match file.try_lock() {
-        Ok(()) => Ok(DestinationLock { _file: file }),
-        Err(std::fs::TryLockError::WouldBlock) => Err(anyhow!(
+    match kyubi_fs::FileLease::acquire(path) {
+        Ok(lease) => Ok(DestinationLock { _lease: lease }),
+        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Err(anyhow!(
             "another export to {} is running (it holds {}); wait for it to finish, then run this again",
             path.display(),
             lock_path.display()
         )),
-        Err(std::fs::TryLockError::Error(e)) => {
-            Err(e).with_context(|| format!("cannot lock {}", lock_path.display()))
-        }
+        Err(e) => Err(e).with_context(|| format!("cannot lock {}", lock_path.display())),
     }
 }
 

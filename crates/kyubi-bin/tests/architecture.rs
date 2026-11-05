@@ -13,6 +13,7 @@ use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, Package, Package
 const CORE: &str = "kyubi-core";
 const BIN: &str = "kyubi-bin";
 const FS: &str = "kyubi-fs";
+const SECURITY: &str = "kyubi-security";
 const COMMAND: &str = "kyubi-command";
 const NEW: [&str; 4] = [
     "kyubi-opcua-common",
@@ -122,7 +123,7 @@ fn workspace_has_the_expected_crates() {
     let names: BTreeSet<String> = workspace_packages(&meta).into_keys().collect();
     let expected: BTreeSet<String> = ADAPTERS
         .iter()
-        .chain([&CORE, &BIN, &FS, &COMMAND])
+        .chain([&CORE, &BIN, &FS, &COMMAND, &SECURITY])
         .chain(NEW.iter())
         .map(|s| s.to_string())
         .collect();
@@ -152,6 +153,11 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         }
         if adapter == "kyubi-connectors" {
             allowed.insert("kyubi-opcua-common".into());
+            allowed.insert(FS.into());
+            allowed.insert(SECURITY.into());
+        }
+        if adapter == "kyubi-ingest-json" {
+            allowed.insert(SECURITY.into());
         }
         assert!(
             deps.is_subset(&allowed),
@@ -205,6 +211,20 @@ fn filesystem_utility_is_a_leaf() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
     assert!(normal_workspace_deps(ws[FS], &ws).is_empty());
+}
+
+#[test]
+fn shared_security_has_no_protocol_runtime_or_adapter_dependency() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    assert_eq!(
+        normal_workspace_deps(ws[SECURITY], &ws),
+        BTreeSet::from([CORE.into(), FS.into()])
+    );
+    let closure = normal_closure(&meta, &ws[SECURITY].id);
+    assert!(closure.iter().all(|name| !is_banned(name)));
+    assert!(ADAPTERS.iter().all(|name| !closure.contains(*name)));
+    assert!(!normal_closure(&meta, &ws[CORE].id).contains(SECURITY));
 }
 
 #[test]

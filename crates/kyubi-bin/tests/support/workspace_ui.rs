@@ -437,7 +437,8 @@ fn server_trust_is_pinned_to_the_observed_connection_and_refuses_changed_materia
             file: rejected.clone(),
         },
     );
-    *backend.observed_certificate.lock().unwrap() = setup_security::observed(&draft, &error);
+    *backend.observed_certificate.lock().unwrap() =
+        setup_security::observed(&config, &draft, &error);
     let review = backend.review_setup_action(&setup, "trust_server").unwrap();
     assert!(!target.exists());
     std::fs::write(&rejected, b"changed").unwrap();

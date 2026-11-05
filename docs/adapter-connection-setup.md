@@ -82,6 +82,12 @@ after a local effect remains visible and must be inspected before retrying.
 
 ## Verification and remaining acceptance
 
+Certificate preparation now uses the shared coordinator with adapter-supplied
+profiles. OPC UA preserves its identity/leaf trust workflow; HTTPS proves reuse
+with reviewed CA-root import and pinned native HTTP loading. This does not add
+an HTTPS setup registration or mTLS. See [scope and evidence](shared-certificate-preparation.md)
+and [ADR 0031](adr/0031-shared-certificate-preparation.md).
+
 The normal Shell/Configure test path registers an independent business fixture
 with tenant settings rather than OPC UA fields. It exercises selection, required
 validation, progress, structured results, explicit review/confirmation, edit

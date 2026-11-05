@@ -1968,6 +1968,7 @@ dependencies = [
  "kyubi-mapping-xlsx",
  "kyubi-mqtt",
  "kyubi-parquet",
+ "kyubi-security",
  "kyubi-tui",
  "kyubi-wal",
  "proptest",
@@ -2027,7 +2028,9 @@ dependencies = [
  "bytes",
  "futures-core",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-opcua-common",
+ "kyubi-security",
  "proptest",
  "rand 0.8.8",
  "rsa",
@@ -2093,9 +2096,11 @@ name = "kyubi-ingest-json"
 version = "0.1.0"
 dependencies = [
  "kyubi-core",
+ "kyubi-security",
  "reqwest",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-util",
@@ -2176,6 +2181,20 @@ dependencies = [
  "kyubi-core",
  "parquet",
  "thiserror",
+]
+
+[[package]]
+name = "kyubi-security"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-fs",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "thiserror",
+ "x509-cert",
 ]
 
 [[package]]

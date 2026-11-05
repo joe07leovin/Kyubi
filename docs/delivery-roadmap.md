@@ -87,3 +87,9 @@ switching the TUI to the new host; see ADR 0029's language boundary correction.
 
 ML classification, the REPL, and logo redesign are deferred. Patent preparation
 can proceed confidentially alongside development.
+
+Shared certificate preparation is extracted and exercised with secured OPC UA
+and HTTPS CA-root consumers. See [evidence and limits](shared-certificate-preparation.md).
+Next connection-setup slice remains native generic HTTP/JSON registration with
+authentication references, resource selection and durable delivery; HTTPS setup
+UI and mTLS must not be inferred from the shared certificate library.

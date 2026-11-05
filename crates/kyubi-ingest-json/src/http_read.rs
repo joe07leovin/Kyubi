@@ -18,6 +18,15 @@ pub enum TrustRoots {
     System,
     /// Only these PEM certificates, with no fallback to platform roots.
     Only(Vec<Vec<u8>>),
+    /// A reviewed PEM trust file pinned to its exact approved bytes.
+    ReviewedFile {
+        /// Host-owned file, never supplied by a plugin.
+        path: std::path::PathBuf,
+        /// Approved exact-file SHA-256.
+        sha256: String,
+        /// Explicit file read budget.
+        byte_limit: NonZeroUsize,
+    },
 }
 /// Trusted deployment configuration, never constructed from a plugin result.
 /// Header values may contain credentials; this deliberately implements no Debug.
@@ -178,7 +187,21 @@ impl HttpReadTransport {
             .pool_max_idle_per_host(limits.max_in_flight.get())
             .pool_idle_timeout(None)
             .timeout(Duration::from_millis(limits.timeout_ms.get()));
-        if let TrustRoots::Only(roots) = config.trust {
+        let roots = match config.trust {
+            TrustRoots::System => None,
+            TrustRoots::Only(roots) => Some(roots),
+            TrustRoots::ReviewedFile {
+                path,
+                sha256,
+                byte_limit,
+            } => Some(vec![
+                kyubi_security::Material::read_pinned(&path, &sha256, byte_limit)
+                    .map_err(|_| bad())?
+                    .bytes()
+                    .to_vec(),
+            ]),
+        };
+        if let Some(roots) = roots {
             if roots.is_empty() {
                 return Err(bad());
             }

@@ -21,6 +21,104 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     Ok(value)
 }
 
+pub(super) fn owner_only(path: &Path) -> io::Result<()> {
+    restrict_access(path, false)
+}
+pub(super) fn private_directory(path: &Path) -> io::Result<()> {
+    restrict_access(path, true)
+}
+fn restrict_access(path: &Path, directory: bool) -> io::Result<()> {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, LocalFree},
+        Security::Authorization::{
+            EXPLICIT_ACCESS_W, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
+            SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_W,
+        },
+        Security::{
+            DACL_SECURITY_INFORMATION, GetTokenInformation, NO_INHERITANCE,
+            PROTECTED_DACL_SECURITY_INFORMATION, SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_QUERY,
+            TOKEN_USER, TokenUser,
+        },
+        Storage::FileSystem::FILE_ALL_ACCESS,
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+    let path = wide(path)?;
+    let mut token = std::ptr::null_mut();
+    // SAFETY: token is a valid out pointer; the process pseudo-handle is borrowed.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let result = (|| {
+        let mut size = 0;
+        // SAFETY: the null sizing probe writes only to size.
+        unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut size) };
+        if size == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut storage = vec![0u64; (size as usize).div_ceil(std::mem::size_of::<u64>())];
+        // SAFETY: storage is aligned for TOKEN_USER and has at least size bytes.
+        if unsafe {
+            GetTokenInformation(
+                token,
+                TokenUser,
+                storage.as_mut_ptr().cast(),
+                size,
+                &mut size,
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the successful call returned TOKEN_USER; its SID points into storage.
+        let sid = unsafe { (*(storage.as_ptr().cast::<TOKEN_USER>())).User.Sid };
+        let entry = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: FILE_ALL_ACCESS,
+            grfAccessMode: SET_ACCESS,
+            grfInheritance: if directory {
+                SUB_CONTAINERS_AND_OBJECTS_INHERIT
+            } else {
+                NO_INHERITANCE
+            },
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: std::ptr::null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_USER,
+                ptstrName: sid.cast(),
+            },
+        };
+        let mut acl = std::ptr::null_mut();
+        // SAFETY: entry's SID remains alive, old ACL is absent; API allocates acl.
+        let status = unsafe { SetEntriesInAclW(1, &entry, std::ptr::null(), &mut acl) };
+        if status != 0 {
+            return Err(io::Error::from_raw_os_error(status as i32));
+        }
+        // SAFETY: path is terminated; SID and allocated ACL remain alive. Replaces
+        // inherited/explicit grants with this one user; ownership is unchanged.
+        let status = unsafe {
+            SetNamedSecurityInfoW(
+                path.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                acl,
+                std::ptr::null(),
+            )
+        };
+        // SAFETY: acl was allocated by SetEntriesInAclW and is no longer in use.
+        unsafe { LocalFree(acl.cast()) };
+        if status == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::from_raw_os_error(status as i32))
+        }
+    })();
+    // SAFETY: token is the unique handle returned by OpenProcessToken.
+    unsafe { CloseHandle(token) };
+    result
+}
+
 pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     let from_wide = wide(from)?;
     let to_wide = wide(to)?;
@@ -85,4 +183,75 @@ pub(super) fn filesystem(dir: &Path) -> io::Result<String> {
     }
     let end = name.iter().position(|c| *c == 0).unwrap_or(name.len());
     Ok(String::from_utf16_lossy(&name[..end]).to_ascii_lowercase())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod private_file_tests {
+    use super::*;
+    #[test]
+    fn private_file_has_one_protected_owner_ace_and_keeps_its_contents() {
+        use windows_sys::Win32::{
+            Foundation::LocalFree,
+            Security::{
+                ACCESS_ALLOWED_ACE,
+                Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT},
+                DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetSecurityDescriptorControl,
+                OWNER_SECURITY_INFORMATION, SE_DACL_PROTECTED,
+            },
+            Storage::FileSystem::FILE_ALL_ACCESS,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("private-key");
+        std::fs::write(&path, b"disposable fixture").unwrap();
+        owner_only(&path).unwrap();
+        let path_wide = wide(&path).unwrap();
+        let mut owner = std::ptr::null_mut();
+        let mut acl = std::ptr::null_mut();
+        let mut descriptor = std::ptr::null_mut();
+        // SAFETY: all out pointers are valid; API allocates the descriptor that
+        // owns the returned owner/ACL pointers until LocalFree below.
+        let status = unsafe {
+            GetNamedSecurityInfoW(
+                path_wide.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | OWNER_SECURITY_INFORMATION,
+                &mut owner,
+                std::ptr::null_mut(),
+                &mut acl,
+                std::ptr::null_mut(),
+                &mut descriptor,
+            )
+        };
+        assert_eq!(status, 0);
+        let mut ace = std::ptr::null_mut();
+        let mut control = 0;
+        let mut revision = 0;
+        // SAFETY: descriptor/ACL were returned by GetNamedSecurityInfoW and remain alive.
+        let (count, got_ace, got_control) = unsafe {
+            (
+                (*acl).AceCount,
+                GetAce(acl, 0, &mut ace),
+                GetSecurityDescriptorControl(descriptor, &mut control, &mut revision),
+            )
+        };
+        assert_ne!(got_ace, 0);
+        assert_ne!(got_control, 0);
+        // SAFETY: the ACL has an allowed ACE created by owner_only. Its SID
+        // starts at SidStart and is owned by descriptor until LocalFree.
+        let (mask, is_owner) = unsafe {
+            let allowed = ace.cast::<ACCESS_ALLOWED_ACE>();
+            (
+                (*allowed).Mask,
+                EqualSid(owner, std::ptr::addr_of_mut!((*allowed).SidStart).cast()),
+            )
+        };
+        // SAFETY: descriptor was allocated by GetNamedSecurityInfoW.
+        unsafe { LocalFree(descriptor) };
+        assert_eq!(count, 1);
+        assert_eq!(mask, FILE_ALL_ACCESS);
+        assert_ne!(is_owner, 0);
+        assert_ne!(control & SE_DACL_PROTECTED, 0);
+        assert_eq!(std::fs::read(&path).unwrap(), b"disposable fixture");
+    }
 }

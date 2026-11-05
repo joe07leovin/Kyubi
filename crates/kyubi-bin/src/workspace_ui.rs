@@ -963,7 +963,7 @@ impl WorkspaceIo for Backend {
             let _diagnostics = tracing::dispatcher::set_default(&diagnostics);
             let result = preview_connection(&config, &proposed);
             if let Err(error) = &result {
-                let captured = setup_security::observed(&proposed, error);
+                let captured = setup_security::observed(&config, &proposed, error);
                 let has_certificate = captured.is_some();
                 *observed
                     .lock()

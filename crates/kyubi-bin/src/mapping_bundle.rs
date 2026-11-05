@@ -216,29 +216,9 @@ fn sync_dir(dir: &Path) -> anyhow::Result<()> {
 /// An ancestor that already exists is left alone; a level another process created in the meantime
 /// is accepted.
 pub(crate) fn create_dir_durable(dir: &Path) -> anyhow::Result<()> {
-    let mut missing = Vec::new();
-    let mut level = dir;
-    while !level.exists() {
-        missing.push(level);
-        match level.parent() {
-            Some(parent) => level = parent,
-            None => break,
-        }
-    }
-    // Shallowest first, so each parent exists before its child is made and flushed.
-    for new in missing.iter().rev() {
-        match std::fs::create_dir(new) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e).with_context(|| format!("cannot create {}", new.display())),
-        }
-        if let Some(parent) = new.parent().filter(|p| !p.as_os_str().is_empty()) {
-            sync_dir(parent)?;
-        }
-    }
-    Ok(())
+    kyubi_fs::create_dir_durable(dir)
+        .with_context(|| format!("cannot create durable directory {}", dir.display()))
 }
-
 /// Current collection overlay, absent for pre-workspace bundles.
 pub(crate) fn read_collection(store: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     match current_name(store)? {

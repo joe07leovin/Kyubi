@@ -7,6 +7,106 @@
 use std::io;
 use std::path::Path;
 
+/// Restrict a private file to the current owner on supported platforms.
+/// Windows installs a protected DACL for the actual process user SID.
+pub fn owner_only(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        windows::owner_only(path)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = path;
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "private-file permissions are unsupported",
+        ))
+    }
+}
+
+/// Protect an existing private-key directory before any secret bytes are created.
+/// New child files inherit only the current user's access on Windows.
+pub fn private_directory(path: &Path) -> io::Result<()> {
+    if !path.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotADirectory,
+            "private directory is missing",
+        ));
+    }
+    #[cfg(windows)]
+    {
+        windows::private_directory(path)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "private-directory permissions are unsupported",
+        ))
+    }
+}
+
+/// Local exclusive ownership using the existing `<destination>.lock` convention.
+#[derive(Debug)]
+pub struct FileLease {
+    _file: std::fs::File,
+}
+impl FileLease {
+    /// Acquire without a waiting queue; network/distributed leases are unsupported.
+    pub fn acquire(path: &Path) -> io::Result<Self> {
+        let name = path.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "missing lock destination")
+        })?;
+        let mut name = name.to_os_string();
+        name.push(".lock");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path.with_file_name(name))?;
+        file.try_lock().map_err(|error| match error {
+            std::fs::TryLockError::WouldBlock => {
+                io::Error::new(io::ErrorKind::WouldBlock, "destination already owned")
+            }
+            std::fs::TryLockError::Error(error) => error,
+        })?;
+        Ok(Self { _file: file })
+    }
+}
+/// Create missing directories and flush each new parent entry before use.
+pub fn create_dir_durable(dir: &Path) -> io::Result<()> {
+    let mut missing = Vec::new();
+    let mut level = dir;
+    while !level.exists() {
+        missing.push(level);
+        match level.parent() {
+            Some(parent) => level = parent,
+            None => break,
+        }
+    }
+    for new in missing.iter().rev() {
+        match std::fs::create_dir(new) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+        if let Some(parent) = new.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+            sync_dir(parent)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;

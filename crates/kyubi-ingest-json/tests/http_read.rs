@@ -303,9 +303,66 @@ async fn tls_requires_explicit_trust_and_a_matching_server_identity() {
             .unwrap();
         let mut configured = config(format!("https://127.0.0.1:{port}/api/"));
         configured.allow_loopback_http = false;
+        let prepared = tempfile::tempdir().unwrap();
+        let mut reviewed_file = None;
         if explicit_trust {
-            configured.trust =
-                TrustRoots::Only(vec![include_bytes!("fixtures/tls/ca.pem").to_vec()]);
+            use kyubi_security::{
+                Action, CertificateProfile, Context, Limits, ObservedMaterial, Preparation,
+            };
+            let directory = prepared.path().join("trust");
+            let target = directory.join("roots.pem");
+            let profile = kyubi_ingest_json::tls_profile::HttpsCaProfile::new(
+                configured.base_url.clone(),
+                directory,
+                target.clone(),
+            )
+            .unwrap();
+            let byte_limit = NonZeroUsize::new(4096).unwrap();
+            let source = root.join("tls/ca.pem");
+            let material = ObservedMaterial::capture(&profile, &source, byte_limit).unwrap();
+            let fingerprint = material.sha256().to_owned();
+            let preparation = Preparation {
+                context: Context {
+                    adapter: "https".into(),
+                    connection: "fixture".into(),
+                    endpoint: configured.base_url.clone(),
+                    config_digest: "fixture-config".into(),
+                    actor: "fixture-reviewer".into(),
+                    now_ms: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_millis()
+                        .try_into()
+                        .unwrap(),
+                },
+                limits: Limits {
+                    certificate_bytes: byte_limit,
+                    validity_days: std::num::NonZeroU32::new(1).unwrap(),
+                },
+                receipts: prepared.path().join("receipts"),
+            };
+            let review = preparation
+                .review(&profile, Action::TrustServer, Some(&material))
+                .unwrap();
+            assert!(!profile.directory().exists());
+            preparation
+                .execute(
+                    &profile,
+                    Action::TrustServer,
+                    &review.digest,
+                    Some(&material),
+                )
+                .unwrap();
+            assert!(
+                source.exists(),
+                "import must not remove its original CA file"
+            );
+            configured.trust = TrustRoots::ReviewedFile {
+                path: target.clone(),
+                sha256: fingerprint.clone(),
+                byte_limit,
+            };
+            reviewed_file = Some((target, fingerprint, byte_limit));
         }
         let reader = HttpReadTransport::new(configured, limits()).unwrap();
         let result = reader.get(&plan()).await;
@@ -326,6 +383,21 @@ async fn tls_requires_explicit_trust_and_a_matching_server_identity() {
                 .unwrap()
                 .success()
         );
+        if let Some((path, sha256, byte_limit)) = reviewed_file {
+            let mut changed = std::fs::read(&path).unwrap();
+            changed.push(b'\n');
+            std::fs::write(&path, changed).unwrap();
+            let mut reload = config(format!("https://127.0.0.1:{port}/api/"));
+            reload.trust = TrustRoots::ReviewedFile {
+                path,
+                sha256,
+                byte_limit,
+            };
+            assert!(matches!(
+                HttpReadTransport::new(reload, limits()),
+                Err(HttpReadError::Configuration)
+            ));
+        }
     }
 }
 

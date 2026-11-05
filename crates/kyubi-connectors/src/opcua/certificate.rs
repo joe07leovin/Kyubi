@@ -178,11 +178,27 @@ pub fn create_client_certificate(
     store
         .ensure_pki_path()
         .map_err(|reason| store_error("cannot create the folders of", pki_dir, reason))?;
+    let key = store.own_private_key_path();
+    kyubi_fs::private_directory(key.parent().ok_or_else(|| {
+        store_error(
+            "invalid private directory in",
+            pki_dir,
+            "missing parent".into(),
+        )
+    })?)
+    .map_err(|error| {
+        store_error(
+            "cannot protect private directory in",
+            pki_dir,
+            error.to_string(),
+        )
+    })?;
     store
         .create_and_store_application_instance_cert(&data, replace)
         .map_err(|reason| store_error("cannot create the certificate in", pki_dir, reason))?;
     let key = store.own_private_key_path();
-    owner_only(&key).map_err(|e| store_error("cannot restrict access to", &key, e.to_string()))?;
+    kyubi_fs::owner_only(&key)
+        .map_err(|e| store_error("cannot restrict access to", &key, e.to_string()))?;
     read_client_certificate(device)
 }
 
@@ -236,17 +252,6 @@ fn store_error(action: &'static str, path: &Path, reason: String) -> Certificate
         path: path.to_owned(),
         reason,
     }
-}
-
-#[cfg(unix)]
-fn owner_only(path: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-}
-
-#[cfg(not(unix))]
-fn owner_only(_path: &Path) -> std::io::Result<()> {
-    Ok(())
 }
 
 #[cfg(test)]
