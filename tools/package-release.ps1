@@ -32,7 +32,7 @@ try {
     $env:XDG_CONFIG_HOME = Join-Path $staging 'config'
     Push-Location $staging
     try {
-        $installed = (Get-Command kyubi -CommandType Application).Source
+        $installed = (Get-Command kyubi -CommandType Application | Select-Object -First 1).Source
         if ($installed -ne (Join-Path $install.FullName (Split-Path $binary -Leaf))) {
             throw "Smoke test resolved the wrong executable: $installed"
         }
