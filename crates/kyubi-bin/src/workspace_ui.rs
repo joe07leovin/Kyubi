@@ -13,7 +13,6 @@ use std::sync::{
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-const BROWSE_BOUND: Duration = Duration::from_secs(90);
 const DRAFT: &str = "workspace-draft.json";
 const CONNECTION_PROPOSALS: &str = "connection-proposals";
 #[path = "setup_security.rs"]
@@ -39,9 +38,11 @@ struct Discovery {
 
 /// Production composition; no adapter types cross into the terminal crate.
 struct Backend {
+    policy: kyubi_core::configuration::ConfigurationPolicy,
     config: PathBuf,
     storage: kyubi_core::ports::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
+    settings_worker: Option<Receiver<Result<kyubi_core::configuration::SettingsView, String>>>,
     connection_worker: Option<Receiver<Result<String, String>>>,
     setup_action_worker:
         Option<Receiver<Result<kyubi_core::connection_setup::SetupReport, String>>>,
@@ -77,14 +78,25 @@ pub(crate) fn open(config: &Path, by: Option<String>) -> anyhow::Result<()> {
         }
     };
     let backend = Backend::new(config, by)?;
+    let policy = backend.policy;
+    let settings = settings.with_policy(policy.ui);
     let diagnostics = backend.diagnostics.clone();
     tracing::dispatcher::with_default(&diagnostics, || {
         kyubi_tui::run::run_application(
             Box::new(backend),
-            Box::new(crate::inspect::Backend::new(config)),
-            Box::new(crate::inspect::Backend::business(config)),
+            Box::new(crate::inspect::Backend::with_capacity(
+                config,
+                policy.runtime.inspect_index_capacity,
+                false,
+            )),
+            Box::new(crate::inspect::Backend::with_capacity(
+                config,
+                policy.runtime.inspect_index_capacity,
+                true,
+            )),
             Box::new(crate::operations::Backend {
                 state: crate::state::dir(config),
+                max_bytes: policy.runtime.operations_max_bytes.get(),
             }),
             kyubi_tui::theme::Theme::new(
                 !crate::style::enabled(crate::style::Stream::Out)
@@ -108,6 +120,7 @@ impl Backend {
 
     fn new(config: &Path, by: Option<String>) -> anyhow::Result<Self> {
         let channels = load_for_edit(config)?;
+        let policy = crate::settings::load(config)?.policy;
         let store = crate::state::store(config);
         let folder = crate::state::dir(config);
         std::fs::create_dir_all(&folder)?;
@@ -125,6 +138,7 @@ impl Backend {
                 .finish(),
         );
         Ok(Self {
+            policy,
             config: config.to_owned(),
             storage: kyubi_core::ports::WorkspaceStoragePaths {
                 config: config.to_owned(),
@@ -132,6 +146,7 @@ impl Backend {
                 wal: channels.log_dir(),
             },
             storage_worker: None,
+            settings_worker: None,
             connection_worker: None,
             setup_action_worker: None,
             observed_certificate: Default::default(),
@@ -389,7 +404,13 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
         .build()?;
     let report = runtime.block_on(browse_bounded(
         CancellationToken::new(),
-        BROWSE_BOUND,
+        Duration::from_millis(
+            crate::settings::load(config)?
+                .policy
+                .runtime
+                .browse_timeout_ms
+                .get(),
+        ),
         crate::browse::with_session(&device, &edge, async |session| {
             Ok(
                 kyubi_connectors::opcua::browse(session, &device.browse, Default::default())
@@ -875,8 +896,35 @@ impl WorkspaceIo for Backend {
     ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
         poll_probe(&mut self.setup_action_worker)
     }
+    fn start_settings(
+        &mut self,
+        edit: Option<kyubi_core::configuration::SettingsEdit>,
+    ) -> Result<(), String> {
+        if self.settings_worker.is_some() {
+            return Err("Settings operation in progress".into());
+        }
+        let config = self.config.clone();
+        let by = self.by.clone();
+        self.settings_worker = Some(start_probe("kyubi-settings", move || {
+            let snapshot = match edit {
+                Some(edit) => crate::settings::update(
+                    &config,
+                    edit.expected,
+                    &edit.name,
+                    edit.value,
+                    by.as_deref(),
+                )?,
+                None => crate::settings::load(&config)?,
+            };
+            crate::settings::view(snapshot)
+        })?);
+        Ok(())
+    }
+    fn poll_settings(&mut self) -> Option<Result<kyubi_core::configuration::SettingsView, String>> {
+        poll_probe(&mut self.settings_worker)
+    }
     fn setup_action_busy(&self) -> bool {
-        self.setup_action_worker.is_some()
+        self.setup_action_worker.is_some() || self.settings_worker.is_some()
     }
     fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
         Some(self.storage.clone())
@@ -1092,6 +1140,7 @@ impl WorkspaceIo for Backend {
         let config = self.config.clone();
         let diagnostics = self.diagnostics.clone();
         let device = device.clone();
+        let policy = self.policy.runtime;
         let collection = self.collection.clone();
         let (tx, rx) = mpsc::sync_channel(1);
         self.worker = Some(rx);
@@ -1106,10 +1155,12 @@ impl WorkspaceIo for Backend {
                         .build()?;
                     let result = runtime.block_on(browse_bounded(
                         cancel,
-                        BROWSE_BOUND,
+                        Duration::from_millis(policy.browse_timeout_ms.get()),
                         discover(&config, &device, draft, collection),
                     ));
-                    runtime.shutdown_timeout(Duration::from_secs(1));
+                    runtime.shutdown_timeout(Duration::from_millis(
+                        policy.discovery_shutdown_ms.get(),
+                    ));
                     result
                 })()
                 .map_err(|e| format!("{e:#}"));
@@ -1315,7 +1366,6 @@ fn opcua_setup_schema() -> Result<kyubi_core::connection_setup::SetupAdapter, St
         description: String,
         fields: Vec<Field>,
         actions: Vec<Action>,
-        security: setup_security::Settings,
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -1334,7 +1384,6 @@ fn opcua_setup_schema() -> Result<kyubi_core::connection_setup::SetupAdapter, St
     }
     let manifest: Manifest = toml::from_str(include_str!("../assets/opcua-setup.toml"))
         .map_err(|_| "Invalid bundled adapter setup declaration".to_owned())?;
-    let _security = manifest.security;
     Ok(SetupAdapter {
         id: manifest.id,
         label: manifest.label,

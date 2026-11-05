@@ -47,6 +47,8 @@ impl ReferenceBrowser {
 /// Overlay state; the connection/source/inspector panels remain underneath.
 #[derive(Debug, Clone)]
 pub enum Screen {
+    /// Desired numeric policy editor.
+    Settings(crate::settings_screen::SettingsScreen),
     /// Main workspace.
     Review,
     /// Adapter-declared connection setup, independent of vendor schemas.
@@ -333,6 +335,9 @@ impl WorkspaceApp {
     }
 
     pub(crate) fn poll_storage(&mut self) -> bool {
+        if let Screen::Settings(form) = &mut self.screen {
+            return form.poll(self.io.as_mut());
+        }
         if let Some(result) = self.io.poll_storage_check()
             && let Screen::Storage { check, .. } = &mut self.screen
         {
@@ -440,7 +445,7 @@ impl WorkspaceApp {
                 Ok(()) => {
                     self.busy = true;
                     self.message = format!(
-                        "Browsing {} metadata (90s network budget). Esc cancels. Edits paused; no live values.",
+                        "Browsing {} metadata (configured network budget). Esc cancels. Edits paused; no live values.",
                         connection.id
                     )
                 }
@@ -496,6 +501,11 @@ impl WorkspaceApp {
         }
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
+            Screen::Settings(mut form) => {
+                if !form.key(key, self.io.as_mut()) {
+                    self.screen = Screen::Settings(form);
+                }
+            }
             Screen::BusinessPreview(mut status) => {
                 use BusinessPreviewState::*;
                 match (&status, key.code) {
@@ -1070,6 +1080,12 @@ impl WorkspaceApp {
     }
 
     fn review_key(&mut self, key: KeyEvent) -> bool {
+        if key.code == KeyCode::Char('g') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            self.screen = Screen::Settings(crate::settings_screen::SettingsScreen::new(
+                self.io.as_mut(),
+            ));
+            return false;
+        }
         if key.code == KeyCode::Char('B') {
             self.screen = Screen::BusinessPreview(self.start_business_preview());
             return false;

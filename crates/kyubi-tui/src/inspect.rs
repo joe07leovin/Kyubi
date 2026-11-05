@@ -64,10 +64,12 @@ impl InspectApp {
     pub fn business(theme: Theme) -> Self {
         Self::with_view(theme, true)
     }
-    /// Start the grouped Business browser with the existing evidence reader.
-    pub(crate) fn business_catalog(theme: Theme) -> Self {
+    pub(crate) fn business_catalog_with_capacity(
+        theme: Theme,
+        capacity: std::num::NonZeroUsize,
+    ) -> Self {
         let mut app = Self::business(theme);
-        app.catalog = Some(crate::business_catalog::Catalog::default());
+        app.catalog = Some(crate::business_catalog::Catalog::with_capacity(capacity));
         app
     }
     fn with_view(theme: Theme, business: bool) -> Self {

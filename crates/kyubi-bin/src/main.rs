@@ -32,6 +32,7 @@ mod run_business;
 mod run_reload;
 mod run_sources;
 mod run_weft;
+mod settings;
 mod state;
 mod style;
 mod weft_config;
@@ -121,6 +122,7 @@ fn run() -> anyhow::Result<()> {
         remove_stale_insecure_folders();
     }
     match &cli.command {
+        Some(Command::Settings(args)) => settings::command(&cli.config, args),
         Some(Command::Status { json }) => operations::status(&cli.config, *json),
         Some(Command::Open { by }) => workspace::ui::open(&cli.config, by.clone()),
         Some(Command::Export { file }) => workspace::ui::export_book(&cli.config, file),

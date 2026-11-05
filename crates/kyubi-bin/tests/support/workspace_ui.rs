@@ -8,6 +8,79 @@ use kyubi_core::{ActorId, PayloadEncoding};
 mod certificate_fixture;
 
 #[test]
+fn database_policy_reopens_without_rewriting_existing_configuration_or_collection() {
+    use kyubi_core::configuration::ConfigurationRepository;
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let first = Backend::new(&config, None).unwrap();
+    let collection = serde_json::to_vec(&first.collection).unwrap();
+    drop(first);
+    let mut db = kyubi_config::Database::open(
+        &crate::settings::path(&config),
+        crate::settings::bootstrap(),
+        crate::log_view::now(),
+    )
+    .unwrap();
+    let current = db.snapshot().unwrap();
+    let mut policy = current.policy;
+    policy.runtime.live_queue = std::num::NonZeroUsize::new(19).unwrap();
+    policy.ui.freshness_ms = std::num::NonZeroU64::new(750).unwrap();
+    policy.ui.business_catalog_capacity = std::num::NonZeroUsize::new(3).unwrap();
+    db.update(
+        current.revision,
+        policy,
+        ActorId::new("test").unwrap(),
+        crate::log_view::now(),
+    )
+    .unwrap();
+    drop(db);
+    let next = Backend::new(&config, None).unwrap();
+    assert_eq!(next.policy, policy);
+    assert_eq!(
+        kyubi_tui::theme::Settings::default()
+            .with_policy(next.policy.ui)
+            .policy(),
+        policy.ui
+    );
+    assert_eq!(std::fs::read(&config).unwrap(), original);
+    assert_eq!(serde_json::to_vec(&next.collection).unwrap(), collection);
+}
+
+#[test]
+fn changed_security_policy_invalidates_an_existing_preparation_review() {
+    use kyubi_core::configuration::ConfigurationRepository;
+    let (dir, config) = fixture();
+    let _backend = Backend::new(&config, None).unwrap();
+    let trust = dir.path().join("new-identity");
+    let draft = ConnectionPreviewDraft {
+        id: "secure-new".into(),
+        endpoint: "opc.tcp://localhost:4840".into(),
+        trust_directory: trust.display().to_string(),
+    };
+    let review = setup_security::review(&config, &draft, "client_identity", None).unwrap();
+    let mut db = kyubi_config::Database::open(
+        &crate::settings::path(&config),
+        crate::settings::bootstrap(),
+        crate::log_view::now(),
+    )
+    .unwrap();
+    let current = db.snapshot().unwrap();
+    let mut policy = current.policy;
+    policy.security.validity_days = std::num::NonZeroU32::new(365).unwrap();
+    db.update(
+        current.revision,
+        policy,
+        ActorId::new("test").unwrap(),
+        crate::log_view::now(),
+    )
+    .unwrap();
+    assert!(
+        setup_security::execute(&config, &draft, "client_identity", &review.digest, None).is_err()
+    );
+    assert!(!trust.exists());
+}
+
+#[test]
 fn registered_setup_schema_and_host_binding_reject_untested_or_unknown_settings() {
     let (_dir, config) = fixture();
     let mut backend = Backend::new(&config, None).unwrap();
@@ -1071,4 +1144,52 @@ fn multi_field_plan_persists_through_the_existing_combined_writer_and_keeps_appr
         .unwrap()
         .unwrap();
     assert_eq!(history.approved, expected_approval);
+}
+
+#[test]
+fn settings_worker_reviews_saves_reopens_and_rejects_stale_edits() {
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let mut backend = Backend::new(&config, Some("settings-test".into())).unwrap();
+    fn wait(backend: &mut Backend) -> Result<kyubi_core::configuration::SettingsView, String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            if let Some(result) = backend.poll_settings() {
+                return result;
+            }
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+    backend.start_settings(None).unwrap();
+    assert!(backend.setup_action_busy());
+    let initial = wait(&mut backend).unwrap();
+    let edit = kyubi_core::configuration::SettingsEdit {
+        expected: initial.revision,
+        name: "ui.freshness_ms".into(),
+        value: 750,
+    };
+    backend.start_settings(Some(edit.clone())).unwrap();
+    assert!(backend.start_settings(Some(edit.clone())).is_err());
+    let saved = wait(&mut backend).unwrap();
+    assert_ne!(saved.revision, initial.revision);
+    assert_eq!(
+        saved
+            .fields
+            .iter()
+            .find(|f| f.name == "ui.freshness_ms")
+            .unwrap()
+            .value,
+        750
+    );
+    backend.start_settings(Some(edit)).unwrap();
+    assert!(
+        wait(&mut backend)
+            .unwrap_err()
+            .contains("Configuration changed")
+    );
+    drop(backend);
+    let reopened = Backend::new(&config, None).unwrap();
+    assert_eq!(reopened.policy.ui.freshness_ms.get(), 750);
+    assert_eq!(std::fs::read(&config).unwrap(), original);
 }

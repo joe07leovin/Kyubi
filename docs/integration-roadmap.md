@@ -143,3 +143,11 @@ Configure/Operate/Inspect TUI. Separately authorized, journaled outbound actions
 and read-back confirmation are explicit milestones for CMMS/CRM/ERP; see
 [ADR 0030](adr/0030-business-workspace-and-actions.md). Fleet hierarchy and central
 management remain a deferred direction, not an implemented cloud deployment.
+
+## Numeric configuration audit remediation
+
+Implemented: [revisioned local policy settings](runtime-settings.md) with F1
+Ctrl+G and CLI review/save, history, stale-edit protection and explicit restart
+semantics. Queue/timer/byte/freshness/security budgets are injected snapshots.
+This does not complete the generic connection wizard or move existing connection
+and mapping authority into SQLite. Next connection-workflow work remains separate.

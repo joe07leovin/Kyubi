@@ -376,3 +376,38 @@ fn business_groups_connections_and_keeps_the_latest_revision_per_record() {
     assert_eq!(evidence.expected, Some(log));
     assert_eq!(evidence.after, SeqId::new(2).ok());
 }
+
+#[test]
+fn settings_completion_is_polled_without_discovery_and_while_another_tab_is_visible() {
+    use kyubi_core::configuration::{SettingField, SettingsView};
+    let state = std::sync::Arc::new(std::sync::Mutex::new(fake::State::default()));
+    let mut shell = Shell::new(
+        Box::new(fake::Fake {
+            state: state.clone(),
+            initial: None,
+        }),
+        Theme::new(true, true),
+    );
+    shell.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+    assert!(!shell.configure.busy);
+    shell.key(key(KeyCode::F(2)));
+    state.lock().unwrap().settings_result = Some(Ok(SettingsView {
+        revision: "11".repeat(32).parse().unwrap(),
+        fields: vec![SettingField {
+            name: "ui.freshness_ms".into(),
+            value: 750,
+        }],
+    }));
+    assert!(shell.tick());
+    shell.key(key(KeyCode::F(1)));
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|f| shell.render(f, kyubi_core::TimestampMs::new(0)))
+        .unwrap();
+    let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
+    assert!(text.contains("ui.freshness ms"));
+    assert!(text.contains("Desired settings loaded"));
+    assert!(!text.contains("Loading settings"));
+    shell.key(key(KeyCode::Esc));
+    assert!(matches!(shell.configure.screen, Screen::Review));
+}

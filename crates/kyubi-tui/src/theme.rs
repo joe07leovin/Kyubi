@@ -30,6 +30,8 @@ impl Palette {
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    #[serde(skip, default = "default_ui_policy")]
+    pub(crate) policy: kyubi_core::configuration::UiPolicy,
     pub(crate) wordmark: String,
     pub(crate) logo: String,
     pub(crate) logo_min_width: u16,
@@ -51,6 +53,15 @@ pub(crate) struct ActivityColors {
 }
 
 impl Settings {
+    /// Inject one validated host snapshot; no database access occurs in rendering.
+    pub fn with_policy(mut self, policy: kyubi_core::configuration::UiPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+    /// Immutable behavior captured for this terminal session.
+    pub fn policy(&self) -> kyubi_core::configuration::UiPolicy {
+        self.policy
+    }
     /// Parse a complete terminal settings file.
     pub fn parse(text: &str) -> Result<Self, toml::de::Error> {
         toml::from_str(text)
@@ -58,6 +69,19 @@ impl Settings {
 }
 
 const DEFAULT_SETTINGS: &str = include_str!("../../../config/tui.toml");
+pub(crate) fn default_ui_policy() -> kyubi_core::configuration::UiPolicy {
+    #[derive(serde::Deserialize)]
+    struct Seed {
+        ui: kyubi_core::configuration::UiPolicy,
+    }
+    #[allow(
+        clippy::expect_used,
+        reason = "the complete shipped policy is checked by configuration gates"
+    )]
+    toml::from_str::<Seed>(include_str!("../../../config/runtime-defaults.toml"))
+        .expect("valid UI bootstrap policy")
+        .ui
+}
 
 impl Default for Settings {
     #[allow(

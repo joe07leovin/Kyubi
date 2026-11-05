@@ -12,14 +12,13 @@ use ratatui::{
 };
 use std::collections::BTreeMap;
 
-const CAPACITY: usize = 2_000;
-
 struct Entry {
     record: BusinessPreview,
     reference: RecordRef,
 }
 
 pub(crate) struct Catalog {
+    capacity: usize,
     groups: BTreeMap<BusinessGroup, BTreeMap<String, Entry>>,
     count: usize,
     target: Option<SeqId>,
@@ -34,6 +33,9 @@ pub(crate) struct Catalog {
 impl Default for Catalog {
     fn default() -> Self {
         Self {
+            capacity: crate::theme::default_ui_policy()
+                .business_catalog_capacity
+                .get(),
             groups: BTreeMap::new(),
             count: 0,
             target: None,
@@ -48,6 +50,12 @@ impl Default for Catalog {
 }
 
 impl Catalog {
+    pub(crate) fn with_capacity(capacity: std::num::NonZeroUsize) -> Self {
+        Self {
+            capacity: capacity.get(),
+            ..Self::default()
+        }
+    }
     pub(crate) fn accept(&mut self, page: &Page) -> bool {
         self.target = self.target.or(page.head);
         for evidence in &page.records {
@@ -68,7 +76,7 @@ impl Catalog {
                 if current.reference.seq >= evidence.reference.seq {
                     continue;
                 }
-            } else if self.count == CAPACITY {
+            } else if self.count == self.capacity {
                 self.capped = true;
                 self.loading = false;
                 return false;
@@ -145,7 +153,10 @@ impl Catalog {
             )
         } else if self.capped {
             (
-                format!("Partial results | capacity of {CAPACITY} records reached"),
+                format!(
+                    "Partial results | capacity of {} records reached",
+                    self.capacity
+                ),
                 t.warning(),
             )
         } else {

@@ -46,7 +46,7 @@ fn setup(config: &Path) -> crate::run::Setup {
         &RunArgs {
             business_ingress: None,
             edge: None,
-            handover_timeout_ms: 10_000,
+            handover_timeout_ms: None,
         },
     )
     .unwrap()
@@ -289,7 +289,7 @@ fn empty_mapping_and_empty_collection_are_explicit_valid_revisions_and_bad_input
             &RunArgs {
                 business_ingress: None,
                 edge: None,
-                handover_timeout_ms: 10_000
+                handover_timeout_ms: None
             }
         )
         .is_ok()
@@ -414,7 +414,7 @@ fn commit_rechecks_collection_base_under_the_same_lock_and_startup_cannot_read_m
             &RunArgs {
                 business_ingress: None,
                 edge: None,
-                handover_timeout_ms: 10_000
+                handover_timeout_ms: None
             }
         )
         .is_err()

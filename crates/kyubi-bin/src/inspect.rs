@@ -12,13 +12,21 @@ struct BusinessSettings {
     log_dir: PathBuf,
 }
 
-const BUSINESS_INDEX_CAPACITY: usize = 100_000;
-
-#[derive(Default)]
 struct BusinessIndex {
+    capacity: usize,
     through: Option<ChainHead>,
     ids: Vec<SeqId>,
     saturated: bool,
+}
+impl Default for BusinessIndex {
+    fn default() -> Self {
+        Self::with_capacity(
+            crate::settings::bootstrap()
+                .runtime
+                .inspect_index_capacity
+                .get(),
+        )
+    }
 }
 
 fn read_one(reader: &WalReader, id: SeqId) -> Result<Option<Envelope>, InspectError> {
@@ -31,6 +39,14 @@ fn read_one(reader: &WalReader, id: SeqId) -> Result<Option<Envelope>, InspectEr
 }
 
 impl BusinessIndex {
+    fn with_capacity(capacity: usize) -> Self {
+        Self {
+            capacity,
+            through: None,
+            ids: Vec::new(),
+            saturated: false,
+        }
+    }
     fn validate(
         &mut self,
         reader: &WalReader,
@@ -45,7 +61,7 @@ impl BusinessIndex {
                 _ => false,
             };
             if !valid {
-                *self = Self::default();
+                *self = Self::with_capacity(self.capacity);
                 return Err(InspectError::ReadFailed(
                     "Business index no longer matches the WAL. Refresh the page.".into(),
                 ));
@@ -55,10 +71,10 @@ impl BusinessIndex {
     }
 
     fn remember(&mut self, through: ChainHead, ids: Vec<SeqId>) {
-        if self.ids.len() + ids.len() > BUSINESS_INDEX_CAPACITY {
+        if self.ids.len() + ids.len() > self.capacity {
             *self = Self {
                 saturated: true,
-                ..Self::default()
+                ..Self::with_capacity(self.capacity)
             };
         } else {
             self.ids.extend(ids);
@@ -114,6 +130,17 @@ pub(crate) struct Backend {
     business_index: BusinessIndex,
 }
 impl Backend {
+    pub(crate) fn with_capacity(
+        config: &Path,
+        capacity: std::num::NonZeroUsize,
+        business: bool,
+    ) -> Self {
+        Self {
+            business,
+            business_index: BusinessIndex::with_capacity(capacity.get()),
+            ..Self::new(config)
+        }
+    }
     pub fn new(config: &Path) -> Self {
         Self {
             config: config.into(),
@@ -121,12 +148,6 @@ impl Backend {
             diagnostics: tracing::dispatcher::get_default(Clone::clone),
             readers: HashMap::new(),
             business_index: BusinessIndex::default(),
-        }
-    }
-    pub fn business(config: &Path) -> Self {
-        Self {
-            business: true,
-            ..Self::new(config)
         }
     }
     fn business_log_dir(&self) -> Result<Option<PathBuf>, InspectError> {

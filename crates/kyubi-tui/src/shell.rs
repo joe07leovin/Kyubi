@@ -65,9 +65,12 @@ impl Shell {
         configure.utf8 = theme.utf8;
         Self {
             configure,
-            operate: OperateApp::with_colors(theme, settings.colors),
+            operate: OperateApp::with_colors(theme, settings.colors).with_policy(settings.policy()),
             inspect: crate::inspect::InspectApp::new(theme),
-            business: crate::inspect::InspectApp::business_catalog(theme),
+            business: crate::inspect::InspectApp::business_catalog_with_capacity(
+                theme,
+                settings.policy().business_catalog_capacity,
+            ),
             model: None,
             ontology: None,
             ontology_linked: false,
@@ -77,13 +80,15 @@ impl Shell {
         }
     }
     /// Poll discovery even when its workspace is hidden.
-    pub fn tick(&mut self) {
-        self.configure.poll_storage();
-        self.configure.poll_connection_preview();
-        self.configure.poll_business_preview();
+    pub fn tick(&mut self) -> bool {
+        let mut changed = self.configure.poll_storage();
+        changed |= self.configure.poll_connection_preview();
+        changed |= self.configure.poll_business_preview();
         if self.configure.busy {
             self.configure.tick();
+            changed = true;
         }
+        changed
     }
     /// Accept the same bounded read-only status contract as the CLI.
     pub fn status(&mut self, result: Result<Snapshot, StatusError>, now: TimestampMs) {

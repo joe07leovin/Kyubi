@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/kyubi-core",
+    "crates/kyubi-config",
     "crates/kyubi-ingest-json",
     "crates/kyubi-command",
     "crates/kyubi-gateway",
@@ -41,6 +42,7 @@ kyubi-command-mqtt = { path = "crates/kyubi-command-mqtt" }
 kyubi-gateway = { path = "crates/kyubi-gateway" }
 kyubi-command = { path = "crates/kyubi-command" }
 kyubi-core = { path = "crates/kyubi-core" }
+kyubi-config = { path = "crates/kyubi-config" }
 kyubi-ingest-json = { path = "crates/kyubi-ingest-json" }
 kyubi-wal = { path = "crates/kyubi-wal" }
 kyubi-parquet = { path = "crates/kyubi-parquet" }

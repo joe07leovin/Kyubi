@@ -10,8 +10,6 @@ use std::{
     sync::{Arc, atomic::Ordering, mpsc},
     time::{Duration, Instant},
 };
-const MAX_BYTES: u64 = 256 * 1024;
-const STALE: Duration = Duration::from_secs(5);
 pub(crate) const FILE: &str = "operations.json";
 fn micros(d: Duration) -> u64 {
     u64::try_from(d.as_micros()).unwrap_or(u64::MAX)
@@ -185,8 +183,11 @@ fn decode(v: &Value) -> Result<Snapshot> {
     let faces = v["faces"]
         .as_array()
         .ok_or_else(|| anyhow!("missing faces"))?;
+    // Source admission belongs to the captured runtime policy. The byte-bounded
+    // reader already bounds this array; do not impose a second fixed worker cap.
+    const MAX_PUBLICATION_FACES: usize = 2;
     ensure!(
-        sources.len() <= 256 && faces.len() <= 2,
+        faces.len() <= MAX_PUBLICATION_FACES,
         "status bounds exceeded"
     );
     let phase = match text(v, "phase")? {
@@ -263,18 +264,22 @@ fn decode(v: &Value) -> Result<Snapshot> {
 /// Only this cache path is read by the status adapter, with an enforced byte bound.
 pub(crate) struct Backend {
     pub state: PathBuf,
+    pub max_bytes: usize,
 }
 impl StatusRead for Backend {
     fn snapshot(&self) -> std::result::Result<Snapshot, StatusError> {
         let path = self.state.join(FILE);
         let mut file = std::fs::File::open(path)
             .map_err(|e| StatusError::Unavailable(e.to_string()))?
-            .take(MAX_BYTES + 1);
+            .take(self.max_bytes as u64 + 1);
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)
             .map_err(|e| StatusError::Unavailable(e.to_string()))?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err(StatusError::Invalid("status cache exceeds 256 KiB".into()));
+        if bytes.len() > self.max_bytes {
+            return Err(StatusError::Invalid(format!(
+                "status cache exceeds configured {} byte limit",
+                self.max_bytes
+            )));
         }
         let value =
             serde_json::from_slice(&bytes).map_err(|e| StatusError::Invalid(e.to_string()))?;
@@ -302,14 +307,15 @@ impl Inputs {
             .into_iter()
             .map(|(name, sample)| {
                 let path = self.state.join("weft").join(format!("{name}.position"));
-                let (acknowledged, diagnostic) = match bounded(&path, 4096) {
-                    Ok(bytes) if bytes.len() <= 4096 => {
+                let maximum = self.counters.runtime_policy().position_max_bytes.get();
+                let (acknowledged, diagnostic) = match bounded(&path, maximum as u64) {
+                    Ok(bytes) if bytes.len() <= maximum => {
                         match WeftPosition::from_bytes(&bytes, self.reader.log()) {
                             Ok(position) => (position.acked(), None),
                             Err(e) => (None, Some(format!("untrusted position: {e}"))),
                         }
                     }
-                    Ok(_) => (None, Some("position exceeds 4 KiB".into())),
+                    Ok(_) => (None, Some("position exceeds configured byte budget".into())),
                     Err(e) => (None, Some(format!("position unavailable: {e}"))),
                 };
                 let backlog_records = if diagnostic.is_none() {
@@ -436,7 +442,10 @@ impl Monitor {
             metrics,
             instance,
         };
-        Self::spawn(inputs, write)
+        let maximum = inputs.counters.runtime_policy().operations_max_bytes.get();
+        Self::spawn(inputs, move |path, snapshot| {
+            write_with_limit(path, snapshot, maximum)
+        })
     }
     fn spawn(
         mut_inputs: Inputs,
@@ -474,7 +483,13 @@ impl Monitor {
                     if phase != Phase::Running {
                         break;
                     }
-                    match rx.recv_timeout(Duration::from_secs(1)) {
+                    match rx.recv_timeout(Duration::from_millis(
+                        inputs
+                            .counters
+                            .runtime_policy()
+                            .operations_interval_ms
+                            .get(),
+                    )) {
                         Ok(p) => phase = p,
                         Err(mpsc::RecvTimeoutError::Timeout) => {}
                         Err(_) => phase = Phase::Failed,
@@ -500,24 +515,38 @@ impl Drop for Monitor {
         }
     }
 }
+#[cfg(test)]
 fn write(state: &Path, snapshot: &Snapshot) -> Result<()> {
+    write_with_limit(
+        state,
+        snapshot,
+        crate::settings::bootstrap()
+            .runtime
+            .operations_max_bytes
+            .get(),
+    )
+}
+fn write_with_limit(state: &Path, snapshot: &Snapshot, maximum: usize) -> Result<()> {
     let bytes = serde_json::to_vec(&encode(snapshot))?;
-    ensure!(
-        bytes.len() as u64 <= MAX_BYTES,
-        "snapshot exceeds byte bound"
-    );
+    ensure!(bytes.len() <= maximum, "snapshot exceeds byte bound");
     let tmp = state.join(format!("operations-{}.tmp", snapshot.instance.get()));
     std::fs::write(&tmp, bytes)?;
     kyubi_fs::rename(&tmp, &state.join(FILE))?;
     Ok(())
 }
 pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
+    let policy =
+        crate::settings::existing(config)?.map_or_else(crate::settings::bootstrap, |s| s.policy);
     let snapshot = Backend {
         state: crate::state::dir(config),
+        max_bytes: policy.runtime.operations_max_bytes.get(),
     }
     .snapshot()
     .map_err(|e| anyhow!(e))?;
-    let freshness = snapshot.freshness(crate::log_view::now(), STALE);
+    let freshness = snapshot.freshness(
+        crate::log_view::now(),
+        Duration::from_millis(policy.ui.freshness_ms.get()),
+    );
     if json_output {
         let mut value = encode(&snapshot);
         value["freshness"] = format!("{freshness:?}").into();
@@ -602,6 +631,10 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let backend = Backend {
             state: temp.path().into(),
+            max_bytes: crate::settings::bootstrap()
+                .runtime
+                .operations_max_bytes
+                .get(),
         };
         assert!(backend.snapshot().is_err());
         std::fs::write(temp.path().join(FILE), b"{\"version\":2}").unwrap();
@@ -612,13 +645,13 @@ mod tests {
                 .to_string()
                 .contains("version")
         );
-        std::fs::write(temp.path().join(FILE), vec![b' '; MAX_BYTES as usize + 1]).unwrap();
+        std::fs::write(temp.path().join(FILE), vec![b' '; backend.max_bytes + 1]).unwrap();
         assert!(
             backend
                 .snapshot()
                 .unwrap_err()
                 .to_string()
-                .contains("256 KiB")
+                .contains(&format!("configured {} byte limit", backend.max_bytes))
         );
     }
     fn fixture() -> (
@@ -648,21 +681,37 @@ mod tests {
         (dir, writer, inputs)
     }
     #[test]
+    fn configured_source_counts_are_not_limited_by_a_second_fixed_decoder_cap() {
+        let (_dir, _writer, inputs) = fixture();
+        let mut value = encode(&inputs.capture(Phase::Running));
+        value["sources"]=json!((0..257).map(|i|json!({"device":format!("source-{i}"),"epoch":null,"link":null,"received_values":0,"payload_bytes":0,"last_received_ms":null})).collect::<Vec<_>>());
+        assert_eq!(decode(&value).unwrap().sources.len(), 257);
+    }
+    #[test]
     fn roundtrip_fresh_stale_clock_skew_and_unavailable_measurements() {
         let (_dir, _writer, inputs) = fixture();
         let mut s = inputs.capture(Phase::Running);
         s.at = TimestampMs::new(10_000);
         assert_eq!(decode(&encode(&s)).unwrap(), s);
         assert_eq!(
-            s.freshness(TimestampMs::new(10_001), STALE),
+            s.freshness(
+                TimestampMs::new(10_001),
+                Duration::from_millis(crate::settings::bootstrap().ui.freshness_ms.get())
+            ),
             Freshness::Fresh
         );
         assert_eq!(
-            s.freshness(TimestampMs::new(16_000), STALE),
+            s.freshness(
+                TimestampMs::new(16_000),
+                Duration::from_millis(crate::settings::bootstrap().ui.freshness_ms.get())
+            ),
             Freshness::Stale
         );
         assert_eq!(
-            s.freshness(TimestampMs::new(9_999), STALE),
+            s.freshness(
+                TimestampMs::new(9_999),
+                Duration::from_millis(crate::settings::bootstrap().ui.freshness_ms.get())
+            ),
             Freshness::ClockSkew
         );
         assert_eq!(s.append, None);
@@ -721,6 +770,10 @@ mod tests {
         release.send(()).unwrap();
         let backend = Backend {
             state: dir.path().into(),
+            max_bytes: crate::settings::bootstrap()
+                .runtime
+                .operations_max_bytes
+                .get(),
         };
         let deadline = Instant::now() + Duration::from_secs(2);
         loop {

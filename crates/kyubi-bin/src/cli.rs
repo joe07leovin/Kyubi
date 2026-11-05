@@ -44,6 +44,9 @@ pub struct Cli {
 /// A one-off task.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Show or revise validated local runtime settings with stale-edit protection.
+    #[command(subcommand)]
+    Settings(SettingsCommand),
     /// Show bounded runtime measurements and cache freshness (read only).
     Status {
         #[arg(long)]
@@ -129,6 +132,27 @@ pub enum Command {
     /// The plant model: what the current mapping says the plant is made of.
     #[command(subcommand, after_help = "Example:\n  kyubi model show")]
     Model(ModelCommand),
+}
+
+/// Local desired settings; runtime activation is a separate event.
+#[derive(Debug, Subcommand)]
+pub enum SettingsCommand {
+    /// Display all effective values and the desired revision.
+    Show,
+    /// Save one setting against the exact revision shown by `show`.
+    Set {
+        name: String,
+        value: u64,
+        #[arg(long)]
+        expect: String,
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Display a bounded page of immutable local revision history.
+    History {
+        #[arg(long)]
+        limit: std::num::NonZeroUsize,
+    },
 }
 
 /// What to do with the demo.
@@ -355,8 +379,8 @@ pub struct RunArgs {
     #[arg(long, value_name = "FILE")]
     pub business_ingress: Option<PathBuf>,
     /// Maximum wait for readings from a replacement source before restoring its previous configuration.
-    #[arg(long,default_value_t=10_000,value_parser=clap::value_parser!(u32).range(100..=60_000))]
-    pub handover_timeout_ms: u32,
+    #[arg(long,value_parser=clap::value_parser!(u32).range(100..=60_000))]
+    pub handover_timeout_ms: Option<u32>,
     /// This edge's id, overriding `[edge] id` in the configuration.
     #[arg(long, env = "KYUBI_EDGE_ID")]
     pub edge: Option<String>,
@@ -700,7 +724,7 @@ mod tests {
             cli.command,
             Some(Command::Run(RunArgs {
                 edge: None,
-                handover_timeout_ms: 10_000,
+                handover_timeout_ms: None,
                 business_ingress: None
             }))
         ));

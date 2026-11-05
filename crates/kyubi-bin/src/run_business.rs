@@ -91,10 +91,17 @@ impl BusinessIngest for Queue {
         receipt.await.map_err(|_| IngestError::Unavailable)?
     }
 }
+#[cfg(test)]
 pub(crate) fn channel(
     stop: CancellationToken,
 ) -> (Arc<dyn BusinessIngest>, mpsc::Receiver<Request>) {
-    let (sender, receiver) = mpsc::channel(8);
+    channel_with_capacity(stop, crate::settings::bootstrap().runtime.business_queue)
+}
+pub(crate) fn channel_with_capacity(
+    stop: CancellationToken,
+    capacity: std::num::NonZeroUsize,
+) -> (Arc<dyn BusinessIngest>, mpsc::Receiver<Request>) {
+    let (sender, receiver) = mpsc::channel(capacity.get());
     (Arc::new(Queue { sender, stop }), receiver)
 }
 pub(crate) async fn rebuild(wal: &WalWriter<Sealing>, capacity: usize) -> Result<DurableIndex> {

@@ -210,6 +210,7 @@ fn event_loop(
 /// Connection-first event loop. Polling a worker completion is nonblocking;
 /// terminal events wake every 100ms so Esc remains responsive during discovery.
 pub fn run_workspace(io: Box<dyn kyubi_core::ports::WorkspaceIo>) -> io::Result<()> {
+    let policy = crate::theme::default_ui_policy();
     let mut app = crate::workspace::WorkspaceApp::new(io);
     install_panic_hook();
     let mut terminal = init_terminal()?;
@@ -228,7 +229,7 @@ pub fn run_workspace(io: Box<dyn kyubi_core::ports::WorkspaceIo>) -> io::Result<
                 terminal.draw(|frame| app.render(frame))?;
                 redraw = false;
             }
-            if event::poll(std::time::Duration::from_millis(100))? {
+            if event::poll(std::time::Duration::from_millis(policy.event_poll_ms.get()))? {
                 match event::read()? {
                     Event::Key(key) if key.kind != crossterm::event::KeyEventKind::Release => {
                         if app.key(key) {
@@ -263,6 +264,7 @@ pub fn run_application(
         mpsc,
     };
     use std::time::{Duration, Instant};
+    let policy = settings.policy();
     let mut app = crate::shell::Shell::with_settings(io, theme, settings);
     install_panic_hook();
     let mut terminal = init_terminal()?;
@@ -279,7 +281,7 @@ pub fn run_application(
                         break;
                     }
                     // No join on quit: a stalled filesystem/status adapter must not trap the terminal.
-                    std::thread::sleep(Duration::from_secs(1));
+                    std::thread::sleep(Duration::from_millis(policy.head_poll_ms.get()));
                 }
             })?;
         let (requests, work) = mpsc::sync_channel::<(Tab, (u64, crate::inspect::Job))>(1);
@@ -332,7 +334,7 @@ pub fn run_application(
                 _ => None,
             };
             if let Some(browser) = browser {
-                if head_tick.elapsed() >= Duration::from_secs(1) {
+                if head_tick.elapsed() >= Duration::from_millis(policy.head_poll_ms.get()) {
                     browser.poll_head();
                     head_tick = Instant::now();
                 }
@@ -350,19 +352,16 @@ pub fn run_application(
                 app.status(sample, now());
                 redraw = true;
             }
-            if last.elapsed() >= Duration::from_millis(250) {
+            if last.elapsed() >= Duration::from_millis(policy.redraw_ms.get()) {
                 redraw = true;
                 last = Instant::now();
             }
-            if app.configure.busy {
-                app.tick();
-                redraw = true;
-            }
+            redraw |= app.tick();
             if redraw {
                 terminal.draw(|frame| app.render(frame, now()))?;
                 redraw = false;
             }
-            if event::poll(Duration::from_millis(100))? {
+            if event::poll(Duration::from_millis(policy.event_poll_ms.get()))? {
                 match event::read()? {
                     Event::Key(key) => {
                         if app.key(key) {

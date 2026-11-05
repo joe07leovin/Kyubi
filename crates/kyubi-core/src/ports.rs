@@ -300,6 +300,18 @@ pub struct WorkspaceReference {
 /// Composition boundary for the connection-first workspace. Network discovery
 /// runs outside the TUI thread; poll never blocks and cancellation is immediate.
 pub trait WorkspaceIo: Send {
+    /// Begin loading desired numeric settings without blocking rendering.
+    fn start_settings(
+        &mut self,
+        _edit: Option<crate::configuration::SettingsEdit>,
+    ) -> Result<(), String> {
+        Err("Settings unavailable".into())
+    }
+    /// Poll a configuration read or explicitly approved save.
+    fn poll_settings(&mut self) -> Option<Result<crate::configuration::SettingsView, String>> {
+        None
+    }
+
     /// Installed setup registrations; no vendor dispatch is owned by the UI.
     fn setup_adapters(&self) -> Result<Vec<crate::connection_setup::SetupAdapter>, String> {
         Ok(Vec::new())

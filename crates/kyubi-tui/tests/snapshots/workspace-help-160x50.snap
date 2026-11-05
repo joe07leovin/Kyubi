@@ -15,6 +15,7 @@ TEXT 160x50
 │                                  ││                                                                                                                          │
 │                                 ╭Workspace keys────────────────────────────────────────────────────────────────────────────╮                                 │
 │                                 │ Tab: connections / signals                                                               │                                 │
+│                                 │ Ctrl+G: runtime settings                                                                 │                                 │
 │                                 │ m: plant model; o: ontology; S: storage paths; A: add connection                         │                                 │
 │                                 │ B: preview business connection                                                           │                                 │
 │                                 │ Tree: Up/Down choose; Enter opens a branch or browses an empty connection                │                                 │
@@ -27,13 +28,12 @@ TEXT 160x50
 │                                 │ Space: toggle row; *: select visible or clear visible when all are selected              │                                 │
 │                                 │ g: select full equipment (connection + place + name)                                     │                                 │
 │                                 │ c: clear selection; hidden selections remain explicit                                    │                                 │
-│                                 │ b: selected actions, including multi-field form                                          │                                 │
-│                                 │ Form: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview                        │─────────────────────────────────╯
-│                                 │ Preview: y updates draft, Esc returns to the staged form                                 │─────────────────────────────────╮
+│                                 │ b: selected actions, including multi-field form                                          │─────────────────────────────────╯
+│                                 │ Form: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview                        │─────────────────────────────────╮
+│                                 │ Preview: y updates draft, Esc returns to the staged form                                 │                                 │
 │                                 │ y/n/u: THIS ROW mapping Yes / No / Not sure                                              │                                 │
 │                                 │ s: save retained draft; a: preview WHOLE workspace                                       │                                 │
 │                                 │ Apply preview: j/k/PgDn scroll; y applies; Esc cancels                                   │                                 │
-│                                 │ r: refresh metadata preserving edits and original bases                                  │                                 │
 │                                 ╰──────────────────────────────────────────────────────────────────────────────────────────╯                                 │
 │                                  ││ Measurement     level                                                                                                    │
 │                                  ││ UoM             —                                                                                                        │

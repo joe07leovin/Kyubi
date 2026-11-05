@@ -10,10 +10,6 @@ label = "Create or show client certificate"
 id = "trust_server"
 label = "Review and trust observed server certificate"
 
-[security]
-validity_days = 730
-certificate_bytes = 65536
-
 [[fields]]
 id = "id"
 label = "Connection ID"

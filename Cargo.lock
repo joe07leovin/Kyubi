@@ -1981,6 +1981,7 @@ dependencies = [
  "jsonschema",
  "kyubi-api",
  "kyubi-checks",
+ "kyubi-config",
  "kyubi-connectors",
  "kyubi-core",
  "kyubi-fs",
@@ -2041,6 +2042,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-config"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-fs",
+ "rusqlite",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-connectors"
 version = "0.1.0"
 dependencies = [
@@ -2076,6 +2090,7 @@ dependencies = [
  "futures-core",
  "kyubi-core",
  "proptest",
+ "serde",
  "serde_json",
  "sha2 0.11.0",
  "thiserror",

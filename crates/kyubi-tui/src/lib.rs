@@ -5,6 +5,9 @@
 //! session's methods.
 //!
 
+#[cfg(test)]
+extern crate self as kyubi_tui;
+
 pub mod app;
 pub mod render;
 pub mod run;
@@ -31,3 +34,5 @@ pub mod shell;
 
 mod business_catalog;
 pub mod inspect;
+
+mod settings_screen;

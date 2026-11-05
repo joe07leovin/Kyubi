@@ -4,19 +4,6 @@ use kyubi_core::connection_setup::{SetupReport, SetupReview};
 use kyubi_security::{Action, Context, Limits, ObservedMaterial, Preparation};
 
 pub(super) type ObservedCertificate = ObservedMaterial;
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Settings {
-    pub validity_days: std::num::NonZeroU32,
-    pub certificate_bytes: std::num::NonZeroUsize,
-}
-fn settings() -> anyhow::Result<Settings> {
-    #[derive(Deserialize)]
-    struct File {
-        security: Settings,
-    }
-    Ok(toml::from_str::<File>(include_str!("../assets/opcua-setup.toml"))?.security)
-}
 fn profile(
     config: &Path,
     draft: &ConnectionPreviewDraft,
@@ -34,13 +21,17 @@ fn profile(
     )?)
 }
 fn preparation(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::Result<Preparation> {
-    let settings = settings()?;
+    let snapshot = crate::settings::load(config)?;
+    let settings = snapshot.policy.security;
     Ok(Preparation {
         context: Context {
             adapter: "opcua".into(),
             connection: draft.id.clone(),
             endpoint: draft.endpoint.clone(),
-            config_digest: mapping_commit::digest_of(config_text(config)?.as_bytes()),
+            config_digest: mapping_commit::digest_of(&serde_json::to_vec(&(
+                config_text(config)?,
+                snapshot.revision.to_string(),
+            ))?),
             actor: crate::mapping_history::who(None)?.to_string(),
             now_ms: crate::log_view::now().get(),
         },
@@ -67,7 +58,11 @@ pub(super) fn observed(
     ObservedMaterial::capture(
         &profile(config, draft).ok()?,
         file,
-        settings().ok()?.certificate_bytes,
+        crate::settings::load(config)
+            .ok()?
+            .policy
+            .security
+            .certificate_bytes,
     )
     .ok()
 }

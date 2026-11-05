@@ -14,6 +14,7 @@ const CORE: &str = "kyubi-core";
 const BIN: &str = "kyubi-bin";
 const FS: &str = "kyubi-fs";
 const SECURITY: &str = "kyubi-security";
+const CONFIG: &str = "kyubi-config";
 const COMMAND: &str = "kyubi-command";
 const NEW: [&str; 4] = [
     "kyubi-opcua-common",
@@ -36,7 +37,9 @@ const ADAPTERS: &[&str] = &[
 
 /// Crates core must never pull in, directly or transitively.
 /// Matched as exact names or as a prefix followed by `-`.
-const BANNED_IN_CORE: [&str; 12] = [
+const BANNED_IN_CORE: [&str; 14] = [
+    "rusqlite",
+    "libsqlite3-sys",
     "tokio",
     "anyhow",
     "async-opcua",
@@ -123,7 +126,7 @@ fn workspace_has_the_expected_crates() {
     let names: BTreeSet<String> = workspace_packages(&meta).into_keys().collect();
     let expected: BTreeSet<String> = ADAPTERS
         .iter()
-        .chain([&CORE, &BIN, &FS, &COMMAND, &SECURITY])
+        .chain([&CORE, &BIN, &FS, &COMMAND, &SECURITY, &CONFIG])
         .chain(NEW.iter())
         .map(|s| s.to_string())
         .collect();
@@ -212,6 +215,17 @@ fn filesystem_utility_is_a_leaf() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
     assert!(normal_workspace_deps(ws[FS], &ws).is_empty());
+}
+
+#[test]
+fn configuration_adapter_depends_inward_and_never_on_protocols_or_ui() {
+    let meta = metadata();
+    let ws = workspace_packages(&meta);
+    assert_eq!(
+        normal_workspace_deps(ws[CONFIG], &ws),
+        BTreeSet::from([CORE.into(), FS.into()])
+    );
+    assert!(!normal_closure(&meta, &ws[CORE].id).contains(CONFIG));
 }
 
 #[test]

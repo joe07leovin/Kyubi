@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [ValidateSet('linux/amd64', 'linux/arm64')]
-    [string]$Platform = 'linux/amd64'
+    [string]$Platform = 'linux/amd64',
+    [ValidateSet('Certificates', 'Configuration')]
+    [string]$Suite = 'Certificates'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,16 +35,18 @@ try {
     & docker build --platform $Platform --build-arg "RUST_VERSION=$version" -t $image (Join-Path $PSScriptRoot 'platform-check') *> $log
     if ($LASTEXITCODE -ne 0) { throw "Linux test image build failed; see $log" }
     # Named caches are Linux-only and separated by architecture. No host Docker socket.
+    $packages = if ($Suite -eq 'Configuration') { '-p kyubi-config -p kyubi-tui' } else { '-p kyubi-fs -p kyubi-security -p kyubi-ingest-json' }
+    $checks = "id; uname -sm; rustc --version; cargo fmt --all --check; cargo clippy --locked $packages --all-targets -- -D warnings; cargo test --locked $packages"
     $run = @('run', '--rm', '--name', $container, '--platform', $Platform,
         '--mount', "type=bind,source=$snapshot,target=/workspace,readonly",
         '--mount', "type=volume,source=kyubi-check-$architecture-target,target=/build",
         '--mount', "type=volume,source=kyubi-check-$architecture-registry,target=/cargo/registry",
         $image, 'sh', '-ec',
-        'chown -R kyubi-check:kyubi-check /build /cargo; exec runuser -u kyubi-check -- sh -ec ''id; uname -sm; rustc --version; cargo fmt --all --check; cargo clippy --locked -p kyubi-fs -p kyubi-security -p kyubi-ingest-json --all-targets -- -D warnings; cargo test --locked -p kyubi-fs -p kyubi-security -p kyubi-ingest-json''')
+        "chown -R kyubi-check:kyubi-check /build /cargo; exec runuser -u kyubi-check -- sh -ec '$checks'")
     Write-Host "Running scoped Linux checks. Log: $log"
     & docker @run *>> $log
     if ($LASTEXITCODE -ne 0) { throw "Linux checks failed; see $log" }
-    Write-Host "PASS: $Platform certificate/filesystem/HTTP checks. Log: $log"
+    Write-Host "PASS: $Platform $Suite checks. Log: $log"
 } finally {
     # Remove only our disposable source snapshot, after checking its resolved location.
     $resolved = [IO.Path]::GetFullPath($snapshot)

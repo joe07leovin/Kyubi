@@ -35,32 +35,10 @@ use crate::run_alarms::{self, AlarmCounts};
 use crate::run_backfill::{self, BackfillOutput, DeviceBackfill, Recent};
 use crate::style::{self, Stream, Tone};
 
-/// How often the status line is printed.
-const STATUS_EVERY: Duration = Duration::from_secs(60);
-
-/// Records waiting between the sources and the log. When it is full the sources wait (back-pressure).
-const TO_LOG: usize = 1024;
-
-/// Recovered values waiting for the log, from all devices. Its own queue, served after the live
-/// one: backfill never takes room from live readings (ADR 0015).
-const TO_LOG_BACKFILL: usize = 256;
-
-/// Most recovered records sealed in one batch.
-const BACKFILL_BATCH: usize = 256;
-
-/// How often the log is told to record its acknowledged head, so `kyubi read --follow` in
-/// another process sees new records within about a second (ADR 0003).
-const ACKED_TICK: Duration = Duration::from_millis(500);
-
-/// How long a failed append waits before the batch is tried again.
-const RETRY_AFTER: Duration = Duration::from_secs(1);
-
-/// Appends tried for the last batches once shutdown has begun, before giving up.
-const SHUTDOWN_ATTEMPTS: u32 = 3;
-
 /// Runs the command until Ctrl+C or SIGTERM.
 pub fn run(config: &Path, args: &RunArgs) -> anyhow::Result<()> {
     let setup = prepare_setup(config, args)?;
+    let status_every = Duration::from_millis(setup.settings.runtime.status_interval_ms.get());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -69,7 +47,7 @@ pub fn run(config: &Path, args: &RunArgs) -> anyhow::Result<()> {
         let stop = CancellationToken::new();
         tokio::spawn(stop_on_signal(stop.clone()));
         let mut out = std::io::stdout();
-        pipeline(setup, stop, STATUS_EVERY, &mut out)
+        pipeline(setup, stop, status_every, &mut out)
             .await
             .map(drop)
     })
@@ -84,6 +62,11 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
     let _revision_lock = crate::mapping_export::lock_destination(&store)?;
     crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
     let mut channels = crate::workspace::load(config)?;
+    let settings = crate::settings::load(config)?.policy;
+    anyhow::ensure!(
+        channels.opcua.devices.len() <= settings.runtime.max_source_workers.get(),
+        "configured sources exceed the runtime worker budget"
+    );
     if channels.mapping_catalog.is_some() {
         channels.opcua.devices.retain(|d| !d.channels.is_empty());
     }
@@ -111,7 +94,11 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
         .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
         .collect();
     let mut reload = crate::run_reload::Watch::new(config, edge.clone(), configured)?;
-    reload.readiness_timeout = Duration::from_millis(u64::from(args.handover_timeout_ms));
+    reload.readiness_timeout = Duration::from_millis(
+        args.handover_timeout_ms
+            .map(u64::from)
+            .unwrap_or(settings.runtime.handover_timeout_ms.get()),
+    );
     reload.observe_publication();
     let weft = match &channels.weft {
         None => None,
@@ -142,6 +129,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
         .map(crate::run_business::Profile::read)
         .transpose()?;
     let setup = Setup {
+        settings,
         business,
         state_dir: crate::state::dir(config),
         log_dir: channels.log_dir(),
@@ -157,6 +145,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
 
 /// What `run` needs, read from the configuration.
 pub(crate) struct Setup {
+    settings: kyubi_core::configuration::ConfigurationPolicy,
     business: Option<crate::run_business::Profile>,
     reload: crate::run_reload::Watch,
     state_dir: PathBuf,
@@ -201,6 +190,7 @@ async fn stop_on_signal(stop: CancellationToken) {
 /// What the sealing task and the status line share.
 #[derive(Debug, Default)]
 pub(crate) struct Counters {
+    policy: std::sync::OnceLock<kyubi_core::configuration::RuntimePolicy>,
     pub last_append_us: AtomicU64,
     pub append_count: AtomicU64,
     pub append_failures: AtomicU64,
@@ -210,6 +200,18 @@ pub(crate) struct Counters {
     /// The slowest `append` so far, in milliseconds.
     pub worst_append_ms: AtomicU64,
     pub worst_append_us: AtomicU64,
+}
+impl Counters {
+    fn with_policy(policy: kyubi_core::configuration::RuntimePolicy) -> Self {
+        Self {
+            policy: std::sync::OnceLock::from(policy),
+            ..Self::default()
+        }
+    }
+    pub(crate) fn runtime_policy(&self) -> &kyubi_core::configuration::RuntimePolicy {
+        self.policy
+            .get_or_init(|| crate::settings::bootstrap().runtime)
+    }
 }
 
 /// Statistics remain reportable independently of slow device teardown.
@@ -249,8 +251,9 @@ async fn pipeline(
     status_every: Duration,
     out: &mut dyn std::io::Write,
 ) -> anyhow::Result<Totals> {
+    let runtime_policy = setup.settings.runtime;
     let (alarm_sink, alarm_counts, finish_alarms, alarm_task) =
-        run_alarms::start(crate::log_view::now);
+        run_alarms::start_with_policy(crate::log_view::now, runtime_policy);
     let sink: Arc<dyn AlarmSink> = alarm_sink;
 
     std::fs::create_dir_all(&setup.log_dir)
@@ -263,9 +266,9 @@ async fn pipeline(
         sink.clone(),
     )
     .max_batch_bytes(if setup.business.is_some() {
-        2 * 1024 * 1024
+        runtime_policy.business_batch_bytes.get()
     } else {
-        1024 * 1024
+        runtime_policy.telemetry_batch_bytes.get()
     })
     .build()
     .map_err(|e| anyhow!("{e}"))?;
@@ -274,11 +277,12 @@ async fn pipeline(
         .await
         .with_context(|| format!("cannot open the log at {}", setup.log_dir.display()))?;
 
-    let (business_port, business_requests) = crate::run_business::channel(stop.clone());
-    let business_capacity = setup
-        .business
-        .as_ref()
-        .map_or(10_000, crate::run_business::Profile::capacity);
+    let (business_port, business_requests) =
+        crate::run_business::channel_with_capacity(stop.clone(), runtime_policy.business_queue);
+    let business_capacity = setup.business.as_ref().map_or(
+        runtime_policy.business_index_capacity.get(),
+        crate::run_business::Profile::capacity,
+    );
     let business_index = if setup.business.is_some() {
         crate::run_business::rebuild(&wal, business_capacity).await?
     } else {
@@ -309,7 +313,7 @@ async fn pipeline(
     }
     out.flush()?;
 
-    let counters = Arc::new(Counters::default());
+    let counters = Arc::new(Counters::with_policy(runtime_policy));
     let stats = Arc::new(RunStats {
         counters: counters.clone(),
         sizes: setup
@@ -318,7 +322,7 @@ async fn pipeline(
             .map(|w| w.sizes.clone())
             .unwrap_or_default(),
     });
-    let (to_log, from_sources) = mpsc::channel::<Record>(TO_LOG);
+    let (to_log, from_sources) = mpsc::channel::<Record>(runtime_policy.live_queue.get());
     let business_task = business_listener.map(|(listener, policy)| {
         let guard = to_log.clone();
         let stop = stop.clone();
@@ -333,10 +337,11 @@ async fn pipeline(
             result
         })
     });
-    let (to_backfill, from_backfill) = mpsc::channel::<BackfillOutput>(TO_LOG_BACKFILL);
+    let (to_backfill, from_backfill) =
+        mpsc::channel::<BackfillOutput>(runtime_policy.backfill_queue.get());
     let recent = Arc::new(Recent::default());
     let runtime_reader = wal.reader();
-    let (runtime_audit, runtime_requests) = mpsc::channel(8);
+    let (runtime_audit, runtime_requests) = mpsc::channel(runtime_policy.audit_queue.get());
     let writer = tokio::spawn(seal(
         wal,
         policy,
@@ -733,7 +738,9 @@ async fn seal(
     let mut business_open = true;
     let mut runtime_open = true;
     let mut batcher = Batcher::new(policy);
-    let mut tick = tokio::time::interval(ACKED_TICK);
+    let runtime_policy = *counters.runtime_policy();
+    let mut tick =
+        tokio::time::interval(Duration::from_millis(runtime_policy.ack_interval_ms.get()));
     let mut backfill_open = true;
     let mut recovered: Vec<BackfillOutput> = Vec::new();
     loop {
@@ -803,7 +810,7 @@ async fn seal(
                 } else {business_open=false;}
                 continue;
             },
-            n = from_backfill.recv_many(&mut recovered, BACKFILL_BATCH), if backfill_open => {
+            n = from_backfill.recv_many(&mut recovered, runtime_policy.backfill_batch.get()), if backfill_open => {
                 if n == 0 {
                     backfill_open = false;
                     continue;
@@ -868,6 +875,7 @@ pub(crate) async fn append(
     counters: &Counters,
     stop: &CancellationToken,
 ) -> anyhow::Result<()> {
+    let policy = counters.runtime_policy();
     let mut failures = 0;
     loop {
         let began = std::time::Instant::now();
@@ -918,7 +926,7 @@ pub(crate) async fn append(
                 if wal.is_poisoned() {
                     return Err(error.context("the log can no longer be written; stopping"));
                 }
-                if stop.is_cancelled() && failures >= SHUTDOWN_ATTEMPTS {
+                if stop.is_cancelled() && failures >= policy.shutdown_attempts.get() {
                     return Err(error.context(format!(
                         "{} records received before shutdown could not be stored",
                         batch.len()
@@ -928,7 +936,7 @@ pub(crate) async fn append(
                     "cannot store {} records: {error:#}; trying again",
                     batch.len()
                 );
-                tokio::time::sleep(RETRY_AFTER).await;
+                tokio::time::sleep(Duration::from_millis(policy.append_retry_ms.get())).await;
             }
         }
     }

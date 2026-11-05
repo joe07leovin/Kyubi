@@ -11,15 +11,6 @@ use std::time::Duration;
 use kyubi_core::{Alarm, AlarmSink, Collapser, Delivery, Severity, TimestampMs};
 use tokio::sync::mpsc;
 
-/// Alarms waiting for the printing task before new ones are dropped.
-const HAND_OFF: usize = 256;
-
-/// Identical alarms at the same place are printed once per this window, with a count.
-const COLLAPSE_WINDOW: Duration = Duration::from_secs(60);
-
-/// How often the collapser is given the time, so a window's summary appears without a new alarm.
-const TICK: Duration = Duration::from_secs(1);
-
 /// What the status line says about alarms.
 #[derive(Debug, Clone, Default)]
 pub struct AlarmCounts {
@@ -70,22 +61,25 @@ impl AlarmSink for HandOff {
 
 /// Starts the alarm adapter: the sink, its counters, and the task that prints. The task ends, after
 /// printing everything handed over and every pending summary, once `finish` is sent to.
-pub fn start(
+pub(crate) fn start_with_policy(
     now: fn() -> TimestampMs,
+    policy: kyubi_core::configuration::RuntimePolicy,
 ) -> (
     Arc<HandOff>,
     AlarmCounts,
     tokio::sync::oneshot::Sender<()>,
     tokio::task::JoinHandle<()>,
 ) {
-    let (sink, rx, counts) = HandOff::new(HAND_OFF);
+    let (sink, rx, counts) = HandOff::new(policy.alarm_queue.get());
     let (finish, finished) = tokio::sync::oneshot::channel();
     let task = tokio::spawn(drain(
         rx,
-        Collapser::new(COLLAPSE_WINDOW),
+        Collapser::new(Duration::from_millis(policy.alarm_collapse_ms.get())),
         now,
         print,
         finished,
+        Duration::from_millis(policy.alarm_tick_ms.get()),
+        Duration::from_millis(policy.alarm_collapse_ms.get()),
     ));
     (sink, counts, finish, task)
 }
@@ -97,8 +91,10 @@ async fn drain(
     now: fn() -> TimestampMs,
     mut emit: impl FnMut(&Delivery),
     mut finished: tokio::sync::oneshot::Receiver<()>,
+    tick_every: Duration,
+    collapse_window: Duration,
 ) {
-    let mut tick = tokio::time::interval(TICK);
+    let mut tick = tokio::time::interval(tick_every);
     loop {
         tokio::select! {
             received = rx.recv() => match received {
@@ -112,7 +108,7 @@ async fn drain(
     while let Ok(alarm) = rx.try_recv() {
         collapser.offer(alarm, now()).iter().for_each(&mut emit);
     }
-    let window = i64::try_from(COLLAPSE_WINDOW.as_millis()).unwrap_or(i64::MAX);
+    let window = i64::try_from(collapse_window.as_millis()).unwrap_or(i64::MAX);
     let after = TimestampMs::new(now().get().saturating_add(window));
     collapser.tick(after).iter().for_each(&mut emit);
 }
@@ -184,10 +180,14 @@ mod tests {
         let into = printed.clone();
         let task = tokio::spawn(drain(
             rx,
-            Collapser::new(COLLAPSE_WINDOW),
+            Collapser::new(Duration::from_millis(
+                crate::settings::bootstrap().runtime.alarm_collapse_ms.get(),
+            )),
             clock,
             move |d| into.lock().unwrap().push(d.repeats),
             finished,
+            Duration::from_millis(crate::settings::bootstrap().runtime.alarm_tick_ms.get()),
+            Duration::from_millis(crate::settings::bootstrap().runtime.alarm_collapse_ms.get()),
         ));
         tokio::time::sleep(Duration::from_millis(50)).await;
         let _ = finish.send(());

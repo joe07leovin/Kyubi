@@ -59,5 +59,27 @@ named constants/types in the owning protocol or domain component. Moving them
 into a mutable DB would weaken interoperability and reproducibility. Safety
 ceilings may remain fixed, with configurable budgets constrained beneath them.
 
-No configuration migration or protocol/format changes are implemented by this
-audit. No memory leak/security clean bill follows from a source inventory.
+## Implemented numeric policy remediation (2026-11-05)
+
+[ADR 0033](adr/0033-local-runtime-policy.md) and the
+[settings workflow](runtime-settings.md) implement the runtime queue/timer/byte
+budgets, shared freshness, UI polling/history/catalogue capacities, inspect index
+capacity and shared certificate preparation limits identified above. F1 Ctrl+G
+and CLI use the same validated, revision-checked action. SQL stays in the local
+repository adapter, outside core/UI/hot paths. Existing mapping/connection
+formats remain authoritative for their own data; no silent fallback is added.
+
+Scope still open: generic connection wizard, scheduled business host composition,
+Business relationships/catalogue UX, persistent WAL query indexing and remaining
+adapter-specific deployment settings. These are separate roadmap deliverables,
+not reasons to claim every numeric match should move into a database. This is
+not an exhaustive manual security/memory audit or a compliance certification.
+
+Review gates: scope/ownership PASS (private main, user local-demo excluded);
+agnosticism/reuse PASS (core port, SQLite adapter, CLI and TUI consumers);
+operator/TUI PASS (load/edit/review/save/error/reopen controller and backend
+fixtures); safety PASS (CAS, immutable history, restart distinction, old file
+bytes preserved); resource/security PASS (validated ceilings, bounded history,
+protected file, no secrets); verification evidence is recorded with the commit.
+Platform/hardware and manual external-terminal qualification remain explicit
+limits in the operator guide. Documentation/delivery requires the verified push.

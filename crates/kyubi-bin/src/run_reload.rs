@@ -48,6 +48,7 @@ pub(crate) fn validate_record(event: &Record) -> Result<()> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Snapshot {
     pub digest: Hash32,
+    policy: Option<Hash32>,
     config: Hash32,
     collection: Option<Hash32>,
     pub bundle: Option<String>,
@@ -56,14 +57,23 @@ pub(crate) struct Snapshot {
 fn hash(bytes: &[u8]) -> Hash32 {
     Hash32::from_bytes(Sha256::digest(bytes).into())
 }
-fn read(path: &Path) -> Result<Option<Vec<u8>>> {
+fn read(path: &Path, maximum: usize) -> Result<Option<Vec<u8>>> {
     match std::fs::metadata(path) {
         Ok(meta) => {
             ensure!(
-                meta.len() <= 64 * 1024 * 1024,
-                "runtime input exceeds 64 MiB"
+                meta.len() <= maximum as u64,
+                "runtime input exceeds configured byte budget"
             );
-            Ok(Some(std::fs::read(path)?))
+            use std::io::Read as _;
+            let mut bytes = Vec::new();
+            std::fs::File::open(path)?
+                .take(maximum as u64 + 1)
+                .read_to_end(&mut bytes)?;
+            ensure!(
+                bytes.len() <= maximum,
+                "runtime input grew beyond its byte budget"
+            );
+            Ok(Some(bytes))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
@@ -84,6 +94,7 @@ fn fingerprint(parts: &[Option<Vec<u8>>]) -> Hash32 {
 // Normal imports publish immutable bundles under a new current name.
 #[derive(PartialEq, Eq)]
 struct Probe {
+    policy: Option<Hash32>,
     bundle: Option<String>,
     files: Vec<Option<(u64, Option<std::time::SystemTime>)>>,
 }
@@ -112,7 +123,14 @@ impl Probe {
                 },
             })
             .collect::<Result<Vec<_>>>()?;
-        Ok(Self { bundle, files })
+        let policy = crate::settings::existing(config)?
+            .map(|s| kyubi_config::runtime_digest(&s.policy))
+            .transpose()?;
+        Ok(Self {
+            bundle,
+            files,
+            policy,
+        })
     }
 }
 impl Snapshot {
@@ -121,28 +139,52 @@ impl Snapshot {
             crate::mapping_bundle::read_marker(store)?.is_none(),
             "mapping import is still committing"
         );
-        let bytes = read(config)?.ok_or_else(|| anyhow!("configuration is missing"))?;
+        let settings = crate::settings::existing(config)?;
+        let runtime = settings.as_ref().map_or_else(
+            || crate::settings::bootstrap().runtime,
+            |s| s.policy.runtime,
+        );
+        let maximum = runtime.runtime_input_max_bytes.get();
+        let bytes = read(config, maximum)?.ok_or_else(|| anyhow!("configuration is missing"))?;
         let held = crate::mapping_bundle::current(store)?;
         let bundle = crate::mapping_bundle::current_name(store)?;
         let collection = bundle
             .as_deref()
-            .map(|name| read(&crate::mapping_bundle::folder(store, name).join("collection.json")))
+            .map(|name| {
+                read(
+                    &crate::mapping_bundle::folder(store, name).join("collection.json"),
+                    maximum,
+                )
+            })
             .transpose()?
             .flatten();
-        let mapping = read(&held.mapping)?;
+        let mapping = read(&held.mapping, maximum)?;
         if bundle.is_some() {
             ensure!(mapping.is_some(), "current bundle mapping is missing");
         }
-        let digest = fingerprint(&[
+        let policy = settings
+            .map(|s| kyubi_config::runtime_digest(&s.policy))
+            .transpose()?;
+        let mut parts = vec![
             Some(bytes.clone()),
             mapping.clone(),
-            read(&held.rules)?,
+            read(&held.rules, maximum)?,
             collection.clone(),
             bundle.as_ref().map(|n| n.as_bytes().to_vec()),
-        ]);
-        let imported = import_ref(store, bundle.as_deref(), mapping.as_deref())?;
+        ];
+        if let Some(policy) = policy {
+            parts.push(Some(policy.as_bytes().to_vec()));
+        }
+        let digest = fingerprint(&parts);
+        let imported = import_ref(
+            store,
+            bundle.as_deref(),
+            mapping.as_deref(),
+            runtime.import_history_scan.get(),
+        )?;
         Ok(Self {
             digest,
+            policy,
             config: hash(&bytes),
             collection: collection.as_deref().map(hash),
             bundle,
@@ -154,6 +196,7 @@ fn import_ref(
     store: &Path,
     bundle: Option<&str>,
     mapping: Option<&[u8]>,
+    scan: u32,
 ) -> Result<Option<RecordRef>> {
     let Some(bundle) = bundle else {
         return Ok(None);
@@ -166,12 +209,12 @@ fn import_ref(
     let Some(head) = reader.durable_head()? else {
         return Ok(None);
     };
-    let since = if head.id().get() > 128 {
-        Some(SeqId::new(head.id().get() - 128)?)
+    let since = if head.id().get() > scan as u64 {
+        Some(SeqId::new(head.id().get() - scan as u64)?)
     } else {
         None
     };
-    let rows = reader.rows_since_blocking(since, Limit::new(128)?)?;
+    let rows = reader.rows_since_blocking(since, Limit::new(scan)?)?;
     for row in rows.into_iter().rev() {
         if let Record::MappingChange(change) = row.record()
             && let Some(provenance) = &change.provenance
@@ -261,7 +304,17 @@ impl Watch {
             configured,
             active: crate::workspace::load(config)?,
             fixed: fixed_config(config)?,
-            readiness_timeout: Duration::from_secs(10),
+            readiness_timeout: Duration::from_millis(
+                crate::settings::existing(config)?.map_or_else(
+                    || {
+                        crate::settings::bootstrap()
+                            .runtime
+                            .handover_timeout_ms
+                            .get()
+                    },
+                    |s| s.policy.runtime.handover_timeout_ms.get(),
+                ),
+            ),
             publication: {
                 let channels = crate::workspace::load(config)?;
                 let configured: Vec<_> = channels
@@ -288,13 +341,21 @@ impl Watch {
     }
     fn prepare(&self, candidate: &Snapshot) -> Result<Candidate> {
         ensure!(
+            candidate.policy == self.snapshot.policy,
+            "runtime policy changed or is unavailable; restart is required and the active snapshot is retained"
+        );
+        let runtime = crate::settings::existing(&self.config)?.map_or_else(
+            || crate::settings::bootstrap().runtime,
+            |s| s.policy.runtime,
+        );
+        ensure!(
             fixed_config(&self.config)? == self.fixed,
             "edge, state, standards or backfill settings require restart"
         );
         let channels = crate::workspace::load(&self.config)?;
         ensure!(
-            channels.opcua.devices.len() <= 256,
-            "at most 256 source workers supported"
+            channels.opcua.devices.len() <= runtime.max_source_workers.get(),
+            "configured sources exceed the runtime worker budget"
         );
         let configured: Vec<_> = channels
             .opcua
@@ -389,7 +450,8 @@ pub(crate) async fn serve(
     let mut previous_probe = None;
     let result:Result<()>=async {
         watch.audit(&watch.snapshot,ActivationOutcome::Started,"startup snapshot selected",None,&sender,&stop).await?;
-        let mut tick=tokio::time::interval(Duration::from_secs(1));tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let policy=crate::settings::existing(&watch.config)?.map_or_else(||crate::settings::bootstrap().runtime,|s|s.policy.runtime);
+        let mut tick=tokio::time::interval(Duration::from_millis(policy.reload_interval_ms.get()));tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {biased;()=stop.cancelled()=>break,_=tick.tick()=>{}}
             let Ok(lock)=crate::mapping_export::lock_destination(&watch.store) else{continue};
@@ -488,6 +550,54 @@ mod tests {
     use kyubi_core::mapping_rules::RawMappingRow;
     use kyubi_core::{LogId, LogReplay, LogStore};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+    #[test]
+    fn desired_runtime_policy_requires_restart_but_ui_edits_do_not_change_active_identity() {
+        use kyubi_core::configuration::ConfigurationRepository;
+        let (_dir, old) = fixture();
+        crate::settings::load(&old.config).unwrap();
+        let watch = Watch::new(&old.config, old.edge.clone(), old.configured.clone()).unwrap();
+        let before = watch.snapshot.clone();
+        let mut db = kyubi_config::Database::open(
+            &crate::settings::path(&watch.config),
+            crate::settings::bootstrap(),
+            crate::log_view::now(),
+        )
+        .unwrap();
+        let current = db.snapshot().unwrap();
+        let mut policy = current.policy;
+        policy.ui.freshness_ms = std::num::NonZeroU64::new(700).unwrap();
+        let ui = db
+            .update(
+                current.revision,
+                policy,
+                ActorId::new("test").unwrap(),
+                crate::log_view::now(),
+            )
+            .unwrap();
+        assert_eq!(
+            Snapshot::capture(&watch.config, &watch.store).unwrap(),
+            before
+        );
+        policy.runtime.live_queue = std::num::NonZeroUsize::new(17).unwrap();
+        db.update(
+            ui.revision,
+            policy,
+            ActorId::new("test").unwrap(),
+            crate::log_view::now(),
+        )
+        .unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        assert_ne!(candidate.digest, before.digest);
+        assert!(
+            watch
+                .prepare(&candidate)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("restart")
+        );
+        assert_eq!(watch.snapshot, before);
+    }
     fn fixture() -> (tempfile::TempDir, Watch) {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("channels.toml");

@@ -58,6 +58,9 @@ pub fn draft() -> MappingWorkspace {
 }
 #[derive(Default)]
 pub struct State {
+    pub settings_result: Option<Result<kyubi_core::configuration::SettingsView, String>>,
+    pub settings_edit: Option<kyubi_core::configuration::SettingsEdit>,
+    pub settings_started: bool,
     pub patterns: Vec<kyubi_core::mapping_template::EquipmentTemplate>,
     pub begins: usize,
     pub cancels: usize,
@@ -81,6 +84,19 @@ pub struct Fake {
     pub initial: Option<MappingWorkspace>,
 }
 impl WorkspaceIo for Fake {
+    fn start_settings(
+        &mut self,
+        edit: Option<kyubi_core::configuration::SettingsEdit>,
+    ) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap();
+        state.settings_started = true;
+        state.settings_edit = edit;
+        Ok(())
+    }
+    fn poll_settings(&mut self) -> Option<Result<kyubi_core::configuration::SettingsView, String>> {
+        self.state.lock().unwrap().settings_result.take()
+    }
+
     fn review_setup_action(
         &self,
         _draft: &kyubi_core::connection_setup::SetupDraft,

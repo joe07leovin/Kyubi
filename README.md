@@ -22,6 +22,11 @@ Sparkplug B, and Parquet egress. The current native adapter interfaces are
 Rust. An external egress adapter can consume the documented wire outputs
 in its own language.
 
+Numeric runtime, UI and certificate-preparation settings have a local revisioned
+[settings database](docs/runtime-settings.md). Open **F1 Configure → Ctrl+G** to
+load, edit, review and save with stale-edit protection; runtime changes require
+collector restart. Existing connection and mapping files remain supported.
+
 The integration roadmap keeps both configurable JSON endpoints and vendor
 plugins on a shared Rust host. A bounded Rust [JSON projection](docs/json-flows.md)
 and a read-only [plugin process exchange](docs/plugin-process.md) are implemented.

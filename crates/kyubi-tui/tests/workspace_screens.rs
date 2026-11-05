@@ -201,3 +201,21 @@ fn assert_snapshot(name: &str, buffer: &Buffer) {
     let expected = std::fs::read_to_string(&path).unwrap();
     assert_eq!(actual, expected, "{}", path.display());
 }
+
+#[test]
+fn configure_opens_settings_with_visible_loading_at_both_sizes() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    for (width, height) in [(80, 24), (160, 50)] {
+        let (mut app, state) = fake::app();
+        app.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+        assert!(state.lock().unwrap().settings_started);
+        assert!(matches!(app.screen, Screen::Settings(_)));
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal.draw(|f| app.render(f)).unwrap();
+        let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
+        assert!(text.contains("Loading settings"));
+        assert!(text.contains("Configuration settings"));
+        assert!(!app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
+        assert!(matches!(app.screen, Screen::Settings(_)));
+    }
+}

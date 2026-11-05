@@ -84,8 +84,24 @@ struct EdgeSection {
 impl Channels {
     /// Reads and validates the file.
     pub fn load(path: &Path) -> anyhow::Result<Self> {
-        let text = std::fs::read_to_string(path)
-            .with_context(|| format!("cannot read {}", path.display()))?;
+        use std::io::Read as _;
+        // Bootstrap admission ceiling: policy location cannot be known until
+        // channels are parsed. This is not a deployment-tuning default.
+        const MAX_BOOTSTRAP_CONFIG_BYTES: u64 = 64 * 1024 * 1024;
+        let file =
+            std::fs::File::open(path).with_context(|| format!("cannot read {}", path.display()))?;
+        let metadata = file.metadata()?;
+        anyhow::ensure!(
+            metadata.is_file() && metadata.len() <= MAX_BOOTSTRAP_CONFIG_BYTES,
+            "configuration must be a bounded regular file"
+        );
+        let mut text = String::new();
+        file.take(MAX_BOOTSTRAP_CONFIG_BYTES + 1)
+            .read_to_string(&mut text)?;
+        anyhow::ensure!(
+            text.len() as u64 <= MAX_BOOTSTRAP_CONFIG_BYTES,
+            "configuration exceeded its bootstrap byte ceiling"
+        );
         let mut channels =
             Self::parse(&text).with_context(|| format!("{} is not valid", path.display()))?;
         if let Some(ontology) = &channels.ontology {

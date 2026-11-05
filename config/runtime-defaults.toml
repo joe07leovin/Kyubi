@@ -1,0 +1,44 @@
+# Bootstrap only: a new settings.db imports these values once. Existing stores
+# never fall back to this file. Runtime changes require collector restart.
+[runtime]
+max_source_workers = 256
+handover_timeout_ms = 10000
+reload_interval_ms = 1000
+runtime_input_max_bytes = 67108864
+import_history_scan = 128
+position_max_bytes = 4096
+live_queue = 1024
+backfill_queue = 256
+backfill_batch = 256
+status_interval_ms = 60000
+ack_interval_ms = 500
+append_retry_ms = 1000
+shutdown_attempts = 3
+alarm_queue = 256
+alarm_collapse_ms = 60000
+alarm_tick_ms = 1000
+business_queue = 8
+business_index_capacity = 10000
+audit_queue = 8
+browse_timeout_ms = 90000
+discovery_shutdown_ms = 1000
+telemetry_batch_bytes = 1048576
+business_batch_bytes = 2097152
+operations_max_bytes = 262144
+operations_interval_ms = 1000
+inspect_index_capacity = 100000
+
+[ui]
+history_seconds = 60
+freshness_ms = 5000
+event_poll_ms = 100
+redraw_ms = 250
+head_poll_ms = 1000
+business_catalog_capacity = 2000
+
+[security]
+validity_days = 730
+certificate_bytes = 65536
+
+[repository]
+max_database_bytes = 16777216

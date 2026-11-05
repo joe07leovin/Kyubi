@@ -13,13 +13,20 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph},
 };
 use std::{collections::VecDeque, time::Duration};
-const WINDOW: i64 = 60;
 const INGRESS: usize = 0;
 const EGRESS: usize = 1;
 const WRITES: usize = 2;
 type Rates = [Option<f64>; 3];
 
+#[cfg(test)]
 fn observed_rates(old: Option<&Snapshot>, new: &Snapshot) -> Rates {
+    observed_rates_with_policy(old, new, crate::theme::default_ui_policy())
+}
+fn observed_rates_with_policy(
+    old: Option<&Snapshot>,
+    new: &Snapshot,
+    policy: kyubi_core::configuration::UiPolicy,
+) -> Rates {
     let ingress = new
         .values_rate
         .map(|r| r.per_second)
@@ -31,7 +38,7 @@ fn observed_rates(old: Option<&Snapshot>, new: &Snapshot) -> Rates {
         .at
         .get()
         .checked_sub(old.at.get())
-        .filter(|&ms| (1..=5000).contains(&ms))
+        .filter(|&ms| ms > 0 && ms as u64 <= policy.freshness_ms.get())
     else {
         return [ingress, None, None];
     };
@@ -64,6 +71,7 @@ fn observed_rates(old: Option<&Snapshot>, new: &Snapshot) -> Rates {
 
 /// Bounded presentation state; all counters and rates come from StatusRead.
 pub struct OperateApp {
+    policy: kyubi_core::configuration::UiPolicy,
     colors: crate::theme::ActivityColors,
     snapshot: Option<Snapshot>,
     error: Option<String>,
@@ -77,6 +85,10 @@ pub struct OperateApp {
     pub theme: Theme,
 }
 impl OperateApp {
+    pub(crate) fn with_policy(mut self, policy: kyubi_core::configuration::UiPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
     /// Starts without invented data or a fabricated healthy status.
     pub fn new(theme: Theme) -> Self {
         Self::with_colors(theme, crate::theme::Settings::default().colors)
@@ -84,6 +96,7 @@ impl OperateApp {
 
     pub(crate) fn with_colors(theme: Theme, colors: crate::theme::ActivityColors) -> Self {
         Self {
+            policy: crate::theme::default_ui_policy(),
             colors,
             snapshot: None,
             error: None,
@@ -133,9 +146,11 @@ impl OperateApp {
                     .is_none_or(|old| old.at != snapshot.at);
                 if changed {
                     let value = if snapshot.phase == Phase::Running
-                        && snapshot.freshness(now, Duration::from_secs(5)) == Freshness::Fresh
+                        && snapshot
+                            .freshness(now, Duration::from_millis(self.policy.freshness_ms.get()))
+                            == Freshness::Fresh
                     {
-                        observed_rates(self.snapshot.as_ref(), &snapshot)
+                        observed_rates_with_policy(self.snapshot.as_ref(), &snapshot, self.policy)
                     } else {
                         [None; 3]
                     };
@@ -143,10 +158,12 @@ impl OperateApp {
                         self.history.pop_back();
                     }
                     self.history.push_back((second, value));
-                    while self.history.len() > WINDOW as usize {
+                    while self.history.len() > self.policy.history_seconds.get() as usize {
                         self.history.pop_front();
                     }
-                    self.history.retain(|(time, _)| *time > second - WINDOW);
+                    self.history.retain(|(time, _)| {
+                        *time > second - i64::from(self.policy.history_seconds.get())
+                    });
                 }
                 self.source = self.source.min(snapshot.sources.len().saturating_sub(1));
                 self.face = self.face.min(snapshot.faces.len().saturating_sub(1));
@@ -196,11 +213,12 @@ impl OperateApp {
         self.error.is_none()
             && self.snapshot.as_ref().is_some_and(|s| {
                 s.phase == Phase::Running
-                    && s.freshness(now, Duration::from_secs(5)) == Freshness::Fresh
+                    && s.freshness(now, Duration::from_millis(self.policy.freshness_ms.get()))
+                        == Freshness::Fresh
             })
     }
     fn trend(&self, now: TimestampMs, width: usize, stream: usize) -> (String, f64, usize) {
-        let width = width.min(WINDOW as usize);
+        let width = width.min(self.policy.history_seconds.get() as usize);
         let end = now.get().div_euclid(1000);
         let visible: Vec<_> = (end - width as i64 + 1..=end)
             .map(|at| {
@@ -272,7 +290,8 @@ impl OperateApp {
                 t.failure(),
             ),
             (Some(s), None) => {
-                let freshness = s.freshness(now, Duration::from_secs(5));
+                let freshness =
+                    s.freshness(now, Duration::from_millis(self.policy.freshness_ms.get()));
                 let phase = match s.phase {
                     Phase::Running => "running",
                     Phase::Stopped => "stopped",
@@ -501,7 +520,7 @@ impl OperateApp {
                 let width = usize::from(inside.width);
                 let mut lines = vec![Line::styled(t.fit(unit, width), t.dim())];
                 if let Some(stream) = stream {
-                    let chart_width = width.min(WINDOW as usize);
+                    let chart_width = width.min(self.policy.history_seconds.get() as usize);
                     let (graph, peak, samples) = self.trend(now, chart_width, stream);
                     if self.usable(now) && samples >= 2 {
                         lines.push(Line::styled(graph, accent));
@@ -705,6 +724,30 @@ mod fixture;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn injected_policy_controls_freshness_and_the_graph_window() {
+        let mut policy = crate::theme::default_ui_policy();
+        policy.freshness_ms = std::num::NonZeroU64::new(700).unwrap();
+        policy.history_seconds = std::num::NonZeroU32::new(3).unwrap();
+        let mut app = OperateApp::new(Theme::new(false, true)).with_policy(policy);
+        for n in 0..10 {
+            let mut snapshot = fixture::snapshot();
+            snapshot.at = TimestampMs::new(n * 1000);
+            app.update(Ok(snapshot), TimestampMs::new(n * 1000));
+        }
+        assert_eq!(app.history.len(), 3);
+        let old = fixture::snapshot();
+        let mut new = old.clone();
+        new.at = TimestampMs::new(old.at.get() + 800);
+        assert!(observed_rates_with_policy(Some(&old), &new, policy)[WRITES].is_none());
+        assert_eq!(
+            new.freshness(
+                TimestampMs::new(new.at.get() + 701),
+                Duration::from_millis(app.policy.freshness_ms.get())
+            ),
+            Freshness::Stale
+        );
+    }
 
     #[test]
     fn cursor_rates_require_comparable_snapshots() {
