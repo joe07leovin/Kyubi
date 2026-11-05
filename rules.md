@@ -175,6 +175,12 @@ of the requested operator workflow.
 - Bound memory, queues, concurrency, payloads, traversal, retries and timeouts.
   Keep deployment tuning in validated configuration, not scattered numeric
   literals. Name fixed protocol/format constants and preserve their meaning.
+- Classify configuration before moving it: deployment budgets and operator
+  settings use validated typed snapshots; wire/format constants remain owned
+  by their protocol/domain. A configuration database stays behind a repository
+  port, never global SQL lookups in core/UI/hot paths. Preserve the existing
+  revision authority until an explicitly tested migration; no silent DB-to-file
+  fallback. See docs/configuration-audit.md.
 - Support Windows, macOS, Linux, Raspberry Pi, VMs and cloud deployments through
   portable boundaries. Storage selection, external disks, quotas and recovery
   must not assume a particular machine or fixed local path.

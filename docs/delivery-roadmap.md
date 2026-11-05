@@ -28,6 +28,17 @@ still pending; the active runner has not switched.
 
 ## Current operator priority (2026-11-05)
 
+The resumed sequence starts with [scoped platform checks](verification-roadmap.md),
+then the [configuration/coupling audit](configuration-audit.md), before extending
+the shared connection wizard. The audit distinguishes deployment policy from
+fixed protocol constants and defines the configuration-repository migration gates.
+It does not authorize replacing current stores without compatibility evidence.
+
+Business UX must also implement [asset/event, ontology and document links](business-relationships-and-documents.md).
+These are accepted requirements; the current sparse Business view does not yet
+provide them. Integrate readable source-declared fields and relationships in each
+applicable pass, not a later cosmetic cleanup.
+
 Finish an adapter-driven connection workflow before expanding vendors or cloud
 features. Supporting transport/receipt code does not count as working setup.
 
