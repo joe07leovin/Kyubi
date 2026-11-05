@@ -7,9 +7,13 @@ the archive hash with the first field in the checksum file before extracting.
   Extract to a dedicated directory, for example `%LOCALAPPDATA%\Kyubi\bin`.
   Add that directory to your user Path in Windows Environment Variables and
   open a new terminal.
-- Linux x64: use `sha256sum -c kyubi-linux-x64.tar.gz.sha256`. Extract into
-  a dedicated directory, for example `~/.local/bin/kyubi-release`, and add
-  that directory to your shell's PATH.
+- Linux: choose the x64 or ARM64 archive for your host. Run `sha256sum -c`
+  with the matching checksum file.
+- macOS: choose the ARM64 archive on Apple Silicon. Run `shasum -a 256 -c`
+  with the matching checksum file.
+
+On Linux and macOS, extract into a dedicated directory, for example
+`~/.local/bin/kyubi-release`, and add that directory to your shell's PATH.
 
 Run `kyubi --version`, then `kyubi open`. Keep workspace configuration,
 credentials, and WAL directories outside the installation directory. To

@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$Executable,
-    [Parameter(Mandatory)][ValidateSet('windows-x64', 'linux-x64')][string]$Platform,
+    [Parameter(Mandatory)][ValidateSet('windows-x64', 'linux-x64', 'linux-arm64', 'macos-arm64')][string]$Platform,
     [Parameter(Mandatory)][string]$Output
 )
 
