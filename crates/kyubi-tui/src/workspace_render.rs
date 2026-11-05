@@ -160,15 +160,27 @@ impl WorkspaceApp {
             return;
         }
         if let Screen::BusinessPreview(status) = &self.screen {
+            use crate::workspace::BusinessPreviewState::*;
             let mut lines = vec![Line::styled("Business connection preview", t.heading())];
-            match status {
-                None => lines.push(Line::from("Reading one page…")),
-                Some(Ok(message) | Err(message)) => lines.extend(message.lines().map(Line::from)),
-            }
-            lines.push(Line::from(
-                "Preview leaves collection and delivery unchanged.",
-            ));
-            lines.push(Line::styled("r Retry | Esc Back", t.accent()));
+            let (message, hint) = match status {
+                Previewing => ("Reading one page…", "Esc Back"),
+                Previewed(Ok(message)) => {
+                    (message.as_str(), "d Review delivery | r Retry | Esc Back")
+                }
+                Previewed(Err(message)) | Delivered(Ok(message) | Err(message)) => {
+                    (message.as_str(), "r Preview again | Esc Back")
+                }
+                Review(message) => (
+                    message.as_str(),
+                    "y Deliver one snapshot traversal | Esc Back",
+                ),
+                Delivering => (
+                    "Reading and delivering through the durable outbox…",
+                    "Waiting for the adapter",
+                ),
+            };
+            lines.extend(message.lines().map(Line::from));
+            lines.push(Line::styled(hint, t.accent()));
             frame.render_widget(
                 Paragraph::new(lines)
                     .block(Block::default().borders(Borders::ALL))

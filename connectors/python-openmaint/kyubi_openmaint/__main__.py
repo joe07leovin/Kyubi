@@ -36,6 +36,7 @@ def main(argv=None):
             "scope": profile.connection.scope,
             "instance": profile.connection.instance,
             "resource": profile.class_name,
+            "profile_digest": profile.digest,
             "page_records": len(page.entities),
             "has_more": page.next_token is not None,
         }))

@@ -69,6 +69,7 @@ pub struct State {
     pub fail_save: bool,
     pub not_saved_after_apply: bool,
     pub confirmed_connection: Option<String>,
+    pub business_delivery_started: bool,
 }
 pub struct Fake {
     pub state: Arc<Mutex<State>>,
@@ -81,6 +82,16 @@ impl WorkspaceIo for Fake {
 
     fn poll_business_preview(&mut self) -> Option<Result<String, String>> {
         Some(Ok("plant/maintenance · WorkOrder".into()))
+    }
+    fn review_business_delivery(&self) -> Result<String, String> {
+        Ok("plant/maintenance to local ingress".into())
+    }
+    fn start_business_delivery(&mut self) -> Result<(), String> {
+        self.state.lock().unwrap().business_delivery_started = true;
+        Ok(())
+    }
+    fn poll_business_delivery(&mut self) -> Option<Result<String, String>> {
+        Some(Ok("Delivered fixture".into()))
     }
     fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
         Some(kyubi_core::ports::WorkspaceStoragePaths {

@@ -41,7 +41,9 @@ struct Backend {
     storage: kyubi_core::ports::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
     connection_worker: Option<Receiver<Result<String, String>>>,
-    business_preview_worker: Option<Receiver<Result<String, String>>>,
+    business_preview_worker: Option<Receiver<Result<crate::business_preview::Preview, String>>>,
+    business_delivery_worker: Option<Receiver<Result<String, String>>>,
+    business_delivery: Option<crate::business_preview::DeliveryPlan>,
     pending_connection: Option<ConnectionPreviewDraft>,
     verified_connection: Option<ConnectionPreviewDraft>,
     saved_connection: Option<(ConnectionPreviewDraft, PathBuf)>,
@@ -127,6 +129,8 @@ impl Backend {
             storage_worker: None,
             connection_worker: None,
             business_preview_worker: None,
+            business_delivery_worker: None,
+            business_delivery: None,
             pending_connection: None,
             verified_connection: None,
             saved_connection: None,
@@ -317,10 +321,10 @@ impl Backend {
     }
 }
 
-fn start_probe(
+fn start_probe<T: Send + 'static>(
     name: &str,
-    work: impl FnOnce() -> anyhow::Result<String> + Send + 'static,
-) -> Result<Receiver<Result<String, String>>, String> {
+    work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> Result<Receiver<Result<T, String>>, String> {
     let (send, receive) = mpsc::sync_channel(1);
     std::thread::Builder::new()
         .name(name.into())
@@ -331,9 +335,7 @@ fn start_probe(
     Ok(receive)
 }
 
-fn poll_probe(
-    worker: &mut Option<Receiver<Result<String, String>>>,
-) -> Option<Result<String, String>> {
+fn poll_probe<T>(worker: &mut Option<Receiver<Result<T, String>>>) -> Option<Result<T, String>> {
     let result = match worker.as_ref()?.try_recv() {
         Ok(result) => result,
         Err(mpsc::TryRecvError::Empty) => return None,
@@ -575,8 +577,12 @@ impl WorkspaceIo for Backend {
     }
 
     fn start_business_preview(&mut self) -> Result<(), String> {
+        if self.business_delivery_worker.is_some() {
+            return Err("Business delivery is still running".into());
+        }
         if self.business_preview_worker.is_none() {
             let config = self.config.clone();
+            self.business_delivery = None;
             self.business_preview_worker =
                 Some(start_probe("kyubi-business-preview", move || {
                     crate::business_preview::openmaint(&config)
@@ -586,7 +592,38 @@ impl WorkspaceIo for Backend {
     }
 
     fn poll_business_preview(&mut self) -> Option<Result<String, String>> {
-        poll_probe(&mut self.business_preview_worker)
+        Some(
+            poll_probe(&mut self.business_preview_worker)?.map(|preview| {
+                self.business_delivery = preview.delivery;
+                preview.summary
+            }),
+        )
+    }
+
+    fn review_business_delivery(&self) -> Result<String, String> {
+        self.business_delivery
+            .as_ref()
+            .map(|plan| plan.summary.clone())
+            .ok_or_else(|| "Preview the configured business delivery before review".into())
+    }
+
+    fn start_business_delivery(&mut self) -> Result<(), String> {
+        if self.business_delivery_worker.is_some() || self.business_preview_worker.is_some() {
+            return Err("A business adapter operation is already running".into());
+        }
+        let plan = self
+            .business_delivery
+            .take()
+            .ok_or_else(|| "Preview business delivery again".to_owned())?;
+        let config = self.config.clone();
+        self.business_delivery_worker = Some(start_probe("kyubi-business-delivery", move || {
+            crate::business_preview::deliver(&config, plan)
+        })?);
+        Ok(())
+    }
+
+    fn poll_business_delivery(&mut self) -> Option<Result<String, String>> {
+        poll_probe(&mut self.business_delivery_worker)
     }
 
     fn start_connection_preview(&mut self, draft: &ConnectionPreviewDraft) -> Result<(), String> {

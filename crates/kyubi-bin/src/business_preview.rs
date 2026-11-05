@@ -21,6 +21,27 @@ struct Settings {
     max_response_bytes: NonZeroU64,
     #[serde(default)]
     allow_loopback_http: bool,
+    delivery: Option<DeliverySettings>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeliverySettings {
+    outbox: PathBuf,
+    ingress: std::net::SocketAddr,
+    ingress_token_env: String,
+    timeout_ms: NonZeroU64,
+}
+
+pub(crate) struct Preview {
+    pub summary: String,
+    pub delivery: Option<DeliveryPlan>,
+}
+
+pub(crate) struct DeliveryPlan {
+    settings_digest: String,
+    profile_digest: String,
+    pub summary: String,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +50,7 @@ struct Summary {
     scope: String,
     instance: String,
     resource: String,
+    profile_digest: Option<String>,
     page_records: usize,
     has_more: bool,
 }
@@ -54,25 +76,101 @@ impl Summary {
     }
 }
 
-pub(crate) fn openmaint(config: &Path) -> anyhow::Result<String> {
-    let settings = config.with_file_name(CONFIG);
-    let text = std::fs::read_to_string(&settings)
-        .with_context(|| format!("Configure the openMAINT preview in {}", settings.display()))?;
+fn read_settings(config: &Path) -> anyhow::Result<(Settings, String)> {
+    let path = config.with_file_name(CONFIG);
+    let text = std::fs::read_to_string(&path)
+        .with_context(|| format!("Configure the openMAINT preview in {}", path.display()))?;
     let settings: Settings = toml::from_str(&text).context("Invalid business preview settings")?;
     if !settings.python.is_absolute() || !settings.profile.is_absolute() {
         bail!("Business preview requires absolute Python and profile paths");
     }
+    if let Some(delivery) = &settings.delivery
+        && (!delivery.outbox.is_absolute() || !delivery.ingress.ip().is_loopback())
+    {
+        bail!("Delivery requires an absolute outbox path and a loopback ingress");
+    }
+    Ok((settings, crate::mapping_commit::digest_of(text.as_bytes())))
+}
+
+pub(crate) fn openmaint(config: &Path) -> anyhow::Result<Preview> {
+    let (settings, settings_digest) = read_settings(config)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(preview(settings))
+    let mut command = adapter_command(&settings);
+    command.arg("--preview");
+    let output = runtime
+        .block_on(run_adapter(
+            command,
+            settings.timeout_ms,
+            settings.max_response_bytes,
+        ))
+        .context(
+            "openMAINT preview failed. Check profile, session reference, and server reachability",
+        )?;
+    let response: Summary =
+        serde_json::from_slice(&output).context("Invalid business preview summary")?;
+    let profile_digest = response
+        .profile_digest
+        .as_deref()
+        .and_then(|value| value.parse::<kyubi_core::Hash32>().ok())
+        .map(|digest| digest.to_string());
+    let summary = response.display()?;
+    let delivery = settings
+        .delivery
+        .zip(profile_digest)
+        .map(|(delivery, profile_digest)| DeliveryPlan {
+            settings_digest,
+            profile_digest,
+            summary: format!(
+                "{summary}\nProfile: {}\nOutbox: {}\nIngress: {}",
+                settings.profile.display(),
+                delivery.outbox.display(),
+                delivery.ingress,
+            ),
+        });
+    Ok(Preview { summary, delivery })
 }
 
-async fn preview(settings: Settings) -> anyhow::Result<String> {
-    let mut command = tokio::process::Command::new(settings.python);
+pub(crate) fn deliver(config: &Path, plan: DeliveryPlan) -> anyhow::Result<String> {
+    let (settings, digest) = read_settings(config)?;
+    if digest != plan.settings_digest {
+        bail!("Business settings changed after review. Preview and review again.");
+    }
+    let delivery = settings
+        .delivery
+        .as_ref()
+        .context("Business delivery is unavailable")?;
+    let mut command = adapter_command(&settings);
     command
-        .args(["-P", "-m", "kyubi_openmaint", "--preview", "--profile"])
-        .arg(settings.profile)
+        .args(["--expect-profile-digest", &plan.profile_digest, "--outbox"])
+        .arg(&delivery.outbox)
+        .args([
+            "--ingress",
+            &format!("http://{}", delivery.ingress),
+            "--ingress-token-env",
+            &delivery.ingress_token_env,
+        ]);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime
+        .block_on(run_adapter(
+            command,
+            delivery.timeout_ms,
+            settings.max_response_bytes,
+        ))
+        .context(
+            "Delivery did not report completion. Check the existing outbox and WAL before retrying",
+        )?;
+    Ok("Delivered one snapshot traversal and saved its checkpoint.".into())
+}
+
+fn adapter_command(settings: &Settings) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new(&settings.python);
+    command
+        .args(["-P", "-m", "kyubi_openmaint", "--profile"])
+        .arg(&settings.profile)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
@@ -80,41 +178,65 @@ async fn preview(settings: Settings) -> anyhow::Result<String> {
     if settings.allow_loopback_http {
         command.arg("--allow-loopback-http");
     }
-    let mut child = command
-        .spawn()
-        .context("Cannot launch openMAINT preview adapter")?;
+    command
+}
+
+async fn run_adapter(
+    mut command: tokio::process::Command,
+    timeout_ms: NonZeroU64,
+    max_response_bytes: NonZeroU64,
+) -> anyhow::Result<Vec<u8>> {
+    let mut child = command.spawn().context("Cannot launch openMAINT adapter")?;
     let stdout = child
         .stdout
         .take()
-        .context("Preview output is unavailable")?;
-    let limit = settings.max_response_bytes.get();
+        .context("Adapter output is unavailable")?;
+    let limit = max_response_bytes.get();
     let read = async {
         let mut output = Vec::new();
         stdout.take(limit).read_to_end(&mut output).await?;
         if u64::try_from(output.len())? == limit {
-            bail!("Business preview exceeded its response budget");
+            bail!("Business adapter exceeded its response budget");
         }
         Ok::<_, anyhow::Error>(output)
     };
-    let (status, output) =
-        tokio::time::timeout(Duration::from_millis(settings.timeout_ms.get()), async {
-            tokio::try_join!(async { Ok(child.wait().await?) }, read)
-        })
-        .await
-        .context("Business preview timed out")??;
+    let (status, output) = tokio::time::timeout(Duration::from_millis(timeout_ms.get()), async {
+        tokio::try_join!(async { Ok(child.wait().await?) }, read)
+    })
+    .await
+    .context("Business adapter timed out")??;
     if !status.success() {
-        bail!(
-            "openMAINT preview failed. Check the profile, session reference, and server reachability."
-        );
+        bail!("Business adapter exited unsuccessfully");
     }
-    serde_json::from_slice::<Summary>(&output)
-        .context("Invalid business preview summary")?
-        .display()
+    Ok(output)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn delivery_refuses_a_changed_settings_file_before_starting_the_adapter() {
+        let temp = tempfile::tempdir().unwrap();
+        let config = temp.path().join("channels.toml");
+        let document = format!(
+            "python = {:?}\nprofile = {:?}\ntimeout_ms = 10000\nmax_response_bytes = 4096\n",
+            temp.path().join("missing-python"),
+            temp.path().join("profile.json"),
+        );
+        std::fs::write(config.with_file_name(CONFIG), document).unwrap();
+        let error = deliver(
+            &config,
+            DeliveryPlan {
+                settings_digest: String::new(),
+                profile_digest: String::new(),
+                summary: String::new(),
+            },
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("settings changed after review"));
+    }
 
     #[test]
     #[allow(clippy::unwrap_used)]
@@ -138,7 +260,14 @@ mod tests {
             return;
         };
         let summary = openmaint(Path::new(&config)).unwrap();
-        assert!(summary.contains("demo-plant/maint-assets"));
-        assert!(summary.contains("More pages available."));
+        assert!(summary.summary.contains("demo-plant/maint-assets"));
+        assert!(summary.summary.contains("More pages available."));
+        if let Some(plan) = summary.delivery {
+            assert!(
+                deliver(Path::new(&config), plan)
+                    .unwrap()
+                    .contains("checkpoint")
+            );
+        }
     }
 }

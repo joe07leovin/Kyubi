@@ -1,20 +1,26 @@
 # Kyubi
 
-Kyubi is a local industrial data collector and execution runtime. It connects to
-plant and business systems, seals observations into a local append-only
-write-ahead log (WAL), and makes those records available for operations,
-analysis, and replay. Kyubi can run on a plant floor, at a site, or on a cloud
-network that can reach its sources.
+Kyubi is an **Industrial Evidence and Execution Platform**. It connects plant
+and business systems, seals observations into a local append-only write-ahead
+log (WAL), and provides replayable evidence and audited execution. The Kyubi
+runtime can run on a plant floor, at a site, or on a cloud network that can
+reach its sources.
 
 - **Kyubi** owns source adapters, local evidence, and audited execution.
 - **Kokonoe** publishes sealed Kyubi data through MQTT JSON and Sparkplug B.
 - **Nexo** is the planned central hub for collector registration, site
   visibility, user access, configuration rollout, and command oversight.
 
-The runtime and evidence contracts are vendor-neutral. OPC UA is the native
-plant adapter today. Business observations use a separate connector contract,
-with a Python SDK and a read-only openMAINT adapter. Destination adapters can
-rebuild their outputs from the WAL.
+The architecture uses protocol-neutral ingress and egress contracts. A PLC,
+CRM, CMMS, or ERP adapter handles its own system's protocol. Destination
+adapters can rebuild their outputs from the WAL. Adapters at a wire boundary
+can use any language that implements the contract.
+
+Today, Kyubi ships a native OPC UA adapter, a documented business ingress
+protocol with a Python SDK and read-only openMAINT adapter, and MQTT,
+Sparkplug B, and Parquet egress. The current native adapter interfaces are
+Rust. An external egress adapter can consume the documented wire outputs
+in its own language.
 
 ## Kyubi data path
 
@@ -86,7 +92,7 @@ the [setup walkthrough](docs/getting-started.md), [Windows setup](docs/windows.m
 | Local WAL | Durable acknowledgements, hash-chain verification, explicit gaps, replay, and supported backfill. |
 | Kokonoe | MQTT JSON and Sparkplug B publishing with persisted delivery positions. Existing installations configure it under `[weft]`; topic names remain compatible. [Mosquitto guide](docs/weft/README.md) |
 | Parquet | `kyubi export-parquet` exports one acknowledged sealed segment, including typed scalar values, gaps, and original record hashes. DuckDB verified the output independently. Mapping enrichment and automatic partitioning remain open. [Export guide](docs/adr/0010-parquet-export.md#first-cli-slice) |
-| Business sources | Authenticated durable ingress with a Python connector SDK. openMAINT can preview a page from Configure without delivery, or deliver observations through its outbox. Profile activation and business write-back remain open. [SDK](connectors/python/README.md) · [openMAINT adapter](connectors/python-openmaint/README.md) |
+| Business sources | Authenticated durable ingress with a Python connector SDK. Configure can preview one openMAINT page and run a reviewed snapshot traversal through the durable outbox. Recurring scheduling and business write-back remain open. [SDK](connectors/python/README.md) · [openMAINT adapter](connectors/python-openmaint/README.md) |
 | Audited commands | The separate opt-in gateway supports a loopback OPC UA simulator write with independent approval, WAL evidence, and confirmation from the normal read path. [Gateway guide](docs/command-gateway.md) |
 | Nexo and cloud sync | Fleet registration, site-scoped access, and network replication are planned. WAL import already verifies sealed envelopes and rejects forks. [Cloud WAL design](docs/adr/0004-edge-seals-cloud-stores.md) |
 

@@ -93,6 +93,21 @@ use absolute Windows paths in TOML literal strings. Provision the session in
 the environment named by the profile before starting the TUI. For an explicit
 local HTTP fixture, set `allow_loopback_http = true` in the preview settings.
 
+For one reviewed snapshot traversal, add a delivery section to the same file:
+
+```toml
+[delivery]
+outbox = "/absolute/path/to/openmaint-outbox.db"
+ingress = "127.0.0.1:18840"
+ingress_token_env = "KYUBI_BUSINESS_TOKEN"
+timeout_ms = 60000
+```
+
+With Kyubi business ingress running and the source allowlisted, press
+**Shift+B** to preview, **d** to review the destination, and **y** to deliver.
+If the traversal does not report completion, reconcile the existing outbox
+and WAL before retrying.
+
 The developer-only one-traversal entry point is:
 
 ```sh
@@ -105,7 +120,7 @@ PYTHONPATH=connectors/python:connectors/python-openmaint python3 -m kyubi_openma
 It assumes `kyubi run` already has business ingress enabled, valid session/
 ingress secrets are available, the profile has been adapted to a verified server,
 and HTTPS is configured. It does not install or activate a background worker.
-Connector lifecycle and profile activation in the TUI remain forthcoming work.
+Recurring scheduling and profile editing in the TUI remain forthcoming work.
 An orchestrator can pass `--expect-profile-digest` to require the exact
 canonical profile it reviewed. A mismatch fails before opening the outbox or
 contacting either endpoint.

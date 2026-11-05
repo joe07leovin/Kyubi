@@ -328,6 +328,18 @@ pub trait WorkspaceIo: Send {
     fn poll_business_preview(&mut self) -> Option<Result<String, String>> {
         None
     }
+    /// Describe the exact previously previewed delivery configuration.
+    fn review_business_delivery(&self) -> Result<String, String> {
+        Err("Business delivery is unavailable".into())
+    }
+    /// Start a single explicitly confirmed read-only traversal.
+    fn start_business_delivery(&mut self) -> Result<(), String> {
+        Err("Business delivery is unavailable".into())
+    }
+    /// Poll delivery without blocking the terminal.
+    fn poll_business_delivery(&mut self) -> Option<Result<String, String>> {
+        None
+    }
     /// Save the exact successfully tested connection as a separate proposal.
     fn save_connection_proposal(
         &mut self,

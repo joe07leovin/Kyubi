@@ -58,8 +58,8 @@ pub enum Screen {
     },
     /// Read-only OPC UA connection preview.
     ConnectionPreview(ConnectionPreviewForm),
-    /// Read-only business preview. None while the adapter is running.
-    BusinessPreview(Option<Result<String, String>>),
+    /// Business connection preview and reviewed one-shot delivery.
+    BusinessPreview(BusinessPreviewState),
     /// Read-only model or ontology browser.
     Reference(ReferenceBrowser),
     /// Full structured inspector, scrollable on small terminals.
@@ -142,6 +142,21 @@ pub enum Screen {
     },
     /// Unsaved draft exit guard.
     Quit,
+}
+
+/// Stages of the business preview and delivery workflow.
+#[derive(Debug, Clone)]
+pub enum BusinessPreviewState {
+    /// Waiting for the first page.
+    Previewing,
+    /// First-page summary or adapter error.
+    Previewed(Result<String, String>),
+    /// Exact scope and destination for explicit confirmation.
+    Review(String),
+    /// Waiting for the confirmed traversal to finish.
+    Delivering,
+    /// Final result, which may require operator reconciliation.
+    Delivered(Result<String, String>),
 }
 
 /// Unsaved connection preview form.
@@ -338,10 +353,16 @@ impl WorkspaceApp {
     }
 
     pub(crate) fn poll_business_preview(&mut self) -> bool {
-        if let Some(result) = self.io.poll_business_preview()
-            && let Screen::BusinessPreview(status) = &mut self.screen
+        let preview = self.io.poll_business_preview();
+        let delivery = self.io.poll_business_delivery();
+        if let Screen::BusinessPreview(status) = &mut self.screen
+            && let Some(next) = match status {
+                BusinessPreviewState::Previewing => preview.map(BusinessPreviewState::Previewed),
+                BusinessPreviewState::Delivering => delivery.map(BusinessPreviewState::Delivered),
+                _ => None,
+            }
         {
-            *status = Some(result);
+            *status = next;
             return true;
         }
         false
@@ -463,12 +484,28 @@ impl WorkspaceApp {
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
             Screen::BusinessPreview(mut status) => {
-                if key.code == KeyCode::Char('r') {
-                    status = self.io.start_business_preview().err().map(Err);
+                use BusinessPreviewState::*;
+                match (&status, key.code) {
+                    (Delivering, _) => {}
+                    (_, KeyCode::Esc) => return false,
+                    (Review(_), KeyCode::Char('y')) => {
+                        status = match self.io.start_business_delivery() {
+                            Ok(()) => Delivering,
+                            Err(error) => Delivered(Err(error)),
+                        };
+                    }
+                    (Previewed(Ok(_)), KeyCode::Char('d')) => {
+                        status = match self.io.review_business_delivery() {
+                            Ok(review) => Review(review),
+                            Err(error) => Previewed(Err(error)),
+                        };
+                    }
+                    (Previewed(_) | Delivered(_), KeyCode::Char('r')) => {
+                        status = self.start_business_preview();
+                    }
+                    _ => {}
                 }
-                if key.code != KeyCode::Esc {
-                    self.screen = Screen::BusinessPreview(status);
-                }
+                self.screen = Screen::BusinessPreview(status);
             }
             Screen::ConnectionPreview(mut form) => {
                 if let Some(review) = &form.review {
@@ -992,9 +1029,16 @@ impl WorkspaceApp {
         self.screen = Screen::Reference(self.reference(kind, class));
     }
 
+    fn start_business_preview(&mut self) -> BusinessPreviewState {
+        match self.io.start_business_preview() {
+            Ok(()) => BusinessPreviewState::Previewing,
+            Err(error) => BusinessPreviewState::Previewed(Err(error)),
+        }
+    }
+
     fn review_key(&mut self, key: KeyEvent) -> bool {
         if key.code == KeyCode::Char('B') {
-            self.screen = Screen::BusinessPreview(self.io.start_business_preview().err().map(Err));
+            self.screen = Screen::BusinessPreview(self.start_business_preview());
             return false;
         }
         if key.code == KeyCode::Char('A') {

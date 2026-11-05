@@ -23,7 +23,7 @@ fn business_connection_preview_reports_result_without_changing_the_review_draft(
     shell.key(key(KeyCode::Char('B')));
     assert!(matches!(
         shell.configure.screen,
-        Screen::BusinessPreview(None)
+        Screen::BusinessPreview(kyubi_tui::workspace::BusinessPreviewState::Previewing)
     ));
     shell.tick();
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
@@ -36,6 +36,29 @@ fn business_connection_preview_reports_result_without_changing_the_review_draft(
     shell.key(key(KeyCode::Esc));
     assert!(matches!(shell.configure.screen, Screen::Review));
     assert!(shell.configure.dirty);
+}
+
+#[test]
+fn business_delivery_requires_explicit_confirmation_after_review() {
+    let state = std::sync::Arc::new(std::sync::Mutex::new(fake::State::default()));
+    let io = fake::Fake {
+        state: state.clone(),
+        initial: None,
+    };
+    let mut shell = Shell::new(Box::new(io), Theme::new(true, true));
+    shell.key(key(KeyCode::Char('B')));
+    shell.tick();
+    shell.key(key(KeyCode::Char('y')));
+    assert!(!state.lock().unwrap().business_delivery_started);
+    shell.key(key(KeyCode::Char('d')));
+    assert!(!state.lock().unwrap().business_delivery_started);
+    shell.key(key(KeyCode::Char('y')));
+    assert!(state.lock().unwrap().business_delivery_started);
+    shell.tick();
+    assert!(matches!(
+        shell.configure.screen,
+        Screen::BusinessPreview(kyubi_tui::workspace::BusinessPreviewState::Delivered(Ok(_)))
+    ));
 }
 
 #[test]

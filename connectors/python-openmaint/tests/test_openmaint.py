@@ -92,6 +92,7 @@ class OpenMaintTests(unittest.TestCase):
             self.assertEqual(set(Path(directory).iterdir()), {path})
             self.assertEqual(json.loads(stdout.getvalue()), {
                 "scope": "demo-plant", "instance": "maint-assets", "resource": "DemoAsset",
+                "profile_digest": Profile.load(path.read_bytes()).digest,
                 "page_records": profile()["page_size"], "has_more": True,
             })
 
