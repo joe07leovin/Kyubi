@@ -5,8 +5,12 @@ Development continues while access and hardware checks wait on the
 own scoped tests before it is pushed. Each support claim has its own release
 gate.
 
+Current priority is the Rust integration host. Parquet and TUI rows below also
+record shipped baseline work; their remaining items do not replace that priority.
+
 | Order | Build | Complete when |
 |---|---|---|
+| Rust integration host | Keep generic configurable endpoints and vendor plugins as two connection choices sharing one Rust runtime. The first bounded JSON projection is implemented; next are the plugin process contract, native transport/delivery/checkpoints and compatibility migration. See [JSON flows](json-flows.md) for current limits. | A generic JSON fixture and a vendor-plugin fixture use the same host guarantees. Python is optional; existing profiles, source revisions, pending outbox entries and checkpoints survive migration. |
 | Parquet export | The sealed-segment CLI export shipped and passed independent DuckDB readback. Mapping enrichment and automatic partitioning remain open in [ADR 0010](adr/0010-parquet-export.md). | DuckDB reads typed values, quality, gaps, and WAL references. Re-exporting the same sealed range with the same inputs produces the same logical rows. |
 | TUI setup | Workspace bootstrap, storage checks, and the first secured OPC UA connection workflow shipped. Configure can preview a preconfigured openMAINT profile and run a reviewed snapshot traversal. Profile editing and reviewed setup in established workspaces remain open. | An operator can test OPC UA and read-only openMAINT connections, select data, and see the first sealed record. |
 | Audited CMMS write-back | Business ledger, per-instance worker supervision and exact raw-WAL evidence resolution are implemented with native fixtures. Next: compose authenticated intake, bounded admission and dispatch guards; qualify the openMAINT workflow adapter; add Business-tab input. Live metadata identifies Reschedule as a workflow action, with mutation semantics still unqualified. | A disposable work order goes through separate approval, durable audit, and independent readback. Duplicate and ambiguous outcomes are covered. |
@@ -17,6 +21,12 @@ Kyubi owns source adapters, evidence, and local execution. Kokonoe publishes
 sealed data through MQTT and Sparkplug B. Nexo coordinates sites. Keep these
 boundaries vendor-neutral and expose application actions that the TUI, CLI, and
 future web interface can share.
+
+Generic endpoint connections use configuration for HTTP polling/webhooks and
+inbound/outbound JSON mappings. Vendor-plugin connections add system-specific
+discovery, pagination, SDKs and workflow semantics. Neither path duplicates host
+durability, limits, health, supervision or authorization. Reusable flow templates
+come after the underlying configuration/activation contract is stable.
 
 The reusable business adapter/runtime belongs in Rust. Vendor plugins may use
 Python, Java, C#, Rust or another language through a bounded versioned contract.

@@ -14,7 +14,28 @@ later behind the same observation/ingestion contract.
 
 ## Layers and ownership
 
-### Language boundary correction (2026-11-05)
+### Generic endpoints and vendor plugins (2026-11-05)
+
+Keep both connection paths: a generic endpoint adapter configured with bounded
+declarative JSON mappings, and isolated vendor plugins for specialized behavior.
+They share the Rust host's identity, secret references, limits, scheduling,
+durability, delivery checkpoints, supervision, health and authorization. An
+endpoint is a configured address/connection instance; its adapter implements the
+protocol. A JSON mapping describes data shape and does not replace either one.
+
+Common field selection, renaming, required-field/type checks and nested output
+should require no plugin code. Inbound and outbound mappings are independently
+versioned and reviewed. Preserve submitted source evidence and its revision;
+derived mappings must not rewrite WAL records. Outbound publication starts from
+sealed evidence. Mutating a business resource remains a separately approved
+command even when its API accepts ordinary JSON. No unrestricted scripts,
+arbitrary mutation methods or automatic approvals belong in mapping configuration.
+
+The first implementation slice is a pure bounded Rust JSON projection. HTTP
+endpoint hosting/polling, identity extraction, flow activation, templates and
+plugin process hosting follow; the projection alone enables none of those.
+
+### Language boundary correction: Rust host ownership (2026-11-05)
 
 The user clarified that the reusable business adapter and host runtime belong
 in Rust. Vendor plugins may be Rust, Python, Java, C# or another language through
