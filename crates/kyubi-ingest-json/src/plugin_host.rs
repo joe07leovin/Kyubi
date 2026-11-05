@@ -1,4 +1,7 @@
 //! One-shot read-only plugin process supervision. This is not an OS sandbox.
+use crate::plugin::read::{
+    DecodedPage, PageBinding, PageLimits, PlanLimits, ReadPlan, ResultError,
+};
 use crate::plugin::{self, Manifest, Operation, ProtocolError};
 use serde_json::Value;
 use std::{
@@ -62,6 +65,9 @@ pub enum HostError {
     /// Strict protocol validation failed.
     #[error(transparent)]
     Protocol(#[from] ProtocolError),
+    /// Typed vendor result failed validation.
+    #[error(transparent)]
+    Result(#[from] ResultError),
 }
 /// Rust-owned process exchange; no scheduling, vendor HTTP, WAL or mutation.
 /// Installed plugins are trusted code. This kills only the immediate child;
@@ -72,6 +78,32 @@ pub struct PluginHost {
     capacity: Arc<Semaphore>,
 }
 impl PluginHost {
+    /// Retrieves a typed relative read plan, without executing HTTP.
+    pub async fn plan_read(
+        &self,
+        request_id: &str,
+        params: &Value,
+        limits: PlanLimits,
+    ) -> Result<ReadPlan, HostError> {
+        Ok(ReadPlan::decode(
+            self.call(request_id, Operation::PlanRead, params).await?,
+            limits,
+        )?)
+    }
+    /// Retrieves a validated page without delivering it or advancing a cursor.
+    pub async fn decode_page(
+        &self,
+        request_id: &str,
+        params: &Value,
+        binding: &PageBinding,
+        limits: PageLimits,
+    ) -> Result<DecodedPage, HostError> {
+        Ok(DecodedPage::decode(
+            self.call(request_id, Operation::DecodePage, params).await?,
+            binding,
+            limits,
+        )?)
+    }
     /// Constructs an isolated instance without launching it or changing data.
     pub fn new(spec: ProcessSpec, limits: ProcessLimits) -> Result<Self, HostError> {
         if !spec.executable.is_absolute()

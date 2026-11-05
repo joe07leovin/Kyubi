@@ -148,6 +148,47 @@ async fn python_fixture_proves_language_neutral_exchange_and_environment_isolati
         .await
         .unwrap();
     assert_eq!(result, json!({"secret_present":false}));
+    use kyubi_ingest_json::plugin::read::{PageBinding, PageLimits, PlanLimits};
+    let plan = host
+        .plan_read(
+            "typed-plan",
+            &json!({"path":["objects"],"query":[]}),
+            PlanLimits {
+                path_segments: std::num::NonZeroU8::new(8).unwrap(),
+                query_parameters: NonZeroUsize::new(8).unwrap(),
+                query_value_bytes: NonZeroUsize::new(256).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(plan.path[0].as_str(), "objects");
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../fixtures/business/submission-v1.json"
+    ))
+    .unwrap();
+    let expected = kyubi_ingest_json::decode(&serde_json::to_vec(&fixture).unwrap()).unwrap();
+    let binding = PageBinding {
+        scope: expected.identity.scope.clone(),
+        instance: expected.identity.instance.clone(),
+        entity_kind: expected.identity.entity_kind.clone(),
+        config_digest: expected.config_digest,
+    };
+    let page = host
+        .decode_page(
+            "typed-page",
+            &json!({"submissions":[fixture],"next_token":null}),
+            &binding,
+            PageLimits {
+                entities: NonZeroUsize::new(10).unwrap(),
+                payload_bytes: NonZeroUsize::new(4096).unwrap(),
+                continuation_bytes: NonZeroUsize::new(256).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.submissions[0].payload, expected.payload);
+    assert_eq!(page.submissions[0].identity, expected.identity);
+    assert_eq!(page.submissions[0].content_digest, expected.content_digest);
 }
 async fn ready(host: &PluginHost) {
     tokio::time::timeout(std::time::Duration::from_secs(1), async {

@@ -27,14 +27,50 @@ nonempty list of distinct read capabilities. Describe is not itself listed as a
 read capability. There are no mutation verbs and no advertised capability grants
 permission to access a source or execute a command.
 
-Operations are describe, plan_read and decode_page. The latter two currently
-have a correlated JSON payload envelope; typed vendor read-plan/page schemas
-and their domain validation remain pending. A returned plan must not be sent to
-HTTP merely because this framing layer accepted it. The Rust transport must
-separately enforce allowed origins, read methods, credential scope and limits.
+Operations are describe, plan_read and decode_page. Typed read-plan/page results
+are validated by the Rust host. A returned plan must not be sent to HTTP merely
+because this contract accepted it. The Rust transport must separately enforce
+allowed origins, qualified read resources, credential scope and limits.
 Existing business submission bytes/revisions remain the compatibility contract
 when page decoding is implemented; preserve payload bytes rather than silently
 reserializing source entities in a new language.
+
+## Typed read results
+
+The result of plan_read contains separately encoded path/query components:
+
+```json
+{"path":["processes","CorrectiveMaint","instances"],"query":[{"name":"start","value":"0"}]}
+```
+
+There is no URL, method, header, credential or request-body field. Unknown fields
+are refused. Path segments cannot be empty, dot/dot-dot, pre-escaped, or contain
+separators, scheme/query/fragment delimiters or controls. Query names are distinct
+bounded business identities; values have deployment byte bounds and no controls.
+The HTTP host must append/encode each component using its URI implementation and
+preserve the configured base origin/path; never concatenate a returned URL.
+Typed results alone do not prove that a vendor GET endpoint is side-effect-free.
+
+The result of decode_page is:
+
+```json
+{"submissions":[],"next_token":null}
+```
+
+Each entry uses the existing [business submission wire contract](business-ingest-contract.md).
+Rust validates payload/revision hashes and the exact configured scope, instance,
+resource kind and profile digest. Aggregate payload bytes, record count and opaque
+continuation bytes are deployment-bounded; the existing core page gate also
+enforces its entry ceiling and rejects conflicting revision/content identities.
+Exact duplicate submissions still require original durable receipts downstream.
+An empty page is allowed. Null or omitted next_token terminates traversal;
+non-null tokens must be nonempty, within budget and free of control characters.
+
+The host returns typed data, never a delivery receipt. Decoding does not append
+to the WAL or advance a checkpoint. The Rust delivery runtime must seal/ack all
+entries before committing a page cursor and detect repeated traversal tokens.
+The existing Python runner continues to own its current outbox until migration
+and recovery compatibility are implemented and proven.
 
 ## Rust supervision
 
@@ -69,7 +105,12 @@ it tests Unicode/large integer exchange, cleared ambient credentials, capacity,
 timeout, excess output, nonzero exit and cancellation. Rust-only builds require
 no Python; without that test setting the process conformance cases are not run.
 
-Next implement typed read plans and page results, extract openMAINT's pure vendor
-planning/decoding behind this contract, add the native bounded HTTP host and
+Typed result tests cover path/query limits, source/profile binding, existing
+source bytes and identity hashes, page conflicts and aggregate budgets. The
+Python fixture also exchanges a typed plan and an existing business submission
+through the real process host without changing its payload or identity.
+
+Next extract openMAINT's pure vendor planning/decoding behind this contract, add
+the native bounded HTTP host and
 checkpoint/outbox migration proof, then switch the TUI. Business mutation remains
 on the separate audited execution path.
