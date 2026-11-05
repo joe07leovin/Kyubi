@@ -1,0 +1,24 @@
+id = "opcua"
+label = "OPC UA"
+description = "Read-only discovery · Sign and encrypt · Anonymous login · First-connection activation only"
+
+[[fields]]
+id = "id"
+label = "Connection ID"
+help = "Unique identifier for this source connection"
+required = true
+max_bytes = 512
+
+[[fields]]
+id = "endpoint"
+label = "Endpoint"
+help = "OPC UA server address without embedded credentials"
+required = true
+max_bytes = 4096
+
+[[fields]]
+id = "trust_directory"
+label = "PKI trust directory"
+help = "Absolute path to existing, explicitly reviewed certificate trust"
+required = true
+max_bytes = 32768

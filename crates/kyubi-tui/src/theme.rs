@@ -153,6 +153,10 @@ impl Theme {
     pub fn warning(self) -> Style {
         self.colour(Palette::CAUTION)
     }
+    /// Successful operations share the positive semantic colour.
+    pub fn success(self) -> Style {
+        self.colour(Palette::POSITIVE)
+    }
     /// Failures remain distinct without colour through their text.
     pub fn failure(self) -> Style {
         self.colour(Palette::NEGATIVE)

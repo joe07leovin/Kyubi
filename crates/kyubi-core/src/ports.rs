@@ -300,6 +300,36 @@ pub struct WorkspaceReference {
 /// Composition boundary for the connection-first workspace. Network discovery
 /// runs outside the TUI thread; poll never blocks and cancellation is immediate.
 pub trait WorkspaceIo: Send {
+    /// Installed setup registrations; no vendor dispatch is owned by the UI.
+    fn setup_adapters(&self) -> Result<Vec<crate::connection_setup::SetupAdapter>, String> {
+        Ok(Vec::new())
+    }
+    /// Begin a bounded, read-only test of these exact settings.
+    fn start_setup_test(
+        &mut self,
+        _draft: &crate::connection_setup::SetupDraft,
+    ) -> Result<(), String> {
+        Err("Adapter setup test unavailable".into())
+    }
+    /// Nonblocking test completion with structured, redacted details.
+    fn poll_setup_test(&mut self) -> Option<Result<crate::connection_setup::SetupReport, String>> {
+        None
+    }
+    /// Review only successfully tested settings, binding the current workspace.
+    fn review_setup(
+        &mut self,
+        _draft: &crate::connection_setup::SetupDraft,
+    ) -> Result<crate::connection_setup::SetupReview, String> {
+        Err("Adapter setup review unavailable".into())
+    }
+    /// Confirm the exact reviewed settings; host rechecks revision and policy.
+    fn confirm_setup(
+        &mut self,
+        _draft: &crate::connection_setup::SetupDraft,
+        _digest: &str,
+    ) -> Result<String, String> {
+        Err("Adapter setup confirmation unavailable".into())
+    }
     /// Configured storage paths, available without a filesystem probe.
     fn storage_paths(&self) -> Option<WorkspaceStoragePaths> {
         None

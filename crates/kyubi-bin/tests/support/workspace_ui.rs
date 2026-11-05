@@ -5,6 +5,32 @@ use kyubi_core::mapping_workspace::{RowField, SharedField};
 use kyubi_core::{ActorId, PayloadEncoding};
 
 #[test]
+fn registered_setup_schema_and_host_binding_reject_untested_or_unknown_settings() {
+    let (_dir, config) = fixture();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let schema = backend.setup_adapters().unwrap().remove(0);
+    schema.validate().unwrap();
+    let mut draft = kyubi_core::connection_setup::SetupDraft {
+        adapter: schema.id.clone(),
+        values: [
+            ("id".into(), "new-plc".into()),
+            ("endpoint".into(), "opc.tcp://localhost".into()),
+            ("trust_directory".into(), "C:/fixture".into()),
+        ]
+        .into(),
+    };
+    assert!(backend.review_setup(&draft).is_err());
+    draft.adapter = "unregistered-vendor".into();
+    assert!(backend.start_setup_test(&draft).is_err());
+    draft.adapter = schema.id;
+    draft
+        .values
+        .insert("password".into(), "never-accepted".into());
+    assert!(backend.start_setup_test(&draft).is_err());
+    assert!(!format!("{draft:?}").contains("never-accepted"));
+}
+
+#[test]
 fn connection_preview_rejects_invalid_inputs_without_changing_configuration() {
     let (dir, config) = fixture();
     let before = std::fs::read(&config).unwrap();

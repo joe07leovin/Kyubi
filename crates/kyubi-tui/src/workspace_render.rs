@@ -155,6 +155,10 @@ impl WorkspaceApp {
     pub fn render(&mut self, frame: &mut Frame) {
         let t = Theme::new(self.no_color, self.utf8).with_nerd_icons(self.nerd_icons);
         let area = frame.area();
+        if let Screen::Setup(form) = &self.screen {
+            form.render(frame, area, t);
+            return;
+        }
         if let Screen::Reference(browser) = &self.screen {
             render_reference(frame, area, t, browser, false);
             return;
@@ -663,7 +667,8 @@ impl WorkspaceApp {
             | Screen::Reference(_)
             | Screen::Storage { .. }
             | Screen::BusinessPreview(_)
-            | Screen::ConnectionPreview(_) => {}
+            | Screen::ConnectionPreview(_)
+            | Screen::Setup(_) => {}
             Screen::Inspector { scroll } => {
                 let popup = centered(area, 100, area.height.saturating_sub(2));
                 frame.render_widget(Clear, popup);

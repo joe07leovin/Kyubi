@@ -14,8 +14,31 @@ strict retained-key receipt validation and a disposable Python outbox restart
 compatibility test. Native persistent page storage and delivery composition are
 still pending; the active runner has not switched.
 
-Current priority is the Rust integration host. Parquet and TUI rows below also
-record shipped baseline work; their remaining items do not replace that priority.
+## Current operator priority (2026-11-05)
+
+Finish an adapter-driven connection workflow before expanding vendors or cloud
+features. Supporting transport/receipt code does not count as working setup.
+
+1. Shared installed-adapter declarations and host-owned setup actions.
+2. Add connection in new and established workspaces: choose adapter, configure,
+   test, discover/declare resources, select data, review and activate.
+3. Prove OPC UA and generic HTTP/JSON business connections through that workflow,
+   including reopen, ongoing collection and sealed WAL evidence. Complete the
+   native delivery work needed by this path, rather than treating it as a detour.
+4. Vendor plugins, custom schema discovery, reviewed model/ontology mappings and
+   drift handling. openMAINT consumes the shared contract; it does not define it.
+5. Audited operator and MQTT writes, fresh PLC readback/reconciliation and
+   qualified disposable CMMS execution.
+6. Storage lifecycle and portable installation/releases, followed by read-only
+   Nexo, remote operations and cloud recovery as detailed below.
+
+Every operator-facing pass includes consistent TUI layout/spacing, semantic
+colours and text cues, keyboard behavior, loading/empty/error states, structured
+tables/details/relationships instead of raw JSON, and workflow verification.
+Reusable presentation components evolve with each slice; there is no separate
+later UX-cleanup milestone. [Setup implementation status](adapter-connection-setup.md).
+
+The rows below retain technical baseline and long-term acceptance details.
 
 The accepted [business schema workflow](business-schema-workflow.md) adds
 connection-scoped standard/custom-field discovery, reviewed model/ontology

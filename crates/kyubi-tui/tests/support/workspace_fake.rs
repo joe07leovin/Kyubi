@@ -70,12 +70,60 @@ pub struct State {
     pub not_saved_after_apply: bool,
     pub confirmed_connection: Option<String>,
     pub business_delivery_started: bool,
+    pub setup_adapters: Vec<kyubi_core::connection_setup::SetupAdapter>,
+    pub setup_tested: Option<kyubi_core::connection_setup::SetupDraft>,
+    pub setup_confirmed: bool,
 }
 pub struct Fake {
     pub state: Arc<Mutex<State>>,
     pub initial: Option<MappingWorkspace>,
 }
 impl WorkspaceIo for Fake {
+    fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
+        Ok(self.state.lock().unwrap().setup_adapters.clone())
+    }
+    fn start_setup_test(
+        &mut self,
+        draft: &kyubi_core::connection_setup::SetupDraft,
+    ) -> Result<(), String> {
+        self.state.lock().unwrap().setup_tested = Some(draft.clone());
+        Ok(())
+    }
+    fn poll_setup_test(
+        &mut self,
+    ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
+        Some(Ok(kyubi_core::connection_setup::SetupReport {
+            summary: "Business fixture reachable".into(),
+            details: vec![("Resources".into(), "Assets, orders".into())],
+        }))
+    }
+    fn review_setup(
+        &mut self,
+        draft: &kyubi_core::connection_setup::SetupDraft,
+    ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+        assert_eq!(
+            self.state.lock().unwrap().setup_tested.as_ref(),
+            Some(draft)
+        );
+        Ok(kyubi_core::connection_setup::SetupReview {
+            digest: "review-binding".into(),
+            report: kyubi_core::connection_setup::SetupReport {
+                summary: "Review business fixture".into(),
+                details: vec![("Source".into(), draft.adapter.clone())],
+            },
+        })
+    }
+    fn confirm_setup(
+        &mut self,
+        draft: &kyubi_core::connection_setup::SetupDraft,
+        digest: &str,
+    ) -> Result<String, String> {
+        let mut state = self.state.lock().unwrap();
+        assert_eq!(state.setup_tested.as_ref(), Some(draft));
+        assert_eq!(digest, "review-binding");
+        state.setup_confirmed = true;
+        Ok("Fixture configured".into())
+    }
     fn start_business_preview(&mut self) -> Result<(), String> {
         Ok(())
     }

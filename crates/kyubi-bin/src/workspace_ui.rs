@@ -557,6 +557,55 @@ fn confirm_connection(config: &Path, proposal: &Path, expected: &str) -> anyhow:
 }
 
 impl WorkspaceIo for Backend {
+    fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
+        Ok(vec![opcua_setup_schema()?])
+    }
+    fn start_setup_test(
+        &mut self,
+        draft: &kyubi_core::connection_setup::SetupDraft,
+    ) -> Result<(), String> {
+        let legacy = opcua_setup_draft(draft)?;
+        self.start_connection_preview(&legacy)
+    }
+    fn poll_setup_test(
+        &mut self,
+    ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
+        self.poll_connection_preview().map(|result| {
+            result.map(|summary| kyubi_core::connection_setup::SetupReport {
+                summary: "Connection test passed".into(),
+                details: vec![("Discovery".into(), summary)],
+            })
+        })
+    }
+    fn review_setup(
+        &mut self,
+        draft: &kyubi_core::connection_setup::SetupDraft,
+    ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+        let legacy = opcua_setup_draft(draft)?;
+        self.save_connection_proposal(&legacy)?;
+        let review = self.review_first_connection(&legacy)?;
+        Ok(kyubi_core::connection_setup::SetupReview {
+            digest: review.digest,
+            report: kyubi_core::connection_setup::SetupReport {
+                summary: "Review connection configuration".into(),
+                details: vec![
+                    ("Connection".into(), review.summary),
+                    (
+                        "Collection".into(),
+                        "Disabled until signals are selected and applied".into(),
+                    ),
+                ],
+            },
+        })
+    }
+    fn confirm_setup(
+        &mut self,
+        draft: &kyubi_core::connection_setup::SetupDraft,
+        digest: &str,
+    ) -> Result<String, String> {
+        let legacy = opcua_setup_draft(draft)?;
+        self.confirm_first_connection(&legacy, digest)
+    }
     fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
         Some(self.storage.clone())
     }
@@ -954,6 +1003,68 @@ impl WorkspaceIo for Backend {
         })()
         .map_err(|e| format!("{e:#}"))
     }
+}
+
+fn opcua_setup_schema() -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
+    use kyubi_core::connection_setup::{SetupAdapter, SetupField};
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Manifest {
+        id: String,
+        label: String,
+        description: String,
+        fields: Vec<Field>,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Field {
+        id: String,
+        label: String,
+        help: String,
+        required: bool,
+        max_bytes: std::num::NonZeroUsize,
+    }
+    let manifest: Manifest = toml::from_str(include_str!("../assets/opcua-setup.toml"))
+        .map_err(|_| "Invalid bundled adapter setup declaration".to_owned())?;
+    Ok(SetupAdapter {
+        id: manifest.id,
+        label: manifest.label,
+        description: manifest.description,
+        fields: manifest
+            .fields
+            .into_iter()
+            .map(|field| SetupField {
+                id: field.id,
+                label: field.label,
+                help: field.help,
+                required: field.required,
+                max_bytes: field.max_bytes,
+            })
+            .collect(),
+    })
+}
+
+fn opcua_setup_draft(
+    draft: &kyubi_core::connection_setup::SetupDraft,
+) -> Result<ConnectionPreviewDraft, String> {
+    opcua_setup_schema()?
+        .validate_draft(draft)
+        .map_err(str::to_owned)?;
+    if draft.adapter != "opcua" || draft.values.len() != 3 {
+        return Err("Unknown adapter or setup settings".into());
+    }
+    let value = |key| {
+        draft
+            .values
+            .get(key)
+            .cloned()
+            .ok_or_else(|| "Missing adapter setting".to_owned())
+    };
+    Ok(ConnectionPreviewDraft {
+        id: value("id")?,
+        endpoint: value("endpoint")?,
+        trust_directory: value("trust_directory")?,
+    })
 }
 impl Drop for Backend {
     fn drop(&mut self) {

@@ -49,6 +49,8 @@ impl ReferenceBrowser {
 pub enum Screen {
     /// Main workspace.
     Review,
+    /// Adapter-declared connection setup, independent of vendor schemas.
+    Setup(crate::connection_setup::SetupScreen),
     /// Configured storage paths, independent of the collector's runtime health.
     Storage {
         /// Effective paths captured when the panel opened.
@@ -341,6 +343,9 @@ impl WorkspaceApp {
     }
 
     pub(crate) fn poll_connection_preview(&mut self) -> bool {
+        if let Screen::Setup(form) = &mut self.screen {
+            return form.poll(self.io.as_mut());
+        }
         if let Some(result) = self.io.poll_connection_preview()
             && let Screen::ConnectionPreview(form) = &mut self.screen
             && form.pending
@@ -450,6 +455,7 @@ impl WorkspaceApp {
             && !matches!(
                 self.screen,
                 Screen::Storage { .. }
+                    | Screen::Setup(_)
                     | Screen::ConnectionPreview(_)
                     | Screen::BusinessPreview(_)
                     | Screen::Search(_)
@@ -506,6 +512,18 @@ impl WorkspaceApp {
                     _ => {}
                 }
                 self.screen = Screen::BusinessPreview(status);
+            }
+            Screen::Setup(mut form) => {
+                if form.key(
+                    key,
+                    self.io.as_mut(),
+                    &mut self.message,
+                    self.draft.is_some() || self.dirty,
+                ) {
+                    self.connections = self.io.connections();
+                } else {
+                    self.screen = Screen::Setup(form);
+                }
             }
             Screen::ConnectionPreview(mut form) => {
                 if let Some(review) = &form.review {
@@ -1042,7 +1060,18 @@ impl WorkspaceApp {
             return false;
         }
         if key.code == KeyCode::Char('A') {
-            self.screen = Screen::ConnectionPreview(ConnectionPreviewForm::default());
+            let adapters = match self.io.setup_adapters() {
+                Ok(adapters) => adapters,
+                Err(text) => {
+                    self.screen = Screen::Problem { text, scroll: 0 };
+                    return false;
+                }
+            };
+            self.screen = if adapters.is_empty() {
+                Screen::ConnectionPreview(ConnectionPreviewForm::default())
+            } else {
+                Screen::Setup(crate::connection_setup::SetupScreen::new(adapters))
+            };
             return false;
         }
         if key.code == KeyCode::Char('S') {

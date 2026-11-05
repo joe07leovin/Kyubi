@@ -13,6 +13,7 @@ pub mod theme;
 pub use app::App;
 pub use run::{run, run_with_context};
 
+pub mod connection_setup;
 pub mod workspace;
 mod workspace_render;
 

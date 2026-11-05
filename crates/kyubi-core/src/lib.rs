@@ -46,6 +46,7 @@ pub mod chain;
 pub mod channel;
 pub mod command;
 pub mod command_execution;
+pub mod connection_setup;
 mod encoding;
 pub mod envelope;
 pub mod error;
