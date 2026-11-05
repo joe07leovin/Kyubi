@@ -53,6 +53,8 @@ pub enum RecordType {
     BusinessObservation = 13,
     /// Business action request or review decision in the write chain.
     BusinessActionAudit = 14,
+    /// Business resource claims, native outcomes and independent confirmation.
+    BusinessExecution = 15,
 }
 
 impl RecordType {
@@ -78,6 +80,7 @@ impl RecordType {
             12 => Some(Self::SourceLifecycle),
             13 => Some(Self::BusinessObservation),
             14 => Some(Self::BusinessActionAudit),
+            15 => Some(Self::BusinessExecution),
             _ => None,
         }
     }
@@ -204,6 +207,8 @@ pub enum Record {
     BusinessObservation(crate::business::BusinessObservation),
     /// Business action request or independently approved/refused decision.
     BusinessActionAudit(crate::business_action_audit::BusinessActionAudit),
+    /// Business execution lifecycle in its separately owned write chain.
+    BusinessExecution(crate::business_execution::BusinessExecutionRecord),
 }
 
 impl Record {
@@ -234,6 +239,7 @@ impl Record {
             Record::SourceLifecycle(_) => RecordType::SourceLifecycle,
             Record::BusinessObservation(_) => RecordType::BusinessObservation,
             Record::BusinessActionAudit(_) => RecordType::BusinessActionAudit,
+            Record::BusinessExecution(_) => RecordType::BusinessExecution,
         }
     }
 
@@ -267,11 +273,15 @@ impl Record {
             Record::SourceLifecycle(audit) => audit.encode(enc),
             Record::BusinessObservation(value) => value.encode(enc),
             Record::BusinessActionAudit(value) => value.encode(enc),
+            Record::BusinessExecution(value) => value.encode(enc),
         }
     }
 
     pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         let record = match dec.code("record type", RecordType::from_code)? {
+            RecordType::BusinessExecution => Record::BusinessExecution(
+                crate::business_execution::BusinessExecutionRecord::decode(dec)?,
+            ),
             RecordType::BusinessActionAudit => Record::BusinessActionAudit(
                 crate::business_action_audit::BusinessActionAudit::decode(dec)?,
             ),
@@ -340,9 +350,10 @@ mod tests {
                 RecordType::SourceLifecycle,
                 RecordType::BusinessObservation,
                 RecordType::BusinessActionAudit,
+                RecordType::BusinessExecution,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),

@@ -489,6 +489,11 @@ impl Line {
                     format!("{outcome:?}").to_lowercase()
                 )),
             },
+            Record::BusinessExecution(value) => Self {
+                id,
+                time: Some(value.at()),
+                what: What::Other(value.to_string()),
+            },
             Record::BusinessActionAudit(value) => Self {
                 id,
                 time: Some(value.at()),

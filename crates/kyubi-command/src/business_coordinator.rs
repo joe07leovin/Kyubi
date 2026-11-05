@@ -1,10 +1,13 @@
 //! Durable business request/review application, with no vendor transport.
+mod execution;
 use crate::journal::{Journal, Projection, next_head};
 use crate::{CommandState, CoordinatorError, LedgerLimits, Receipt};
+use kyubi_core::TimestampMs;
 use kyubi_core::business_action::{
     BusinessActionPolicy, BusinessActionRequest, BusinessActionReview,
 };
 use kyubi_core::business_action_audit::BusinessActionAudit;
+use kyubi_core::business_execution::BusinessEvidence;
 use kyubi_core::command::CommandId;
 use kyubi_core::{
     ActorId, ChainHead, Envelope, LogId, LogKind, LogStore, Record, RecordRef, SeqId,
@@ -16,6 +19,9 @@ struct Entry {
     root: RecordRef,
     latest: RecordRef,
     state: CommandState,
+    observation: Option<RecordRef>,
+    baseline: Option<BusinessEvidence>,
+    started_at: Option<TimestampMs>,
 }
 impl Entry {
     fn receipt(&self, duplicate: bool) -> Receipt {
@@ -33,6 +39,7 @@ struct Ledger {
     entries: HashMap<CommandId, Entry>,
     roots: HashMap<SeqId, CommandId>,
     limits: LedgerLimits,
+    active: HashMap<kyubi_core::business_action::BusinessTarget, CommandId>,
 }
 impl Ledger {
     fn admission(
@@ -57,6 +64,11 @@ impl Projection for Ledger {
     }
     fn apply(&mut self, envelope: &Envelope) -> Result<(), CoordinatorError> {
         let head = next_head(&self.log, self.head, envelope)?;
+        if let Record::BusinessExecution(event) = envelope.record() {
+            self.execution(envelope, event)?;
+            self.head = Some(head);
+            return Ok(());
+        }
         let Record::BusinessActionAudit(audit) = envelope.record() else {
             return Err(CoordinatorError::InvalidHistory(
                 "non-business record in business journal",
@@ -80,6 +92,9 @@ impl Projection for Ledger {
                     root: at.clone(),
                     latest: at,
                     state: CommandState::Pending,
+                    observation: None,
+                    baseline: None,
+                    started_at: None,
                 },
             );
         } else {
@@ -130,6 +145,7 @@ impl Projection for Ledger {
                 );
             }
             entry.latest = at;
+            entry.observation = audit.observation_ref().cloned();
         }
         self.head = Some(head);
         Ok(())
@@ -158,10 +174,15 @@ impl<L: LogStore> BusinessCoordinator<L> {
             entries: HashMap::new(),
             roots: HashMap::new(),
             limits,
+            active: HashMap::new(),
         };
-        Ok(Self {
-            journal: Journal::open(store, ledger).await?,
-        })
+        let mut journal = Journal::open(store, ledger).await?;
+        for entry in journal.state.entries.values_mut() {
+            if entry.state == CommandState::Executing {
+                entry.state = CommandState::Uncertain;
+            }
+        }
+        Ok(Self { journal })
     }
     /// Stores once or returns the unchanged durable receipt for an exact retry.
     /// Capacity exhaustion preserves old identities rather than evicting them.
@@ -200,11 +221,17 @@ impl<L: LogStore> BusinessCoordinator<L> {
         if entry.state != CommandState::Pending {
             return Ok(entry.receipt(true));
         }
+        let mut state = state.clone();
+        state.ownership_ok &= !self
+            .journal
+            .state
+            .active
+            .contains_key(entry.request.target());
         let decision = BusinessActionAudit::reviewed(
             entry.root.clone(),
             &entry.request,
             policy,
-            state,
+            &state,
             gateway,
         )?;
         self.journal

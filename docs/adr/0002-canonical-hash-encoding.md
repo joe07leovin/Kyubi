@@ -529,3 +529,37 @@ records without a new storage format or data directory migration.
 `tools/business-action-kat.py` independently emits request, approval, refusal and
 content-revision request vectors. `business-action-v1.txt` freezes their stored
 bytes and envelope hashes. Existing known answers remain untouched.
+
+## Amendment 15 (2026-11-05): business execution lifecycle
+
+RecordType BusinessExecution=15 adds resource claims, outcomes and normal-source
+confirmation in the separately owned business Write chain. Existing record
+encodings and hashes stay fixed. Upgrade readers before writing code 15.
+
+Common prefix after code 15: original request RecordRef, executor/reconciler text
+(existing bounded command actor rules), local time i64, event u8. Events:
+
+- Intent=1: approval RecordRef, baseline BusinessEvidence.
+- Outcome=2: previous execution RecordRef, result u8. Accepted=1 carries an option
+  tag and optional receipt text; Rejected=2 carries a fixed adapter code text;
+  PreconditionFailed=3; Uncertain=4; NotSent=5 carries a fixed diagnostic text.
+- Confirmed=3: previous execution RecordRef, independent BusinessEvidence.
+
+BusinessEvidence fields: raw RecordRef, local received time i64, profile hash32,
+revision (0 + native text or 1 + hash32), content hash32. Receipt/revision/code
+text uses the existing business identity bound. References to predecessors must
+name the request's Write log and follow its sequence; evidence must name the same
+edge's Raw log and cannot have a receipt time later than this lifecycle event.
+Unknown tags, invalid actors and invalid references fail decoding.
+
+The application validates lifecycle transitions, resolves exact normal-source
+records and resource ownership, and supplies the adapter's pure action-specific
+readback matcher. Metadata alone does not prove WAL provenance or semantic
+confirmation. Accepted and orphaned/uncertain attempts retain ownership. A newer
+matching observation can reconcile an orphan intent; its confirmation must also
+replay on subsequent restarts. No outcome causes automatic mutation retries.
+
+`tools/business-execution-kat.py` and `business-execution-v1.txt` freeze independent
+codec vectors for every event/result variant. They are encoding vectors rather
+than a valid lifecycle transcript. Separate memory/WAL tests validate lifecycle
+ordering, ownership, duplicate handling and close/reopen reconciliation.

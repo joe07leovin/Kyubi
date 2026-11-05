@@ -367,3 +367,539 @@ async fn inconsistent_durable_head_cannot_create_a_receipt_in_either_coordinator
         Err(CoordinatorError::Stopped)
     ));
 }
+
+fn timeout() -> kyubi_command::WriteTimeout {
+    kyubi_command::WriteTimeout::from_millis(500).unwrap()
+}
+fn now() -> TimestampMs {
+    TimestampMs::new(f::ISSUED + 30)
+}
+fn confirmation() -> BusinessActionObservation {
+    let mut value = state().observation.unwrap();
+    value.record.seq = value.record.seq.next().unwrap();
+    value.observation.received_at = TimestampMs::new(f::ISSUED + 25);
+    value.observation.identity.revision = Revision::Native(part("r2"));
+    value.observation.payload = br#"{"scheduled":true}"#.to_vec();
+    value.observation.content_digest = content_digest(
+        Operation::Upsert,
+        PayloadKind::Json,
+        &value.observation.payload,
+    )
+    .unwrap();
+    value
+}
+struct Verifier;
+impl kyubi_command::business::BusinessReadbackVerifier for Verifier {
+    fn confirms(&self, request: &BusinessActionRequest, observation: &BusinessObservation) -> bool {
+        request.action().as_str() == "reschedule" && observation.payload == br#"{"scheduled":true}"#
+    }
+}
+#[tokio::test]
+async fn one_attempt_retains_ownership_until_fresh_matching_independent_readback() {
+    use kyubi_command::business::BusinessWriteOutcome as Outcome;
+    let mut coordinator = BusinessCoordinator::open(InMemoryLogStore::new(f::log()), limits())
+        .await
+        .unwrap();
+    coordinator.submit(request("one")).await.unwrap();
+    let (started, operation) = coordinator
+        .begin(
+            request("one").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            timeout(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(started.state, CommandState::Executing);
+    assert!(operation.is_some());
+    assert!(
+        coordinator
+            .begin(
+                request("one").id(),
+                Some(&policy()),
+                &state(),
+                gateway(),
+                timeout()
+            )
+            .await
+            .unwrap()
+            .1
+            .is_none()
+    );
+    coordinator
+        .finish(
+            request("one").id(),
+            Outcome::Accepted {
+                receipt: Some(part("vendor-receipt")),
+            },
+            gateway(),
+            now(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(coordinator.active().len(), 1);
+    coordinator.submit(request("two")).await.unwrap();
+    let (busy, operation) = coordinator
+        .begin(
+            request("two").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            timeout(),
+        )
+        .await
+        .unwrap();
+    assert!(operation.is_none());
+    assert_eq!(
+        busy.state,
+        CommandState::Refused(kyubi_core::command::CommandRefusal::TargetBusy)
+    );
+    for field in [
+        "old-sequence",
+        "old-time",
+        "future",
+        "stale",
+        "source",
+        "config",
+        "corrupt",
+        "deleted",
+        "mismatch",
+    ] {
+        let mut invalid = confirmation();
+        match field {
+            "old-sequence" => invalid.record.seq = state().observation.unwrap().record.seq,
+            "old-time" => invalid.observation.received_at = TimestampMs::new(f::ISSUED + 19),
+            "future" => invalid.observation.received_at = TimestampMs::new(f::ISSUED + 31),
+            "stale" => invalid.observation.received_at = TimestampMs::new(f::ISSUED + 20),
+            "source" => invalid.observation.identity.instance = part("erp"),
+            "config" => invalid.observation.config_digest = Hash32::from_bytes([9; 32]),
+            "corrupt" => invalid.observation.payload.push(0),
+            "deleted" => invalid.observation.operation = Operation::Deleted,
+            _ => {
+                invalid.observation.payload = b"{}".to_vec();
+                invalid.observation.content_digest =
+                    content_digest(Operation::Upsert, PayloadKind::Json, b"{}").unwrap();
+            }
+        }
+        let max_age = NonZeroU32::new(if field == "stale" { 9 } else { 100 }).unwrap();
+        assert!(
+            coordinator
+                .confirm(
+                    request("one").id(),
+                    &invalid,
+                    &Verifier,
+                    gateway(),
+                    now(),
+                    max_age
+                )
+                .await
+                .unwrap()
+                .is_none(),
+            "{field}"
+        );
+        assert_eq!(coordinator.active().len(), 1);
+    }
+    let confirmed = coordinator
+        .confirm(
+            request("one").id(),
+            &confirmation(),
+            &Verifier,
+            gateway(),
+            now(),
+            NonZeroU32::new(100).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(confirmed.state, CommandState::Confirmed);
+    assert!(coordinator.active().is_empty());
+    let reopened = BusinessCoordinator::open(coordinator.into_store(), limits())
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened.lookup(request("one").id()).unwrap().state,
+        CommandState::Confirmed
+    );
+}
+async fn orphan_contract<L: LogStore>(store: L) -> L {
+    let mut coordinator = BusinessCoordinator::open(store, limits()).await.unwrap();
+    coordinator.submit(request("one")).await.unwrap();
+    assert!(
+        coordinator
+            .begin(
+                request("one").id(),
+                Some(&policy()),
+                &state(),
+                gateway(),
+                timeout()
+            )
+            .await
+            .unwrap()
+            .1
+            .is_some()
+    );
+    let mut reopened = BusinessCoordinator::open(coordinator.into_store(), limits())
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened.lookup(request("one").id()).unwrap().state,
+        CommandState::Uncertain
+    );
+    assert_eq!(reopened.active().len(), 1);
+    assert!(
+        reopened
+            .begin(
+                request("one").id(),
+                Some(&policy()),
+                &state(),
+                gateway(),
+                timeout()
+            )
+            .await
+            .unwrap()
+            .1
+            .is_none()
+    );
+    reopened
+        .confirm(
+            request("one").id(),
+            &confirmation(),
+            &Verifier,
+            gateway(),
+            now(),
+            NonZeroU32::new(100).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    // Reopening again must replay confirmation from the original orphan intent.
+    let reopened = BusinessCoordinator::open(reopened.into_store(), limits())
+        .await
+        .unwrap();
+    assert_eq!(
+        reopened.lookup(request("one").id()).unwrap().state,
+        CommandState::Confirmed
+    );
+    assert!(reopened.active().is_empty());
+    reopened.into_store()
+}
+#[tokio::test]
+async fn orphan_attempt_reconciles_and_replays_again_without_dispatch() {
+    orphan_contract(InMemoryLogStore::new(f::log())).await;
+    let dir = tempfile::tempdir().unwrap();
+    let storage = FaultyStorage::new();
+    storage.set_filesystem("ext4");
+    let config = || {
+        WalConfig::builder(
+            dir.path(),
+            f::log(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .storage(Arc::new(storage.clone()))
+        .build()
+        .unwrap()
+    };
+    let store = orphan_contract(WalWriter::<Sealing>::open(config()).await.unwrap()).await;
+    store.close().await.unwrap();
+    let reopened = BusinessCoordinator::open(
+        WalWriter::<Sealing>::open(config()).await.unwrap(),
+        limits(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        reopened.lookup(request("one").id()).unwrap().state,
+        CommandState::Confirmed
+    );
+    reopened.into_store().close().await.unwrap();
+}
+#[tokio::test]
+async fn definite_refusal_releases_and_uncertainty_keeps_ownership() {
+    use kyubi_command::business::BusinessWriteOutcome as Outcome;
+    for (outcome, expected) in [
+        (
+            Outcome::NotSent(kyubi_command::NotSentReason::NotConnected),
+            CommandState::Failed,
+        ),
+        (Outcome::PreconditionFailed, CommandState::Failed),
+        (
+            Outcome::Rejected(part("permission-denied")),
+            CommandState::Failed,
+        ),
+        (Outcome::Uncertain, CommandState::Uncertain),
+    ] {
+        let mut coordinator = BusinessCoordinator::open(InMemoryLogStore::new(f::log()), limits())
+            .await
+            .unwrap();
+        coordinator.submit(request("one")).await.unwrap();
+        coordinator
+            .begin(
+                request("one").id(),
+                Some(&policy()),
+                &state(),
+                gateway(),
+                timeout(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            coordinator
+                .finish(request("one").id(), outcome, gateway(), now())
+                .await
+                .unwrap()
+                .state,
+            expected
+        );
+        assert_eq!(
+            coordinator.active().is_empty(),
+            expected == CommandState::Failed
+        );
+        assert!(
+            coordinator
+                .finish(
+                    request("one").id(),
+                    Outcome::Accepted { receipt: None },
+                    gateway(),
+                    now()
+                )
+                .await
+                .unwrap()
+                .duplicate
+        );
+        let reopened = BusinessCoordinator::open(coordinator.into_store(), limits())
+            .await
+            .unwrap();
+        assert_eq!(
+            reopened.lookup(request("one").id()).unwrap().state,
+            expected
+        );
+    }
+}
+
+struct FailIntentStore {
+    store: InMemoryLogStore,
+    appends: usize,
+}
+impl LogReplay for FailIntentStore {
+    fn log(&self) -> &LogId {
+        self.store.log()
+    }
+    fn head(&self) -> Option<ChainHead> {
+        self.store.head()
+    }
+    fn replay(&self, from: SeqId) -> BoxStream<'_, Result<Envelope, LogStoreError>> {
+        self.store.replay(from)
+    }
+}
+#[async_trait::async_trait]
+impl LogStore for FailIntentStore {
+    async fn append(&mut self, records: Vec<Record>) -> Result<Vec<Envelope>, LogStoreError> {
+        self.appends += 1;
+        if self.appends == 3 {
+            return Err(LogStoreError::Storage(
+                std::io::Error::other("fixture intent failure").into(),
+            ));
+        }
+        self.store.append(records).await
+    }
+}
+#[tokio::test]
+async fn failed_execution_intent_never_yields_an_operation_or_dispatches_on_reopen() {
+    let store = FailIntentStore {
+        store: InMemoryLogStore::new(f::log()),
+        appends: 0,
+    };
+    let mut coordinator = BusinessCoordinator::open(store, limits()).await.unwrap();
+    coordinator.submit(request("one")).await.unwrap();
+    assert!(
+        coordinator
+            .begin(
+                request("one").id(),
+                Some(&policy()),
+                &state(),
+                gateway(),
+                timeout()
+            )
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        coordinator.lookup(request("one").id()).unwrap().state,
+        CommandState::Approved
+    );
+    assert!(coordinator.active().is_empty());
+    assert!(matches!(
+        coordinator.submit(request("two")).await,
+        Err(CoordinatorError::Stopped)
+    ));
+    let mut reopened = BusinessCoordinator::open(coordinator.into_store(), limits())
+        .await
+        .unwrap();
+    assert!(
+        reopened
+            .begin(
+                request("one").id(),
+                Some(&policy()),
+                &state(),
+                gateway(),
+                timeout()
+            )
+            .await
+            .unwrap()
+            .1
+            .is_none()
+    );
+}
+#[tokio::test]
+async fn physical_wal_reopen_preserves_orphan_ownership_and_reconciled_confirmation() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = FaultyStorage::new();
+    storage.set_filesystem("ext4");
+    let config = || {
+        WalConfig::builder(
+            dir.path(),
+            f::log(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .storage(Arc::new(storage.clone()))
+        .build()
+        .unwrap()
+    };
+    let mut coordinator = BusinessCoordinator::open(
+        WalWriter::<Sealing>::open(config()).await.unwrap(),
+        limits(),
+    )
+    .await
+    .unwrap();
+    coordinator.submit(request("one")).await.unwrap();
+    coordinator
+        .begin(
+            request("one").id(),
+            Some(&policy()),
+            &state(),
+            gateway(),
+            timeout(),
+        )
+        .await
+        .unwrap();
+    coordinator.into_store().close().await.unwrap();
+    let mut reopened = BusinessCoordinator::open(
+        WalWriter::<Sealing>::open(config()).await.unwrap(),
+        limits(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        reopened.lookup(request("one").id()).unwrap().state,
+        CommandState::Uncertain
+    );
+    assert_eq!(reopened.active().len(), 1);
+    reopened
+        .confirm(
+            request("one").id(),
+            &confirmation(),
+            &Verifier,
+            gateway(),
+            now(),
+            NonZeroU32::new(100).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    reopened.into_store().close().await.unwrap();
+    let reopened = BusinessCoordinator::open(
+        WalWriter::<Sealing>::open(config()).await.unwrap(),
+        limits(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        reopened.lookup(request("one").id()).unwrap().state,
+        CommandState::Confirmed
+    );
+    assert!(reopened.active().is_empty());
+    reopened.into_store().close().await.unwrap();
+}
+#[tokio::test]
+async fn simultaneous_requests_have_one_resource_owner_and_other_resources_can_start() {
+    let mut coordinator = BusinessCoordinator::open(InMemoryLogStore::new(f::log()), limits())
+        .await
+        .unwrap();
+    coordinator.submit(request("one")).await.unwrap();
+    coordinator.submit(request("two")).await.unwrap();
+    let shared = tokio::sync::Mutex::new(coordinator);
+    let first = async {
+        shared
+            .lock()
+            .await
+            .begin(
+                request("one").id(),
+                Some(&policy()),
+                &state(),
+                gateway(),
+                timeout(),
+            )
+            .await
+            .unwrap()
+    };
+    let second = async {
+        shared
+            .lock()
+            .await
+            .begin(
+                request("two").id(),
+                Some(&policy()),
+                &state(),
+                gateway(),
+                timeout(),
+            )
+            .await
+            .unwrap()
+    };
+    let (first, second) = tokio::join!(first, second);
+    assert_eq!(
+        usize::from(first.1.is_some()) + usize::from(second.1.is_some()),
+        1
+    );
+    let mut coordinator = shared.into_inner();
+    let mut other_target = request("other").target().clone();
+    other_target.external_id = part("other-order");
+    let other = BusinessActionRequest::new(
+        CommandId::new("other").unwrap(),
+        other_target.clone(),
+        Revision::Native(part("r1")),
+        part("reschedule"),
+        b"{}".to_vec(),
+        request("other").context().clone(),
+    )
+    .unwrap();
+    let mut other_policy = policy();
+    other_policy.target = other_target;
+    let mut other_state = state();
+    other_state
+        .observation
+        .as_mut()
+        .unwrap()
+        .observation
+        .identity
+        .external_id = part("other-order");
+    coordinator.submit(other.clone()).await.unwrap();
+    assert!(
+        coordinator
+            .begin(
+                other.id(),
+                Some(&other_policy),
+                &other_state,
+                gateway(),
+                timeout()
+            )
+            .await
+            .unwrap()
+            .1
+            .is_some()
+    );
+    assert_eq!(coordinator.active().len(), 2);
+}

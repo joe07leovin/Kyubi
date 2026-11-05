@@ -136,7 +136,23 @@ sync-before-receipt, full replay and stopped-on-error/cancellation behavior.
 An append whose returned envelope disagrees with the durable head is refused
 before updating the in-memory projection. Tests exercise both coordinators,
 memory and real-WAL recovery, capacity, malformed history and failed/cancelled
-appends. Business execution claims/outcomes remain pending at this boundary.
+appends.
+
+The business coordinator now supports fresh review plus sealed execution intent,
+one resource claim across actions, explicit native outcomes and independent
+readback confirmation. Accepted and uncertain outcomes retain ownership; definite
+refusal/not-sent releases it. Orphan intents reopen as uncertain and never
+dispatch again. Historical approvals do not become execution permits. Normal
+readback must match the exact resource/profile, follow the baseline WAL sequence,
+be fresh and pass the adapter's pure action matcher. References, revision and
+content digests remain in canonical RecordType 15 and Inspect links.
+
+Tests cover competing claims, independent resources, duplicates, failed intent,
+malformed readback and physical WAL close/reopen/reconcile/reopen. Runtime
+provenance resolution, authentication, bounded driver supervision, openMAINT
+atomic-precondition qualification and Business-tab action input remain pending.
+The ledger alone enables no vendor transport and establishes no least-privilege
+or production deployment qualification.
 
 ## Deployment direction, deferred
 

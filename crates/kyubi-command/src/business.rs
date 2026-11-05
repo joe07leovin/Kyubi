@@ -107,3 +107,15 @@ pub trait BusinessWriteDriver: Send {
     /// Performs one bounded attempt after the caller's durable execution guard.
     fn write<'a>(&'a mut self, command: &'a BusinessWrite) -> BoxFuture<'a, BusinessWriteOutcome>;
 }
+
+/// Pure comparison of action semantics against independently collected data.
+/// The runtime first resolves and verifies the normal-source WAL observation.
+/// Implementations reject unsupported schemas and perform no network operation.
+pub trait BusinessReadbackVerifier: Send + Sync {
+    /// Whether the requested state matches this normal-source observation.
+    fn confirms(
+        &self,
+        request: &BusinessActionRequest,
+        observation: &kyubi_core::business::BusinessObservation,
+    ) -> bool;
+}

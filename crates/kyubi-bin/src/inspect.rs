@@ -368,6 +368,22 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
             ]);
             e.links.extend(r.imported.clone());
         }
+        Record::BusinessExecution(r) => {
+            e.at = Some(r.at());
+            e.summary = r.to_string();
+            fields.push(("Actor", r.actor().to_string()));
+            e.links.push(r.request_ref().clone());
+            use kyubi_core::business_execution::BusinessExecutionEvent;
+            match r.event() {
+                BusinessExecutionEvent::Intent { approval, baseline } => {
+                    e.links.extend([approval.clone(), baseline.record.clone()]);
+                }
+                BusinessExecutionEvent::Outcome { previous, .. } => e.links.push(previous.clone()),
+                BusinessExecutionEvent::Confirmed { previous, evidence } => {
+                    e.links.extend([previous.clone(), evidence.record.clone()]);
+                }
+            }
+        }
         Record::BusinessActionAudit(r) => {
             e.at = Some(r.at());
             e.summary = r.to_string();
@@ -592,6 +608,35 @@ mod tests {
         assert_eq!(evidence.links.len(), 2);
         assert_eq!(evidence.links[0].to_string(), "action-test/write#1");
         assert_eq!(evidence.links[1].to_string(), "action-test/raw#7");
+    }
+    #[test]
+    fn business_execution_shows_uncertainty_and_independent_confirmation_links() {
+        let fixture = include_str!("../../kyubi-core/tests/fixtures/business-execution-v1.txt");
+        let log: LogId = "execution-test/write".parse().unwrap();
+        for (key, summary, links) in [
+            ("execution_stored6 ", "uncertain; reconcile before retry", 2),
+            ("execution_stored8 ", "confirmed by independent readback", 3),
+        ] {
+            let hex = fixture
+                .lines()
+                .find_map(|line| line.strip_prefix(key))
+                .unwrap();
+            let bytes = hex
+                .as_bytes()
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
+                .collect::<Vec<_>>();
+            let envelope = Envelope::decode(&bytes).unwrap();
+            let evidence = preview(&log, &envelope);
+            assert!(evidence.summary.contains(summary));
+            assert_eq!(evidence.links.len(), links);
+            assert_eq!(evidence.links[0].to_string(), "execution-test/write#1");
+            if links == 3 {
+                assert_eq!(evidence.links[2].to_string(), "execution-test/raw#8");
+            }
+        }
     }
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     use std::sync::Arc;
