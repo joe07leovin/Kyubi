@@ -2,7 +2,7 @@ TEXT 80x24
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
 ╭╭Workspace keys──────────────────────────────────────────────────────────────╮╮
 ││ Tab: connections / signals                                                 ││
-││ m: plant model; o: ontology; S: storage paths                              ││
+││ m: plant model; o: ontology; S: storage paths; A: add connection           ││
 ││ Tree: Up/Down choose; Enter opens a branch or browses an empty connection  ││
 ││ Left/Right fold/unfold; r refreshes the focused connection                 ││
 ││ Esc during browse: cancel; previous draft unchanged                        ││

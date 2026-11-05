@@ -4,6 +4,22 @@ use kyubi_connectors::opcua::{BrowseReport, BrowsedVariable, LimitReached, Value
 use kyubi_core::mapping_workspace::{RowField, SharedField};
 use kyubi_core::{ActorId, PayloadEncoding};
 
+#[test]
+fn connection_preview_rejects_invalid_inputs_without_changing_configuration() {
+    let (dir, config) = fixture();
+    let before = std::fs::read(&config).unwrap();
+    let mut draft = ConnectionPreviewDraft {
+        id: "preview".into(),
+        endpoint: "not-an-opc-ua-endpoint".into(),
+        trust_directory: "relative-pki".into(),
+    };
+    let error = preview_connection(&config, &draft).unwrap_err();
+    assert!(error.to_string().contains("absolute path"));
+    draft.trust_directory = dir.path().display().to_string();
+    assert!(preview_connection(&config, &draft).is_err());
+    assert_eq!(std::fs::read(&config).unwrap(), before);
+}
+
 fn fixture() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("channels.toml");

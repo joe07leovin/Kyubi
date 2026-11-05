@@ -56,6 +56,8 @@ pub enum Screen {
         /// Filesystem result, or None while the worker is running.
         check: Option<Result<String, String>>,
     },
+    /// Read-only OPC UA connection preview.
+    ConnectionPreview(ConnectionPreviewForm),
     /// Read-only model or ontology browser.
     Reference(ReferenceBrowser),
     /// Full structured inspector, scrollable on small terminals.
@@ -138,6 +140,35 @@ pub enum Screen {
     },
     /// Unsaved draft exit guard.
     Quit,
+}
+
+/// Unsaved connection preview form.
+#[derive(Debug, Clone, Default)]
+pub struct ConnectionPreviewForm {
+    pub(crate) draft: kyubi_core::ports::ConnectionPreviewDraft,
+    pub(crate) field: usize,
+    pub(crate) pending: bool,
+    pub(crate) result: Option<Result<String, String>>,
+}
+
+impl ConnectionPreviewForm {
+    pub(crate) fn fields(&self) -> [(&'static str, &str); 3] {
+        [
+            ("Connection ID", &self.draft.id),
+            ("OPC UA endpoint", &self.draft.endpoint),
+            ("PKI trust directory", &self.draft.trust_directory),
+        ]
+    }
+
+    fn input(&mut self) -> Option<&mut String> {
+        [
+            &mut self.draft.id,
+            &mut self.draft.endpoint,
+            &mut self.draft.trust_directory,
+        ]
+        .into_iter()
+        .nth(self.field)
+    }
 }
 
 /// Labels and domain operations are intentionally separate from key bindings.
@@ -290,6 +321,18 @@ impl WorkspaceApp {
         }
         false
     }
+
+    pub(crate) fn poll_connection_preview(&mut self) -> bool {
+        if let Some(result) = self.io.poll_connection_preview()
+            && let Screen::ConnectionPreview(form) = &mut self.screen
+            && form.pending
+        {
+            form.pending = false;
+            form.result = Some(result);
+            return true;
+        }
+        false
+    }
     /// Stable session indices matching current filters.
     pub fn view(&self) -> Vec<usize> {
         self.draft
@@ -373,6 +416,7 @@ impl WorkspaceApp {
             && !matches!(
                 self.screen,
                 Screen::Storage { .. }
+                    | Screen::ConnectionPreview(_)
                     | Screen::Search(_)
                     | Screen::CaptureTemplate { .. }
                     | Screen::BulkFields(crate::bulk_form::BulkForm { editing: true, .. })
@@ -404,6 +448,49 @@ impl WorkspaceApp {
         }
         let screen = std::mem::replace(&mut self.screen, Screen::Review);
         match screen {
+            Screen::ConnectionPreview(mut form) => {
+                if key.code == KeyCode::Esc {
+                    return false;
+                }
+                if !form.pending {
+                    match key.code {
+                        KeyCode::Tab | KeyCode::Down => {
+                            form.field = (form.field + 1) % form.fields().len();
+                        }
+                        KeyCode::BackTab | KeyCode::Up => {
+                            form.field = form
+                                .field
+                                .checked_sub(1)
+                                .unwrap_or_else(|| form.fields().len().saturating_sub(1));
+                        }
+                        KeyCode::Enter => match self.io.start_connection_preview(&form.draft) {
+                            Ok(()) => {
+                                form.pending = true;
+                                form.result = None;
+                            }
+                            Err(error) => form.result = Some(Err(error)),
+                        },
+                        KeyCode::Backspace => {
+                            if let Some(input) = form.input() {
+                                input.pop();
+                                form.result = None;
+                            }
+                        }
+                        KeyCode::Char(ch)
+                            if !key
+                                .modifiers
+                                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+                        {
+                            if let Some(input) = form.input() {
+                                input.push(ch);
+                                form.result = None;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                self.screen = Screen::ConnectionPreview(form);
+            }
             Screen::Storage { paths, mut check } => {
                 if key.code == KeyCode::Char('r') {
                     check = self.io.start_storage_check().err().map(Err);
@@ -847,6 +934,10 @@ impl WorkspaceApp {
     }
 
     fn review_key(&mut self, key: KeyEvent) -> bool {
+        if key.code == KeyCode::Char('A') {
+            self.screen = Screen::ConnectionPreview(ConnectionPreviewForm::default());
+            return false;
+        }
         if key.code == KeyCode::Char('S') {
             self.screen = Screen::Storage {
                 paths: self.io.storage_paths(),

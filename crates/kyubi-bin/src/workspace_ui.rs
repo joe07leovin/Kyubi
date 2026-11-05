@@ -2,7 +2,7 @@
 use super::*;
 use kyubi_core::mapping_revision::ExportMetadata;
 use kyubi_core::mapping_workspace::{WorkspaceConnection, WorkspaceLoad};
-use kyubi_core::ports::WorkspaceIo;
+use kyubi_core::ports::{ConnectionPreviewDraft, WorkspaceIo};
 use kyubi_core::{ChannelAddress, DeviceId, Protocol};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -39,6 +39,7 @@ struct Backend {
     config: PathBuf,
     storage: kyubi_core::ports::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
+    connection_worker: Option<Receiver<Result<String, String>>>,
     by: Option<String>,
     diagnostics: tracing::Dispatch,
     connections: Vec<WorkspaceConnection>,
@@ -111,6 +112,7 @@ impl Backend {
                 wal: channels.log_dir(),
             },
             storage_worker: None,
+            connection_worker: None,
             diagnostics,
             by,
             connections: channels
@@ -298,6 +300,77 @@ impl Backend {
     }
 }
 
+fn start_probe(
+    name: &str,
+    work: impl FnOnce() -> anyhow::Result<String> + Send + 'static,
+) -> Result<Receiver<Result<String, String>>, String> {
+    let (send, receive) = mpsc::sync_channel(1);
+    std::thread::Builder::new()
+        .name(name.into())
+        .spawn(move || {
+            let _ = send.send(work().map_err(|error| format!("{error:#}")));
+        })
+        .map_err(|error| format!("Cannot start {name}: {error}"))?;
+    Ok(receive)
+}
+
+fn poll_probe(
+    worker: &mut Option<Receiver<Result<String, String>>>,
+) -> Option<Result<String, String>> {
+    let result = match worker.as_ref()?.try_recv() {
+        Ok(result) => result,
+        Err(mpsc::TryRecvError::Empty) => return None,
+        Err(mpsc::TryRecvError::Disconnected) => {
+            Err("Check stopped before returning a result".into())
+        }
+    };
+    *worker = None;
+    Some(result)
+}
+
+fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::Result<String> {
+    let trust = Path::new(&draft.trust_directory);
+    if !trust.is_absolute() || !trust.is_dir() {
+        anyhow::bail!("Enter the absolute path of an existing OPC UA trust directory");
+    }
+    let channels = crate::channels::Channels::load(config)?;
+    let device = kyubi_connectors::opcua::OpcUaDevice::builder(&draft.id, &draft.endpoint)
+        .secured_strongest(true, trust)
+        .build()?;
+    let edge = channels.edge_id(None)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let report = runtime.block_on(browse_bounded(
+        CancellationToken::new(),
+        BROWSE_BOUND,
+        crate::browse::with_session(&device, &edge, async |session| {
+            Ok(
+                kyubi_connectors::opcua::browse(session, &device.browse, Default::default())
+                    .await?,
+            )
+        }),
+    ))?;
+    let scope = if report.limits_reached.is_empty() {
+        ""
+    } else {
+        " (browse limit reached)"
+    };
+    let mut summary = format!(
+        "Connected. Discovered {} signals{scope}.",
+        report.variables.len()
+    );
+    if let Some(first) = report.variables.first() {
+        use std::fmt::Write as _;
+        write!(
+            summary,
+            "\nFirst signal: {} ({})",
+            first.node, first.data_type
+        )?;
+    }
+    Ok(summary)
+}
+
 impl WorkspaceIo for Backend {
     fn storage_paths(&self) -> Option<kyubi_core::ports::WorkspaceStoragePaths> {
         Some(self.storage.clone())
@@ -308,28 +381,34 @@ impl WorkspaceIo for Backend {
             return Ok(());
         }
         let wal = self.storage.wal.clone();
-        let (send, receive) = mpsc::channel();
-        std::thread::Builder::new()
-            .name("kyubi-storage-check".into())
-            .spawn(move || {
-                let result = crate::workspace_context::check_wal_filesystem(&wal)
-                    .map_err(|error| format!("{error:#}"));
-                let _ = send.send(result);
-            })
-            .map_err(|error| format!("Cannot start storage check: {error}"))?;
-        self.storage_worker = Some(receive);
+        self.storage_worker = Some(start_probe("kyubi-storage-check", move || {
+            crate::workspace_context::check_wal_filesystem(&wal)
+        })?);
         Ok(())
     }
 
     fn poll_storage_check(&mut self) -> Option<Result<String, String>> {
-        let result = match self.storage_worker.as_ref()?.try_recv() {
-            Ok(result) => result,
-            Err(mpsc::TryRecvError::Empty) => return None,
-            Err(mpsc::TryRecvError::Disconnected) => Err("Storage check stopped".into()),
-        };
-        self.storage_worker = None;
-        Some(result)
+        poll_probe(&mut self.storage_worker)
     }
+
+    fn start_connection_preview(&mut self, draft: &ConnectionPreviewDraft) -> Result<(), String> {
+        if self.connection_worker.is_some() {
+            return Err("Previous connection preview is still running".into());
+        }
+        let draft = draft.clone();
+        let config = self.config.clone();
+        let diagnostics = self.diagnostics.clone();
+        self.connection_worker = Some(start_probe("kyubi-connection-preview", move || {
+            let _diagnostics = tracing::dispatcher::set_default(&diagnostics);
+            preview_connection(&config, &draft)
+        })?);
+        Ok(())
+    }
+
+    fn poll_connection_preview(&mut self) -> Option<Result<String, String>> {
+        poll_probe(&mut self.connection_worker)
+    }
+
     fn reference(
         &self,
         kind: kyubi_core::ports::WorkspaceReferenceKind,

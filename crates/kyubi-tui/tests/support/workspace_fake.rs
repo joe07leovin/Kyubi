@@ -89,6 +89,21 @@ impl WorkspaceIo for Fake {
     fn poll_storage_check(&mut self) -> Option<Result<String, String>> {
         Some(Ok("fixture-fs".into()))
     }
+
+    fn start_connection_preview(
+        &mut self,
+        draft: &kyubi_core::ports::ConnectionPreviewDraft,
+    ) -> Result<(), String> {
+        if draft.id == "p" {
+            Ok(())
+        } else {
+            Err("Enter connection ID".into())
+        }
+    }
+
+    fn poll_connection_preview(&mut self) -> Option<Result<String, String>> {
+        Some(Ok("Connected. Discovered fixture signals.".into()))
+    }
     fn reference(
         &self,
         kind: kyubi_core::ports::WorkspaceReferenceKind,

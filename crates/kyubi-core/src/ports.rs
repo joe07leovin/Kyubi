@@ -312,6 +312,14 @@ pub trait WorkspaceIo: Send {
     fn poll_storage_check(&mut self) -> Option<Result<String, String>> {
         None
     }
+    /// Start a read-only preview for a proposed source connection.
+    fn start_connection_preview(&mut self, _draft: &ConnectionPreviewDraft) -> Result<(), String> {
+        Err("Connection preview unavailable".into())
+    }
+    /// Poll the preview worker without blocking the terminal.
+    fn poll_connection_preview(&mut self) -> Option<Result<String, String>> {
+        None
+    }
     /// Configured connections; adding/editing credentials remains in config.
     fn connections(&self) -> Vec<crate::mapping_workspace::WorkspaceConnection>;
     /// Resume a retained draft without rebasing its captured bases.
@@ -374,6 +382,18 @@ pub struct WorkspaceStoragePaths {
     pub state: std::path::PathBuf,
     /// Raw evidence log directory.
     pub wal: std::path::PathBuf,
+}
+
+/// Inputs for a proposed connection. The trust directory is a reference to
+/// existing certificate material and does not carry credentials.
+#[derive(Debug, Clone, Default)]
+pub struct ConnectionPreviewDraft {
+    /// Proposed connection identifier.
+    pub id: String,
+    /// Source endpoint.
+    pub endpoint: String,
+    /// Path to the adapter's certificate trust material.
+    pub trust_directory: String,
 }
 
 #[cfg(test)]

@@ -13,6 +13,34 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 
 #[test]
+fn connection_preview_displays_result_and_keeps_review_draft() {
+    let io = fake::Fake {
+        state: Default::default(),
+        initial: Some(fake::draft()),
+    };
+    let mut shell = Shell::new(Box::new(io), Theme::new(true, true));
+    shell.configure.dirty = true;
+    shell.key(key(KeyCode::Char('A')));
+    shell.key(key(KeyCode::Char('p')));
+    shell.key(key(KeyCode::Enter));
+    assert!(matches!(
+        shell.configure.screen,
+        Screen::ConnectionPreview(_)
+    ));
+    shell.tick();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(i64::default())))
+        .unwrap();
+    let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
+    assert!(text.contains("Discovered fixture signals"));
+    assert!(text.contains("Sign and encrypt"));
+    shell.key(key(KeyCode::Esc));
+    assert!(matches!(shell.configure.screen, Screen::Review));
+    assert!(shell.configure.dirty);
+}
+
+#[test]
 fn storage_panel_shows_paths_without_discarding_configure_edits() {
     let io = fake::Fake {
         state: Default::default(),

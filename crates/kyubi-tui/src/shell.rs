@@ -79,6 +79,7 @@ impl Shell {
     /// Poll discovery even when its workspace is hidden.
     pub fn tick(&mut self) {
         self.configure.poll_storage();
+        self.configure.poll_connection_preview();
         if self.configure.busy {
             self.configure.tick();
         }
