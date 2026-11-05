@@ -95,3 +95,95 @@ fn driver_data_is_extracted_without_changing_the_reviewed_request() {
         native
     );
 }
+
+#[tokio::test]
+async fn typed_business_audit_survives_real_wal_close_and_reopen() {
+    use kyubi_core::business_action::{BusinessActionRequest, BusinessActionReview};
+    use kyubi_core::business_action_audit::BusinessActionAudit;
+    use kyubi_core::testing::{RecordingAlarms, command as f};
+    use kyubi_core::{ActorId, LogReplay, LogStore, Record, RecordRef, SeqId, TimestampMs};
+    use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+    use std::sync::Arc;
+    let dir = tempfile::tempdir().unwrap();
+    let storage = kyubi_wal::testing::FaultyStorage::new();
+    storage.set_filesystem("ext4");
+    let config = || {
+        WalConfig::builder(
+            dir.path(),
+            f::log(),
+            LogMode::Sealing,
+            Arc::new(RecordingAlarms::new()),
+        )
+        .storage(Arc::new(storage.clone()))
+        .build()
+        .unwrap()
+    };
+    let operation = operation(b"{}".to_vec()).unwrap();
+    let request = BusinessActionRequest::new(
+        operation.id().clone(),
+        operation.target().clone(),
+        operation.expected().clone(),
+        operation.action().clone(),
+        operation.parameters().to_vec(),
+        f::request("metadata").context().clone(),
+    )
+    .unwrap();
+    let mut writer = WalWriter::<Sealing>::open(config()).await.unwrap();
+    let requested = writer
+        .append(vec![Record::BusinessActionAudit(
+            BusinessActionAudit::requested(request.clone()),
+        )])
+        .await
+        .unwrap()
+        .remove(0);
+    let decision = BusinessActionAudit::reviewed(
+        RecordRef {
+            log: f::log(),
+            seq: requested.id(),
+        },
+        &request,
+        None,
+        &BusinessActionReview {
+            now: TimestampMs::new(110),
+            requester: None,
+            approver: None,
+            kill_switch: None,
+            retained: false,
+            observation: None,
+            rate_limit_ok: false,
+            ownership_ok: false,
+        },
+        ActorId::new("gateway").unwrap(),
+    )
+    .unwrap();
+    let rejected = writer
+        .append(vec![Record::BusinessActionAudit(decision)])
+        .await
+        .unwrap()
+        .remove(0);
+    writer.close().await.unwrap();
+    let writer = WalWriter::<Sealing>::open(config()).await.unwrap();
+    {
+        let mut replay = writer.replay(SeqId::new(1).unwrap());
+        assert_eq!(
+            std::future::poll_fn(|cx| replay.as_mut().poll_next(cx))
+                .await
+                .unwrap()
+                .unwrap(),
+            requested
+        );
+        assert_eq!(
+            std::future::poll_fn(|cx| replay.as_mut().poll_next(cx))
+                .await
+                .unwrap()
+                .unwrap(),
+            rejected
+        );
+        assert!(
+            std::future::poll_fn(|cx| replay.as_mut().poll_next(cx))
+                .await
+                .is_none()
+        );
+    }
+    writer.close().await.unwrap();
+}

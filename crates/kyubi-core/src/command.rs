@@ -12,7 +12,7 @@ use crate::{
 fn invalid(reason: &'static str) -> ValueError {
     ValueError::InvalidCommand { reason }
 }
-fn identity_valid(actor: &ActorId) -> bool {
+pub(crate) fn identity_valid(actor: &ActorId) -> bool {
     !actor.as_str().trim().is_empty()
         && actor.as_str().len() <= 128
         && !actor.as_str().chars().any(char::is_control)

@@ -138,7 +138,7 @@ pub fn review(
 }
 
 /// Validated reviewed data, without an execution capability.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BusinessActionRequest {
     id: CommandId,
     target: BusinessTarget,
@@ -201,5 +201,71 @@ impl BusinessActionRequest {
             && self.action == other.action
             && self.parameters == other.parameters
             && self.context.same_intent(&other.context)
+    }
+    pub(crate) fn encode(&self, enc: &mut crate::encoding::Encoder) {
+        enc.text(self.id.as_str());
+        for part in [
+            &self.target.scope,
+            &self.target.instance,
+            &self.target.entity_kind,
+            &self.target.external_id,
+        ] {
+            enc.text(part.as_str());
+        }
+        match &self.expected {
+            Revision::Native(value) => {
+                enc.u8(0).text(value.as_str());
+            }
+            Revision::Content(value) => {
+                enc.u8(1).hash(value);
+            }
+        }
+        enc.text(self.action.as_str())
+            .bytes(&self.parameters)
+            .text(self.context.by.as_str())
+            .i64(self.context.issued_at.get())
+            .i64(self.context.expires_at.get())
+            .i64(self.context.received_at.get())
+            .text(&self.context.reason)
+            .hash(&self.context.policy);
+    }
+    pub(crate) fn decode(
+        dec: &mut crate::encoding::Decoder<'_>,
+    ) -> Result<Self, crate::DecodeError> {
+        let id = CommandId::new(dec.text()?)?;
+        let mut part = || {
+            IdentityPart::new(dec.text()?)
+                .map_err(|_| crate::DecodeError::from(ValueError::InvalidBusiness))
+        };
+        let target = BusinessTarget {
+            scope: part()?,
+            instance: part()?,
+            entity_kind: part()?,
+            external_id: part()?,
+        };
+        let expected = match dec.u8()? {
+            0 => Revision::Native(
+                IdentityPart::new(dec.text()?).map_err(|_| ValueError::InvalidBusiness)?,
+            ),
+            1 => Revision::Content(dec.hash()?),
+            _ => return Err(ValueError::InvalidBusiness.into()),
+        };
+        let action = IdentityPart::new(dec.text()?).map_err(|_| ValueError::InvalidBusiness)?;
+        let parameters = dec.bytes()?;
+        if parameters.len() > crate::business::MAX_PAYLOAD_BYTES {
+            return Err(ValueError::InvalidBusiness.into());
+        }
+        let parameters = parameters.to_vec();
+        let context = CommandContext {
+            by: ActorId::new(dec.text()?)?,
+            issued_at: TimestampMs::new(dec.i64()?),
+            expires_at: TimestampMs::new(dec.i64()?),
+            received_at: TimestampMs::new(dec.i64()?),
+            reason: dec.text()?.to_owned(),
+            policy: dec.hash()?,
+        };
+        Ok(Self::new(
+            id, target, expected, action, parameters, context,
+        )?)
     }
 }

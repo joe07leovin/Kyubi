@@ -368,6 +368,23 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
             ]);
             e.links.extend(r.imported.clone());
         }
+        Record::BusinessActionAudit(r) => {
+            e.at = Some(r.at());
+            e.summary = r.to_string();
+            fields.push(("Actor", r.actor().to_string()));
+            e.links.extend(r.request_ref().cloned());
+            e.links.extend(r.observation_ref().cloned());
+            if let Some(request) = r.request() {
+                fields.extend([
+                    ("Command", request.id().as_str().into()),
+                    ("Source", request.target().instance.as_str().into()),
+                    ("Resource", request.target().external_id.as_str().into()),
+                    ("Action", request.action().as_str().into()),
+                    ("Policy", request.context().policy.to_string()),
+                    ("Parameters bytes", request.parameters().len().to_string()),
+                ]);
+            }
+        }
         Record::BusinessObservation(r) => {
             e.at = Some(r.received_at);
             let corrective_order =
@@ -554,6 +571,28 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn business_action_decision_shows_actor_and_request_and_read_evidence_links() {
+        let fixture = include_str!("../../kyubi-core/tests/fixtures/business-action-v1.txt");
+        let hex = fixture
+            .lines()
+            .find_map(|line| line.strip_prefix("action_stored2 "))
+            .unwrap();
+        let bytes = hex
+            .as_bytes()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
+            .collect::<Vec<_>>();
+        let envelope = Envelope::decode(&bytes).unwrap();
+        let log: LogId = "action-test/write".parse().unwrap();
+        let evidence = preview(&log, &envelope);
+        assert!(evidence.summary.contains("approved by reviewer"));
+        assert_eq!(evidence.links.len(), 2);
+        assert_eq!(evidence.links[0].to_string(), "action-test/write#1");
+        assert_eq!(evidence.links[1].to_string(), "action-test/raw#7");
+    }
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     use std::sync::Arc;
     async fn fixture() -> (tempfile::TempDir, Backend, WalWriter<Sealing>) {

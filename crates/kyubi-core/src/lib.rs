@@ -40,6 +40,7 @@ pub mod alarm;
 pub mod backfill;
 pub mod business;
 pub mod business_action;
+pub mod business_action_audit;
 pub mod chain;
 pub mod channel;
 pub mod command;

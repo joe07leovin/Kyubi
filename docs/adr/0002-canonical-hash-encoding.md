@@ -494,3 +494,38 @@ create revisions. They remain sealed attribution of the first accepted delivery.
 `tools/business-kat.py` independently emits native/JSON and content/opaque-byte
 vectors; `tests/fixtures/business-v1.txt` freezes their canonical envelopes.
 Existing vectors are neither regenerated nor changed.
+
+## Amendment 14 (2026-11-05): business action request and review
+
+RecordType BusinessActionAudit=14 introduces typed business decisions in a write
+chain. Existing codes, domain tags and stored bytes stay unchanged. Older readers
+cannot decode code 14 and must be upgraded before these records are written.
+This adds no automatic business execution or migration of existing logs.
+
+After code 14, the event tag is 1 (Requested), 2 (Approved), or 3 (Rejected).
+Requested fields, in order: command ID text; scope, instance, entity kind and
+external ID text; expected revision (0 + native text, or 1 + hash32); action text;
+exact parameter byte frame; requester text; issued, exclusive expiry and local
+receive time as i64; reason text; policy hash32. Resource/action identities use
+the existing 1–512-byte bound without controls. Parameters use the existing
+1,048,576-byte business bound; adapters validate their specific schemas and keep
+credentials outside the parameters. Common command actor/reason/lifetime shape
+rules apply. Retry comparison excludes only receive time.
+
+Approved fields: original request RecordRef, reviewer text, decision time i64,
+policy hash32, normal-source observation RecordRef. Rejected fields: original
+request RecordRef, refusing gateway text, decision time i64, existing stable
+CommandRefusal u8. Request references must name Write logs; approval observations
+must name the same edge's Raw log. Decision actors use the existing command
+1–128-byte bound, nonempty after trim and without controls. Unknown codes and
+invalid references are refused. The application resolves referenced requests and
+observations from verified WAL evidence and validates lifecycle ordering.
+
+Approval records are produced by the pure local review rules; they are not
+execution permits. Execution intent, ownership and vendor outcomes require the
+separate business ledger milestone. The WAL engine already supports these typed
+records without a new storage format or data directory migration.
+
+`tools/business-action-kat.py` independently emits request, approval, refusal and
+content-revision request vectors. `business-action-v1.txt` freezes their stored
+bytes and envelope hashes. Existing known answers remain untouched.

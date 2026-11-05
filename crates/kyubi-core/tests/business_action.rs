@@ -328,3 +328,116 @@ fn business_review_requires_independent_approval_and_fresh_matching_wal_evidence
         Err(R::ApproverDenied)
     );
 }
+
+#[test]
+fn audit_bytes_match_independent_vectors_and_reject_invalid_references() {
+    use kyubi_core::business_action_audit::BusinessActionAudit as Audit;
+    use kyubi_core::{Chain, EdgeId, Envelope, LogId, LogKind, Record, RecordRef, SeqId};
+    let edge = EdgeId::new("action-test").unwrap();
+    let log = LogId {
+        edge: edge.clone(),
+        kind: LogKind::Write,
+    };
+    let reference = RecordRef {
+        log: log.clone(),
+        seq: SeqId::new(1).unwrap(),
+    };
+    let mut state = state();
+    state.observation.as_mut().unwrap().record = RecordRef {
+        log: LogId::raw(edge.clone()),
+        seq: SeqId::new(7).unwrap(),
+    };
+    let approved = Audit::reviewed(
+        reference.clone(),
+        &original(),
+        Some(&policy()),
+        &state,
+        ActorId::new("gateway").unwrap(),
+    )
+    .unwrap();
+    assert!(approved.is_approved());
+    state.approver = None;
+    let rejected = Audit::reviewed(
+        reference.clone(),
+        &original(),
+        Some(&policy()),
+        &state,
+        ActorId::new("gateway").unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        rejected.refusal(),
+        Some(kyubi_core::command::CommandRefusal::ApprovalRequired)
+    );
+    let snapshot = request(
+        target(),
+        Revision::Content(kyubi_core::business::payload_digest(b"{}").unwrap()),
+        "reschedule",
+        b"{}".to_vec(),
+        context(),
+    )
+    .unwrap();
+    let fixtures = include_str!("fixtures/business-action-v1.txt");
+    let get = |key: String| {
+        fixtures
+            .lines()
+            .find_map(|line| {
+                line.split_once(' ')
+                    .filter(|(k, _)| *k == key)
+                    .map(|(_, v)| v)
+            })
+            .unwrap()
+    };
+    let mut chain = Chain::new(log);
+    for (index, event) in [
+        Audit::requested(original()),
+        approved,
+        rejected,
+        Audit::requested(snapshot),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let envelope = chain.append(Record::BusinessActionAudit(event)).unwrap();
+        assert_eq!(
+            envelope.hash().to_string(),
+            get(format!("action_env{}", index + 1))
+        );
+        let bytes = get(format!("action_stored{}", index + 1))
+            .as_bytes()
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(envelope.to_bytes(), bytes);
+        assert_eq!(Envelope::decode(&bytes).unwrap(), envelope);
+        for end in 0..bytes.len() {
+            assert!(Envelope::decode(&bytes[..end]).is_err());
+        }
+    }
+    let mut wrong = reference.clone();
+    wrong.log.kind = LogKind::Raw;
+    assert!(
+        Audit::reviewed(
+            wrong,
+            &original(),
+            Some(&policy()),
+            &state,
+            ActorId::new("gateway").unwrap()
+        )
+        .is_err()
+    );
+    state.approver = Some(ActorId::new("reviewer").unwrap());
+    state.observation.as_mut().unwrap().record.log.edge = EdgeId::new("other").unwrap();
+    assert!(
+        Audit::reviewed(
+            reference,
+            &original(),
+            Some(&policy()),
+            &state,
+            ActorId::new("gateway").unwrap()
+        )
+        .is_err()
+    );
+}

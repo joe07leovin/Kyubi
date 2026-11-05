@@ -82,9 +82,7 @@ in Business:
    with a fresh observation through the normal read adapter. Link the sealed
    observation to the command and display it in Business alongside the outcome.
 
-## Deployment direction, deferred
-
-### Business action port (2026-11-05)
+## Business action foundation (2026-11-05)
 
 `kyubi-command::business` provides a separate business driver port with
 dataset/instance/resource ownership, expected observation revision, named action,
@@ -95,8 +93,8 @@ The port adds no source write method, vendor transport or new dependency.
 
 Focused adapter tests cover foreign-instance refusal without dispatch, isolated
 uncertain outcomes, exact parameters and the existing business payload bound.
-The port is data, not an execution permit. Durable business lifecycle records,
-policy/review orchestration, process transport, TUI actions and live qualification
+The port is data, not an execution permit. Durable execution lifecycle records,
+business coordination, process transport, TUI actions and live qualification
 remain pending; no production business mutation is enabled.
 
 The existing local Docker demo was healthy after restart. The initial session
@@ -119,8 +117,17 @@ age, known disabled kill switch, rate permission and durable-claim permission.
 The application must resolve evidence from the verified WAL; caller-created
 structs do not establish provenance. Approval still grants no dispatch permit.
 Focused refusal tests cover each guard and existing scalar known-answer tests
-retain the previous audit encoding. Vendor atomic preconditions, typed durable
-business lifecycle records and execution wiring remain the next work.
+retain the previous audit encoding. Vendor atomic preconditions, durable
+execution lifecycle records and execution wiring remain the next work.
+
+Business request and review evidence now have canonical RecordType 14, with
+explicit request and independent observation links. Core known-answer tests use
+an independent Python encoder; WAL tests cover close/reopen and replay. Inspect
+shows the actor and linked evidence without dumping action parameters. This does
+not implement the business coordinator or enable vendor mutation. Existing
+scalar command journals must not be repurposed as business ledgers.
+
+## Deployment direction, deferred
 
 Location hierarchy and collector assignment are separate. Organisation/continent/
 country/site/floor/zone/equipment is configurable; floors/zones need not exist at
