@@ -158,6 +158,7 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         }
         if adapter == "kyubi-ingest-json" {
             allowed.insert(SECURITY.into());
+            allowed.insert(FS.into());
         }
         assert!(
             deps.is_subset(&allowed),

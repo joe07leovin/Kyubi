@@ -8,11 +8,13 @@ publish.workspace = true
 
 [dependencies]
 kyubi-security.workspace = true
+kyubi-fs.workspace = true
 kyubi-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 reqwest.workspace = true
+rusqlite.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "rt", "process"] }
 tokio-util.workspace = true
 

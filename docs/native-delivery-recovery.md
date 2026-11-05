@@ -1,8 +1,8 @@
 # Native business delivery and recovery
 
-Status: receipt validation implemented; native persistent outbox and delivery
-composition remain planned. The active Python runner and its database format
-are unchanged. This document tracks the migration required by ADR 0029.
+Status: receipt validation and native v1 SQLite outbox storage implemented;
+delivery composition remains planned. The active Python runner and its database
+format are unchanged. This document tracks the migration required by ADR 0029.
 
 ## Implemented acknowledgement boundary
 
@@ -29,10 +29,10 @@ the SQLite database.
 
 ## Remaining implementation order
 
-1. Implement native persistent page storage and the same cross-process owner
-   fencing. Validate binding, retained bodies, keys, receipts and budgets on
-   recovery. Preserve the old database or use a reviewed atomic migration;
-   never discard pending entries to make migration succeed.
+1. Native persistent page storage now retains the existing format and owner
+   fencing; see [ADR 0032](adr/0032-native-business-outbox.md). Continue qualification
+   before switching an active instance. Never discard pending entries to make
+   migration succeed.
 2. Recover delivery before polling. Retain a full validated page atomically,
    send original bytes, persist exact authenticated receipts, then atomically
    advance its cursor only when all items are acknowledged. Lost replies and
@@ -48,3 +48,41 @@ the SQLite database.
    TUI composition only after those checks pass.
 
 No new write-back, remote service or public listener is enabled by this work.
+
+## Native storage acceptance
+
+Validated locally on Windows x64 and unprivileged Docker Linux x86-64 with
+Rust 1.99.1: formatting, affected Clippy with warnings denied and focused tests
+passed. The native architecture suite passed all 11 tests. Cargo's normal test
+command could not republish `kyubi.exe` because the operator's TUI was running;
+the newly compiled architecture test executable was run directly instead. Its
+first metadata download attempt lacked network access; rerunning with access
+passed. The operator's executable/process and live databases were left intact.
+
+Review gates: private main/origin and local edit ownership PASS; inward adapter
+dependencies and reuse of existing decoders/filesystem PASS; exact state/receipt
+and concurrent-owner compatibility PASS; explicit resource budgets/redacted
+errors PASS; scoped verification/document links PASS. Operator UI/activation is
+NOT APPLICABLE to this storage-only slice, and remains unfinished in the larger
+wizard workflow. No claim of a fully manual repository/security audit is made.
+
+Disposable native tests exercise exact wire-byte recovery before ACK, recovery
+after ACK but before cursor commit, repeated unchanged ACK and changed-evidence
+refusal, empty-page completion, stale staging, duplicate scan/byte budgets,
+unrelated CRM identities, invalid binding/corrupted retained content, and SQLite
+full-database rollback without partial page or cursor advancement. Child-process
+exits after committed staging/ACK prove OS release of ownership without Rust
+destructors. These are process-exit tests, not power-cut qualification.
+
+With `KYUBI_TEST_PLUGIN_PYTHON` set, the native tests require actual subprocess
+proof of Python-to-Rust and Rust-to-Python pending/ACKed recovery, exact bytes,
+unchanged receipt encoding, and owner fencing in both directions. Without that
+setting the interoperability case reports that it was not configured. Use the
+[Linux runner](platform-checks.md) or explicitly set the native Python path.
+
+This adapter does not poll or send HTTP. The next application slice must recover
+delivery before polling, obtain receipts only from authenticated ingress, and
+retain ambiguous sends for reconciliation. The wizard must consume that complete
+application action rather than advertising this storage primitive as a running
+connection. GMP/CFR, physical storage/power loss, soaks and other platform claims
+remain on the verification track.

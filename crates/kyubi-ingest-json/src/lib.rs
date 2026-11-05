@@ -4,6 +4,7 @@
 pub mod http_read;
 mod json;
 pub mod mapping;
+pub mod outbox;
 pub mod plugin;
 pub mod plugin_host;
 pub mod receipt;

@@ -91,6 +91,8 @@ jsonschema = { version = "0.60", default-features = false }
 serde_json = "1"
 # Rust-owned, bounded business GET transport. No default proxy/cookie/compression features.
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls"] }
+# Native recovery of the existing local SQLite business outbox; no DB server.
+rusqlite = { version = "=0.41.1", features = ["bundled", "limits"] }
 sha2 = "0.11"
 tempfile = "3"
 tracing = "0.1"

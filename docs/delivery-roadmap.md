@@ -22,9 +22,9 @@ tested. Native delivery/checkpoint composition and compatibility migration remai
 the next Rust integration-host slice; the TUI still uses its compatibility runner.
 
 The [native delivery recovery track](native-delivery-recovery.md) now includes
-strict retained-key receipt validation and a disposable Python outbox restart
-compatibility test. Native persistent page storage and delivery composition are
-still pending; the active runner has not switched.
+strict retained-key receipt validation, native v1 SQLite page storage and
+disposable bidirectional Python recovery/owner-fencing tests. Native delivery
+composition remains pending; the active runner has not switched.
 
 ## Current operator priority (2026-11-05)
 
