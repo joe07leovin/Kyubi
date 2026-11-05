@@ -5,6 +5,10 @@ Development continues while access and hardware checks wait on the
 own scoped tests before it is pushed. Each support claim has its own release
 gate.
 
+The [native HTTP GET primitive](native-http-read.md) is implemented and fixture
+tested. Native delivery/checkpoint composition and compatibility migration remain
+the next Rust integration-host slice; the TUI still uses its compatibility runner.
+
 Current priority is the Rust integration host. Parquet and TUI rows below also
 record shipped baseline work; their remaining items do not replace that priority.
 

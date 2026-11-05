@@ -25,6 +25,8 @@ in its own language.
 The integration roadmap keeps both configurable JSON endpoints and vendor
 plugins on a shared Rust host. A bounded Rust [JSON projection](docs/json-flows.md)
 and a read-only [plugin process exchange](docs/plugin-process.md) are implemented.
+A bounded [native HTTP GET transport](docs/native-http-read.md) preserves source
+bytes through the pure openMAINT plugin in compatibility fixtures.
 Generic endpoint hosting and full vendor runtime composition remain in development.
 The existing Python read runner remains supported during migration of its shared
 runtime responsibilities into Rust.
