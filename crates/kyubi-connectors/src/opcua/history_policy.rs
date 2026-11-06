@@ -26,6 +26,8 @@ pub struct HistoryReadPolicy {
     pub request_timeout_ms: NonZeroU64,
     /// Complete planned chunk timeout, milliseconds.
     pub overall_timeout_ms: NonZeroU64,
+    /// Cross-chunk keys retained until durable confirmation, entries.
+    pub emitted_key_capacity: NonZeroUsize,
 }
 impl Default for HistoryReadPolicy {
     fn default() -> Self {
@@ -49,6 +51,7 @@ impl HistoryReadPolicy {
             pause_poll: Duration::from_millis(self.pause_poll_ms.get()),
             request_timeout: Duration::from_millis(self.request_timeout_ms.get()),
             overall_timeout: Duration::from_millis(self.overall_timeout_ms.get()),
+            emitted_key_capacity: self.emitted_key_capacity,
         }
     }
     pub(super) fn take_settings(
@@ -71,19 +74,21 @@ impl HistoryReadPolicy {
         take!("history_pause_poll_ms", pause_poll_ms);
         take!("history_request_timeout_ms", request_timeout_ms);
         take!("history_overall_timeout_ms", overall_timeout_ms);
+        take!("history_emitted_key_capacity", emitted_key_capacity);
         Ok(specified.then_some(policy))
     }
     /// Structured operator details without a raw protocol document.
     pub fn summary(self) -> String {
         format!(
-            "History request batch: {} values\nHistory rate: {} requests/s\nHistory chunk cap: {} values\nHistory retry delay: {} ms\nHistory pause polling: {} ms\nHistory request timeout: {} ms\nHistory chunk timeout: {} ms\nHistory eligibility: checked per tag during collection; settings do not grant history access.",
+            "History request batch: {} values\nHistory rate: {} requests/s\nHistory chunk cap: {} values\nHistory retry delay: {} ms\nHistory pause polling: {} ms\nHistory request timeout: {} ms\nHistory chunk timeout: {} ms\nHistory pending-key budget: {} entries; waits for durable confirmation at capacity\nHistory eligibility: checked per tag during collection; settings do not grant history access.",
             self.chunk_values,
             self.max_requests_per_s,
             self.max_values_per_chunk,
             self.retry_after_ms,
             self.pause_poll_ms,
             self.request_timeout_ms,
-            self.overall_timeout_ms
+            self.overall_timeout_ms,
+            self.emitted_key_capacity
         )
     }
 }

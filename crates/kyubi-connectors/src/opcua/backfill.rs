@@ -59,6 +59,17 @@ pub trait StoredReadings: Send + Sync {
         channel: &ChannelId,
         span: TimeSpan,
     ) -> impl Future<Output = HashSet<DedupeKey>> + Send;
+
+    /// Confirm only members of the bounded candidate set from durable evidence.
+    /// An implementation without this capability conservatively retains all keys.
+    /// Errors/partial scans must not infer confirmation. This bulk lookup runs
+    /// at admission pressure; it never loads settings or acknowledges delivery.
+    fn confirmed_keys(
+        &self,
+        _candidates: &HashSet<(ChannelId, DedupeKey)>,
+    ) -> impl Future<Output = HashSet<(ChannelId, DedupeKey)>> + Send {
+        async { HashSet::new() }
+    }
 }
 
 /// How busy the live path is.
@@ -124,6 +135,8 @@ pub struct BackfillSettings {
     pub request_timeout: Duration,
     /// One chunk read, all requests.
     pub overall_timeout: Duration,
+    /// Maximum cross-chunk keys retained pending durable confirmation.
+    pub emitted_key_capacity: NonZeroUsize,
 }
 
 impl Default for BackfillSettings {
@@ -176,26 +189,15 @@ pub struct BackfillWorker<H, S, W, L> {
     stop: CancellationToken,
 }
 
-/// Most keys remembered as emitted.
-const EMITTED_CAP: usize = 100_000;
-
-/// The keys of values this worker already handed over, oldest dropped first.
+/// Keys handed over but not yet confirmed durable. Never evict by age/count.
 #[derive(Default)]
 struct Emitted {
     keys: HashSet<(ChannelId, DedupeKey)>,
-    order: VecDeque<(ChannelId, DedupeKey)>,
 }
 
 impl Emitted {
     fn insert(&mut self, channel: ChannelId, key: DedupeKey) {
-        if self.keys.insert((channel, key.clone())) {
-            self.order.push_back((channel, key));
-            if self.order.len() > EMITTED_CAP
-                && let Some(oldest) = self.order.pop_front()
-            {
-                self.keys.remove(&oldest);
-            }
-        }
+        self.keys.insert((channel, key));
     }
 
     fn in_span<'a>(
@@ -214,6 +216,7 @@ impl Emitted {
 
 /// Stop working: shutdown, or the output channel closed. A job cut off by it
 /// has no link record, so its gap stays pending for the next run.
+#[derive(Debug)]
 struct Halt;
 
 impl<H, S, W, L> BackfillWorker<H, S, W, L>
@@ -410,6 +413,7 @@ where
         target: &BackfillChannel,
         span: TimeSpan,
     ) -> Result<ChunkResult, Halt> {
+        self.wait_for_capacity(&running.job.at).await?;
         self.wait_turn().await?;
         let query = RawHistoryQuery {
             node: target.node.clone(),
@@ -507,6 +511,9 @@ where
                     }
                     DedupeMatch::New => {}
                 }
+                // Keep the bounded, already-read page while waiting. Re-reading
+                // could lose an observed value if server history expires meanwhile.
+                self.wait_for_capacity(&running.job.at).await?;
                 window.insert(key.clone());
                 self.emitted.insert(channel, key.clone());
                 running.sealed_in_chunk.insert(key);
@@ -568,6 +575,32 @@ where
             dedupe,
         }))
         .await
+    }
+
+    async fn wait_for_capacity(&mut self, gap: &RecordRef) -> Result<(), Halt> {
+        let mut warned = false;
+        while self.emitted.keys.len() >= self.settings.emitted_key_capacity.get() {
+            let confirmed = tokio::select! {
+                biased;
+                () = self.stop.cancelled() => return Err(Halt),
+                () = self.out.closed() => return Err(Halt),
+                confirmed = self.stored.confirmed_keys(&self.emitted.keys) => confirmed,
+            };
+            self.emitted.keys.retain(|key| !confirmed.contains(key));
+            if self.emitted.keys.len() >= self.settings.emitted_key_capacity.get() {
+                if !warned {
+                    tracing::warn!(gap = %gap.seq, capacity = self.settings.emitted_key_capacity.get(), "backfill pending-key budget reached; waiting for durable confirmation, gap remains open");
+                    warned = true;
+                }
+                tokio::select! {
+                    biased;
+                    () = self.stop.cancelled() => return Err(Halt),
+                    () = self.out.closed() => return Err(Halt),
+                    () = tokio::time::sleep(self.settings.pause_poll) => {}
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Hands `output` to the sealing stage, unless shutdown comes first.
@@ -772,6 +805,17 @@ mod tests {
         async fn keys_in(&self, _: &ChannelId, _: TimeSpan) -> HashSet<DedupeKey> {
             self.0.lock().unwrap().clone()
         }
+        async fn confirmed_keys(
+            &self,
+            candidates: &HashSet<(ChannelId, DedupeKey)>,
+        ) -> HashSet<(ChannelId, DedupeKey)> {
+            let stored = self.0.lock().unwrap();
+            candidates
+                .iter()
+                .filter(|(_, key)| stored.contains(key))
+                .cloned()
+                .collect()
+        }
     }
 
     #[derive(Clone, Default)]
@@ -820,7 +864,26 @@ mod tests {
         ) -> Vec<BackfillOutput> {
             let (out, mut sealed) = mpsc::channel(1000);
             let (send, recv) = mpsc::channel(10);
-            let worker = BackfillWorker::new(
+            let worker = self.worker(settings, out);
+            let task = tokio::spawn(worker.run(recv, CancellationToken::new()));
+            for job in jobs {
+                send.send(job).await.unwrap();
+            }
+            drop(send);
+            task.await.unwrap();
+            let mut all = Vec::new();
+            while let Ok(item) = sealed.try_recv() {
+                all.push(item);
+            }
+            all
+        }
+
+        fn worker(
+            &self,
+            settings: BackfillSettings,
+            out: mpsc::Sender<BackfillOutput>,
+        ) -> BackfillWorker<FakeHistory, FakeSupport, FakeStored, FakeLive> {
+            BackfillWorker::new(
                 self.history.clone(),
                 self.support.clone(),
                 self.stored.clone(),
@@ -834,18 +897,7 @@ mod tests {
                 Arc::new(RwLock::new(ContextOwned::default())),
                 settings,
                 out,
-            );
-            let task = tokio::spawn(worker.run(recv, CancellationToken::new()));
-            for job in jobs {
-                send.send(job).await.unwrap();
-            }
-            drop(send);
-            task.await.unwrap();
-            let mut all = Vec::new();
-            while let Ok(item) = sealed.try_recv() {
-                all.push(item);
-            }
-            all
+            )
         }
     }
 
@@ -856,6 +908,90 @@ mod tests {
                 BackfillOutput::Value(_) => None,
             })
             .collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tiny_pending_cache_waits_without_eviction_reread_or_false_completion() {
+        for ending in ["confirm", "cancel", "closed"] {
+            let rig = Rig::new(
+                HistorySupport::Supported,
+                vec![history(
+                    vec![value(500, 1.0), value(501, 2.0)],
+                    HistoryEnd::Complete,
+                )],
+            );
+            let settings = BackfillSettings {
+                emitted_key_capacity: NonZeroUsize::MIN,
+                plan: BackfillConfig {
+                    max_age: Duration::from_secs(1000),
+                    chunk_span: Duration::from_secs(1000),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let (out, mut received) = mpsc::channel(4);
+            let mut worker = rig.worker(settings, out);
+            let stop = worker.stop.clone();
+            let task = tokio::spawn(async move {
+                let result = worker
+                    .work(Work::Plan(job(kyubi_core::GapCause::Silence)))
+                    .await;
+                (
+                    result.is_ok_and(|work| work.is_none()),
+                    worker.emitted.keys.len(),
+                )
+            });
+            let first = match received.recv().await.unwrap() {
+                BackfillOutput::Value(value) => value,
+                other => panic!("unexpected {other:?}"),
+            };
+            tokio::time::sleep(settings.pause_poll * 3).await;
+            assert!(
+                !task.is_finished(),
+                "no false link while sealing is delayed"
+            );
+            assert!(
+                received.try_recv().is_err(),
+                "budget cannot admit a second value yet"
+            );
+            assert_eq!(rig.history.calls().len(), 1);
+            if ending == "closed" {
+                drop(received);
+                assert_eq!(
+                    task.await.unwrap(),
+                    (false, 1),
+                    "closed delivery must release the wait"
+                );
+            } else if ending == "cancel" {
+                stop.cancel();
+                assert_eq!(task.await.unwrap(), (false, 1));
+                assert!(
+                    received.try_recv().is_err(),
+                    "cancellation keeps the gap open"
+                );
+            } else {
+                rig.stored
+                    .0
+                    .lock()
+                    .unwrap()
+                    .insert(DedupeKey::of(&first).unwrap());
+                let second = received.recv().await.unwrap();
+                assert!(
+                    matches!(second, BackfillOutput::Value(value) if value.t_origin == Some(secs(501)))
+                );
+                let link = received.recv().await.unwrap();
+                assert!(
+                    matches!(link, BackfillOutput::Link(link) if link.outcome == RecoveryOutcome::Full && link.recovered.unwrap().count.get() == 2)
+                );
+                assert_eq!(task.await.unwrap(), (true, 1));
+                assert_eq!(
+                    rig.history.calls().len(),
+                    1,
+                    "resume the retained page, never re-request it"
+                );
+                assert!(received.try_recv().is_err(), "no duplicate first value");
+            }
+        }
     }
 
     #[tokio::test(start_paused = true)]

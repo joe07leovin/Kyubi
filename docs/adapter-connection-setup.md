@@ -206,6 +206,7 @@ declaration supplies these positive whole-number settings:
 | history_pause_poll_ms | Live-priority pause polling, ms | 250 |
 | history_request_timeout_ms | One protocol request timeout, ms | 10000 |
 | history_overall_timeout_ms | Complete planned chunk timeout, ms | 300000 |
+| history_emitted_key_capacity | Cross-chunk keys awaiting durable confirmation, entries | 100000 |
 
 Request batch/rate fit u32. The chunk cap must also fit the target platform's
 usize; durations and count settings fit the existing signed TOML representation.
@@ -219,9 +220,18 @@ supplied zero, unknown fields and out-of-range representations are rejected.
 These settings do not enable history on a server or grant access. Eligibility is
 checked per tag during collection. Core still owns gap planning and dedupe context;
 the adapter owns requests, continuation release, rate limits and timeouts. Values
-remain ordered before recovery links. The emitted-key cache budget is still an
-unresolved configuration item: changing it requires proving protection of values
-awaiting sealing, not simply reducing an eviction constant. A no-history simulator
+remain ordered before recovery links. The emitted-key budget also fits the target
+platform's usize. At capacity the worker confirms membership from the sole
+writer's verified live WAL reader, removes confirmed keys and waits at the
+configured history pause interval if still full. It never evicts an unconfirmed
+key or consumes the server-failure retry for local pressure. Cancellation leaves
+the gap open. A provider without durable membership confirmation safely waits at
+capacity and must implement that port to continue; the existing constructor
+remains available. Native confirmation streams the WAL from the active endpoint
+epoch (or retained start), materializing only candidate matches. Small budgets
+can increase scans and reduce recovery throughput; this is not a persistent
+membership index. Separate history-result, chunk and dedupe budgets still apply.
+A no-history simulator
 can qualify setup and live collection, but cannot qualify historical recovery.
 
 Native OPC UA setup declares discovery scope and budgets alongside the endpoint:

@@ -67,6 +67,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("history_pause_poll_ms", "pause_poll_ms", "u64"),
         ("history_request_timeout_ms", "request_timeout_ms", "u64"),
         ("history_overall_timeout_ms", "overall_timeout_ms", "u64"),
+        (
+            "history_emitted_key_capacity",
+            "emitted_key_capacity",
+            "usize",
+        ),
     ] {
         let value: u64 = default(key)?.parse()?;
         let nonzero = match primitive {

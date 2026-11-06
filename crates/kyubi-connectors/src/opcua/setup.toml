@@ -258,3 +258,12 @@ required = true
 max_bytes = 19
 default = "300000"
 kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "history_emitted_key_capacity"
+label = "History pending-key budget"
+help = "Cross-chunk keys awaiting durable confirmation; recovery waits at capacity; requires collector restart"
+required = true
+max_bytes = 19
+default = "100000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }

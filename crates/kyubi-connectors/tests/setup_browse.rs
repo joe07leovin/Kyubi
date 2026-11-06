@@ -150,6 +150,7 @@ fn history_policy_retains_legacy_defaults_and_explicit_host_context() {
     use kyubi_connectors::opcua::{BackfillSettings, HistoryReadPolicy, SetupOptions, SetupTuning};
     use std::time::Duration;
     let old = BackfillSettings::default();
+    assert_eq!(old.emitted_key_capacity.get(), 100000);
     assert_eq!(old.chunk_values.get(), 1000);
     assert_eq!(old.max_requests_per_s.get(), 2);
     assert_eq!(old.max_values_per_chunk.get(), 1000000);
@@ -159,6 +160,7 @@ fn history_policy_retains_legacy_defaults_and_explicit_host_context() {
     assert_eq!(old.overall_timeout, Duration::from_secs(300));
     let mut values = declared_options();
     for (key, value) in [
+        ("history_emitted_key_capacity", "2"),
         ("history_chunk_values", "17"),
         ("history_max_requests_per_s", "4"),
         ("history_max_values_per_chunk", "47"),
@@ -183,6 +185,7 @@ fn history_policy_retains_legacy_defaults_and_explicit_host_context() {
     let settings = device.history.settings(plan, Duration::from_millis(3));
     assert_eq!(settings.plan.max_age, Duration::from_secs(123));
     assert_eq!(settings.dedupe_skew, Duration::from_millis(3));
+    assert_eq!(settings.emitted_key_capacity.get(), 2);
     assert_eq!(settings.chunk_values.get(), 17);
     assert_eq!(settings.max_requests_per_s.get(), 4);
     assert_eq!(settings.max_values_per_chunk.get(), 47);
@@ -198,6 +201,7 @@ fn history_policy_retains_legacy_defaults_and_explicit_host_context() {
         "pause_poll_ms",
         "request_timeout_ms",
         "overall_timeout_ms",
+        "emitted_key_capacity",
     ] {
         assert!(
             toml::from_str::<HistoryReadPolicy>(&format!("{field} = 0")).is_err(),

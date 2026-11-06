@@ -68,6 +68,7 @@ struct HistoryNodeManager {
     history: Mutex<HashMap<NodeId, Vec<DataValue>>>,
     /// `HistoryRead` requests answered.
     reads: Mutex<u32>,
+    requested_batches: Mutex<Vec<u32>>,
     /// Of those, the ones that carried a continuation point: a read in the middle of its pages.
     continued: Mutex<u32>,
     /// At most this many values per answer, whatever the client asks for (0: as asked).
@@ -148,6 +149,10 @@ impl InMemoryNodeManagerImpl for HistoryNodeManager {
             return Err(StatusCode::BadHistoryOperationUnsupported);
         }
         *self.reads.lock().unwrap() += 1;
+        self.requested_batches
+            .lock()
+            .unwrap()
+            .push(details.num_values_per_node);
         let per_request = match details.num_values_per_node {
             0 => 1_000,
             n => n as usize,
@@ -245,6 +250,7 @@ impl HistoryServer {
                         ),
                         history: Mutex::default(),
                         reads: Mutex::new(0),
+                        requested_batches: Mutex::default(),
                         continued: Mutex::new(0),
                         page: AtomicUsize::new(0),
                     }
@@ -455,6 +461,11 @@ async fn a_gap_is_filled_from_the_servers_history() {
     let server = HistoryServer::start(&dir.path().join("pki-server")).await;
     let proxy = RecordingProxy::start(server.addr).await.unwrap();
     let config = write_config(dir.path(), &proxy.url());
+    // The normal CLI uses a tiny pending-key budget and non-default request
+    // settings against this history-capable loopback fixture.
+    let mut text = std::fs::read_to_string(&config).unwrap();
+    text.push_str("\n[opcua.device.history]\nchunk_values = 17\nmax_requests_per_s = 10\nmax_values_per_chunk = 2048\nretry_after_ms = 1000\npause_poll_ms = 5\nrequest_timeout_ms = 5000\noverall_timeout_ms = 15000\nemitted_key_capacity = 3\n");
+    std::fs::write(&config, text).unwrap();
     let config = config.to_str().unwrap().to_owned();
 
     let mut run = Process::start(&["run", "--config", &config]);
@@ -488,6 +499,16 @@ async fn a_gap_is_filled_from_the_servers_history() {
     assert!(
         server.history_reads() >= 1,
         "no HistoryRead reached the server"
+    );
+    assert!(
+        server
+            .manager
+            .inner()
+            .requested_batches
+            .lock()
+            .unwrap()
+            .contains(&17),
+        "the configured page batch must reach the wire request"
     );
 
     // The log: opened again, in order.

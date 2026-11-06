@@ -1,5 +1,85 @@
 # Configuration and coupling audit
 
+## Active emitted-key admission pass
+
+Before editing: main 0a099dc/private origin verified; rules.md and ADR 0015
+reread, user edits preserved. Carry the complete configuration and plug-and-play
+checklists below. Scope: declare the adapter's emitted-key count budget through
+the existing file/F1 policy, preserving its 100000 default, but replace blind
+eviction with durable-confirmed pruning and cancellable backpressure. The sole
+writer's live reader already proves durable appends. Extend the existing stored
+readings port for bounded membership confirmation, not a new store/authority.
+Composition supplies the existing WAL reader; protocol history stays in adapter.
+Legacy port implementations must remain source compatible and may conservatively
+confirm nothing. At capacity, leave the job open and retry without spending the
+server-failure retry or pretending a complete recovery. Never evict an unconfirmed
+key or send a link for only part of a chunk because this cache is full.
+
+Acceptance: non-default file/F1 activation and reopen; actual capacity consumer;
+bounded candidate/confirmed sets; no per-observation configuration lookup; durable
+confirmation from real disposable WAL, including epoch scope and corrupt reads;
+tiny-cache delayed-sealing/duplicate/cancellation regression; restart and existing
+worker behavior preserved. Partial reader failure may only retain more pending
+keys, never infer success. Units/range/default/restart documented; shared UI and
+revision validation reused. Native scoped fmt/Clippy/tests and normal operator
+workflow, plus scoped Linux checks. Capacity bounds this cross-chunk cache, not
+the independently configured history result/chunk/dedupe allocations. No new
+dependencies, WAL format changes, commands or vendor switches. Full installed
+package and other inventory work remain unfinished.
+
+Emitted-key admission evidence:
+
+- VERIFIED scope/ownership/variation: adapter metadata generates the unchanged
+  default. Typed snapshots reuse file/F1 and existing connection revisions; no
+  generic domain/TUI protocol field, new dependency, store or authority. The
+  existing stored-readings port supplies durable membership; another adapter
+  implementation need not change shared source merely to declare settings.
+- VERIFIED native operator path: a file value of 2 was edited to 3 in the normal
+  80x24 form, tested over SignAndEncrypt, reviewed and activated. Retained fixture
+  identity was explicitly reused, and server public SHA256
+  f9abef22d093765d274db69f51e4ec337431e8adee2083c1f8720a461ae0b3aa
+  independently matched the explicit trust review. Rebuilt CLI reopened budget 3
+  and browsed; zero failed before connection without modifying the valid file.
+  Active fixture file SHA256:
+  3125d6462be84ab7ee907b3ab25d1e1bbf3539181dab87c6fa1f71f07718d7e2.
+  The exact disposable simulator was removed; no private material was exported.
+- VERIFIED safety/resource behavior: the one-entry worker regression retains the
+  already-read page, admits no second value before confirmation, makes only one
+  history request, emits no duplicate and links only after both values. Cancel
+  and closed-output cases leave the gap open. Seven real-WAL host tests cover
+  endpoint epoch scope and failed/partial membership scans. Candidate matches
+  cannot exceed admitted keys. Scans stream retained evidence only at pressure;
+  small budgets can increase I/O, not reduce evidence requirements. Process-wide
+  memory/soak qualification is not implied by an entry-count bound.
+- VERIFIED native gates: pinned fmt, affected all-target Clippy -D warnings,
+  19 worker tests, seven host recovery tests, 26 workspace tests and focused
+  config/setup suites. One optional live case in each workspace/setup suite was
+  unconfigured and is not live evidence. Windows manual secured setup and
+  reopened CLI above are separate from those backend/controller tests.
+- VERIFIED Linux gate: final amd64 scoped fmt/Clippy, seven host recovery,
+  26 workspace, 19 worker and focused adapter suites pass. The existing
+  history-capable loopback fixture now feeds eight non-default settings through
+  normal kyubi run with a three-entry pending budget. Its server observed the
+  configured 17-value request batch on the wire. A 20-second network outage
+  recovered; independent reopened WAL readback and source-order checks found
+  736 values, no missing values/duplicates/violations, ordered Full links and
+  zero conflicts. Normal Linux SIGTERM exit returned zero. One focused existing
+  test ran (four filtered); this is not hardware or secure-history qualification.
+  The initial container WAL failures correctly rejected overlay /tmp; the
+  corrected runner uses ext4-backed /build/test-tmp without weakening admission.
+- VERIFIED preservation/docs: native retained 4/347-record WALs still have the
+  prior sealed/ACK heads. README, setup guide, ADR amendment and delivery roadmap
+  reflect scope and scan cost. Numeric additions are the declared setting;
+  remaining numbers in changed code are structural arithmetic or test fixtures.
+  No command policy or WAL format changed, so write approval/readback is unchanged
+  rather than newly qualified. No new service/index or adapter lifecycle claim.
+- BLOCKED delivery: SSH publickey authentication still prevents private push;
+  local commits remain authorized. UNFINISHED: Windows CLI history/shutdown,
+  secure history wire, hardware/ARM/macOS, production memory/throughput soak,
+  remaining configuration inventory and installed native/external package
+  workflow. Tiny budgets increase streaming membership scans; no index or
+  process-wide memory-limit claim is implied. The full checklists remain open.
+
 ### Declaration portability prerequisite
 
 Confirmed main 1ccf0dd/private origin with history work preserved separately.

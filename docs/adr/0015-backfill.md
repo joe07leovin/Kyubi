@@ -241,3 +241,23 @@ change.
   `t_wall` (`--since` filters on it too). A recovered value appears where
   it was sealed, at its arrival time; the text and JSON views do not yet
   show its source time or the late marker.
+
+## 2026-11-06 configuration and admission amendment
+
+Native per-connection history request budgets now use the existing reviewed
+settings-file/F1 authority; see [connection setup](../adapter-connection-setup.md).
+The cross-chunk emitted-key budget retains its prior 100000-entry default but
+never blindly evicts an unconfirmed key. At capacity, bounded candidate membership
+is checked through the sole writer's verified live WAL reader, scoped to the
+active endpoint epoch. A failed/partial scan confirms nothing. The worker retains
+its already-read bounded page while waiting at the configured pause interval;
+local pressure does not consume the protocol-failure retry or close the gap.
+Cancellation or a closed delivery channel leaves the unfinished gap open.
+The optional stored-readings port method defaults to no confirmation for existing
+implementations; those providers must implement confirmation to progress beyond
+their configured pending-key budget. No WAL record or approval format changes.
+The native pressure check streams retained evidence rather than introducing a
+second index/store. Small budgets trade memory for more scans and slower recovery.
+History-capable wire/hardware qualification remains separate from no-history
+simulator setup and deterministic worker tests. The historical status above is
+retained; this amendment is not a claim that every proposed step is qualified.

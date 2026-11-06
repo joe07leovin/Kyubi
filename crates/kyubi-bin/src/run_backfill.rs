@@ -141,6 +141,37 @@ struct StoredWindow {
 }
 
 impl StoredReadings for StoredWindow {
+    async fn confirmed_keys(
+        &self,
+        candidates: &HashSet<(ChannelId, DedupeKey)>,
+    ) -> HashSet<(ChannelId, DedupeKey)> {
+        if candidates.is_empty() {
+            return HashSet::new();
+        }
+        // Membership is bounded by the worker's admitted set. Do not materialize
+        // unrelated history or use a cache eviction as proof of durability.
+        let mut found = HashSet::new();
+        let mut replay = self.reader.replay(self.since.unwrap_or(SeqId::FIRST));
+        while let Some(item) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
+            let envelope = match item {
+                Ok(envelope) => envelope,
+                Err(error) => {
+                    tracing::warn!(%error, "backfill: durable membership scan failed; pending keys retained");
+                    return HashSet::new();
+                }
+            };
+            if let Record::RawPayload(reading) = envelope.record()
+                && let Some(key) = DedupeKey::of(reading)
+            {
+                let candidate = (reading.channel.id(), key);
+                if candidates.contains(&candidate) {
+                    found.insert(candidate);
+                }
+            }
+        }
+        found
+    }
+
     async fn keys_in(&self, channel: &ChannelId, span: TimeSpan) -> HashSet<DedupeKey> {
         let mut found = self.recent.keys_in_since(channel, span, self.since);
         let from = seq_from_time(
@@ -674,6 +705,19 @@ mod tests {
             .await;
         assert_eq!(keys.len(), 1);
         assert!(keys.contains(&history_key(520_000, 9)));
+        let candidates = [
+            (channel().id(), history_key(510_000, 7)),
+            (channel().id(), history_key(520_000, 9)),
+            (channel().id(), history_key(599_000, 99)),
+        ]
+        .into();
+        let confirmed = stored.confirmed_keys(&candidates).await;
+        assert_eq!(
+            confirmed,
+            [(channel().id(), history_key(520_000, 9))].into(),
+            "only durable keys from this endpoint epoch"
+        );
+        assert_eq!(stored.reader.head().unwrap().id().get(), 5);
         let recent = Recent::default();
         let mut row = reading(600_000, 510_000, 7, None);
         row.run = RunId::new(3);
@@ -690,6 +734,47 @@ mod tests {
                 )
                 .is_empty()
         );
+        wal.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn damaged_membership_scan_never_prunes_from_a_partial_answer() {
+        let (dir, mut wal, _) = window_near_live_value().await;
+        const MARKER: u32 = 0x5a8c39d1;
+        wal.append(vec![Record::RawPayload(reading(
+            550_000, 550_000, MARKER, None,
+        ))])
+        .await
+        .unwrap();
+        let stored = StoredWindow {
+            reader: wal.reader(),
+            recent: Arc::new(Recent::default()),
+            since: None,
+        };
+        let candidates = [(channel().id(), history_key(510_000, 7))].into();
+        assert_eq!(stored.confirmed_keys(&candidates).await, candidates);
+        // This is our disposable fixture only. Locate its unique payload instead
+        // of duplicating the WAL's private byte offsets or changing a real log.
+        let path = dir
+            .path()
+            .join(kyubi_wal::names::segment_file_name(SeqId::FIRST));
+        let original = std::fs::read(&path).unwrap();
+        let marker = MARKER.to_be_bytes();
+        let positions: Vec<_> = original
+            .windows(marker.len())
+            .enumerate()
+            .filter_map(|(at, bytes)| (bytes == marker).then_some(at))
+            .collect();
+        assert_eq!(positions.len(), 1);
+        let mut damaged = original.clone();
+        damaged[positions[0]] ^= 1;
+        std::fs::write(&path, damaged).unwrap();
+        assert!(
+            stored.confirmed_keys(&candidates).await.is_empty(),
+            "even a key found before the damaged record must be retained on scan failure"
+        );
+        std::fs::write(&path, original).unwrap();
+        assert_eq!(stored.confirmed_keys(&candidates).await, candidates);
         wal.close().await.unwrap();
     }
 }

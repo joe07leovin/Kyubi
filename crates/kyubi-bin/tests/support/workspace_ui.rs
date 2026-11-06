@@ -175,6 +175,7 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
             ("delivery_queue_size".into(), "64".into()),
             ("delivery_queue_min_values".into(), "48".into()),
             ("delivery_queue_publish_margin".into(), "5".into()),
+            ("history_emitted_key_capacity".into(), "2".into()),
             ("history_chunk_values".into(), "17".into()),
             ("history_max_requests_per_s".into(), "4".into()),
             ("history_max_values_per_chunk".into(), "47".into()),
@@ -225,6 +226,7 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
     );
     let channels = load_for_edit(&config).unwrap();
     let restored_device = &channels.opcua.devices[1];
+    assert_eq!(restored_device.history.emitted_key_capacity.get(), 2);
     assert_eq!(restored_device.history.chunk_values.get(), 17);
     assert_eq!(restored_device.history.max_requests_per_s.get(), 4);
     assert_eq!(restored_device.history.max_values_per_chunk.get(), 47);
@@ -780,6 +782,7 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
             ("delivery_queue_size".into(), "64".into()),
             ("delivery_queue_min_values".into(), "48".into()),
             ("delivery_queue_publish_margin".into(), "5".into()),
+            ("history_emitted_key_capacity".into(), "2".into()),
             ("history_chunk_values".into(), "17".into()),
             ("history_max_requests_per_s".into(), "4".into()),
             ("history_max_values_per_chunk".into(), "47".into()),
@@ -819,6 +822,7 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
     assert_eq!(device.browse.root.to_string(), "i=84");
     assert_eq!(device.browse.max_depth.get(), 4);
     assert_eq!(device.browse.max_nodes.get(), 19);
+    assert_eq!(device.history.emitted_key_capacity.get(), 2);
     assert_eq!(device.history.chunk_values.get(), 17);
     assert_eq!(device.history.max_requests_per_s.get(), 4);
     assert_eq!(device.history.max_values_per_chunk.get(), 47);
