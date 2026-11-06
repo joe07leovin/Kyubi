@@ -89,8 +89,8 @@ pub mod weft_view;
 pub use alarm::{Alarm, AlarmKind, AlarmSite, Collapser, Delivery, Severity};
 pub use backfill::{
     BackfillConfig, BackfillPlan, DEFAULT_DEDUPE_SKEW, DedupeKey, DedupeMatch, DedupeWindow,
-    HistorySupport, TimeSpan, backfill_span, link_outcome, pending_gaps, plan_backfill,
-    plan_pending, split_span,
+    HistorySupport, PlanCapacityExceeded, TimeSpan, backfill_span, link_outcome, pending_gaps,
+    plan_backfill, plan_backfill_bounded, plan_pending, split_span,
 };
 pub use chain::{Chain, ChainHead, verify, verify_from};
 pub use channel::{ChannelAddress, ChannelId, DeviceId, PayloadEncoding, Protocol, SourceChannel};

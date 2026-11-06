@@ -130,3 +130,11 @@ and HTTPS CA-root consumers. See [evidence and limits](shared-certificate-prepar
 Next connection-setup slice remains native generic HTTP/JSON registration with
 authentication references, resource selection and durable delivery; HTTPS setup
 UI and mTLS must not be inferred from the shared certificate library.
+
+### Delivery continuity (2026-11-06)
+
+The user explicitly authorized continuing with local commits if GitHub cannot
+be reached. Retain normal scoped gates and separate commits. Keep failed/pending
+pushes visible and retry delivery when reachable; do not hold unrelated local
+implementation waiting for connectivity or imply a local commit was pushed.
+The complete configuration acceptance checklist remains the current milestone.

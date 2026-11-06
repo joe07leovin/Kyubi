@@ -1,0 +1,6 @@
+# Single source for new-workspace and pure-library planner defaults.
+[planning]
+max_age_ms = 604800000
+skew_margin_ms = 5000
+chunk_span_ms = 3600000
+max_chunks = 10000

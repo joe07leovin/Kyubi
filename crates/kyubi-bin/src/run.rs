@@ -384,6 +384,7 @@ async fn pipeline(
         sink: sink.clone(),
         stats: stats.clone(),
         dedupe_skew: setup.dedupe_skew,
+        planning: setup.settings.planning,
     };
     let (source_control, source_supervisor) = crate::run_sources::channel(stop.clone());
     let states = source_control.states.clone();
@@ -500,6 +501,7 @@ pub(crate) struct SourceFactory {
     sink: Arc<dyn AlarmSink>,
     stats: Arc<RunStats>,
     dedupe_skew: Duration,
+    planning: kyubi_core::configuration::PlanningPolicy,
 }
 impl SourceFactory {
     pub(crate) fn build(
@@ -584,7 +586,9 @@ impl SourceFactory {
                 live: live.downgrade(),
                 out,
                 since: floor,
+                plan_capacity: self.planning.max_chunks,
                 settings: BackfillSettings {
+                    plan: self.planning.backfill_config(),
                     dedupe_skew: self.dedupe_skew,
                     ..BackfillSettings::default()
                 },

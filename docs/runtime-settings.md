@@ -1,7 +1,7 @@
 # Local runtime settings
 
 Open `kyubi open`, select **F1 Configure**, then **Ctrl+G settings**.
-Use Up/Down to select a field, Enter to enter a positive replacement, and
+Use Up/Down to select a field, Enter to enter a replacement (zero where allowed), and
 Enter again to review the exact before/after values. **Ctrl+S** stores only
 that reviewed field against the displayed revision. Esc cancels entry or review;
 Esc from the field list returns to Configure. Saving displays progress and
@@ -21,7 +21,7 @@ For file-based editing, export the current complete policy to a **new** TOML fil
 
 ```text
 kyubi settings export runtime-settings.toml
-# Edit values under [policy.runtime], [policy.ui], [policy.security], [policy.repository], [policy.recovery].
+# Edit values under [policy.runtime], [policy.ui], [policy.security], [policy.repository], [policy.recovery], [policy.planning].
 kyubi settings review runtime-settings.toml
 kyubi settings import runtime-settings.toml --review <review-digest> --by <actor>
 ```
@@ -29,7 +29,7 @@ kyubi settings import runtime-settings.toml --review <review-digest> --by <actor
 Review shows a structured before/after table and changes nothing. Import requires
 the exact review digest and exported revision. Editing the file after review or
 saving through another interface makes the import fail visibly. Unknown, missing,
-zero, duplicate and unsupported-version fields are rejected. Export never
+disallowed zero, duplicate and unsupported-version fields are rejected. Export never
 overwrites an existing file. The bounded file contains the complete typed policy
 and expected revision, with no credentials.
 
@@ -37,8 +37,8 @@ The settings file is an explicitly reviewed candidate, **not a second live
 source** or an automatically watched override. The existing repository is the
 single desired-policy revision authority. File import and TUI edits call the
 same validation/update action; both produce the same revision/audit history.
-No existing revision bytes are rewritten. Version-two documents include recovery
-settings; version-one documents are read through the frozen compatibility definition
+No existing revision bytes are rewritten. Version-three documents include planning
+and recovery settings; version-one/two documents use frozen compatibility definitions
 described below.
 
 The store is `settings.db` in the selected workspace state directory, including
@@ -48,7 +48,9 @@ Concurrent changes from the same revision cannot silently overwrite each other.
 An explicit database capacity bounds retained history; exhaustion rejects the
 new change and preserves prior revisions. Do not delete history to make room.
 
-`config/runtime-defaults.toml` seeds a genuinely new database once. Editing the
+`config/runtime-defaults.toml` plus the owned
+`config/recovery-planner-defaults.toml` asset seed a genuinely new database once.
+Duplicate declarations across these assets fail rather than choose precedence. Editing the
 seed does not overwrite an existing database. Existing invalid, empty, corrupt,
 unavailable or unsupported stores fail visibly; they never fall back to TOML.
 Older offline readers and explicit library constructors without a store retain
@@ -64,6 +66,8 @@ the selected store and inject one validated snapshot into their owners.
   WAL evidence. A stored revision is not proof of activation.
 - `recovery.*`: restart the collector; reopen the editor to load its new desired values.
   These settings join runtime identity and are not hot-activated.
+- `planning.*`: restart the collector; reopen the editor. These values join runtime
+  identity and cannot be hot-activated.
 - `ui.*`: reopen the terminal. CLI status reads the current freshness policy;
   an already open TUI keeps its captured policy until reopened.
 - `security.*`: applies to the next preparation/review. Policy changes invalidate
@@ -73,7 +77,7 @@ the selected store and inject one validated snapshot into their owners.
 
 Budgets have fixed safety ceilings, including a one-second maximum event poll
 wait so a numeric setting cannot make terminal input unresponsive. Validation
-rejects zero, unknown fields, overflow and values above the declared ceilings.
+rejects disallowed zero, unknown fields, overflow and values above the declared ceilings.
 
 ## Compatibility and limits
 
@@ -128,8 +132,9 @@ all adapter settings or the repository-wide no-magic-number requirement.
 
 ## Numeric policy reference
 
-Every setting below is non-secret. Shipped defaults have one source:
-[config/runtime-defaults.toml](../config/runtime-defaults.toml). That file seeds
+Every setting below is non-secret. Shipped defaults have owned sources:
+[host defaults](../config/runtime-defaults.toml) and
+[planner defaults](../config/recovery-planner-defaults.toml). These assets seed
 new stores; thereafter a stored revision is authoritative. Explicit reviewed file
 import and TUI save replace that desired revision with CAS. There is no file vs
 TUI precedence and no secret value is copied into these numeric revisions.
@@ -203,10 +208,10 @@ change the interpretation of an old revision. Reads preserve exact original
 bytes/digests; a subsequent edit appends a complete child revision. Missing or
 invalid fields inside any declared group still fail validation.
 
-New settings documents use version 2 and require the complete recovery group.
-Version 1 documents remain supported with the same frozen semantics and their
+New settings documents use version 3 and require complete recovery and planning
+groups. Version 1/2 documents remain supported with frozen semantics and their
 original expected revision; stale revision checks still apply. A v2 document
-missing recovery is rejected, rather than silently defaulted. Older binaries
+missing recovery or v3 document missing planning is rejected. Older binaries
 cannot interpret the new policy schema: upgrade/restart the collector and TUI
 together; no backward-binary compatibility is claimed for newly written fields.
 
@@ -225,3 +230,51 @@ and fixture certificate were not configured; its early-return result is not
 live-collection evidence. Linux amd64 config/TUI checks passed, including an
 additional run with the cached pinned toolchain image and networking disabled.
 This does not qualify ARM/macOS, hardware recovery, or production history servers.
+
+## Planner settings and allocation safety (2026-11-06)
+
+All four non-secret settings belong to the pure recovery planning policy. Their
+single current default source is recovery-planner-defaults.toml; revisions become
+authoritative after bootstrap. File review/import and F1 Ctrl+G share validation.
+All require collector restart and editor reopening.
+
+| Setting | Meaning/unit | Accepted range |
+|---|---|---|
+| `planning.max_age_ms` | Maximum recoverable gap age, milliseconds | `1..=2678400000` |
+| `planning.skew_margin_ms` | History window allowance, milliseconds | `0..=2678400000` |
+| `planning.chunk_span_ms` | History request chunk duration, milliseconds | `1..=2678400000` |
+| `planning.max_chunks` | Maximum chunks admitted per plan, items | `1..=1000000` |
+
+The complete policy also requires
+`ceil((max_age_ms + 2 * skew_margin_ms) / chunk_span_ms) <= max_chunks`.
+An actionable error reports required versus allowed chunks. Runtime admission
+checks the actual gap before allocating a chunk vector: an anomalously wide span
+remains pending with a warning, without history reads or a false recovery link.
+Review the policy and restart to reconsider it. It is not added to an unbounded
+retry collection. The original WAL gap is preserved.
+
+The existing pure library Default is generated at build time from the same owned
+asset. Core gains build-time parsing only; its normal dependency graph has no
+file/database/TOML reader. Explicit legacy planner APIs remain supported; normal
+collector composition always supplies the bounded policy.
+
+Historical v1/v2 revision bodies are hash-verified before strict compatibility
+decoding. Frozen runtime-v1-recovery.toml and runtime-v2-planning.toml preserve
+old behavior independently of current defaults. The chunk admission budget is a
+new resource guard, not a claim that historical binaries enforced that budget.
+Original bytes/hash/parents and non-default values are preserved; edits append
+a full child. Unknown/duplicate/missing declared fields fail.
+
+Native file review/import stored a one-day horizon and zero skew in disposable
+state. Actual F1 loaded these values, reviewed/saved skew 250, then reviewed/saved
+zero with visible loading/success states. Normal exit and CLI reopen were checked.
+The UI derives zero acceptance through shared validation rather than a field-name
+switch. Focused regressions cover bounded allocation, no-read/no-false-link refusal,
+strict old revisions/files, CAS, and generic TUI entry. No real PLC write occurred.
+
+Pinned native affected all-target Clippy, fmt and focused planner/config/TUI/adapter/
+CLI/reload tests passed, along with 12 dependency checks. Linux amd64 config/TUI
+fmt/Clippy/tests passed offline; focused core planner tests then passed with
+networking enabled to fetch an existing uncached dev dependency. The image tag
+lookup failed despite listing the cache; its verified immutable ID worked.
+macOS/ARM/hardware/power-loss qualification remains unverified.

@@ -94,6 +94,11 @@ impl SettingsScreen {
             }
             return false;
         }
+        let zero_allowed = self
+            .view
+            .as_ref()
+            .and_then(|v| v.fields.get(self.cursor))
+            .is_some_and(|f| f.zero_allowed);
         if let Some(input) = &mut self.input {
             match key.code {
                 KeyCode::Backspace => {
@@ -105,11 +110,18 @@ impl SettingsScreen {
                     input.push(c)
                 }
                 KeyCode::Enter => match input.parse::<u64>() {
-                    Ok(value) if value > 0 => {
+                    Ok(value) if value > 0 || zero_allowed => {
                         self.review = Some(value);
                         self.message = "Review before -> after. Ctrl+S saves; Esc cancels.".into();
                     }
-                    _ => self.message = "Enter a positive integer; Esc cancels.".into(),
+                    _ => {
+                        self.message = if zero_allowed {
+                            "Enter a non-negative integer; Esc cancels."
+                        } else {
+                            "Enter a positive integer; Esc cancels."
+                        }
+                        .into()
+                    }
                 },
                 _ => {}
             }
@@ -230,6 +242,7 @@ mod tests {
             fields: vec![SettingField {
                 name: "ui.freshness_ms".into(),
                 value: 5000,
+                zero_allowed: false,
             }],
         };
         state.lock().unwrap().settings_result = Some(Ok(view.clone()));
@@ -271,5 +284,36 @@ mod tests {
         state.lock().unwrap().settings_result = Some(Ok(view));
         screen.poll(&mut io);
         assert!(screen.key(key(KeyCode::Esc), &mut io));
+    }
+    #[test]
+    fn zero_is_reviewable_only_when_declared_by_the_policy_validator() {
+        let state = Arc::new(Mutex::new(fake::State::default()));
+        let mut io = fake::Fake {
+            state: state.clone(),
+            initial: None,
+        };
+        let mut screen = SettingsScreen::new(&mut io);
+        state.lock().unwrap().settings_result = Some(Ok(SettingsView {
+            revision: "11".repeat(32).parse().unwrap(),
+            fields: vec![SettingField {
+                name: "planning.skew_margin_ms".into(),
+                value: 5000,
+                zero_allowed: true,
+            }],
+        }));
+        screen.poll(&mut io);
+        screen.key(key(KeyCode::Enter), &mut io);
+        screen.key(key(KeyCode::Char('0')), &mut io);
+        screen.key(key(KeyCode::Enter), &mut io);
+        assert_eq!(screen.review, Some(0));
+        assert!(state.lock().unwrap().settings_edit.is_none());
+        screen.key(
+            KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL),
+            &mut io,
+        );
+        assert_eq!(
+            state.lock().unwrap().settings_edit.as_ref().unwrap().value,
+            0
+        );
     }
 }

@@ -1,0 +1,8 @@
+# Frozen historical planning behavior for v1/v2 settings revisions.
+# Never change this definition when tuning new-workspace defaults.
+# The chunk budget is a new host resource guard; legacy APIs remain supported.
+[planning]
+max_age_ms = 604800000
+skew_margin_ms = 5000
+chunk_span_ms = 3600000
+max_chunks = 10000

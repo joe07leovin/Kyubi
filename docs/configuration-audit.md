@@ -194,3 +194,51 @@ behavior and native file/TUI reopen. No new adapter/protocol dispatch is added.
 - UNVERIFIED: macOS/ARM/hardware/power-loss and production history-server behavior.
   The optional secured-setup fixture was not configured and is not counted as
   exercised live-collection evidence by this pass.
+
+### Active planning-policy pass acceptance
+
+Continue the same full checklist. Move the pure planner's horizon, skew allowance
+and chunk duration into one owned defaults asset plus the existing file/TUI
+snapshot. Generate legacy library Default values from that asset at build time
+so core acquires no normal I/O/format dependency and supported callers remain.
+Add an explicit planned-chunk budget; reject unsafe policy combinations and defer
+an over-budget actual gap before allocating its chunk vector or issuing reads.
+Keep the original gap pending, never forge a recovered/unsupported outcome.
+Preserve stored v1/v2 bytes and semantics through strict frozen compatibility;
+new complete files must not silently default omitted settings. Support zero skew
+through generic validation-derived input metadata, not a field-name switch in UI.
+Verify consumer behavior, file/TUI/reopen, cancellation/resource bounds and the
+scoped platform/architecture gates; commit locally if GitHub remains unreachable.
+
+### Planning-policy acceptance evidence (2026-11-06)
+
+- VERIFIED: horizon, window skew, chunk duration and per-plan chunk budget have
+  owned defaults, typed validation, shared file/TUI access and restart behavior.
+  Core Default is generated from the same asset at build time; normal core
+  dependencies remain free of file/database/format readers. Composition injects
+  the captured policy into the existing recovery worker.
+- VERIFIED: strict v1/v2 frozen decoding preserves old bytes/hash and non-default
+  values. Current v3 files require complete groups; duplicate/unknown fields,
+  stale edits and unsafe chunk combinations fail through shared validation.
+- VERIFIED: a wide-gap regression refuses allocation before creating chunks;
+  the adapter regression proves no history read or false recovery link. Original
+  gaps remain pending without a permanent deferred-job allocation. Closure and
+  unknown-support decisions remain unchanged. Protocol identity fixtures do not
+  establish a second live adapter or plug-and-play hosting.
+- VERIFIED: actual native CLI file import selected a one-day horizon and zero
+  skew. F1 Ctrl+G loaded, reviewed/saved 250 then zero, and exited normally.
+  CLI reopen retained the revision; an unsafe 1 ms chunk requested 86400000
+  chunks against 10000 and was rejected without changing the head. The TUI was
+  reopened to inspect the persisted settings. Only disposable state was used.
+- VERIFIED: pinned native fmt, affected all-target Clippy with warnings denied,
+  core planner, config, TUI, adapter recovery, bin settings/reload/recovery tests
+  and 12 architecture checks. Linux amd64 config/TUI fmt/Clippy/tests passed in
+  the pinned cached image offline. The additional core test gate needed an
+  uncached existing dev dependency; with networking enabled it passed both the
+  bounded-planner integration tests and focused pure backfill unit tests.
+- DELIVERY: user explicitly permits local commits while GitHub is unreachable.
+  Pending pushes remain pending; this does not block the next local pass.
+- UNFINISHED: the complete checklist remains open. Dedupe fallback, adapter,
+  publishing, WAL, gateway and presentation owners still require remediation.
+  Installed-package hosting and real additional adapter workflows remain open.
+- UNVERIFIED: macOS/ARM/hardware/power-loss and production history servers.

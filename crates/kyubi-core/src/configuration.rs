@@ -112,7 +112,30 @@ pub struct RecoveryPolicy {
     /// Pause history requests when live-queue usage exceeds this percentage.
     pub live_busy_percent: NonZeroU32,
 }
-/// Complete versioned policy value. Missing/unknown/zero values fail closed.
+/// Shared history planning and allocation admission; independent of wire protocols.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanningPolicy {
+    /// Oldest recoverable gap, in milliseconds before the current time.
+    pub max_age_ms: NonZeroU64,
+    /// Source/receive-time allowance on each side, in milliseconds; zero is valid.
+    pub skew_margin_ms: u64,
+    /// Maximum duration of one history chunk, in milliseconds.
+    pub chunk_span_ms: NonZeroU64,
+    /// Maximum chunks allocated for a single gap; excess remains pending.
+    pub max_chunks: NonZeroUsize,
+}
+impl PlanningPolicy {
+    /// Capture the pure planner input without configuration or adapter I/O.
+    pub fn backfill_config(&self) -> crate::BackfillConfig {
+        crate::BackfillConfig {
+            max_age: std::time::Duration::from_millis(self.max_age_ms.get()),
+            skew_margin: std::time::Duration::from_millis(self.skew_margin_ms),
+            chunk_span: std::time::Duration::from_millis(self.chunk_span_ms.get()),
+        }
+    }
+}
+/// Complete versioned policy value. Missing/unknown/invalid values fail closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConfigurationPolicy {
@@ -126,6 +149,8 @@ pub struct ConfigurationPolicy {
     pub repository: RepositoryPolicy,
     /// Shared recovery scheduling and lookup budgets.
     pub recovery: RecoveryPolicy,
+    /// Shared history planner policy.
+    pub planning: PlanningPolicy,
 }
 impl ConfigurationPolicy {
     /// Administrative safety ceilings, independent of shipped deployment defaults.
@@ -140,8 +165,13 @@ impl ConfigurationPolicy {
         let r = &self.runtime;
         let u = &self.ui;
         let recovery = &self.recovery;
+        let planning = &self.planning;
+        let worst_span =
+            u128::from(planning.max_age_ms.get()) + 2 * u128::from(planning.skew_margin_ms);
         crate::Limit::new(r.import_history_scan.get()).map_err(|_| ConfigurationError::Invalid)?;
         if u.event_poll_ms.get() > MAX_INPUT_POLL_MS
+            || planning.skew_margin_ms > MAX_TIMER_MS
+            || planning.max_chunks.get() > MAX_CAPACITY
             || recovery.live_busy_percent.get() > 100
             || recovery.timestamp_probe_records.get() as usize > MAX_CAPACITY
             || r.max_source_workers.get() > MAX_CAPACITY
@@ -185,6 +215,8 @@ impl ConfigurationPolicy {
                 recovery.rescan_ms,
                 recovery.settle_ms,
                 recovery.read_slack_ms,
+                planning.max_age_ms,
+                planning.chunk_span_ms,
             ]
             .iter()
             .any(|v| v.get() > MAX_TIMER_MS)
@@ -200,6 +232,13 @@ impl ConfigurationPolicy {
             .any(|v| v.get() > MAX_DATABASE_BYTES)
         {
             return Err(ConfigurationError::Invalid);
+        }
+        let required = worst_span.div_ceil(u128::from(planning.chunk_span_ms.get()));
+        if required > planning.max_chunks.get() as u128 {
+            return Err(ConfigurationError::PlanningCapacity {
+                required,
+                allowed: planning.max_chunks.get(),
+            });
         }
         Ok(())
     }
@@ -221,6 +260,16 @@ pub struct ConfigurationSnapshot {
 /// Fixed diagnostics preserve existing revisions and omit database/secret content.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ConfigurationError {
+    /// The chosen horizon/skew/chunk duration would exceed the planner budget.
+    #[error(
+        "planning needs up to {required} chunks but max_chunks is {allowed}; increase chunk duration/budget or reduce age/skew"
+    )]
+    PlanningCapacity {
+        /// Chunks required by the complete policy.
+        required: u128,
+        /// Declared budget.
+        allowed: usize,
+    },
     /// Invalid schema, values or revision integrity.
     #[error("configuration values or revision integrity are invalid")]
     Invalid,
@@ -256,8 +305,10 @@ pub trait ConfigurationRepository {
 pub struct SettingField {
     /// Stable group.field identity.
     pub name: String,
-    /// Current positive value; units are included in the identity.
+    /// Current non-negative value; units are included in the identity.
     pub value: u64,
+    /// Whether zero passes the authoritative policy validator for this field.
+    pub zero_allowed: bool,
 }
 /// Desired configuration captured for optimistic editing.
 #[derive(Debug, Clone)]

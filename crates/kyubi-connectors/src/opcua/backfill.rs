@@ -20,7 +20,7 @@ use kyubi_core::{
     BackfillConfig, BackfillPlan, ChannelId, ConflictExample, DataGap, DedupeKey, DedupeMatch,
     DedupeSummary, DedupeWindow, GapRecovery, HistorySupport, LateDelivery, NotRecoverableReason,
     PartialReason, RawReading, RecordRef, RecoveredValues, RecoveryOutcome, RunId, SourceChannel,
-    TimeSpan, TimestampMs, link_outcome, plan_backfill,
+    TimeSpan, TimestampMs, link_outcome, plan_backfill, plan_backfill_bounded,
 };
 use opcua::sync::RwLock;
 use opcua::types::{ContextOwned, DataValue, NodeId};
@@ -63,7 +63,7 @@ pub trait StoredReadings: Send + Sync {
 
 /// How busy the live path is.
 pub trait LiveLoad: Send + Sync {
-    /// True while the live queue (source to WAL) is above half full.
+    /// True when the host requests that history yield to the live path.
     fn busy(&self) -> bool;
 }
 
@@ -175,6 +175,7 @@ pub struct BackfillWorker<H, S, W, L> {
     run: RunId,
     context: Arc<RwLock<ContextOwned>>,
     settings: BackfillSettings,
+    plan_capacity: Option<NonZeroUsize>,
     out: mpsc::Sender<BackfillOutput>,
     last_request: Option<Instant>,
     /// Keys already handed to the sealing stage by earlier jobs: they may
@@ -257,11 +258,18 @@ where
             run,
             context,
             settings,
+            plan_capacity: None,
             out,
             last_request: None,
             emitted: Emitted::default(),
             stop: CancellationToken::new(),
         }
+    }
+
+    /// Apply a host allocation budget. Existing constructor callers retain their API.
+    pub fn with_plan_capacity(mut self, limit: NonZeroUsize) -> Self {
+        self.plan_capacity = Some(limit);
+        self
     }
 
     /// Works through `jobs` one at a time until `cancel` fires, or the job
@@ -319,12 +327,24 @@ where
                     tracing::warn!(channel = %job.gap.channel, "backfill: gap of a channel this device no longer has; left pending");
                     return Ok(None);
                 }
-                let plan = plan_backfill(
-                    &job.gap,
-                    self.support.support(&job.gap.channel),
-                    self.clock.wall(),
-                    &self.settings.plan,
-                );
+                let support = self.support.support(&job.gap.channel);
+                let now = self.clock.wall();
+                let plan = match self.plan_capacity {
+                    Some(limit) => match plan_backfill_bounded(
+                        &job.gap,
+                        support,
+                        now,
+                        &self.settings.plan,
+                        limit,
+                    ) {
+                        Ok(plan) => plan,
+                        Err(error) => {
+                            tracing::warn!(gap=%job.at.seq,%error,"backfill plan exceeds allocation budget; gap remains pending; review policy and restart to reconsider");
+                            return Ok(None);
+                        }
+                    },
+                    None => plan_backfill(&job.gap, support, now, &self.settings.plan),
+                };
                 match plan {
                     BackfillPlan::Close(reason) => {
                         self.link(&job, None, RecoveryOutcome::NotRecoverable(reason), None)
@@ -844,6 +864,46 @@ mod tests {
                 BackfillOutput::Link(_) => None,
             })
             .collect()
+    }
+
+    #[tokio::test]
+    async fn an_over_budget_plan_stays_pending_without_reads_or_a_false_link() {
+        let rig = Rig::new(HistorySupport::Supported, vec![]);
+        let (out, mut results) = mpsc::channel(1);
+        let settings = BackfillSettings {
+            plan: BackfillConfig {
+                max_age: Duration::from_secs(1000),
+                skew_margin: Duration::ZERO,
+                chunk_span: Duration::from_secs(1),
+            },
+            ..BackfillSettings::default()
+        };
+        let mut worker = BackfillWorker::new(
+            rig.history.clone(),
+            rig.support.clone(),
+            rig.stored.clone(),
+            rig.live.clone(),
+            [BackfillChannel {
+                channel: source_channel(),
+                node: NodeId::new(2, "A"),
+            }],
+            Arc::new(FixedClock),
+            RunId::new(1),
+            Arc::new(RwLock::new(ContextOwned::default())),
+            settings,
+            out,
+        )
+        .with_plan_capacity(NonZeroUsize::new(1).unwrap());
+        let original = job(kyubi_core::GapCause::Disconnected);
+        let Ok(None) = worker.work(Work::Plan(original)).await else {
+            panic!("over-budget gap must remain pending");
+        };
+
+        assert!(rig.history.calls().is_empty());
+        assert!(matches!(
+            results.try_recv(),
+            Err(mpsc::error::TryRecvError::Empty)
+        ));
     }
 
     #[tokio::test(start_paused = true)]

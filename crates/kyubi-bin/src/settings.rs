@@ -158,17 +158,8 @@ pub(crate) fn update(
         current.revision == expected,
         "Configuration changed; reload and review before saving"
     );
-    let (group, field) = name
-        .split_once('.')
-        .context("Use a listed group.setting name")?;
-    let mut body = serde_json::to_value(current.policy)?;
-    let slot = body
-        .get_mut(group)
-        .and_then(|g| g.get_mut(field))
-        .context("Unknown configuration setting; run kyubi settings show")?;
-    *slot = serde_json::json!(value);
-    let policy: ConfigurationPolicy = serde_json::from_value(body)
-        .context("Setting must be a nonzero integer within its declared range")?;
+    let policy = kyubi_config::with_numeric_value(current.policy, name, value)
+        .context("Invalid setting name/value; use settings show and the declared ranges")?;
     replace(config, expected, policy, by)
 }
 
@@ -199,6 +190,12 @@ pub(crate) fn view(
             fields.push(kyubi_core::configuration::SettingField {
                 name: format!("{group}.{name}"),
                 value: value.as_u64().context("Invalid numeric setting")?,
+                zero_allowed: kyubi_config::with_numeric_value(
+                    snapshot.policy,
+                    &format!("{group}.{name}"),
+                    0,
+                )
+                .is_ok(),
             });
         }
     }

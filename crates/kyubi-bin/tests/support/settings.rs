@@ -14,11 +14,27 @@ fn exported_file_review_import_reopen_and_stale_tui_edit_use_one_authority() {
     .unwrap();
     let original = std::fs::read(&config).unwrap();
     let initial = load(&config).unwrap();
+    let fields = view(initial.clone()).unwrap().fields;
+    assert!(
+        fields
+            .iter()
+            .find(|f| f.name == "planning.skew_margin_ms")
+            .unwrap()
+            .zero_allowed
+    );
+    assert!(
+        !fields
+            .iter()
+            .find(|f| f.name == "runtime.live_queue")
+            .unwrap()
+            .zero_allowed
+    );
     let file = dir.path().join("settings.toml");
     command(&config, &SettingsCommand::Export { file: file.clone() }).unwrap();
     assert!(command(&config, &SettingsCommand::Export { file: file.clone() }).is_err());
     let (mut document, _) = read_document(&file).unwrap();
     document.policy.ui.freshness_ms = std::num::NonZeroU64::new(750).unwrap();
+    document.policy.planning.skew_margin_ms = 0;
     std::fs::write(&file, document.encode().unwrap()).unwrap();
     command(&config, &SettingsCommand::Review { file: file.clone() }).unwrap();
     assert_eq!(load(&config).unwrap(), initial);
@@ -43,6 +59,7 @@ fn exported_file_review_import_reopen_and_stale_tui_edit_use_one_authority() {
     command(&config, &import).unwrap();
     let next = load(&config).unwrap();
     assert_eq!(next.policy.ui.freshness_ms.get(), 750);
+    assert_eq!(next.policy.planning.skew_margin_ms, 0);
     assert_eq!(next.parent, Some(initial.revision));
     assert_eq!(next.by.as_str(), "file-test");
     assert!(update(&config, initial.revision, "ui.freshness_ms", 1000, None).is_err());

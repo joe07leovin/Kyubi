@@ -5,8 +5,7 @@ use sha2::{Digest, Sha256};
 
 /// Document envelope bound; independent of deployment data budgets.
 pub const MAX_DOCUMENT_BYTES: usize = 64 * 1024;
-const VERSION: u32 = 2;
-const LEGACY_VERSION: i64 = 1;
+const VERSION: u32 = 3;
 
 /// Editable candidate for the existing repository, never an automatically active file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -35,10 +34,13 @@ impl Document {
         let text = std::str::from_utf8(bytes).map_err(|_| ConfigurationError::Invalid)?;
         let mut value: toml::Value =
             toml::from_str(text).map_err(|_| ConfigurationError::Invalid)?;
-        if value.get("version").and_then(toml::Value::as_integer) == Some(LEGACY_VERSION) {
+        if let Some(version @ (1 | 2)) = value.get("version").and_then(toml::Value::as_integer) {
             let policy = value.get("policy").ok_or(ConfigurationError::Invalid)?;
             let body = serde_json::to_vec(policy).map_err(|_| ConfigurationError::Invalid)?;
-            let policy = crate::decode_policy(&body)?;
+            let policy = crate::decode_legacy_policy(
+                &body,
+                u32::try_from(version).map_err(|_| ConfigurationError::Invalid)?,
+            )?;
             let table = value.as_table_mut().ok_or(ConfigurationError::Invalid)?;
             table.insert(
                 "policy".into(),

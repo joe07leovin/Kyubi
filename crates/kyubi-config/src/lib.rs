@@ -9,40 +9,96 @@ const MAX_SNAPSHOT_BYTES: usize = 64 * 1024;
 const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
 pub mod document;
 
-// A codec extension for historical v1 records, not a fallback to deployment defaults.
-// Verify the original body digest before calling this on stored revisions.
-pub(crate) fn decode_policy(body: &[u8]) -> Result<ConfigurationPolicy, ConfigurationError> {
-    if let Ok(policy) = serde_json::from_slice::<ConfigurationPolicy>(body) {
-        policy.validate()?;
-        return Ok(policy);
-    }
-    // Typed legacy decoding preserves duplicate/unknown-field rejection at every level.
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct V1Policy {
-        runtime: RuntimePolicy,
-        ui: UiPolicy,
-        security: SecurityPolicy,
-        repository: RepositoryPolicy,
-    }
-    #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct LegacyRecovery {
-        recovery: RecoveryPolicy,
-    }
-    let old: V1Policy = serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?;
-    let frozen: LegacyRecovery =
-        toml::from_str(include_str!("../../../config/runtime-v1-recovery.toml"))
+// Stored policy layouts are decoded strictly before adding frozen historical behavior.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct V1Policy {
+    runtime: RuntimePolicy,
+    ui: UiPolicy,
+    security: SecurityPolicy,
+    repository: RepositoryPolicy,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct V2Policy {
+    runtime: RuntimePolicy,
+    ui: UiPolicy,
+    security: SecurityPolicy,
+    repository: RepositoryPolicy,
+    recovery: RecoveryPolicy,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyRecovery {
+    recovery: RecoveryPolicy,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyPlanning {
+    planning: PlanningPolicy,
+}
+
+pub(crate) fn decode_legacy_policy(
+    body: &[u8],
+    version: u32,
+) -> Result<ConfigurationPolicy, ConfigurationError> {
+    let old = match version {
+        1 => {
+            let old: V1Policy =
+                serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?;
+            let frozen: LegacyRecovery =
+                toml::from_str(include_str!("../../../config/runtime-v1-recovery.toml"))
+                    .map_err(|_| ConfigurationError::Invalid)?;
+            V2Policy {
+                runtime: old.runtime,
+                ui: old.ui,
+                security: old.security,
+                repository: old.repository,
+                recovery: frozen.recovery,
+            }
+        }
+        2 => serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?,
+        _ => return Err(ConfigurationError::Invalid),
+    };
+    let frozen: LegacyPlanning =
+        toml::from_str(include_str!("../../../config/runtime-v2-planning.toml"))
             .map_err(|_| ConfigurationError::Invalid)?;
     let policy = ConfigurationPolicy {
         runtime: old.runtime,
         ui: old.ui,
         security: old.security,
         repository: old.repository,
-        recovery: frozen.recovery,
+        recovery: old.recovery,
+        planning: frozen.planning,
     };
     policy.validate()?;
     Ok(policy)
+}
+pub(crate) fn decode_policy(body: &[u8]) -> Result<ConfigurationPolicy, ConfigurationError> {
+    if let Ok(policy) = serde_json::from_slice::<ConfigurationPolicy>(body) {
+        policy.validate()?;
+        return Ok(policy);
+    }
+    decode_legacy_policy(body, 2).or_else(|_| decode_legacy_policy(body, 1))
+}
+
+/// Apply a numeric candidate using the same typed policy validation as full documents.
+pub fn with_numeric_value(
+    policy: ConfigurationPolicy,
+    name: &str,
+    value: u64,
+) -> Result<ConfigurationPolicy, ConfigurationError> {
+    let (group, field) = name.split_once('.').ok_or(ConfigurationError::Invalid)?;
+    let mut body = serde_json::to_value(policy).map_err(|_| ConfigurationError::Invalid)?;
+    let slot = body
+        .get_mut(group)
+        .and_then(|g| g.get_mut(field))
+        .ok_or(ConfigurationError::Invalid)?;
+    *slot = serde_json::Value::from(value);
+    let candidate: ConfigurationPolicy =
+        serde_json::from_value(body).map_err(|_| ConfigurationError::Invalid)?;
+    candidate.validate()?;
+    Ok(candidate)
 }
 
 fn configure(db: &Connection) -> Result<(), ConfigurationError> {
@@ -88,8 +144,19 @@ fn schema(db: &Connection) -> Result<(), ConfigurationError> {
 /// Shipped seed used only when explicitly creating a new store or for legacy
 /// library constructors without a repository. Never use after a store error.
 pub fn bootstrap_policy() -> Result<ConfigurationPolicy, ConfigurationError> {
-    let policy: ConfigurationPolicy =
-        toml::from_str(DEFAULTS).map_err(|_| ConfigurationError::Invalid)?;
+    let mut raw: toml::Table = toml::from_str(DEFAULTS).map_err(|_| ConfigurationError::Invalid)?;
+    let planning: toml::Table = toml::from_str(include_str!(
+        "../../../config/recovery-planner-defaults.toml"
+    ))
+    .map_err(|_| ConfigurationError::Invalid)?;
+    for (key, value) in planning {
+        if raw.insert(key, value).is_some() {
+            return Err(ConfigurationError::Invalid);
+        }
+    }
+    let policy: ConfigurationPolicy = toml::Value::Table(raw)
+        .try_into()
+        .map_err(|_| ConfigurationError::Invalid)?;
     policy.validate()?;
     Ok(policy)
 }
@@ -118,7 +185,7 @@ fn digest(parent: Option<Hash32>, by: &ActorId, at: TimestampMs, body: &[u8]) ->
 /// Hash only runtime-affecting values for the collector's active snapshot.
 /// Terminal-only edits do not masquerade as collector reconfiguration.
 pub fn runtime_digest(policy: &ConfigurationPolicy) -> Result<Hash32, ConfigurationError> {
-    let bytes = serde_json::to_vec(&(policy.runtime, policy.recovery))
+    let bytes = serde_json::to_vec(&(policy.runtime, policy.recovery, policy.planning))
         .map_err(|_| ConfigurationError::Invalid)?;
     Ok(Hash32::from_bytes(Sha256::digest(bytes).into()))
 }
@@ -397,6 +464,49 @@ mod compatibility_tests {
         }
     }
     #[test]
+    fn v2_recovery_customisations_and_original_bytes_survive_planning_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.db");
+        let db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
+        let first = db.snapshot().unwrap();
+        let original = include_bytes!("../tests/fixtures/policy-v2.json").to_vec();
+        let old_hash = digest(None, &first.by, first.at, &original);
+        db.db
+            .execute(
+                "UPDATE revisions SET digest=?,body=?",
+                params![old_hash.to_string(), original],
+            )
+            .unwrap();
+        db.db
+            .execute("UPDATE desired SET digest=?", params![old_hash.to_string()])
+            .unwrap();
+        drop(db);
+        let mut seed = bootstrap_policy().unwrap();
+        seed.planning.skew_margin_ms = 0;
+        let db = Database::open(&path, seed, TimestampMs::new(2)).unwrap();
+        let snapshot = db.snapshot().unwrap();
+        assert_eq!(snapshot.revision, old_hash);
+        assert_eq!(snapshot.policy.planning.max_age_ms.get(), 604800000);
+        assert_eq!(snapshot.policy.planning.skew_margin_ms, 5000);
+        assert_eq!(snapshot.policy.planning.chunk_span_ms.get(), 3600000);
+        assert_eq!(snapshot.policy.planning.max_chunks.get(), 10000);
+        let mut interpreted = serde_json::to_value(snapshot.policy).unwrap();
+        interpreted.as_object_mut().unwrap().remove("planning");
+        assert_eq!(
+            interpreted,
+            serde_json::from_slice::<serde_json::Value>(&original).unwrap()
+        );
+        let retained: Vec<u8> = db
+            .db
+            .query_row(
+                "SELECT body FROM revisions WHERE digest=?",
+                params![old_hash.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(retained, original);
+    }
+    #[test]
     fn old_revision_bytes_and_hash_survive_with_frozen_recovery_semantics() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.db");
@@ -431,6 +541,7 @@ mod compatibility_tests {
         assert_eq!(old.policy.recovery, expected_recovery);
         let mut interpreted = serde_json::to_value(old.policy).unwrap();
         interpreted.as_object_mut().unwrap().remove("recovery");
+        interpreted.as_object_mut().unwrap().remove("planning");
         assert_eq!(
             interpreted,
             serde_json::from_slice::<serde_json::Value>(&original).unwrap()

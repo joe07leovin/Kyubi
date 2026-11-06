@@ -4,7 +4,7 @@
 //! channels have history, passes the time, and runs the plan.
 
 use std::collections::{BTreeMap, HashSet};
-use std::num::NonZeroU64;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::time::Duration;
 
 use crate::channel::ChannelId;
@@ -14,6 +14,10 @@ use crate::log::RecordRef;
 use crate::reading::{Payload, RawReading};
 use crate::record::Record;
 use crate::time::TimestampMs;
+
+mod defaults {
+    include!(concat!(env!("OUT_DIR"), "/planner_defaults.rs"));
+}
 
 /// What is known about history on one channel (ADR 0015, "What is recoverable").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,9 +45,9 @@ pub struct BackfillConfig {
 impl Default for BackfillConfig {
     fn default() -> Self {
         Self {
-            max_age: Duration::from_secs(7 * 24 * 3600),
-            skew_margin: Duration::from_secs(5),
-            chunk_span: Duration::from_secs(3600),
+            max_age: Duration::from_millis(defaults::MAX_AGE_MS),
+            skew_margin: Duration::from_millis(defaults::SKEW_MARGIN_MS),
+            chunk_span: Duration::from_millis(defaults::CHUNK_SPAN_MS),
         }
     }
 }
@@ -95,9 +99,7 @@ pub fn backfill_span(gap: &DataGap, config: &BackfillConfig) -> TimeSpan {
 ///
 /// An empty or inverted span gives no chunks.
 pub fn split_span(span: TimeSpan, chunk_span: Duration) -> Vec<TimeSpan> {
-    let step = NonZeroU64::new(u64::try_from(millis(chunk_span)).unwrap_or(1))
-        .map_or(1, NonZeroU64::get)
-        .min(i64::MAX as u64) as i64;
+    let step = chunk_step(chunk_span);
     let mut chunks = Vec::new();
     let mut start = span.start.get();
     while start < span.end.get() {
@@ -109,6 +111,11 @@ pub fn split_span(span: TimeSpan, chunk_span: Duration) -> Vec<TimeSpan> {
         start = end;
     }
     chunks
+}
+fn chunk_step(chunk_span: Duration) -> i64 {
+    NonZeroU64::new(u64::try_from(millis(chunk_span)).unwrap_or(1))
+        .map_or(1, NonZeroU64::get)
+        .min(i64::MAX as u64) as i64
 }
 
 /// Decides what to do with one pending gap.
@@ -122,19 +129,59 @@ pub fn plan_backfill(
     now: TimestampMs,
     config: &BackfillConfig,
 ) -> BackfillPlan {
+    match planned_span(gap, support, now, config) {
+        Ok(span) => BackfillPlan::Recover(split_span(span, config.chunk_span)),
+        Err(decision) => decision,
+    }
+}
+
+/// Resource refusal before allocating a history plan. The gap remains pending.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("history plan needs {requested} chunks, exceeding limit {limit}")]
+pub struct PlanCapacityExceeded {
+    /// Actual required chunks, calculated without allocating the vector.
+    pub requested: u128,
+    /// Configured maximum.
+    pub limit: NonZeroUsize,
+}
+
+/// Plan with a host admission budget; preserves normal closure/defer decisions.
+pub fn plan_backfill_bounded(
+    gap: &DataGap,
+    support: HistorySupport,
+    now: TimestampMs,
+    config: &BackfillConfig,
+    limit: NonZeroUsize,
+) -> Result<BackfillPlan, PlanCapacityExceeded> {
+    let span = match planned_span(gap, support, now, config) {
+        Ok(span) => span,
+        Err(decision) => return Ok(decision),
+    };
+    let length = (i128::from(span.end.get()) - i128::from(span.start.get())).max(0) as u128;
+    let requested = length.div_ceil(chunk_step(config.chunk_span) as u128);
+    if requested > limit.get() as u128 {
+        return Err(PlanCapacityExceeded { requested, limit });
+    }
+    Ok(BackfillPlan::Recover(split_span(span, config.chunk_span)))
+}
+
+fn planned_span(
+    gap: &DataGap,
+    support: HistorySupport,
+    now: TimestampMs,
+    config: &BackfillConfig,
+) -> Result<TimeSpan, BackfillPlan> {
     if !gap.cause.is_recoverable() {
-        return BackfillPlan::Close(NotRecoverableReason::Unencodable);
+        return Err(BackfillPlan::Close(NotRecoverableReason::Unencodable));
     }
     let horizon = now.get().saturating_sub(millis(config.max_age));
     if gap.last_seen.get() < horizon {
-        return BackfillPlan::Close(NotRecoverableReason::TooOld);
+        return Err(BackfillPlan::Close(NotRecoverableReason::TooOld));
     }
     match support {
-        HistorySupport::Unsupported => BackfillPlan::Close(NotRecoverableReason::NoHistory),
-        HistorySupport::Unknown => BackfillPlan::Defer,
-        HistorySupport::Supported => {
-            BackfillPlan::Recover(split_span(backfill_span(gap, config), config.chunk_span))
-        }
+        HistorySupport::Unsupported => Err(BackfillPlan::Close(NotRecoverableReason::NoHistory)),
+        HistorySupport::Unknown => Err(BackfillPlan::Defer),
+        HistorySupport::Supported => Ok(backfill_span(gap, config)),
     }
 }
 

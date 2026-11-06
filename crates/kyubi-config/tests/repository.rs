@@ -144,3 +144,28 @@ fn recovery_admission_rejects_impossible_percentage_and_unbounded_capacity() {
     policy.recovery.job_capacity = NonZeroUsize::new(1_000_001).unwrap();
     assert_eq!(policy.validate(), Err(ConfigurationError::Invalid));
 }
+
+#[test]
+fn planner_defaults_have_one_asset_and_unsafe_chunk_counts_are_rejected() {
+    let policy = bootstrap_policy().unwrap();
+    assert_eq!(
+        policy.planning.backfill_config(),
+        kyubi_core::BackfillConfig::default()
+    );
+    assert!(with_numeric_value(policy, "planning.skew_margin_ms", 0).is_ok());
+    assert!(with_numeric_value(policy, "planning.chunk_span_ms", 1).is_err());
+    let mut safe = policy;
+    safe.planning.max_age_ms = NonZeroU64::new(1000).unwrap();
+    safe.planning.skew_margin_ms = 0;
+    safe.planning.chunk_span_ms = NonZeroU64::new(1).unwrap();
+    safe.planning.max_chunks = NonZeroUsize::new(1000).unwrap();
+    assert!(safe.validate().is_ok());
+    safe.planning.max_chunks = NonZeroUsize::new(999).unwrap();
+    assert_eq!(
+        safe.validate(),
+        Err(ConfigurationError::PlanningCapacity {
+            required: 1000,
+            allowed: 999
+        })
+    );
+}

@@ -50,3 +50,15 @@ fallback for stored records. Later edits retain the old hash as their parent.
 Settings documents export version 2; the v1 reader uses the same compatibility
 interpretation, while missing v2 fields fail. This is a reader extension, not a
 rewrite of WAL or prior revision evidence. New fields require upgraded binaries.
+
+## Bounded planner snapshot extension (2026-11-06)
+
+The captured planning policy owns horizon, skew, chunk duration and allocation
+budget. One owned defaults asset also generates pure library defaults at build
+time; normal core dependencies remain free of I/O/format readers. Shared policy
+validation rejects unsafe combinations and bounded planning checks the actual
+span before allocation. Adapter wiring injects the policy without moving history
+protocol behavior into core. Over-budget gaps remain pending, without reads or
+false links. Strict frozen v1/v2 decoding preserves original revision bytes and
+hashes. New documents export version 3; missing current fields fail. See the
+operator reference for ranges, restart behavior and qualification evidence.

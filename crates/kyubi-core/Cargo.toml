@@ -27,5 +27,9 @@ serde_json.workspace = true
 kyubi-core = { path = ".", features = ["test-support"] }
 tokio.workspace = true
 
+[build-dependencies]
+serde.workspace = true
+toml.workspace = true
+
 [lints]
 workspace = true

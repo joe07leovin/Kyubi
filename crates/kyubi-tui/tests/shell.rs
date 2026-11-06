@@ -396,6 +396,7 @@ fn settings_completion_is_polled_without_discovery_and_while_another_tab_is_visi
         fields: vec![SettingField {
             name: "ui.freshness_ms".into(),
             value: 750,
+            zero_allowed: false,
         }],
     }));
     assert!(shell.tick());

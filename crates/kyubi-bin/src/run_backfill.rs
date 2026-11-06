@@ -272,6 +272,8 @@ pub struct DeviceBackfill {
     pub out: mpsc::Sender<BackfillOutput>,
     /// Backfill settings.
     pub settings: BackfillSettings,
+    /// Maximum chunks admitted for one gap before any plan vector allocation.
+    pub plan_capacity: std::num::NonZeroUsize,
 }
 
 // Separate reconnect settling from periodic scans: either interval may be shorter.
@@ -329,7 +331,8 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
         context,
         b.settings,
         b.out,
-    );
+    )
+    .with_plan_capacity(b.plan_capacity);
     let (jobs, jobs_rx) = mpsc::channel::<BackfillJob>(policy.job_capacity.get());
     let worker = tokio::spawn(worker.run(jobs_rx, stop.clone()));
     let mut pending = Pending {
