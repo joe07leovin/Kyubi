@@ -179,14 +179,23 @@ pub fn create_client_certificate(
         .ensure_pki_path()
         .map_err(|reason| store_error("cannot create the folders of", pki_dir, reason))?;
     let key = store.own_private_key_path();
-    kyubi_fs::private_directory(key.parent().ok_or_else(|| {
+    let private_directory = key.parent().ok_or_else(|| {
         store_error(
             "invalid private directory in",
             pki_dir,
             "missing parent".into(),
         )
-    })?)
-    .map_err(|error| {
+    })?;
+    // ensure_pki_path only prepares trusted/rejected stores. Protect the key's
+    // parent before certificate creation can write secret material there.
+    std::fs::create_dir_all(private_directory).map_err(|error| {
+        store_error(
+            "cannot create private directory in",
+            pki_dir,
+            error.to_string(),
+        )
+    })?;
+    kyubi_fs::private_directory(private_directory).map_err(|error| {
         store_error(
             "cannot protect private directory in",
             pki_dir,
