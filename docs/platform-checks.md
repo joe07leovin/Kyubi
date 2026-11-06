@@ -1,5 +1,35 @@
 # Local scoped Linux checks
 
+## Snapshot-freshness correction
+
+Verified private main bc7be45; rules.md reread and existing user files preserved.
+Scope: the PowerShell source-copy boundary only. Cargo caches use the same
+container workspace path across snapshots; preserving an older source mtime can
+make an edited snapshot appear older than an existing artifact. Acceptance:
+reproduce an old/new Rust-source pair against one disposable target cache, show
+the stale executable with preserved timestamps, then show rebuilding the edited
+source with refreshed copied-file timestamps. Preserve source bytes and original
+checkout timestamps; keep tracked-file admission, read-only snapshot, separate
+architecture caches, logs and checked temporary cleanup. Reuse the current runner;
+no product settings, adapter, TUI, WAL or dependencies change. Rust crate gates
+are inapplicable to this script-only fix; parse the PowerShell and run the focused
+cache regression. Full configuration/plug-and-play acceptance remains on the
+[carried-forward checklist](configuration-audit.md), not closed by this tool fix.
+
+Verified manually on 2026-11-06 with the cached Rust 1.99.1 amd64 image, network
+disabled and an unprivileged user: a dependency-free fixture built snapshot-a;
+changing its bytes to snapshot-b while preserving a 2001 timestamp produced
+Cargo `Fresh` and still executed snapshot-a. Refreshing the copied timestamp
+produced Cargo `Dirty`, rebuilt and executed snapshot-b. Original-source time
+and copied/original hashes were checked unchanged. PowerShell AST parsing and
+diff whitespace checks pass. The runner now refreshes each copied file's mtime;
+architecture caches and source admission stay unchanged. This is a manual
+regression, not an automated CI assertion or reproducible-build claim. No Rust
+crate, runtime policy, TUI, WAL or command behavior changed. Private push remains
+blocked by SSH authentication. Windows PowerShell stderr handling discovered
+during the host tests remains a separate runner fix; timestamp evidence does not
+qualify the entire runner under every PowerShell version.
+
 Validated 2026-11-05 against baseline `01a214d` plus the Unix permission regression:
 Linux x86-64, Rust 1.99.1, unprivileged `kyubi-check` user. Formatting, scoped
 Clippy and all selected tests passed, including real TLS hostname/trust/pin

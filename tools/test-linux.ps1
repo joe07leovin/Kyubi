@@ -29,6 +29,9 @@ try {
         $destination = Join-Path $snapshot $file
         New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
         Copy-Item -LiteralPath $source -Destination $destination
+        # Snapshots share /workspace and target caches; older preserved mtimes
+        # can make Cargo reuse an artifact built from different source bytes.
+        (Get-Item -LiteralPath $destination).LastWriteTimeUtc = [DateTime]::UtcNow
     }
     Write-Host "Building $Platform test image with Rust $version. Log: $log"
     Write-Host ('Source: ' + (& git -C $repo rev-parse HEAD) + '; includes working edits to tracked files')
