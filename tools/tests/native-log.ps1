@@ -10,6 +10,7 @@ try {
 import sys
 print("stdout:" + sys.argv[1])
 print("native-progress", file=sys.stderr)
+print("", file=sys.stderr)
 sys.exit(int(sys.argv[2]))
 '@ | Set-Content -LiteralPath $program -Encoding utf8
     $log = Join-Path $fixture 'native output.log'
@@ -19,6 +20,7 @@ sys.exit(int(sys.argv[2]))
         if ($ErrorActionPreference -ne 'Stop') { throw 'Caller error preference changed' }
     }
     $text = Get-Content -LiteralPath $log -Raw
+    if ($text.Contains('System.Management.Automation.RemoteException')) { throw 'Blank stderr rendered as a fake exception' }
     if ([regex]::Matches($text, 'stdout:argument with spaces').Count -ne 2 -or
         [regex]::Matches($text, 'native-progress').Count -ne 2) { throw 'Missing output or append/argument failure' }
     foreach ($case in @('missing executable', 'unwritable log')) {
