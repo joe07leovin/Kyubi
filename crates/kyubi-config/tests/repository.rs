@@ -76,6 +76,9 @@ fn ui_edits_do_not_change_runtime_identity_and_invalid_values_are_refused() {
     let mut changed = seed;
     changed.ui.freshness_ms = NonZeroU64::new(900).unwrap();
     assert_eq!(runtime_digest(&changed).unwrap(), original);
+    changed.recovery.job_capacity = NonZeroUsize::new(3).unwrap();
+    assert_ne!(runtime_digest(&changed).unwrap(), original);
+    changed = seed;
     changed.runtime.live_queue = NonZeroUsize::new(17).unwrap();
     assert_ne!(runtime_digest(&changed).unwrap(), original);
     changed.ui.business_catalog_capacity = NonZeroUsize::new(1_000_001).unwrap();
@@ -130,4 +133,14 @@ fn truncated_existing_store_is_not_reseeded() {
         Err(ConfigurationError::Invalid)
     ));
     assert_eq!(std::fs::metadata(path).unwrap().len(), 0);
+}
+
+#[test]
+fn recovery_admission_rejects_impossible_percentage_and_unbounded_capacity() {
+    let mut policy = bootstrap_policy().unwrap();
+    policy.recovery.live_busy_percent = std::num::NonZeroU32::new(101).unwrap();
+    assert_eq!(policy.validate(), Err(ConfigurationError::Invalid));
+    policy.recovery.live_busy_percent = std::num::NonZeroU32::new(75).unwrap();
+    policy.recovery.job_capacity = NonZeroUsize::new(1_000_001).unwrap();
+    assert_eq!(policy.validate(), Err(ConfigurationError::Invalid));
 }

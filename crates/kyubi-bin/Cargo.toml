@@ -58,7 +58,7 @@ rsa.workspace = true
 rumqttc.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "test-util"] }
 x509-cert.workspace = true
 
 [lints]

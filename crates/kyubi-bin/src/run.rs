@@ -339,7 +339,7 @@ async fn pipeline(
     });
     let (to_backfill, from_backfill) =
         mpsc::channel::<BackfillOutput>(runtime_policy.backfill_queue.get());
-    let recent = Arc::new(Recent::default());
+    let recent = Arc::new(Recent::with_policy(setup.settings.recovery));
     let runtime_reader = wal.reader();
     let (runtime_audit, runtime_requests) = mpsc::channel(runtime_policy.audit_queue.get());
     let writer = tokio::spawn(seal(

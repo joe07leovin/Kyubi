@@ -8,6 +8,43 @@ const SCHEMA_VERSION: i64 = 1;
 const MAX_SNAPSHOT_BYTES: usize = 64 * 1024;
 const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
 pub mod document;
+
+// A codec extension for historical v1 records, not a fallback to deployment defaults.
+// Verify the original body digest before calling this on stored revisions.
+pub(crate) fn decode_policy(body: &[u8]) -> Result<ConfigurationPolicy, ConfigurationError> {
+    if let Ok(policy) = serde_json::from_slice::<ConfigurationPolicy>(body) {
+        policy.validate()?;
+        return Ok(policy);
+    }
+    // Typed legacy decoding preserves duplicate/unknown-field rejection at every level.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct V1Policy {
+        runtime: RuntimePolicy,
+        ui: UiPolicy,
+        security: SecurityPolicy,
+        repository: RepositoryPolicy,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct LegacyRecovery {
+        recovery: RecoveryPolicy,
+    }
+    let old: V1Policy = serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?;
+    let frozen: LegacyRecovery =
+        toml::from_str(include_str!("../../../config/runtime-v1-recovery.toml"))
+            .map_err(|_| ConfigurationError::Invalid)?;
+    let policy = ConfigurationPolicy {
+        runtime: old.runtime,
+        ui: old.ui,
+        security: old.security,
+        repository: old.repository,
+        recovery: frozen.recovery,
+    };
+    policy.validate()?;
+    Ok(policy)
+}
+
 fn configure(db: &Connection) -> Result<(), ConfigurationError> {
     db.busy_timeout(Duration::ZERO).map_err(error)?;
     db.set_limit(
@@ -81,7 +118,8 @@ fn digest(parent: Option<Hash32>, by: &ActorId, at: TimestampMs, body: &[u8]) ->
 /// Hash only runtime-affecting values for the collector's active snapshot.
 /// Terminal-only edits do not masquerade as collector reconfiguration.
 pub fn runtime_digest(policy: &ConfigurationPolicy) -> Result<Hash32, ConfigurationError> {
-    let bytes = serde_json::to_vec(&policy.runtime).map_err(|_| ConfigurationError::Invalid)?;
+    let bytes = serde_json::to_vec(&(policy.runtime, policy.recovery))
+        .map_err(|_| ConfigurationError::Invalid)?;
     Ok(Hash32::from_bytes(Sha256::digest(bytes).into()))
 }
 /// Concrete local repository. SQLite writes must run off UI/hot-path threads.
@@ -215,9 +253,7 @@ impl Database {
         if digest(parent, &by, at, &body) != expected {
             return Err(ConfigurationError::Invalid);
         }
-        let policy: ConfigurationPolicy =
-            serde_json::from_slice(&body).map_err(|_| ConfigurationError::Invalid)?;
-        policy.validate()?;
+        let policy = decode_policy(&body)?;
         Ok(ConfigurationSnapshot {
             revision: expected,
             parent,
@@ -336,5 +372,94 @@ impl ConfigurationRepository for Database {
         .map_err(error)?;
         tx.commit().map_err(error)?;
         self.snapshot()
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod compatibility_tests {
+    use super::*;
+    #[test]
+    fn duplicate_settings_are_rejected_in_modern_and_legacy_revisions() {
+        let policy = bootstrap_policy().unwrap();
+        let modern = serde_json::to_string(&policy).unwrap();
+        let old = include_str!("../tests/fixtures/policy-v1.json").to_owned();
+        for body in [modern, old] {
+            let duplicate = body.replace(
+                "\"live_queue\":1024",
+                "\"live_queue\":1024,\"live_queue\":17",
+            );
+            assert_ne!(duplicate, body);
+            assert_eq!(
+                decode_policy(duplicate.as_bytes()),
+                Err(ConfigurationError::Invalid)
+            );
+        }
+    }
+    #[test]
+    fn old_revision_bytes_and_hash_survive_with_frozen_recovery_semantics() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.db");
+        let db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
+        let first = db.snapshot().unwrap();
+        let original = include_bytes!("../tests/fixtures/policy-v1.json").to_vec();
+        let old_hash = digest(None, &first.by, first.at, &original);
+        db.db
+            .execute(
+                "UPDATE revisions SET digest=?,body=?",
+                params![old_hash.to_string(), original],
+            )
+            .unwrap();
+        db.db
+            .execute("UPDATE desired SET digest=?", params![old_hash.to_string()])
+            .unwrap();
+        drop(db);
+        let mut different_seed = bootstrap_policy().unwrap();
+        different_seed.recovery.rescan_ms = std::num::NonZeroU64::new(77).unwrap();
+        let mut reopened = Database::open(&path, different_seed, TimestampMs::new(2)).unwrap();
+        let old = reopened.snapshot().unwrap();
+        assert_eq!(old.revision, old_hash);
+        let expected_recovery = RecoveryPolicy {
+            rescan_ms: std::num::NonZeroU64::new(2000).unwrap(),
+            settle_ms: std::num::NonZeroU64::new(5000).unwrap(),
+            job_capacity: std::num::NonZeroUsize::new(1024).unwrap(),
+            recent_per_channel: std::num::NonZeroUsize::new(50000).unwrap(),
+            read_slack_ms: std::num::NonZeroU64::new(60000).unwrap(),
+            timestamp_probe_records: std::num::NonZeroU32::new(1001).unwrap(),
+            live_busy_percent: std::num::NonZeroU32::new(50).unwrap(),
+        };
+        assert_eq!(old.policy.recovery, expected_recovery);
+        let mut interpreted = serde_json::to_value(old.policy).unwrap();
+        interpreted.as_object_mut().unwrap().remove("recovery");
+        assert_eq!(
+            interpreted,
+            serde_json::from_slice::<serde_json::Value>(&original).unwrap()
+        );
+        let retained: Vec<u8> = reopened
+            .db
+            .query_row(
+                "SELECT body FROM revisions WHERE digest=?",
+                params![old_hash.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(retained, original);
+        let mut policy = old.policy;
+        policy.recovery.job_capacity = std::num::NonZeroUsize::new(3).unwrap();
+        let next = reopened
+            .update(
+                old_hash,
+                policy,
+                ActorId::new("upgrade-test").unwrap(),
+                TimestampMs::new(3),
+            )
+            .unwrap();
+        assert_eq!(next.parent, Some(old_hash));
+        assert_eq!(
+            reopened
+                .history(next.revision, std::num::NonZeroUsize::new(10).unwrap())
+                .unwrap(),
+            vec![next, old]
+        );
     }
 }

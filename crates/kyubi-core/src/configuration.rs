@@ -93,6 +93,25 @@ pub struct RepositoryPolicy {
     /// Main database budget; rollback journal space is additional.
     pub max_database_bytes: NonZeroUsize,
 }
+/// Host-owned recovery scheduling and lookup budgets; no protocol rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecoveryPolicy {
+    /// Interval between searches for newly recoverable gaps.
+    pub rescan_ms: NonZeroU64,
+    /// Wait after reconnect for queued live values before history recovery.
+    pub settle_ms: NonZeroU64,
+    /// Maximum queued recovery jobs per source.
+    pub job_capacity: NonZeroUsize,
+    /// Recent dedupe keys retained per channel, supplementing verified WAL reads.
+    pub recent_per_channel: NonZeroUsize,
+    /// Receive/source-time allowance when locating the earliest WAL position.
+    pub read_slack_ms: NonZeroU64,
+    /// Maximum records inspected for a timestamp in one lookup probe.
+    pub timestamp_probe_records: NonZeroU32,
+    /// Pause history requests when live-queue usage exceeds this percentage.
+    pub live_busy_percent: NonZeroU32,
+}
 /// Complete versioned policy value. Missing/unknown/zero values fail closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,6 +124,8 @@ pub struct ConfigurationPolicy {
     pub security: SecurityPolicy,
     /// Local storage policy.
     pub repository: RepositoryPolicy,
+    /// Shared recovery scheduling and lookup budgets.
+    pub recovery: RecoveryPolicy,
 }
 impl ConfigurationPolicy {
     /// Administrative safety ceilings, independent of shipped deployment defaults.
@@ -118,8 +139,11 @@ impl ConfigurationPolicy {
         const MAX_SHUTDOWN_ATTEMPTS: u32 = 1000;
         let r = &self.runtime;
         let u = &self.ui;
+        let recovery = &self.recovery;
         crate::Limit::new(r.import_history_scan.get()).map_err(|_| ConfigurationError::Invalid)?;
         if u.event_poll_ms.get() > MAX_INPUT_POLL_MS
+            || recovery.live_busy_percent.get() > 100
+            || recovery.timestamp_probe_records.get() as usize > MAX_CAPACITY
             || r.max_source_workers.get() > MAX_CAPACITY
             || r.shutdown_attempts.get() > MAX_SHUTDOWN_ATTEMPTS
             || u.history_seconds.get() as usize > MAX_CAPACITY
@@ -140,6 +164,8 @@ impl ConfigurationPolicy {
                 r.audit_queue,
                 r.inspect_index_capacity,
                 u.business_catalog_capacity,
+                recovery.job_capacity,
+                recovery.recent_per_channel,
             ]
             .iter()
             .any(|v| v.get() > MAX_CAPACITY)
@@ -156,6 +182,9 @@ impl ConfigurationPolicy {
                 u.event_poll_ms,
                 u.redraw_ms,
                 u.head_poll_ms,
+                recovery.rescan_ms,
+                recovery.settle_ms,
+                recovery.read_slack_ms,
             ]
             .iter()
             .any(|v| v.get() > MAX_TIMER_MS)

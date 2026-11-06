@@ -107,8 +107,9 @@ smaller supporting-pass checklist. Current branch baseline: `3e9e439`.
 Ownership: core validates snapshots and repository CAS; kyubi-config owns the
 local storage/document adapter; CLI/TUI share the update action; component owners
 consume injected values. Adapter-specific policies stay in adapters. No new
-service, second store, protocol change or data format migration is authorized by
-this configuration work. Existing revision authority/history remains intact.
+service, second store, device/wire protocol change or WAL/outbox format migration
+is authorized by this configuration work. Settings-schema extensions require
+explicit compatibility evidence below; existing revision authority/history remains intact.
 
 ### Expanded production inventory and unresolved owners
 
@@ -120,7 +121,8 @@ production claims. These unresolved groups remain on the checklist above:
 
 | Owner / evidence | Classification and remaining work |
 |---|---|
-| `kyubi-bin/src/run_backfill.rs` | UNFINISHED: rescan/settle timers, jobs queue, recent dedupe capacity and read slack are operational policies still fixed in code. Inject owned policy without weakening dedupe/recovery. |
+| `kyubi-bin/src/run_backfill.rs` | Recovery host policy implemented for rescan/settle, queued jobs, recent dedupe capacity, read slack, timestamp probing and live-load threshold; verified in scoped native tests and config/TUI Linux checks. Core planner and adapter history policies below remain separate unfinished items. |
+| `kyubi-bin/src/run.rs` | UNFINISHED: slow-append warning threshold and startup lookup/window budgets still need classification/declarations beyond the already injected queue/timer policies. |
 | `kyubi-core/src/backfill.rs` | UNFINISHED: planner age/skew/chunk and dedupe defaults are operating values, not wire constants. Preserve explicit existing caller overrides. |
 | `kyubi-connectors/src/opcua/config.rs` | UNFINISHED: device timing/reconnect/browse defaults have existing channel-file overrides but code-owned defaults; TUI declaration coverage is incomplete. Queue sizing margin/floor and keepalive policy also need classification/ownership review. |
 | `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | UNFINISHED: internal handoff limits, request grouping, emitted-history capacity, certificate check/warning timing and browse traversal budgets need adapter declarations/injection. Keep actual node IDs, epoch conversion and policy codes fixed. |
@@ -149,3 +151,46 @@ adapter/egress/storage and other unresolved owners. CLI/TUI reuse the existing
 repository update, rather than a new store or lifecycle service. See the native
 workflow evidence in runtime-settings.md. No new adapter-host claim is made by
 this supporting change; its package-installation gates remain unfinished.
+
+### Active recovery-policy pass acceptance
+
+This pass addresses the existing host recovery owner within the same complete
+configuration checklist; it does not close adapter, WAL or publishing groups.
+Expose rescan/settle, job queue, recent dedupe cache, read slack, timestamp-probe
+scan and live-load threshold through an owned recovery snapshot. Preserve old
+revision bytes/digests/history with an explicit frozen v1 compatibility definition,
+not fallback to today's defaults. File/TUI must show/edit these fields and the
+running recovery owners must receive them. Keep restart-required activation,
+source scope, dedupe, WAL and supported callers intact. Exercise old-store and
+old-file compatibility, stale edits, changed runtime identity, bounded cache/load
+behavior and native file/TUI reopen. No new adapter/protocol dispatch is added.
+
+### Recovery-policy acceptance evidence (2026-11-06)
+
+- VERIFIED: seven host recovery tunables are declared in the owned defaults,
+  validated in core, injected once and editable through file and existing F1 UI.
+  Unit/range/activation/owner and non-secret treatment are in runtime-settings.md.
+- VERIFIED: a frozen historical v1 policy record protects every old numeric
+  field and recovery default. Reads retain original bytes/hash; edits append a
+  child. Current defaults cannot repair or reinterpret corrupt stored data.
+- VERIFIED: strict legacy/current duplicate rejection; v1 document upgrade;
+  missing-v2 rejection; stale edits; recovery changes affect runtime identity.
+- VERIFIED: cache eviction still resolves duplicates through verified WAL; the
+  configurable live-load gate always pauses at full capacity; full job queues
+  remain cancellable. Paused-clock regressions exercise both settle/rescan
+  interval orderings through the production scheduler.
+- VERIFIED: actual native file review/import and F1 load/edit/review/save/normal
+  exit plus CLI reopen retained non-default values. User demo state is untouched.
+- VERIFIED: pinned fmt, affected Clippy with warnings denied, focused native
+  recovery/runtime/reload/settings/backend tests and 12 architecture checks.
+  Final Linux amd64 config/TUI suite passed against the cached pinned toolchain
+  with networking disabled. One transient cached-image lookup failure was
+  diagnosed by inspecting the same image/context; the unchanged retry passed.
+- BLOCKED: private-origin delivery currently times out at GitHub SSH/HTTPS.
+  Changes are committed locally; a failed push must not be reported as delivered.
+- UNFINISHED: the complete configuration checklist still includes planner,
+  adapter, publishing, WAL, gateway and presentation owners listed above.
+  Installed-package adapter hosting is still a separate unfinished requirement.
+- UNVERIFIED: macOS/ARM/hardware/power-loss and production history-server behavior.
+  The optional secured-setup fixture was not configured and is not counted as
+  exercised live-collection evidence by this pass.

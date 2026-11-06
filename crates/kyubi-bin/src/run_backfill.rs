@@ -6,9 +6,9 @@
 //! queue), on startup and after each reconnect. What the worker recovers goes to the sealing
 //! stage on its own bounded channel, which the stage serves after live records.
 //!
-//! The log is read through a detached reader, so only what is durable is seen; the readings the
-//! sealing stage sealed lately are also kept in a bounded in-memory window ([`Recent`]) so that
-//! dedupe does not miss what the reader cannot see yet.
+//! Production uses the writer's verified live reader, which sees successful durable appends.
+//! A bounded recent window ([`Recent`]) supplements WAL lookup; eviction never makes this
+//! cache authoritative. Detached readers in other processes only see the acknowledged head.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::future::poll_fn;
@@ -29,31 +29,27 @@ use tokio_util::sync::CancellationToken;
 
 pub use kyubi_connectors::opcua::BackfillOutput;
 
-/// How often the log is looked at for new open gaps while connected.
-const RESCAN: Duration = Duration::from_secs(2);
-
-/// Gaps are handed to the worker this long after each (re)connect: the values the server queued
-/// during the outage arrive live first, so they are stored before backfill looks (dedupe only
-/// works on what is stored).
-const SETTLE: Duration = Duration::from_secs(5);
-
-/// Jobs waiting for the worker.
-const JOBS: usize = 1024;
-
-/// Most keys kept per channel in the recent window.
-const RECENT_PER_CHANNEL: usize = 50_000;
-
-/// Receive time and source time differ by at most this much; the log is read from this long
-/// before the span.
-const READ_SLACK_MS: i64 = 60_000;
-
 /// The keys of the readings the sealing stage sealed lately, per channel.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Recent {
+    policy: kyubi_core::configuration::RecoveryPolicy,
     keys: Mutex<HashMap<ChannelId, VecDeque<(RunId, DedupeKey)>>>,
 }
 
+impl Default for Recent {
+    fn default() -> Self {
+        Self::with_policy(crate::settings::bootstrap().recovery)
+    }
+}
 impl Recent {
+    /// Capture the host snapshot once; no settings access occurs per reading.
+    pub fn with_policy(policy: kyubi_core::configuration::RecoveryPolicy) -> Self {
+        Self {
+            policy,
+            keys: Mutex::new(HashMap::new()),
+        }
+    }
+
     /// Remembers a sealed record, if it is a reading with a source time.
     pub fn note(&self, record: &Record) {
         let Record::RawPayload(reading) = record else {
@@ -64,7 +60,7 @@ impl Recent {
         };
         let mut keys = self.keys.lock().unwrap_or_else(PoisonError::into_inner);
         let queue = keys.entry(reading.channel.id()).or_default();
-        if queue.len() >= RECENT_PER_CHANNEL {
+        if queue.len() >= self.policy.recent_per_channel.get() {
             queue.pop_front();
         }
         queue.push_back((reading.run, key));
@@ -102,7 +98,7 @@ fn record_time(record: &Record) -> Option<TimestampMs> {
 }
 
 /// The time of the first timed record at or after `seq`.
-async fn first_time_at(reader: &WalReader, seq: SeqId) -> Option<TimestampMs> {
+async fn first_time_at(reader: &WalReader, seq: SeqId, maximum: u32) -> Option<TimestampMs> {
     let mut replay = reader.replay(seq);
     let mut looked = 0_u32;
     while let Some(item) = poll_fn(|cx| replay.as_mut().poll_next(cx)).await {
@@ -111,7 +107,7 @@ async fn first_time_at(reader: &WalReader, seq: SeqId) -> Option<TimestampMs> {
             return Some(t);
         }
         looked += 1;
-        if looked > 1_000 {
+        if looked >= maximum {
             return None;
         }
     }
@@ -120,7 +116,7 @@ async fn first_time_at(reader: &WalReader, seq: SeqId) -> Option<TimestampMs> {
 
 /// The first id whose time is `target` or later (log order is time order, but for late backfilled
 /// readings, which only make the answer earlier, never later).
-async fn seq_from_time(reader: &WalReader, target: TimestampMs) -> SeqId {
+async fn seq_from_time(reader: &WalReader, target: TimestampMs, maximum: u32) -> SeqId {
     let Some(head) = reader.head() else {
         return SeqId::FIRST;
     };
@@ -128,7 +124,7 @@ async fn seq_from_time(reader: &WalReader, target: TimestampMs) -> SeqId {
     while lo < hi {
         let mid = lo + (hi - lo) / 2;
         let Ok(seq) = SeqId::new(mid) else { break };
-        match first_time_at(reader, seq).await {
+        match first_time_at(reader, seq, maximum).await {
             Some(t) if t < target => lo = mid + 1,
             _ => hi = mid,
         }
@@ -149,7 +145,10 @@ impl StoredReadings for StoredWindow {
         let mut found = self.recent.keys_in_since(channel, span, self.since);
         let from = seq_from_time(
             &self.reader,
-            TimestampMs::new(span.start.get().saturating_sub(READ_SLACK_MS)),
+            TimestampMs::new(span.start.get().saturating_sub(
+                i64::try_from(self.recent.policy.read_slack_ms.get()).unwrap_or(i64::MAX),
+            )),
+            self.recent.policy.timestamp_probe_records.get(),
         )
         .await;
         let from = from.max(self.since.unwrap_or(SeqId::FIRST));
@@ -174,20 +173,23 @@ impl StoredReadings for StoredWindow {
     }
 }
 
-/// The live queue is busy while more than half of it is waiting.
-struct QueueLoad(mpsc::WeakSender<Record>);
+/// Pause recovery above the configured percentage of live-queue occupancy.
+struct QueueLoad(mpsc::WeakSender<Record>, u32);
 
 impl LiveLoad for QueueLoad {
     fn busy(&self) -> bool {
-        self.0
-            .upgrade()
-            .is_some_and(|s| s.capacity() * 2 < s.max_capacity())
+        self.0.upgrade().is_some_and(|s| {
+            s.capacity() == 0
+                || (s.max_capacity() - s.capacity()) as u128 * 100
+                    > s.max_capacity() as u128 * u128::from(self.1)
+        })
     }
 }
 
 /// The gaps in the raw log no `GapRecovery` closes yet, kept up to date by reading only what is
 /// new each time.
 struct Pending {
+    policy: kyubi_core::configuration::RecoveryPolicy,
     reader: WalReader,
     log: LogId,
     wanted: HashSet<ChannelId>,
@@ -203,8 +205,15 @@ impl Pending {
             Some(from) => from,
             None => {
                 let ago = i64::try_from(self.max_age.as_millis()).unwrap_or(i64::MAX);
-                let oldest = now.get().saturating_sub(ago).saturating_sub(READ_SLACK_MS);
-                seq_from_time(&self.reader, TimestampMs::new(oldest)).await
+                let oldest = now.get().saturating_sub(ago).saturating_sub(
+                    i64::try_from(self.policy.read_slack_ms.get()).unwrap_or(i64::MAX),
+                );
+                seq_from_time(
+                    &self.reader,
+                    TimestampMs::new(oldest),
+                    self.policy.timestamp_probe_records.get(),
+                )
+                .await
             }
         };
         let from = from.max(self.since.unwrap_or(SeqId::FIRST));
@@ -265,8 +274,35 @@ pub struct DeviceBackfill {
     pub settings: BackfillSettings,
 }
 
+// Separate reconnect settling from periodic scans: either interval may be shorter.
+struct RecoverySchedule {
+    next: tokio::time::Instant,
+    settle: Duration,
+    rescan: Duration,
+}
+impl RecoverySchedule {
+    fn new(policy: kyubi_core::configuration::RecoveryPolicy) -> Self {
+        let settle = Duration::from_millis(policy.settle_ms.get());
+        Self {
+            next: tokio::time::Instant::now() + settle,
+            settle,
+            rescan: Duration::from_millis(policy.rescan_ms.get()),
+        }
+    }
+    fn scanned(&mut self) {
+        self.next = tokio::time::Instant::now() + self.rescan;
+    }
+    fn reconnected(&mut self) {
+        self.next = tokio::time::Instant::now() + self.settle;
+    }
+    async fn wait(&self) {
+        tokio::time::sleep_until(self.next).await;
+    }
+}
+
 /// Runs one device's backfill until `stop`.
 pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
+    let policy = b.recent.policy;
     let mut published = b.hub.subscribe();
     // Nothing to read from until the source has subscribed once.
     while !b.hub.connected() {
@@ -286,7 +322,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
             recent: b.recent.clone(),
             since: b.since,
         },
-        QueueLoad(b.live),
+        QueueLoad(b.live, policy.live_busy_percent.get()),
         b.hub.channels(),
         Arc::new(SystemClock::new()),
         b.run,
@@ -294,9 +330,10 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
         b.settings,
         b.out,
     );
-    let (jobs, jobs_rx) = mpsc::channel::<BackfillJob>(JOBS);
+    let (jobs, jobs_rx) = mpsc::channel::<BackfillJob>(policy.job_capacity.get());
     let worker = tokio::spawn(worker.run(jobs_rx, stop.clone()));
     let mut pending = Pending {
+        policy,
         reader: b.reader,
         log: b.log,
         wanted: b.channels,
@@ -306,10 +343,10 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
         since: b.since,
     };
     let mut sent: HashSet<RecordRef> = HashSet::new();
-    let mut ready_at = tokio::time::Instant::now() + SETTLE;
-    loop {
+    let mut schedule = RecoverySchedule::new(policy);
+    'schedule: loop {
         // Only while connected: the open gap of a running outage is not asked for.
-        if b.hub.connected() && tokio::time::Instant::now() >= ready_at {
+        if b.hub.connected() && tokio::time::Instant::now() >= schedule.next {
             pending.advance(crate::log_view::now()).await;
             sent.retain(|at| pending.open.contains_key(at));
             let fresh: Vec<(RecordRef, DataGap)> = pending
@@ -323,10 +360,11 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
             }
             for (at, gap) in fresh {
                 sent.insert(at.clone());
-                if jobs.send(BackfillJob { at, gap }).await.is_err() {
-                    return;
+                if !offer_job(&jobs, BackfillJob { at, gap }, &stop).await {
+                    break 'schedule;
                 }
             }
+            schedule.scanned();
         }
         tokio::select! {
             () = stop.cancelled() => break,
@@ -334,13 +372,26 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
                 if changed.is_err() {
                     break;
                 }
-                ready_at = tokio::time::Instant::now() + SETTLE;
+                schedule.reconnected();
             }
-            () = tokio::time::sleep(RESCAN.min(SETTLE)) => {}
+            () = schedule.wait(), if b.hub.connected() => {}
         }
     }
     drop(jobs);
     let _ = worker.await;
+}
+
+// Backpressure must never hide cancellation when an operator reduces queue capacity.
+async fn offer_job(
+    jobs: &mpsc::Sender<BackfillJob>,
+    job: BackfillJob,
+    stop: &CancellationToken,
+) -> bool {
+    tokio::select! {
+        biased;
+        () = stop.cancelled() => false,
+        result = jobs.send(job) => result.is_ok(),
+    }
 }
 
 #[cfg(test)]
@@ -438,6 +489,122 @@ mod tests {
 
     fn history_key(origin: i64, value: u32) -> DedupeKey {
         DedupeKey::of(&reading(600_000, origin, value, None)).unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn reconnect_settling_and_periodic_scans_follow_their_own_configured_intervals() {
+        for (settle_ms, rescan_ms) in [(20, 50), (50, 20)] {
+            let mut policy = crate::settings::bootstrap().recovery;
+            policy.settle_ms = std::num::NonZeroU64::new(settle_ms).unwrap();
+            policy.rescan_ms = std::num::NonZeroU64::new(rescan_ms).unwrap();
+            let mut schedule = RecoverySchedule::new(policy);
+            let began = tokio::time::Instant::now();
+            schedule.wait().await;
+            assert_eq!(began.elapsed(), Duration::from_millis(settle_ms));
+            schedule.scanned();
+            assert!(
+                tokio::time::timeout(Duration::from_millis(rescan_ms / 2), schedule.wait())
+                    .await
+                    .is_err()
+            );
+            schedule.wait().await;
+            assert_eq!(
+                began.elapsed(),
+                Duration::from_millis(settle_ms + rescan_ms)
+            );
+            schedule.reconnected();
+            schedule.wait().await;
+            assert_eq!(
+                began.elapsed(),
+                Duration::from_millis(settle_ms + rescan_ms + settle_ms)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_full_configured_job_queue_remains_cancellable() {
+        let (tx, _rx) = mpsc::channel(1);
+        let job = BackfillJob {
+            at: RecordRef {
+                log: LogId::raw(EdgeId::new("queue-test").unwrap()),
+                seq: SeqId::FIRST,
+            },
+            gap: DataGap {
+                channel: channel().id(),
+                cause: kyubi_core::GapCause::Disconnected,
+                last_seen: TimestampMs::new(1),
+                detected_at: TimestampMs::new(2),
+            },
+        };
+        tx.send(job.clone()).await.unwrap();
+        let stop = CancellationToken::new();
+        stop.cancel();
+        assert!(
+            !tokio::time::timeout(Duration::from_secs(1), offer_job(&tx, job, &stop))
+                .await
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn small_configured_cache_preserves_disk_dedupe_and_live_load_uses_configured_threshold()
+    {
+        let (_dir, wal, _) = window_near_live_value().await;
+        let mut policy = crate::settings::bootstrap().recovery;
+        policy.recent_per_channel = std::num::NonZeroUsize::new(1).unwrap();
+        policy.live_busy_percent = std::num::NonZeroU32::new(75).unwrap();
+        let recent = Arc::new(Recent::with_policy(policy));
+        recent.note(&Record::RawPayload(reading(600_000, 510_000, 7, None)));
+        recent.note(&Record::RawPayload(reading(600_001, 520_000, 9, None)));
+        assert_eq!(
+            recent
+                .keys
+                .lock()
+                .unwrap()
+                .get(&channel().id())
+                .unwrap()
+                .len(),
+            1
+        );
+        let stored = StoredWindow {
+            reader: wal.reader(),
+            recent,
+            since: None,
+        };
+        let window: DedupeWindow = stored
+            .keys_in(
+                &channel().id(),
+                TimeSpan {
+                    start: TimestampMs::new(509_000),
+                    end: TimestampMs::new(521_000),
+                },
+            )
+            .await
+            .into_iter()
+            .collect();
+        assert_eq!(
+            window.classify(&history_key(510_000, 7), SKEW),
+            DedupeMatch::Exact
+        );
+        let (tx, mut rx) = mpsc::channel::<Record>(4);
+        let load = QueueLoad(tx.downgrade(), policy.live_busy_percent.get());
+        for _ in 0..3 {
+            tx.send(Record::RawPayload(reading(600_000, 510_000, 7, None)))
+                .await
+                .unwrap();
+        }
+        assert!(!load.busy());
+        tx.send(Record::RawPayload(reading(600_000, 510_000, 7, None)))
+            .await
+            .unwrap();
+        assert!(load.busy());
+        assert!(
+            QueueLoad(tx.downgrade(), 100).busy(),
+            "full live queue always pauses recovery"
+        );
+        rx.recv().await.unwrap();
+        assert!(!load.busy());
+        wal.close().await.unwrap();
     }
 
     #[tokio::test]

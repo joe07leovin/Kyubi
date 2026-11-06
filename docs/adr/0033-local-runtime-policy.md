@@ -39,3 +39,14 @@ same update action as TUI edits. The file is a candidate, never an automatically
 active override or fallback. Existing revision bytes/history remain unchanged.
 This closes the file-interface gap for policies already in this schema; it does
 not claim the repository-wide tuning inventory is complete.
+
+## Recovery snapshot extension (2026-11-06)
+
+The shared recovery scheduling/cache/lookup policy extends captured runtime
+identity. Historical v1 JSON bodies remain byte-for-byte immutable and are hash
+checked before a frozen compatibility interpretation supplies the recovery
+behavior formerly fixed in host code. Today's bootstrap defaults are never a
+fallback for stored records. Later edits retain the old hash as their parent.
+Settings documents export version 2; the v1 reader uses the same compatibility
+interpretation, while missing v2 fields fail. This is a reader extension, not a
+rewrite of WAL or prior revision evidence. New fields require upgraded binaries.

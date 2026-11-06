@@ -21,7 +21,7 @@ For file-based editing, export the current complete policy to a **new** TOML fil
 
 ```text
 kyubi settings export runtime-settings.toml
-# Edit values under [policy.runtime], [policy.ui], [policy.security], [policy.repository].
+# Edit values under [policy.runtime], [policy.ui], [policy.security], [policy.repository], [policy.recovery].
 kyubi settings review runtime-settings.toml
 kyubi settings import runtime-settings.toml --review <review-digest> --by <actor>
 ```
@@ -37,7 +37,9 @@ The settings file is an explicitly reviewed candidate, **not a second live
 source** or an automatically watched override. The existing repository is the
 single desired-policy revision authority. File import and TUI edits call the
 same validation/update action; both produce the same revision/audit history.
-No store/schema migration or rewriting of previous revisions is involved.
+No existing revision bytes are rewritten. Version-two documents include recovery
+settings; version-one documents are read through the frozen compatibility definition
+described below.
 
 The store is `settings.db` in the selected workspace state directory, including
 an explicit `--state` override. It contains bounded, immutable numeric policy
@@ -60,6 +62,8 @@ the selected store and inject one validated snapshot into their owners.
   values and refuses live activation of a changed runtime policy. Runtime policy
   identity participates in the existing configuration fingerprint and activation
   WAL evidence. A stored revision is not proof of activation.
+- `recovery.*`: restart the collector; reopen the editor to load its new desired values.
+  These settings join runtime identity and are not hot-activated.
 - `ui.*`: reopen the terminal. CLI status reads the current freshness policy;
   an already open TUI keeps its captured policy until reopened.
 - `security.*`: applies to the next preparation/review. Policy changes invalidate
@@ -169,3 +173,55 @@ rationale review for implementation admission ceilings.
 | `security.validity_days` | Lifetime requested for newly generated identities. | days | `1..=36500` | certificate preparation; next reviewed preparation |
 | `security.certificate_bytes` | Maximum encoded public certificate bytes. | bytes | `1..=1073741824` | certificate preparation; next reviewed preparation |
 | `repository.max_database_bytes` | Main database budget; rollback journal space is additional. | bytes | `65536..=1073741824` | local repository; saving transaction |
+
+## Recovery settings and compatibility
+
+The recovery policy is host-owned, independent of a particular history protocol.
+All fields are non-secret; new-workspace defaults come from runtime-defaults.toml,
+and stored revisions remain authoritative. These fields appear automatically in
+F1 Ctrl+G and reviewed files through the shared numeric schema.
+
+| Setting | Meaning/unit | Accepted range | Owner/activation |
+|---|---|---|---|
+| `recovery.rescan_ms` | Gap rescan interval, milliseconds | `1..=2678400000` | recovery scheduler; collector restart |
+| `recovery.settle_ms` | Wait for queued live readings after reconnect, milliseconds | `1..=2678400000` | recovery scheduler; collector restart |
+| `recovery.job_capacity` | Queued jobs per source, items | `1..=1000000` | recovery worker; collector restart |
+| `recovery.recent_per_channel` | Supplementary recent dedupe keys per channel, items | `1..=1000000` | recent cache; collector restart |
+| `recovery.read_slack_ms` | Source/receive-time allowance for earliest WAL lookup, milliseconds | `1..=2678400000` | verified WAL lookup; collector restart |
+| `recovery.timestamp_probe_records` | Records scanned per timestamp probe, items | `1..=1000000` | verified WAL lookup; collector restart |
+| `recovery.live_busy_percent` | Pause recovery above this live-queue occupancy, percent (a full queue always pauses) | `1..=100` | live-first scheduling; collector restart |
+
+The cache supplements verified WAL reads; it is not evidence storage. Reducing
+read slack assumes the source/receive-time skew fits the chosen allowance and
+can narrow historical lookup coverage. Original evidence remains unchanged.
+
+Old stored revisions have no recovery group. The reader first verifies their
+original hashes, then interprets the omitted group using the frozen historical
+`config/runtime-v1-recovery.toml` definition. It never uses current deployment
+defaults to repair an old record. Changing defaults for a new workspace cannot
+change the interpretation of an old revision. Reads preserve exact original
+bytes/digests; a subsequent edit appends a complete child revision. Missing or
+invalid fields inside any declared group still fail validation.
+
+New settings documents use version 2 and require the complete recovery group.
+Version 1 documents remain supported with the same frozen semantics and their
+original expected revision; stale revision checks still apply. A v2 document
+missing recovery is rejected, rather than silently defaulted. Older binaries
+cannot interpret the new policy schema: upgrade/restart the collector and TUI
+together; no backward-binary compatibility is claimed for newly written fields.
+
+Recovery-policy verification (2026-11-06): old revision hashes/bytes and frozen
+semantics passed, including strict duplicate rejection; v1 document compatibility
+and missing-v2 rejection passed. Native tests cover runtime identity, restart-only
+selection, one-entry recent cache plus verified disk dedupe, configured live-load
+threshold, full-queue cancellation and independent settle/rescan timing in both
+orderings using Tokio's paused test clock. The existing file and TUI backend
+regressions passed. Actual native F1 loaded a reviewed file with job capacity 3,
+rescan 50 ms and settle 20 ms; review/Ctrl+S saved capacity 4, normal Esc/q exited,
+and CLI reopen retained it. No user demo state or PLC writes were used.
+
+The optional external secured-setup test was not exercised because its endpoint
+and fixture certificate were not configured; its early-return result is not
+live-collection evidence. Linux amd64 config/TUI checks passed, including an
+additional run with the cached pinned toolchain image and networking disabled.
+This does not qualify ARM/macOS, hardware recovery, or production history servers.
