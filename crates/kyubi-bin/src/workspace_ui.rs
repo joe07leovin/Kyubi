@@ -422,8 +422,13 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
         );
     }
     let channels = crate::channels::Channels::load(config)?;
-    let device = kyubi_connectors::opcua::OpcUaDevice::builder(&draft.id, &draft.endpoint)
-        .secured_strongest(true, trust)
+    let browse = kyubi_connectors::opcua::SetupBrowse::from_settings(&draft.adapter_settings)
+        .map_err(anyhow::Error::msg)?;
+    let device = browse
+        .apply(
+            kyubi_connectors::opcua::OpcUaDevice::builder(&draft.id, &draft.endpoint)
+                .secured_strongest(true, trust),
+        )
         .build()?;
     let edge = channels.edge_id(None)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -451,8 +456,9 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
         " (browse limit reached)"
     };
     let mut summary = format!(
-        "Connected. Discovered {} signals{scope}.",
-        report.variables.len()
+        "Connected. Discovered {} signals{scope}.\n{}",
+        report.variables.len(),
+        browse.summary()
     );
     if let Some(first) = report.variables.first() {
         use std::fmt::Write as _;
@@ -481,11 +487,14 @@ fn write_connection_proposal(
     validate_connection_endpoint(&draft.endpoint)?;
     use toml::Value::{Array, String as Text, Table};
     let security = toml::Table::from_iter([("mode".into(), Text("sign_and_encrypt".into()))]);
+    let browse = kyubi_connectors::opcua::SetupBrowse::from_settings(&draft.adapter_settings)
+        .map_err(anyhow::Error::msg)?;
     let device = toml::Table::from_iter([
         ("id".into(), Text(draft.id.clone())),
         ("endpoint".into(), Text(draft.endpoint.clone())),
         ("pki_dir".into(), Text(draft.trust_directory.clone())),
         ("security".into(), Table(security)),
+        ("browse".into(), toml::Value::try_from(&browse)?),
     ]);
     let opcua = toml::Table::from_iter([("device".into(), Array(vec![Table(device)]))]);
     let text = toml::to_string(&toml::Table::from_iter([("opcua".into(), Table(opcua))]))?;
@@ -529,6 +538,8 @@ struct ProposedDevice {
     endpoint: String,
     pki_dir: String,
     security: ProposedSecurity,
+    #[serde(default)]
+    browse: Option<kyubi_connectors::opcua::SetupBrowse>,
 }
 
 #[derive(Deserialize)]
@@ -556,6 +567,9 @@ fn read_connection_proposal(config: &Path, proposal: &Path) -> anyhow::Result<Pr
         anyhow::bail!("A new connection must use sign-and-encrypt");
     }
     validate_connection_endpoint(&device.endpoint)?;
+    if let Some(browse) = &device.browse {
+        browse.validate().map_err(anyhow::Error::msg)?;
+    }
     let trust = Path::new(&device.pki_dir);
     if !trust.is_absolute() || !trust.is_dir() {
         anyhow::bail!("The proposal's OPC UA trust directory is unavailable");
@@ -585,21 +599,36 @@ fn first_connection_candidate(
         anyhow::bail!("Adding a connection to an established workspace needs a combined revision");
     }
     let quote = |value: &str| toml::Value::String(value.to_owned()).to_string();
+    let browse = device
+        .browse
+        .as_ref()
+        .map(toml::to_string)
+        .transpose()?
+        .unwrap_or_default();
+    let browse = if browse.is_empty() {
+        browse
+    } else {
+        format!("[opcua.device.browse]\n{browse}")
+    };
     let candidate = format!(
         "{base}\n[[opcua.device]]\nid = {}\nendpoint = {}\npki_dir = {}\nsecurity = {{ mode = \"sign_and_encrypt\" }}\n",
         quote(&device.id),
         quote(&device.endpoint),
         quote(&device.pki_dir),
-    );
+    ) + &browse;
     Channels::parse(&candidate)?;
     Ok((
         mapping_commit::digest_of(candidate.as_bytes()),
         candidate,
         format!(
-            "{} at {} (PKI: {})",
+            "{} at {} (PKI: {})\n{}",
             device.id,
             device.endpoint,
-            trust.display()
+            trust.display(),
+            device.browse.as_ref().map_or_else(
+                || "Browse: legacy adapter defaults".into(),
+                |browse| browse.summary()
+            )
         ),
     ))
 }
@@ -762,6 +791,7 @@ fn additional_connection_candidate(
         id: device.id.clone(),
         endpoint: device.endpoint.clone(),
         pki_dir: device.pki_dir.clone(),
+        browse: device.browse.clone(),
     });
     collection.devices.push(Device {
         id: device.id.clone(),
@@ -789,8 +819,14 @@ fn additional_connection_candidate(
         mapping,
         collection,
         description: format!(
-            "{} at {} (PKI: {})",
-            device.id, device.endpoint, device.pki_dir
+            "{} at {} (PKI: {})\n{}",
+            device.id,
+            device.endpoint,
+            device.pki_dir,
+            device.browse.as_ref().map_or_else(
+                || "Browse: legacy adapter defaults".into(),
+                |browse| browse.summary()
+            )
         ),
     })
 }
@@ -1411,9 +1447,6 @@ fn opcua_setup_draft(
             .runtime_input_max_bytes,
     )?
     .validate_draft_details(draft)?;
-    if draft.adapter != "opcua" || draft.values.len() != 3 {
-        return Err("Unknown adapter or setup settings".into());
-    }
     let value = |key| {
         draft
             .values
@@ -1434,10 +1467,18 @@ fn opcua_setup_draft(
     } else {
         directory
     };
+    let adapter_settings = draft
+        .values
+        .iter()
+        .filter(|(key, _)| !matches!(key.as_str(), "id" | "endpoint" | "trust_directory"))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    kyubi_connectors::opcua::SetupBrowse::from_settings(&adapter_settings)?;
     Ok(ConnectionPreviewDraft {
         id,
         endpoint: value("endpoint")?,
         trust_directory: directory,
+        adapter_settings,
     })
 }
 impl Drop for Backend {

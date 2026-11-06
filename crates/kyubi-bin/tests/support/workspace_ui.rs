@@ -56,6 +56,7 @@ fn changed_security_policy_invalidates_an_existing_preparation_review() {
         id: "secure-new".into(),
         endpoint: "opc.tcp://localhost:4840".into(),
         trust_directory: trust.display().to_string(),
+        adapter_settings: Default::default(),
     };
     let review = setup_security::review(&config, &draft, "client_identity", None).unwrap();
     let mut db = kyubi_config::Database::open(
@@ -114,6 +115,7 @@ fn connection_preview_rejects_invalid_inputs_without_changing_configuration() {
         id: "preview".into(),
         endpoint: "not-an-opc-ua-endpoint".into(),
         trust_directory: "relative-pki".into(),
+        adapter_settings: Default::default(),
     };
     let error = preview_connection(&config, &draft).unwrap_err();
     assert!(error.to_string().contains("absolute path"));
@@ -139,6 +141,12 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
         id: "second-plc".into(),
         endpoint: "opc.tcp://127.0.0.1:4841".into(),
         trust_directory: dir.path().display().to_string(),
+        adapter_settings: [
+            ("browse_root".into(), "i=84".into()),
+            ("browse_max_depth".into(), "3".into()),
+            ("browse_max_nodes".into(), "17".into()),
+        ]
+        .into(),
     };
     backend.verified_connection = Some(draft.clone());
     backend.save_connection_proposal(&draft).unwrap();
@@ -179,6 +187,10 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
             .any(|connection| connection.id.as_str() == "second-plc")
     );
     let channels = load_for_edit(&config).unwrap();
+    let restored = &channels.opcua.devices[1].browse;
+    assert_eq!(restored.root.to_string(), "i=84");
+    assert_eq!(restored.max_depth.get(), 3);
+    assert_eq!(restored.max_nodes.get(), 17);
     let discovered = merge_discovery(
         &config,
         &DeviceId::new("second-plc").unwrap(),
@@ -216,7 +228,7 @@ fn live_secured_setup_collects_and_seals_from_the_reopened_connection() {
     let (dir, config) = fixture();
     let edge = Channels::load(&config).unwrap().edge_id(None).unwrap();
     let mut backend = Backend::new(&config, Some("fixture-operator".into())).unwrap();
-    let setup = kyubi_core::connection_setup::SetupDraft {
+    let mut setup = kyubi_core::connection_setup::SetupDraft {
         adapter: "opcua".into(),
         values: [
             ("id".into(), "second-plc".into()),
@@ -225,6 +237,11 @@ fn live_secured_setup_collects_and_seals_from_the_reopened_connection() {
         ]
         .into(),
     };
+    setup.values.extend([
+        ("browse_root".into(), "i=85".into()),
+        ("browse_max_depth".into(), "10".into()),
+        ("browse_max_nodes".into(), "10000".into()),
+    ]);
     let draft = opcua_setup_draft(&config, &setup).unwrap();
     let pki = Path::new(&draft.trust_directory);
     assert!(!pki.exists());
@@ -387,7 +404,7 @@ fn wait_connection_test(backend: &mut Backend) -> Result<String, String> {
 fn certificate_preparation_requires_confirmation_and_preserves_existing_identity() {
     let (_dir, config) = fixture();
     let mut backend = Backend::new(&config, None).unwrap();
-    let setup = kyubi_core::connection_setup::SetupDraft {
+    let mut setup = kyubi_core::connection_setup::SetupDraft {
         adapter: "opcua".into(),
         values: [
             ("id".into(), "new".into()),
@@ -396,6 +413,11 @@ fn certificate_preparation_requires_confirmation_and_preserves_existing_identity
         ]
         .into(),
     };
+    setup.values.extend([
+        ("browse_root".into(), "i=85".into()),
+        ("browse_max_depth".into(), "10".into()),
+        ("browse_max_nodes".into(), "10000".into()),
+    ]);
     let draft = opcua_setup_draft(&config, &setup).unwrap();
     let store = opcua::crypto::CertificateStore::new(Path::new(&draft.trust_directory));
     let review = backend
@@ -446,7 +468,7 @@ fn certificate_preparation_requires_confirmation_and_preserves_existing_identity
 fn server_trust_is_pinned_to_the_observed_connection_and_refuses_changed_material() {
     let (dir, config) = fixture();
     let mut backend = Backend::new(&config, None).unwrap();
-    let setup = kyubi_core::connection_setup::SetupDraft {
+    let mut setup = kyubi_core::connection_setup::SetupDraft {
         adapter: "opcua".into(),
         values: [
             ("id".into(), "new".into()),
@@ -458,6 +480,11 @@ fn server_trust_is_pinned_to_the_observed_connection_and_refuses_changed_materia
         ]
         .into(),
     };
+    setup.values.extend([
+        ("browse_root".into(), "i=85".into()),
+        ("browse_max_depth".into(), "10".into()),
+        ("browse_max_nodes".into(), "10000".into()),
+    ]);
     let draft = opcua_setup_draft(&config, &setup).unwrap();
     let store = opcua::crypto::CertificateStore::new(Path::new(&draft.trust_directory));
     store.ensure_pki_path().unwrap();
@@ -551,6 +578,7 @@ fn additional_connection_rejects_duplicate_stale_and_retained_draft_without_muta
         id: "second-plc".into(),
         endpoint: "opc.tcp://127.0.0.1:4841".into(),
         trust_directory: dir.path().display().to_string(),
+        adapter_settings: Default::default(),
     };
     backend.verified_connection = Some(draft.clone());
     backend.save_connection_proposal(&draft).unwrap();
@@ -589,6 +617,7 @@ fn additional_connection_cli_reviews_then_commits_the_same_combined_revision() {
         id: "cli-plc".into(),
         endpoint: "opc.tcp://127.0.0.1:4841".into(),
         trust_directory: dir.path().display().to_string(),
+        adapter_settings: Default::default(),
     };
     let proposal = write_connection_proposal(&crate::state::dir(&config), &draft).unwrap();
     add_first_connection(&config, &proposal, None).unwrap();
@@ -612,6 +641,7 @@ fn connection_save_requires_tested_settings_and_leaves_active_config_intact() {
         id: "preview".into(),
         endpoint: "opc.tcp://localhost".into(),
         trust_directory: dir.path().display().to_string(),
+        adapter_settings: Default::default(),
     };
     assert!(backend.save_connection_proposal(&draft).is_err());
     backend.verified_connection = Some(draft.clone());
@@ -637,6 +667,12 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
         id: "new-plc".into(),
         endpoint: "opc.tcp://localhost".into(),
         trust_directory: dir.path().display().to_string(),
+        adapter_settings: [
+            ("browse_root".into(), "i=84".into()),
+            ("browse_max_depth".into(), "4".into()),
+            ("browse_max_nodes".into(), "19".into()),
+        ]
+        .into(),
     };
     let proposal = write_connection_proposal(&state, &draft).unwrap();
     let (reviewed, _, _) = first_connection_candidate(&config, &proposal).unwrap();
@@ -664,6 +700,9 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
         panic!("expected one configured device");
     };
     assert_eq!(device.id.as_str(), draft.id);
+    assert_eq!(device.browse.root.to_string(), "i=84");
+    assert_eq!(device.browse.max_depth.get(), 4);
+    assert_eq!(device.browse.max_nodes.get(), 19);
     assert!(device.channels.is_empty());
     assert!(
         backend
@@ -1192,6 +1231,63 @@ fn settings_worker_reviews_saves_reopens_and_rejects_stale_edits() {
     let reopened = Backend::new(&config, None).unwrap();
     assert_eq!(reopened.policy.ui.freshness_ms.get(), 750);
     assert_eq!(std::fs::read(&config).unwrap(), original);
+}
+
+#[test]
+fn browse_settings_invalidate_test_evidence_and_retain_historical_proposals() {
+    let (dir, config) = fixture();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let schema = backend.setup_adapters().unwrap().remove(0);
+    let mut setup = schema.initial_draft().unwrap();
+    setup.values.insert("id".into(), "browse-options".into());
+    setup
+        .values
+        .insert("endpoint".into(), "opc.tcp://localhost".into());
+    setup
+        .values
+        .insert("trust_directory".into(), dir.path().display().to_string());
+    setup.values.insert("browse_max_nodes".into(), "17".into());
+    let original = opcua_setup_draft(&config, &setup).unwrap();
+    backend.verified_connection = Some(original.clone());
+    backend.save_connection_proposal(&original).unwrap();
+    let proposal = backend.saved_connection.as_ref().unwrap().1.clone();
+    let decoded = read_connection_proposal(&config, &proposal).unwrap();
+    assert_eq!(decoded.browse.unwrap().max_nodes.get(), 17);
+    setup.values.insert("browse_max_nodes".into(), "19".into());
+    let changed = opcua_setup_draft(&config, &setup).unwrap();
+    assert!(backend.save_connection_proposal(&changed).is_err());
+    setup
+        .values
+        .insert("browse_root".into(), "invalid-private-marker".into());
+    let error = opcua_setup_draft(&config, &setup).unwrap_err();
+    assert!(!error.contains("private-marker"));
+
+    let text = std::fs::read_to_string(proposal).unwrap();
+    let mut old: toml::Value = toml::from_str(&text).unwrap();
+    old["opcua"]["device"][0]
+        .as_table_mut()
+        .unwrap()
+        .remove("browse");
+    let old = toml::to_string(&old).unwrap();
+    let path = crate::state::dir(&config)
+        .join(CONNECTION_PROPOSALS)
+        .join(format!(
+            "{}.toml",
+            mapping_commit::digest_of(old.as_bytes())
+        ));
+    std::fs::write(&path, &old).unwrap();
+    assert!(
+        read_connection_proposal(&config, &path)
+            .unwrap()
+            .browse
+            .is_none()
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), old);
+
+    let old = r#"{"id":"legacy","endpoint":"opc.tcp://localhost","pki_dir":"/fixture"}"#;
+    let decoded: OpcUaConnection = serde_json::from_str(old).unwrap();
+    assert!(decoded.browse.is_none());
+    assert_eq!(serde_json::to_string(&decoded).unwrap(), old);
 }
 
 #[test]

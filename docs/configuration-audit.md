@@ -1,5 +1,98 @@
 # Configuration and coupling audit
 
+## Active adapter browse-settings pass (2026-11-06)
+
+Gate prerequisite: opcua_config::a_client_certificate_expiring_within_30_days_is_warned_about
+reproduces a pre-existing native certificate error both inside/outside sandbox:
+private key parent does not exist before private_directory. Library source confirms
+ensure_pki_path creates trusted/rejected directories only. Fix parent creation
+before protecting it, preserve explicit replacement and owner-only checks, reuse
+the failing regression and certificate tests. Commit this bug separately; it does
+not close any adapter/configuration acceptance item.
+
+Carry forward the entire configuration and plug-and-play acceptance checklists
+below and in rules.md; none is narrowed or closed by this supporting pass.
+Verified baseline: main 08faeb8, private joe07leovin/Kyubi origin. Preserve the
+pre-existing settings.rs working-copy state and user tools/local-demo.ps1.
+
+This pass covers OPC UA browse root/depth/node settings through the common
+declaration/file/F1 form, test device, proposal, activation and reopened consumer.
+Adapter-owned defaults and validation must preserve existing channels.toml custom
+values and historical proposals. Shared core carries only opaque adapter settings;
+the common TUI must gain no protocol fields or switches. Existing revision/review,
+stale-edit, security and bounded-worker infrastructure remains authoritative.
+
+Acceptance: non-default file and F1 values, adapter validation, actual consumer
+options, reviewed persistence/reopen, stale review and failed activation preserving
+prior data; native normal entry point and scoped pinned gates. No new device
+writes, trust bypass, store, service or dependency version. Classify root as
+operator scope, depth/node limits as deployment budgets, numeric representation
+limits as fixed definitions. Remaining OPC UA/MQTT/Python tuning and full package/
+handler/external-runtime/operator/WAL acceptance stay explicitly unfinished.
+
+Verification evidence for this pass:
+
+- VERIFIED scope/ownership: private origin and main 08faeb8 were checked before
+  editing. User local-demo and the existing settings.rs working-copy state are
+  excluded. No service/store, dependency version or WAL format was introduced;
+  build-time TOML reuses the already-pinned workspace dependency.
+- VERIFIED applicable configuration: owned root default i=85, depth
+  10 levels and 10000-node defaults generate the library defaults from adapter
+  metadata. Root syntax is adapter validated; positive u32 bounds describe the
+  existing representation. File/F1 share typed validation, while protocol syntax
+  and interpretation stay in the adapter. All three options are non-secret.
+- VERIFIED native operator path: disposable loopback simulator at
+  opc.tcp://127.0.0.1:64381, with sign-and-encrypt and certificate validation.
+  CLI template/review loaded depth 2 and node budget 17 into normal open
+  --setup-draft. In F1 the operator changed depth to 3 and root to i=84, prepared
+  the client identity through explicit review, and independently compared the
+  fixture server public-certificate SHA256
+  fd0f8d673d494e3f14e7b1494875b886da96b37a55e81cb9b6e0f127f2a4a4f1
+  before explicitly trusting it. The fixture server explicitly trusted only the
+  public client certificate. No automatic trust or private-key transfer.
+- VERIFIED consumer/activation/reopen: the live F1 test reported incomplete
+  discovery at the configured budget; review displayed exact root/depth/node
+  values. Confirmation stored i=84 / 3 / 17 in the original connection authority.
+  After normal exit, the CLI browse reopened it and reported i=84, exactly 17
+  nodes and max_nodes reached. This is real secured read-only discovery, not
+  proof of new collection or full installed-package/WAL acceptance.
+- VERIFIED targeted regressions: non-default values survive first connection
+  and established-workspace revision/reopen; changed options invalidate prior
+  successful-test evidence; invalid roots/ranges/unknown keys fail without value
+  echo; historical proposals and omitted revision fields retain their shape.
+  Existing base file, collection and mappings are preserved by activation tests.
+- VERIFIED prerequisite diagnosis: the certificate regression failed natively
+  both inside/outside sandbox, and on Linux. Creating the private-key parent
+  before protecting it made the native 42 configuration and 8 security tests
+  pass. Docker-dependent cases remain explicitly disabled in those suites;
+  the separately configured native simulator rehearsal is the live evidence.
+- Gate corrections: a test documentation header was added after Clippy refused
+  it; a nonexistent certificates test target was corrected to security. An old
+  Linux binary was detected after immutable snapshots preserved older source
+  timestamps; the disposable runner now refreshes copied timestamps. None of
+  these failed runs counts as a passed gate.
+- UNFINISHED full acceptance: all remaining OPC UA subscription/session/retry/
+  queue tuning; MQTT/Python tuning; editing existing connections through F1;
+  generic provider dispatch, installed packages, independent same-protocol and
+  external-process implementations, generic business lifecycle and collection/
+  WAL acceptance. macOS/ARM, real hardware and production storage remain
+  unverified. This supporting change cannot close either full checklist.
+
+Final scoped gates VERIFIED: pinned native fmt check, core/config/TUI/connectors/
+bin all-target Clippy with warnings denied, two new adapter tests, 26 workspace
+tests, config/TUI suites, 12 architecture tests and native rebuild. Native logs:
+TEMP/kyubi-browse-delivery.log and TEMP/kyubi-cert-parent-regressions.log.
+Fresh Linux amd64 snapshot passed fmt, affected Clippy, 43 adapter configuration
+tests, two new adapter tests and config/TUI suites. Log:
+TEMP/kyubi-certificate-check-c8e3d212e84c49748c2dfdd5dcf7bbfc.log.
+No ignored/full-workspace tests ran. Final rebuilt CLI repeated secured discovery
+with i=84 / 3 / 17. Independent verify retained four sealed records and matching
+WAL/ACKED head 514f7dfeebb28117784d44f7605ab2c22a79a0c157f5fcf8482d04097d9529b3;
+the existing fixture connection file retained SHA256
+5B2E229193AB504B8987356522BC8CFE002C012C8BD263D7CB3D97633E61F904.
+Native manual interaction was at 80x24; the shared controller's existing 80x24/
+160x50 render regressions passed. No production/hardware/ARM qualification claim.
+
 Baseline: `01a214d`, 2026-11-05. This is a repository-wide source inventory plus
 tracing of configuration/setup, activation, business delivery and presentation
 paths. It is not a claim that every line has been manually reviewed or that

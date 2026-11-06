@@ -31,6 +31,11 @@ select that same settings database and requires its own restart.
 Existing connection and mapping files remain supported; remaining tuning migrations
 are tracked in the [configuration audit](docs/configuration-audit.md).
 
+New native connections use the [shared connection form](docs/adapter-connection-setup.md).
+Adapter settings files can preload F1 for testing and reviewed activation; OPC UA
+declares its discovery root and depth/node budgets there. Full installed-package
+adapter hosting and generic business setup remain in development.
+
 The integration roadmap keeps both configurable JSON endpoints and vendor
 plugins on a shared Rust host. A bounded Rust [JSON projection](docs/json-flows.md)
 and a read-only [plugin process exchange](docs/plugin-process.md) are implemented.

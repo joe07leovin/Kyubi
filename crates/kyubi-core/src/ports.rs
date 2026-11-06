@@ -501,7 +501,7 @@ pub struct WorkspaceStoragePaths {
 
 /// Inputs for a proposed connection. The trust directory is a reference to
 /// existing certificate material and does not carry credentials.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ConnectionPreviewDraft {
     /// Proposed connection identifier.
     pub id: String,
@@ -509,6 +509,15 @@ pub struct ConnectionPreviewDraft {
     pub endpoint: String,
     /// Path to the adapter's certificate trust material.
     pub trust_directory: String,
+    /// Adapter-owned options, interpreted only by the registered implementation.
+    pub adapter_settings: std::collections::BTreeMap<String, String>,
+}
+impl std::fmt::Debug for ConnectionPreviewDraft {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConnectionPreviewDraft")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A review of the proposed configuration before it is written.

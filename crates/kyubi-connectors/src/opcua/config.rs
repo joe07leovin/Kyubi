@@ -817,6 +817,14 @@ impl Default for RawBrowse {
     }
 }
 
+pub(super) fn setup_browse_defaults() -> (String, u32, u32) {
+    (
+        defaults::browse_root(),
+        defaults::browse_max_depth(),
+        defaults::browse_max_nodes(),
+    )
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawChannel {
@@ -830,6 +838,9 @@ struct RawChannel {
 
 /// Defaults, as documented in ADR 0008.
 mod defaults {
+    mod browse {
+        include!(concat!(env!("OUT_DIR"), "/browse_defaults.rs"));
+    }
     pub(super) fn publishing_interval_ms() -> u64 {
         1_000
     }
@@ -872,14 +883,13 @@ mod defaults {
         15_000
     }
     pub(super) fn browse_root() -> String {
-        // The Objects folder.
-        "i=85".to_owned()
+        browse::ROOT.to_owned()
     }
     pub(super) fn browse_max_depth() -> u32 {
-        10
+        browse::DEPTH
     }
     pub(super) fn browse_max_nodes() -> u32 {
-        10_000
+        browse::NODES
     }
 }
 
@@ -1417,6 +1427,12 @@ impl OpcUaDeviceBuilder {
     pub fn browse_limits(mut self, max_depth: u32, max_nodes: u32) -> Self {
         self.raw.browse.max_depth = max_depth;
         self.raw.browse.max_nodes = max_nodes;
+        self
+    }
+
+    /// Sets the discovery root; the existing device validator checks its address.
+    pub fn browse_root(mut self, root: impl Into<String>) -> Self {
+        self.raw.browse.root = root.into();
         self
     }
 

@@ -33,6 +33,9 @@ pub(crate) struct OpcUaConnection {
     pub id: String,
     pub endpoint: String,
     pub pki_dir: String,
+    /// Absent historical entries retain their exact serialization and defaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browse: Option<kyubi_connectors::opcua::SetupBrowse>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -150,6 +153,10 @@ fn overlay(
                     .collect(),
                 ),
             );
+            if let Some(browse) = &connection.browse {
+                browse.validate().map_err(anyhow::Error::msg)?;
+                device.insert("browse".into(), toml::Value::try_from(browse)?);
+            }
             devices.push(toml::Value::Table(device));
         }
     }

@@ -159,3 +159,9 @@ bypassing testing/review or installing executable code. This is not package
 hosting or completion of the adapter settings checklist. Keep runtime tuning
 migration, provider dispatch, same-protocol replacement and external-process
 collection/WAL acceptance together on the existing complete checklist.
+
+The adapter browse-settings slice carries root/depth/node limits from the shared
+form through preview and both connection activation paths into reopened discovery.
+Historical omitted options retain their prior interpretation. This covers three
+OPC UA settings, not all adapter tuning or installed-package extensibility;
+remaining session/subscription/reconnect/queue and MQTT/Python settings stay open.

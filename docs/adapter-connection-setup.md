@@ -128,6 +128,29 @@ from the setup-backend/source rehearsal and render tests.
 
 ## Typed declarations and settings files
 
+Native OPC UA setup declares discovery scope and budgets alongside the endpoint:
+`browse_root` (node address, default `i=85`), `browse_max_depth` (levels, default
+10), and `browse_max_nodes` (visited nodes, default 10000). Positive 32-bit limits
+match the existing adapter representation. Defaults live in the adapter-owned
+declaration and generate library defaults at build time, without metadata reads
+per discovery or observation. Existing explicit channels.toml values still win.
+
+Use the normal `adapter-settings template --adapter opcua <new-file>` command,
+fill the connection fields and these options, then review and `open --setup-draft
+<file>`. F1 renders the same labelled fields. Editing any option invalidates test
+evidence. Testing uses the chosen root and limits; reaching a limit is reported
+as incomplete discovery. The overall test deadline remains host policy.
+
+After test and explicit review/confirmation, the exact options are stored in the
+existing first-connection file or established-workspace revision, not a new live
+settings authority. Reopening and subsequent discovery use those options. This
+configures a new connection; it does not add an editor for existing connections.
+Historical proposals/revision entries without browse options remain readable,
+retain their original bytes/serialized shape and legacy defaults. Old setup
+candidate files must be regenerated because their declaration binding changed.
+An older binary will reject newly extended revision entries; do not downgrade.
+Certificate preparation/trust still requires its existing explicit review.
+
 The shared form accepts adapter-declared text, base endpoint URIs, bounded whole
 numbers, finite decimals, booleans, named choices and credential references.
 Provided defaults are validated before rendering; invalid provided values never

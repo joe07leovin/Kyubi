@@ -34,3 +34,29 @@ label = "PKI directory (optional)"
 help = "Leave blank for a workspace-managed identity; Ctrl+P opens certificate preparation"
 required = false
 max_bytes = 32768
+
+[[adapter.fields]]
+id = "browse_root"
+label = "Browse root"
+help = "Node address to start discovery from; applied after reviewed activation"
+required = true
+max_bytes = 4096
+default = "i=85"
+
+[[adapter.fields]]
+id = "browse_max_depth"
+label = "Browse depth limit"
+help = "Maximum levels below the root; bounds each discovery traversal"
+required = true
+max_bytes = 10
+default = "10"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "levels" }
+
+[[adapter.fields]]
+id = "browse_max_nodes"
+label = "Browse node limit"
+help = "Maximum nodes visited per discovery; incomplete discovery is reported"
+required = true
+max_bytes = 10
+default = "10000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "nodes" }
