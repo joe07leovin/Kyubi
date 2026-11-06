@@ -1,5 +1,112 @@
 # Configuration and coupling audit
 
+### Declaration portability prerequisite
+
+Confirmed main 1ccf0dd/private origin with history work preserved separately.
+The actual native candidate for that committed declaration binds CRLF hash
+44a85e549838f207c31bba6c4528a465ee75c3b214c4fecf64a004a127ccfd62;
+the same Git declaration in LF hashes to
+6d90a36a59de818be28d588ef57a4d5837c14796f35f8e7907c74b10aa95c29a.
+The descriptor identity currently hashes raw line endings, making unchanged
+cross-platform declarations incompatible. Fix the shared bounded codec, not an
+OS/vendor branch. Accept canonical LF identity plus exact legacy raw/uniform-CRLF
+bindings for the same current declaration, without modifying submitted values or
+old files. Other byte changes, including defaults/capabilities, must stay stale.
+Verify TOML and JSON, both directions, legacy bindings, wrong identity, changed
+metadata and native CLI preflight/F1; run scoped native/Linux gates. Commit this
+bug separately from pending history settings. Full configuration/plug-and-play
+and pending cache/host work remain on their complete checklists below.
+
+VERIFIED in supporting commit fbe4093: six native codec tests include independent
+PLC/business declarations in TOML/JSON, both line-ending directions and old raw
+bindings. Actual metadata edits remain stale. CLI accepts the retained Windows
+candidate against the Git LF declaration and refuses changed metadata. Native F1
+loads a fresh LF candidate against built-in metadata with values intact and exits
+normally. Windows fmt/config+bin Clippy and Linux amd64 scoped config/connectors/
+TUI gates pass. The two retained 4/347-record WALs still match their prior sealed
+and acknowledged heads. SSH push is BLOCKED by publickey authentication; local
+commit retained. ARM/macOS and full installed-package qualification remain open.
+
+## Active history-request settings and cache audit
+
+Baseline main 1ccf0dd, private origin verified, rules.md and ADR 0015 reread.
+Preserve the pre-existing settings.rs working-copy state and user local-demo.
+Carry the complete configuration/plug-and-play checklists below, including the
+emitted-cache bound; a request-settings supporting commit cannot close them.
+
+Evidence: BackfillSettings::default still embeds request batch/rate/chunk count,
+retry/pause polling and request/overall timeout defaults. Native composition only
+injects common planner and dedupe policy, so these limits are not operator-owned
+yet. The private 100000-key Emitted cache also retains keys handed to an ordered
+sealing channel without acknowledgement. Exposing a smaller cache without proving
+that unsealed keys remain protected could weaken duplicate handling. Its budget
+and eviction/admission safety remain an explicit required follow-up.
+
+This supporting slice declares the seven request settings in adapter metadata,
+with a typed adapter-owned snapshot and generated legacy defaults. Reuse the
+existing file/F1/revision path and worker/query/continuation machinery. Composition
+only supplies its existing common planner/dedupe context to the adapter snapshot.
+No protocol fields in core/TUI, new services/stores or WAL format changes.
+
+Acceptance: units/bounds/default source/restart and authority declared; non-default
+file/F1 values survive first/additional activation and reopen; actual worker
+queries/rate/timeout controls receive them; missing legacy values retain their
+prior interpretation; invalid/stale/failed activation leaves prior state intact;
+normal native UI and scoped pinned Windows/Linux gates. History-capable server
+qualification must be named separately from no-history simulator and reader
+fixtures. Preserve request release, cancellation, emitted-key protection and
+seal-before-link ordering. Remaining caches/buffers, other adapter settings and
+full installed-package/operator acceptance remain unfinished.
+
+History-request supporting slice evidence (2026-11-06):
+
+- VERIFIED scope/ownership/agnosticism: adapter metadata and typed captured policy
+  own all seven request tunables. Composition injects the existing common planner
+  and dedupe context. No core/TUI protocol fields, vendor switches, dependencies,
+  per-reading storage access or second revision authority were added.
+- VERIFIED configuration/operator path: file template/review at native F1,
+  explicit client preparation and server fingerprint comparison, secured test,
+  review/activate and normal exit; batch 17 changed to 19 in the form. Reopened
+  native CLI successfully browsed the connection with all seven retained values.
+  Disposable active file SHA256:
+  abbdb9e9e92f60ec9531e81485928a612d693a1958001223679a5492e4ee2f01.
+  Every zero-valued history field is refused before connection; valid file stays
+  intact. First/additional persistence, stale/failed activation and retained
+  proposals have 26 passing native backend tests. These tests are not a manual
+  second-connection or history-capable wire qualification.
+- VERIFIED reuse/safety/bounds: existing worker, query and continuation machinery
+  retained. All 18 backfill unit tests pass, including non-default request fields,
+  750-ms retry, 250-ms request spacing, live-priority pause and values-before-link
+  ordering. Existing cancellation/continuation/retry tests pass. Defaults remain
+  the prior seven values, generated from metadata. Legacy omitted proposal fields
+  stay omitted. No WAL/approval/command changes. Remaining numeric literals in the
+  changed paths are unit conversions, representation bounds and test fixtures;
+  emitted cache 100000 is explicitly unresolved, not an immutable safety ceiling.
+- VERIFIED security/TUI: no password fields or secret output; public certificate
+  only copied. Test server dc93e3a4771f02351d470cd5a297b99ade10f761b90c7c0a511f2ce68c05a7f9
+  independently matches F1 review. Initial hostname mismatch was refused, then
+  corrected in the disposable server; validation was not bypassed. Shared form
+  scrolls to history fields at 80x24, shows units, progress/errors, structured
+  review and eligibility limitations. Existing 80x24/160x50 controller/render
+  checks passed on Linux; they are distinct from manual native interaction.
+- VERIFIED scoped gates: pinned native fmt; connectors/bin/config all-target
+  Clippy -D warnings; setup_browse/opcua_config, 18 backfill and 26 workspace
+  tests. Linux amd64 fmt, connectors/config/TUI Clippy and scoped adapter/config/
+  TUI suites pass on the working snapshot. A mistaken native test filter ran zero
+  tests and is not counted; the corrected workspace::ui::tests filter ran 26.
+- UNFINISHED qualification: history-capable server/hardware, ARM/macOS, production
+  soak and CLI signal shutdown. The pinned OPC-PLC fixture has no history; setup
+  discovery does not prove recovered history. Emitted-key cache admission/eviction,
+  channel/session settings, existing-connection editing and installed native/
+  external adapter lifecycle remain on the complete checklists. No full
+  configuration or plug-and-play completion claim is made.
+- VERIFIED documentation/delivery preparation: README, setup guide and delivery
+  roadmap reflect this supporting scope. Disposable simulator containers were
+  removed by exact verified identities; fixture state was retained. This pass
+  adds no commands, so separate approval/readback behavior is unchanged rather
+  than newly qualified. Private push remains BLOCKED by SSH publickey access;
+  local commits continue under the user's standing instruction.
+
 ## Active native delivery sizing pass
 
 Baseline main 3357600, verified private origin and preserved user edits; rules.md

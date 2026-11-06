@@ -19,7 +19,7 @@ use std::time::Duration;
 use anyhow::{Context as _, anyhow};
 use futures_core::Stream as _;
 use kyubi_connectors::SystemClock;
-use kyubi_connectors::opcua::{BackfillHub, BackfillSettings, OpcUaDevice, OpcUaSource};
+use kyubi_connectors::opcua::{BackfillHub, OpcUaDevice, OpcUaSource};
 use kyubi_core::{
     Alarm, AlarmKind, AlarmSink, AlarmSite, ChannelId, DataGap, EdgeId, GapCause, LogId,
     LogReplay as _, LogStore as _, Record, RunId, SeqId, Source, SourceChannel, SourceEvent,
@@ -595,11 +595,9 @@ impl SourceFactory {
                 out,
                 since: floor,
                 plan_capacity: self.planning.max_chunks,
-                settings: BackfillSettings {
-                    plan: self.planning.backfill_config(),
-                    dedupe_skew: self.dedupe_skew,
-                    ..BackfillSettings::default()
-                },
+                settings: device
+                    .history
+                    .settings(self.planning.backfill_config(), self.dedupe_skew),
             },
             stop.clone(),
         ));

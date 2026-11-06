@@ -16,6 +16,8 @@ pub use security_profile::OpcUaCertificateProfile;
 pub use setup::{SetupBrowse, SetupOptions, SetupTuning};
 mod config;
 mod history;
+mod history_policy;
+pub use history_policy::HistoryReadPolicy;
 mod history_support;
 mod insecure;
 mod mapping;

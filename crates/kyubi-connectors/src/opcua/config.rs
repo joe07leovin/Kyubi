@@ -137,6 +137,8 @@ pub struct OpcUaDevice {
     pub delivery_queue_max_bytes: NonZeroUsize,
     /// Where and how far browsing goes.
     pub browse: Browse,
+    /// History request budgets, independent of host planning and dedupe context.
+    pub history: super::HistoryReadPolicy,
     /// The channels subscribed, in file order. May be empty (browse only).
     pub channels: Vec<OpcUaChannel>,
 }
@@ -756,6 +758,8 @@ struct RawDevice {
     #[serde(default)]
     browse: RawBrowse,
     #[serde(default)]
+    history: super::HistoryReadPolicy,
+    #[serde(default)]
     channel: Vec<RawChannel>,
 }
 
@@ -874,6 +878,9 @@ pub(super) fn setup_browse_defaults() -> (String, u32, u32) {
         defaults::browse_max_nodes(),
     )
 }
+pub(super) const fn history_default_policy() -> super::HistoryReadPolicy {
+    defaults::declared::HISTORY_POLICY
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -888,7 +895,7 @@ struct RawChannel {
 
 /// Defaults, as documented in ADR 0008.
 mod defaults {
-    mod declared {
+    pub(super) mod declared {
         include!(concat!(env!("OUT_DIR"), "/adapter_defaults.rs"));
     }
     pub(super) const fn delivery_queue_min_values() -> usize {
@@ -1091,6 +1098,7 @@ impl RawDevice {
             delivery_queue_policy,
             delivery_queue_max_bytes,
             browse,
+            history: self.history,
             channels,
         })
     }
@@ -1371,6 +1379,7 @@ impl OpcUaDevice {
                 delivery_queue_min_values: defaults::delivery_queue_min_values(),
                 delivery_queue_publish_margin: defaults::delivery_queue_publish_margin(),
                 browse: RawBrowse::default(),
+                history: super::HistoryReadPolicy::default(),
                 channel: Vec::new(),
             },
         }
@@ -1505,6 +1514,11 @@ impl OpcUaDeviceBuilder {
     /// Sets the discovery root; the existing device validator checks its address.
     pub fn browse_root(mut self, root: impl Into<String>) -> Self {
         self.raw.browse.root = root.into();
+        self
+    }
+    /// Injects validated, captured history request limits without changing planner context.
+    pub fn history_policy(mut self, policy: super::HistoryReadPolicy) -> Self {
+        self.raw.history = policy;
         self
     }
 

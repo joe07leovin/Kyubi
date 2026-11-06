@@ -145,6 +145,74 @@ fn delivery_sizing_options_roundtrip_without_shared_host_fields() {
     }
 }
 
+#[test]
+fn history_policy_retains_legacy_defaults_and_explicit_host_context() {
+    use kyubi_connectors::opcua::{BackfillSettings, HistoryReadPolicy, SetupOptions, SetupTuning};
+    use std::time::Duration;
+    let old = BackfillSettings::default();
+    assert_eq!(old.chunk_values.get(), 1000);
+    assert_eq!(old.max_requests_per_s.get(), 2);
+    assert_eq!(old.max_values_per_chunk.get(), 1000000);
+    assert_eq!(old.retry_after, Duration::from_secs(60));
+    assert_eq!(old.pause_poll, Duration::from_millis(250));
+    assert_eq!(old.request_timeout, Duration::from_secs(10));
+    assert_eq!(old.overall_timeout, Duration::from_secs(300));
+    let mut values = declared_options();
+    for (key, value) in [
+        ("history_chunk_values", "17"),
+        ("history_max_requests_per_s", "4"),
+        ("history_max_values_per_chunk", "47"),
+        ("history_retry_after_ms", "750"),
+        ("history_pause_poll_ms", "5"),
+        ("history_request_timeout_ms", "11"),
+        ("history_overall_timeout_ms", "29"),
+    ] {
+        values.insert(key.into(), value.into());
+    }
+    let options = SetupOptions::from_settings(&values).unwrap();
+    let text = toml::to_string(&options.tuning).unwrap();
+    let tuning: SetupTuning = toml::from_str(&text).unwrap();
+    let device = tuning
+        .apply(OpcUaDevice::builder("fixture", "opc.tcp://localhost:4840"))
+        .build()
+        .unwrap();
+    let plan = kyubi_core::BackfillConfig {
+        max_age: Duration::from_secs(123),
+        ..Default::default()
+    };
+    let settings = device.history.settings(plan, Duration::from_millis(3));
+    assert_eq!(settings.plan.max_age, Duration::from_secs(123));
+    assert_eq!(settings.dedupe_skew, Duration::from_millis(3));
+    assert_eq!(settings.chunk_values.get(), 17);
+    assert_eq!(settings.max_requests_per_s.get(), 4);
+    assert_eq!(settings.max_values_per_chunk.get(), 47);
+    assert_eq!(settings.retry_after, Duration::from_millis(750));
+    assert_eq!(settings.pause_poll, Duration::from_millis(5));
+    assert_eq!(settings.request_timeout, Duration::from_millis(11));
+    assert_eq!(settings.overall_timeout, Duration::from_millis(29));
+    for field in [
+        "chunk_values",
+        "max_requests_per_s",
+        "max_values_per_chunk",
+        "retry_after_ms",
+        "pause_poll_ms",
+        "request_timeout_ms",
+        "overall_timeout_ms",
+    ] {
+        assert!(
+            toml::from_str::<HistoryReadPolicy>(&format!("{field} = 0")).is_err(),
+            "{field}"
+        );
+    }
+    let partial: HistoryReadPolicy = toml::from_str("chunk_values = 17").unwrap();
+    assert_eq!(partial.chunk_values.get(), 17);
+    assert_eq!(partial.max_requests_per_s.get(), 2);
+    assert!(toml::from_str::<HistoryReadPolicy>("unknown_budget = 1").is_err());
+    let legacy: SetupTuning = toml::from_str("").unwrap();
+    assert!(legacy.history.is_none());
+    assert!(toml::to_string(&legacy).unwrap().is_empty());
+}
+
 /// Explicitly configured secured simulator rehearsal; no endpoint is used when unset.
 #[tokio::test]
 async fn live_reviewed_delivery_policy_sizes_the_reopened_subscription() {

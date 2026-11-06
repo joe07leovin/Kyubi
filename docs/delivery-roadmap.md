@@ -52,6 +52,14 @@ regressions, documentation and verified private delivery. Platform/hardware and
 GMP/GAMP/CFR qualification remain a separate evidence track. ML is deferred.
 Supporting commits do not close these outcomes or waive unfinished acceptance.
 
+Configuration support now includes file/F1 native history request limits and
+line-ending-portable declaration bindings. Non-default settings survive reviewed
+activation and reopen; worker tests cover request/rate/retry consumption. The
+no-history simulator does not qualify recovered history. The emitted-key cache
+budget and remaining inventory are still open; see the evidence and full
+checklist in the configuration audit. Installed-package adapter work remains
+next in the accepted order after the configuration contract is satisfied.
+
 ## Current operator priority (2026-11-05)
 
 The resumed sequence starts with [scoped platform checks](verification-roadmap.md),

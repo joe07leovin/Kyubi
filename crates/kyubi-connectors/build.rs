@@ -54,10 +54,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             key.to_ascii_uppercase()
         ));
     }
+    let mut history_fields = String::new();
+    for (key, field, primitive) in [
+        ("history_chunk_values", "chunk_values", "u32"),
+        ("history_max_requests_per_s", "max_requests_per_s", "u32"),
+        (
+            "history_max_values_per_chunk",
+            "max_values_per_chunk",
+            "usize",
+        ),
+        ("history_retry_after_ms", "retry_after_ms", "u64"),
+        ("history_pause_poll_ms", "pause_poll_ms", "u64"),
+        ("history_request_timeout_ms", "request_timeout_ms", "u64"),
+        ("history_overall_timeout_ms", "overall_timeout_ms", "u64"),
+    ] {
+        let value: u64 = default(key)?.parse()?;
+        let nonzero = match primitive {
+            "u32" => {
+                std::num::NonZeroU32::new(u32::try_from(value)?)
+                    .ok_or("History defaults must be positive")?;
+                "std::num::NonZeroU32"
+            }
+            "usize" => {
+                std::num::NonZeroUsize::new(usize::try_from(value)?)
+                    .ok_or("History defaults must be positive")?;
+                "std::num::NonZeroUsize"
+            }
+            _ => {
+                std::num::NonZeroU64::new(value).ok_or("History defaults must be positive")?;
+                "std::num::NonZeroU64"
+            }
+        };
+        history_fields.push_str(&format!("{field}: match {nonzero}::new({value}) {{ Some(value) => value, None => panic!(\"Invalid generated history default\") }},\n"));
+    }
+    let history = format!(
+        "pub(crate) const HISTORY_POLICY: crate::opcua::HistoryReadPolicy = crate::opcua::HistoryReadPolicy {{ {history_fields} }};\n"
+    );
     std::fs::write(
         std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("adapter_defaults.rs"),
         format!(
-            "pub(super) const ROOT:&str={root:?};\npub(super) const DEPTH:u32={depth};\npub(super) const NODES:u32={nodes};\n{numeric}"
+            "pub(super) const ROOT:&str={root:?};\npub(super) const DEPTH:u32={depth};\npub(super) const NODES:u32={nodes};\n{numeric}{history}"
         ),
     )?;
     Ok(())

@@ -194,6 +194,36 @@ acceptance work. Numeric unit conversions, percentage arithmetic and integer
 representation bounds remain fixed definitions; unresolved operating constants
 must not be reclassified as immutable protocol values merely to close the audit.
 
+History request policy is also captured per native connection. The same file/F1
+declaration supplies these positive whole-number settings:
+
+| Setting | Meaning / unit | Default |
+|---|---|---|
+| history_chunk_values | Values requested per HistoryRead page | 1000 |
+| history_max_requests_per_s | Request rate, including continuation pages, requests/s | 2 |
+| history_max_values_per_chunk | Returned values per planned chunk | 1000000 |
+| history_retry_after_ms | Retry / unknown-support recheck delay, ms | 60000 |
+| history_pause_poll_ms | Live-priority pause polling, ms | 250 |
+| history_request_timeout_ms | One protocol request timeout, ms | 10000 |
+| history_overall_timeout_ms | Complete planned chunk timeout, ms | 300000 |
+
+Request batch/rate fit u32. The chunk cap must also fit the target platform's
+usize; durations and count settings fit the existing signed TOML representation.
+Defaults are compiled from adapter metadata, not read in the observation loop.
+The existing first-connection file or established immutable workspace revision
+is the sole authority, with the same stale-review and restart behavior described
+above. In channels.toml the corresponding names, without the `history_` prefix,
+live under `[opcua.device.history]`. Missing legacy fields retain prior defaults;
+supplied zero, unknown fields and out-of-range representations are rejected.
+
+These settings do not enable history on a server or grant access. Eligibility is
+checked per tag during collection. Core still owns gap planning and dedupe context;
+the adapter owns requests, continuation release, rate limits and timeouts. Values
+remain ordered before recovery links. The emitted-key cache budget is still an
+unresolved configuration item: changing it requires proving protection of values
+awaiting sealing, not simply reducing an eviction constant. A no-history simulator
+can qualify setup and live collection, but cannot qualify historical recovery.
+
 Native OPC UA setup declares discovery scope and budgets alongside the endpoint:
 `browse_root` (node address, default `i=85`), `browse_max_depth` (levels, default
 10), and `browse_max_nodes` (visited nodes, default 10000). Positive 32-bit limits

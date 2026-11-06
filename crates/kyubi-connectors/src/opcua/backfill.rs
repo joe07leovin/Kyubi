@@ -128,17 +128,8 @@ pub struct BackfillSettings {
 
 impl Default for BackfillSettings {
     fn default() -> Self {
-        Self {
-            plan: BackfillConfig::default(),
-            chunk_values: NonZeroU32::MIN.saturating_add(999),
-            max_requests_per_s: NonZeroU32::MIN.saturating_add(1),
-            max_values_per_chunk: NonZeroUsize::MIN.saturating_add(999_999),
-            retry_after: Duration::from_secs(60),
-            dedupe_skew: kyubi_core::DEFAULT_DEDUPE_SKEW,
-            pause_poll: Duration::from_millis(250),
-            request_timeout: Duration::from_secs(10),
-            overall_timeout: Duration::from_secs(300),
-        }
+        super::HistoryReadPolicy::default()
+            .settings(BackfillConfig::default(), kyubi_core::DEFAULT_DEDUPE_SKEW)
     }
 }
 
@@ -734,6 +725,7 @@ mod tests {
     struct FakeHistory {
         answers: Arc<Mutex<VecDeque<Result<RawHistory, HistoryError>>>>,
         calls: Arc<Mutex<Vec<(TimestampMs, Instant)>>>,
+        queries: Arc<Mutex<Vec<RawHistoryQuery>>>,
     }
 
     impl FakeHistory {
@@ -751,6 +743,7 @@ mod tests {
 
     impl HistoryReader for FakeHistory {
         async fn read(&self, query: &RawHistoryQuery) -> Result<RawHistory, HistoryError> {
+            self.queries.lock().unwrap().push(query.clone());
             self.calls
                 .lock()
                 .unwrap()
@@ -809,8 +802,6 @@ mod tests {
 
         /// Runs `jobs` to the end and returns everything sealed, in order.
         async fn run(&self, jobs: Vec<BackfillJob>) -> Vec<BackfillOutput> {
-            let (out, mut sealed) = mpsc::channel(1000);
-            let (send, recv) = mpsc::channel(10);
             let settings = BackfillSettings {
                 plan: BackfillConfig {
                     max_age: Duration::from_secs(1000),
@@ -819,6 +810,16 @@ mod tests {
                 },
                 ..BackfillSettings::default()
             };
+            self.run_with_settings(jobs, settings).await
+        }
+
+        async fn run_with_settings(
+            &self,
+            jobs: Vec<BackfillJob>,
+            settings: BackfillSettings,
+        ) -> Vec<BackfillOutput> {
+            let (out, mut sealed) = mpsc::channel(1000);
+            let (send, recv) = mpsc::channel(10);
             let worker = BackfillWorker::new(
                 self.history.clone(),
                 self.support.clone(),
@@ -855,6 +856,57 @@ mod tests {
                 BackfillOutput::Value(_) => None,
             })
             .collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn captured_history_settings_reach_requests_pause_rate_and_retry() {
+        let rig = Rig::new(
+            HistorySupport::Supported,
+            vec![
+                Err(io_error()),
+                history(vec![value(500, 1.0)], HistoryEnd::Complete),
+                history(vec![value(560, 2.0)], HistoryEnd::Complete),
+            ],
+        );
+        let policy: crate::opcua::HistoryReadPolicy = toml::from_str(
+            "chunk_values = 17\nmax_requests_per_s = 4\nmax_values_per_chunk = 47\nretry_after_ms = 750\npause_poll_ms = 5\nrequest_timeout_ms = 11\noverall_timeout_ms = 29"
+        ).unwrap();
+        let settings = policy.settings(
+            BackfillConfig {
+                max_age: Duration::from_secs(1000),
+                skew_margin: Duration::from_secs(5),
+                chunk_span: Duration::from_secs(60),
+            },
+            Duration::ZERO,
+        );
+        rig.live.0.store(true, Ordering::SeqCst);
+        let live = rig.live.clone();
+        let release = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(13)).await;
+            live.0.store(false, Ordering::SeqCst);
+        });
+        let began = Instant::now();
+        let output = rig
+            .run_with_settings(vec![job(kyubi_core::GapCause::Disconnected)], settings)
+            .await;
+        release.await.unwrap();
+        let calls = rig.history.calls();
+        assert_eq!(calls.len(), 3);
+        assert!(calls[0].1 - began >= Duration::from_millis(15));
+        assert!(calls[0].1 - began < Duration::from_millis(30));
+        assert!(calls[1].1 - calls[0].1 >= Duration::from_millis(750));
+        assert!(calls[1].1 - calls[0].1 < Duration::from_millis(800));
+        assert!(calls[2].1 - calls[1].1 >= Duration::from_millis(250));
+        assert!(calls[2].1 - calls[1].1 < Duration::from_millis(300));
+        for query in rig.history.queries.lock().unwrap().iter() {
+            assert_eq!(query.chunk_values.get(), 17);
+            assert_eq!(query.max_values.get(), 47);
+            assert_eq!(query.request_timeout, Duration::from_millis(11));
+            assert_eq!(query.overall_timeout, Duration::from_millis(29));
+            assert_eq!(query.min_interval, Duration::from_millis(250));
+        }
+        assert_eq!(origins(&output), [500, 560]);
+        assert!(matches!(output.last(), Some(BackfillOutput::Link(_))));
     }
 
     fn origins(out: &[BackfillOutput]) -> Vec<i64> {

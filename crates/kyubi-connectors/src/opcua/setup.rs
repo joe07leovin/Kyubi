@@ -34,6 +34,9 @@ pub struct SetupTuning {
     /// Positive publishes' worth of buffering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_queue_publish_margin: Option<usize>,
+    /// Optional historical request settings, omitted by older proposals/revisions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<super::HistoryReadPolicy>,
 }
 /// Explicit reconnect settings; the existing validator checks their relationship.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,6 +140,7 @@ impl SetupOptions {
                 .map(usize::try_from)
                 .transpose()
                 .map_err(|_| "Delivery margin exceeds this platform's capacity")?;
+        let history = super::HistoryReadPolicy::take_settings(&mut remaining)?;
         if !remaining.is_empty() {
             return Err("Unknown OPC UA adapter setting".into());
         }
@@ -152,6 +156,7 @@ impl SetupOptions {
                 delivery_queue_size,
                 delivery_queue_min_values,
                 delivery_queue_publish_margin,
+                history,
             },
         })
     }
@@ -217,6 +222,9 @@ impl SetupTuning {
         if let Some(publishes) = self.delivery_queue_publish_margin {
             builder = builder.delivery_queue_publish_margin(publishes);
         }
+        if let Some(history) = self.history {
+            builder = builder.history_policy(history);
+        }
         builder
     }
     /// Plain labelled review details, never a raw transport document.
@@ -257,6 +265,9 @@ impl SetupTuning {
             || "Delivery queue: automatic from server-revised rates".into(),
             |size| format!("Delivery queue: {size} values"),
         ));
+        if let Some(history) = self.history {
+            lines.push(history.summary());
+        }
         lines.join("\n")
     }
 }

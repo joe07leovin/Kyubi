@@ -175,6 +175,13 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
             ("delivery_queue_size".into(), "64".into()),
             ("delivery_queue_min_values".into(), "48".into()),
             ("delivery_queue_publish_margin".into(), "5".into()),
+            ("history_chunk_values".into(), "17".into()),
+            ("history_max_requests_per_s".into(), "4".into()),
+            ("history_max_values_per_chunk".into(), "47".into()),
+            ("history_retry_after_ms".into(), "750".into()),
+            ("history_pause_poll_ms".into(), "5".into()),
+            ("history_request_timeout_ms".into(), "11".into()),
+            ("history_overall_timeout_ms".into(), "29".into()),
         ]
         .into(),
     };
@@ -218,6 +225,13 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
     );
     let channels = load_for_edit(&config).unwrap();
     let restored_device = &channels.opcua.devices[1];
+    assert_eq!(restored_device.history.chunk_values.get(), 17);
+    assert_eq!(restored_device.history.max_requests_per_s.get(), 4);
+    assert_eq!(restored_device.history.max_values_per_chunk.get(), 47);
+    assert_eq!(restored_device.history.retry_after_ms.get(), 750);
+    assert_eq!(restored_device.history.pause_poll_ms.get(), 5);
+    assert_eq!(restored_device.history.request_timeout_ms.get(), 11);
+    assert_eq!(restored_device.history.overall_timeout_ms.get(), 29);
     assert_eq!(
         restored_device.delivery_queue_policy.minimum_values().get(),
         48
@@ -766,6 +780,13 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
             ("delivery_queue_size".into(), "64".into()),
             ("delivery_queue_min_values".into(), "48".into()),
             ("delivery_queue_publish_margin".into(), "5".into()),
+            ("history_chunk_values".into(), "17".into()),
+            ("history_max_requests_per_s".into(), "4".into()),
+            ("history_max_values_per_chunk".into(), "47".into()),
+            ("history_retry_after_ms".into(), "750".into()),
+            ("history_pause_poll_ms".into(), "5".into()),
+            ("history_request_timeout_ms".into(), "11".into()),
+            ("history_overall_timeout_ms".into(), "29".into()),
         ]
         .into(),
     };
@@ -798,6 +819,13 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
     assert_eq!(device.browse.root.to_string(), "i=84");
     assert_eq!(device.browse.max_depth.get(), 4);
     assert_eq!(device.browse.max_nodes.get(), 19);
+    assert_eq!(device.history.chunk_values.get(), 17);
+    assert_eq!(device.history.max_requests_per_s.get(), 4);
+    assert_eq!(device.history.max_values_per_chunk.get(), 47);
+    assert_eq!(device.history.retry_after_ms.get(), 750);
+    assert_eq!(device.history.pause_poll_ms.get(), 5);
+    assert_eq!(device.history.request_timeout_ms.get(), 11);
+    assert_eq!(device.history.overall_timeout_ms.get(), 29);
     assert_eq!(device.delivery_queue_policy.minimum_values().get(), 48);
     assert_eq!(device.delivery_queue_policy.publish_margin().get(), 5);
     assert_eq!(device.publishing_interval, Duration::from_millis(250));
