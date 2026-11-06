@@ -21,7 +21,7 @@ For file-based editing, export the current complete policy to a **new** TOML fil
 
 ```text
 kyubi settings export runtime-settings.toml
-# Edit values under [policy.runtime], [policy.ui], [policy.security], [policy.repository], [policy.recovery], [policy.planning].
+# Edit declared [policy.*] groups; the export includes every current field.
 kyubi settings review runtime-settings.toml
 kyubi settings import runtime-settings.toml --review <review-digest> --by <actor>
 ```
@@ -37,9 +37,9 @@ The settings file is an explicitly reviewed candidate, **not a second live
 source** or an automatically watched override. The existing repository is the
 single desired-policy revision authority. File import and TUI edits call the
 same validation/update action; both produce the same revision/audit history.
-No existing revision bytes are rewritten. Version-three documents include planning
-and recovery settings; version-one/two documents use frozen compatibility definitions
-described below.
+No existing revision bytes are rewritten. Current version-four documents include
+all host groups. Version-one/two/three documents use strict frozen compatibility
+definitions described below.
 
 The store is `settings.db` in the selected workspace state directory, including
 an explicit `--state` override. It contains bounded, immutable numeric policy
@@ -48,8 +48,8 @@ Concurrent changes from the same revision cannot silently overwrite each other.
 An explicit database capacity bounds retained history; exhaustion rejects the
 new change and preserves prior revisions. Do not delete history to make room.
 
-`config/runtime-defaults.toml` plus the owned
-`config/recovery-planner-defaults.toml` asset seed a genuinely new database once.
+`config/runtime-defaults.toml`, `config/recovery-planner-defaults.toml` and
+`config/host-defaults.toml` seed a genuinely new database once.
 Duplicate declarations across these assets fail rather than choose precedence. Editing the
 seed does not overwrite an existing database. Existing invalid, empty, corrupt,
 unavailable or unsupported stores fail visibly; they never fall back to TOML.
@@ -75,8 +75,9 @@ the selected store and inject one validated snapshot into their owners.
 - `repository.*`: applies to the saving transaction and subsequent updates.
   A limit below already retained pages is rejected.
 
-Budgets have fixed safety ceilings, including a one-second maximum event poll
-wait so a numeric setting cannot make terminal input unresponsive. Validation
+Admission budgets are explicit `admission.*` policy. Their shipped values retain
+the previous limits, including a one-second maximum input poll. Raising them is
+a deployment choice, not automatic hardware sizing. Validation
 rejects disallowed zero, unknown fields, overflow and values above the declared ceilings.
 
 ## Compatibility and limits
@@ -208,8 +209,8 @@ change the interpretation of an old revision. Reads preserve exact original
 bytes/digests; a subsequent edit appends a complete child revision. Missing or
 invalid fields inside any declared group still fail validation.
 
-New settings documents use version 3 and require complete recovery and planning
-groups. Version 1/2 documents remain supported with frozen semantics and their
+Current settings documents use version 4 and require all current groups.
+Version 1/2/3 documents remain supported with frozen semantics and their
 original expected revision; stale revision checks still apply. A v2 document
 missing recovery or v3 document missing planning is rejected. Older binaries
 cannot interpret the new policy schema: upgrade/restart the collector and TUI
@@ -278,3 +279,185 @@ fmt/Clippy/tests passed offline; focused core planner tests then passed with
 networking enabled to fetch an existing uncached dev dependency. The image tag
 lookup failed despite listing the cache; its verified immutable ID worked.
 macOS/ARM/hardware/power-loss qualification remains unverified.
+
+## Captured host configuration (version 4)
+
+All fields below are non-secret and have one current default source:
+`config/host-defaults.toml`. They are editable through F1 Ctrl+G and the existing
+reviewed settings-file workflow over the selected workspace settings.db. Library
+compatibility defaults are generated from the same owned assets at build time;
+core has no normal file/SQL reader and there is no global mutable settings cache.
+
+Collector/storage/ingress/publishing/admission changes require collector restart.
+Gateway changes require gateway restart. Presentation applies to a new CLI
+invocation, reopened terminal or next export/import. Existing workbooks and
+proposal history are not rewritten. Failed saves retain the previous revision.
+
+Meaning: collector lookup_window_records is the initial reverse WAL search window;
+lookup_yield_records paces cooperative yielding while scanning. slow_append_ms is
+the warning threshold after a successful durable append. default_dedupe_skew_ms
+is the same-payload source timestamp tolerance when no connection override exists.
+
+Storage segment_bytes controls rollover; batch_records/batch_wait_ms control
+batch formation; index_stride is frames between index entries; acked_every_batches
+and acked_interval_ms control acknowledged-head publication. reader_chunk_bytes
+is a read allocation floor, not an encoded-frame limit; replay_queue bounds the
+handoff of verified envelopes. A frame larger than a newly reduced floor is
+still read completely and verified. Existing on-disk data is not reinterpreted.
+
+Ingress request_timeout_ms covers the complete HTTP request including the durable
+receipt wait; max_in_flight bounds concurrent handlers. A lost reply remains an
+ambiguous delivery and must be retried with the same identity and retained bytes.
+Publishing retry_ms paces failed connection attempts, idle_ack_ms paces no-ack
+polling, and shutdown_slack_ms adds allowance outside the three existing phases.
+The factor three is structural: drain, offline publication and disconnect.
+
+Gateway input_queue bounds accepted deliveries before admission; ledger_capacity
+bounds retained command identities without eviction. result_timeout_ms bounds
+result publication; reconnect_ms paces broker reconnects; health_ms checks workers;
+readback_poll_ms paces independent observations. observation_rows bounds verified
+raw records scanned per tick; the cache stays unavailable while catching up.
+Command approvals, expiry, ownership and independent readback remain unchanged.
+
+Presentation read_last is the default unfiltered read count; follow_ms and
+follow_name_width control follow output, spinner_ms progress animation,
+stale_temp_ms abandoned session-folder cleanup, and ontology_examples new proposal
+examples. Workbook extra width, spare rule rows and RGB colours affect future
+exports only. Coordinates, format labels and schema identifiers remain fixed.
+
+### Allowed values
+
+Positive millisecond fields are at most admission.max_timer_ms; positive item
+fields at most admission.max_capacity; positive byte fields at most
+admission.max_database_bytes. Dedupe default permits zero. RGB fields permit
+0..=16777215; workbook_extra_width permits 1..=255 character units and gateway
+observation_rows permits 1..=10000 (the shared row-read contract). Segment size
+must exceed both configured active batch byte budgets, with exact header-space
+validation in the WAL builder. Admission limits must admit the entire candidate.
+
+Admission itself must fit host queue/integer representations; durations fit signed
+nanosecond timer representation and millisecond timestamps, byte budgets fit SQLite signed sizes, and repository
+minimum <= maximum. max_lifetime_days bounds newly generated identity lifetimes;
+max_shutdown_attempts bounds final append attempts. These are explicit budgets,
+not promises that a particular Pi, VM or laptop has sufficient memory. RGB width,
+Excel width and row-read API bounds are fixed interface/format definitions.
+
+### Field defaults and units
+
+| `collector` setting | Unit | Shipped default |
+|---|---|---|
+| `collector.default_dedupe_skew_ms` | milliseconds | 5 |
+| `collector.slow_append_ms` | milliseconds | 1000 |
+| `collector.lookup_window_records` | items | 4096 |
+| `collector.lookup_yield_records` | items | 256 |
+
+| `storage` setting | Unit | Shipped default |
+|---|---|---|
+| `storage.segment_bytes` | bytes | 67108864 |
+| `storage.batch_records` | items | 1024 |
+| `storage.batch_wait_ms` | milliseconds | 100 |
+| `storage.index_stride` | items | 4096 |
+| `storage.acked_every_batches` | items | 10 |
+| `storage.acked_interval_ms` | milliseconds | 1000 |
+| `storage.reader_chunk_bytes` | bytes | 262144 |
+| `storage.replay_queue` | items | 64 |
+
+| `ingress` setting | Unit | Shipped default |
+|---|---|---|
+| `ingress.request_timeout_ms` | milliseconds | 5000 |
+| `ingress.max_in_flight` | items | 4 |
+
+| `presentation` setting | Unit | Shipped default |
+|---|---|---|
+| `presentation.read_last` | items | 20 |
+| `presentation.follow_ms` | milliseconds | 500 |
+| `presentation.follow_name_width` | character units | 40 |
+| `presentation.spinner_ms` | milliseconds | 100 |
+| `presentation.stale_temp_ms` | milliseconds | 86400000 |
+| `presentation.ontology_examples` | items | 3 |
+| `presentation.workbook_extra_width` | character units | 20 |
+| `presentation.workbook_spare_rows` | items | 200 |
+| `presentation.workbook_grey` | RGB integer | 14277081 |
+| `presentation.workbook_grey_light` | RGB integer | 15921906 |
+| `presentation.workbook_guess_text` | RGB integer | 9211020 |
+| `presentation.workbook_red_text` | RGB integer | 12582912 |
+
+| `publishing` setting | Unit | Shipped default |
+|---|---|---|
+| `publishing.retry_ms` | milliseconds | 1000 |
+| `publishing.shutdown_slack_ms` | milliseconds | 1000 |
+| `publishing.idle_ack_ms` | milliseconds | 10 |
+
+| `gateway` setting | Unit | Shipped default |
+|---|---|---|
+| `gateway.observation_rows` | items | 1000 |
+| `gateway.result_timeout_ms` | milliseconds | 2000 |
+| `gateway.input_queue` | items | 64 |
+| `gateway.reconnect_ms` | milliseconds | 1000 |
+| `gateway.health_ms` | milliseconds | 1000 |
+| `gateway.readback_poll_ms` | milliseconds | 100 |
+| `gateway.ledger_capacity` | items | 10000 |
+
+| `admission` setting | Unit | Shipped default |
+|---|---|---|
+| `admission.max_input_poll_ms` | milliseconds | 1000 |
+| `admission.max_capacity` | items | 1000000 |
+| `admission.max_timer_ms` | milliseconds | 2678400000 |
+| `admission.max_database_bytes` | bytes | 1073741824 |
+| `admission.max_lifetime_days` | days | 36500 |
+| `admission.min_database_bytes` | bytes | 65536 |
+| `admission.max_shutdown_attempts` | items | 1000 |
+
+
+### Authority, precedence and compatibility
+
+An explicit existing `[backfill] dedupe_skew_ms` retains its connection-file
+authority. collector.default_dedupe_skew_ms applies only when that override is
+absent; the `default_` name makes its role explicit. An explicit ingress profile
+capacity also retains its existing documented precedence over the default runtime
+business index budget. No duplicate live authority or automatic file watching is
+introduced by numeric settings import.
+
+Gateway host tuning can use the same workspace repository:
+
+```text
+kyubi-gateway --config gateway.toml --settings-database <workspace-state>/settings.db
+```
+
+The path is explicit; the gateway does not guess which workspace owns it. A missing
+or corrupt specified store fails, without reseeding. Existing launchers without
+the flag retain owned compatibility defaults. Command authorization config and
+policy digests retain their existing authority; tuning cannot grant permission.
+Restart the gateway after desired tuning changes.
+
+Current documents export version 4 and require all declared groups. Historical
+v1/v2/v3 bodies retain exact bytes/hash/parents and custom values; new host fields
+use frozen runtime-v3-host.toml, never today's bootstrap defaults. Missing current,
+unknown and duplicate fields fail. No WAL format migration is introduced.
+
+Adapter declarations follow this host work: OPC UA session/history/browse,
+MQTT transport defaults/keepalive/failover/polling and transitional Python profile
+limits remain adapter-owned and need the common declaration/editor boundary.
+They must not be copied into core as vendor-specific fields. Installed-package
+hosting and repository-wide zero-literal claims are not established here.
+
+A lowered writer byte-batch allowance does not establish corruption in an older
+partial tail. WAL open returns an actionable RecoveryBudget refusal and retains
+all original bytes. Review the prior allowance before reopening; CRC/hash/chain
+and acknowledged-head checks still apply. Gateway readback with a small scan
+budget accumulates privately and exposes observations only after catching up to
+the verified head, including an exactly full final page. Neither case silently
+discards evidence or authorizes from a partial cache.
+
+Host-pass verification (2026-11-06): pinned native fmt/affected all-target Clippy,
+scoped config/TUI/workbook/MQTT/ingress/gateway suites, 225 CLI unit tests, 12
+architecture checks and WAL open/read/write/crash checks passed. Focused reruns
+cover budget refusals, old tails, small private readback catch-up, startup lookup
+and request cancellation/deadline behavior. Linux amd64 config/TUI/WAL Clippy and
+tests passed. Real native file import and F1 load/review/save/normal exit/reopen
+retained 25 imported non-defaults and the subsequent UI edit; a stale edit failed.
+Actual read used its one-row default, and independent verification found the same
+four-record sealed/acknowledged WAL head. Only disposable state was used.
+Read budgets apply when a detached reader opens; reopen a terminal to replace
+its already cached readers. No physical PLC/broker timing, macOS/ARM or power-loss
+qualification is claimed. Adapter field parity remains the next declaration pass.

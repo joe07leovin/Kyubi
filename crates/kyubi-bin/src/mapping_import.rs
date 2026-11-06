@@ -172,7 +172,10 @@ fn process(
         Mode::Check => None,
     };
 
-    let reading = style::spinner(format!("Reading {}", args.file.display()));
+    let reading = style::spinner(
+        format!("Reading {}", args.file.display()),
+        crate::settings::presentation(config)?,
+    );
     let read = read_state_context(&schema, &args.file);
     reading.finish_and_clear();
     let data = read?;
@@ -418,7 +421,10 @@ fn process(
     // staged, switched in, and recorded as exactly one history event, with recovery on a crash.
     let approved = crate::mapping_history::approvals(&mapped, &changes, &rules);
     let change = crate::mapping_history::change_of_at(by, &args.file, &changes, approved, now());
-    let storing = style::spinner("Storing the mapping");
+    let storing = style::spinner(
+        "Storing the mapping",
+        crate::settings::presentation(config)?,
+    );
     // Commit owns the write lock and checks the reviewed base again. A race
     // after this preview is refused rather than overwriting another import.
     drop(_lock);
@@ -448,8 +454,11 @@ fn process(
         out,
         "Recorded in the mapping history: kyubi read --mapping-history"
     )?;
-    let proposed =
-        crate::ontology_proposals::from_warnings(&check.warnings, crate::log_view::now());
+    let proposed = crate::ontology_proposals::from_warnings_with_limit(
+        &check.warnings,
+        crate::log_view::now(),
+        crate::settings::presentation(config)?,
+    );
     let proposals = crate::ontology_proposals::file_beside(&store);
     if crate::ontology_proposals::record(&proposals, &proposed)? > 0 {
         writeln!(

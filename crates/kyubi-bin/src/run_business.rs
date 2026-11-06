@@ -55,8 +55,9 @@ impl Profile {
     pub fn capacity(&self) -> usize {
         self.capacity
     }
-    pub async fn bind(
+    pub async fn bind_with_limits(
         self,
+        limits: kyubi_core::configuration::IngressPolicy,
     ) -> Result<(tokio::net::TcpListener, kyubi_ingest_json::server::Policy)> {
         let token = std::env::var(&self.token_env)
             .map_err(|_| anyhow!("missing business ingress secret"))?;
@@ -69,7 +70,7 @@ impl Profile {
         )
         .map_err(|e| anyhow!(e))?;
         let listener = kyubi_ingest_json::server::bind(self.bind).await?;
-        Ok((listener, policy))
+        Ok((listener, policy.with_limits(limits)))
     }
 }
 pub(crate) struct Request {
@@ -423,5 +424,54 @@ mod tests {
         };
         assert_eq!(saved.payload, observation().payload);
         assert_eq!(saved.identity, observation().identity);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod configurable_deadline_tests {
+    use kyubi_core::business::{BusinessIngest, IngestError};
+    use kyubi_ingest_json::server::{Policy, bind, serve};
+    use std::num::{NonZeroU64, NonZeroUsize};
+    use std::{sync::Arc, time::Duration};
+    use tokio::{io::AsyncReadExt, net::TcpStream};
+    use tokio_util::sync::CancellationToken;
+    struct NeverIngest;
+    #[async_trait::async_trait]
+    impl BusinessIngest for NeverIngest {
+        async fn ingest(
+            &self,
+            _: kyubi_core::business::BusinessObservation,
+        ) -> Result<kyubi_core::business::DurableReceipt, IngestError> {
+            panic!("incomplete HTTP request must not be submitted")
+        }
+    }
+    #[tokio::test]
+    async fn captured_nondefault_deadline_closes_an_incomplete_request_without_ingest() {
+        let listener = bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let policy = Policy::new(
+            "fixture-token".repeat(4),
+            vec![("scope".into(), "instance".into())],
+        )
+        .unwrap()
+        .with_limits(kyubi_core::configuration::IngressPolicy {
+            request_timeout_ms: NonZeroU64::new(25).unwrap(),
+            max_in_flight: NonZeroUsize::new(1).unwrap(),
+        });
+        let stop = CancellationToken::new();
+        let stopping = stop.clone();
+        let server = tokio::spawn(serve(listener, policy, Arc::new(NeverIngest), stopping));
+        let mut client = TcpStream::connect(address).await.unwrap();
+        let mut byte = [0];
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(1), client.read(&mut byte))
+                .await
+                .unwrap()
+                .unwrap(),
+            0
+        );
+        stop.cancel();
+        server.await.unwrap().unwrap();
     }
 }

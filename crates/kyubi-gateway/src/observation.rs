@@ -8,11 +8,22 @@ use std::sync::Arc;
 pub(crate) struct Observations {
     reader: WalReader,
     cursor: Option<SeqId>,
+    rows: std::num::NonZeroU32,
     pub latest: HashMap<ChannelId, CommandObservation>,
+    // Private catch-up state is never used for command authorization.
+    retained: HashMap<ChannelId, CommandObservation>,
     epochs: HashMap<kyubi_core::DeviceId, kyubi_core::RunId>,
 }
 impl Observations {
+    #[cfg(test)]
     pub fn open(config: &Config) -> Result<Self> {
+        Self::open_with_settings(config, Default::default(), Default::default())
+    }
+    pub fn open_with_settings(
+        config: &Config,
+        policy: kyubi_core::configuration::GatewayPolicy,
+        storage: kyubi_core::configuration::StoragePolicy,
+    ) -> Result<Self> {
         let manifest = Manifest::decode(&std::fs::read(config.raw_dir.join("MANIFEST"))?)?;
         ensure!(
             manifest.log == LogId::raw(EdgeId::new(&config.edge)?),
@@ -24,11 +35,14 @@ impl Observations {
             manifest.mode,
             Arc::new(crate::Alarms),
         )
+        .policy(storage)
         .build()?;
         Ok(Self {
             reader: WalReader::open_detached(cfg)?,
             cursor: None,
+            rows: policy.observation_rows,
             latest: HashMap::new(),
+            retained: HashMap::new(),
             epochs: HashMap::new(),
         })
     }
@@ -36,7 +50,7 @@ impl Observations {
         // Limit work per tick. The cache becomes unavailable while catching up.
         let rows = self
             .reader
-            .rows_since_blocking(self.cursor, Limit::new(1000)?)?;
+            .rows_since_blocking(self.cursor, Limit::new(self.rows.get())?)?;
         for row in &rows {
             if let Record::SourceLifecycle(event) = row.record() {
                 use kyubi_core::source_lifecycle::{SourceTransition, source_origin};
@@ -45,7 +59,7 @@ impl Observations {
                     .iter()
                     .any(|p| p.device == event.device.as_str())
                 {
-                    self.latest.retain(|channel, _| {
+                    self.retained.retain(|channel, _| {
                         !config.points.iter().any(|p| {
                             p.device == event.device.as_str()
                                 && p.target().is_ok_and(|t| t.id() == *channel)
@@ -84,7 +98,7 @@ impl Observations {
             }
 
             if let Record::DataGap(gap) = row.record() {
-                self.latest.remove(&gap.channel);
+                self.retained.remove(&gap.channel);
             }
             if let Record::RawPayload(r) = row.record() {
                 let channel = r.channel.id();
@@ -99,7 +113,7 @@ impl Observations {
                         && r.late.is_none()
                     {
                         let bytes = r.payload.as_bytes();
-                        self.latest.insert(
+                        self.retained.insert(
                             channel,
                             CommandObservation {
                                 record: RecordRef {
@@ -113,13 +127,20 @@ impl Observations {
                             },
                         );
                     } else {
-                        self.latest.remove(&channel);
+                        self.retained.remove(&channel);
                     }
                 }
             }
             self.cursor = Some(row.id());
         }
-        ensure!(rows.len() < 1000, "raw reader catching up");
+        // An exact full page can already reach the head. Keep private accumulated
+        // evidence across pages, and publish it only once the verified head is caught up.
+        let head = self.reader.durable_head()?.map(|head| head.id());
+        if self.cursor != head {
+            self.latest.clear();
+            return Err(anyhow::anyhow!("raw reader catching up"));
+        }
+        self.latest = self.retained.clone();
         Ok(())
     }
 }
@@ -216,6 +237,20 @@ mod tests {
         writer.record_acked_head().await.unwrap();
         view.refresh(&config).unwrap();
         assert_eq!(view.latest[&target.id()].value, 42);
+        // A one-record budget must accumulate privately, never expose a partial
+        // cache, and become ready even when the final page exactly fills the budget.
+        let policy = kyubi_core::configuration::GatewayPolicy {
+            observation_rows: std::num::NonZeroU32::new(1).unwrap(),
+            ..Default::default()
+        };
+        let mut limited =
+            Observations::open_with_settings(&config, policy, Default::default()).unwrap();
+        for _ in 0..2 {
+            assert!(limited.refresh(&config).is_err());
+            assert!(limited.latest.is_empty());
+        }
+        limited.refresh(&config).unwrap();
+        assert_eq!(limited.latest[&target.id()].value, 42);
         // A gateway restart reconstructs the same binding from the raw chain.
         view = Observations::open(&config).unwrap();
         view.refresh(&config).unwrap();

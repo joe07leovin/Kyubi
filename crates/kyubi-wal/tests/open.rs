@@ -468,7 +468,7 @@ fn a_rewritten_frame_in_the_last_segment_is_not_a_torn_tail() {
 }
 
 #[test]
-fn an_unreadable_tail_longer_than_one_batch_is_fatal() {
+fn a_tail_above_the_current_batch_allowance_is_preserved_as_a_budget_refusal() {
     let e = env();
     e.build(&[3]);
     append_raw(&e.segment(1), &vec![0xAB; 300]);
@@ -479,14 +479,15 @@ fn an_unreadable_tail_longer_than_one_batch_is_fatal() {
         .build()
         .unwrap();
     let err = open(config).err().unwrap();
-    assert_eq!(
-        corruption(&err),
-        &CorruptionKind::TornTailTooLarge {
+    assert!(matches!(
+        err,
+        OpenError::RecoveryBudget {
             bytes: 300,
-            max: 200
+            max: 200,
+            ..
         }
-    );
-    assert_one_critical_corruption(&e);
+    ));
+    assert!(e.alarms.alarms().is_empty());
     assert!(e.modifying_ops().is_empty());
 }
 
@@ -804,4 +805,27 @@ fn an_unpublished_quarantine_copy_is_rebuilt_from_the_original_tail() {
     assert_eq!(std::fs::read(&q.file).unwrap(), torn);
     assert!(!staged.exists());
     assert_eq!(wal.recovered().head, e.head_of(6));
+}
+
+#[test]
+fn a_lowered_batch_allowance_cannot_relabel_an_older_partial_batch_as_corruption() {
+    let e = env();
+    e.build(&[3]);
+    let next = frames(&e.envelopes[3..4]);
+    let partial = &next[..next.len() - 1];
+    append_raw(&e.segment(1), partial);
+    let before = std::fs::read(e.segment(1)).unwrap();
+    let low = e
+        .builder()
+        .max_batch_bytes(partial.len() - 1)
+        .build()
+        .unwrap();
+    assert!(matches!(open(low), Err(OpenError::RecoveryBudget { .. })));
+    assert_eq!(std::fs::read(e.segment(1)).unwrap(), before);
+    assert!(e.alarms.alarms().is_empty());
+    assert!(e.modifying_ops().is_empty());
+    // Explicitly restoring the prior allowance permits the existing recovery path.
+    let sufficient = e.builder().max_batch_bytes(next.len()).build().unwrap();
+    let reopened = open(sufficient).unwrap();
+    assert_eq!(reopened.recovered().head, e.head_of(3));
 }

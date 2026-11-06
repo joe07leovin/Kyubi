@@ -169,3 +169,68 @@ fn planner_defaults_have_one_asset_and_unsafe_chunk_counts_are_rejected() {
         })
     );
 }
+
+#[test]
+fn all_host_groups_share_validation_revision_and_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.db");
+    let mut db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
+    let original = db.snapshot().unwrap();
+    let mut candidate = original.policy;
+    for (name, value) in [
+        ("collector.slow_append_ms", 7),
+        ("collector.default_dedupe_skew_ms", 0),
+        ("collector.lookup_window_records", 3),
+        ("collector.lookup_yield_records", 2),
+        ("storage.reader_chunk_bytes", 1),
+        ("storage.replay_queue", 1),
+        ("storage.batch_records", 2),
+        ("ingress.request_timeout_ms", 25),
+        ("ingress.max_in_flight", 1),
+        ("publishing.retry_ms", 17),
+        ("publishing.idle_ack_ms", 3),
+        ("gateway.health_ms", 23),
+        ("gateway.observation_rows", 7),
+        ("presentation.follow_name_width", 17),
+        ("presentation.workbook_spare_rows", 3),
+        ("presentation.workbook_grey", 0),
+    ] {
+        candidate = with_numeric_value(candidate, name, value).unwrap();
+    }
+    assert!(with_numeric_value(candidate, "storage.replay_queue", 0).is_err());
+    assert!(with_numeric_value(candidate, "gateway.observation_rows", 10001).is_err());
+    assert!(with_numeric_value(candidate, "presentation.workbook_extra_width", 256).is_err());
+    assert!(with_numeric_value(candidate, "presentation.workbook_grey", 0x1000000).is_err());
+    assert!(with_numeric_value(candidate, "storage.segment_bytes", 1).is_err());
+    let next = db
+        .update(original.revision, candidate, actor(), TimestampMs::new(2))
+        .unwrap();
+    assert!(
+        db.update(original.revision, candidate, actor(), TimestampMs::new(3))
+            .is_err()
+    );
+    drop(db);
+    assert_eq!(Database::read(&path).unwrap().snapshot().unwrap(), next);
+    assert_ne!(
+        runtime_digest(&candidate).unwrap(),
+        runtime_digest(&original.policy).unwrap()
+    );
+    let mut display = original.policy;
+    display.presentation = candidate.presentation;
+    assert_eq!(
+        runtime_digest(&display).unwrap(),
+        runtime_digest(&original.policy).unwrap()
+    );
+}
+
+#[test]
+fn admission_budgets_are_reviewable_policy_and_cannot_invalidate_saved_values() {
+    let seed = bootstrap_policy().unwrap();
+    let wider = with_numeric_value(seed, "admission.max_capacity", 2000000).unwrap();
+    assert_eq!(wider.admission.max_capacity.get(), 2000000);
+    assert!(with_numeric_value(seed, "admission.max_capacity", 1).is_err());
+    assert!(with_numeric_value(seed, "admission.max_timer_ms", 1).is_err());
+    assert!(with_numeric_value(seed, "admission.min_database_bytes", 1073741825).is_err());
+    assert!(with_numeric_value(seed, "admission.max_capacity", u64::MAX).is_err());
+    assert!(with_numeric_value(seed, "admission.max_timer_ms", u64::MAX).is_err());
+}

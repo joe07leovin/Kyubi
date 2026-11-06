@@ -25,6 +25,7 @@ type Coordinator = CommandCoordinator<WalWriter<Sealing>>;
 #[derive(Clone)]
 struct Shared {
     config: Arc<Config>,
+    policy: kyubi_core::configuration::GatewayPolicy,
     digest: Hash32,
     coordinator: Arc<Mutex<Coordinator>>,
     observations: Arc<Mutex<Observations>>,
@@ -59,7 +60,7 @@ impl Shared {
         println!("{body}");
         if !matches!(
             tokio::time::timeout(
-                Duration::from_secs(2),
+                Duration::from_millis(self.policy.result_timeout_ms.get()),
                 self.sender
                     .send(&self.config.edge, actor, body.to_string().into_bytes())
             )
@@ -97,7 +98,12 @@ impl Shared {
         Ok(())
     }
 }
-pub(crate) async fn run(config: Config) -> Result<()> {
+pub(crate) async fn run(
+    config: Config,
+    settings: kyubi_core::configuration::ConfigurationPolicy,
+) -> Result<()> {
+    settings.validate()?;
+    let policy = settings.gateway;
     let digest = config.digest()?;
     let password = std::env::var(&config.password_env)
         .context("gateway broker password environment missing")?;
@@ -108,15 +114,17 @@ pub(crate) async fn run(config: Config) -> Result<()> {
         LogMode::Sealing,
         Arc::new(Alarms),
     )
+    .policy(settings.storage)
     .build()?;
     let writer = WalWriter::<Sealing>::open(cfg).await?;
     config.persist()?;
     let coordinator = CommandCoordinator::open(
         writer,
-        LedgerLimits::new(10_000).ok_or_else(|| anyhow!("invalid capacity"))?,
+        LedgerLimits::new(policy.ledger_capacity.get())
+            .ok_or_else(|| anyhow!("invalid capacity"))?,
     )
     .await?;
-    let mut observations = Observations::open(&config)?;
+    let mut observations = Observations::open_with_settings(&config, policy, settings.storage)?;
     // A large existing log catches up over ticks. No stale cache is used on failure.
     if observations.refresh(&config).is_err() {
         observations.latest.clear();
@@ -132,13 +140,14 @@ pub(crate) async fn run(config: Config) -> Result<()> {
     .await?;
     let shared = Shared {
         config: Arc::new(config),
+        policy,
         digest,
         coordinator: Arc::new(Mutex::new(coordinator)),
         observations: Arc::new(Mutex::new(observations)),
         sender: mqtt.sender(),
     };
     let (stop_tx, stop) = watch::channel(false);
-    let (input_tx, mut input_rx) = mpsc::channel(64);
+    let (input_tx, mut input_rx) = mpsc::channel(policy.input_queue.get());
     let mut transport_stop = stop.clone();
     let transport = tokio::spawn(async move {
         loop {
@@ -147,7 +156,7 @@ pub(crate) async fn run(config: Config) -> Result<()> {
                 event = mqtt.next() => match event {
                     Ok(Some(delivery)) => { tokio::select! { result = input_tx.send(delivery) => if result.is_err() {break}, _ = transport_stop.changed() => break } },
                     Ok(None) => {},
-                    Err(_) => { eprintln!("command broker unavailable"); tokio::select! { _ = tokio::time::sleep(Duration::from_secs(1)) => {}, _ = transport_stop.changed() => break } }
+                    Err(_) => { eprintln!("command broker unavailable"); tokio::select! { _ = tokio::time::sleep(Duration::from_millis(policy.reconnect_ms.get())) => {}, _ = transport_stop.changed() => break } }
                 }
             }
         }
@@ -165,7 +174,7 @@ pub(crate) async fn run(config: Config) -> Result<()> {
         shared.config.edge, digest
     );
     let mut rates: HashMap<String, (Instant, u32)> = HashMap::new();
-    let mut health = tokio::time::interval(Duration::from_secs(1));
+    let mut health = tokio::time::interval(Duration::from_millis(policy.health_ms.get()));
     let result = loop {
         tokio::select! {
             signal = shutdown_signal() => { break signal.map_err(anyhow::Error::from); },
@@ -493,7 +502,8 @@ async fn worker(shared: Shared, point: Point, mut input: mpsc::Receiver<Job>) ->
 }
 async fn observe(shared: Shared, mut stop: watch::Receiver<bool>) -> Result<()> {
     let actor = ActorId::new(&shared.config.gateway_user)?;
-    let mut tick = tokio::time::interval(Duration::from_millis(100));
+    let mut tick =
+        tokio::time::interval(Duration::from_millis(shared.policy.readback_poll_ms.get()));
     loop {
         tokio::select! { _=stop.changed()=>break, _=tick.tick()=>{} }
         let latest = {

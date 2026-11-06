@@ -210,6 +210,7 @@ fn json_launch<T: WeftTransport + 'static>(t: T, dir: &Path, start: JsonStart) -
         config(),
         start,
         timing(),
+        Default::default(),
     )
     .unwrap()
 }
@@ -229,6 +230,7 @@ fn spb_launch<T: WeftTransport + 'static>(t: T, dir: &Path) -> Launch {
         raw_log(),
         config(),
         timing(),
+        Default::default(),
     )
     .unwrap()
 }

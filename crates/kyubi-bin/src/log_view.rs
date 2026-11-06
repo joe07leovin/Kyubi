@@ -26,15 +26,6 @@ use crate::channels::{Channels, DEFAULT_LOG_DIR};
 use crate::cli::{ReadArgs, Since, VerifyArgs};
 use crate::style::{self, Stream, Tone};
 
-/// How many records `read` shows when it is not told.
-const DEFAULT_LAST: usize = 20;
-
-/// How often `--follow` looks for new records.
-const FOLLOW_EVERY: Duration = Duration::from_millis(500);
-
-/// The width the name column is padded to while following (the longest name is not known yet).
-const FOLLOW_NAME_WIDTH: usize = 40;
-
 /// A reader never raises alarms: damage is returned to the caller, who prints it.
 pub(crate) struct NoAlarms;
 
@@ -57,6 +48,8 @@ pub struct Selection {
 
 /// Runs `kyubi read` on the terminal.
 pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
+    let settings = crate::settings::effective(config)?;
+    let policy = settings.presentation;
     let history = args.mapping_history;
     let dir = if history {
         crate::mapping_history::dir_beside(&crate::state::store(config))
@@ -69,7 +62,7 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
             dir.display()
         ));
     }
-    let reader = open(&dir)?;
+    let reader = open_with_policy(&dir, settings.storage)?;
     let names = if history {
         Names::default()
     } else {
@@ -78,7 +71,7 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
     let selection = Selection {
         last: args
             .last
-            .or_else(|| args.since.is_none().then_some(DEFAULT_LAST)),
+            .or_else(|| args.since.is_none().then_some(policy.read_last.get())),
         since: args.since,
         tag: args.tag.clone(),
         gaps: args.gaps,
@@ -104,8 +97,16 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
             ..selection
         };
         loop {
-            std::thread::sleep(FOLLOW_EVERY);
-            match follow_once(&reader, &names, &follow, after, args.json, &mut out) {
+            std::thread::sleep(Duration::from_millis(policy.follow_ms.get()));
+            match follow_once(
+                &reader,
+                &names,
+                &follow,
+                after,
+                args.json,
+                &mut out,
+                policy.follow_name_width.get(),
+            ) {
                 Ok(next) => after = next,
                 Err(e) if broken_pipe(&e) => return Ok(()),
                 Err(e) => return Err(e),
@@ -215,6 +216,7 @@ fn no_log(dir: &Path) -> anyhow::Error {
 fn damaged(dir: &Path, error: &OpenError) -> anyhow::Error {
     match error {
         OpenError::NotInitialized { .. } => no_log(dir),
+        OpenError::RecoveryBudget { .. } => anyhow!("{error}"),
         other => anyhow!("the log at {} is damaged: {other}", dir.display()),
     }
 }
@@ -228,8 +230,18 @@ fn config_for(dir: &Path, manifest: &Manifest) -> anyhow::Result<WalConfig> {
 
 /// Opens the log in `dir` for reading.
 pub(crate) fn open(dir: &Path) -> anyhow::Result<WalReader> {
+    open_with_policy(dir, Default::default())
+}
+/// Read budgets do not change frame validation or old-log recovery admission.
+pub(crate) fn open_with_policy(
+    dir: &Path,
+    policy: kyubi_core::configuration::StoragePolicy,
+) -> anyhow::Result<WalReader> {
     let manifest = manifest_of(dir)?;
-    WalReader::open_detached(config_for(dir, &manifest)?).map_err(|e| damaged(dir, &e))
+    let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
+        .policy(policy)
+        .build()?;
+    WalReader::open_detached(config).map_err(|e| damaged(dir, &e))
 }
 
 pub(crate) fn now() -> TimestampMs {
@@ -747,6 +759,7 @@ fn follow_once(
     after: Option<SeqId>,
     json: bool,
     out: &mut dyn Write,
+    name_width: usize,
 ) -> anyhow::Result<Option<SeqId>> {
     let mut seen = after;
     let mut batch = Vec::new();
@@ -757,7 +770,7 @@ fn follow_once(
         }
     })?;
     for line in &batch {
-        write_line(out, line, FOLLOW_NAME_WIDTH, json)?;
+        write_line(out, line, name_width, json)?;
     }
     out.flush()?;
     Ok(seen)

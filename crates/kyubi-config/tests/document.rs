@@ -56,7 +56,7 @@ fn invalid_documents_never_receive_defaults() {
     let db = Database::open(&dir.path().join("settings.db"), policy, TimestampMs::new(1)).unwrap();
     let text = Document::new(&db.snapshot().unwrap()).encode().unwrap();
     for bad in [
-        text.replace("version = 3", "version = 99"),
+        text.replace("version = 4", "version = 99"),
         text.replace("freshness_ms = 5000", "freshness_ms = 0"),
         text.replace("freshness_ms = 5000", "unknown_field = 5000"),
         text.replace(
@@ -85,18 +85,29 @@ fn legacy_files_receive_frozen_compatibility_but_missing_current_settings_are_re
     .unwrap();
     let snapshot = db.snapshot().unwrap();
     let modern = Document::new(&snapshot).encode().unwrap();
+    let v3 = modern
+        .split("[policy.collector]")
+        .next()
+        .unwrap()
+        .replace("version = 4", "version = 3");
+    assert_eq!(
+        Document::parse(v3.as_bytes()).unwrap().policy,
+        snapshot.policy
+    );
+    let no_host = modern.split("[policy.collector]").next().unwrap();
+    assert!(Document::parse(no_host.as_bytes()).is_err());
     let incomplete = modern.split("[policy.planning]").next().unwrap();
     assert!(Document::parse(incomplete.as_bytes()).is_err());
-    let v2 = incomplete.replace("version = 3", "version = 2");
+    let v2 = incomplete.replace("version = 4", "version = 2");
     let upgraded_v2 = Document::parse(v2.as_bytes()).unwrap();
     assert_eq!(upgraded_v2.policy, snapshot.policy);
     let old = modern
         .split("[policy.recovery]")
         .next()
         .unwrap()
-        .replace("version = 3", "version = 1");
+        .replace("version = 4", "version = 1");
     let upgraded = Document::parse(old.as_bytes()).unwrap();
     assert_eq!(upgraded.expected().unwrap(), snapshot.revision);
     assert_eq!(upgraded.policy, snapshot.policy);
-    assert!(upgraded.encode().unwrap().contains("version = 3"));
+    assert!(upgraded.encode().unwrap().contains("version = 4"));
 }

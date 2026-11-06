@@ -48,10 +48,6 @@ use cli::{
     StateCommand,
 };
 
-/// Temporary OPC UA certificate folders older than this, left by a killed
-/// process, are removed at startup (ADR 0008).
-const STALE_INSECURE_FOLDERS: Duration = Duration::from_secs(24 * 60 * 60);
-
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -119,7 +115,8 @@ fn run() -> anyhow::Result<()> {
                 | Command::Workspace(cli::WorkspaceCommand::Open { .. })
         )
     ) {
-        remove_stale_insecure_folders();
+        let policy = settings::load(&cli.config)?.policy.presentation;
+        remove_stale_insecure_folders(Duration::from_millis(policy.stale_temp_ms.get()));
     }
     match &cli.command {
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
@@ -207,8 +204,8 @@ fn run() -> anyhow::Result<()> {
     }
 }
 
-fn remove_stale_insecure_folders() {
-    let done = kyubi_connectors::opcua::remove_stale_insecure_folders(STALE_INSECURE_FOLDERS);
+fn remove_stale_insecure_folders(max_age: Duration) {
+    let done = kyubi_connectors::opcua::remove_stale_insecure_folders(max_age);
     for path in &done.removed {
         tracing::info!(
             "removed a stale OPC UA certificate folder: {}",

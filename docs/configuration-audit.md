@@ -122,19 +122,19 @@ production claims. These unresolved groups remain on the checklist above:
 | Owner / evidence | Classification and remaining work |
 |---|---|
 | `kyubi-bin/src/run_backfill.rs` | Recovery host policy implemented for rescan/settle, queued jobs, recent dedupe capacity, read slack, timestamp probing and live-load threshold; verified in scoped native tests and config/TUI Linux checks. Core planner and adapter history policies below remain separate unfinished items. |
-| `kyubi-bin/src/run.rs` | UNFINISHED: slow-append warning threshold and startup lookup/window budgets still need classification/declarations beyond the already injected queue/timer policies. |
-| `kyubi-core/src/backfill.rs` | UNFINISHED: planner age/skew/chunk and dedupe defaults are operating values, not wire constants. Preserve explicit existing caller overrides. |
+| `kyubi-bin/src/run.rs` | Implemented in collector.*: slow-append warning, startup/reconnect window and cooperative yield budgets; default dedupe tolerance preserves explicit connection overrides. |
+| `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
 | `kyubi-connectors/src/opcua/config.rs` | UNFINISHED: device timing/reconnect/browse defaults have existing channel-file overrides but code-owned defaults; TUI declaration coverage is incomplete. Queue sizing margin/floor and keepalive policy also need classification/ownership review. |
 | `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | UNFINISHED: internal handoff limits, request grouping, emitted-history capacity, certificate check/warning timing and browse traversal budgets need adapter declarations/injection. Keep actual node IDs, epoch conversion and policy codes fixed. |
-| `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | UNFINISHED: reconnect/drain/poll timing and builder defaults must use declared publishing settings; preserve existing overrides and shutdown bounds. MQTT assigned ports and binary discriminants are protocol definitions. |
-| `kyubi-wal/src/{config,read}.rs` | UNFINISHED: write/batch/index/reader-buffer defaults and replay queue budgets. Qualify old-log reads/recovery before changing bounds; never reinterpret existing bytes as corrupt after lowering a new deployment budget. |
-| `kyubi-gateway/src/runtime.rs` | UNFINISHED: runtime queues, reconnect, health/readback polling and shutdown timing. Approval/expiry/rate-policy fields already exposed must retain separate authority and safety. One-second rate-unit arithmetic is not an adjustable interval by itself. |
-| `kyubi-ingest-json/src/server.rs`, Python `kyubi_connector/{http,ingress}.py` | UNFINISHED: server request deadline and connector/default ingress timing. Existing Python profile limits must remain compatible. Zero SQLite busy timeout is deliberate fail-fast ownership behavior, not an unbounded retry policy. |
-| `kyubi-bin/src/{log_view,style,main,ontology_proposals}.rs` | UNFINISHED: follow/render intervals, default row counts/name widths, stale temporary-directory age and example counts require owned operator/display settings. |
-| `kyubi-mapping-xlsx/src/lib.rs` and TUI theme assets | UNFINISHED: workbook presentation defaults/spare rows need owned asset configuration. Spreadsheet coordinates and component geometry are structural unless explicitly made operator settings. |
+| `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. MQTT transport keepalive/connect/failover/reconnect/disconnect and PublisherConfig defaults remain adapter-owned; existing file overrides must be declared in the next adapter pass. Assigned ports and binary discriminants are protocol definitions. |
+| `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. |
+| `kyubi-gateway/src/runtime.rs` | Implemented gateway.* input/ledger/result/reconnect/health/readback/scan budgets. Explicit --settings-database selects the existing workspace store; legacy launchers retain defaults. Per-target approval/expiry/write/confirmation policies retain their separate authority. Queue 1 is the single pending operation contract; one-second rate arithmetic is a fixed rate unit. |
+| `kyubi-ingest-json/src/server.rs`, Python `kyubi_connector/{http,ingress}.py` | Native server deadline/concurrency implemented in ingress.*. Transitional Python profile/default timing remains adapter-owned for the next declaration pass. Zero SQLite busy timeout is deliberate fail-fast ownership, not retry tuning. |
+| `kyubi-bin/src/{log_view,style,main,ontology_proposals}.rs` | Implemented presentation.* follow, read-row/name-width, spinner, temporary-folder age and ontology example budgets. Structural counters and ANSI encoding of named tones remain code; existing RGB shell branding remains in tui.toml. |
+| `kyubi-mapping-xlsx/src/lib.rs` and TUI theme assets | Workbook extra width, spare rows and four RGB styles now use presentation.* for future exports. Workbook coordinates and schema geometry are structural; shell branding/activity colours retain their existing tui.toml owner. Broader theme editing is not claimed here. |
 | Single-result worker channels in bin/TUI | STRUCTURAL: one outstanding request/result per owned worker; capacity one encodes that concurrency contract. Changing it requires lifecycle changes, not a cosmetic tuning field. |
 | WAL framing/manifest/names, protocol mappings, serialization magic/version/hash codes | FORMAT/PROTOCOL: retain named definitions and backward compatibility. Document bounds that form a versioned contract; do not reclassify operational defaults as format bounds. |
-| Numeric bounds in `ConfigurationPolicy::validate` | REVIEW REQUIRED: they are explicit implementation admission limits; their invariants need documenting before any repository-wide no-magic-number claim. |
+| Numeric bounds in `ConfigurationPolicy::validate` | Prior operating ceilings now use admission.* in the same validated snapshot. Fixed queue/integer/timer/RGB/Excel/row-read representation constraints are documented in runtime-settings.md. This is not a repository-wide no-literal claim. |
 
 Adapter settings must remain adapter-owned. Finishing their common file/TUI
 access depends on the shared declaration/wizard boundary from the adapter
@@ -242,3 +242,86 @@ scoped platform/architecture gates; commit locally if GitHub remains unreachable
   publishing, WAL, gateway and presentation owners still require remediation.
   Installed-package hosting and real additional adapter workflows remain open.
 - UNVERIFIED: macOS/ARM/hardware/power-loss and production history servers.
+
+### Current requested pass: finish listed configuration changes
+
+User acceptance: finish the listed collector, publishing, WAL/storage, command
+runtime, HTTP ingress, presentation/export and validation cleanup, then move to
+adapter work. Retain the full checklist above. Adapter-specific declarations
+remain owned by their adapters and must not become vendor fields in core.
+For each migrated setting: one owned default; name/unit/range/activation docs;
+same file/F1 revision action; actual consumer injection; non-default/reopen and
+failure evidence; strict historical policy compatibility. Preserve explicit old
+connection/profile overrides, secrets, command approval/readback and WAL bytes.
+Test low budgets against old logs without reclassifying sound data as corrupt.
+The selected workspace repository remains the numeric authority; no hot-path
+SQL, new store, global mutable settings or bypassed validation. Scoped native
+fmt/Clippy/tests and original CLI/TUI workflow must pass before local commits.
+Classification must distinguish protocol/format/layout arithmetic from tuning.
+All listed groups remain open until evidence is recorded, even if intermediate
+supporting commits are made. Existing user local-demo.ps1 is excluded.
+
+### Listed host configuration acceptance evidence (2026-11-06)
+
+- VERIFIED: 43 additional non-secret host fields are declared in host-defaults.toml,
+  typed/validated in core, and exposed through the existing reviewed file and F1
+  update action. Admission budgets are editable policy; only fixed representation,
+  format, rate-unit and structural concurrency arithmetic remain in these paths.
+  Exact units/ranges/default source/precedence/activation are in runtime-settings.md.
+- VERIFIED: collector lookup/default dedupe, storage writer/read/replay, ingress,
+  publication host timing, command host and presentation/export owners receive
+  captured values. Publication reload/rollback retains its startup snapshot.
+  Gateway selects the same existing repository through --settings-database; a
+  specified missing/invalid store fails. Legacy launchers/explicit connection
+  overrides retain their documented compatibility behavior.
+- VERIFIED: current documents are version 4. Strict frozen v1/v2/v3 decoding
+  preserves exact saved bytes/hash/parent and non-default values. Missing current,
+  unknown/duplicate/corrupt input, CAS/stale edits and invalid coupled budgets are
+  rejected without replacing the previous revision. The complete checklist above
+  remains in force for adapter-owned fields.
+- VERIFIED: a native reviewed file imported 25 non-default fields across all seven
+  groups in disposable state. Actual F1 Ctrl+G loaded, selected collector warning
+  threshold 7, reviewed/saved 12 with visible progress/success, exited normally and
+  reopened with 12. CLI independently confirmed the revision and refused a stale
+  edit. presentation.read_last=1 produced one actual read output row. Connection
+  bytes were preserved and independent WAL verification retained the original
+  matching four-record sealed/acknowledged head. No real PLC write occurred.
+- VERIFIED: one-entry replay/read allocation and two-record writer budgets keep old
+  valid data readable and refuse excess without sealing extra records. A one-record
+  command scan retains private catch-up evidence, exposes no partial cache and
+  becomes ready at an exactly full final page. Tiny startup lookup/yield budgets
+  preserve recovered timestamps. A 25 ms ingress deadline closes an incomplete
+  request without submitting to the WAL owner.
+- VERIFIED: lowering a byte-batch allowance now produces RecoveryBudget rather
+  than claiming an older larger partial tail is corruption. Original bytes remain
+  unchanged; only explicit restoration of sufficient allowance permits normal
+  existing recovery. CRC/hash/chain/ACKED checks are not bypassed.
+- Verification record: native all-target affected Clippy with warnings denied;
+  scoped configuration, TUI, workbook, MQTT, ingress and gateway suites; 225 bin
+  unit tests; WAL open/reader/writer/crash regressions; 12 architecture checks.
+  Additional focused checks cover the two discovered safety edges. Final logs and
+  status are checked before committing. No ignored/full-workspace gate was used.
+- UNVERIFIED: live broker/device execution for the new timing values, macOS/ARM,
+  power-loss and production storage qualification. Optional external secured
+  setup tests without configured fixtures are not counted as live evidence.
+- NEXT / UNFINISHED: adapter-owned OPC UA, MQTT transport/publisher defaults and
+  transitional Python profile timing require the common declaration/editor and
+  installed-package workflow. Existing custom values must migrate safely. Generic
+  business setup, native scheduled delivery and CMMS write-back remain roadmap
+  work; host settings do not constitute those operator workflows.
+- DELIVERY: local commits are explicitly authorized despite GitHub SSH access
+  trouble. Do not report pending pushes as delivered or tag this as a completed
+  all-adapter/configuration/release milestone.
+
+Final host-pass gates passed: native pinned fmt check, affected all-target Clippy,
+final config/gateway/WAL open/read/crash and CLI read regressions; the earlier
+225-test bin/package suites and architecture checks passed. Linux amd64 final
+config/TUI/WAL Clippy and tests passed with the cached pinned image. An added
+regression initially used a private WAL field; it was corrected to the public
+recovered() accessor and both unchanged production paths passed their reruns.
+A misaddressed architecture command was corrected from kyubi-checks to the
+kyubi-bin integration target; all 12 checks passed. These command/test corrections
+are not counted as successful checks until their reruns passed. Final CLI read
+still returned one configured row and independently verified the unchanged
+four-record matching WAL/ACKED head. The PATH command resolves to the rebuilt
+native target/debug/kyubi.exe.

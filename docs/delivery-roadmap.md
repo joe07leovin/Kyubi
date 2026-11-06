@@ -138,3 +138,15 @@ be reached. Retain normal scoped gates and separate commits. Keep failed/pending
 pushes visible and retry delivery when reachable; do not hold unrelated local
 implementation waiting for connectivity or imply a local commit was pushed.
 The complete configuration acceptance checklist remains the current milestone.
+
+### Host configuration handoff to adapter declarations (2026-11-06)
+
+The listed host deployment budgets now have a version-4 file/F1 schema, immutable
+revision history and captured consumers: collector lookup/dedupe defaults, WAL,
+HTTP ingress, publishing host timing, command host timing/readback scans,
+presentation/workbook output and admission budgets. See the exact acceptance
+status in configuration-audit.md. This is not installed-package adapter hosting.
+The next implementation is adapter-owned declaration/file/TUI coverage: existing
+OPC UA and MQTT/Python settings retain their current authorities until a tested
+migration. Do not add vendor switches or protocol fields to shared host policy.
+The full milestone-1 checklist stays open for that dependent adapter coverage.

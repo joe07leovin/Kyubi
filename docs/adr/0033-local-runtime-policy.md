@@ -62,3 +62,15 @@ protocol behavior into core. Over-budget gaps remain pending, without reads or
 false links. Strict frozen v1/v2 decoding preserves original revision bytes and
 hashes. New documents export version 3; missing current fields fail. See the
 operator reference for ranges, restart behavior and qualification evidence.
+
+## Captured host budgets and admission (2026-11-06)
+
+Version 4 adds collector lookup/dedupe defaults, WAL budgets, ingress limits,
+publication timing, command runtime tuning and presentation. Admission ceilings
+become reviewed policy; fixed representation/protocol limits retain their owners.
+One host-defaults asset also generates pure library defaults at build time.
+Strict frozen historical decoding preserves retained bytes and custom values.
+File/F1 updates reuse repository CAS. Gateway can explicitly select the existing
+workspace repository by path; legacy launchers retain defaults and authorization
+config remains separate. See runtime-settings.md for fields, units, precedence,
+activation and qualification. Adapter declarations are the next stage.

@@ -117,6 +117,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
                     &edge,
                     config,
                 )
+                .with_policy(settings.publishing)
                 .observed(reload.metrics.clone())
                 .build(Arc::new(kyubi_mqtt::StateSizes::default()))
                 .context("Kyubi Host could not be set up")?,
@@ -136,7 +137,11 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
         edge,
         devices: channels.opcua.devices,
         names,
-        dedupe_skew: channels.dedupe_skew,
+        dedupe_skew: if channels.dedupe_override {
+            channels.dedupe_skew
+        } else {
+            Duration::from_millis(settings.collector.default_dedupe_skew_ms)
+        },
         weft,
         reload,
     };
@@ -191,6 +196,7 @@ async fn stop_on_signal(stop: CancellationToken) {
 #[derive(Debug, Default)]
 pub(crate) struct Counters {
     policy: std::sync::OnceLock<kyubi_core::configuration::RuntimePolicy>,
+    collector: kyubi_core::configuration::CollectorPolicy,
     pub last_append_us: AtomicU64,
     pub append_count: AtomicU64,
     pub append_failures: AtomicU64,
@@ -202,9 +208,10 @@ pub(crate) struct Counters {
     pub worst_append_us: AtomicU64,
 }
 impl Counters {
-    fn with_policy(policy: kyubi_core::configuration::RuntimePolicy) -> Self {
+    fn with_settings(settings: &kyubi_core::configuration::ConfigurationPolicy) -> Self {
         Self {
-            policy: std::sync::OnceLock::from(policy),
+            policy: std::sync::OnceLock::from(settings.runtime),
+            collector: settings.collector,
             ..Self::default()
         }
     }
@@ -265,6 +272,7 @@ async fn pipeline(
         LogMode::Sealing,
         sink.clone(),
     )
+    .policy(setup.settings.storage)
     .max_batch_bytes(if setup.business.is_some() {
         runtime_policy.business_batch_bytes.get()
     } else {
@@ -289,7 +297,7 @@ async fn pipeline(
         kyubi_core::business::DurableIndex::new(0)
     };
     let business_listener = match setup.business.take() {
-        Some(profile) => Some(profile.bind().await?),
+        Some(profile) => Some(profile.bind_with_limits(setup.settings.ingress).await?),
         None => None,
     };
     let configured: Vec<SourceChannel> = setup
@@ -298,7 +306,7 @@ async fn pipeline(
         .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
         .collect();
     let wanted: HashSet<ChannelId> = configured.iter().map(SourceChannel::id).collect();
-    let earlier = tokio::select! {biased;()=stop.cancelled()=>HashMap::new(),result=last_times(&wal,&wanted)=>result?};
+    let earlier = tokio::select! {biased;()=stop.cancelled()=>HashMap::new(),result=last_times_since(&wal,&wanted,None,setup.settings.collector)=>result?};
 
     let head = wal.head();
     let filesystem = kyubi_wal::fs_kind::probe(&setup.log_dir).unwrap_or_else(|_| "unknown".into());
@@ -313,7 +321,7 @@ async fn pipeline(
     }
     out.flush()?;
 
-    let counters = Arc::new(Counters::with_policy(runtime_policy));
+    let counters = Arc::new(Counters::with_settings(&setup.settings));
     let stats = Arc::new(RunStats {
         counters: counters.clone(),
         sizes: setup
@@ -359,7 +367,7 @@ async fn pipeline(
 
     // A reader of the same log, without its lock, for the backfill tasks; if it cannot be opened
     // the run goes on without backfill.
-    let reader = match crate::log_view::open(&setup.log_dir) {
+    let reader = match crate::log_view::open_with_policy(&setup.log_dir, setup.settings.storage) {
         Ok(reader) => Some(reader),
         Err(e) => {
             tracing::warn!("backfill is off: {e:#}");
@@ -562,7 +570,7 @@ impl SourceFactory {
             .iter()
             .map(|c| c.source_channel(&device.id).id())
             .collect();
-        let resumed = tokio::select! {biased;()=stop.cancelled()=>return FeedOutcome::Done,result=last_times_since(&self.reader,&wanted,floor)=>result};
+        let resumed = tokio::select! {biased;()=stop.cancelled()=>return FeedOutcome::Done,result=last_times_since(&self.reader,&wanted,floor,self.stats.counters.collector)=>result};
         let earlier = match resumed {
             Ok(earlier) => earlier,
             Err(_) => {
@@ -907,7 +915,7 @@ pub(crate) async fn append(
                 counters.append_count.fetch_add(1, Ordering::Release);
                 let took = u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX);
                 counters.worst_append_ms.fetch_max(took, Ordering::Relaxed);
-                if took > 1_000 {
+                if took > counters.collector.slow_append_ms.get() {
                     tracing::warn!(took_ms = took, "slow append");
                 }
                 batch.iter().for_each(|r| recent.note(r));
@@ -968,23 +976,25 @@ fn loss_gap(record: &Record, detected_at: TimestampMs) -> Option<DataGap> {
 /// its last gap if that is later (so a restart's `Downtime` gap begins where the last run's
 /// closing gap ended). Looks at the newest records first, in growing windows, and stops once every
 /// channel is found.
+#[cfg(test)]
 async fn last_times(
     wal: &(impl kyubi_core::LogReplay + Sync),
     wanted: &HashSet<ChannelId>,
 ) -> anyhow::Result<HashMap<ChannelId, TimestampMs>> {
-    last_times_since(wal, wanted, None).await
+    last_times_since(wal, wanted, None, crate::settings::bootstrap().collector).await
 }
 async fn last_times_since(
     wal: &impl kyubi_core::LogReplay,
     wanted: &HashSet<ChannelId>,
     floor: Option<SeqId>,
+    policy: kyubi_core::configuration::CollectorPolicy,
 ) -> anyhow::Result<HashMap<ChannelId, TimestampMs>> {
     let mut found = HashMap::new();
     let Some(head) = wal.head() else {
         return Ok(found);
     };
     let mut end = head.id().get();
-    let mut size: u64 = 4_096;
+    let mut size = policy.lookup_window_records.get() as u64;
     while end >= 1 && found.len() < wanted.len() {
         let start = end
             .saturating_sub(size - 1)
@@ -997,7 +1007,7 @@ async fn last_times_since(
             let envelope =
                 envelope.context("cannot read the log to find where each channel stopped")?;
             scanned += 1;
-            if scanned.is_multiple_of(256) {
+            if scanned.is_multiple_of(policy.lookup_yield_records.get()) {
                 tokio::task::yield_now().await;
             }
             if envelope.id().get() > end {
@@ -1430,6 +1440,15 @@ mod tests {
         // The crash restart's scan.
         let wanted: HashSet<ChannelId> = [a.id(), b.id()].into();
         let found = last_times(&wal, &wanted).await.unwrap();
+        let small = kyubi_core::configuration::CollectorPolicy {
+            lookup_window_records: std::num::NonZeroUsize::new(1).unwrap(),
+            lookup_yield_records: std::num::NonZeroUsize::new(1).unwrap(),
+            ..Default::default()
+        };
+        assert_eq!(
+            last_times_since(&wal, &wanted, None, small).await.unwrap(),
+            found
+        );
         // A: its last live reading, after the late one in the log.
         assert_eq!(found[&a.id()], TimestampMs::new(22_000));
         // B: the backfilled reading's arrival, never its source time inside the gap, and not

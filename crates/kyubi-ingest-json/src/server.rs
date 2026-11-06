@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 pub struct Policy {
     token: String,
     sources: Vec<(String, String)>,
+    limits: kyubi_core::configuration::IngressPolicy,
 }
 impl Policy {
     /// A local bearer credential and 1–64 approved dataset/instance pairs.
@@ -32,7 +33,16 @@ impl Policy {
             kyubi_core::business::IdentityPart::new(instance.clone())
                 .map_err(|_| "invalid business source")?;
         }
-        Ok(Self { token, sources })
+        Ok(Self {
+            token,
+            sources,
+            limits: Default::default(),
+        })
+    }
+    /// Capture host concurrency and whole-request deadline; credentials remain private.
+    pub fn with_limits(mut self, limits: kyubi_core::configuration::IngressPolicy) -> Self {
+        self.limits = limits;
+        self
     }
     fn authenticated(&self, header: &str) -> bool {
         let Some(value) = header.strip_prefix("Bearer ") else {
@@ -61,7 +71,7 @@ pub async fn serve(
         return Err(std::io::Error::other("business ingress requires loopback"));
     }
     let policy = Arc::new(policy);
-    let permits = Arc::new(Semaphore::new(4));
+    let permits = Arc::new(Semaphore::new(policy.limits.max_in_flight.get()));
     let mut tasks = JoinSet::new();
     loop {
         tokio::select! {
@@ -72,7 +82,7 @@ pub async fn serve(
                 let (socket,_)=accepted?;
                 let Ok(permit)=permits.clone().try_acquire_owned() else {drop(socket);continue;};
                 let policy=policy.clone();let ingest=ingest.clone();
-                tasks.spawn(async move {let _permit=permit;let _=tokio::time::timeout(Duration::from_secs(5),handle(socket,&policy,ingest.as_ref())).await;});
+                tasks.spawn(async move {let _permit=permit;let _=tokio::time::timeout(Duration::from_millis(policy.limits.request_timeout_ms.get()),handle(socket,&policy,ingest.as_ref())).await;});
             }
         }
     }

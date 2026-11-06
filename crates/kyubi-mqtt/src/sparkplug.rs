@@ -117,6 +117,7 @@ pub struct SparkplugPublisher<T> {
     bd_file: BdSeqFile,
     log: LogId,
     config: PublisherConfig,
+    idle_ack: Duration,
     tracker: AckTracker,
     tokens: HashMap<PublishToken, SeqId>,
     persisted: Option<SeqId>,
@@ -152,6 +153,11 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
             bd_file,
             log,
             config,
+            idle_ack: Duration::from_millis(
+                kyubi_core::configuration::PublishingPolicy::default()
+                    .idle_ack_ms
+                    .get(),
+            ),
             tracker: AckTracker::new(position),
             tokens: HashMap::new(),
             persisted: position,
@@ -164,6 +170,12 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
             current_bd: None,
             clock: system_now,
         })
+    }
+
+    /// Capture host acknowledgement polling without changing transport protocol policy.
+    pub fn with_idle_ack(mut self, interval: std::num::NonZeroU64) -> Self {
+        self.idle_ack = Duration::from_millis(interval.get());
+        self
     }
 
     /// Uses `clock` for birth timestamps (tests).
@@ -440,7 +452,14 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
             .await
         {
             Ok(token) => {
-                wait_tokens(&mut self.transport, HashSet::from([token]), max, |_| {}).await
+                wait_tokens(
+                    &mut self.transport,
+                    HashSet::from([token]),
+                    max,
+                    self.idle_ack,
+                    |_| {},
+                )
+                .await
             }
             Err(err) => {
                 tracing::warn!(error = %err, "weft sparkplug could not publish NDEATH");

@@ -22,10 +22,12 @@ Sparkplug B, and Parquet egress. The current native adapter interfaces are
 Rust. An external egress adapter can consume the documented wire outputs
 in its own language.
 
-Numeric runtime, UI and certificate-preparation settings have a local revisioned
+Numeric runtime, recovery, WAL, ingress, publishing, command-host, presentation
+and certificate-preparation settings have a local revisioned
 [settings database](docs/runtime-settings.md). Open **F1 Configure → Ctrl+G** to
 load, edit, review and save with stale-edit protection. Reviewed TOML export/import
-uses the same schema and history. Runtime changes require collector restart.
+uses the same schema and history. Runtime changes require collector restart; the command gateway can explicitly
+select that same settings database and requires its own restart.
 Existing connection and mapping files remain supported; remaining tuning migrations
 are tracked in the [configuration audit](docs/configuration-audit.md).
 

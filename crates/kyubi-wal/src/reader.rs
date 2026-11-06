@@ -178,7 +178,13 @@ impl WalReader {
             },
         };
         let config = &self.inner.config;
-        match read::visit(config.storage.as_ref(), &snapshot, from, &mut visit) {
+        match read::visit_with_policy(
+            config.storage.as_ref(),
+            &snapshot,
+            from,
+            &mut visit,
+            config.read_policy,
+        ) {
             Ok(()) => Ok(()),
             Err(failure) => {
                 read::raise(&failure, &config.log, config.alarms.as_ref(), &config.clock);
@@ -333,6 +339,7 @@ impl LogReplay for WalReader {
                 log: config.log.clone(),
                 alarms: config.alarms.clone(),
                 clock: config.clock.clone(),
+                policy: config.read_policy,
             },
         ))
     }

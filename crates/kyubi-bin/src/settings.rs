@@ -227,3 +227,16 @@ fn read_document(
 #[cfg(test)]
 #[path = "../tests/support/settings.rs"]
 mod tests;
+
+/// Capture read-only presentation settings; an absent legacy store uses owned defaults.
+/// An existing invalid store always fails, never falls back.
+pub(crate) fn presentation(
+    config: &Path,
+) -> anyhow::Result<kyubi_core::configuration::PresentationPolicy> {
+    Ok(existing(config)?.map_or_else(Default::default, |v| v.policy.presentation))
+}
+
+/// A read-only snapshot boundary, retaining explicit legacy absent-store behavior.
+pub(crate) fn effective(config: &Path) -> anyhow::Result<ConfigurationPolicy> {
+    Ok(existing(config)?.map_or_else(bootstrap, |s| s.policy))
+}

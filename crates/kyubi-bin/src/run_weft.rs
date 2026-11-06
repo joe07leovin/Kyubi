@@ -60,8 +60,6 @@ const SET_FILE: &str = "published-set";
 const SET_MAGIC: &str = "kyubi-weft-published-set 1";
 const LEGACY_SET_MAGIC: &str = "\x73elvedge-weft-published-set 1";
 const SET_END: &str = "end";
-/// Wait between failed JSON connects.
-const RETRY: Duration = Duration::from_secs(1);
 
 type FaceFuture = Pin<Box<dyn Future<Output = FaceReport> + Send>>;
 /// Starts one face, given its own log reader and the shutdown token.
@@ -76,8 +74,16 @@ pub(crate) struct Prepared {
 }
 
 /// Bound on a whole face shutdown: drain, offline publish, disconnect.
+#[cfg(test)]
 pub(crate) fn bound(shutdown_timeout: Duration) -> Duration {
-    shutdown_timeout * 3 + Duration::from_secs(1)
+    bound_with_policy(shutdown_timeout, Default::default())
+}
+fn bound_with_policy(
+    shutdown_timeout: Duration,
+    policy: kyubi_core::configuration::PublishingPolicy,
+) -> Duration {
+    // Three sequential phases: drain, offline publication, disconnect.
+    shutdown_timeout * 3 + Duration::from_millis(policy.shutdown_slack_ms.get())
 }
 
 /// One channel's facts for both faces.
@@ -352,10 +358,12 @@ pub(crate) fn json_face<T: WeftTransport + 'static>(
     config: PublisherConfig,
     start: JsonStart,
     timing: FaceTiming,
+    policy: kyubi_core::configuration::PublishingPolicy,
 ) -> anyhow::Result<Launch> {
     let publisher = WeftPublisher::open(transport, projection, position, log, config)
         .map_err(|e| anyhow!("weft json: {e}"))?
-        .with_status(status_topic);
+        .with_status(status_topic)
+        .with_idle_ack(policy.idle_ack_ms);
     Ok(Box::new(move |reader, stop| {
         Box::pin(run_json_face(
             publisher,
@@ -375,9 +383,11 @@ pub(crate) fn sparkplug_face<T: WeftTransport + 'static>(
     log: LogId,
     config: PublisherConfig,
     timing: FaceTiming,
+    policy: kyubi_core::configuration::PublishingPolicy,
 ) -> anyhow::Result<Launch> {
     let publisher = SparkplugPublisher::open(transport, face, position, log, config)
-        .map_err(|e| anyhow!("weft sparkplug: {e}"))?;
+        .map_err(|e| anyhow!("weft sparkplug: {e}"))?
+        .with_idle_ack(policy.idle_ack_ms);
     Ok(Box::new(move |reader, stop| {
         Box::pin(run_sparkplug_face(
             publisher,
@@ -399,6 +409,7 @@ pub(crate) struct Pinned {
     current: Option<u32>,
     mappings: Vec<ChannelMapping>,
     metrics: Option<Arc<crate::ops_metrics::Metrics>>,
+    policy: kyubi_core::configuration::PublishingPolicy,
 }
 impl Pinned {
     pub fn capture_startup(
@@ -422,6 +433,7 @@ impl Pinned {
                     .and_then(|n| n.parse().ok()),
                 mappings: Vec::new(),
                 metrics: None,
+                policy: Default::default(),
             }
         })
     }
@@ -445,13 +457,19 @@ impl Pinned {
             current,
             mappings,
             metrics: None,
+            policy: Default::default(),
         })
+    }
+    pub fn with_policy(mut self, policy: kyubi_core::configuration::PublishingPolicy) -> Self {
+        self.policy = policy;
+        self
     }
     pub fn observed(mut self, metrics: Arc<crate::ops_metrics::Metrics>) -> Self {
         self.metrics = Some(metrics);
         self
     }
     pub fn build(&self, sizes: Arc<StateSizes>) -> anyhow::Result<Prepared> {
+        let policy = self.policy;
         let config = &self.config;
         let channels = &self.channels;
         let configured = self.configured.as_slice();
@@ -467,7 +485,7 @@ impl Pinned {
         let log = LogId::raw(edge.clone());
         let version = current.map(MappingVersion::new);
         let timing = FaceTiming {
-            retry: RETRY,
+            retry: Duration::from_millis(policy.retry_ms.get()),
             clear_timeout: config.ack_timeout,
             shutdown_timeout: config.shutdown_timeout,
         };
@@ -516,6 +534,7 @@ impl Pinned {
                         )),
                     },
                     timing,
+                    policy,
                 )?,
             ));
         }
@@ -535,13 +554,14 @@ impl Pinned {
                     log.clone(),
                     config.publisher(),
                     timing,
+                    policy,
                 )?,
             ));
         }
         Ok(Prepared {
             sizes,
             faces,
-            bound: bound(config.shutdown_timeout),
+            bound: bound_with_policy(config.shutdown_timeout, policy),
         })
     }
 }

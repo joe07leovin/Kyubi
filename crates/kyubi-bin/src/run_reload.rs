@@ -284,17 +284,21 @@ pub(crate) struct Watch {
     fixed: toml::Value,
     pub readiness_timeout: Duration,
     publication: Option<crate::run_weft::Pinned>,
+    publishing: kyubi_core::configuration::PublishingPolicy,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
-        self.publication = self
-            .publication
-            .take()
-            .map(|p| p.observed(self.metrics.clone()));
+        self.publication = self.publication.take().map(|p| {
+            p.with_policy(self.publishing)
+                .observed(self.metrics.clone())
+        });
     }
     pub fn new(config: &Path, edge: EdgeId, configured: Vec<SourceChannel>) -> Result<Self> {
         let store = crate::state::store(config);
+        let publishing = crate::settings::existing(config)?
+            .map_or_else(Default::default, |s| s.policy.publishing);
         Ok(Self {
+            publishing,
             config: config.into(),
             metrics: Arc::default(),
             state: crate::state::dir(config),
@@ -327,13 +331,16 @@ impl Watch {
                     .weft
                     .as_ref()
                     .map(|w| {
-                        Ok::<_, anyhow::Error>(crate::run_weft::Pinned::capture_startup(
-                            w,
-                            &channels,
-                            &configured,
-                            &edge,
-                            config,
-                        ))
+                        Ok::<_, anyhow::Error>(
+                            crate::run_weft::Pinned::capture_startup(
+                                w,
+                                &channels,
+                                &configured,
+                                &edge,
+                                config,
+                            )
+                            .with_policy(publishing),
+                        )
                     })
                     .transpose()?
             },
@@ -378,7 +385,10 @@ impl Watch {
                 )
             })
             .transpose()?
-            .map(|p| p.observed(self.metrics.clone()));
+            .map(|p| {
+                p.with_policy(self.publishing)
+                    .observed(self.metrics.clone())
+            });
         ensure!(
             Snapshot::capture(&self.config, &self.store)? == *candidate,
             "candidate changed during validation"

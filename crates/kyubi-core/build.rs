@@ -35,5 +35,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         PathBuf::from(env::var("OUT_DIR")?).join("planner_defaults.rs"),
         generated,
     )?;
+    let host_asset =
+        PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/host-defaults.toml");
+    println!("cargo:rerun-if-changed={}", host_asset.display());
+    let mut host: toml::Table = toml::from_str(&fs::read_to_string(host_asset)?)?;
+    let runtime_asset =
+        PathBuf::from(env::var("CARGO_MANIFEST_DIR")?).join("../../config/runtime-defaults.toml");
+    println!("cargo:rerun-if-changed={}", runtime_asset.display());
+    let runtime: toml::Table = toml::from_str(&fs::read_to_string(runtime_asset)?)?;
+    for (key, value) in runtime {
+        if host.insert(key, value).is_some() {
+            return Err("duplicate owned default".into());
+        }
+    }
+    let dedupe = host["collector"]["default_dedupe_skew_ms"]
+        .as_integer()
+        .filter(|v| *v >= 0)
+        .ok_or("invalid dedupe default")?;
+    let mut generated = format!("pub(crate) const DEFAULT_DEDUPE_MS:u64={dedupe};\n");
+    for (group, fields) in host {
+        let name = match group.as_str() {
+            "ui" => "UiPolicy".to_owned(),
+            _ => format!("{}Policy", group[..1].to_uppercase() + &group[1..]),
+        };
+        generated.push_str(&format!(
+            "impl Default for {name} {{ fn default()->Self {{ Self {{"
+        ));
+        for (field, value) in fields.as_table().ok_or("host group must be a table")? {
+            let value = value
+                .as_integer()
+                .filter(|v| *v >= 0)
+                .ok_or("non-negative host default required")?;
+            if field == "default_dedupe_skew_ms"
+                || (field.starts_with("workbook_")
+                    && !["workbook_extra_width", "workbook_spare_rows"].contains(&field.as_str()))
+            {
+                generated.push_str(&format!("{field}:{value},"));
+            } else {
+                if value == 0 {
+                    return Err("positive host default required".into());
+                }
+                generated.push_str(&format!("{field}:match std::num::NonZero::new({value}){{Some(v)=>v,None=>panic!(\"invalid bundled default\")}},"));
+            }
+        }
+        generated.push_str("} } }\n");
+    }
+    fs::write(
+        PathBuf::from(env::var("OUT_DIR")?).join("host_defaults.rs"),
+        generated,
+    )?;
     Ok(())
 }

@@ -1803,10 +1803,11 @@ pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
         ..Default::default()
     };
     let channels = load_for_edit(config)?;
-    let bytes = kyubi_mapping_xlsx::write_workbook(
+    let bytes = kyubi_mapping_xlsx::write_workbook_with_policy(
         &MappingSchema::current().for_standards(&channels.standards),
         &data,
         &crate::ontology::allowed_values(channels.ontology.as_deref()),
+        crate::settings::presentation(config)?,
     )?;
     let _lock = crate::mapping_export::lock_destination(out)?;
     crate::mapping_export::write_atomically(out, &bytes)?;

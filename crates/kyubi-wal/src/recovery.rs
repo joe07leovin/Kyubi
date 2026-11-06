@@ -82,8 +82,8 @@ pub enum CorruptionKind {
     /// A damaged frame where a torn write is impossible: in a sealed segment,
     /// or a frame that passed its CRC but is not a valid envelope.
     Frame(FormatError),
-    /// The unreadable end of the last segment is longer than one batch, so it
-    /// cannot be a torn write.
+    /// Legacy diagnostic retained for API compatibility. Current allowance
+    /// refusals use OpenError::RecoveryBudget; a smaller budget cannot prove damage.
     TornTailTooLarge {
         /// Unreadable bytes.
         bytes: u64,
@@ -129,6 +129,16 @@ impl fmt::Display for CorruptionKind {
 /// Why a WAL directory could not be opened.
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
+    /// Recovery needs a larger reviewed allowance; this does not establish corruption.
+    #[error("WAL {} recovery tail needs {bytes} bytes, above configured batch allowance {max}; nothing was changed; review the prior writer budget and reopen with a sufficient allowance",dir.display())]
+    RecoveryBudget {
+        /// WAL directory; all original bytes are retained.
+        dir: PathBuf,
+        /// Incomplete/unreadable bytes at the last tail.
+        bytes: u64,
+        /// Current configured batch allowance.
+        max: u64,
+    },
     /// Another writer holds the lock.
     #[error("WAL {} is locked by another writer", dir.display())]
     Locked {
@@ -922,10 +932,18 @@ fn scan(
             let bytes = rest.len() as u64;
             let max = config.max_batch_bytes as u64;
             if bytes > max {
-                return Err(corrupt(
-                    offset as u64,
-                    CorruptionKind::TornTailTooLarge { bytes, max },
-                ));
+                // The previous writer may have used a larger batch allowance.
+                // Refuse without repair or a false corruption alarm.
+                tracing::warn!(
+                    bytes,
+                    max,
+                    "WAL recovery allowance exceeded; original files retained"
+                );
+                return Err(Damage::Io(Box::new(OpenError::RecoveryBudget {
+                    dir: config.dir.clone(),
+                    bytes,
+                    max,
+                })));
             }
             torn = Some(Torn {
                 segment_index,

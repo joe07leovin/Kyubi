@@ -204,7 +204,10 @@ impl Backend {
                 Err(e) => return Err(InspectError::ReadFailed(e.to_string())),
                 Ok(_) => {}
             }
-            let reader = crate::log_view::open(&path)
+            let storage = crate::settings::effective(&self.config)
+                .map_err(|e| InspectError::ReadFailed(format!("{e:#}")))?
+                .storage;
+            let reader = crate::log_view::open_with_policy(&path, storage)
                 .map_err(|e| InspectError::ReadFailed(format!("{e:#}")))?;
             if reader.log().kind != kind {
                 return Err(InspectError::ReadFailed("foreign log kind".into()));

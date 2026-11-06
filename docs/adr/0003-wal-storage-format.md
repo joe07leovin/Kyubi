@@ -403,3 +403,13 @@ exclusive locks. Namespace publication and filesystem detection differ from
 Unix: see [ADR 0021](0021-native-windows-storage.md) for write-through replacement,
 local NTFS detection and the explicit power-loss qualification limits. The
 Unix-specific statements above describe the original Linux/macOS implementation.
+
+### Recovery allowance after tuning changes (2026-11-06)
+
+A tail larger than today's configured batch allowance does not prove that the
+previous writer exceeded its own allowance or that the bytes are corrupt.
+Opening now returns RecoveryBudget without repair, truncation or a corruption
+alarm. Original bytes remain untouched. The operator must review the prior
+writer allowance and explicitly reopen with a sufficient budget. Existing CRC,
+hash, chain and acknowledged-head checks remain mandatory; raising a budget
+never bypasses them. No storage bytes or version codes change.

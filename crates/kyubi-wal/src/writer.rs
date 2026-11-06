@@ -282,11 +282,17 @@ impl Core {
         }
         let snapshot = self.published.borrow().clone();
         let mut out = Vec::with_capacity(overlap.len());
-        let result = read::visit(self.storage().as_ref(), &snapshot, lo, &mut |envelope| {
-            let id = envelope.id();
-            out.push((id, *envelope.hash()));
-            id < hi
-        });
+        let result = read::visit_with_policy(
+            self.storage().as_ref(),
+            &snapshot,
+            lo,
+            &mut |envelope| {
+                let id = envelope.id();
+                out.push((id, *envelope.hash()));
+                id < hi
+            },
+            self.config.read_policy,
+        );
         match result {
             Ok(()) => Ok(out),
             Err(failure) => {
@@ -575,6 +581,7 @@ impl<M: Mode> LogReplay for WalWriter<M> {
                 log: self.config.log.clone(),
                 alarms: self.config.alarms.clone(),
                 clock: self.config.clock.clone(),
+                policy: self.config.read_policy,
             },
         ))
     }

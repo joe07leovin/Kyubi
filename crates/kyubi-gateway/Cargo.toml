@@ -10,6 +10,7 @@ publish.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 kyubi-core.workspace = true
+kyubi-config.workspace = true
 kyubi-command.workspace = true
 kyubi-wal.workspace = true
 kyubi-fs.workspace = true

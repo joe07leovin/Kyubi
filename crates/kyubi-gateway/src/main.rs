@@ -12,6 +12,9 @@ struct Args {
     /// Print policy and targets without opening the write log or any device.
     #[arg(long)]
     describe: bool,
+    /// Existing workspace settings.db, edited by Kyubi F1 or reviewed settings files.
+    #[arg(long)]
+    settings_database: Option<std::path::PathBuf>,
 }
 struct Alarms;
 impl AlarmSink for Alarms {
@@ -38,5 +41,12 @@ async fn main() -> anyhow::Result<()> {
         );
         return Ok(());
     }
-    runtime::run(config).await
+    let policy = match args.settings_database {
+        Some(path) => {
+            use kyubi_core::configuration::ConfigurationRepository as _;
+            kyubi_config::Database::read(&path)?.snapshot()?.policy
+        }
+        None => kyubi_config::bootstrap_policy()?,
+    };
+    runtime::run(config, policy).await
 }

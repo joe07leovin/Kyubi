@@ -40,6 +40,7 @@ pub struct WalConfig {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) alarms: Arc<dyn AlarmSink>,
     pub(crate) clock: Clock,
+    pub(crate) read_policy: kyubi_core::configuration::StoragePolicy,
 }
 
 impl fmt::Debug for WalConfig {
@@ -69,21 +70,25 @@ impl WalConfig {
         mode: LogMode,
         alarms: Arc<dyn AlarmSink>,
     ) -> WalConfigBuilder {
+        let policy = kyubi_core::configuration::StoragePolicy::default();
         WalConfigBuilder(WalConfig {
             dir: dir.into(),
             log,
             mode,
-            max_segment_bytes: 64 * 1024 * 1024,
-            max_batch_records: 1024,
-            max_batch_bytes: 1024 * 1024,
-            max_batch_wait: Duration::from_millis(100),
-            index_stride: 4096,
-            acked_every_batches: 10,
-            acked_interval: Duration::from_secs(1),
+            max_segment_bytes: policy.segment_bytes.get() as u64,
+            max_batch_records: policy.batch_records.get(),
+            max_batch_bytes: kyubi_core::configuration::RuntimePolicy::default()
+                .telemetry_batch_bytes
+                .get(),
+            max_batch_wait: Duration::from_millis(policy.batch_wait_ms.get()),
+            index_stride: policy.index_stride.get(),
+            acked_every_batches: policy.acked_every_batches.get() as u32,
+            acked_interval: Duration::from_millis(policy.acked_interval_ms.get()),
             allow_unsafe_storage: false,
             storage: Arc::new(OsStorage),
             alarms,
             clock: system_clock(),
+            read_policy: policy,
         })
     }
 
@@ -117,6 +122,22 @@ pub struct WalConfigBuilder(WalConfig);
 pub struct ConfigError(&'static str);
 
 impl WalConfigBuilder {
+    /// Inject captured host budgets. Explicit builder calls made afterward take precedence.
+    pub fn policy(mut self, policy: kyubi_core::configuration::StoragePolicy) -> Self {
+        self.0.max_segment_bytes = policy.segment_bytes.get() as u64;
+        self.0.max_batch_records = policy.batch_records.get();
+        self.0.max_batch_wait = Duration::from_millis(policy.batch_wait_ms.get());
+        self.0.index_stride = policy.index_stride.get();
+        self.0.acked_every_batches = policy
+            .acked_every_batches
+            .get()
+            .try_into()
+            .unwrap_or(u32::MAX);
+        self.0.acked_interval = Duration::from_millis(policy.acked_interval_ms.get());
+        self.0.read_policy = policy;
+        self
+    }
+
     /// Segment size at which the writer rolls over (default 64 MiB).
     pub fn max_segment_bytes(mut self, bytes: u64) -> Self {
         self.0.max_segment_bytes = bytes;

@@ -112,20 +112,6 @@ const HEADER_ROW: u32 = 2;
 const EXAMPLE_ROW: u32 = 3;
 const FIRST_TAG_ROW: u32 = 4;
 
-/// The width of a column the schema does not list.
-const EXTRA_WIDTH: f64 = 20.0;
-
-/// Site-rule rows (past the ones written) that get drop-downs and colours, so rules typed by hand
-/// are covered too.
-const SPARE_RULE_ROWS: u32 = 200;
-
-/// The colours: strong ones only for "Use it?" and red errors, one subtle style for guesses, grey
-/// for the rest; no symbols, colour and plain text only.
-const GREY: u32 = 0xD9_D9D9;
-const GREY_LIGHT: u32 = 0xF2_F2F2;
-const GUESS_TEXT: u32 = 0x8C_8C8C;
-const RED_TEXT: u32 = 0xC0_0000;
-
 /// How the Technical sheet is named in a formula.
 const TECHNICAL_REF: &str = "Technical";
 /// The header of the Technical column that holds the export's suggestions as the Tags sheet shows
@@ -400,6 +386,7 @@ fn plc_tags(rows: &[RawMappingRow]) -> Vec<String> {
 }
 
 struct Styles {
+    policy: kyubi_core::configuration::PresentationPolicy,
     title: Format,
     wrap: Format,
     red_text: Format,
@@ -415,24 +402,25 @@ struct Styles {
 }
 
 impl Styles {
-    fn new() -> Self {
+    fn new(policy: kyubi_core::configuration::PresentationPolicy) -> Self {
         Self {
+            policy,
             title: Format::new().set_bold().set_font_size(14),
             wrap: Format::new().set_text_wrap(),
             red_text: Format::new()
                 .set_bold()
-                .set_font_color(Color::RGB(RED_TEXT)),
-            tag: Format::new().set_background_color(Color::RGB(GREY_LIGHT)),
+                .set_font_color(Color::RGB(policy.workbook_red_text)),
+            tag: Format::new().set_background_color(Color::RGB(policy.workbook_grey_light)),
             locked: Format::new(),
             example: Format::new()
                 .set_italic()
-                .set_font_color(Color::RGB(GUESS_TEXT))
-                .set_background_color(Color::RGB(GREY_LIGHT)),
+                .set_font_color(Color::RGB(policy.workbook_guess_text))
+                .set_background_color(Color::RGB(policy.workbook_grey_light)),
             editable: Format::new().set_unlocked(),
-            guess: Format::new().set_font_color(Color::RGB(GUESS_TEXT)),
+            guess: Format::new().set_font_color(Color::RGB(policy.workbook_guess_text)),
             yes: Format::new().set_background_color(Color::RGB(0xC6_EFCE)),
             no: Format::new()
-                .set_background_color(Color::RGB(GREY))
+                .set_background_color(Color::RGB(policy.workbook_grey))
                 .set_font_color(Color::RGB(0x7F_7F7F)),
             not_sure: Format::new().set_background_color(Color::RGB(0xFF_F2CC)),
             missing: Format::new().set_background_color(Color::RGB(0xFF_9C9C)),
@@ -440,11 +428,11 @@ impl Styles {
     }
 
     /// A header: bold on light grey, the same on every column.
-    fn header() -> Format {
+    fn header(&self) -> Format {
         Format::new()
             .set_bold()
             .set_text_wrap()
-            .set_background_color(Color::RGB(GREY_LIGHT))
+            .set_background_color(Color::RGB(self.policy.workbook_grey_light))
     }
 
     fn for_status(&self, status: MappingStatus) -> &Format {
@@ -591,10 +579,19 @@ pub fn write_workbook(
     data: &WorkbookData,
     allowed: &AllowedValues,
 ) -> Result<Vec<u8>, MappingXlsxError> {
+    write_workbook_with_policy(schema, data, allowed, Default::default())
+}
+/// Write with captured presentation settings; readers retain the existing workbook format.
+pub fn write_workbook_with_policy(
+    schema: &MappingSchema,
+    data: &WorkbookData,
+    allowed: &AllowedValues,
+    policy: kyubi_core::configuration::PresentationPolicy,
+) -> Result<Vec<u8>, MappingXlsxError> {
     let equipment = equipment_classes(&data.rows);
     let layout = AllowedLayout::new(allowed, equipment.len());
     let mut workbook = Workbook::new();
-    let styles = Styles::new();
+    let styles = Styles::new(policy);
     write_how_to(workbook.add_worksheet(), schema, &styles)?;
     write_tags(
         workbook.add_worksheet(),
@@ -944,7 +941,10 @@ fn write_tags(
     }
     sheet.set_column_width(note_col, 38)?;
     for at in 1..=extras.len() {
-        sheet.set_column_width(note_col + u16::try_from(at).unwrap_or(0), EXTRA_WIDTH)?;
+        sheet.set_column_width(
+            note_col + u16::try_from(at).unwrap_or(0),
+            styles.policy.workbook_extra_width.get() as f64,
+        )?;
     }
 
     // The status column, if the schema has one on this sheet.
@@ -1041,7 +1041,7 @@ fn write_tags(
     sheet.write_string_with_format(TOP_ROW, 0, top, &styles.locked)?;
 
     // Headers, with hover help, and the grey example row.
-    sheet.write_string_with_format(HEADER_ROW, 0, PLC_TAG, &Styles::header())?;
+    sheet.write_string_with_format(HEADER_ROW, 0, PLC_TAG, &styles.header())?;
     sheet.insert_note(HEADER_ROW, 0, &Note::new(PLC_TAG_HELP))?;
     let schema_example = schema
         .column(col::ADDRESS, None)
@@ -1053,7 +1053,7 @@ fn write_tags(
         &styles.example,
     )?;
     for (at, column) in (1u16..).zip(&columns) {
-        sheet.write_string_with_format(HEADER_ROW, at, &column.header, &Styles::header())?;
+        sheet.write_string_with_format(HEADER_ROW, at, &column.header, &styles.header())?;
         sheet.insert_note(HEADER_ROW, at, &Note::new(help_of(column)))?;
         let example = if column.allowed == AllowedSource::MappingStatus {
             MappingStatus::parse(&column.example)
@@ -1063,7 +1063,7 @@ fn write_tags(
         };
         sheet.write_string_with_format(EXAMPLE_ROW, at, example, &styles.example)?;
     }
-    sheet.write_string_with_format(HEADER_ROW, note_col, NOTE, &Styles::header())?;
+    sheet.write_string_with_format(HEADER_ROW, note_col, NOTE, &styles.header())?;
     sheet.insert_note(
         HEADER_ROW,
         note_col,
@@ -1072,7 +1072,7 @@ fn write_tags(
         ),
     )?;
     for (n, name) in (1u16..).zip(&extras) {
-        sheet.write_string_with_format(HEADER_ROW, note_col + n, *name, &Styles::header())?;
+        sheet.write_string_with_format(HEADER_ROW, note_col + n, *name, &styles.header())?;
     }
 
     // The tags.
@@ -1321,7 +1321,7 @@ fn write_equipment_summary(
     ];
     for (at, (head, width)) in (0u16..).zip(heads) {
         sheet.set_column_width(at, width)?;
-        sheet.write_string_with_format(SUMMARY_HEADER_ROW, at, head, &Styles::header())?;
+        sheet.write_string_with_format(SUMMARY_HEADER_ROW, at, head, &styles.header())?;
     }
     sheet.insert_note(
         SUMMARY_HEADER_ROW,
@@ -1592,7 +1592,7 @@ fn write_site_rules(
         "Why the line is here. For people only.",
     ];
     for (at, ((name, width), text)) in (0u16..).zip(heads.iter().zip(help)) {
-        sheet.write_string_with_format(0, at, *name, &Styles::header())?;
+        sheet.write_string_with_format(0, at, *name, &styles.header())?;
         sheet.set_column_width(at, *width)?;
         sheet.insert_note(0, at, &Note::new(text))?;
     }
@@ -1617,7 +1617,7 @@ fn write_site_rules(
     }
     let last = u32::try_from(rules.len())
         .unwrap_or(u32::MAX)
-        .saturating_add(SPARE_RULE_ROWS + 1);
+        .saturating_add(styles.policy.workbook_spare_rows.get() as u32 + 1);
     let kinds = DataValidation::new()
         .allow_list_strings(&RULE_KINDS)?
         .ignore_blank(true)
@@ -1664,11 +1664,11 @@ fn write_allowed(
     layout: &AllowedLayout,
     allowed: &AllowedValues,
     equipment: &[(String, String)],
-    _styles: &Styles,
+    styles: &Styles,
 ) -> Result<(), MappingXlsxError> {
     sheet.set_name(ALLOWED)?;
     sheet.set_freeze_panes(1, 0)?;
-    let head = Styles::header();
+    let head = styles.header();
     for block in &layout.blocks {
         for (col, (name, width)) in (block.first..).zip(block.heads()) {
             sheet.write_string_with_format(0, col, name, &head)?;

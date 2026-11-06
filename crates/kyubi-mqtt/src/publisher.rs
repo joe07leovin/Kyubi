@@ -216,6 +216,7 @@ pub struct WeftPublisher<T, E> {
     file: PositionFile,
     log: LogId,
     config: PublisherConfig,
+    idle_ack: Duration,
     tracker: AckTracker,
     tokens: HashMap<PublishToken, SeqId>,
     persisted: Option<SeqId>,
@@ -247,6 +248,11 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
             file,
             log,
             config,
+            idle_ack: Duration::from_millis(
+                kyubi_core::configuration::PublishingPolicy::default()
+                    .idle_ack_ms
+                    .get(),
+            ),
             tracker: AckTracker::new(position),
             tokens: HashMap::new(),
             persisted: position,
@@ -261,6 +267,12 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
 
     /// Publishes `_status` to `topic` (`weft-meta/<edge>/_status`): online,
     /// retained, at each birth, and registers offline as the transport's
+    /// Capture host acknowledgement polling without changing transport protocol policy.
+    pub fn with_idle_ack(mut self, interval: std::num::NonZeroU64) -> Self {
+        self.idle_ack = Duration::from_millis(interval.get());
+        self
+    }
+
     /// will (effective from its next `connect`).
     pub fn with_status(mut self, topic: impl Into<String>) -> Self {
         let topic = topic.into();
@@ -548,7 +560,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
                 }
             }
         }
-        let ok = wait_tokens(&mut self.transport, pending, max, |t| {
+        let ok = wait_tokens(&mut self.transport, pending, max, self.idle_ack, |t| {
             if let Some(seq) = self.tokens.remove(&t) {
                 self.tracker.ack(seq);
             }
@@ -594,8 +606,14 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
                 .await
             {
                 Ok(token) => {
-                    acked =
-                        wait_tokens(&mut self.transport, HashSet::from([token]), max, |_| {}).await;
+                    acked = wait_tokens(
+                        &mut self.transport,
+                        HashSet::from([token]),
+                        max,
+                        self.idle_ack,
+                        |_| {},
+                    )
+                    .await;
                 }
                 Err(err) => tracing::warn!(error = %err, "weft could not publish _status offline"),
             }
@@ -618,6 +636,7 @@ pub(crate) async fn wait_tokens<T: WeftTransport>(
     transport: &mut T,
     mut pending: HashSet<PublishToken>,
     max: Duration,
+    idle: Duration,
     mut other: impl FnMut(PublishToken),
 ) -> bool {
     let deadline = Instant::now() + max;
@@ -633,7 +652,7 @@ pub(crate) async fn wait_tokens<T: WeftTransport>(
                 }
             }
             // Nothing yet, or no session: look again shortly.
-            Ok(None) => sleep(left.min(Duration::from_millis(10))).await,
+            Ok(None) => sleep(left.min(idle)).await,
             Err(_) => return false,
         }
     }

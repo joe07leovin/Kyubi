@@ -32,6 +32,8 @@ pub struct Channels {
     /// `[backfill] dedupe_skew_ms`: same-value history samples this close to a stored one are
     /// duplicates (ADR 0015); 5 ms if not set.
     pub dedupe_skew: Duration,
+    /// Whether the existing connection file explicitly owns this override.
+    pub dedupe_override: bool,
     /// The OPC UA devices.
     pub opcua: OpcUaConfig,
     /// `[weft]` when `enabled = true` (ADR 0018); `None` means Weft is off.
@@ -159,6 +161,7 @@ impl Channels {
             log_dir,
             business_log_dir,
             state_dir,
+            dedupe_override: file.backfill.dedupe_skew_ms.is_some(),
             dedupe_skew: file
                 .backfill
                 .dedupe_skew_ms

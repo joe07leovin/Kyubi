@@ -410,3 +410,57 @@ async fn a_rewritten_frame_fails_the_hash_check() {
         AlarmKind::Corruption { .. }
     ));
 }
+
+#[tokio::test]
+async fn small_read_buffer_and_replay_queue_preserve_previously_written_evidence() {
+    let env = env();
+    let mut writer = env.writer(env.builder()).await;
+    writer.append(sample_records(1..21)).await.unwrap();
+    writer.close().await.unwrap();
+    let baseline = WalReader::open_detached(env.builder().build().unwrap()).unwrap();
+    let expected = baseline
+        .rows_since_blocking(None, Limit::new(100).unwrap())
+        .unwrap();
+    let policy = kyubi_core::configuration::StoragePolicy {
+        reader_chunk_bytes: std::num::NonZeroUsize::new(1).unwrap(),
+        replay_queue: std::num::NonZeroUsize::new(1).unwrap(),
+        ..Default::default()
+    };
+    let reader = WalReader::open_detached(env.builder().policy(policy).build().unwrap()).unwrap();
+    assert_eq!(
+        reader.durable_head().unwrap(),
+        baseline.durable_head().unwrap()
+    );
+    let actual = reader
+        .rows_since_blocking(None, Limit::new(100).unwrap())
+        .unwrap();
+    assert_eq!(actual, expected);
+    let mut stream = reader.replay(SeqId::FIRST);
+    let mut replayed = Vec::new();
+    while let Some(item) = std::future::poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
+        replayed.push(item.unwrap());
+    }
+    assert_eq!(replayed, expected);
+}
+
+#[tokio::test]
+async fn captured_writer_batch_budget_refuses_excess_without_sealing_or_losing_prior_data() {
+    let env = env();
+    let policy = kyubi_core::configuration::StoragePolicy {
+        batch_records: std::num::NonZeroUsize::new(2).unwrap(),
+        acked_every_batches: std::num::NonZeroUsize::new(1).unwrap(),
+        ..Default::default()
+    };
+    let mut writer = env.writer(env.builder().policy(policy)).await;
+    writer.append(sample_records(1..3)).await.unwrap();
+    let before = writer.head();
+    assert!(writer.append(sample_records(3..6)).await.is_err());
+    assert_eq!(writer.head(), before);
+    writer.close().await.unwrap();
+    let reader = WalReader::open_detached(env.builder().build().unwrap()).unwrap();
+    let rows = reader
+        .rows_since_blocking(None, Limit::new(100).unwrap())
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(reader.durable_head().unwrap(), before);
+}

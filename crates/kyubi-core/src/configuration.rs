@@ -135,6 +135,130 @@ impl PlanningPolicy {
         }
     }
 }
+/// Host-owned collector deployment policy; captured once at the boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CollectorPolicy {
+    /// Default source-time tolerance, milliseconds; explicit connection overrides retain precedence.
+    pub default_dedupe_skew_ms: u64,
+    /// slow append ms; milliseconds.
+    pub slow_append_ms: NonZeroU64,
+    /// lookup window records; items, bytes, character cells or RGB according to the field.
+    pub lookup_window_records: NonZeroUsize,
+    /// lookup yield records; items, bytes, character cells or RGB according to the field.
+    pub lookup_yield_records: NonZeroUsize,
+}
+/// Host-owned storage deployment policy; captured once at the boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoragePolicy {
+    /// segment bytes; items, bytes, character cells or RGB according to the field.
+    pub segment_bytes: NonZeroUsize,
+    /// batch records; items, bytes, character cells or RGB according to the field.
+    pub batch_records: NonZeroUsize,
+    /// batch wait ms; milliseconds.
+    pub batch_wait_ms: NonZeroU64,
+    /// index stride; items, bytes, character cells or RGB according to the field.
+    pub index_stride: NonZeroUsize,
+    /// acked every batches; items, bytes, character cells or RGB according to the field.
+    pub acked_every_batches: NonZeroUsize,
+    /// acked interval ms; milliseconds.
+    pub acked_interval_ms: NonZeroU64,
+    /// reader chunk bytes; items, bytes, character cells or RGB according to the field.
+    pub reader_chunk_bytes: NonZeroUsize,
+    /// replay queue; items, bytes, character cells or RGB according to the field.
+    pub replay_queue: NonZeroUsize,
+}
+/// Host-owned ingress deployment policy; captured once at the boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IngressPolicy {
+    /// request timeout ms; milliseconds.
+    pub request_timeout_ms: NonZeroU64,
+    /// max in flight; items, bytes, character cells or RGB according to the field.
+    pub max_in_flight: NonZeroUsize,
+}
+/// Host-owned presentation deployment policy; captured once at the boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PresentationPolicy {
+    /// read last; items, bytes, character cells or RGB according to the field.
+    pub read_last: NonZeroUsize,
+    /// follow ms; milliseconds.
+    pub follow_ms: NonZeroU64,
+    /// follow name width; items, bytes, character cells or RGB according to the field.
+    pub follow_name_width: NonZeroUsize,
+    /// spinner ms; milliseconds.
+    pub spinner_ms: NonZeroU64,
+    /// stale temp ms; milliseconds.
+    pub stale_temp_ms: NonZeroU64,
+    /// ontology examples; items, bytes, character cells or RGB according to the field.
+    pub ontology_examples: NonZeroUsize,
+    /// workbook extra width; items, bytes, character cells or RGB according to the field.
+    pub workbook_extra_width: NonZeroUsize,
+    /// workbook spare rows; items, bytes, character cells or RGB according to the field.
+    pub workbook_spare_rows: NonZeroUsize,
+    /// workbook grey; items, bytes, character cells or RGB according to the field.
+    pub workbook_grey: u32,
+    /// workbook grey light; items, bytes, character cells or RGB according to the field.
+    pub workbook_grey_light: u32,
+    /// workbook guess text; items, bytes, character cells or RGB according to the field.
+    pub workbook_guess_text: u32,
+    /// workbook red text; items, bytes, character cells or RGB according to the field.
+    pub workbook_red_text: u32,
+}
+/// Host-owned publishing deployment policy; captured once at the boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublishingPolicy {
+    /// retry ms; milliseconds.
+    pub retry_ms: NonZeroU64,
+    /// shutdown slack ms; milliseconds.
+    pub shutdown_slack_ms: NonZeroU64,
+    /// idle ack ms; milliseconds.
+    pub idle_ack_ms: NonZeroU64,
+}
+/// Host-owned gateway deployment policy; captured once at the boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GatewayPolicy {
+    /// Verified raw observations scanned per poll; cache is unavailable while catching up.
+    pub observation_rows: NonZeroU32,
+    /// result timeout ms; milliseconds.
+    pub result_timeout_ms: NonZeroU64,
+    /// input queue; items, bytes, character cells or RGB according to the field.
+    pub input_queue: NonZeroUsize,
+    /// reconnect ms; milliseconds.
+    pub reconnect_ms: NonZeroU64,
+    /// health ms; milliseconds.
+    pub health_ms: NonZeroU64,
+    /// readback poll ms; milliseconds.
+    pub readback_poll_ms: NonZeroU64,
+    /// ledger capacity; items, bytes, character cells or RGB according to the field.
+    pub ledger_capacity: NonZeroUsize,
+}
+
+/// Operator-selected admission budgets; physical/protocol limits remain owned by consumers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdmissionPolicy {
+    /// max input poll ms; limits other desired fields, never automatic hardware sizing.
+    pub max_input_poll_ms: NonZeroU64,
+    /// max capacity; limits other desired fields, never automatic hardware sizing.
+    pub max_capacity: NonZeroUsize,
+    /// max timer ms; limits other desired fields, never automatic hardware sizing.
+    pub max_timer_ms: NonZeroU64,
+    /// max database bytes; limits other desired fields, never automatic hardware sizing.
+    pub max_database_bytes: NonZeroUsize,
+    /// max lifetime days; limits other desired fields, never automatic hardware sizing.
+    pub max_lifetime_days: NonZeroU32,
+    /// min database bytes; limits other desired fields, never automatic hardware sizing.
+    pub min_database_bytes: NonZeroUsize,
+    /// max shutdown attempts; limits other desired fields, never automatic hardware sizing.
+    pub max_shutdown_attempts: NonZeroU32,
+}
+include!(concat!(env!("OUT_DIR"), "/host_defaults.rs"));
+
 /// Complete versioned policy value. Missing/unknown/invalid values fail closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -151,17 +275,88 @@ pub struct ConfigurationPolicy {
     pub recovery: RecoveryPolicy,
     /// Shared history planner policy.
     pub planning: PlanningPolicy,
+    /// Captured collector settings.
+    pub collector: CollectorPolicy,
+    /// Captured admission budgets, validated with the entire policy.
+    pub admission: AdmissionPolicy,
+    /// Captured storage settings.
+    pub storage: StoragePolicy,
+    /// Captured ingress settings.
+    pub ingress: IngressPolicy,
+    /// Captured presentation settings.
+    pub presentation: PresentationPolicy,
+    /// Captured publishing settings.
+    pub publishing: PublishingPolicy,
+    /// Captured gateway settings.
+    pub gateway: GatewayPolicy,
 }
 impl ConfigurationPolicy {
-    /// Administrative safety ceilings, independent of shipped deployment defaults.
+    /// Validate the complete snapshot against operator admission budgets and fixed representations.
     pub fn validate(&self) -> Result<(), ConfigurationError> {
-        const MAX_INPUT_POLL_MS: u64 = 1000;
-        const MAX_CAPACITY: usize = 1_000_000;
-        const MAX_TIMER_MS: u64 = 31 * 24 * 60 * 60 * 1000;
-        const MAX_DATABASE_BYTES: usize = 1024 * 1024 * 1024;
-        const MAX_LIFETIME_DAYS: u32 = 36_500;
-        const MIN_DATABASE_BYTES: usize = 64 * 1024;
-        const MAX_SHUTDOWN_ATTEMPTS: u32 = 1000;
+        // Three bits are reserved by the bounded host queue implementation.
+        // This is representability, not the operator-selected capacity default.
+        if self.admission.max_capacity.get() > (usize::MAX >> 3)
+            || std::time::Duration::from_millis(self.admission.max_timer_ms.get()).as_nanos()
+                > i64::MAX as u128
+            || self.admission.max_database_bytes.get() as u128 > i64::MAX as u128
+            || self.admission.min_database_bytes > self.admission.max_database_bytes
+            || self.storage.acked_every_batches.get() > u32::MAX as usize
+        {
+            return Err(ConfigurationError::Invalid);
+        }
+        let max_input_poll_ms = self.admission.max_input_poll_ms.get();
+        let max_capacity = self.admission.max_capacity.get();
+        let max_timer_ms = self.admission.max_timer_ms.get();
+        let max_database_bytes = self.admission.max_database_bytes.get();
+        let max_lifetime_days = self.admission.max_lifetime_days.get();
+        let min_database_bytes = self.admission.min_database_bytes.get();
+        let max_shutdown_attempts = self.admission.max_shutdown_attempts.get();
+        if self.collector.default_dedupe_skew_ms > max_timer_ms
+            || self.gateway.observation_rows.get() > 10000
+            || self.collector.slow_append_ms.get() > max_timer_ms
+            || self.collector.lookup_window_records.get() > max_capacity
+            || self.collector.lookup_yield_records.get() > max_capacity
+            || self.storage.segment_bytes.get() > max_database_bytes
+            || self.storage.batch_records.get() > max_capacity
+            || self.storage.batch_wait_ms.get() > max_timer_ms
+            || self.storage.index_stride.get() > max_capacity
+            || self.storage.acked_every_batches.get() > max_capacity
+            || self.storage.acked_interval_ms.get() > max_timer_ms
+            || self.storage.reader_chunk_bytes.get() > max_database_bytes
+            || self.storage.replay_queue.get() > max_capacity
+            || self.ingress.request_timeout_ms.get() > max_timer_ms
+            || self.ingress.max_in_flight.get() > max_capacity
+            || self.presentation.read_last.get() > max_capacity
+            || self.presentation.follow_ms.get() > max_timer_ms
+            || self.presentation.follow_name_width.get() > max_capacity
+            || self.presentation.spinner_ms.get() > max_timer_ms
+            || self.presentation.stale_temp_ms.get() > max_timer_ms
+            || self.presentation.ontology_examples.get() > max_capacity
+            || self.presentation.workbook_extra_width.get() > max_capacity
+            || self.presentation.workbook_spare_rows.get() > max_capacity
+            || self.presentation.workbook_grey > 0xFF_FFFF
+            || self.presentation.workbook_grey_light > 0xFF_FFFF
+            || self.presentation.workbook_guess_text > 0xFF_FFFF
+            || self.presentation.workbook_red_text > 0xFF_FFFF
+            || self.publishing.retry_ms.get() > max_timer_ms
+            || self.publishing.shutdown_slack_ms.get() > max_timer_ms
+            || self.publishing.idle_ack_ms.get() > max_timer_ms
+            || self.gateway.result_timeout_ms.get() > max_timer_ms
+            || self.gateway.input_queue.get() > max_capacity
+            || self.gateway.reconnect_ms.get() > max_timer_ms
+            || self.gateway.health_ms.get() > max_timer_ms
+            || self.gateway.readback_poll_ms.get() > max_timer_ms
+            || self.gateway.ledger_capacity.get() > max_capacity
+        {
+            return Err(ConfigurationError::Invalid);
+        }
+        // Exact WAL header/segment validation remains owned by its adapter.
+        if self.storage.segment_bytes.get() <= self.runtime.telemetry_batch_bytes.get()
+            || self.storage.segment_bytes.get() <= self.runtime.business_batch_bytes.get()
+            || self.presentation.workbook_extra_width.get() > 255
+        {
+            return Err(ConfigurationError::Invalid);
+        }
         let r = &self.runtime;
         let u = &self.ui;
         let recovery = &self.recovery;
@@ -169,21 +364,21 @@ impl ConfigurationPolicy {
         let worst_span =
             u128::from(planning.max_age_ms.get()) + 2 * u128::from(planning.skew_margin_ms);
         crate::Limit::new(r.import_history_scan.get()).map_err(|_| ConfigurationError::Invalid)?;
-        if u.event_poll_ms.get() > MAX_INPUT_POLL_MS
-            || planning.skew_margin_ms > MAX_TIMER_MS
-            || planning.max_chunks.get() > MAX_CAPACITY
+        if u.event_poll_ms.get() > max_input_poll_ms
+            || planning.skew_margin_ms > max_timer_ms
+            || planning.max_chunks.get() > max_capacity
             || recovery.live_busy_percent.get() > 100
-            || recovery.timestamp_probe_records.get() as usize > MAX_CAPACITY
-            || r.max_source_workers.get() > MAX_CAPACITY
-            || r.shutdown_attempts.get() > MAX_SHUTDOWN_ATTEMPTS
-            || u.history_seconds.get() as usize > MAX_CAPACITY
-            || self.repository.max_database_bytes.get() < MIN_DATABASE_BYTES
+            || recovery.timestamp_probe_records.get() as usize > max_capacity
+            || r.max_source_workers.get() > max_capacity
+            || r.shutdown_attempts.get() > max_shutdown_attempts
+            || u.history_seconds.get() as usize > max_capacity
+            || self.repository.max_database_bytes.get() < min_database_bytes
             || [r.handover_timeout_ms, r.reload_interval_ms]
                 .iter()
-                .any(|v| v.get() > MAX_TIMER_MS)
+                .any(|v| v.get() > max_timer_ms)
             || [r.runtime_input_max_bytes, r.position_max_bytes]
                 .iter()
-                .any(|v| v.get() > MAX_DATABASE_BYTES)
+                .any(|v| v.get() > max_database_bytes)
             || [
                 r.live_queue,
                 r.backfill_queue,
@@ -198,7 +393,7 @@ impl ConfigurationPolicy {
                 recovery.recent_per_channel,
             ]
             .iter()
-            .any(|v| v.get() > MAX_CAPACITY)
+            .any(|v| v.get() > max_capacity)
             || [
                 r.status_interval_ms,
                 r.ack_interval_ms,
@@ -219,9 +414,9 @@ impl ConfigurationPolicy {
                 planning.chunk_span_ms,
             ]
             .iter()
-            .any(|v| v.get() > MAX_TIMER_MS)
-            || self.repository.max_database_bytes.get() > MAX_DATABASE_BYTES
-            || self.security.validity_days.get() > MAX_LIFETIME_DAYS
+            .any(|v| v.get() > max_timer_ms)
+            || self.repository.max_database_bytes.get() > max_database_bytes
+            || self.security.validity_days.get() > max_lifetime_days
             || [
                 r.telemetry_batch_bytes,
                 r.business_batch_bytes,
@@ -229,7 +424,7 @@ impl ConfigurationPolicy {
                 self.security.certificate_bytes,
             ]
             .iter()
-            .any(|v| v.get() > MAX_DATABASE_BYTES)
+            .any(|v| v.get() > max_database_bytes)
         {
             return Err(ConfigurationError::Invalid);
         }

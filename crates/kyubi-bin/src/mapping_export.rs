@@ -28,9 +28,7 @@ use kyubi_core::mapping_suggest::{SuggestedPart, suggest_parts};
 use kyubi_mapping_csv::{
     StoredRule, read_mapping, read_site_rules, write_mapping, write_site_rules,
 };
-use kyubi_mapping_xlsx::{
-    EquipmentAnswers, RuleLine, SheetInfo, WorkbookData, read_workbook, write_workbook,
-};
+use kyubi_mapping_xlsx::{EquipmentAnswers, RuleLine, SheetInfo, WorkbookData, read_workbook};
 
 use crate::browse::{find, with_session};
 use crate::cli::{MappingExportArgs, MappingFormat};
@@ -100,7 +98,10 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
             .enable_all()
             .build()
             .context("cannot start the async runtime")?;
-        let browsing = style::spinner(format!("Browsing {id} (read only)"));
+        let browsing = style::spinner(
+            format!("Browsing {id} (read only)"),
+            crate::settings::presentation(config)?,
+        );
         let browsed = runtime.block_on(with_session(device, &edge, async |session| {
             let report = kyubi_connectors::opcua::browse(session, &browse, options).await?;
             let nodes: Vec<NodeAddress> = report.variables.iter().map(|v| v.node.clone()).collect();
@@ -184,7 +185,7 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
         MappingFormat::Xlsx => {
             let mut lines = rule_lines;
             lines.extend(proposals.iter().map(RuleLine::proposed));
-            write_workbook(
+            kyubi_mapping_xlsx::write_workbook_with_policy(
                 &schema,
                 &WorkbookData {
                     workspace: None,
@@ -199,6 +200,7 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
                     bulk: EquipmentAnswers::default(),
                 },
                 &crate::ontology::allowed_values(channels.ontology.as_deref()),
+                crate::settings::presentation(config)?,
             )?
         }
     };
@@ -1259,7 +1261,7 @@ mod tests {
         );
         let schema = MappingSchema::current().for_standards(&Standards::all());
         let allowed = crate::ontology::allowed_values(None);
-        let bytes = write_workbook(
+        let bytes = kyubi_mapping_xlsx::write_workbook(
             &schema,
             &WorkbookData {
                 export: None,

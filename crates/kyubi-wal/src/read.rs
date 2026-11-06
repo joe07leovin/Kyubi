@@ -29,9 +29,6 @@ use crate::header::{SEGMENT_HEADER_LEN, SegmentHeader};
 use crate::storage::{Storage, StorageFile};
 use crate::writer::Published;
 
-/// Bytes read from a segment at a time.
-const CHUNK: usize = 256 * 1024;
-
 /// Why a read stopped.
 #[derive(Debug)]
 pub(crate) enum ReadFailure {
@@ -132,6 +129,7 @@ pub(crate) fn raise(failure: &ReadFailure, log: &LogId, alarms: &dyn AlarmSink, 
 
 /// Reads frames of one segment between `offset` and `end`, a chunk at a time.
 struct SegmentReader {
+    chunk_bytes: usize,
     file: Box<dyn StorageFile>,
     path: PathBuf,
     segment: SeqId,
@@ -169,7 +167,7 @@ impl SegmentReader {
                             available: remaining as usize,
                         }));
                     }
-                    let want = needed.max(CHUNK).min(remaining as usize);
+                    let want = needed.max(self.chunk_bytes).min(remaining as usize);
                     let mut buf = vec![0u8; want];
                     self.file
                         .read_exact_at(&mut buf, at)
@@ -189,11 +187,12 @@ impl SegmentReader {
 
 /// Visits the envelopes with ids from `from` up to `snapshot.head`, in
 /// order, until `visit` returns `false`. See the module docs for checks.
-pub(crate) fn visit(
+pub(crate) fn visit_with_policy(
     storage: &dyn Storage,
     snapshot: &Published,
     from: SeqId,
     visit: &mut dyn FnMut(Envelope) -> bool,
+    policy: kyubi_core::configuration::StoragePolicy,
 ) -> Result<(), ReadFailure> {
     let Some(head) = snapshot.head else {
         return Ok(());
@@ -250,6 +249,7 @@ pub(crate) fn visit(
             expected = Some(header.first_id);
         }
         let mut reader = SegmentReader {
+            chunk_bytes: policy.reader_chunk_bytes.get(),
             file,
             path: info.path.clone(),
             segment: info.first_id,
@@ -337,6 +337,7 @@ pub(crate) struct AlarmTarget {
     pub(crate) log: LogId,
     pub(crate) alarms: Arc<dyn AlarmSink>,
     pub(crate) clock: Clock,
+    pub(crate) policy: kyubi_core::configuration::StoragePolicy,
 }
 
 /// Streams envelopes `from..=head` of a snapshot, read on the blocking pool
@@ -365,11 +366,15 @@ impl Stream for ReplayStream {
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         if let Some((storage, snapshot, from, target)) = self.pending.take() {
-            let (tx, rx) = tokio::sync::mpsc::channel(64);
+            let (tx, rx) = tokio::sync::mpsc::channel(target.policy.replay_queue.get());
             tokio::task::spawn_blocking(move || {
-                let result = visit(storage.as_ref(), &snapshot, from, &mut |envelope| {
-                    tx.blocking_send(Ok(envelope)).is_ok()
-                });
+                let result = visit_with_policy(
+                    storage.as_ref(),
+                    &snapshot,
+                    from,
+                    &mut |envelope| tx.blocking_send(Ok(envelope)).is_ok(),
+                    target.policy,
+                );
                 if let Err(failure) = result {
                     raise(&failure, &target.log, target.alarms.as_ref(), &target.clock);
                     let _ = tx.blocking_send(Err(failure.into_log_store_error()));

@@ -142,13 +142,16 @@ pub fn table(header: &[&str]) -> Table {
 
 /// A spinner with `message` on standard error while a slow step runs; nothing is drawn unless
 /// standard error is a terminal. Finish it with `finish_and_clear` before printing anything.
-pub fn spinner(message: impl Into<std::borrow::Cow<'static, str>>) -> ProgressBar {
+pub fn spinner(
+    message: impl Into<std::borrow::Cow<'static, str>>,
+    policy: kyubi_core::configuration::PresentationPolicy,
+) -> ProgressBar {
     let bar = ProgressBar::new_spinner();
     if let Ok(style) = ProgressStyle::with_template("{spinner} {msg}") {
         bar.set_style(style);
     }
     bar.set_message(message);
-    bar.enable_steady_tick(Duration::from_millis(100));
+    bar.enable_steady_tick(Duration::from_millis(policy.spinner_ms.get()));
     bar
 }
 

@@ -15,9 +15,6 @@ use kyubi_core::mapping_prefill::tag_of_address;
 use crate::cli::OntologyProposalsArgs;
 use crate::style::{self, Stream, Tone};
 
-/// Example PLC tags kept per word.
-const EXAMPLES: usize = 3;
-
 /// The proposals file beside `store` (the stored mapping file).
 pub fn file_beside(store: &Path) -> PathBuf {
     store.with_file_name("ontology-proposals.jsonl")
@@ -46,7 +43,12 @@ fn kind_of(field: OntologyField) -> &'static str {
 }
 
 /// The proposals in `warnings`, one per distinct word and kind, in the order first met.
-pub fn from_warnings(warnings: &[OntologyWarning], now: TimestampMs) -> Vec<Proposal> {
+/// Capture the configured example budget without changing retained proposal history.
+pub fn from_warnings_with_limit(
+    warnings: &[OntologyWarning],
+    now: TimestampMs,
+    policy: kyubi_core::configuration::PresentationPolicy,
+) -> Vec<Proposal> {
     let mut found: Vec<Proposal> = Vec::new();
     for w in warnings {
         let kind = kind_of(w.field);
@@ -57,7 +59,7 @@ pub fn from_warnings(warnings: &[OntologyWarning], now: TimestampMs) -> Vec<Prop
         {
             Some(p) => {
                 p.count += 1;
-                if p.examples.len() < EXAMPLES && !p.examples.contains(&tag) {
+                if p.examples.len() < policy.ontology_examples.get() && !p.examples.contains(&tag) {
                     p.examples.push(tag);
                 }
             }
