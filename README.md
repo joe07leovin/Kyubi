@@ -142,7 +142,9 @@ and export adapters live in their own crates. `crates/kyubi-bin` wires them
 together and `crates/kyubi-tui` owns terminal presentation.
 
 For changes, use formatting, Clippy with warnings denied for the affected
-crates, and focused tests with disposable state. The
-[architecture decisions](docs/adr/) retain the design history. Track delivery and
+crates, and focused tests with disposable state. The [Linux runner](docs/platform-checks.md)
+has named Certificates, Configuration and
+Recovery suites, including the history-capable CLI/WAL regression.
+The [architecture decisions](docs/adr/) retain the design history. Track delivery and
 release evidence separately in the [delivery roadmap](docs/delivery-roadmap.md)
 and [verification roadmap](docs/verification-roadmap.md).

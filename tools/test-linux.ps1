@@ -2,7 +2,7 @@
 param(
     [ValidateSet('linux/amd64', 'linux/arm64')]
     [string]$Platform = 'linux/amd64',
-    [ValidateSet('Certificates', 'Configuration')]
+    [ValidateSet('Certificates', 'Configuration', 'Recovery')]
     [string]$Suite = 'Certificates'
 )
 
@@ -39,8 +39,14 @@ try {
     $buildExit = Invoke-LoggedNative -Executable 'docker' -Arguments @('build', '--platform', $Platform, '--build-arg', "RUST_VERSION=$version", '-t', $image, (Join-Path $PSScriptRoot 'platform-check')) -Log $log
     if ($buildExit -ne 0) { throw "Linux test image build failed; see $log" }
     # Named caches are Linux-only and separated by architecture. No host Docker socket.
-    $packages = if ($Suite -eq 'Configuration') { '-p kyubi-config -p kyubi-tui' } else { '-p kyubi-fs -p kyubi-security -p kyubi-ingest-json' }
-    $checks = "id; uname -sm; rustc --version; cargo fmt --all --check; cargo clippy --locked $packages --all-targets -- -D warnings; cargo test --locked $packages"
+    # WAL fixtures must use the volume's real filesystem, not container overlay.
+    $checks = 'mkdir -p /build/test-tmp; export TMPDIR=/build/test-tmp; id; uname -sm; rustc --version; cargo fmt --all --check; '
+    if ($Suite -eq 'Recovery') {
+        $checks += 'cargo clippy --locked -p kyubi-connectors -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-bin --bin kyubi run_backfill::tests; cargo test --locked -p kyubi-bin --bin kyubi workspace::ui::tests; cargo test --locked -p kyubi-connectors --lib opcua::backfill::tests; cargo test --locked -p kyubi-connectors --test setup_browse --test opcua_config; cargo test --locked -p kyubi-bin --test backfill_history a_gap_is_filled_from_the_servers_history -- --nocapture'
+    } else {
+        $packages = if ($Suite -eq 'Configuration') { '-p kyubi-config -p kyubi-tui' } else { '-p kyubi-fs -p kyubi-security -p kyubi-ingest-json' }
+        $checks += "cargo clippy --locked $packages --all-targets -- -D warnings; cargo test --locked $packages"
+    }
     $run = @('run', '--rm', '--name', $container, '--platform', $Platform,
         '--mount', "type=bind,source=$snapshot,target=/workspace,readonly",
         '--mount', "type=volume,source=kyubi-check-$architecture-target,target=/build",

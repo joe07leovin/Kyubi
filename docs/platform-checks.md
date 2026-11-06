@@ -1,5 +1,21 @@
 # Local scoped Linux checks
 
+Choose a scope from the checkout in Windows PowerShell with Docker's Linux
+engine running:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite Certificates
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite Configuration
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite Recovery
+```
+
+Certificates is the default. Configuration checks config/TUI crates. Recovery
+checks connectors/bin Clippy, focused recovery/workspace/setup tests and one
+history-capable CLI/WAL outage regression. It does not run the ignored Docker
+suite or full workspace. Temporary WAL fixtures use `/build/test-tmp` on the
+target-cache volume; unsupported storage still fails admission. This avoids
+overlay `/tmp` without weakening WAL checks.
+
 ## Windows PowerShell logging correction
 
 Before editing: private main 45a9042, clean apart from preserved user files;
@@ -106,3 +122,33 @@ not proof of a successful ARM64 run or Raspberry Pi hardware qualification.
 Linux containers share a Linux kernel. They cannot validate native macOS,
 Windows ACLs, real Pi hardware, external disks, abrupt power loss or a physical
 PLC. Those retain their separate [verification gates](verification-roadmap.md).
+
+## Recovery suite acceptance
+
+Before editing: private main b72a0ce, rules.md reread, user edits preserved.
+Provide one named Recovery suite over the existing Docker runner and already
+qualified scoped commands. Use temporary data on the target-cache volume so WAL
+fixtures face supported storage, not overlay /tmp; never bypass filesystem
+admission. Preserve Certificates/Configuration defaults, tracked read-only
+snapshots, architecture caches, unprivileged execution, log/exit handling and
+cleanup. Acceptance: normal Windows PowerShell command runs pinned fmt and
+connectors/bin Clippy; focused host/worker/setup tests and the existing one-test
+history CLI/WAL outage regression pass with logged platform/toolchain evidence.
+No ignored/full-workspace tests, service, dependency, runtime policy, TUI or WAL
+format changes. Native/ARM/macOS/hardware qualification and complete configuration/
+plug-and-play contracts remain separate unfinished requirements.
+
+VERIFIED on Linux amd64, Rust 1.99.1, unprivileged user: the normal named Recovery
+command ran from Windows PowerShell 5.1 and passed fmt, affected Clippy, seven
+host recovery tests, 26 workspace tests, 19 worker tests and focused adapter
+suites. Its one CLI outage test (four filtered) found 712 source-ordered values
+with no missing values or sawtooth violations, and confirmed the configured
+17-value wire batch with a three-entry pending budget. Optional unconfigured
+live setup cases are not counted as live evidence. The existing Certificates
+suite passed under PowerShell 7; Configuration passed under PowerShell 5.1 after
+the final logger and temporary-storage changes. Script AST/whitespace checks
+pass. No runtime or Rust source changes in this suite-wiring pass; crate gates
+were exercised by the suite itself, not a new full-workspace run. Output/logs,
+source admission, mounts and existing default scope remain intact. Private push
+is blocked by SSH authentication; ARM/macOS/native-Windows-history/hardware/soak
+and full product contracts remain unqualified. No automatic CI job is added.
