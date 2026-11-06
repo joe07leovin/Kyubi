@@ -165,3 +165,10 @@ form through preview and both connection activation paths into reopened discover
 Historical omitted options retain their prior interpretation. This covers three
 OPC UA settings, not all adapter tuning or installed-package extensibility;
 remaining session/subscription/reconnect/queue and MQTT/Python settings stay open.
+
+Per-device native OPC UA publication/lifetime, reconnect, operation timeouts,
+gap heartbeat and delivery queue fields now join the same declared file/F1 path
+and existing reviewed revision. Existing adapter validation still owns cross-field
+and platform constraints. This extends the browse-settings slice; it does not
+close channel-level controls, remaining operational constants, MQTT/Python tuning,
+existing-connection editing or the installed-package/operator acceptance contract.

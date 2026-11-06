@@ -327,6 +327,7 @@ impl SetupScreen {
             Constraint::Length(3),
             Constraint::Min(3),
             Constraint::Length(5),
+            Constraint::Length(1),
         ])
         .split(area);
         let stage = if self.review.is_some() {
@@ -370,11 +371,9 @@ impl SetupScreen {
                 .details
                 .iter()
                 .flat_map(|(label, value)| {
-                    [
-                        Line::styled(label, t.accent()),
-                        Line::from(value.as_str()),
-                        Line::from(""),
-                    ]
+                    std::iter::once(Line::styled(label, t.accent()))
+                        .chain(value.lines().map(Line::from))
+                        .chain(std::iter::once(Line::from("")))
                 })
                 .collect::<Vec<_>>();
             frame.render_widget(
@@ -450,12 +449,12 @@ impl SetupScreen {
             match result {
                 Ok(report) => {
                     lines.push(Line::styled(&report.summary, t.success()));
-                    lines.extend(
-                        report
-                            .details
-                            .iter()
-                            .map(|(label, value)| Line::from(format!("{label}: {value}"))),
-                    );
+                    lines.extend(report.details.iter().flat_map(|(label, value)| {
+                        format!("{label}: {value}")
+                            .lines()
+                            .map(|line| Line::from(line.to_owned()))
+                            .collect::<Vec<_>>()
+                    }));
                 }
                 Err(error) => lines.push(Line::styled(error, t.failure())),
             }
@@ -472,7 +471,7 @@ impl SetupScreen {
                 "No installed adapters provide connection setup.",
             ));
         }
-        lines.push(Line::styled(
+        let hint = Line::styled(
             if self.action_report {
                 "↑↓/PgDn Details | Esc Settings; test the connection next"
             } else if self.actions_open {
@@ -485,12 +484,13 @@ impl SetupScreen {
                 "↑↓ Select adapter | Enter Configure | Esc Back"
             },
             t.accent(),
-        ));
+        );
         frame.render_widget(
             Paragraph::new(lines)
                 .wrap(Wrap { trim: false })
                 .block(panel(" Status / actions ", t)),
             sections[2],
         );
+        frame.render_widget(Paragraph::new(hint), sections[3]);
     }
 }

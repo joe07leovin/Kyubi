@@ -13,7 +13,7 @@ mod certificate;
 mod security_profile;
 mod setup;
 pub use security_profile::OpcUaCertificateProfile;
-pub use setup::SetupBrowse;
+pub use setup::{SetupBrowse, SetupOptions, SetupTuning};
 mod config;
 mod history;
 mod history_support;

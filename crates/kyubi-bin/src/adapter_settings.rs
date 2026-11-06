@@ -96,7 +96,7 @@ pub(crate) fn review(
         ]);
     }
     println!(
-        "{table}\nAdapter: {}\nDeclaration: {}\nSettings validated. This is file preflight only; no connection was tested, installed or activated.",
+        "{table}\nAdapter: {}\nDeclaration: {}\nDeclared field checks passed. Adapter protocol and cross-field validation still run during connection testing. No connection was tested, installed or activated.",
         declaration.adapter().id,
         declaration.digest()
     );

@@ -36,6 +36,12 @@ pub(crate) struct OpcUaConnection {
     /// Absent historical entries retain their exact serialization and defaults.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browse: Option<kyubi_connectors::opcua::SetupBrowse>,
+    /// Absent historical tuning preserves its original serialized shape.
+    #[serde(
+        default,
+        skip_serializing_if = "kyubi_connectors::opcua::SetupTuning::is_empty"
+    )]
+    pub tuning: kyubi_connectors::opcua::SetupTuning,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -157,6 +163,13 @@ fn overlay(
                 browse.validate().map_err(anyhow::Error::msg)?;
                 device.insert("browse".into(), toml::Value::try_from(browse)?);
             }
+            let tuning = toml::Value::try_from(&connection.tuning)?;
+            device.extend(
+                tuning
+                    .as_table()
+                    .ok_or_else(|| anyhow!("Invalid adapter tuning document"))?
+                    .clone(),
+            );
             devices.push(toml::Value::Table(device));
         }
     }

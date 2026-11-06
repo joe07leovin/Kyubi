@@ -128,6 +128,58 @@ from the setup-backend/source rehearsal and render tests.
 
 ## Typed declarations and settings files
 
+### Native per-device tuning
+
+The native adapter also declares the following non-secret settings. Defaults are
+compiled from its owned setup.toml, not copied into runtime Rust defaults. The
+table describes new-connection fields; existing explicit channels.toml values
+remain unchanged and authoritative for their connection.
+
+| Setting | Meaning / unit | Default |
+|---|---|---|
+| publishing_interval_ms | Requested subscription cadence, ms | 1000 |
+| subscription_lifetime_s | Subscription lifetime, s | 60 |
+| reconnect_initial_ms | First retry backoff, ms | 500 |
+| reconnect_max_ms | Maximum retry backoff, ms | 30000 |
+| reconnect_jitter_percent | Fraction of retry delay, percent | 50 |
+| connect_timeout_ms | Socket/connect budget, ms | 10000 |
+| session_timeout_ms | Session setup budget, ms | 30000 |
+| subscription_close_timeout_ms | Subscription deletion budget, ms | 30000 |
+| session_close_ms | Whole session shutdown budget, ms | 5000 |
+| dead_session_ms | Maximum connected silence, ms | 15000 |
+| gap_heartbeat_s | Progress heartbeat while disconnected, s | 60 |
+| delivery_queue_max_mib | Delivery queue memory cap, MiB | 256 |
+| delivery_queue_size | Explicit count, or blank for automatic sizing | blank |
+
+Positive whole values fit the existing TOML signed-integer representation.
+Jitter is 0–100%; session close is 100–30000 ms; connected silence has the existing
+1000 ms floor. Explicit delivery count is a positive u32; memory conversion is
+checked against the current platform. Existing adapter validation also checks
+initial backoff against its maximum, lifetime against publication cadence and
+delivery size against its minimum. Blank queue size preserves server-revised
+automatic sizing, rather than storing a guessed count.
+
+File preflight checks declared fields; adapter protocol/cross-field checks run
+before testing or certificate preparation can start. Both file-preloaded and
+interactive forms use that same backend path. Long forms scroll to the focused
+field; Tab wraps to the first field. Every edit invalidates successful-test
+evidence. Certificate action reviews also bind the complete settings draft.
+
+Reviewed options persist in the existing first-connection file or the immutable
+established-workspace revision, then join the reopened native device snapshot.
+There is no second database authority or per-reading file lookup. An already
+running collector must restart to capture a changed connection snapshot; saving
+desired configuration does not imply live activation. Failed/stale reviews retain
+the previous configuration. Historical omitted tuning stays omitted; existing
+explicit values, secret references and prior revision bytes are not rewritten.
+
+This does not close the full configuration inventory. Per-channel controls,
+remaining queue-sizing/session/transport constants, MQTT/Python settings, existing
+connection editing and installed-package lifecycle still require their recorded
+acceptance work. Numeric unit conversions, percentage arithmetic and integer
+representation bounds remain fixed definitions; unresolved operating constants
+must not be reclassified as immutable protocol values merely to close the audit.
+
 Native OPC UA setup declares discovery scope and budgets alongside the endpoint:
 `browse_root` (node address, default `i=85`), `browse_max_depth` (levels, default
 10), and `browse_max_nodes` (visited nodes, default 10000). Positive 32-bit limits

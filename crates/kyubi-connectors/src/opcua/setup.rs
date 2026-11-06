@@ -3,6 +3,229 @@ use super::config::OpcUaDeviceBuilder;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, num::NonZeroU32};
 
+/// Optional settings omitted by historical proposals. Present values are explicit.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupTuning {
+    /// Requested publication cadence in milliseconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publishing_interval_ms: Option<u64>,
+    /// Requested subscription lifetime in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subscription_lifetime_s: Option<u64>,
+    /// Session reconnect backoff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reconnect: Option<SetupReconnect>,
+    /// Existing adapter operation budgets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeouts: Option<SetupTimeouts>,
+    /// Gap heartbeat period in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gap_heartbeat_s: Option<u64>,
+    /// Delivery queue memory cap in MiB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_queue_max_mib: Option<u64>,
+    /// Explicit delivery count, or absent for server-revised automatic sizing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_queue_size: Option<u32>,
+}
+/// Explicit reconnect settings; the existing validator checks their relationship.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupReconnect {
+    /// First retry delay in milliseconds.
+    pub initial_ms: u64,
+    /// Maximum retry delay in milliseconds.
+    pub max_ms: u64,
+    /// Jitter as a percentage of the delay.
+    pub jitter_percent: u8,
+}
+/// Explicit operation budgets, all in milliseconds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupTimeouts {
+    /// Socket connection budget.
+    pub connect_ms: u64,
+    /// Session creation budget.
+    pub session_ms: u64,
+    /// Subscription deletion budget.
+    pub close_ms: u64,
+    /// Whole session shutdown budget.
+    pub session_close_ms: u64,
+    /// Maximum connected silence.
+    pub dead_session_ms: u64,
+}
+/// Resolved adapter-owned options shared by testing and reviewed persistence.
+pub struct SetupOptions {
+    /// Discovery scope and budgets.
+    pub browse: SetupBrowse,
+    /// Session, subscription and delivery configuration.
+    pub tuning: SetupTuning,
+}
+impl SetupOptions {
+    /// Interpret declared machine keys without adding protocol fields to core/UI.
+    pub fn from_settings(settings: &BTreeMap<String, String>) -> Result<Self, String> {
+        let mut remaining = settings.clone();
+        let mut browse = BTreeMap::new();
+        for key in ["browse_root", "browse_max_depth", "browse_max_nodes"] {
+            if let Some(value) = remaining.remove(key) {
+                browse.insert(key.into(), value);
+            }
+        }
+        let browse = SetupBrowse::from_settings(&browse)?;
+        let publishing_interval_ms = take_number(&mut remaining, "publishing_interval_ms")?;
+        let subscription_lifetime_s = take_number(&mut remaining, "subscription_lifetime_s")?;
+        let reconnect = match (
+            take_number(&mut remaining, "reconnect_initial_ms")?,
+            take_number(&mut remaining, "reconnect_max_ms")?,
+            take_number(&mut remaining, "reconnect_jitter_percent")?,
+        ) {
+            (None, None, None) => None,
+            (Some(initial_ms), Some(max_ms), Some(jitter)) => Some(SetupReconnect {
+                initial_ms,
+                max_ms,
+                jitter_percent: u8::try_from(jitter).map_err(|_| "Invalid reconnect jitter")?,
+            }),
+            _ => return Err("Provide the complete reconnect settings group".into()),
+        };
+        let timeouts = match (
+            take_number(&mut remaining, "connect_timeout_ms")?,
+            take_number(&mut remaining, "session_timeout_ms")?,
+            take_number(&mut remaining, "subscription_close_timeout_ms")?,
+            take_number(&mut remaining, "session_close_ms")?,
+            take_number(&mut remaining, "dead_session_ms")?,
+        ) {
+            (None, None, None, None, None) => None,
+            (
+                Some(connect_ms),
+                Some(session_ms),
+                Some(close_ms),
+                Some(session_close_ms),
+                Some(dead_session_ms),
+            ) => Some(SetupTimeouts {
+                connect_ms,
+                session_ms,
+                close_ms,
+                session_close_ms,
+                dead_session_ms,
+            }),
+            _ => return Err("Provide the complete operation timeout settings group".into()),
+        };
+        let gap_heartbeat_s = take_number(&mut remaining, "gap_heartbeat_s")?;
+        let delivery_queue_max_mib = take_number(&mut remaining, "delivery_queue_max_mib")?;
+        let delivery_queue_size = remaining
+            .remove("delivery_queue_size")
+            .filter(|value| !value.is_empty())
+            .map(|value| {
+                value
+                    .parse::<u32>()
+                    .map_err(|_| "Invalid delivery queue size")
+            })
+            .transpose()?;
+        if !remaining.is_empty() {
+            return Err("Unknown OPC UA adapter setting".into());
+        }
+        Ok(Self {
+            browse,
+            tuning: SetupTuning {
+                publishing_interval_ms,
+                subscription_lifetime_s,
+                reconnect,
+                timeouts,
+                gap_heartbeat_s,
+                delivery_queue_max_mib,
+                delivery_queue_size,
+            },
+        })
+    }
+    /// Inject options before the existing complete device validator runs.
+    pub fn apply(&self, builder: OpcUaDeviceBuilder) -> OpcUaDeviceBuilder {
+        self.tuning.apply(self.browse.apply(builder))
+    }
+}
+fn take_number(settings: &mut BTreeMap<String, String>, key: &str) -> Result<Option<u64>, String> {
+    settings
+        .remove(key)
+        .map(|value| {
+            value
+                .parse::<u64>()
+                .map_err(|_| format!("Invalid {key}: use a whole number"))
+        })
+        .transpose()
+}
+impl SetupTuning {
+    /// Preserve the serialized shape of historical revisions without tuning.
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+    /// Reuse the native builder; no alternate protocol validation engine.
+    pub fn apply(&self, mut builder: OpcUaDeviceBuilder) -> OpcUaDeviceBuilder {
+        use std::time::Duration;
+        if let Some(ms) = self.publishing_interval_ms {
+            builder = builder.publishing_interval(Duration::from_millis(ms));
+        }
+        if let Some(secs) = self.subscription_lifetime_s {
+            builder = builder.subscription_lifetime_secs(secs);
+        }
+        if let Some(reconnect) = &self.reconnect {
+            builder = builder
+                .reconnect(
+                    Duration::from_millis(reconnect.initial_ms),
+                    Duration::from_millis(reconnect.max_ms),
+                )
+                .reconnect_jitter_percent(reconnect.jitter_percent);
+        }
+        if let Some(timeouts) = &self.timeouts {
+            builder = builder
+                .timeouts(
+                    Duration::from_millis(timeouts.connect_ms),
+                    Duration::from_millis(timeouts.session_ms),
+                    Duration::from_millis(timeouts.close_ms),
+                )
+                .session_close_timeout(Duration::from_millis(timeouts.session_close_ms))
+                .dead_session(Duration::from_millis(timeouts.dead_session_ms));
+        }
+        if let Some(secs) = self.gap_heartbeat_s {
+            builder = builder.gap_heartbeat_secs(secs);
+        }
+        if let Some(mib) = self.delivery_queue_max_mib {
+            builder = builder.delivery_queue_max_mib(mib);
+        }
+        if let Some(size) = self.delivery_queue_size {
+            builder = builder.delivery_queue_size(size);
+        }
+        builder
+    }
+    /// Plain labelled review details, never a raw transport document.
+    pub fn summary(&self) -> String {
+        let mut lines = Vec::new();
+        for (label, value, unit) in [
+            ("Publishing interval", self.publishing_interval_ms, "ms"),
+            ("Subscription lifetime", self.subscription_lifetime_s, "s"),
+            ("Gap heartbeat", self.gap_heartbeat_s, "s"),
+            ("Delivery memory cap", self.delivery_queue_max_mib, "MiB"),
+        ] {
+            if let Some(value) = value {
+                lines.push(format!("{label}: {value} {unit}"));
+            }
+        }
+        if let Some(value) = &self.reconnect {
+            lines.push(format!(
+                "Reconnect: {}–{} ms; jitter {}%",
+                value.initial_ms, value.max_ms, value.jitter_percent
+            ));
+        }
+        if let Some(value) = &self.timeouts {
+            lines.push(format!("Timeouts (ms): connect {}; session {}; subscription close {}; session close {}; silent session {}", value.connect_ms, value.session_ms, value.close_ms, value.session_close_ms, value.dead_session_ms));
+        }
+        lines.push(self.delivery_queue_size.map_or_else(
+            || "Delivery queue: automatic from server-revised rates".into(),
+            |size| format!("Delivery queue: {size} values"),
+        ));
+        lines.join("\n")
+    }
+}
+
 /// Reviewed discovery options. Missing historical options retain legacy defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

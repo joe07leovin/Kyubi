@@ -60,3 +60,120 @@ required = true
 max_bytes = 10
 default = "10000"
 kind = { type = "unsigned", min = 1, max = 4294967295, unit = "nodes" }
+
+[[adapter.fields]]
+id = "publishing_interval_ms"
+label = "Publishing interval"
+help = "Requested subscription publishing cadence; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "subscription_lifetime_s"
+label = "Subscription lifetime"
+help = "Subscription lifetime; validated against the publishing interval; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "60"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "s" }
+
+[[adapter.fields]]
+id = "reconnect_initial_ms"
+label = "Initial reconnect delay"
+help = "First reconnect backoff; cannot exceed its maximum; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "500"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "reconnect_max_ms"
+label = "Maximum reconnect delay"
+help = "Backoff ceiling; must be at least the initial delay; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "30000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "reconnect_jitter_percent"
+label = "Reconnect jitter"
+help = "Percentage jitter applied to reconnect delays; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "50"
+kind = { type = "unsigned", min = 0, max = 100, unit = "%" }
+
+[[adapter.fields]]
+id = "connect_timeout_ms"
+label = "Connect timeout"
+help = "Socket connection budget; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "10000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "session_timeout_ms"
+label = "Session setup timeout"
+help = "Creating a session and its subscription; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "30000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "subscription_close_timeout_ms"
+label = "Subscription close timeout"
+help = "Deleting the subscription during shutdown; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "30000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "session_close_ms"
+label = "Session close timeout"
+help = "Whole session shutdown budget; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "5000"
+kind = { type = "unsigned", min = 100, max = 30000, unit = "ms" }
+
+[[adapter.fields]]
+id = "dead_session_ms"
+label = "Silent session timeout"
+help = "Connected silence before replacing a session; existing keepalive floor applies; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "15000"
+kind = { type = "unsigned", min = 1000, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "gap_heartbeat_s"
+label = "Gap heartbeat"
+help = "Progress heartbeat while disconnected; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "60"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "s" }
+
+[[adapter.fields]]
+id = "delivery_queue_max_mib"
+label = "Delivery memory cap"
+help = "Maximum queued delivery memory; checked for this platform; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "256"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "MiB" }
+
+[[adapter.fields]]
+id = "delivery_queue_size"
+label = "Delivery queue size (optional)"
+help = "Blank sizes from server-revised rates; an explicit count must meet the existing delivery minimum"
+required = false
+max_bytes = 10
+default = ""
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values" }

@@ -59,6 +59,21 @@ fn changed_security_policy_invalidates_an_existing_preparation_review() {
         adapter_settings: Default::default(),
     };
     let review = setup_security::review(&config, &draft, "client_identity", None).unwrap();
+    let mut changed_tuning = draft.clone();
+    changed_tuning
+        .adapter_settings
+        .insert("publishing_interval_ms".into(), "250".into());
+    assert!(
+        setup_security::execute(
+            &config,
+            &changed_tuning,
+            "client_identity",
+            &review.digest,
+            None
+        )
+        .is_err()
+    );
+    assert!(!trust.exists());
     let mut db = kyubi_config::Database::open(
         &crate::settings::path(&config),
         crate::settings::bootstrap(),
@@ -145,6 +160,19 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
             ("browse_root".into(), "i=84".into()),
             ("browse_max_depth".into(), "3".into()),
             ("browse_max_nodes".into(), "17".into()),
+            ("publishing_interval_ms".into(), "250".into()),
+            ("subscription_lifetime_s".into(), "120".into()),
+            ("reconnect_initial_ms".into(), "750".into()),
+            ("reconnect_max_ms".into(), "45000".into()),
+            ("reconnect_jitter_percent".into(), "25".into()),
+            ("connect_timeout_ms".into(), "1500".into()),
+            ("session_timeout_ms".into(), "4500".into()),
+            ("subscription_close_timeout_ms".into(), "2500".into()),
+            ("session_close_ms".into(), "750".into()),
+            ("dead_session_ms".into(), "5000".into()),
+            ("gap_heartbeat_s".into(), "7".into()),
+            ("delivery_queue_max_mib".into(), "3".into()),
+            ("delivery_queue_size".into(), "64".into()),
         ]
         .into(),
     };
@@ -187,6 +215,24 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
             .any(|connection| connection.id.as_str() == "second-plc")
     );
     let channels = load_for_edit(&config).unwrap();
+    let restored_device = &channels.opcua.devices[1];
+    assert_eq!(
+        restored_device.publishing_interval,
+        Duration::from_millis(250)
+    );
+    assert_eq!(
+        restored_device.reconnect.initial,
+        Duration::from_millis(750)
+    );
+    assert_eq!(
+        restored_device.timeouts.connect,
+        Duration::from_millis(1500)
+    );
+    assert_eq!(restored_device.gap_heartbeat, Duration::from_secs(7));
+    assert_eq!(
+        restored_device.delivery_queue_max_bytes.get(),
+        3 * 1024 * 1024
+    );
     let restored = &channels.opcua.devices[1].browse;
     assert_eq!(restored.root.to_string(), "i=84");
     assert_eq!(restored.max_depth.get(), 3);
@@ -242,6 +288,14 @@ fn live_secured_setup_collects_and_seals_from_the_reopened_connection() {
         ("browse_max_depth".into(), "10".into()),
         ("browse_max_nodes".into(), "10000".into()),
     ]);
+    let mut defaults = backend
+        .setup_adapters()
+        .unwrap()
+        .remove(0)
+        .initial_draft()
+        .unwrap();
+    defaults.values.extend(setup.values);
+    setup = defaults;
     let draft = opcua_setup_draft(&config, &setup).unwrap();
     let pki = Path::new(&draft.trust_directory);
     assert!(!pki.exists());
@@ -418,6 +472,14 @@ fn certificate_preparation_requires_confirmation_and_preserves_existing_identity
         ("browse_max_depth".into(), "10".into()),
         ("browse_max_nodes".into(), "10000".into()),
     ]);
+    let mut defaults = backend
+        .setup_adapters()
+        .unwrap()
+        .remove(0)
+        .initial_draft()
+        .unwrap();
+    defaults.values.extend(setup.values);
+    setup = defaults;
     let draft = opcua_setup_draft(&config, &setup).unwrap();
     let store = opcua::crypto::CertificateStore::new(Path::new(&draft.trust_directory));
     let review = backend
@@ -485,6 +547,14 @@ fn server_trust_is_pinned_to_the_observed_connection_and_refuses_changed_materia
         ("browse_max_depth".into(), "10".into()),
         ("browse_max_nodes".into(), "10000".into()),
     ]);
+    let mut defaults = backend
+        .setup_adapters()
+        .unwrap()
+        .remove(0)
+        .initial_draft()
+        .unwrap();
+    defaults.values.extend(setup.values);
+    setup = defaults;
     let draft = opcua_setup_draft(&config, &setup).unwrap();
     let store = opcua::crypto::CertificateStore::new(Path::new(&draft.trust_directory));
     store.ensure_pki_path().unwrap();
@@ -671,6 +741,19 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
             ("browse_root".into(), "i=84".into()),
             ("browse_max_depth".into(), "4".into()),
             ("browse_max_nodes".into(), "19".into()),
+            ("publishing_interval_ms".into(), "250".into()),
+            ("subscription_lifetime_s".into(), "120".into()),
+            ("reconnect_initial_ms".into(), "750".into()),
+            ("reconnect_max_ms".into(), "45000".into()),
+            ("reconnect_jitter_percent".into(), "25".into()),
+            ("connect_timeout_ms".into(), "1500".into()),
+            ("session_timeout_ms".into(), "4500".into()),
+            ("subscription_close_timeout_ms".into(), "2500".into()),
+            ("session_close_ms".into(), "750".into()),
+            ("dead_session_ms".into(), "5000".into()),
+            ("gap_heartbeat_s".into(), "7".into()),
+            ("delivery_queue_max_mib".into(), "3".into()),
+            ("delivery_queue_size".into(), "64".into()),
         ]
         .into(),
     };
@@ -703,6 +786,10 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
     assert_eq!(device.browse.root.to_string(), "i=84");
     assert_eq!(device.browse.max_depth.get(), 4);
     assert_eq!(device.browse.max_nodes.get(), 19);
+    assert_eq!(device.publishing_interval, Duration::from_millis(250));
+    assert_eq!(device.subscription_lifetime_count, 480);
+    assert_eq!(device.timeouts.dead_session, Duration::from_millis(5000));
+    assert_eq!(device.gap_heartbeat, Duration::from_secs(7));
     assert!(device.channels.is_empty());
     assert!(
         backend
@@ -1267,7 +1354,7 @@ fn browse_settings_invalidate_test_evidence_and_retain_historical_proposals() {
     old["opcua"]["device"][0]
         .as_table_mut()
         .unwrap()
-        .remove("browse");
+        .retain(|key, _| matches!(key, "id" | "endpoint" | "pki_dir" | "security"));
     let old = toml::to_string(&old).unwrap();
     let path = crate::state::dir(&config)
         .join(CONNECTION_PROPOSALS)

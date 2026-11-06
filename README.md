@@ -33,7 +33,7 @@ are tracked in the [configuration audit](docs/configuration-audit.md).
 
 New native connections use the [shared connection form](docs/adapter-connection-setup.md).
 Adapter settings files can preload F1 for testing and reviewed activation; OPC UA
-declares its discovery root and depth/node budgets there. Full installed-package
+declares discovery scope, per-device timings, retries and queue budgets there. Full installed-package
 adapter hosting and generic business setup remain in development.
 
 The integration roadmap keeps both configurable JSON endpoints and vendor

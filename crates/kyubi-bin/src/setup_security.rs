@@ -31,6 +31,7 @@ fn preparation(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::Result<
             config_digest: mapping_commit::digest_of(&serde_json::to_vec(&(
                 config_text(config)?,
                 snapshot.revision.to_string(),
+                &draft.adapter_settings,
             ))?),
             actor: crate::mapping_history::who(None)?.to_string(),
             now_ms: crate::log_view::now().get(),

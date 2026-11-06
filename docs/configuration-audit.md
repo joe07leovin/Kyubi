@@ -1,5 +1,108 @@
 # Configuration and coupling audit
 
+## Active per-device adapter tuning pass
+
+Baseline main 812bb93, verified private joe07leovin/Kyubi origin. Re-read rules.md
+before this pass. Carry the full configuration and plug-and-play checklists below,
+including unfinished installed-package/runtime/operator acceptance; no narrowing.
+Preserve pre-existing settings.rs state and user local-demo.
+
+Trace: RawDevice already consumes publishing/lifetime, reconnect, timeouts,
+heartbeat and delivery-queue settings, but defaults live in Rust and the setup
+form/proposals omit them. Extend adapter-owned declarations and generated defaults;
+interpret options in the adapter, inject them into its existing builder/validator,
+and project them into the existing reviewed connection authority. The common form
+and core gain no protocol fields. Reuse the opaque settings bag, typed fields,
+stale-test/review binding and existing revision transaction; no new store/service.
+
+Acceptance: declared units/bounds/defaults, non-default file/F1 values reaching
+preview and reopened consumers, invalid/cross-field rejection before connection,
+old explicit config/proposal/revision values preserved, failed/stale activation
+preserving prior state, shared responsive loading/error/review UX, scoped pinned
+Windows/Linux gates and normal native entry-point evidence. Dynamic automatic
+queue sizing stays available. Channel-level settings, remaining adapter constants,
+MQTT/Python and complete plug-and-play lifecycle remain on the full checklist.
+
+Evidence for the per-device tuning pass:
+
+- VERIFIED ownership/variation: shared core acquired no protocol fields or new
+  dependencies. Adapter-owned metadata generates existing library defaults;
+  SetupOptions projects declared keys into the existing native builder/validator.
+  Composition only encodes those typed options into the existing connection
+  file/revision and captures them for testing. No per-observation file/SQL reads,
+  new store, service, trust bypass or WAL format change.
+- VERIFIED applicable configuration: twelve explicit per-device numeric defaults
+  and optional delivery count now join the previous browse settings. Units,
+  bounds, secret treatment and restart behavior are declared in owned metadata
+  and adapter-connection-setup.md. Blank count retains automatic server-revised
+  sizing. Existing RawDevice defaults retain their values; old proposals and
+  revision entries preserve omitted tuning through strict optional decoding.
+  Existing explicit configuration remains authoritative. File preflight honestly
+  distinguishes field checks from subsequent adapter/cross-field validation.
+- VERIFIED compatibility/safety: regressions carry non-default publishing,
+  lifetime, reconnect, timeouts, heartbeat and memory/count settings through first
+  and established-workspace activation/reopen while preserving base file, mapping
+  and collection state. Every adapter option is asserted on its actual typed
+  device consumer. Invalid ranges, group omissions, overflow, unknown keys and
+  stale successful-test evidence fail. Certificate action receipts now bind the
+  complete settings bag; changed tuning cannot reuse an earlier review or create
+  private material through that stale approval.
+- VERIFIED normal native workflow: disposable source opc.tcp://127.0.0.1:64381,
+  edge device-tuning-test, connection tuned-plc. CLI template/review preloaded
+  publication 500 ms, then F1 changed it to 250 ms. Other non-defaults included
+  lifetime 120 s, backoff 750–45000 ms/jitter 25%, connect/session/subscription
+  close/session close/silence 1500/4500/2500/750/5000 ms, heartbeat 7 s, memory
+  3 MiB and count 64, browse depth 7/node budget 20000. Explicitly reviewed client
+  preparation and server trust compared independent public-certificate SHA256
+  3be7cbccd6bbe11661db3899b713533cb15c1d3e6efdc4dc4a6eb4015683217c.
+  Server ownership explicitly trusted the fixture public client certificate;
+  no private key was exported. Live discovery returned 5433 signals, and F1
+  review/confirmation persisted the selected settings.
+- VERIFIED real collection: after reopening, the normal CLI collector used a
+  FastUInt1 channel selected through the CLI browse export and fixture file.
+  Controlled server stop produced the configured 1.5-second connect timeout and
+  WAL disconnect heartbeats at 17:30:27.707, 34.713, 41.721, 48.721 and 55.722:
+  approximately seven seconds apart. The same server/certificate restarted,
+  reconnect succeeded and good readings resumed. Requested publication timing
+  can be revised by the server; this is not a guaranteed 250 ms measurement rate.
+- VERIFIED retained data: independent verify checked 347 sealed records, with
+  matching WAL/ACKED head
+  10887b8eed161fbb15b1b4d56c8431b0e288343bfb1ffb5b70d35725d6014ee7.
+  The earlier fixture retained four records/head
+  514f7dfeebb28117784d44f7605ab2c22a79a0c157f5fcf8482d04097d9529b3.
+  An invalid 50000 ms initial / 45000 ms maximum retry failed through normal F1
+  before a network worker started. The active fixture file SHA256 stayed
+  5FF0604E1C52702080F0A2F2B381D1E3FCAF22963C471E0E3771A418B7D3B25B.
+- VERIFIED presentation: native 80x24 navigation reaches the final field. A
+  reserved keyboard row prevents wrapped help/results hiding Test/Review/Back.
+  Multi-line values now render as distinct lines. Ten shared controller tests
+  cover both 80x24 and 160x50, business-fixture fields, review lines and long forms.
+- VERIFIED scoped gates: native pinned fmt, affected all-target Clippy with -D
+  warnings, 42 configuration/four adapter tests, 26 workspace tests, 12 architecture
+  tests and native rebuild; final TUI/CLI Clippy and ten TUI regressions passed.
+  Logs: TEMP/kyubi-device-tuning-final.log and
+  TEMP/kyubi-device-tuning-ui-final.log. Linux amd64 pinned adapter/config/TUI
+  gate passed (43 platform configuration tests/four adapter tests); final focused
+  TUI Clippy/ten tests passed. Logs:
+  TEMP/kyubi-certificate-check-83f5240d2f904389b2442c69d9a705f7.log and
+  TEMP/kyubi-certificate-check-9f88b3a04c594d4388774689ec6181b9.log.
+  No ignored or full-workspace tests ran. An initial test closure incorrectly
+  called str::as_str; it was corrected before the passing gate.
+- UNVERIFIED clean CLI shutdown: this tool's pseudo-console did not deliver typed
+  Ctrl+C or a normal console control event to the disposable collector. Only that
+  identity-checked process was terminated; retained WAL verification passed after
+  its exit. This is not evidence of normal CLI shutdown, writer repair, power-loss
+  qualification, hardware/ARM/macOS operation or a memory/resource soak test.
+- UNFINISHED full contracts: channel-level controls; remaining queue-sizing,
+  session/transport operating constants; MQTT/Python tuning; existing-connection
+  editor; generic handler dispatch and installed-package discovery/lifecycle,
+  independent same-protocol and external-process adapters and business runtime.
+  Native collection here uses a supported adapter plus explicit fixture channel
+  configuration; it does not close the full generic wizard/resource/WAL contract.
+  GMP/GAMP/CFR qualification and CMMS write-back are not claimed.
+- BLOCKED external delivery: verified private GitHub origin still rejects SSH
+  authentication. Local commits remain authorized; no credentials were changed.
+
 ## Active adapter browse-settings pass (2026-11-06)
 
 Gate prerequisite: opcua_config::a_client_certificate_expiring_within_30_days_is_warned_about

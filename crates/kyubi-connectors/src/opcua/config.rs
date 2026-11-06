@@ -774,9 +774,9 @@ impl Default for RawReconnect {
 struct RawTimeouts {
     #[serde(default = "defaults::connect_timeout_ms")]
     connect_ms: u64,
-    #[serde(default = "defaults::timeout_ms")]
+    #[serde(default = "defaults::session_timeout_ms")]
     session_ms: u64,
-    #[serde(default = "defaults::timeout_ms")]
+    #[serde(default = "defaults::subscription_close_timeout_ms")]
     close_ms: u64,
     #[serde(default = "defaults::session_close_ms")]
     session_close_ms: u64,
@@ -788,8 +788,8 @@ impl Default for RawTimeouts {
     fn default() -> Self {
         Self {
             connect_ms: defaults::connect_timeout_ms(),
-            session_ms: defaults::timeout_ms(),
-            close_ms: defaults::timeout_ms(),
+            session_ms: defaults::session_timeout_ms(),
+            close_ms: defaults::subscription_close_timeout_ms(),
             session_close_ms: defaults::session_close_ms(),
             dead_session_ms: defaults::dead_session_ms(),
         }
@@ -838,58 +838,61 @@ struct RawChannel {
 
 /// Defaults, as documented in ADR 0008.
 mod defaults {
-    mod browse {
-        include!(concat!(env!("OUT_DIR"), "/browse_defaults.rs"));
+    mod declared {
+        include!(concat!(env!("OUT_DIR"), "/adapter_defaults.rs"));
     }
     pub(super) fn publishing_interval_ms() -> u64 {
-        1_000
+        declared::PUBLISHING_INTERVAL_MS
     }
     pub(super) fn subscription_lifetime_s() -> u64 {
-        60
+        declared::SUBSCRIPTION_LIFETIME_S
     }
     pub(super) fn reconnect_initial_ms() -> u64 {
-        500
+        declared::RECONNECT_INITIAL_MS
     }
     pub(super) fn reconnect_max_ms() -> u64 {
-        30_000
+        declared::RECONNECT_MAX_MS
     }
     pub(super) fn reconnect_jitter_percent() -> u8 {
-        50
+        declared::RECONNECT_JITTER_PERCENT
     }
     pub(super) fn gap_heartbeat_s() -> u64 {
-        60
+        declared::GAP_HEARTBEAT_S
     }
     /// Each connect attempt, and creating a subscription: on a network that
     /// drops packets silently, an attempt that gets no answer is given up
     /// after this, and a session that does not answer is replaced (ADR
     /// 0008, "As built (M2 step 13)").
     pub(super) fn connect_timeout_ms() -> u64 {
-        10_000
+        declared::CONNECT_TIMEOUT_MS
     }
     /// The delivery queue's memory cap, all channels of a device together.
     pub(super) fn delivery_queue_max_mib() -> u64 {
-        256
+        declared::DELIVERY_QUEUE_MAX_MIB
     }
     pub(super) fn session_close_ms() -> u64 {
-        5_000
+        declared::SESSION_CLOSE_MS
     }
 
-    pub(super) fn timeout_ms() -> u64 {
-        30_000
+    pub(super) fn session_timeout_ms() -> u64 {
+        declared::SESSION_TIMEOUT_MS
+    }
+    pub(super) fn subscription_close_timeout_ms() -> u64 {
+        declared::SUBSCRIPTION_CLOSE_TIMEOUT_MS
     }
     /// A connected session heard nothing from for this long is dead (ADR
     /// 0013).
     pub(super) fn dead_session_ms() -> u64 {
-        15_000
+        declared::DEAD_SESSION_MS
     }
     pub(super) fn browse_root() -> String {
-        browse::ROOT.to_owned()
+        declared::ROOT.to_owned()
     }
     pub(super) fn browse_max_depth() -> u32 {
-        browse::DEPTH
+        declared::DEPTH
     }
     pub(super) fn browse_max_nodes() -> u32 {
-        browse::NODES
+        declared::NODES
     }
 }
 

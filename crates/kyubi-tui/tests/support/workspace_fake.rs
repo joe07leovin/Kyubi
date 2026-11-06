@@ -58,6 +58,7 @@ pub fn draft() -> MappingWorkspace {
 }
 #[derive(Default)]
 pub struct State {
+    pub setup_review_details: Option<Vec<(String, String)>>,
     pub settings_result: Option<Result<kyubi_core::configuration::SettingsView, String>>,
     pub settings_edit: Option<kyubi_core::configuration::SettingsEdit>,
     pub settings_started: bool,
@@ -180,7 +181,13 @@ impl WorkspaceIo for Fake {
             digest: "review-binding".into(),
             report: kyubi_core::connection_setup::SetupReport {
                 summary: "Review business fixture".into(),
-                details: vec![("Source".into(), draft.adapter.clone())],
+                details: self
+                    .state
+                    .lock()
+                    .unwrap()
+                    .setup_review_details
+                    .clone()
+                    .unwrap_or_else(|| vec![("Source".into(), draft.adapter.clone())]),
             },
         })
     }

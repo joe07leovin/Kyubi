@@ -319,3 +319,76 @@ fn a_file_candidate_opens_the_same_form_without_a_successful_test_or_approval() 
     shell.key(key(KeyCode::Char('y')));
     assert!(state.lock().unwrap().setup_confirmed);
 }
+
+#[test]
+fn long_declared_forms_keep_the_selected_setting_visible_at_both_terminal_sizes() {
+    let mut form = adapter();
+    form.fields = (0..24)
+        .map(|index| SetupField {
+            id: format!("setting_{index}"),
+            label: format!("Setting {index}"),
+            help: format!("Help for setting {index}. This explanation deliberately wraps across several rows so the keyboard actions must stay visible below the status panel."),
+            required: true,
+            max_bytes: std::num::NonZeroUsize::new(8).unwrap(),
+            kind: Default::default(),
+            default: Some("value".into()),
+        })
+        .collect();
+    let state = Arc::new(Mutex::new(fake::State {
+        setup_adapters: vec![form],
+        ..Default::default()
+    }));
+    let mut shell = Shell::new(
+        Box::new(fake::Fake {
+            state,
+            initial: None,
+        }),
+        Theme::new(false, true),
+    );
+    shell.key(key(KeyCode::Char('A')));
+    shell.key(key(KeyCode::Enter));
+    for _ in 0..23 {
+        shell.key(key(KeyCode::Tab));
+    }
+    for (width, height) in [(80, 24), (160, 50)] {
+        let rendered = text(&mut shell, width, height);
+        assert!(rendered.contains("Setting 23"));
+        assert!(rendered.contains("Help for setting 23"));
+        assert!(rendered.contains("Enter Test"));
+        assert!(rendered.contains("Ctrl+R Review"));
+        assert!(rendered.contains("Esc Back"));
+    }
+    shell.key(key(KeyCode::Tab));
+    assert!(text(&mut shell, 80, 24).contains("Setting 0"));
+}
+
+#[test]
+fn multiline_review_values_keep_distinct_labelled_lines() {
+    let (mut shell, state) = shell();
+    state.lock().unwrap().setup_review_details = Some(vec![(
+        "Timing".into(),
+        "Publishing: 250 ms\nGap heartbeat: 7 s".into(),
+    )]);
+    shell.key(key(KeyCode::Char('A')));
+    shell.key(key(KeyCode::Enter));
+    for ch in "plant".chars() {
+        shell.key(key(KeyCode::Char(ch)));
+    }
+    shell.key(key(KeyCode::Enter));
+    shell.tick();
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    for (width, height) in [(80, 24), (160, 50)] {
+        let rendered = text(&mut shell, width, height);
+        assert!(
+            rendered
+                .lines()
+                .any(|line| line.contains("Publishing: 250 ms") && !line.contains("Gap heartbeat"))
+        );
+        assert!(
+            rendered
+                .lines()
+                .any(|line| line.contains("Gap heartbeat: 7 s") && !line.contains("Publishing"))
+        );
+        assert!(rendered.contains("y Confirm reviewed action"));
+    }
+}
