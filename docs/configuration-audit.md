@@ -1,5 +1,78 @@
 # Configuration and coupling audit
 
+## Active native delivery sizing pass
+
+Baseline main 3357600, verified private origin and preserved user edits; rules.md
+was reread. Carry the complete configuration and plug-and-play checklists below.
+ADR 0008's measured four-publish margin and 32-value floor are operating defaults,
+not wire constants. Current config, initial queue and server-revised resizing all
+use those global constants. Expose positive per-device sizing settings through
+the already-owned declaration/typed options and existing file/F1 authority.
+Preserve legacy constants/helper callers as generated default-policy aliases.
+
+Acceptance: unchanged omitted defaults and historical entries; non-default file/
+F1 values captured in the native device, initial queue and revised-rate sizing;
+zero/overflow/undersized explicit queues rejected; bounded overflow gaps and
+byte-cap behavior preserved; stale review and reopened values covered by existing
+update actions; normal native form and scoped Windows/Linux gates. No shared
+host/domain/TUI protocol fields or new service/dependency. A lower positive sizing
+policy trades buffering for more explicit Overflow gaps; it cannot alter WAL
+sealing/acknowledgement. Actual memory cap remains independent. Remaining session/
+transport constants, channel controls, other adapters and full package/runtime
+acceptance remain unfinished. Clean CLI shutdown in the tool console remains
+unverified and must not be relabelled by this pass.
+
+Delivery-sizing evidence:
+
+- VERIFIED ownership/configuration: only adapter runtime/schema/default generation
+  and focused tests changed; no shared host/domain/TUI protocol fields, new
+  dependency, service, settings authority or WAL format. Default floor 32 and
+  margin 4 now come from owned metadata; positive settings fit platform counts.
+  Build-time validation rejects zero defaults. The constant policy is evaluated
+  at compile time, without a runtime fallback. Legacy default constants/helper
+  callers retain their default behavior.
+- VERIFIED consumers: initial sizing, explicit-count validation and server-revised
+  automatic resizing all use the captured per-device policy. Direct revised-rate
+  tests produce 240 slots from floor 96 / margin 6 / 40 values per publish, retain
+  an explicit 128 count with the existing warning, and cover saturating arithmetic.
+  Fourteen queue tests preserve bounded decoded memory and ordered Overflow gaps.
+- VERIFIED file/F1/reopen: new CLI template/review loaded a 96 floor / six-publish
+  margin. Native 80x24 F1 changed the floor to 128, explicitly prepared its client
+  identity, independently compared server certificate SHA256
+  5766d99e7b019343395897eaa863b02f03d67d55df71aae81c2777ea2c8981b4,
+  explicitly trusted it, tested, reviewed the exact labelled values and confirmed
+  activation. The disposable endpoint was opc.tcp://127.0.0.1:64381, collector
+  delivery-policy-test, connection queue-plc. No automatic trust/private export.
+- VERIFIED actual subscription: after reopening that saved file with one fixture
+  channel, explicitly configured live_reviewed_delivery_policy_sizes_the_reopened_subscription
+  asserted the actual server-revised queue capacity was 128, received a real
+  reading and deleted/closed the subscription/session normally, joining its event
+  task. The fixture case uses KYUBI_TEST_DELIVERY_POLICY_CONFIG explicitly; unset
+  runs use no endpoint and are not counted as live evidence. This is adapter API
+  shutdown, not proof that the tool can send a CLI console signal.
+- VERIFIED persistence/failure: non-default 48 / 5 sizing also survives first and
+  established-workspace activation/reopen, preserving original file/mapping/
+  collection data. Zero and undersized explicit queues fail before activation;
+  optional omitted tuning retains historical serialized shape and defaults.
+  Existing stale-review/failed-activation checks remain in the same update path.
+- VERIFIED gates: pinned native fmt and connectors/bin all-target Clippy, 43 native
+  configuration tests, five adapter unit tests plus the explicitly run live case,
+  three subscription tests, fourteen queue tests and 26 workspace tests; native
+  build passed. Logs: TEMP/kyubi-delivery-policy-final.log,
+  TEMP/kyubi-delivery-policy-persistence.log, TEMP/kyubi-delivery-policy-live.log.
+  Linux amd64 scoped configuration/TUI/adapter fmt/Clippy/tests passed; its live
+  fixture was unset. Log:
+  TEMP/kyubi-certificate-check-5fdf09ab5b754899a07032853d6af517.log.
+  No ignored/full-workspace tests. Earlier 347-record WAL retained matching head
+  10887b8eed161fbb15b1b4d56c8431b0e288343bfb1ffb5b70d35725d6014ee7.
+- UNFINISHED: remaining callback/session/browse/history/certificate operating
+  constants, other adapters/languages, channel controls, existing-connection
+  editing, installed packages/provider dispatch and the complete configuration/
+  plug-and-play operator contract. Hardware, ARM/macOS, production soak, regulated
+  qualification and CLI signal delivery in the tool remain unverified.
+- BLOCKED push: private GitHub SSH authentication still rejects this laptop;
+  authorized local commits preserve progress. No user files or keys are changed.
+
 ## Active per-device adapter tuning pass
 
 Baseline main 812bb93, verified private joe07leovin/Kyubi origin. Re-read rules.md

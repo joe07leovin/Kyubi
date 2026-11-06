@@ -30,9 +30,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "dead_session_ms",
         "gap_heartbeat_s",
         "delivery_queue_max_mib",
+        "delivery_queue_min_values",
+        "delivery_queue_publish_margin",
     ] {
         let value: u64 = default(key)?.parse()?;
-        let kind = if key == "reconnect_jitter_percent" {
+        let kind = if matches!(
+            key,
+            "delivery_queue_min_values" | "delivery_queue_publish_margin"
+        ) {
+            std::num::NonZeroUsize::new(usize::try_from(value)?)
+                .ok_or("Delivery sizing defaults must be positive")?;
+            "usize"
+        } else if key == "reconnect_jitter_percent" {
             "u8"
         } else {
             "u64"

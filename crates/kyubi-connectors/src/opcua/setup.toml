@@ -177,3 +177,21 @@ required = false
 max_bytes = 10
 default = ""
 kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values" }
+
+[[adapter.fields]]
+id = "delivery_queue_min_values"
+label = "Delivery minimum count"
+help = "Automatic sizing floor; lower values can produce more explicit Overflow gaps; requires collector restart"
+required = true
+max_bytes = 19
+default = "32"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "values" }
+
+[[adapter.fields]]
+id = "delivery_queue_publish_margin"
+label = "Delivery publish margin"
+help = "Publishes of buffering above the requested or revised rate estimate; requires collector restart"
+required = true
+max_bytes = 19
+default = "4"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "publishes" }

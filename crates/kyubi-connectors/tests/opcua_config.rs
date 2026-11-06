@@ -49,6 +49,40 @@ encoding = "f64be"
     )
 }
 
+#[test]
+fn declared_delivery_policy_controls_file_validation_and_initial_sizing() {
+    let config = load(&device_with(
+        "delivery_queue_min_values = 96\ndelivery_queue_publish_margin = 6",
+    ))
+    .unwrap();
+    let device = &config.devices[0];
+    assert_eq!(device.delivery_queue_policy.minimum_values().get(), 96);
+    assert_eq!(device.delivery_queue_policy.publish_margin().get(), 6);
+    assert_eq!(device.initial_delivery_queue_size().get(), 96);
+    assert_eq!(device.delivery_queue_policy.minimum(40).get(), 240);
+    assert_eq!(
+        device.delivery_queue_policy.minimum(usize::MAX).get(),
+        usize::MAX
+    );
+    assert!(
+        load(&device_with(
+            "delivery_queue_min_values = 96\ndelivery_queue_size = 64"
+        ))
+        .is_err()
+    );
+    for extra in [
+        "delivery_queue_min_values = 0",
+        "delivery_queue_publish_margin = 0",
+    ] {
+        assert!(load(&device_with(extra)).is_err());
+    }
+    let small = load(&device_with(
+        "delivery_queue_min_values = 1\ndelivery_queue_publish_margin = 1\ndelivery_queue_size = 1",
+    ))
+    .unwrap();
+    assert_eq!(small.devices[0].initial_delivery_queue_size().get(), 1);
+}
+
 /// One secured device, with `security` and `extra` device lines.
 fn secured_with(security: &str, extra: &str) -> String {
     format!(

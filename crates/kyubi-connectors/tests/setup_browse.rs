@@ -115,6 +115,110 @@ fn tuning_uses_existing_cross_field_validator_and_rejects_unknown_persisted_keys
 }
 
 #[test]
+fn delivery_sizing_options_roundtrip_without_shared_host_fields() {
+    use kyubi_connectors::opcua::{SetupOptions, SetupTuning};
+    let mut values = declared_options();
+    values.insert("delivery_queue_min_values".into(), "96".into());
+    values.insert("delivery_queue_publish_margin".into(), "6".into());
+    let options = SetupOptions::from_settings(&values).unwrap();
+    let text = toml::to_string(&options.tuning).unwrap();
+    let tuning: SetupTuning = toml::from_str(&text).unwrap();
+    let device = tuning
+        .apply(OpcUaDevice::builder("fixture", "opc.tcp://localhost:4840"))
+        .build()
+        .unwrap();
+    assert_eq!(device.initial_delivery_queue_size().get(), 96);
+    assert_eq!(device.delivery_queue_policy.minimum(40).get(), 240);
+    let old: SetupTuning = toml::from_str("").unwrap();
+    assert!(old.is_empty());
+    assert!(toml::to_string(&old).unwrap().is_empty());
+    for key in ["delivery_queue_min_values", "delivery_queue_publish_margin"] {
+        values.insert(key.into(), "0".into());
+        let options = SetupOptions::from_settings(&values).unwrap();
+        assert!(
+            options
+                .apply(OpcUaDevice::builder("fixture", "opc.tcp://localhost:4840"))
+                .build()
+                .is_err()
+        );
+        values.insert(key.into(), "96".into());
+    }
+}
+
+/// Explicitly configured secured simulator rehearsal; no endpoint is used when unset.
+#[tokio::test]
+async fn live_reviewed_delivery_policy_sizes_the_reopened_subscription() {
+    use futures_core::Stream;
+    use kyubi_connectors::opcua::{DeviceSubscription, OpcUaSection, ReadOnlySession};
+    use kyubi_core::{EdgeId, RunId, SourceEvent};
+    use serde::Deserialize;
+    use std::{future::poll_fn, pin::Pin, sync::Arc, time::Duration};
+    let Some(file) = std::env::var_os("KYUBI_TEST_DELIVERY_POLICY_CONFIG") else {
+        return;
+    };
+    #[derive(Deserialize)]
+    struct Fixture {
+        edge: Edge,
+        opcua: OpcUaSection,
+    }
+    #[derive(Deserialize)]
+    struct Edge {
+        id: String,
+    }
+    let text = std::fs::read_to_string(file).unwrap();
+    let fixture: Fixture = toml::from_str(&text).unwrap();
+    let devices = fixture.opcua.validate().unwrap();
+    assert_eq!(devices.devices.len(), 1);
+    let device = &devices.devices[0];
+    assert_eq!(device.delivery_queue_policy.minimum_values().get(), 128);
+    assert_eq!(device.delivery_queue_policy.publish_margin().get(), 6);
+    let edge = EdgeId::new(fixture.edge.id).unwrap();
+    let (session, mut events) = ReadOnlySession::connect(device, &edge).await.unwrap();
+    let (ready, mut connected) = tokio::sync::mpsc::channel(1);
+    let poller = tokio::spawn(async move {
+        while let Some(event) = poll_fn(|cx| Pin::new(&mut events).poll_next(cx)).await {
+            if matches!(event, Ok(opcua::client::SessionPollResult::Reconnected(_))) {
+                let _ = ready.try_send(());
+            }
+        }
+    });
+    assert!(
+        tokio::time::timeout(Duration::from_secs(15), connected.recv())
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let mut subscription = DeviceSubscription::create(
+        &session,
+        device,
+        RunId::new(1),
+        Arc::new(kyubi_connectors::SystemClock::new()),
+        &Default::default(),
+    )
+    .await
+    .unwrap();
+    assert!(subscription.rejected().is_empty());
+    assert_eq!(subscription.delivery_queue_capacity(), 128);
+    let event = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            let event = subscription.next().await.unwrap();
+            if matches!(event, SourceEvent::Reading(_)) {
+                break event;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(matches!(event, SourceEvent::Reading(_)));
+    subscription.delete(&session).await.unwrap();
+    session.close().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(15), poller)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[test]
 fn declared_defaults_and_explicit_options_reach_the_device() {
     let defaults = SetupBrowse::from_settings(&Default::default()).unwrap();
     let declaration: toml::Value =

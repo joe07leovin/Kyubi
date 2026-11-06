@@ -172,3 +172,10 @@ and existing reviewed revision. Existing adapter validation still owns cross-fie
 and platform constraints. This extends the browse-settings slice; it does not
 close channel-level controls, remaining operational constants, MQTT/Python tuning,
 existing-connection editing or the installed-package/operator acceptance contract.
+
+Native delivery sizing floor and publish margin are now declared settings rather
+than global operating constants. The captured policy controls initial validation
+and server-revised sizing, with existing byte caps/Overflow gaps preserved. Native
+F1 activation/reopen and an explicit secured subscription test verify non-default
+values. Remaining native operating constants and the full configuration/adapter
+acceptance checklist stay open.

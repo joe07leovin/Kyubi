@@ -43,9 +43,9 @@ pub use certificate::{
 };
 pub use config::{
     Browse, ConfigError, ConfigWarning, DELIVERY_QUEUE_FLOOR, DELIVERY_QUEUE_MARGIN,
-    DeliveryQueueSize, EndpointUrl, Identity, InsecureAcknowledged, Jitter, MAX_KEEP_ALIVE_COUNT,
-    MIN_DEAD_SESSION_MS, MIN_LIFETIME_COUNT, OpcUaChannel, OpcUaConfig, OpcUaDevice,
-    OpcUaDeviceBuilder, OpcUaSection, PasswordSource, Policy, PolicyChoice, Problem,
+    DeliveryQueuePolicy, DeliveryQueueSize, EndpointUrl, Identity, InsecureAcknowledged, Jitter,
+    MAX_KEEP_ALIVE_COUNT, MIN_DEAD_SESSION_MS, MIN_LIFETIME_COUNT, OpcUaChannel, OpcUaConfig,
+    OpcUaDevice, OpcUaDeviceBuilder, OpcUaSection, PasswordSource, Policy, PolicyChoice, Problem,
     QUEUE_SIZE_CAP, QueueSizeOrigin, Reconnect, Security, Timeouts, delivery_queue_minimum,
     queue_size_for, values_per_publish,
 };

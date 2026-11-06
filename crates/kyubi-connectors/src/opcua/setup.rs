@@ -28,6 +28,12 @@ pub struct SetupTuning {
     /// Explicit delivery count, or absent for server-revised automatic sizing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_queue_size: Option<u32>,
+    /// Automatic sizing count floor; checked against the target platform.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_queue_min_values: Option<usize>,
+    /// Positive publishes' worth of buffering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_queue_publish_margin: Option<usize>,
 }
 /// Explicit reconnect settings; the existing validator checks their relationship.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +128,15 @@ impl SetupOptions {
                     .map_err(|_| "Invalid delivery queue size")
             })
             .transpose()?;
+        let delivery_queue_min_values = take_number(&mut remaining, "delivery_queue_min_values")?
+            .map(usize::try_from)
+            .transpose()
+            .map_err(|_| "Delivery minimum exceeds this platform's capacity")?;
+        let delivery_queue_publish_margin =
+            take_number(&mut remaining, "delivery_queue_publish_margin")?
+                .map(usize::try_from)
+                .transpose()
+                .map_err(|_| "Delivery margin exceeds this platform's capacity")?;
         if !remaining.is_empty() {
             return Err("Unknown OPC UA adapter setting".into());
         }
@@ -135,6 +150,8 @@ impl SetupOptions {
                 gap_heartbeat_s,
                 delivery_queue_max_mib,
                 delivery_queue_size,
+                delivery_queue_min_values,
+                delivery_queue_publish_margin,
             },
         })
     }
@@ -194,6 +211,12 @@ impl SetupTuning {
         if let Some(size) = self.delivery_queue_size {
             builder = builder.delivery_queue_size(size);
         }
+        if let Some(values) = self.delivery_queue_min_values {
+            builder = builder.delivery_queue_min_values(values);
+        }
+        if let Some(publishes) = self.delivery_queue_publish_margin {
+            builder = builder.delivery_queue_publish_margin(publishes);
+        }
         builder
     }
     /// Plain labelled review details, never a raw transport document.
@@ -217,6 +240,18 @@ impl SetupTuning {
         }
         if let Some(value) = &self.timeouts {
             lines.push(format!("Timeouts (ms): connect {}; session {}; subscription close {}; session close {}; silent session {}", value.connect_ms, value.session_ms, value.close_ms, value.session_close_ms, value.dead_session_ms));
+        }
+        for (label, value, unit) in [
+            ("Delivery minimum", self.delivery_queue_min_values, "values"),
+            (
+                "Delivery publish margin",
+                self.delivery_queue_publish_margin,
+                "publishes",
+            ),
+        ] {
+            if let Some(value) = value {
+                lines.push(format!("{label}: {value} {unit}"));
+            }
         }
         lines.push(self.delivery_queue_size.map_or_else(
             || "Delivery queue: automatic from server-revised rates".into(),

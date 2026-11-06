@@ -150,6 +150,8 @@ remain unchanged and authoritative for their connection.
 | gap_heartbeat_s | Progress heartbeat while disconnected, s | 60 |
 | delivery_queue_max_mib | Delivery queue memory cap, MiB | 256 |
 | delivery_queue_size | Explicit count, or blank for automatic sizing | blank |
+| delivery_queue_min_values | Minimum automatic delivery count, values | 32 |
+| delivery_queue_publish_margin | Requested buffering above the rate estimate, publishes | 4 |
 
 Positive whole values fit the existing TOML signed-integer representation.
 Jitter is 0–100%; session close is 100–30000 ms; connected silence has the existing
@@ -158,6 +160,18 @@ checked against the current platform. Existing adapter validation also checks
 initial backoff against its maximum, lifetime against publication cadence and
 delivery size against its minimum. Blank queue size preserves server-revised
 automatic sizing, rather than storing a guessed count.
+
+Delivery sizing uses the captured connection policy for both initial and
+server-revised rates: the greater of the positive count floor and estimated
+values-per-publish multiplied by the positive publish margin. Multiplication
+saturates at the platform count bound. Settings fit TOML integers and must fit
+the target platform. An explicit delivery count below the configured-rate
+minimum is rejected. After a server revision, an explicit count is retained
+with a visible warning if below the revised minimum; an automatic count resizes.
+The existing independent byte cap, ordered Overflow gaps and sealing guarantees
+remain in force. Smaller positive sizing settings can increase overflow; the
+publish margin must retain at least one publish. Legacy public constants/helpers
+refer to generated defaults, never the current connection's policy.
 
 File preflight checks declared fields; adapter protocol/cross-field checks run
 before testing or certificate preparation can start. Both file-preloaded and

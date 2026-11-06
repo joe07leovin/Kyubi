@@ -25,7 +25,7 @@ use opcua::types::{
 
 use super::config::{
     DeliveryQueueSize, MAX_KEEP_ALIVE_COUNT, OpcUaChannel, OpcUaDevice, QueueSizeOrigin,
-    delivery_queue_minimum, queue_size_for, values_per_publish,
+    queue_size_for, values_per_publish,
 };
 use super::mapping::{Received, map_data_value};
 use super::node::{NodeAddress, UnknownNamespace};
@@ -489,7 +489,7 @@ fn revised_item(result: &MonitoredItemCreateResult) -> (Duration, u32) {
 /// default queue gets the minimum for them; a configured one stays, with a
 /// warning if it is below that minimum.
 fn size_queue(device: &OpcUaDevice, outbox: &Outbox, per_publish: usize) {
-    let minimum = delivery_queue_minimum(per_publish);
+    let minimum = device.delivery_queue_policy.minimum(per_publish);
     match device.delivery_queue_size {
         DeliveryQueueSize::FromServer => {
             tracing::debug!(
@@ -556,6 +556,36 @@ mod tests {
     use kyubi_core::PayloadEncoding;
 
     use super::*;
+
+    #[test]
+    fn revised_delivery_sizing_uses_captured_policy_and_preserves_explicit_counts() {
+        let device = OpcUaDevice::builder("fixture", "opc.tcp://localhost:4840")
+            .delivery_queue_min_values(96)
+            .delivery_queue_publish_margin(6)
+            .build()
+            .unwrap();
+        let (_inbox, outbox) = queue::bounded(
+            device.initial_delivery_queue_size(),
+            TimestampMs::new(0),
+            &[],
+        );
+        assert_eq!(outbox.capacity().get(), 96);
+        size_queue(&device, &outbox, 40);
+        assert_eq!(outbox.capacity().get(), 240);
+        let explicit = OpcUaDevice::builder("fixture", "opc.tcp://localhost:4840")
+            .delivery_queue_min_values(96)
+            .delivery_queue_publish_margin(6)
+            .delivery_queue_size(128)
+            .build()
+            .unwrap();
+        let (_inbox, outbox) = queue::bounded(
+            explicit.initial_delivery_queue_size(),
+            TimestampMs::new(0),
+            &[],
+        );
+        size_queue(&explicit, &outbox, 40);
+        assert_eq!(outbox.capacity().get(), 128);
+    }
 
     #[test]
     fn monitored_items_report_every_change_of_status_or_value() {

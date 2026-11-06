@@ -1,5 +1,19 @@
 # ADR 0008: OPC UA connector
 
+## Captured delivery sizing policy (2026-11-06)
+
+The historical four-publish margin and 32-value floor below remain the shipped
+defaults, now generated from adapter-owned declarations. Positive per-device
+settings control initial validation and server-revised automatic sizing through
+the existing file/F1 reviewed connection workflow. At least one publish's estimated
+values remains the mathematical minimum. Lower explicit sizing policies can
+produce more recorded Overflow gaps; byte caps and ordered gap evidence remain
+unchanged. Legacy constants/helper APIs describe the declared default policy,
+while runtime consumers use their captured connection policy. Historical
+configuration and revision bytes are not rewritten. See the
+[setup guide](../adapter-connection-setup.md) and
+[configuration audit](../configuration-audit.md) for evidence and remaining work.
+
 - **Status:** Accepted (end of M2, 2026-10-30)
 - **Date:** 2026-10-29
 - **Milestone:** M2

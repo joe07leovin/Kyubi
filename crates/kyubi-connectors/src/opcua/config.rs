@@ -28,13 +28,57 @@ pub const MIN_LIFETIME_COUNT: u32 = 3 * MAX_KEEP_ALIVE_COUNT;
 /// every third of it.
 pub const MIN_DEAD_SESSION_MS: u64 = 1_000;
 
-/// The delivery queue holds this many publishes' worth of values. A server
+/// Default-policy alias: publishes' worth of values. A server
 /// may report faster than its revised sampling interval (ADR 0008, finding
 /// 17: `opc-plc` about 2.5 times), and the consumer may be a publish behind.
-pub const DELIVERY_QUEUE_MARGIN: usize = 4;
+pub const DELIVERY_QUEUE_MARGIN: usize = defaults::delivery_queue_publish_margin();
 
-/// The delivery queue never holds fewer values than this.
-pub const DELIVERY_QUEUE_FLOOR: usize = 32;
+/// Default-policy alias: minimum delivery values; a device may explicitly override it.
+pub const DELIVERY_QUEUE_FLOOR: usize = defaults::delivery_queue_min_values();
+
+/// Captured connection policy for automatic delivery sizing, independent of its byte cap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeliveryQueuePolicy {
+    minimum_values: NonZeroUsize,
+    publish_margin: NonZeroUsize,
+}
+const DEFAULT_DELIVERY_QUEUE_POLICY: DeliveryQueuePolicy = match (
+    NonZeroUsize::new(DELIVERY_QUEUE_FLOOR),
+    NonZeroUsize::new(DELIVERY_QUEUE_MARGIN),
+) {
+    (Some(minimum_values), Some(publish_margin)) => DeliveryQueuePolicy {
+        minimum_values,
+        publish_margin,
+    },
+    _ => panic!("Generated delivery sizing defaults must be positive"),
+};
+impl Default for DeliveryQueuePolicy {
+    fn default() -> Self {
+        DEFAULT_DELIVERY_QUEUE_POLICY
+    }
+}
+impl DeliveryQueuePolicy {
+    /// Positive values preserve the one-publish minimum while allowing explicit tuning.
+    pub fn new(minimum_values: NonZeroUsize, publish_margin: NonZeroUsize) -> Self {
+        Self {
+            minimum_values,
+            publish_margin,
+        }
+    }
+    /// Minimum count, regardless of the requested/revised publish rate.
+    pub fn minimum_values(self) -> NonZeroUsize {
+        self.minimum_values
+    }
+    /// Publishes' worth of buffering requested above the rate estimate.
+    pub fn publish_margin(self) -> NonZeroUsize {
+        self.publish_margin
+    }
+    /// Saturating rate multiplication, with the configured positive floor.
+    pub fn minimum(self, per_publish: usize) -> NonZeroUsize {
+        NonZeroUsize::new(per_publish.saturating_mul(self.publish_margin.get()))
+            .map_or(self.minimum_values, |size| size.max(self.minimum_values))
+    }
+}
 
 // --- Validated configuration ---
 
@@ -84,6 +128,8 @@ pub struct OpcUaDevice {
     /// Values held between the library and the device's stream. When it is
     /// full, values are dropped and an `Overflow` gap is recorded.
     pub delivery_queue_size: DeliveryQueueSize,
+    /// Sizing policy used both before and after the server revises its rates.
+    pub delivery_queue_policy: DeliveryQueuePolicy,
     /// Most memory the delivery queue's values take, all channels
     /// together, in bytes (estimated). Past it values are dropped and
     /// recorded as Overflow gaps: never unbounded growth, however many
@@ -622,7 +668,7 @@ pub enum Problem {
     /// A delivery queue below [`delivery_queue_minimum`] for the
     /// configured rates.
     #[error(
-        "`delivery_queue_size` = {size} is too small: one publish can bring about {per_publish} values (per channel, the publishing interval over its sampling interval, at most its queue_size), so it must be at least {minimum} ({DELIVERY_QUEUE_MARGIN} publishes' worth, at least {DELIVERY_QUEUE_FLOOR}); leave it out to size it from the server's revised rates"
+        "`delivery_queue_size` = {size} is too small: one publish can bring about {per_publish} values, so this connection's delivery_queue_min_values/delivery_queue_publish_margin policy requires at least {minimum}; leave it out to size it from the server's revised rates"
     )]
     DeliveryQueueTooSmall {
         /// As configured.
@@ -703,6 +749,10 @@ struct RawDevice {
     delivery_queue_size: Option<u32>,
     #[serde(default = "defaults::delivery_queue_max_mib")]
     delivery_queue_max_mib: u64,
+    #[serde(default = "defaults::delivery_queue_min_values")]
+    delivery_queue_min_values: usize,
+    #[serde(default = "defaults::delivery_queue_publish_margin")]
+    delivery_queue_publish_margin: usize,
     #[serde(default)]
     browse: RawBrowse,
     #[serde(default)]
@@ -840,6 +890,12 @@ struct RawChannel {
 mod defaults {
     mod declared {
         include!(concat!(env!("OUT_DIR"), "/adapter_defaults.rs"));
+    }
+    pub(super) const fn delivery_queue_min_values() -> usize {
+        declared::DELIVERY_QUEUE_MIN_VALUES
+    }
+    pub(super) const fn delivery_queue_publish_margin() -> usize {
+        declared::DELIVERY_QUEUE_PUBLISH_MARGIN
     }
     pub(super) fn publishing_interval_ms() -> u64 {
         declared::PUBLISHING_INTERVAL_MS
@@ -998,9 +1054,21 @@ impl RawDevice {
             }
             channels.push(channel);
         }
-        let delivery_queue_size =
-            delivery_queue_size(self.delivery_queue_size, publishing_interval, &channels)
-                .map_err(at)?;
+        let delivery_queue_policy = DeliveryQueuePolicy::new(
+            NonZeroUsize::new(self.delivery_queue_min_values).ok_or(at(Problem::Zero {
+                field: "delivery_queue_min_values",
+            }))?,
+            NonZeroUsize::new(self.delivery_queue_publish_margin).ok_or(at(Problem::Zero {
+                field: "delivery_queue_publish_margin",
+            }))?,
+        );
+        let delivery_queue_size = delivery_queue_size(
+            self.delivery_queue_size,
+            publishing_interval,
+            &channels,
+            delivery_queue_policy,
+        )
+        .map_err(at)?;
         let delivery_queue_max_bytes = usize::try_from(self.delivery_queue_max_mib)
             .ok()
             .and_then(|mib| mib.checked_mul(1024 * 1024))
@@ -1020,6 +1088,7 @@ impl RawDevice {
             timeouts,
             gap_heartbeat: Duration::from_secs(self.gap_heartbeat_s),
             delivery_queue_size,
+            delivery_queue_policy,
             delivery_queue_max_bytes,
             browse,
             channels,
@@ -1049,15 +1118,10 @@ pub fn values_per_publish(
     usize::try_from(total).unwrap_or(usize::MAX).max(1)
 }
 
-/// The smallest delivery queue for `per_publish` values per publish:
-/// [`DELIVERY_QUEUE_MARGIN`] publishes' worth, at least
-/// [`DELIVERY_QUEUE_FLOOR`]. A default queue is this size; a configured one
-/// must be at least this.
+/// Compatibility helper using the declared default policy. Runtime device
+/// consumers use their captured [`DeliveryQueuePolicy::minimum`] instead.
 pub fn delivery_queue_minimum(per_publish: usize) -> NonZeroUsize {
-    let size = per_publish
-        .saturating_mul(DELIVERY_QUEUE_MARGIN)
-        .max(DELIVERY_QUEUE_FLOOR);
-    NonZeroUsize::new(size).unwrap_or(NonZeroUsize::MIN)
+    DeliveryQueuePolicy::default().minimum(per_publish)
 }
 
 /// The configured delivery queue size, refused below the minimum for the
@@ -1066,12 +1130,13 @@ fn delivery_queue_size(
     configured: Option<u32>,
     publishing_interval: Duration,
     channels: &[OpcUaChannel],
+    policy: DeliveryQueuePolicy,
 ) -> Result<DeliveryQueueSize, Problem> {
     let Some(size) = configured else {
         return Ok(DeliveryQueueSize::FromServer);
     };
     let per_publish = values_per_publish(publishing_interval, configured_items(channels));
-    let minimum = delivery_queue_minimum(per_publish);
+    let minimum = policy.minimum(per_publish);
     match NonZeroUsize::new(usize::try_from(size).unwrap_or(usize::MAX)) {
         Some(size) if size >= minimum => Ok(DeliveryQueueSize::Configured(size)),
         _ => Err(Problem::DeliveryQueueTooSmall {
@@ -1102,7 +1167,9 @@ impl OpcUaDevice {
     pub fn initial_delivery_queue_size(&self) -> NonZeroUsize {
         match self.delivery_queue_size {
             DeliveryQueueSize::Configured(size) => size,
-            DeliveryQueueSize::FromServer => delivery_queue_minimum(self.values_per_publish()),
+            DeliveryQueueSize::FromServer => self
+                .delivery_queue_policy
+                .minimum(self.values_per_publish()),
         }
     }
 }
@@ -1301,6 +1368,8 @@ impl OpcUaDevice {
                 gap_heartbeat_s: defaults::gap_heartbeat_s(),
                 delivery_queue_size: None,
                 delivery_queue_max_mib: defaults::delivery_queue_max_mib(),
+                delivery_queue_min_values: defaults::delivery_queue_min_values(),
+                delivery_queue_publish_margin: defaults::delivery_queue_publish_margin(),
                 browse: RawBrowse::default(),
                 channel: Vec::new(),
             },
@@ -1448,6 +1517,17 @@ impl OpcUaDeviceBuilder {
     /// Sets how many values the delivery queue holds.
     pub fn delivery_queue_size(mut self, size: u32) -> Self {
         self.raw.delivery_queue_size = Some(size);
+        self
+    }
+
+    /// Sets the automatic delivery count floor; validation rejects zero.
+    pub fn delivery_queue_min_values(mut self, values: usize) -> Self {
+        self.raw.delivery_queue_min_values = values;
+        self
+    }
+    /// Sets positive publishes' worth of delivery buffering.
+    pub fn delivery_queue_publish_margin(mut self, publishes: usize) -> Self {
+        self.raw.delivery_queue_publish_margin = publishes;
         self
     }
 
