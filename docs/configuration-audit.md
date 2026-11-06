@@ -83,3 +83,69 @@ bytes preserved); resource/security PASS (validated ceilings, bounded history,
 protected file, no secrets); verification evidence is recorded with the commit.
 Platform/hardware and manual external-terminal qualification remain explicit
 limits in the operator guide. Documentation/delivery requires the verified push.
+
+## Carried-forward acceptance checklist: complete configuration requirement
+
+This checklist belongs to roadmap milestone 1 and must not be replaced by a
+smaller supporting-pass checklist. Current branch baseline: `3e9e439`.
+
+- [ ] Classify repository production tunables across host, adapters, egress,
+  storage, UI and supported plugin languages; retain unresolved matches explicitly.
+- [ ] Every deployment tunable has an owned settings declaration, meaning/unit,
+  default source, bounds, secret treatment, authority and activation behavior.
+- [ ] Settings-file and TUI interfaces use the same schema, validation and update
+  action; reviewed import/export cannot become a second live authority.
+- [ ] Remove remaining scattered production tuning defaults from their owners,
+  preserving callers and existing configuration/data/history.
+- [ ] Non-default file/TUI values reach real consumers; verify restart/reopen,
+  stale edits, invalid/unknown/missing/corrupt input, failed activation and recovery.
+- [ ] Exercise the normal native CLI/TUI event loop and appropriate portable gates;
+  retain precise platform qualification limits.
+- [ ] Update operator documentation, commit/push verified changes; only close the
+  milestone after all the above are satisfied.
+
+Ownership: core validates snapshots and repository CAS; kyubi-config owns the
+local storage/document adapter; CLI/TUI share the update action; component owners
+consume injected values. Adapter-specific policies stay in adapters. No new
+service, second store, protocol change or data format migration is authorized by
+this configuration work. Existing revision authority/history remains intact.
+
+### Expanded production inventory and unresolved owners
+
+The current literal/default search covers Rust production source and Python
+connector defaults; it is a candidate inventory, not proof that every numeric
+expression is a tunable or that every tunable has been migrated. In-source test
+modules, integration fixtures and fault-injection support are excluded from
+production claims. These unresolved groups remain on the checklist above:
+
+| Owner / evidence | Classification and remaining work |
+|---|---|
+| `kyubi-bin/src/run_backfill.rs` | UNFINISHED: rescan/settle timers, jobs queue, recent dedupe capacity and read slack are operational policies still fixed in code. Inject owned policy without weakening dedupe/recovery. |
+| `kyubi-core/src/backfill.rs` | UNFINISHED: planner age/skew/chunk and dedupe defaults are operating values, not wire constants. Preserve explicit existing caller overrides. |
+| `kyubi-connectors/src/opcua/config.rs` | UNFINISHED: device timing/reconnect/browse defaults have existing channel-file overrides but code-owned defaults; TUI declaration coverage is incomplete. Queue sizing margin/floor and keepalive policy also need classification/ownership review. |
+| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | UNFINISHED: internal handoff limits, request grouping, emitted-history capacity, certificate check/warning timing and browse traversal budgets need adapter declarations/injection. Keep actual node IDs, epoch conversion and policy codes fixed. |
+| `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | UNFINISHED: reconnect/drain/poll timing and builder defaults must use declared publishing settings; preserve existing overrides and shutdown bounds. MQTT assigned ports and binary discriminants are protocol definitions. |
+| `kyubi-wal/src/{config,read}.rs` | UNFINISHED: write/batch/index/reader-buffer defaults and replay queue budgets. Qualify old-log reads/recovery before changing bounds; never reinterpret existing bytes as corrupt after lowering a new deployment budget. |
+| `kyubi-gateway/src/runtime.rs` | UNFINISHED: runtime queues, reconnect, health/readback polling and shutdown timing. Approval/expiry/rate-policy fields already exposed must retain separate authority and safety. One-second rate-unit arithmetic is not an adjustable interval by itself. |
+| `kyubi-ingest-json/src/server.rs`, Python `kyubi_connector/{http,ingress}.py` | UNFINISHED: server request deadline and connector/default ingress timing. Existing Python profile limits must remain compatible. Zero SQLite busy timeout is deliberate fail-fast ownership behavior, not an unbounded retry policy. |
+| `kyubi-bin/src/{log_view,style,main,ontology_proposals}.rs` | UNFINISHED: follow/render intervals, default row counts/name widths, stale temporary-directory age and example counts require owned operator/display settings. |
+| `kyubi-mapping-xlsx/src/lib.rs` and TUI theme assets | UNFINISHED: workbook presentation defaults/spare rows need owned asset configuration. Spreadsheet coordinates and component geometry are structural unless explicitly made operator settings. |
+| Single-result worker channels in bin/TUI | STRUCTURAL: one outstanding request/result per owned worker; capacity one encodes that concurrency contract. Changing it requires lifecycle changes, not a cosmetic tuning field. |
+| WAL framing/manifest/names, protocol mappings, serialization magic/version/hash codes | FORMAT/PROTOCOL: retain named definitions and backward compatibility. Document bounds that form a versioned contract; do not reclassify operational defaults as format bounds. |
+| Numeric bounds in `ConfigurationPolicy::validate` | REVIEW REQUIRED: they are explicit implementation admission limits; their invariants need documenting before any repository-wide no-magic-number claim. |
+
+Adapter settings must remain adapter-owned. Finishing their common file/TUI
+access depends on the shared declaration/wizard boundary from the adapter
+milestone. Do not inject protocol-specific fields into the shared runtime policy
+just to make this inventory appear closed. The installed-package acceptance
+checklist still applies when that host boundary is implemented.
+
+### Supporting file-interface delivery
+
+The current numeric policy schema now has explicit reviewed TOML export/import
+and the existing F1 editor over one repository authority. This acceptance item
+is verified for these policies, while the full checklist above remains open for
+adapter/egress/storage and other unresolved owners. CLI/TUI reuse the existing
+repository update, rather than a new store or lifecycle service. See the native
+workflow evidence in runtime-settings.md. No new adapter-host claim is made by
+this supporting change; its package-installation gates remain unfinished.

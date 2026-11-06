@@ -29,6 +29,29 @@ verified through the sole WAL writer. [Generic JSON decoding and shared traversa
 are implemented; live instance/runtime composition remains pending and the active
 runner has not switched.
 
+## Accepted correction order (2026-11-05)
+
+The configuration backend/editor is implemented but **milestone 1 is unfinished**.
+Use the [carried-forward acceptance checklist](configuration-audit.md#carried-forward-acceptance-checklist-complete-configuration-requirement),
+not a replacement checklist scoped to whichever component was last changed.
+
+1. Complete configuration: classify production tunables, file/TUI parity,
+   central owned defaults, effective-consumer evidence and safe compatibility.
+2. Complete installed-package adapter setup/lifecycle, including independent
+   same-protocol OPC UA and external-process proofs. Shared setting declarations
+   needed by item 1 are a dependency, not permission for vendor-specific host fields.
+3. Complete native scheduled business connections for generic JSON and vendor plugins.
+4. Audited CMMS TUI write-back with separate approval and independent readback.
+5. Business relationships, ontology/document evidence and persistent query indexing.
+6. Packaging/update/rollback and storage retention/backup/recovery; benchmark compression.
+7. Nexo IDs, site-scoped users, separate collectors/WALs, outbound synchronisation,
+   then audited rollout/command oversight and cloud recovery.
+
+Every applicable pass includes consistent TUI, security/resource review, scoped
+regressions, documentation and verified private delivery. Platform/hardware and
+GMP/GAMP/CFR qualification remain a separate evidence track. ML is deferred.
+Supporting commits do not close these outcomes or waive unfinished acceptance.
+
 ## Current operator priority (2026-11-05)
 
 The resumed sequence starts with [scoped platform checks](verification-roadmap.md),

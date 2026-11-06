@@ -29,3 +29,13 @@ layout geometry stay in code. No central service is introduced.
 See [operator workflow and validation](../runtime-settings.md). Repository history
 is integrity checked, not cryptographically authenticated against an administrator
 who can replace the whole store. WAL evidence remains separately authoritative.
+
+## Reviewed settings-file interface
+
+A bounded version-one TOML document exports the expected desired revision and
+complete policy. Explicit review renders changes without storage and hashes exact
+file bytes. Explicit import rechecks that digest and repository CAS through the
+same update action as TUI edits. The file is a candidate, never an automatically
+active override or fallback. Existing revision bytes/history remain unchanged.
+This closes the file-interface gap for policies already in this schema; it does
+not claim the repository-wide tuning inventory is complete.

@@ -7,6 +7,7 @@ use std::{path::Path, time::Duration};
 const SCHEMA_VERSION: i64 = 1;
 const MAX_SNAPSHOT_BYTES: usize = 64 * 1024;
 const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
+pub mod document;
 fn configure(db: &Connection) -> Result<(), ConfigurationError> {
     db.busy_timeout(Duration::ZERO).map_err(error)?;
     db.set_limit(

@@ -33,6 +33,72 @@ pub(crate) fn existing(config: &Path) -> anyhow::Result<Option<ConfigurationSnap
 pub(crate) fn command(config: &Path, args: &crate::cli::SettingsCommand) -> anyhow::Result<()> {
     let current = load(config)?;
     match args {
+        crate::cli::SettingsCommand::Export { file } => {
+            use std::io::Write as _;
+            let text = kyubi_config::document::Document::new(&current).encode()?;
+            let mut out = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(file)
+                .context(
+                    "Cannot export: destination must be a new file in an existing directory",
+                )?;
+            kyubi_fs::owner_only(file)?;
+            out.write_all(text.as_bytes())?;
+            out.sync_all()?;
+            let parent = file
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new("."));
+            kyubi_fs::sync_dir(parent)?;
+            println!(
+                "Exported editable settings candidate. Edit the file, then use settings review. No running settings changed."
+            );
+        }
+        crate::cli::SettingsCommand::Review { file } => {
+            let (document, digest) = read_document(file)?;
+            anyhow::ensure!(
+                document.expected()? == current.revision,
+                "Configuration changed; export a new candidate before reviewing"
+            );
+            let before = serde_json::to_value(current.policy)?;
+            let after = serde_json::to_value(document.policy)?;
+            let mut table = comfy_table::Table::new();
+            table.set_header(["Setting", "Before", "After"]);
+            let mut changed = false;
+            for (group, fields) in after.as_object().context("Invalid groups")? {
+                for (name, value) in fields.as_object().context("Invalid fields")? {
+                    if before[group][name] != *value {
+                        changed = true;
+                        table.add_row([
+                            format!("{group}.{name}"),
+                            before[group][name].to_string(),
+                            value.to_string(),
+                        ]);
+                    }
+                }
+            }
+            if !changed {
+                table.add_row(["No changes", "", ""]);
+            }
+            println!(
+                "{table}\nReview digest: {digest}\nNothing stored. Runtime changes require collector restart; UI changes require reopening."
+            );
+        }
+        crate::cli::SettingsCommand::Import { file, review, by } => {
+            let _lock = crate::mapping_export::lock_destination(&crate::state::store(config))?;
+            let (document, digest) = read_document(file)?;
+            let reviewed: kyubi_core::Hash32 = review.parse()?;
+            anyhow::ensure!(
+                digest == reviewed,
+                "Settings file changed since review; review its exact contents again"
+            );
+            let next = replace(config, document.expected()?, document.policy, by.as_deref())?;
+            println!(
+                "Stored desired settings revision: {}\nRuntime changes require collector restart; UI changes require reopening. The imported file is not a live configuration authority.",
+                next.revision
+            );
+        }
         crate::cli::SettingsCommand::Show => {
             let mut table = comfy_table::Table::new();
             table.set_header(["Setting", "Value"]);
@@ -103,6 +169,15 @@ pub(crate) fn update(
     *slot = serde_json::json!(value);
     let policy: ConfigurationPolicy = serde_json::from_value(body)
         .context("Setting must be a nonzero integer within its declared range")?;
+    replace(config, expected, policy, by)
+}
+
+fn replace(
+    config: &Path,
+    expected: kyubi_core::Hash32,
+    policy: ConfigurationPolicy,
+    by: Option<&str>,
+) -> anyhow::Result<ConfigurationSnapshot> {
     policy.validate()?;
     let mut store =
         kyubi_config::Database::open(&path(config), bootstrap(), crate::log_view::now())?;
@@ -132,3 +207,26 @@ pub(crate) fn view(
         fields,
     })
 }
+
+fn read_document(
+    path: &Path,
+) -> anyhow::Result<(kyubi_config::document::Document, kyubi_core::Hash32)> {
+    use std::io::Read as _;
+    let file = std::fs::File::open(path).context("Cannot read settings candidate")?;
+    anyhow::ensure!(
+        file.metadata()?.is_file(),
+        "Settings candidate must be a regular file"
+    );
+    let mut bytes = Vec::new();
+    file.take(kyubi_config::document::MAX_DOCUMENT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    let document = kyubi_config::document::Document::parse(&bytes)?;
+    Ok((
+        document,
+        kyubi_config::document::Document::review_digest(&bytes),
+    ))
+}
+
+#[cfg(test)]
+#[path = "../tests/support/settings.rs"]
+mod tests;

@@ -24,8 +24,10 @@ in its own language.
 
 Numeric runtime, UI and certificate-preparation settings have a local revisioned
 [settings database](docs/runtime-settings.md). Open **F1 Configure → Ctrl+G** to
-load, edit, review and save with stale-edit protection; runtime changes require
-collector restart. Existing connection and mapping files remain supported.
+load, edit, review and save with stale-edit protection. Reviewed TOML export/import
+uses the same schema and history. Runtime changes require collector restart.
+Existing connection and mapping files remain supported; remaining tuning migrations
+are tracked in the [configuration audit](docs/configuration-audit.md).
 
 The integration roadmap keeps both configurable JSON endpoints and vendor
 plugins on a shared Rust host. A bounded Rust [JSON projection](docs/json-flows.md)

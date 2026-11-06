@@ -137,6 +137,18 @@ pub enum Command {
 /// Local desired settings; runtime activation is a separate event.
 #[derive(Debug, Subcommand)]
 pub enum SettingsCommand {
+    /// Export a complete editable candidate; refuses to overwrite an existing file.
+    Export { file: PathBuf },
+    /// Validate a candidate and display its before/after review without storing it.
+    Review { file: PathBuf },
+    /// Store only the exact reviewed file against its exported revision.
+    Import {
+        file: PathBuf,
+        #[arg(long)]
+        review: String,
+        #[arg(long)]
+        by: Option<String>,
+    },
     /// Display all effective values and the desired revision.
     Show,
     /// Save one setting against the exact revision shown by `show`.

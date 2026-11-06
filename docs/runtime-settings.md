@@ -17,6 +17,28 @@ kyubi settings set ui.freshness_ms 750 --expect <revision> --by <actor>
 kyubi settings history --limit 20
 ```
 
+For file-based editing, export the current complete policy to a **new** TOML file:
+
+```text
+kyubi settings export runtime-settings.toml
+# Edit values under [policy.runtime], [policy.ui], [policy.security], [policy.repository].
+kyubi settings review runtime-settings.toml
+kyubi settings import runtime-settings.toml --review <review-digest> --by <actor>
+```
+
+Review shows a structured before/after table and changes nothing. Import requires
+the exact review digest and exported revision. Editing the file after review or
+saving through another interface makes the import fail visibly. Unknown, missing,
+zero, duplicate and unsupported-version fields are rejected. Export never
+overwrites an existing file. The bounded file contains the complete typed policy
+and expected revision, with no credentials.
+
+The settings file is an explicitly reviewed candidate, **not a second live
+source** or an automatically watched override. The existing repository is the
+single desired-policy revision authority. File import and TUI edits call the
+same validation/update action; both produce the same revision/audit history.
+No store/schema migration or rewriting of previous revisions is involved.
+
 The store is `settings.db` in the selected workspace state directory, including
 an explicit `--state` override. It contains bounded, immutable numeric policy
 revisions with actor, time, parent and digest. It contains no credentials.
@@ -33,7 +55,8 @@ the selected store and inject one validated snapshot into their owners.
 
 ## When changes take effect
 
-- `runtime.*`: restart the collector. The running collector retains its captured
+- `runtime.*`: restart the collector. Budgets also captured by terminal backends
+  (browse/discovery, inspection and operations reads) require terminal reopening. The running collector retains its captured
   values and refuses live activation of a changed runtime policy. Runtime policy
   identity participates in the existing configuration fingerprint and activation
   WAL evidence. A stored revision is not proof of activation.
@@ -75,3 +98,74 @@ passed fmt, Clippy and config/TUI tests as an unprivileged user. No ignored or
 full-workspace tests were run. Native PTY rehearsal found and fixed a main-loop
 polling bug; a regression proves completion without active discovery and while
 another tab is selected.
+
+## Reviewed file workflow evidence (2026-11-06)
+
+Native CLI export/edit/review/import stored `runtime.status_interval_ms=200`
+and `ui.freshness_ms=750` in disposable state. A real `kyubi run` against an
+unavailable loopback-only source emitted status approximately every 200 ms,
+proving the configured runtime consumer rather than storage alone. F1 Ctrl+G
+loaded the imported value; numeric entry/review/Ctrl+S changed freshness to 800,
+then normal Esc/q exit and CLI reopen confirmed it. The old candidate was
+rejected as stale. Connection bytes and previous revisions were preserved.
+
+The PTY did not deliver Ctrl+C to the read-only collector, so only that identified
+disposable collector was terminated after observation; normal console-signal
+shutdown is not claimed by this rehearsal. Its four-record WAL independently
+verified with matching sealed/acknowledged heads afterward. No real endpoint,
+PLC write, user demo state or credentials were used. Normal TUI exit succeeded.
+
+Focused native checks cover document validation, exact-file review, no-overwrite
+export, stale imports/TUI edits, history/reopen, existing TUI backend and CLI.
+The dependency architecture suite passed. Linux amd64 config/TUI gates cover
+portable document/repository validation; macOS/ARM/power-loss qualification is
+still separate. This verifies file access for the current numeric schema, not
+all adapter settings or the repository-wide no-magic-number requirement.
+
+## Numeric policy reference
+
+Every setting below is non-secret. Shipped defaults have one source:
+[config/runtime-defaults.toml](../config/runtime-defaults.toml). That file seeds
+new stores; thereafter a stored revision is authoritative. Explicit reviewed file
+import and TUI save replace that desired revision with CAS. There is no file vs
+TUI precedence and no secret value is copied into these numeric revisions.
+Ranges below describe current validation; the full audit separately tracks the
+rationale review for implementation admission ceilings.
+
+| Setting | Meaning | Unit | Accepted range | Owner; activation |
+|---|---|---|---|---|
+| `runtime.max_source_workers` | Maximum source workers admitted at startup/handover. | items | `1..=1000000` | collector/runtime; collector restart |
+| `runtime.handover_timeout_ms` | Maximum wait for replacement-source readiness. | milliseconds | `1..=2678400000` | collector/runtime; collector restart |
+| `runtime.reload_interval_ms` | Control-plane revision polling interval. | milliseconds | `1..=2678400000` | collector/runtime; collector restart |
+| `runtime.runtime_input_max_bytes` | Maximum bytes per runtime configuration input file. | bytes | `1..=1073741824` | collector/runtime; collector restart |
+| `runtime.import_history_scan` | Mapping import provenance lookback rows. | items | `1..=10000` | collector/runtime; collector restart |
+| `runtime.position_max_bytes` | Maximum publisher-position cache bytes. | bytes | `1..=1073741824` | collector/runtime; collector restart |
+| `runtime.live_queue` | Live observation handoff capacity. | items | `1..=1000000` | collector/runtime; collector restart |
+| `runtime.backfill_queue` | Recovery handoff capacity. | items | `1..=1000000` | collector/runtime; collector restart |
+| `runtime.backfill_batch` | Maximum recovered records per writer batch. | items | `1..=1000000` | collector/runtime; collector restart |
+| `runtime.status_interval_ms` | Status-line interval. | milliseconds | `1..=2678400000` | collector/runtime; collector restart |
+| `runtime.ack_interval_ms` | Durable-head publication interval. | milliseconds | `1..=2678400000` | collector/runtime; collector restart |
+| `runtime.append_retry_ms` | Delay between existing append retry attempts. | milliseconds | `1..=2678400000` | collector/runtime; collector restart |
+| `runtime.shutdown_attempts` | Existing bounded final append attempts on shutdown. | items | `1..=1000` | collector/runtime; collector restart |
+| `runtime.alarm_queue` | Alarm handoff capacity. | items | `1..=1000000` | collector/runtime; collector restart |
+| `runtime.alarm_collapse_ms` | Repeated-alarm collapse interval. | milliseconds | `1..=2678400000` | collector/runtime; collector restart |
+| `runtime.alarm_tick_ms` | Alarm summary polling interval. | milliseconds | `1..=2678400000` | collector/runtime; collector restart |
+| `runtime.business_queue` | Business observation handoff capacity. | items | `1..=1000000` | collector/runtime; collector restart |
+| `runtime.business_index_capacity` | Default business duplicate index capacity when no explicit ingress override exists. | items | `1..=1000000` | collector/runtime; collector restart |
+| `runtime.audit_queue` | Runtime decision handoff capacity. | items | `1..=1000000` | collector/runtime; collector restart |
+| `runtime.browse_timeout_ms` | Operator discovery/test deadline. | milliseconds | `1..=2678400000` | TUI backend; terminal reopen (runtime identity also requires collector restart) |
+| `runtime.discovery_shutdown_ms` | Deadline for stopping temporary discovery runtimes. | milliseconds | `1..=2678400000` | TUI backend; terminal reopen (runtime identity also requires collector restart) |
+| `runtime.telemetry_batch_bytes` | Telemetry-only WAL batch budget. | bytes | `1..=1073741824` | collector/runtime; collector restart |
+| `runtime.business_batch_bytes` | Business-enabled WAL batch budget. | bytes | `1..=1073741824` | collector/runtime; collector restart |
+| `runtime.operations_max_bytes` | Maximum operations snapshot bytes, shared by producer and reader. | bytes | `1..=1073741824` | collector/status reader; collector restart and terminal reopen |
+| `runtime.operations_interval_ms` | Operations snapshot production interval. | milliseconds | `1..=2678400000` | collector/runtime; collector restart |
+| `runtime.inspect_index_capacity` | Business evidence lookup index capacity. | items | `1..=1000000` | TUI backend; terminal reopen (runtime identity also requires collector restart) |
+| `ui.history_seconds` | Graph history window in seconds; at most one sample per second. | seconds | `1..=1000000` | TUI/status; terminal reopen |
+| `ui.freshness_ms` | One freshness/rate-gap threshold for CLI status and TUI status. | milliseconds | `1..=2678400000` | TUI/status; terminal reopen, or next CLI status read |
+| `ui.event_poll_ms` | Terminal event wait. | milliseconds | `1..=1000` | TUI/status; terminal reopen |
+| `ui.redraw_ms` | Live rendering refresh interval. | milliseconds | `1..=2678400000` | TUI/status; terminal reopen |
+| `ui.head_poll_ms` | Durable-head polling interval. | milliseconds | `1..=2678400000` | TUI/status; terminal reopen |
+| `ui.business_catalog_capacity` | Latest-record catalogue capacity, not an authority or completeness claim. | items | `1..=1000000` | TUI/status; terminal reopen |
+| `security.validity_days` | Lifetime requested for newly generated identities. | days | `1..=36500` | certificate preparation; next reviewed preparation |
+| `security.certificate_bytes` | Maximum encoded public certificate bytes. | bytes | `1..=1073741824` | certificate preparation; next reviewed preparation |
+| `repository.max_database_bytes` | Main database budget; rollback journal space is additional. | bytes | `65536..=1073741824` | local repository; saving transaction |

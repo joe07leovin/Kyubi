@@ -1,0 +1,75 @@
+//! Reviewed settings documents preserve the existing revision authority.
+#![allow(clippy::unwrap_used)]
+use kyubi_config::{Database, bootstrap_policy, document::*};
+use kyubi_core::{ActorId, TimestampMs, configuration::*};
+use std::num::NonZeroU64;
+
+#[test]
+fn file_and_interactive_updates_share_validation_cas_and_preserved_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.db");
+    let mut db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
+    let initial = db.snapshot().unwrap();
+    let mut file = Document::new(&initial);
+    file.policy.ui.freshness_ms = NonZeroU64::new(750).unwrap();
+    let encoded = file.encode().unwrap();
+    let parsed = Document::parse(encoded.as_bytes()).unwrap();
+    assert_eq!(parsed.expected().unwrap(), initial.revision);
+    let next = db
+        .update(
+            parsed.expected().unwrap(),
+            parsed.policy,
+            ActorId::new("file-editor").unwrap(),
+            TimestampMs::new(2),
+        )
+        .unwrap();
+    assert_eq!(next.policy.ui.freshness_ms.get(), 750);
+    assert_eq!(next.parent, Some(initial.revision));
+    assert_eq!(
+        db.update(
+            initial.revision,
+            initial.policy,
+            ActorId::new("tui-editor").unwrap(),
+            TimestampMs::new(3)
+        ),
+        Err(ConfigurationError::Stale)
+    );
+    drop(db);
+    let reopened = Database::read(&path).unwrap();
+    assert_eq!(reopened.snapshot().unwrap(), next);
+    assert_eq!(
+        reopened
+            .history(next.revision, std::num::NonZeroUsize::new(10).unwrap())
+            .unwrap(),
+        vec![next, initial]
+    );
+    assert_ne!(
+        Document::review_digest(encoded.as_bytes()),
+        Document::review_digest(format!("{encoded}\n# edited after review\n").as_bytes())
+    );
+}
+
+#[test]
+fn invalid_documents_never_receive_defaults() {
+    let policy = bootstrap_policy().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let db = Database::open(&dir.path().join("settings.db"), policy, TimestampMs::new(1)).unwrap();
+    let text = Document::new(&db.snapshot().unwrap()).encode().unwrap();
+    for bad in [
+        text.replace("version = 1", "version = 99"),
+        text.replace("freshness_ms = 5000", "freshness_ms = 0"),
+        text.replace("freshness_ms = 5000", "unknown_field = 5000"),
+        text.replace(
+            "freshness_ms = 5000",
+            "freshness_ms = 5000\nfreshness_ms = 750",
+        ),
+        "".to_owned(),
+    ] {
+        assert!(Document::parse(bad.as_bytes()).is_err());
+    }
+    assert_eq!(
+        Document::parse(&vec![b' '; MAX_DOCUMENT_BYTES + 1]).unwrap_err(),
+        ConfigurationError::Capacity
+    );
+    assert_eq!(db.snapshot().unwrap().policy, policy);
+}
