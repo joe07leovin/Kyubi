@@ -32,6 +32,19 @@ pub struct SetupScreen {
     report_scroll: u16,
 }
 impl SetupScreen {
+    /// Open a validated candidate in the same form, with testing/review still required.
+    pub fn from_draft(adapters: Vec<SetupAdapter>, draft: SetupDraft) -> Result<Self, String> {
+        let mut form = Self::new(adapters);
+        let at = form
+            .adapters
+            .iter()
+            .position(|adapter| adapter.id == draft.adapter)
+            .ok_or_else(|| "Adapter is unavailable or its declaration is invalid".to_owned())?;
+        form.adapters[at].validate_draft_details(&draft)?;
+        form.selected = at;
+        form.draft = Some(draft);
+        Ok(form)
+    }
     /// Invalid/ambiguous declarations fail closed before editable forms open.
     pub fn new(adapters: Vec<SetupAdapter>) -> Self {
         let mut names = std::collections::BTreeSet::new();
@@ -178,8 +191,7 @@ impl SetupScreen {
                     KeyCode::Enter => {
                         if let Some(action) = adapter.actions.get(self.action_cursor) {
                             match adapter
-                                .validate_draft(draft)
-                                .map_err(str::to_owned)
+                                .validate_draft_details(draft)
                                 .and_then(|()| io.review_setup_action(draft, &action.id))
                             {
                                 Ok(review) => {
@@ -218,14 +230,10 @@ impl SetupScreen {
                         .min(self.adapters.len().saturating_sub(1))
                 }
                 KeyCode::Enter => {
-                    self.draft = Some(SetupDraft {
-                        adapter: adapter.id.clone(),
-                        values: adapter
-                            .fields
-                            .iter()
-                            .map(|field| (field.id.clone(), String::new()))
-                            .collect(),
-                    });
+                    match adapter.initial_draft() {
+                        Ok(draft) => self.draft = Some(draft),
+                        Err(error) => self.result = Some(Err(error.into())),
+                    }
                     self.field = 0;
                 }
                 _ => {}
@@ -247,8 +255,7 @@ impl SetupScreen {
             }
             KeyCode::Enter => {
                 let result = adapter
-                    .validate_draft(draft)
-                    .map_err(str::to_owned)
+                    .validate_draft_details(draft)
                     .and_then(|()| io.start_setup_test(draft));
                 self.tested = false;
                 match result {
@@ -274,6 +281,16 @@ impl SetupScreen {
                         }
                         Err(error) => self.result = Some(Err(error)),
                     }
+                }
+            }
+            KeyCode::Left | KeyCode::Right => {
+                let field = &adapter.fields[self.field];
+                if let Some(value) = draft.values.get_mut(&field.id)
+                    && let Some(next) = field.cycle(value, key.code == KeyCode::Right)
+                {
+                    *value = next;
+                    self.tested = false;
+                    self.result = None;
                 }
             }
             KeyCode::Backspace => {
@@ -387,7 +404,7 @@ impl SetupScreen {
                     let label =
                         format!("{}{}", field.label, if field.required { " *" } else { "" });
                     let value = draft.values.get(&field.id).map_or("", String::as_str);
-                    let row = Row::new(vec![label, value.to_owned()]);
+                    let row = Row::new(vec![label, field.display_value(value)]);
                     if index == self.field {
                         row.style(t.selection())
                     } else {
@@ -444,7 +461,9 @@ impl SetupScreen {
             }
         } else if let Some(adapter) = self.adapters.get(self.selected) {
             if self.draft.is_some() {
-                lines.push(Line::from(adapter.fields[self.field].help.as_str()));
+                let field = &adapter.fields[self.field];
+                lines.push(Line::from(field.help.as_str()));
+                lines.push(Line::styled(field.constraints(), t.dim()));
             } else {
                 lines.push(Line::from(adapter.description.as_str()));
             }
@@ -461,7 +480,7 @@ impl SetupScreen {
             } else if self.review.is_some() {
                 "↑↓/PgDn Details | y Confirm reviewed action | Esc Back"
             } else if self.draft.is_some() {
-                "Tab Field | Ctrl+P Prepare | Enter Test | Ctrl+R Review | Esc Back"
+                "Tab Field | ←→ Choice | Ctrl+P Prepare | Enter Test | Ctrl+R Review | Esc Back"
             } else {
                 "↑↓ Select adapter | Enter Configure | Esc Back"
             },

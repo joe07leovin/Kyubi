@@ -39,6 +39,8 @@ struct Discovery {
 /// Production composition; no adapter types cross into the terminal crate.
 struct Backend {
     policy: kyubi_core::configuration::ConfigurationPolicy,
+    setup_declarations: Result<kyubi_config::setup::DeclarationRegistry, String>,
+    initial_setup: Option<kyubi_core::connection_setup::SetupDraft>,
     config: PathBuf,
     storage: kyubi_core::ports::WorkspaceStoragePaths,
     storage_worker: Option<Receiver<Result<String, String>>>,
@@ -68,6 +70,14 @@ struct Backend {
 
 /// Open configured connections directly, resuming a retained draft if present.
 pub(crate) fn open(config: &Path, by: Option<String>) -> anyhow::Result<()> {
+    open_with_setup(config, by, None)
+}
+/// A candidate only preloads the common form; it does not connect or activate anything.
+pub(crate) fn open_with_setup(
+    config: &Path,
+    by: Option<String>,
+    candidate: Option<&Path>,
+) -> anyhow::Result<()> {
     let settings_path = config.with_file_name("tui.toml");
     let settings = match std::fs::read_to_string(&settings_path) {
         Ok(text) => kyubi_tui::theme::Settings::parse(&text)
@@ -77,7 +87,17 @@ pub(crate) fn open(config: &Path, by: Option<String>) -> anyhow::Result<()> {
             return Err(error).with_context(|| format!("read {}", settings_path.display()));
         }
     };
-    let backend = Backend::new(config, by)?;
+    let mut backend = Backend::new(config, by)?;
+    if let Some(file) = candidate {
+        backend.initial_setup = Some(crate::adapter_settings::load_registered(
+            file,
+            backend
+                .setup_declarations
+                .as_ref()
+                .map_err(|error| anyhow!("{error}"))?,
+            backend.policy.runtime.runtime_input_max_bytes,
+        )?);
+    }
     let policy = backend.policy;
     let settings = settings.with_policy(policy.ui);
     let diagnostics = backend.diagnostics.clone();
@@ -137,7 +157,14 @@ impl Backend {
                 .with_writer(std::sync::Mutex::new(log))
                 .finish(),
         );
+        // Invalid metadata/budgets disable setup visibly, not the settings editor
+        // needed to repair a reduced admission budget.
+        let setup_declarations =
+            crate::adapter_settings::registered(policy.runtime.runtime_input_max_bytes)
+                .map_err(|error| error.to_string());
         Ok(Self {
+            setup_declarations,
+            initial_setup: None,
             policy,
             config: config.to_owned(),
             storage: kyubi_core::ports::WorkspaceStoragePaths {
@@ -807,7 +834,13 @@ fn confirm_additional_connection(
 
 impl WorkspaceIo for Backend {
     fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
-        Ok(vec![opcua_setup_schema()?])
+        self.setup_declarations
+            .as_ref()
+            .map(|registry| registry.adapters())
+            .map_err(Clone::clone)
+    }
+    fn take_setup_draft(&mut self) -> Option<kyubi_core::connection_setup::SetupDraft> {
+        self.initial_setup.take()
     }
     fn start_setup_test(
         &mut self,
@@ -1356,67 +1389,28 @@ impl WorkspaceIo for Backend {
     }
 }
 
-fn opcua_setup_schema() -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
-    use kyubi_core::connection_setup::{SetupAdapter, SetupField};
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Manifest {
-        id: String,
-        label: String,
-        description: String,
-        fields: Vec<Field>,
-        actions: Vec<Action>,
-    }
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Action {
-        id: String,
-        label: String,
-    }
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Field {
-        id: String,
-        label: String,
-        help: String,
-        required: bool,
-        max_bytes: std::num::NonZeroUsize,
-    }
-    let manifest: Manifest = toml::from_str(include_str!("../assets/opcua-setup.toml"))
-        .map_err(|_| "Invalid bundled adapter setup declaration".to_owned())?;
-    Ok(SetupAdapter {
-        id: manifest.id,
-        label: manifest.label,
-        description: manifest.description,
-        actions: manifest
-            .actions
-            .into_iter()
-            .map(|action| kyubi_core::connection_setup::SetupAction {
-                id: action.id,
-                label: action.label,
-            })
-            .collect(),
-        fields: manifest
-            .fields
-            .into_iter()
-            .map(|field| SetupField {
-                id: field.id,
-                label: field.label,
-                help: field.help,
-                required: field.required,
-                max_bytes: field.max_bytes,
-            })
-            .collect(),
-    })
+fn opcua_setup_schema(
+    max_bytes: std::num::NonZeroUsize,
+) -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
+    kyubi_config::setup::declaration_toml(
+        kyubi_connectors::opcua::SETUP_DECLARATION.as_bytes(),
+        max_bytes,
+    )
+    .map(|declaration| declaration.adapter().clone())
+    .map_err(|error| error.to_string())
 }
 
 fn opcua_setup_draft(
     config: &Path,
     draft: &kyubi_core::connection_setup::SetupDraft,
 ) -> Result<ConnectionPreviewDraft, String> {
-    opcua_setup_schema()?
-        .validate_draft(draft)
-        .map_err(str::to_owned)?;
+    opcua_setup_schema(
+        crate::settings::effective(config)
+            .map_err(|error| format!("{error:#}"))?
+            .runtime
+            .runtime_input_max_bytes,
+    )?
+    .validate_draft_details(draft)?;
     if draft.adapter != "opcua" || draft.values.len() != 3 {
         return Err("Unknown adapter or setup settings".into());
     }

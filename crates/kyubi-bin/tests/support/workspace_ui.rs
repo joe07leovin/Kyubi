@@ -1193,3 +1193,27 @@ fn settings_worker_reviews_saves_reopens_and_rejects_stale_edits() {
     assert_eq!(reopened.policy.ui.freshness_ms.get(), 750);
     assert_eq!(std::fs::read(&config).unwrap(), original);
 }
+
+#[test]
+fn a_small_descriptor_budget_does_not_disable_the_settings_editor() {
+    let (_dir, config) = fixture();
+    let initial = crate::settings::load(&config).unwrap();
+    crate::settings::update(
+        &config,
+        initial.revision,
+        "runtime.runtime_input_max_bytes",
+        32768,
+        None,
+    )
+    .unwrap();
+    let mut backend = Backend::new(&config, None).unwrap();
+    assert!(backend.setup_adapters().is_err());
+    backend.start_settings(None).unwrap();
+    let result = backend
+        .settings_worker
+        .take()
+        .unwrap()
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap();
+    assert!(result.is_ok());
+}

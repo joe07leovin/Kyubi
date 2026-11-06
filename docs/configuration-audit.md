@@ -325,3 +325,65 @@ are not counted as successful checks until their reruns passed. Final CLI read
 still returned one configured row and independently verified the unchanged
 four-record matching WAL/ACKED head. The PATH command resolves to the rebuilt
 native target/debug/kyubi.exe.
+
+### Active shared adapter declaration pass
+
+Carry the complete configuration and installed-package acceptance contracts above
+and in rules.md. Required outcome remains file/TUI parity for adapter-owned
+settings and the install/discover/select/test/resource/review/activate/reopen/
+collect/WAL workflow, including two independent same-protocol implementations,
+a materially different consumer and an external-process consumer. A descriptor
+or a fixture alone cannot close that outcome. Preserve all existing settings,
+secret references, trust, actor/revision history, collection and pending data.
+
+Current evidence: the common form exists, but production Backend converts every
+setup draft to OPC UA and reads OPC UA metadata from bin/assets. Setting types,
+provided defaults and reusable file validation are missing. The next supporting
+slice puts descriptor parsing/typed validation in existing core/config ports,
+metadata with its adapter, and uses the same resolved draft in CLI preflight and
+TUI. Test invalid/default/bounds/choices/references/duplicates/version/stale binding,
+redaction and both terminal sizes. No descriptor executes code or grants trust or
+write access. Keep protocol validation and eventual lifecycle handlers in their
+adapters; no new vendor switches in shared code. Subsequent handler/installed
+package/runtime work stays explicitly unfinished until the entire checklist passes.
+
+Evidence for this supporting pass (2026-11-06):
+
+- PASS scope/ownership: main at 5fd64ac, private joe07leovin/Kyubi SSH origin;
+  the pre-existing untracked tools/local-demo.ps1 is excluded. Core owns typed
+  validation, config owns bounded codecs/registry, the adapter owns metadata,
+  composition registers existing handlers, and the existing form consumes it.
+- PASS applicable configuration/form items: typed bounds, finite decimals,
+  defaults, booleans, choices and reference syntax share validation between file
+  preflight and F1. Descriptor binding rejects stale candidates. Unknown fields,
+  duplicate identities, oversized declarations and invalid defaults fail closed.
+  No new dependencies, settings authority, activation or credential resolver.
+- PASS native gates: pinned fmt check; affected core/config/TUI/connectors/bin
+  all-target Clippy with warnings denied; config/TUI focused suites; 25 native
+  workspace tests and 12 architecture tests; rebuilt native executable. Logs:
+  TEMP/kyubi-adapter-settings-ready.log. Optional secured endpoint tests without
+  external fixtures are not live device evidence.
+- PASS Linux amd64: pinned cached image configuration/TUI/WAL Clippy and scoped
+  configuration/TUI/WAL open/read tests. Log:
+  TEMP/kyubi-certificate-check-a010447980c04e41b10eee74f5d49710.log.
+- PASS normal CLI/TUI: template/review of registered opcua settings, then native
+  open --setup-draft loaded the same ID and endpoint into F1. Ctrl+R refused
+  review before testing; Enter displayed Testing and the actionable certificate
+  preparation requirement. Esc/Esc/q exited normally. The first disposable TUI
+  lost its tool terminal session and was terminated by verified process identity;
+  the successful repeat exercised normal shutdown. No user TUI was terminated.
+- PASS failures/data: template refused overwrite; valid-schema inline credentials
+  failed without echoing their marker; stale binding failed before TUI startup.
+  A manual fixture initially acquired doubled Windows line endings; corrected
+  byte-preserving fixture then verified the intended binding failure. Existing
+  fixture connection-file SHA256 remained 5B2E229193AB504B8987356522BC8CFE002C012C8BD263D7CB3D97633E61F904.
+  Independent verify checked four sealed records and matching WAL/ACKED head
+  514f7dfeebb28117784d44f7605ab2c22a79a0c157f5fcf8482d04097d9529b3.
+- NOT APPLICABLE: no command execution, retry engine, live connection activation,
+  data format migration or business write-back was changed in this pass.
+- UNFINISHED full acceptance: migrating remaining adapter numeric settings;
+  install/discover/execute lifecycle, generic handler dispatch, actual alternative
+  same-protocol implementations, external-process runtime, materially different
+  business setup, activation/reopen/collection evidence. Metadata/form fixtures
+  do not satisfy these requirements. macOS/ARM and live secured devices remain
+  unverified. This is not a complete plug-and-play milestone.

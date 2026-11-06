@@ -11,9 +11,10 @@ The application port owns test, structured test completion, review and confirm.
 It must enforce supported capabilities, bounded network work, exact tested
 settings, stale-edit protection and activation safety independently of UI checks.
 Declarations confer no network/write permission and do not load executable code.
-This is an internal Rust setup contract, not yet an external plugin manifest or
-installation protocol. Extend the existing versioned plugin boundary separately
-when exposing metadata across processes.
+The descriptor now has a strict versioned TOML/JSON representation. It is not
+an executable-package manifest, process lifecycle or installation protocol. The
+existing business process ABI is unchanged; metadata portability alone does not
+establish external adapter hosting.
 
 ## Current implementation and operation
 
@@ -29,7 +30,7 @@ anything, and its bounded worker finishes in the background.
 The form uses shared theme colours (success, warning, failure), labelled field
 tables, selected-row scrolling, progress and review states. Colours have text
 equivalents and no icon/font dependency. Labels/help/input limits for the current
-OPC UA registration live in `crates/kyubi-bin/assets/opcua-setup.toml`.
+OPC UA registration live in `crates/kyubi-connectors/src/opcua/setup.toml`.
 Existing WorkspaceIo implementors without a setup registration retain the legacy
 preview path for compatibility.
 
@@ -124,3 +125,69 @@ restart/reopen, ongoing reads and WAL evidence before calling Add connection
 complete. Vendor metadata and openMAINT must use the same workflow. Manual
 native-terminal interaction and running-collector live handover are separate
 from the setup-backend/source rehearsal and render tests.
+
+## Typed declarations and settings files
+
+The shared form accepts adapter-declared text, base endpoint URIs, bounded whole
+numbers, finite decimals, booleans, named choices and credential references.
+Provided defaults are validated before rendering; invalid provided values never
+receive replacements. Required settings without defaults remain blank. A later
+adapter still performs its protocol, cross-field, credential, endpoint and trust
+checks: common type validation never means that a connection works.
+
+Left/Right cycles booleans and named choices; other fields retain ordinary text
+editing. The table shows readable choice labels and On/Off, retaining machine
+values in the exact draft sent to the backend. Selected-field help includes units
+and bounds. Editing invalidates the successful test. No password field or raw JSON
+editor is introduced. References use provider:name syntax; their resolver and
+permissions remain host capabilities, not something a descriptor can grant.
+Base endpoint fields reject inline user information/query/fragment; actual scheme
+and certificate rules remain in the adapter. Text fields are not URL validators.
+
+For the existing registered implementations:
+
+```text
+kyubi adapter-settings list
+kyubi adapter-settings template --adapter opcua connection.toml
+# Fill the candidate's required draft.values; these machine values are strings.
+kyubi adapter-settings review --adapter opcua connection.toml
+kyubi open --setup-draft connection.toml
+```
+
+The final command preloads the same F1 form. It does not mark a test successful,
+create trust material, apply a connection or start collection. Enter tests the
+exact draft; preparation, Ctrl+R review and explicit confirmation still apply.
+Existing unresolved mapping edits retain their review guard. Ordinary `kyubi open`
+and existing configurations behave as before. Templates refuse existing output
+files and use protected file permissions.
+
+For metadata development or offline preflight, replace `--adapter <identity>` with
+`--declaration <descriptor.toml-or-json>`. The arguments are mutually exclusive.
+This does not register an implementation: an unregistered candidate is refused
+by `open --setup-draft`. Only working existing setup registrations appear in the
+picker/list. Metadata files do not launch programs or confer mutation permission.
+
+Descriptor format 1 contains format_version plus adapter identity, labels, fields
+and actions. Each field retains max_bytes/required/help and may supply kind and
+an explicit default string. A missing kind preserves the prior internal bounded
+text semantics. Unsigned/decimal kinds declare inclusive min/max and units;
+choice declares unique machine values with readable labels. Descriptor and field
+controls, unsupported versions/types, duplicate identities, invalid defaults,
+unknown/missing draft fields and unsafe primitive values fail visibly. Total
+field maxima must fit the captured runtime.runtime_input_max_bytes budget; file
+bytes are separately bounded before parsing. A too-small descriptor budget leaves
+normal F1 settings available to repair it rather than disabling the whole TUI.
+
+Candidates bind exact descriptor bytes with a domain-separated digest. Changing
+metadata requires reloading and reviewing; there is no silent stale-schema merge.
+No activation authority or second live configuration store is introduced. File
+preflight and F1 use the same core validators, then the existing backend action
+still binds the tested draft and current workspace revision. Prior numeric policy
+revision bodies, WALs and connection/mapping formats are untouched.
+
+This is a supporting settings workflow. Production still has the native OPC UA
+setup implementation; typed business/PLC descriptors in tests are metadata/form
+fixtures, not working new drivers. Remaining: adapter-owned tuning consumers,
+provider lifecycle dispatch, installed-package discovery, independent second
+OPC UA implementation and a real external-process workflow. Do not count JSON
+metadata decoding or a file template as those completed capabilities.

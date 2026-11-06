@@ -1,0 +1,43 @@
+format_version = 1
+[adapter]
+id = "independent-plc-fixture"
+label = "PLC declaration fixture"
+description = "Read-only metadata fixture; no protocol driver"
+actions = []
+[[adapter.fields]]
+id = "connection"
+label = "Connection name"
+help = "Choose a unique connection name"
+required = true
+max_bytes = 64
+[[adapter.fields]]
+id = "poll_ms"
+label = "Poll interval"
+help = "Read interval"
+required = true
+max_bytes = 20
+default = "250"
+kind = { type = "unsigned", min = 10, max = 60000, unit = "milliseconds" }
+[[adapter.fields]]
+id = "enabled"
+label = "Collection enabled"
+help = "Choose whether collection is enabled"
+required = true
+max_bytes = 5
+default = "true"
+kind = { type = "boolean" }
+[[adapter.fields]]
+id = "mode"
+label = "Delivery mode"
+help = "Choose a supported collection mode"
+required = true
+max_bytes = 16
+default = "batch"
+kind = { type = "choice", options = [{ value = "batch", label = "Batched readings" }, { value = "stream", label = "Streaming readings" }] }
+[[adapter.fields]]
+id = "credential"
+label = "Credential reference"
+help = "Reference only; do not enter a password"
+required = false
+max_bytes = 128
+kind = { type = "reference" }

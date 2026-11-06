@@ -1,6 +1,7 @@
 //! Kyubi composition root. It builds the adapters, injects them into the
 //! pipeline, and owns startup and graceful shutdown.
 
+mod adapter_settings;
 mod browse;
 mod business_preview;
 mod cert;
@@ -120,8 +121,11 @@ fn run() -> anyhow::Result<()> {
     }
     match &cli.command {
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
+        Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
         Some(Command::Status { json }) => operations::status(&cli.config, *json),
-        Some(Command::Open { by }) => workspace::ui::open(&cli.config, by.clone()),
+        Some(Command::Open { by, setup_draft }) => {
+            workspace::ui::open_with_setup(&cli.config, by.clone(), setup_draft.as_deref())
+        }
         Some(Command::Export { file }) => workspace::ui::export_book(&cli.config, file),
         Some(Command::ExportParquet {
             log,

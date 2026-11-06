@@ -1,0 +1,28 @@
+format_version = 1
+[adapter]
+id = "independent-business-fixture"
+label = "Business declaration fixture"
+description = "Read-only metadata fixture; no business runtime"
+actions = []
+[[adapter.fields]]
+id = "tenant"
+label = "Tenant"
+help = "Source tenant"
+required = true
+max_bytes = 64
+[[adapter.fields]]
+id = "page_size"
+label = "Page size"
+help = "Records requested per page"
+required = true
+max_bytes = 20
+default = "100"
+kind = { type = "unsigned", min = 1, max = 10000, unit = "records" }
+[[adapter.fields]]
+id = "ratio"
+label = "Ratio"
+help = "A finite ratio"
+required = true
+max_bytes = 32
+default = "0.05"
+kind = { type = "decimal", min = 0.001, max = 1.0, unit = "ratio" }

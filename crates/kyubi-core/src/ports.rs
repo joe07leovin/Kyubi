@@ -316,6 +316,10 @@ pub trait WorkspaceIo: Send {
     fn setup_adapters(&self) -> Result<Vec<crate::connection_setup::SetupAdapter>, String> {
         Ok(Vec::new())
     }
+    /// Take a preloaded, inactive settings-file candidate once. No test/approval is implied.
+    fn take_setup_draft(&mut self) -> Option<crate::connection_setup::SetupDraft> {
+        None
+    }
     /// Begin a bounded, read-only test of these exact settings.
     fn start_setup_test(
         &mut self,

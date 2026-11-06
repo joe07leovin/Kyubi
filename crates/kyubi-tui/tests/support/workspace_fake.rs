@@ -74,6 +74,7 @@ pub struct State {
     pub confirmed_connection: Option<String>,
     pub business_delivery_started: bool,
     pub setup_adapters: Vec<kyubi_core::connection_setup::SetupAdapter>,
+    pub setup_initial: Option<kyubi_core::connection_setup::SetupDraft>,
     pub setup_tested: Option<kyubi_core::connection_setup::SetupDraft>,
     pub setup_confirmed: bool,
     pub setup_action_started: bool,
@@ -145,6 +146,9 @@ impl WorkspaceIo for Fake {
     fn setup_action_busy(&self) -> bool {
         let state = self.state.lock().unwrap();
         state.setup_action_started && !state.setup_action_completed
+    }
+    fn take_setup_draft(&mut self) -> Option<kyubi_core::connection_setup::SetupDraft> {
+        self.state.lock().unwrap().setup_initial.take()
     }
     fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
         Ok(self.state.lock().unwrap().setup_adapters.clone())

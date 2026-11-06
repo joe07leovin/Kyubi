@@ -283,6 +283,22 @@ impl WorkspaceApp {
                     .collect()
             })
             .unwrap_or_default();
+        let (screen, message) = if let Some(candidate) = io.take_setup_draft() {
+            match io.setup_adapters().and_then(|adapters| {
+                crate::connection_setup::SetupScreen::from_draft(adapters, candidate)
+            }) {
+                Ok(form) => (
+                    Screen::Setup(form),
+                    format!("{message} Inactive adapter settings loaded; test before review."),
+                ),
+                Err(error) => (
+                    Screen::Review,
+                    format!("{message} Adapter candidate refused: {error}"),
+                ),
+            }
+        } else {
+            (Screen::Review, message)
+        };
         let utf8 = crate::theme::utf8_locale();
         Self {
             connection_focus: draft.is_none(),
@@ -293,7 +309,7 @@ impl WorkspaceApp {
             offset: 0,
             page_rows: 10,
             filter: ReviewFilter::default(),
-            screen: Screen::Review,
+            screen,
             help: false,
             busy: false,
             dirty,

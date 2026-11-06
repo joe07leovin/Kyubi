@@ -1,10 +1,82 @@
 //! Adapter-declared setup models shared by terminal, CLI and future web clients.
 //! Declarations confer no network, credential or activation permission.
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+/// Version of the setup descriptor, independent of a transport or plugin ABI.
+pub const DECLARATION_VERSION: u32 = 1;
+
+/// A serializable adapter-owned form, not permission to install or execute code.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupDeclaration {
+    /// Exact descriptor format version.
+    pub format_version: u32,
+    /// Independently identified implementation and its requirements.
+    pub adapter: SetupAdapter,
+}
+impl SetupDeclaration {
+    /// Refuse unsupported versions before rendering settings.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.format_version != DECLARATION_VERSION {
+            return Err("Unsupported adapter declaration version");
+        }
+        self.adapter.validate()
+    }
+}
+
+/// Generic setting types. Protocol constraints remain the adapter's responsibility.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SetupValueKind {
+    /// Bounded single-line text, with adapter-owned semantic validation.
+    #[default]
+    Text,
+    /// Absolute base URI without user information, query or fragment.
+    /// Scheme, reachability, identity and trust checks remain adapter-owned.
+    Endpoint,
+    /// A whole non-negative value with declared inclusive bounds and units.
+    Unsigned {
+        /// Inclusive lower bound.
+        min: u64,
+        /// Inclusive upper bound.
+        max: u64,
+        /// Declared measurement unit shown with the bounds.
+        unit: String,
+    },
+    /// A finite decimal value with declared inclusive bounds and units.
+    Decimal {
+        /// Inclusive finite lower bound.
+        min: f64,
+        /// Inclusive finite upper bound.
+        max: f64,
+        /// Declared measurement unit shown with the bounds.
+        unit: String,
+    },
+    /// An explicit on/off value.
+    Boolean,
+    /// Machine values and independent readable labels.
+    Choice {
+        /// Nonempty options with unique machine values.
+        options: Vec<SetupOption>,
+    },
+    /// Opaque provider:name reference; never the credential itself.
+    Reference,
+}
+/// One selectable value; labels are independent of the stored machine value.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupOption {
+    /// Stable machine value.
+    pub value: String,
+    /// Operator-facing meaning.
+    pub label: String,
+}
 
 /// One setting requested by an installed adapter. Secret values are never input
 /// here: credentials are references resolved by the host outside presentation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetupField {
     /// Stable machine identifier, independent of the display label.
     pub id: String,
@@ -16,9 +88,16 @@ pub struct SetupField {
     pub required: bool,
     /// Explicit input byte limit supplied by the adapter declaration.
     pub max_bytes: std::num::NonZeroUsize,
+    /// Generic type; absent in older internal descriptors means bounded text.
+    #[serde(default)]
+    pub kind: SetupValueKind,
+    /// A provided default; absence requires operator input where required.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
 }
 /// Installed adapter's setup schema. Only working host registrations are listed.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetupAdapter {
     /// Stable dispatch identity, not a protocol enum owned by the UI.
     pub id: String,
@@ -32,7 +111,8 @@ pub struct SetupAdapter {
     pub actions: Vec<SetupAction>,
 }
 /// Adapter-declared local preparation or trust-review operation.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetupAction {
     /// Stable host dispatch identifier.
     pub id: String,
@@ -40,7 +120,8 @@ pub struct SetupAction {
     pub label: String,
 }
 /// Exact proposed settings. No executable configuration or credential values.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetupDraft {
     /// Installed adapter identity.
     pub adapter: String,
@@ -83,13 +164,22 @@ impl SetupAdapter {
         let mut actions = std::collections::BTreeSet::new();
         if !identifier(&self.id)
             || self.label.trim().is_empty()
+            || self.label.chars().any(char::is_control)
+            || self
+                .description
+                .chars()
+                .any(|ch| ch.is_control() && ch != '\n')
             || self.fields.is_empty()
             || self.fields.iter().any(|field| {
-                !identifier(&field.id) || field.label.trim().is_empty() || !names.insert(&field.id)
+                !identifier(&field.id)
+                    || field.label.trim().is_empty()
+                    || !names.insert(&field.id)
+                    || field.validate_declaration().is_err()
             })
             || self.actions.iter().any(|action| {
                 !identifier(&action.id)
                     || action.label.trim().is_empty()
+                    || action.label.chars().any(char::is_control)
                     || !actions.insert(&action.id)
             })
         {
@@ -99,19 +189,189 @@ impl SetupAdapter {
     }
     /// Local required/byte checks. Host adapters still validate types/policy.
     pub fn validate_draft(&self, draft: &SetupDraft) -> Result<(), &'static str> {
-        self.validate()?;
-        if draft.adapter != self.id
-            || draft.values.len() != self.fields.len()
-            || self.fields.iter().any(|field| {
-                draft.values.get(&field.id).is_none_or(|value| {
-                    (field.required && value.trim().is_empty())
-                        || value.len() > field.max_bytes.get()
-                        || value.chars().any(char::is_control)
-                })
-            })
-        {
-            return Err("Complete the required settings within their input limits");
+        self.validate_draft_details(draft).map_err(
+            |_| "Complete the required settings within their declared types and input limits",
+        )
+    }
+    /// Validate every declared value with actionable, value-redacted field context.
+    pub fn validate_draft_details(&self, draft: &SetupDraft) -> Result<(), String> {
+        self.validate().map_err(str::to_owned)?;
+        if draft.adapter != self.id || draft.values.len() != self.fields.len() {
+            return Err(
+                "Unknown adapter or missing/unknown setting; reload its declaration".into(),
+            );
+        }
+        for field in &self.fields {
+            let value = draft
+                .values
+                .get(&field.id)
+                .ok_or_else(|| format!("{}: setting is missing", field.label))?;
+            field
+                .validate_value(value)
+                .map_err(|reason| format!("{}: {reason}", field.label))?;
         }
         Ok(())
+    }
+    /// Start a fresh form from explicitly declared defaults, without activating it.
+    pub fn initial_draft(&self) -> Result<SetupDraft, &'static str> {
+        self.validate()?;
+        Ok(SetupDraft {
+            adapter: self.id.clone(),
+            values: self
+                .fields
+                .iter()
+                .map(|field| (field.id.clone(), field.default.clone().unwrap_or_default()))
+                .collect(),
+        })
+    }
+}
+
+impl SetupField {
+    /// Validate the declaration and any provided default before exposing a form.
+    pub fn validate_declaration(&self) -> Result<(), &'static str> {
+        if self.label.chars().any(char::is_control)
+            || self.help.chars().any(|ch| ch.is_control() && ch != '\n')
+        {
+            return Err("Invalid setting label");
+        }
+        match &self.kind {
+            SetupValueKind::Unsigned { min, max, unit }
+                if min > max || unit.trim().is_empty() || unit.chars().any(char::is_control) =>
+            {
+                return Err("Invalid whole-number bounds or units");
+            }
+            SetupValueKind::Decimal { min, max, unit }
+                if !min.is_finite()
+                    || !max.is_finite()
+                    || min > max
+                    || unit.trim().is_empty()
+                    || unit.chars().any(char::is_control) =>
+            {
+                return Err("Invalid decimal bounds or units");
+            }
+            SetupValueKind::Choice { options } => {
+                let mut values = std::collections::BTreeSet::new();
+                if options.is_empty()
+                    || options.iter().any(|option| {
+                        option.value.trim().is_empty()
+                            || option.value.chars().any(char::is_control)
+                            || option.value.len() > self.max_bytes.get()
+                            || option.label.trim().is_empty()
+                            || option.label.chars().any(char::is_control)
+                            || !values.insert(&option.value)
+                    })
+                {
+                    return Err("Invalid or duplicate setting choices");
+                }
+            }
+            _ => {}
+        }
+        if let Some(value) = &self.default {
+            self.validate_value(value)?;
+        }
+        Ok(())
+    }
+    /// Shared file/UI checks; error messages never contain the submitted value.
+    pub fn validate_value(&self, value: &str) -> Result<(), &'static str> {
+        if value.len() > self.max_bytes.get() || value.chars().any(char::is_control) {
+            return Err("Value exceeds the input byte limit or contains control characters");
+        }
+        if value.trim().is_empty() {
+            return if self.required {
+                Err("A value is required")
+            } else {
+                Ok(())
+            };
+        }
+        let valid = match &self.kind {
+            SetupValueKind::Text => true,
+            SetupValueKind::Endpoint => value.split_once("://").is_some_and(|(scheme, rest)| {
+                let authority = rest.split('/').next().unwrap_or_default();
+                scheme.starts_with(|ch: char| ch.is_ascii_alphabetic())
+                    && scheme
+                        .bytes()
+                        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'+' | b'-' | b'.'))
+                    && !authority.is_empty()
+                    && !authority.contains('@')
+                    && !value.contains(['?', '#'])
+                    && !value.chars().any(char::is_whitespace)
+            }),
+            SetupValueKind::Unsigned { min, max, .. } => value
+                .parse::<u64>()
+                .is_ok_and(|number| (*min..=*max).contains(&number)),
+            SetupValueKind::Decimal { min, max, .. } => value
+                .parse::<f64>()
+                .is_ok_and(|number| number.is_finite() && (*min..=*max).contains(&number)),
+            SetupValueKind::Boolean => matches!(value, "true" | "false"),
+            SetupValueKind::Choice { options } => {
+                options.iter().any(|option| option.value == value)
+            }
+            SetupValueKind::Reference => value.split_once(':').is_some_and(|(provider, name)| {
+                !provider.is_empty()
+                    && provider.bytes().all(|ch| {
+                        ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'-' || ch == b'_'
+                    })
+                    && !name.is_empty()
+                    && !name.chars().any(char::is_whitespace)
+            }),
+        };
+        if valid {
+            Ok(())
+        } else {
+            Err("Value does not match the declared type, range or choices")
+        }
+    }
+    /// Readable constraints for a shared form; no protocol interpretation.
+    pub fn constraints(&self) -> String {
+        match &self.kind {
+            SetupValueKind::Text => format!("Text; at most {} bytes", self.max_bytes),
+            SetupValueKind::Endpoint => {
+                "Base endpoint URI; use credential references, never inline credentials".into()
+            }
+            SetupValueKind::Unsigned { min, max, unit } => {
+                format!("Whole number: {min}–{max} {unit}")
+            }
+            SetupValueKind::Decimal { min, max, unit } => {
+                format!("Finite number: {min}–{max} {unit}")
+            }
+            SetupValueKind::Boolean => "On/off; Left/Right changes the selection".into(),
+            SetupValueKind::Choice { .. } => "Left/Right chooses a declared option".into(),
+            SetupValueKind::Reference => {
+                "Credential reference: provider:name; never enter a password or token".into()
+            }
+        }
+    }
+    /// Cycle declared options without knowing an adapter or vendor name.
+    pub fn cycle(&self, current: &str, forward: bool) -> Option<String> {
+        let options: Vec<&str> = match &self.kind {
+            SetupValueKind::Boolean => vec!["false", "true"],
+            SetupValueKind::Choice { options } => {
+                options.iter().map(|option| option.value.as_str()).collect()
+            }
+            _ => return None,
+        };
+        if options.is_empty() {
+            return None;
+        }
+        let at = options.iter().position(|value| *value == current);
+        let next = match (at, forward) {
+            (Some(at), true) => (at + 1) % options.len(),
+            (Some(at), false) => at.checked_sub(1).unwrap_or(options.len() - 1),
+            (None, true) => 0,
+            (None, false) => options.len() - 1,
+        };
+        Some(options[next].to_owned())
+    }
+    /// Display human option labels while retaining exact machine values in drafts.
+    pub fn display_value(&self, value: &str) -> String {
+        match &self.kind {
+            SetupValueKind::Boolean if value == "true" => "On".into(),
+            SetupValueKind::Boolean if value == "false" => "Off".into(),
+            SetupValueKind::Choice { options } => options
+                .iter()
+                .find(|option| option.value == value)
+                .map_or_else(|| value.to_owned(), |option| option.label.clone()),
+            _ => value.to_owned(),
+        }
     }
 }

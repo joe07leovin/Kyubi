@@ -150,3 +150,12 @@ The next implementation is adapter-owned declaration/file/TUI coverage: existing
 OPC UA and MQTT/Python settings retain their current authorities until a tested
 migration. Do not add vendor switches or protocol fields to shared host policy.
 The full milestone-1 checklist stays open for that dependent adapter coverage.
+
+### Shared adapter settings work in progress
+
+Versioned typed descriptors now feed common file preflight and the existing form;
+OPC UA metadata belongs to its adapter. Candidate files can preload F1 without
+bypassing testing/review or installing executable code. This is not package
+hosting or completion of the adapter settings checklist. Keep runtime tuning
+migration, provider dispatch, same-protocol replacement and external-process
+collection/WAL acceptance together on the existing complete checklist.

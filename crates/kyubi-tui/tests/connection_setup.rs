@@ -19,6 +19,8 @@ fn adapter() -> SetupAdapter {
             label: "Tenant reference".into(),
             help: "Choose the source tenant".into(),
             required: true,
+            kind: Default::default(),
+            default: None,
             max_bytes: std::num::NonZeroUsize::new(8).unwrap(),
         }],
         actions: Vec::new(),
@@ -180,4 +182,140 @@ fn leaving_approved_preparation_keeps_quit_guard_until_background_completion() {
     shell.tick();
     assert!(state.lock().unwrap().setup_action_completed);
     assert!(shell.key(key(KeyCode::Char('q'))));
+}
+
+#[test]
+fn typed_defaults_choices_and_references_use_the_common_configure_form() {
+    use kyubi_core::connection_setup::{SetupOption, SetupValueKind};
+    let (mut shell, state) = shell();
+    let make = |id: &str, label: &str, kind, default: Option<&str>| SetupField {
+        id: id.into(),
+        label: label.into(),
+        help: format!("Configure {label}"),
+        required: true,
+        max_bytes: std::num::NonZeroUsize::new(128).unwrap(),
+        kind,
+        default: default.map(str::to_owned),
+    };
+    {
+        let mut state = state.lock().unwrap();
+        let adapter = &mut state.setup_adapters[0];
+        adapter.fields[0].default = Some("plant".into());
+        adapter.fields.push(make(
+            "poll",
+            "Poll interval",
+            SetupValueKind::Unsigned {
+                min: 10,
+                max: 100,
+                unit: "milliseconds".into(),
+            },
+            Some("25"),
+        ));
+        adapter.fields.push(make(
+            "enabled",
+            "Collection enabled",
+            SetupValueKind::Boolean,
+            Some("false"),
+        ));
+        adapter.fields.push(make(
+            "mode",
+            "Delivery mode",
+            SetupValueKind::Choice {
+                options: vec![
+                    SetupOption {
+                        value: "batch".into(),
+                        label: "Batched readings".into(),
+                    },
+                    SetupOption {
+                        value: "stream".into(),
+                        label: "Streaming readings".into(),
+                    },
+                ],
+            },
+            Some("batch"),
+        ));
+        adapter.fields.push(make(
+            "credential",
+            "Credential reference",
+            SetupValueKind::Reference,
+            Some("env:FIXTURE_TOKEN"),
+        ));
+    }
+    shell.key(key(KeyCode::Char('A')));
+    shell.key(key(KeyCode::Enter));
+    for (width, height) in [(80, 24), (160, 50)] {
+        let rendered = text(&mut shell, width, height);
+        assert!(rendered.contains("plant"));
+        assert!(rendered.contains("Off"));
+        assert!(rendered.contains("Batched readings"));
+    }
+    shell.key(key(KeyCode::Tab));
+    shell.key(key(KeyCode::Backspace));
+    shell.key(key(KeyCode::Backspace));
+    shell.key(key(KeyCode::Char('9')));
+    shell.key(key(KeyCode::Enter));
+    assert!(state.lock().unwrap().setup_tested.is_none());
+    assert!(text(&mut shell, 100, 28).contains("Poll interval:"));
+    shell.key(key(KeyCode::Backspace));
+    shell.key(key(KeyCode::Char('2')));
+    shell.key(key(KeyCode::Char('5')));
+    shell.key(key(KeyCode::Enter));
+    shell.tick();
+    assert_eq!(
+        state.lock().unwrap().setup_tested.as_ref().unwrap().values["poll"],
+        "25"
+    );
+    shell.key(key(KeyCode::Tab));
+    shell.key(key(KeyCode::Right));
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(text(&mut shell, 100, 28).contains("Test these exact settings"));
+    shell.key(key(KeyCode::Tab));
+    shell.key(key(KeyCode::Right));
+    assert!(text(&mut shell, 100, 28).contains("Streaming readings"));
+    shell.key(key(KeyCode::Enter));
+    shell.tick();
+    {
+        let state = state.lock().unwrap();
+        let tested = state.setup_tested.as_ref().unwrap();
+        assert_eq!(tested.values["enabled"], "true");
+        assert_eq!(tested.values["mode"], "stream");
+        assert_eq!(tested.values["credential"], "env:FIXTURE_TOKEN");
+    }
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    shell.key(key(KeyCode::Char('y')));
+    assert!(state.lock().unwrap().setup_confirmed);
+}
+
+#[test]
+fn a_file_candidate_opens_the_same_form_without_a_successful_test_or_approval() {
+    let adapter = adapter();
+    let mut candidate = adapter.initial_draft().unwrap();
+    candidate.values.insert("tenant".into(), "plant".into());
+    let state = Arc::new(Mutex::new(fake::State {
+        setup_adapters: vec![adapter],
+        setup_initial: Some(candidate.clone()),
+        ..Default::default()
+    }));
+    let mut shell = Shell::new(
+        Box::new(fake::Fake {
+            state: state.clone(),
+            initial: None,
+        }),
+        Theme::new(false, true),
+    );
+    assert!(matches!(shell.configure.screen, Screen::Setup(_)));
+    assert!(text(&mut shell, 80, 24).contains("plant"));
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(text(&mut shell, 100, 28).contains("Test these exact settings"));
+    assert!(state.lock().unwrap().setup_tested.is_none());
+    assert!(!state.lock().unwrap().setup_confirmed);
+    shell.key(key(KeyCode::Enter));
+    shell.tick();
+    assert_eq!(
+        state.lock().unwrap().setup_tested.as_ref(),
+        Some(&candidate)
+    );
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    shell.key(key(KeyCode::Char('y')));
+    assert!(state.lock().unwrap().setup_confirmed);
 }

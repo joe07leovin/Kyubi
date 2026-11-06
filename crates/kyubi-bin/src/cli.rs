@@ -47,6 +47,9 @@ pub enum Command {
     /// Show or revise validated local runtime settings with stale-edit protection.
     #[command(subcommand)]
     Settings(SettingsCommand),
+    /// Prepare and validate adapter settings against a versioned declaration.
+    #[command(subcommand)]
+    AdapterSettings(AdapterSettingsCommand),
     /// Show bounded runtime measurements and cache freshness (read only).
     Status {
         #[arg(long)]
@@ -56,6 +59,9 @@ pub enum Command {
     Open {
         #[arg(long)]
         by: Option<String>,
+        /// Preload an inactive adapter settings file; explicit test/review/confirmation still apply.
+        #[arg(long)]
+        setup_draft: Option<PathBuf>,
     },
     /// Export the retained workspace to an Excel workbook.
     Export { file: PathBuf },
@@ -821,4 +827,37 @@ pub struct WorkspaceBookImportArgs {
     /// Reviewer identity for an apply.
     #[arg(long)]
     pub by: Option<String>,
+}
+
+/// A registered identity or an explicit descriptor for inactive file preflight.
+#[derive(Debug, Args)]
+pub struct AdapterMetadataArgs {
+    /// Already registered adapter implementation identity.
+    #[arg(
+        long,
+        conflicts_with = "declaration",
+        required_unless_present = "declaration"
+    )]
+    pub adapter: Option<String>,
+    /// TOML or JSON metadata for preflight; this does not install an adapter.
+    #[arg(long, conflicts_with = "adapter", required_unless_present = "adapter")]
+    pub declaration: Option<PathBuf>,
+}
+/// File preflight does not register, test or activate an implementation.
+#[derive(Debug, Subcommand)]
+pub enum AdapterSettingsCommand {
+    /// Show working setup registrations, without installing or connecting anything.
+    List,
+    /// Write an inactive settings template; existing destinations are refused.
+    Template {
+        #[command(flatten)]
+        source: AdapterMetadataArgs,
+        file: PathBuf,
+    },
+    /// Validate exact declared types/defaults and show structured fields without activation.
+    Review {
+        #[command(flatten)]
+        source: AdapterMetadataArgs,
+        file: PathBuf,
+    },
 }
