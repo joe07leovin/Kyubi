@@ -7,6 +7,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'native-log.ps1')
 $repo = Split-Path $PSScriptRoot -Parent
 $snapshot = Join-Path ([IO.Path]::GetTempPath()) ('kyubi-linux-check-' + [guid]::NewGuid())
 $architecture = $Platform.Split('/')[1]
@@ -35,8 +36,8 @@ try {
     }
     Write-Host "Building $Platform test image with Rust $version. Log: $log"
     Write-Host ('Source: ' + (& git -C $repo rev-parse HEAD) + '; includes working edits to tracked files')
-    & docker build --platform $Platform --build-arg "RUST_VERSION=$version" -t $image (Join-Path $PSScriptRoot 'platform-check') *> $log
-    if ($LASTEXITCODE -ne 0) { throw "Linux test image build failed; see $log" }
+    $buildExit = Invoke-LoggedNative -Executable 'docker' -Arguments @('build', '--platform', $Platform, '--build-arg', "RUST_VERSION=$version", '-t', $image, (Join-Path $PSScriptRoot 'platform-check')) -Log $log
+    if ($buildExit -ne 0) { throw "Linux test image build failed; see $log" }
     # Named caches are Linux-only and separated by architecture. No host Docker socket.
     $packages = if ($Suite -eq 'Configuration') { '-p kyubi-config -p kyubi-tui' } else { '-p kyubi-fs -p kyubi-security -p kyubi-ingest-json' }
     $checks = "id; uname -sm; rustc --version; cargo fmt --all --check; cargo clippy --locked $packages --all-targets -- -D warnings; cargo test --locked $packages"
@@ -47,8 +48,8 @@ try {
         $image, 'sh', '-ec',
         "chown -R kyubi-check:kyubi-check /build /cargo; exec runuser -u kyubi-check -- sh -ec '$checks'")
     Write-Host "Running scoped Linux checks. Log: $log"
-    & docker @run *>> $log
-    if ($LASTEXITCODE -ne 0) { throw "Linux checks failed; see $log" }
+    $runExit = Invoke-LoggedNative -Executable 'docker' -Arguments $run -Log $log -Append
+    if ($runExit -ne 0) { throw "Linux checks failed; see $log" }
     Write-Host "PASS: $Platform $Suite checks. Log: $log"
 } finally {
     # Remove only our disposable source snapshot, after checking its resolved location.

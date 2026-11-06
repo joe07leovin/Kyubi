@@ -1,5 +1,36 @@
 # Local scoped Linux checks
 
+## Windows PowerShell logging correction
+
+Before editing: private main 45a9042, clean apart from preserved user files;
+rules.md reread. Evidence: Windows PowerShell converts Cargo progress arriving
+through Docker stderr into NativeCommandError under the runner's Stop preference,
+aborting a successful native command. Scope is tool logging only. Reuse one
+small native logging helper for build/run; preserve argument arrays and determine
+failure from the actual exit status. Acceptance: regression under PowerShell 5.1
+and 7 with stdout/stderr and zero/nonzero exits, missing executable and unwritable
+log; restore caller error preference; preserve progress text and argument spacing.
+Keep logs, strict caller failure checks, tracked snapshot, read-only mounts and
+resource isolation. No product/UI/WAL/settings change or Rust crate gate applies.
+The full configuration and plug-and-play checklists remain unfinished.
+
+VERIFIED: the committed regression script passes on PowerShell 5.1.19041.6456
+and 7.6.9, including PowerShell 7's native-error preference enabled. It checks
+zero/nonzero exits, both output streams, arguments containing spaces, append,
+missing executable, log I/O failure and caller preference restoration. AST and
+whitespace checks pass. The actual `tools/test-linux.ps1 -Suite Configuration`
+entry point passed image build, pinned Rust formatting, scoped Clippy and selected
+Linux tests when launched by Windows PowerShell 5.1. No runtime policy, TUI,
+commands, WAL or dependencies changed; existing source isolation and exit-code
+checks remain. This script is not wired into CI. Private push remains blocked
+by SSH publickey access.
+
+Run the focused helper regression with an existing Python executable:
+
+```powershell
+.\tools\tests\native-log.ps1 -Python (Get-Command python).Source
+```
+
 ## Snapshot-freshness correction
 
 Verified private main bc7be45; rules.md reread and existing user files preserved.
@@ -27,8 +58,8 @@ architecture caches and source admission stay unchanged. This is a manual
 regression, not an automated CI assertion or reproducible-build claim. No Rust
 crate, runtime policy, TUI, WAL or command behavior changed. Private push remains
 blocked by SSH authentication. Windows PowerShell stderr handling discovered
-during the host tests remains a separate runner fix; timestamp evidence does not
-qualify the entire runner under every PowerShell version.
+during the host tests is covered separately above; timestamp evidence alone does
+not qualify the entire runner under every PowerShell version.
 
 Validated 2026-11-05 against baseline `01a214d` plus the Unix permission regression:
 Linux x86-64, Rust 1.99.1, unprivileged `kyubi-check` user. Formatting, scoped
