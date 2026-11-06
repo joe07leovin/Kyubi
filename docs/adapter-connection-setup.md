@@ -267,8 +267,12 @@ field maxima must fit the captured runtime.runtime_input_max_bytes budget; file
 bytes are separately bounded before parsing. A too-small descriptor budget leaves
 normal F1 settings available to repair it rather than disabling the whole TUI.
 
-Candidates bind exact descriptor bytes with a domain-separated digest. Changing
-metadata requires reloading and reviewing; there is no silent stale-schema merge.
+Candidates bind descriptor bytes with a domain-separated digest that normalizes
+CRLF/LF line endings, so moving a checkout between Windows and Linux preserves
+the binding. Existing raw-byte LF and uniform CRLF bindings remain accepted for
+the same declaration without rewriting saved values. All other byte changes,
+including comments, require reloading and reviewing; there is no silent
+stale-schema merge. This normalization does not apply to signatures or WAL hashes.
 No activation authority or second live configuration store is introduced. File
 preflight and F1 use the same core validators, then the existing backend action
 still binds the tested draft and current workspace revision. Prior numeric policy

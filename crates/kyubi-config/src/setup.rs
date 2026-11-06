@@ -21,20 +21,26 @@ impl std::fmt::Display for SetupDocumentError {
 }
 impl std::error::Error for SetupDocumentError {}
 
-/// Validated descriptor bound to its exact source bytes. No mutable model access.
+/// Validated descriptor with portable line endings; every other byte stays bound.
 #[derive(Debug, Clone)]
 pub struct Declaration {
     model: SetupDeclaration,
     digest: Hash32,
+    legacy_bindings: [Hash32; 2],
 }
 impl Declaration {
     /// Form model shared by CLI and TUI.
     pub fn adapter(&self) -> &SetupAdapter {
         &self.model.adapter
     }
-    /// Exact metadata identity; does not authenticate a package.
+    /// Line-ending-normalized identity; does not authenticate a package.
     pub fn digest(&self) -> Hash32 {
         self.digest
+    }
+    fn accepts_binding(&self, binding: &str) -> bool {
+        std::iter::once(self.digest)
+            .chain(self.legacy_bindings)
+            .any(|digest| binding == digest.to_string())
     }
 }
 /// Unique implementation identities for already-authorized setup registrations.
@@ -106,6 +112,10 @@ fn admitted(
     Ok(Declaration {
         model,
         digest: declaration_digest(bytes),
+        legacy_bindings: [
+            declaration_hash(bytes, None),
+            declaration_hash(bytes, Some(b"\r\n")),
+        ],
     })
 }
 fn text(bytes: &[u8], max_bytes: std::num::NonZeroUsize) -> Result<&str, SetupDocumentError> {
@@ -146,14 +156,29 @@ pub fn declaration_json(
         .map_err(|_| SetupDocumentError::Invalid("descriptor schema is invalid".into()))?;
     admitted(declaration, bytes, max_bytes)
 }
-/// Exact descriptor identity, not a package signature or execution permission.
+/// Normalize CRLF to LF for portable metadata identity. All other bytes remain
+/// significant. This is not a package signature or execution permission.
 pub fn declaration_digest(bytes: &[u8]) -> Hash32 {
+    declaration_hash(bytes, Some(b"\n"))
+}
+fn declaration_hash(bytes: &[u8], newline: Option<&[u8]>) -> Hash32 {
     let mut hash = Sha256::new();
     hash.update(b"kyubi/setup-declaration/v1\0");
-    hash.update(bytes);
+    if let Some(newline) = newline {
+        for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+            if let Some(body) = line.strip_suffix(b"\n") {
+                hash.update(body.strip_suffix(b"\r").unwrap_or(body));
+                hash.update(newline);
+            } else {
+                hash.update(line);
+            }
+        }
+    } else {
+        hash.update(bytes);
+    }
     Hash32::from_bytes(hash.finalize().into())
 }
-/// An editable candidate bound to exact descriptor bytes. No live override/store.
+/// A candidate bound to declaration content, with portable line endings. No live authority.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DraftDocument {
@@ -203,7 +228,7 @@ impl DraftDocument {
     }
     fn validate(&self, declaration: &Declaration) -> Result<(), SetupDocumentError> {
         if self.format_version != DECLARATION_VERSION
-            || self.declaration_digest != declaration.digest.to_string()
+            || !declaration.accepts_binding(&self.declaration_digest)
         {
             return Err(SetupDocumentError::Invalid(
                 "declaration changed; reload and review the settings".into(),

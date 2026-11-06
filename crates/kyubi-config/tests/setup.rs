@@ -13,6 +13,78 @@ const PLC: &str = include_str!("fixtures/setup-plc.toml");
 const BUSINESS: &str = include_str!("fixtures/setup-business.toml");
 
 #[test]
+fn candidates_survive_checkout_line_endings_without_accepting_metadata_changes() {
+    use sha2::{Digest, Sha256};
+
+    for (source, required, value) in [
+        (PLC, "connection", "line-a"),
+        (BUSINESS, "tenant", "plant-a"),
+    ] {
+        let model: SetupDeclaration = toml::from_str(source).unwrap();
+        for json in [false, true] {
+            let lf = if json {
+                serde_json::to_string_pretty(&model).unwrap()
+            } else {
+                source.replace("\r\n", "\n")
+            };
+            let crlf = lf.replace('\n', "\r\n");
+            let parse = |bytes: &[u8]| {
+                if json {
+                    declaration_json(bytes, limit())
+                } else {
+                    declaration_toml(bytes, limit())
+                }
+            };
+            let declarations = [
+                parse(lf.as_bytes()).unwrap(),
+                parse(crlf.as_bytes()).unwrap(),
+            ];
+            let mut document = DraftDocument::new(&declarations[0]).unwrap();
+            document.draft.values.insert(required.into(), value.into());
+            let encoded = document.encode(limit()).unwrap();
+            for original in [&lf, &crlf] {
+                let mut hash = Sha256::new();
+                hash.update(b"kyubi/setup-declaration/v1\0");
+                hash.update(original.as_bytes());
+                let legacy = kyubi_core::Hash32::from_bytes(hash.finalize().into()).to_string();
+                let candidate = encoded.replace(&declarations[0].digest().to_string(), &legacy);
+                for declaration in &declarations {
+                    assert_eq!(
+                        DraftDocument::parse(candidate.as_bytes(), declaration, limit())
+                            .unwrap()
+                            .draft,
+                        document.draft
+                    );
+                    let registry = DeclarationRegistry::new([declaration.clone()]).unwrap();
+                    assert_eq!(
+                        registry.parse_draft(candidate.as_bytes(), limit()).unwrap(),
+                        document.draft
+                    );
+                }
+                let changed = if json {
+                    lf.replace("declaration fixture", "changed declaration fixture")
+                } else {
+                    format!("{lf}\n# actual metadata revision\n")
+                };
+                assert_ne!(changed, lf);
+                assert!(
+                    DraftDocument::parse(
+                        candidate.as_bytes(),
+                        &parse(changed.as_bytes()).unwrap(),
+                        limit()
+                    )
+                    .is_err()
+                );
+            }
+            assert_eq!(
+                declaration_digest(lf.as_bytes()),
+                declaration_digest(crlf.as_bytes())
+            );
+        }
+    }
+}
+
+#[test]
 fn independent_metadata_shapes_share_defaults_validation_and_file_roundtrip() {
     for (source, required, value) in [
         (PLC, "connection", "line-a"),
