@@ -116,7 +116,12 @@ impl Process {
 /// Runs `kyubi args` to the end; it must exit 0. Returns stdout.
 pub fn kyubi(args: &[&str]) -> String {
     let output = Command::new(KYUBI).args(args).output().unwrap();
-    assert_eq!(output.status.code(), Some(0), "kyubi {args:?}");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "kyubi {args:?}\nstderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 

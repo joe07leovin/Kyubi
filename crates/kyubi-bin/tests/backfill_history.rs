@@ -434,7 +434,8 @@ fn write_config(dir: &Path, url: &str) -> std::path::PathBuf {
     let text = format!(
         r#"[edge]
 id = "edge-history"
-log_dir = "{log}"
+log_dir = {log}
+state_dir = {state}
 
 [[opcua.device]]
 id = "plc"
@@ -447,11 +448,27 @@ node = "nsu={NAMESPACE};s=Saw"
 encoding = "u32be"
 sampling_interval_ms = 0
 "#,
-        log = dir.join("raw").display()
+        log = toml::Value::String(dir.join("raw").to_string_lossy().into_owned()),
+        state = toml::Value::String(dir.join("state").to_string_lossy().into_owned())
     );
     let path = dir.join("channels.toml");
     std::fs::write(&path, text).unwrap();
     path
+}
+
+#[test]
+fn history_fixture_serializes_portable_isolated_paths() {
+    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let file = write_config(dir.path(), "opc.tcp://127.0.0.1:4840");
+    let config: toml::Value = toml::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    assert_eq!(
+        config["edge"]["log_dir"].as_str().unwrap(),
+        dir.path().join("raw").to_str().unwrap()
+    );
+    assert_eq!(
+        config["edge"]["state_dir"].as_str().unwrap(),
+        dir.path().join("state").to_str().unwrap()
+    );
 }
 
 /// The seconds the network stays cut.
