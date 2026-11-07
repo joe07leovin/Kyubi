@@ -2,6 +2,35 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### First-connection empty-array prerequisite
+
+Before editing: private main e8d4abb/status/origin reverified and rules reread.
+Native F1 successfully tested a reviewed secured connection, then Ctrl+R failed
+with invalid configuration syntax at line 11, column 9. The owned seed explicitly
+contains [opcua] device = []. first_connection_candidate blindly appends another
+array definition. Existing tests only cover an absent opcua section.
+
+Acceptance for this separate bug: absent, empty table, explicit empty array,
+commented/multiline empty array and inline/dotted empty forms accept one reviewed
+connection through the existing CLI/TUI action. Preserve every existing seed byte
+and comment except the necessary insertion; retain both exact-byte stale review
+and atomic write/locking guards. Reopen the original native failing workflow.
+No new setting, dependency, wire behavior or generic adapter-host claim. Use the
+existing TOML parser's byte span and serializer rather than regex or a second
+configuration writer. Native fmt, bin Clippy and focused old/new regressions;
+record portable qualification and keep the full configuration checklist open.
+
+First-connection evidence: VERIFIED native old/new regressions (two tests, six
+seed variants) and actual kyubi open test/review/confirm/reopen from device=[].
+Text insertion preserves the original seed and comments; existing exact-byte CAS,
+locks and atomic writer are unchanged. Shared UI/domain receives no new protocol
+logic; this narrow existing native bootstrap path adds no tunable, dependency,
+queue, credentials, adapter lifecycle or device-write operation. Pinned fmt/bin
+Clippy passed. Linux Connections final snapshot b9682d1f1c1c48f1bae08674a2d153a9
+passed all 39 backend cases including the new regression, plus existing scoped
+gates. Windows/Linux amd64 only; ARM/macOS/production unqualified. Prepared as a
+separate local fix; private push still has the known SSH authentication blocker.
+
 ### Per-source settings operator closure
 
 Before editing: private main 1e1406a; rules, status/origin and ADR 0020 reread.

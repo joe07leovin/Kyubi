@@ -1345,6 +1345,76 @@ fn connection_save_requires_tested_settings_and_leaves_active_config_intact() {
 }
 
 #[test]
+fn first_connection_preserves_explicit_empty_seed_arrays_and_comments() {
+    for section in [
+        "",
+        "[opcua]\n",
+        "[opcua]\ndevice = [] # retained tail\n",
+        "[opcua]\ndevice = [\n# retained inside array\n]\n",
+        "opcua = { device = [] }\n",
+        "opcua.device = []\n",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("channels.toml");
+        let state = dir.path().join("state");
+        let original = format!(
+            "# retained heading\n{section}\n[edge]\nid = \"seed-check\"\nstate_dir = {:?}\n# retained end\n",
+            state
+        );
+        std::fs::write(&config, &original).unwrap();
+        let draft = ConnectionPreviewDraft {
+            id: "first".into(),
+            endpoint: "opc.tcp://localhost:4840".into(),
+            trust_directory: dir.path().display().to_string(),
+            adapter_settings: Default::default(),
+        };
+        let proposal = write_connection_proposal(&state, &draft).unwrap();
+        let (digest, candidate, _) = first_connection_candidate(&config, &proposal).unwrap();
+        for comment in original
+            .lines()
+            .filter(|line| line.trim_start().starts_with('#'))
+        {
+            assert!(candidate.contains(comment));
+        }
+        assert!(candidate.contains("# retained tail") == original.contains("# retained tail"));
+        let mut expected: toml::Value = toml::from_str(&original).unwrap();
+        if let Some(table) = expected
+            .get_mut("opcua")
+            .and_then(toml::Value::as_table_mut)
+        {
+            table.remove("device");
+        }
+        let mut actual: toml::Value = toml::from_str(&candidate).unwrap();
+        actual
+            .get_mut("opcua")
+            .unwrap()
+            .as_table_mut()
+            .unwrap()
+            .remove("device");
+        if expected.get("opcua").is_none() {
+            expected
+                .as_table_mut()
+                .unwrap()
+                .insert("opcua".into(), toml::Value::Table(Default::default()));
+        }
+        assert_eq!(actual, expected);
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
+        let changed = format!("{original}\n# concurrent edit\n");
+        std::fs::write(&config, &changed).unwrap();
+        assert!(confirm_connection(&config, &proposal, &digest).is_err());
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), changed);
+        let (digest, _, _) = first_connection_candidate(&config, &proposal).unwrap();
+        confirm_connection(&config, &proposal, &digest).unwrap();
+        assert_eq!(
+            Channels::load(&config).unwrap().opcua.devices[0]
+                .id
+                .as_str(),
+            "first"
+        );
+    }
+}
+
+#[test]
 fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("channels.toml");

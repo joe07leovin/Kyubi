@@ -640,7 +640,36 @@ fn first_connection_candidate(
             toml::Value::Array(vec![toml::Value::try_from(&device)?]),
         )])),
     )]);
-    let candidate = format!("{base}\n{}", toml::to_string(&document)?);
+    // An explicitly empty array already owns this key. Insert into that array
+    // using parser byte spans, preserving comments, strings and the surrounding
+    // seed exactly. Appending another array definition would duplicate the key.
+    #[derive(Deserialize)]
+    struct Seed {
+        opcua: Option<SeedOpcua>,
+    }
+    #[derive(Deserialize)]
+    struct SeedOpcua {
+        device: Option<toml::Spanned<Vec<toml::Value>>>,
+    }
+    let empty_array = toml::from_str::<Seed>(&base)?
+        .opcua
+        .and_then(|opcua| opcua.device);
+    let candidate = if let Some(array) = empty_array {
+        let span = array.span();
+        anyhow::ensure!(
+            base.get(span.clone())
+                .is_some_and(|value| value.starts_with('[')),
+            "Cannot locate the empty connection array; configuration remains unchanged"
+        );
+        let mut candidate = base.clone();
+        candidate.insert_str(
+            span.start + "[".len(),
+            &toml::Value::try_from(&device)?.to_string(),
+        );
+        candidate
+    } else {
+        format!("{base}\n{}", toml::to_string(&document)?)
+    };
     Channels::parse(&candidate)?;
     Ok((
         mapping_commit::digest_of(candidate.as_bytes()),
