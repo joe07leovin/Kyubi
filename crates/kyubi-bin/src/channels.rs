@@ -113,7 +113,22 @@ impl Channels {
     }
 
     pub(crate) fn parse(text: &str) -> anyhow::Result<Self> {
-        let file: ChannelsFile = toml::from_str(text)?;
+        // Parser errors retain source snippets and may include submitted values
+        // in their messages. Keep only the location, never the original cause.
+        let file: ChannelsFile = toml::from_str(text).map_err(|error: toml::de::Error| {
+            let location = error
+                .span()
+                .and_then(|span| text.get(..span.start))
+                .map(|prefix| {
+                    let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
+                    let column = prefix.rsplit('\n').next().unwrap_or_default().chars().count() + 1;
+                    format!(" at line {line}, column {column}")
+                })
+                .unwrap_or_default();
+            anyhow!(
+                "invalid configuration syntax or schema{location}; check field names, required values, types and ranges"
+            )
+        })?;
         let site = file
             .edge
             .as_ref()
@@ -221,6 +236,30 @@ impl Channels {
 mod tests {
     use super::*;
 
+    #[test]
+    fn parser_diagnostics_never_retain_submitted_source_or_values() {
+        let marker = "diagnostic-secret-marker";
+        for text in [
+            format!("[edge]\nid = \"e\"\nsite = [\"{marker}\"]\n"),
+            format!("[edge]\nid = \"e\"\n{marker} = true\n"),
+            format!("[edge]\nid = \"e\"\nsite = \"{marker}\n"),
+            format!("# é\r\n[edge]\r\nid = \"e\"\r\nsite = [\"{marker}\"]\r\n"),
+        ] {
+            let error = Channels::parse(&text).unwrap_err();
+            for rendered in [
+                error.to_string(),
+                format!("{error:#}"),
+                format!("{error:?}"),
+            ] {
+                assert!(!rendered.contains(marker), "{rendered}");
+                assert!(!rendered.contains("site ="), "{rendered}");
+                assert!(rendered.contains("line "), "{rendered}");
+                assert!(rendered.contains("column "), "{rendered}");
+            }
+            assert_eq!(error.chain().count(), 1);
+        }
+    }
+
     const DEVICE: &str = r#"
 [[opcua.device]]
 id = "plc-a"
@@ -259,7 +298,7 @@ security = { mode = "none", acknowledge_insecure = true }
         let error = Channels::parse(&format!("[backfill]\nskew = 1\n{DEVICE}"))
             .unwrap_err()
             .to_string();
-        assert!(error.contains("skew"), "{error}");
+        assert!(error.contains("schema"), "{error}");
     }
 
     #[test]
