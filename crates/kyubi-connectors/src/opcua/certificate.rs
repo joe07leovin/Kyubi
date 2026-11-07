@@ -15,8 +15,8 @@ use opcua::crypto::{CertificateStore, X509, X509Data};
 
 use super::config::OpcUaDevice;
 
-/// How long a new client certificate is valid by default: two years.
-pub const DEFAULT_VALIDITY_DAYS: u32 = 730;
+/// Compatibility default from the shared asset. CLI/TUI use captured desired policy.
+pub const DEFAULT_VALIDITY_DAYS: u32 = kyubi_core::configuration::DEFAULT_CERTIFICATE_VALIDITY_DAYS;
 
 /// A client certificate that expires within this is warned about at
 /// startup: 30 days.

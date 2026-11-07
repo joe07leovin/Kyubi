@@ -2,6 +2,68 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Shared certificate lifetime follow-through
+
+Before editing: main 6941fb4, private origin/status/rules verified. The legacy
+cert create CLI still embeds 730 days even after security.validity_days is
+changed through file/F1. Reuse that existing shared policy authority, validation
+and default asset; do not add an OPC UA lifetime setting or a second store.
+The generic core default alias is generated from the owned security asset;
+protocol certificate construction stays in its adapter. Other protocols continue
+to use their preparation port and unchanged policy. Explicit --days remains an
+operation override, validated against the same configured lifetime admission.
+
+Acceptance for this supporting fix: omission uses the current desired policy;
+explicit days work and invalid/over-budget values fail before PKI side effects;
+shared file/F1 edits survive reopen and produce a certificate with the requested
+non-default lifetime through the actual CLI. Existing certificates and data stay
+unchanged unless explicit replace is requested. Corrupt policy never falls back.
+Run pinned scoped fmt/Clippy and targeted policy/CLI/certificate regressions,
+record native workflow evidence, commit separately. The complete configuration
+checklist below remains open; this does not qualify an adapter host or Windows
+CLI outage shutdown.
+
+Certificate lifetime evidence:
+
+- VERIFIED ownership/reuse: private main 6941fb4, user edits preserved. The
+  existing shared security asset, immutable policy repository, validator and
+  numeric file/F1 update action remain authoritative. Core generates a generic
+  compatibility alias; the OPC UA public constant retains its value/API without
+  another literal. Certificate construction stays in the adapter. No setting,
+  schema, dependency, platform branch, storage engine or device permission is added.
+- VERIFIED behavior/safety: absent --days captures security.validity_days;
+  explicit --days remains a scoped override within configured admission. Invalid
+  desired policy or zero/over-budget input fails before creating PKI paths.
+  Corrupt-store regression fails even with an explicit override. Existing cert/key
+  bytes survive refusals, and replacement still requires explicit --replace.
+  The generated default preserves the old absent-store value. Existing stored
+  identities and all WAL/revision formats are untouched; no collector restart is
+  needed for this next-operation policy. Crypto profile sizes/wire fields remain
+  adapter definitions; this fix does not close unrelated subject/transport policy.
+- VERIFIED native normal workflow: settings export/review/import stored 14 days;
+  the ordinary cert create command without --days produced expiry 2026-11-21.
+  F1 Ctrl+G loaded 14, reviewed/saved 21 with Ctrl+S, then closed normally. The
+  next CLI invocation refused implicit replacement and retained its public hash.
+  Explicit replacement on this disposable identity produced a certificate whose
+  Windows public-certificate reader independently reported 2026-11-07 through
+  2026-11-28, exactly 21 days. Reopened CLI settings showed 21; stale file import
+  and an over-budget replacement were refused without changing the certificate.
+  Native fixture data/certificate-policy-check-20261107; logs
+  TEMP/kyubi-certificate-lifetime-*.log. No simulator/device trust was changed.
+- VERIFIED gates: pinned native fmt, core/connectors/bin all-target Clippy
+  -D warnings, two focused real-certificate/policy tests and CLI parse regression;
+  native build. Linux amd64 Connections suite passed the same new tests plus
+  existing workspace/config/setup/screen cases, with unprivileged snapshot and
+  read-only source. Log TEMP/kyubi-certificate-check-9ed3927d99f6497e8ebb142171b5457d.log.
+  No ignored or full-workspace gate. This is not ARM/macOS/hardware qualification.
+- BLOCKED delivery only: bounded noninteractive private push returns Permission
+  denied (publickey); user-authorized local commits continue. A previous stalled
+  push was cancelled only after verifying its exact unique-tag Git/SSH process
+  tree. No keys, authentication configuration or other repositories were changed.
+- UNFINISHED complete milestone: the checklist remains open for per-channel
+  operator settings, remaining inventory, MQTT/Python and theme parity. Native
+  CLI history shutdown and installed-package hosting retain their earlier gaps.
+
 ### Remaining native operating policy batch
 
 Before editing: private main e4dbbda, rules and OPC UA/hardening/backfill ADRs
@@ -838,7 +900,7 @@ production claims. These unresolved groups remain on the checklist above:
 | `kyubi-bin/src/run.rs` | Implemented in collector.*: slow-append warning, startup/reconnect window and cooperative yield budgets; default dedupe tolerance preserves explicit connection overrides. |
 | `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
 | `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (46 non-identity fields). Keepalive, automatic channel cap and session probe policy now capture declared values. UNFINISHED: per-channel sampling/queue editor plus remaining internals below; this is not complete configuration coverage. |
-| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. Certificate check/warning, low-level browse grouping/type depth, namespace filters, history retries, probes and stall policies now capture declared values. UNFINISHED: legacy certificate CLI validity default and remaining library transport defaults must be reconciled/classified. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
+| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. Certificate check/warning, low-level browse grouping/type depth, namespace filters, history retries, probes and stall policies now capture declared values. The legacy certificate CLI lifetime now reuses security.validity_days and its owned default. UNFINISHED: client identity subject defaults and remaining library transport defaults must be reconciled/classified. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
 | `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. MQTT transport keepalive/connect/failover/reconnect/disconnect and PublisherConfig defaults remain adapter-owned; existing file overrides must be declared in the next adapter pass. Assigned ports and binary discriminants are protocol definitions. |
 | `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. |
 | `kyubi-gateway/src/runtime.rs` | Implemented gateway.* input/ledger/result/reconnect/health/readback/scan budgets. Explicit --settings-database selects the existing workspace store; legacy launchers retain defaults. Per-target approval/expiry/write/confirmation policies retain their separate authority. Queue 1 is the single pending operation contract; one-second rate arithmetic is a fixed rate unit. |

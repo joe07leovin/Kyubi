@@ -2,7 +2,7 @@
 use serde::Deserialize;
 use std::{
     env, fs,
-    num::{NonZeroU64, NonZeroUsize},
+    num::{NonZeroU32, NonZeroU64, NonZeroUsize},
     path::PathBuf,
 };
 
@@ -52,7 +52,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .as_integer()
         .filter(|v| *v >= 0)
         .ok_or("invalid dedupe default")?;
-    let mut generated = format!("pub(crate) const DEFAULT_DEDUPE_MS:u64={dedupe};\n");
+    let validity = host["security"]["validity_days"]
+        .as_integer()
+        .and_then(|value| u32::try_from(value).ok())
+        .and_then(NonZeroU32::new)
+        .ok_or("invalid certificate lifetime default")?;
+    let mut generated = format!(
+        "pub(crate) const DEFAULT_DEDUPE_MS:u64={dedupe};\n/// Compatibility default generated from the shared security settings asset.\npub const DEFAULT_CERTIFICATE_VALIDITY_DAYS:u32={validity};\n"
+    );
     for (group, fields) in host {
         let name = match group.as_str() {
             "ui" => "UiPolicy".to_owned(),

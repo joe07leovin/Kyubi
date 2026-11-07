@@ -504,9 +504,9 @@ pub struct CertCreateArgs {
     /// the certificate's application URI (`urn:kyubi:<edge>:<device>`).
     #[arg(long, env = "KYUBI_EDGE_ID")]
     pub edge: Option<String>,
-    /// How many days the certificate is valid.
-    #[arg(long, default_value_t = kyubi_connectors::opcua::DEFAULT_VALIDITY_DAYS)]
-    pub days: u32,
+    /// One-operation lifetime override in days; omission uses security.validity_days.
+    #[arg(long)]
+    pub days: Option<u32>,
     /// Replace an existing certificate (rotation). The server's owner must
     /// trust the new one.
     #[arg(long)]
@@ -567,7 +567,7 @@ mod tests {
         match cli.command {
             Some(Command::Cert(CertCommand::Create(args))) => {
                 assert_eq!(args.device, "plc-1");
-                assert_eq!(args.days, 90);
+                assert_eq!(args.days, Some(90));
                 assert!(args.replace);
             }
             other => panic!("expected cert create, got {other:?}"),
@@ -576,7 +576,7 @@ mod tests {
             Cli::try_parse_from(["kyubi", "cert", "create", "--device", "plc-1"]).unwrap();
         match defaults.command {
             Some(Command::Cert(CertCommand::Create(args))) => {
-                assert_eq!(args.days, 730);
+                assert_eq!(args.days, None);
                 assert!(!args.replace);
             }
             other => panic!("expected cert create, got {other:?}"),

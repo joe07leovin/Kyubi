@@ -72,6 +72,12 @@ the selected store and inject one validated snapshot into their owners.
   an already open TUI keeps its captured policy until reopened.
 - `security.*`: applies to the next preparation/review. Policy changes invalidate
   an earlier certificate preparation review; existing identities are untouched.
+  `cert create` also uses security.validity_days when --days is omitted. Explicit
+  --days is a one-operation override within admission.max_lifetime_days; it does
+  not change the stored default. Invalid/corrupt settings fail even with an
+  override. Identity paths are created only after lifetime admission; existing
+  certificates still require explicit --replace. The compatibility library default
+  is generated from the shared owned asset, not a second operating constant.
 - `repository.*`: applies to the saving transaction and subsequent updates.
   A limit below already retained pages is rejected.
 
