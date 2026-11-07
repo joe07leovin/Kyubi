@@ -336,6 +336,7 @@ fn collection_only_revision_changes_its_base_even_when_mapping_digest_is_identic
 #[test]
 fn malformed_disabled_channels_security_and_rates_still_use_connector_validation() {
     let (dir, config) = fixture();
+    let store = crate::state::store(&config);
     let mut args = inputs(&config, dir.path());
     let original = std::fs::read(&args.collection).unwrap();
     let mut doc: Collection = serde_json::from_slice(&original).unwrap();
@@ -359,18 +360,22 @@ fn malformed_disabled_channels_security_and_rates_still_use_connector_validation
     std::fs::write(&config, text).unwrap();
     doc.config_digest = mapping_commit::digest_of(config_text(&config).unwrap().as_bytes());
     std::fs::write(&args.collection, serde_json::to_vec(&doc).unwrap()).unwrap();
-    args.collection_base = collection_head(&config, &crate::state::store(&config)).unwrap();
+    args.collection_base = collection_head(&config, &store).unwrap();
+    let error = apply(&config, &args).unwrap_err();
     assert!(
-        apply(&config, &args)
-            .unwrap_err()
-            .to_string()
-            .contains("OPC UA")
+        matches!(
+            error.downcast_ref::<kyubi_connectors::opcua::ConfigError>(),
+            Some(kyubi_connectors::opcua::ConfigError {
+                problem: kyubi_connectors::opcua::Problem::PasswordWithoutSecurity,
+                ..
+            })
+        ),
+        "{error:#}"
     );
-    assert!(
-        mapping_bundle::current_name(&crate::state::store(&config))
-            .unwrap()
-            .is_none()
-    );
+    assert!(mapping_bundle::current_name(&store).unwrap().is_none());
+    let output = dir.path().join("must-not-export.json");
+    assert!(export(&config, &output).is_err());
+    assert!(!output.exists());
 }
 
 #[test]

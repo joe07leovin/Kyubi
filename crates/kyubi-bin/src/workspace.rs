@@ -340,6 +340,9 @@ pub(crate) fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection>
 
 /// Save a credential-free collection draft and show both opening bases.
 pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
+    // A malformed supplied configuration must never select the read fallback
+    // directory for a write or lock operation.
+    Channels::load(config)?;
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
@@ -362,6 +365,7 @@ pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
 /// The command is a composition seam for the next TUI milestone, not a second
 /// serializer or an alternative transaction implementation.
 pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> anyhow::Result<()> {
+    Channels::load(config)?;
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
