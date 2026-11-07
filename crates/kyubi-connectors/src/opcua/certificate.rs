@@ -137,6 +137,9 @@ pub enum CertificateError {
     /// Validity of zero days.
     #[error("a certificate must be valid for at least one day")]
     ZeroValidity,
+    /// Invalid public profile metadata; no PKI changes were made.
+    #[error("invalid certificate subject: {0}")]
+    InvalidSubject(String),
     /// The library could not create, store or read it.
     #[error("{action} {}: {reason}", path.display())]
     Store {
@@ -147,6 +150,29 @@ pub enum CertificateError {
         /// Why, as the library or the file system said.
         reason: String,
     },
+}
+
+// CN is used only to obtain a correctly escaped DirectoryString value. The SDK
+// supplies the actual attribute type when consuming each X509Data field.
+fn subject_value(value: &str) -> Result<String, CertificateError> {
+    use x509_cert::{
+        attr::AttributeTypeAndValue,
+        der::{Any, Tag, asn1::ObjectIdentifier},
+    };
+    const COMMON_NAME: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.3");
+    let attribute = AttributeTypeAndValue {
+        oid: COMMON_NAME,
+        value: Any::new(Tag::Utf8String, value.as_bytes().to_vec()).map_err(|_| {
+            CertificateError::InvalidSubject("Cannot encode public subject metadata".into())
+        })?,
+    };
+    attribute
+        .to_string()
+        .split_once('=')
+        .map(|(_, value)| value.to_owned())
+        .ok_or_else(|| {
+            CertificateError::InvalidSubject("Cannot encode public subject metadata".into())
+        })
 }
 
 /// Creates the client certificate and key for `device` on `edge`, valid
@@ -165,6 +191,10 @@ pub fn create_client_certificate(
     if days == 0 {
         return Err(CertificateError::ZeroValidity);
     }
+    device
+        .certificate_subject
+        .validate()
+        .map_err(CertificateError::InvalidSubject)?;
     let store = CertificateStore::new(pki_dir);
     let cert_path = store.own_certificate_path();
     if cert_path.exists() && !replace {
@@ -172,13 +202,15 @@ pub fn create_client_certificate(
     }
     let application_uri = application_uri(device, edge);
     let name = format!("Kyubi {edge} {}", device.id);
+    // The SDK concatenates DN strings without escaping. Use its certificate
+    // dependency's RFC 4514 formatter so punctuation remains a single attribute.
     let data = X509Data {
         key_size: KEY_BITS,
-        common_name: name.clone(),
-        organization: "Kyubi".to_owned(),
-        organizational_unit: name,
-        country: "IE".to_owned(),
-        state: "Dublin".to_owned(),
+        common_name: subject_value(device.certificate_subject.common_name(&name))?,
+        organization: subject_value(&device.certificate_subject.organization)?,
+        organizational_unit: subject_value(device.certificate_subject.organizational_unit(&name))?,
+        country: subject_value(&device.certificate_subject.country)?,
+        state: subject_value(&device.certificate_subject.state)?,
         alt_host_names: X509Data::alt_host_names(&application_uri, None, true, true, true),
         certificate_duration_days: days,
     };

@@ -1101,11 +1101,36 @@ fn certificate_preparation_requires_confirmation_and_preserves_existing_identity
         .unwrap();
     defaults.values.extend(setup.values);
     setup = defaults;
+    setup.values.extend([
+        (
+            "certificate_subject_common_name".into(),
+            "Requested client".into(),
+        ),
+        (
+            "certificate_subject_organization".into(),
+            "Example, Incorporated".into(),
+        ),
+        (
+            "certificate_subject_organizational_unit".into(),
+            "Quality + engineering".into(),
+        ),
+        ("certificate_subject_country".into(), "US".into()),
+        ("certificate_subject_state".into(), "Ohio".into()),
+    ]);
     let draft = opcua_setup_draft(&config, &setup).unwrap();
     let store = opcua::crypto::CertificateStore::new(Path::new(&draft.trust_directory));
     let review = backend
         .review_setup_action(&setup, "client_identity")
         .unwrap();
+    assert!(
+        review
+            .report
+            .details
+            .iter()
+            .any(|(label, value)| label == "Requested subject"
+                && value.contains("US")
+                && value.contains("Example, Incorporated"))
+    );
     assert!(!Path::new(&draft.trust_directory).exists());
     backend
         .start_setup_action(&setup, "client_identity", "stale-review")
@@ -1116,6 +1141,13 @@ fn certificate_preparation_requires_confirmation_and_preserves_existing_identity
         .start_setup_action(&setup, "client_identity", &review.digest)
         .unwrap();
     let result = wait_setup_action(&mut backend).unwrap();
+    let material = std::fs::read(store.own_certificate_path()).unwrap();
+    let subject = opcua::crypto::X509::from_der(&material)
+        .unwrap()
+        .subject_name();
+    assert!(subject.contains("CN=Requested client"), "{subject}");
+    assert!(subject.contains("C=US"), "{subject}");
+    assert!(subject.contains("ST=Ohio"), "{subject}");
     assert!(result.details.iter().any(|(label, _)| label == "SHA-256"));
     let before = (
         file_digest(&store.own_certificate_path()).unwrap(),

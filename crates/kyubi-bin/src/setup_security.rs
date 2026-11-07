@@ -12,8 +12,13 @@ fn profile(
     if !Path::new(&draft.trust_directory).is_absolute() {
         anyhow::bail!("Use an absolute PKI directory");
     }
-    let device = kyubi_connectors::opcua::OpcUaDevice::builder(&draft.id, &draft.endpoint)
-        .secured_strongest(true, &draft.trust_directory)
+    let options = kyubi_connectors::opcua::SetupOptions::from_settings(&draft.adapter_settings)
+        .map_err(anyhow::Error::msg)?;
+    let device = options
+        .apply(
+            kyubi_connectors::opcua::OpcUaDevice::builder(&draft.id, &draft.endpoint)
+                .secured_strongest(true, &draft.trust_directory),
+        )
         .build()?;
     Ok(kyubi_connectors::opcua::OpcUaCertificateProfile::new(
         device,

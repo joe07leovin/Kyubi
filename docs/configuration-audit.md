@@ -29,7 +29,114 @@ queue, credentials, adapter lifecycle or device-write operation. Pinned fmt/bin
 Clippy passed. Linux Connections final snapshot b9682d1f1c1c48f1bae08674a2d153a9
 passed all 39 backend cases including the new regression, plus existing scoped
 gates. Windows/Linux amd64 only; ARM/macOS/production unqualified. Prepared as a
-separate local fix; private push still has the known SSH authentication blocker.
+separate local fix c514658; private push still has the known SSH authentication blocker.
+
+### Active certificate subject settings closure
+
+Before editing: private main e8d4abb, status/origin/rules, Windows guide and ADRs
+0008/0013/0020/0033 reviewed. The source-settings feature is locally committed as
+e8d4abb and tagged feature/source-read-settings-v1; the bounded atomic push failed
+with Permission denied (publickey). User-authorized local delivery continues.
+Only the pre-existing settings.rs EOL residue and local-demo.ps1 remain user-owned.
+
+Evidence: create_client_certificate embeds organization Kyubi, country IE and
+state Dublin, plus generated common-name/organizational-unit text. Independent
+Windows inspection of the disposable policy-cert public certificate confirms
+these values. File/F1 cannot currently select them. Eliminate these embedded
+profile defaults through the existing adapter declaration/default generator and
+captured device settings. Reuse the common form, declaration validation and
+combined revision/CAS action; keep certificate review, protected storage and
+explicit replacement in the established shared coordinator. No second identity
+store, key writer, vendor-specific screen or new package/version dependency.
+The existing x509-cert test dependency is reused at runtime for its RFC 4514
+formatter: the SDK concatenates DN strings without escaping. Punctuation must
+remain one subject attribute, never introduce another DN attribute.
+
+Acceptance: five bounded profile fields (common name, organization, organizational
+unit, country, state) have declared defaults, units/meaning and activation help.
+Blank name/unit retains generated identity labels. Existing file/settings and old
+revisions retain their defaults/bytes; optional overrides share the same file/F1
+schema and action. A non-default file value and native F1 edit survive reopen and
+reach an explicitly created disposable certificate whose subject is independently
+read back. Invalid/unknown/control-character/country input, stale reviews and
+corrupt stores fail visibly before PKI changes; existing certificate/key bytes
+survive refusals. Changing metadata never automatically replaces/trusts material
+or changes the application URI, endpoint, channels, mappings, approvals or WAL.
+Activation is the next explicit certificate-creation operation, not an assertion
+that an existing certificate changed. Native scoped fmt/affected Clippy, focused
+regressions and portable checks qualify this supporting change. Integer/string
+representation and product/protocol identity definitions remain classified;
+remaining library/security-profile policy stays on the complete checklist below.
+
+The core/TUI remains protocol-neutral: declared fields/labels and generic ports
+only. Another certificate profile can declare its actual requirements without
+shared UI edits. This adapter-only input fix does not claim a new shared
+certificate lifecycle or complete installed-package hosting. The full
+Configuration and Plug-and-play contracts in rules.md and carried-forward
+checklist below remain authoritative and unfinished.
+
+Certificate-subject and prerequisite evidence (local gates verified; private push blocked):
+
+- VERIFIED ownership: main e8d4abb/private origin; user settings.rs and demo
+  script preserved. Five subject defaults now compile from the adapter asset.
+  Optional stored tuning preserves historical empty shapes and old default
+  receipt bindings. No new package/version, configuration store or key writer.
+  The existing x509-cert dependency supplies RFC 4514 attribute escaping; country
+  length and DN attribute OID are fixed profile/format definitions. Subject input
+  budgets/defaults are declared in setup.toml, not hardcoded consumer fallbacks.
+- VERIFIED native regressions: 3 subject cases test actual DER attributes,
+  punctuation/injection, explicit replacement, invalid/country/control input,
+  stale shared identity reviews and no PKI effects after refusals. Existing
+  certificate/key bytes survive no-replace. Native connector config (43) and
+  declaration (10) cases passed. Logs TEMP/kyubi-certificate-subject-regressions-green.log.
+- VERIFIED actual setup backend regression: preparation initially discarded all
+  entered adapter settings and generated the old default subject. Native terminal
+  inspection and independent Windows readback reproduced this. Composition now
+  applies the same validated SetupOptions as preview/activation before supplying
+  the existing certificate profile. The targeted real backend regression now
+  verifies the requested subject in review and the generated certificate.
+  TEMP/kyubi-certificate-subject-actual-backend.log. This is not substituted by the
+  isolated DER test. Earlier test-only API name errors were corrected; x509-cert
+  moved from test-only to the existing runtime dependency set, without lock changes.
+- VERIFIED native normal CLI/TUI: adapter-settings template/review carried five
+  non-default file values into kyubi open --setup-draft. F1 changed country GB to
+  US, reviewed the complete requested subject and explicitly created the identity.
+  Windows independently decoded CN=Subject proof, O=Example, Incorporated,
+  OU=Quality + engineering, C=US, S=England. Public certificate SHA256
+  87c3f532004966ffbf086a25dd182f43bb1f024a1cceb535fd302c366db8744a.
+  The earlier incorrect disposable identity was preserved, not silently replaced.
+- VERIFIED real secured connection: the unknown server leaf remained refused
+  until F1 review matched independent simulator-public SHA256
+  5d93c020c6ff8e5445afea7dd6376dc71f8c844a96ceba5f9e2dac6371ae85cd.
+  The simulator separately refused the new client as BadCertificateUntrusted.
+  Its documented owner workflow was followed on this disposable instance only:
+  the independently decoded public client certificate was explicitly copied into
+  the simulator trust store and its exact SHA256 checked again. No private key,
+  automatic acceptance or disabled validation. Retest succeeded over encryption.
+- VERIFIED first-connection fix: the failing seed used explicit device=[]. The
+  parser's byte span now inserts into the existing array; no regex, second writer
+  or wholesale reformat. Both focused tests passed, including six seed forms,
+  comments, semantic preservation, concurrent-edit refusal and reopen. Native
+  final build then repeated the same F1 test/review/confirm successfully. The
+  bounded fixture intentionally discovered zero signals at its 10-node browse
+  limit; no new collection or command-execution qualification is claimed.
+- VERIFIED reopen: fresh kyubi open / Shift+E retained all five subject values,
+  including US/England. The ordinary cert create CLI refused implicit replacement;
+  public certificate hash stayed exactly unchanged. Log
+  TEMP/kyubi-certificate-subject-native-no-replace.log. The PATH command resolves
+  to the rebuilt target/debug/kyubi.exe. No user process was terminated.
+- VERIFIED latest native pinned fmt, connectors/bin all-target Clippy and build:
+  TEMP/kyubi-config-closure-final-{fmt,clippy,build}.log. Existing 38 backend cases
+  also passed before the additional empty-seed case. Shared form controller and
+  screen-size coverage remains in the Connections gate, with actual terminal
+  work at 80x24 distinguished above. ARM/macOS/hardware/production remain unqualified.
+- Portable gates: earlier snapshots c85accb14e1a48febd214b62d6904a54 and
+  67db6fabc8c7451e92d6856d2c9eea8e passed, the latter including the corrected
+  backend and three certificate cases. The final snapshot with the empty-seed
+  fix and fail-closed default-label generation passed: b9682d1f1c1c48f1bae08674a2d153a9,
+  including 39 backend cases, three actual certificate cases and wire requests
+  (3.64 seconds). Full configuration/installed-package acceptance remains
+  UNFINISHED; GitHub push remains blocked by SSH authentication.
 
 ### Per-source settings operator closure
 
@@ -1056,8 +1163,8 @@ production claims. These unresolved groups remain on the checklist above:
 | `kyubi-bin/src/run_backfill.rs` | Recovery host policy implemented for rescan/settle, queued jobs, recent dedupe capacity, read slack, timestamp probing and live-load threshold; verified in scoped native tests and config/TUI Linux checks. Core planner and adapter history policies below remain separate unfinished items. |
 | `kyubi-bin/src/run.rs` | Implemented in collector.*: slow-append warning, startup/reconnect window and cooperative yield budgets; default dedupe tolerance preserves explicit connection overrides. |
 | `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
-| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (46 non-identity fields). Keepalive, automatic channel cap and session probe policy now capture declared values. Per-channel sampling/queue now has shared declared file/F1 review and native terminal/collection evidence above. Remaining internals below still prevent complete configuration coverage. |
-| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. Certificate check/warning, low-level browse grouping/type depth, namespace filters, history retries, probes and stall policies now capture declared values. The legacy certificate CLI lifetime now reuses security.validity_days and its owned default. UNFINISHED: client identity subject defaults and remaining library transport defaults must be reconciled/classified. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
+| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (51 non-identity fields, including optional subject metadata). Keepalive, automatic channel cap and session probe policy now capture declared values. Per-channel sampling/queue now has shared declared file/F1 review and native terminal/collection evidence above. Remaining internals below still prevent complete configuration coverage. |
+| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. Certificate check/warning, low-level browse grouping/type depth, namespace filters, history retries, probes and stall policies now capture declared values. The legacy certificate CLI lifetime now reuses security.validity_days and its owned default. Client subject defaults now have declared file/F1 access and explicit-creation evidence above. UNFINISHED: remaining library transport/security-profile defaults must be reconciled/classified. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
 | `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. MQTT transport keepalive/connect/failover/reconnect/disconnect and PublisherConfig defaults remain adapter-owned; existing file overrides must be declared in the next adapter pass. Assigned ports and binary discriminants are protocol definitions. |
 | `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. |
 | `kyubi-gateway/src/runtime.rs` | Implemented gateway.* input/ledger/result/reconnect/health/readback/scan budgets. Explicit --settings-database selects the existing workspace store; legacy launchers retain defaults. Per-target approval/expiry/write/confirmation policies retain their separate authority. Queue 1 is the single pending operation contract; one-second rate arithmetic is a fixed rate unit. |

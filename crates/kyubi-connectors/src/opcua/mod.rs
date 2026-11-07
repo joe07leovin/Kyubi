@@ -10,6 +10,8 @@ mod backfill_hub;
 mod backoff;
 mod browse;
 mod certificate;
+mod certificate_subject;
+pub use certificate_subject::CertificateSubject;
 mod security_profile;
 mod setup;
 mod source_setup;

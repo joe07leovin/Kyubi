@@ -118,6 +118,8 @@ pub struct OpcUaDevice {
     pub security: Security,
     /// Who Kyubi logs in as.
     pub identity: Identity,
+    /// Metadata used only by the next explicit client-certificate creation.
+    pub certificate_subject: super::CertificateSubject,
     /// The subscription's publishing interval.
     pub publishing_interval: Duration,
     /// Publishing intervals without a publish request before the server
@@ -605,7 +607,13 @@ pub struct ConfigError {
 /// What is wrong with a configuration.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Problem {
-    /// A read budget cannot be represented safely by the target runtime.
+    /// Public certificate subject metadata failed profile validation.
+    #[error("invalid certificate subject: {reason}")]
+    CertificateSubject {
+        /// Fixed diagnostic without field values.
+        reason: String,
+    },
+    /// Invalid native read policy.
     #[error("{reason}")]
     ReadLimits {
         /// Bounded diagnostic without submitted setting values.
@@ -766,6 +774,8 @@ struct RawDevice {
     security: RawSecurity,
     #[serde(default)]
     identity: RawIdentity,
+    #[serde(default)]
+    certificate_subject: super::CertificateSubject,
     pki_dir: Option<PathBuf>,
     #[serde(default = "defaults::publishing_interval_ms")]
     publishing_interval_ms: u64,
@@ -912,6 +922,14 @@ pub(super) fn setup_browse_defaults() -> (String, u32, u32) {
 pub(super) const fn history_default_policy() -> super::HistoryReadPolicy {
     defaults::declared::HISTORY_POLICY
 }
+pub(super) fn certificate_subject_labels() -> &'static [(&'static str, &'static str)] {
+    defaults::declared::CERTIFICATE_SUBJECT_LABELS
+}
+
+pub(super) fn default_certificate_subject() -> super::CertificateSubject {
+    defaults::declared::certificate_subject_default()
+}
+
 pub(super) const fn read_default_limits() -> super::ReadLimits {
     defaults::declared::READ_LIMITS
 }
@@ -1040,6 +1058,9 @@ impl RawDevice {
             problem,
         };
 
+        self.certificate_subject
+            .validate()
+            .map_err(|reason| at(Problem::CertificateSubject { reason }))?;
         self.read_limits
             .validate()
             .map_err(|reason| at(Problem::ReadLimits { reason }))?;
@@ -1142,6 +1163,7 @@ impl RawDevice {
             endpoint,
             security,
             identity,
+            certificate_subject: self.certificate_subject,
             publishing_interval,
             subscription_lifetime_count,
             reconnect,
@@ -1433,6 +1455,7 @@ impl OpcUaDevice {
                     acknowledge_insecure: Some(true),
                 },
                 identity: RawIdentity::default(),
+                certificate_subject: super::CertificateSubject::default(),
                 pki_dir: None,
                 publishing_interval_ms: defaults::publishing_interval_ms(),
                 subscription_lifetime_s: defaults::subscription_lifetime_s(),
@@ -1585,6 +1608,11 @@ impl OpcUaDeviceBuilder {
     /// Injects validated, captured history request limits without changing planner context.
     pub fn history_policy(mut self, policy: super::HistoryReadPolicy) -> Self {
         self.raw.history = policy;
+        self
+    }
+    /// Subject requests affect explicit certificate creation, never automatic rotation.
+    pub fn certificate_subject(mut self, subject: super::CertificateSubject) -> Self {
+        self.raw.certificate_subject = subject;
         self
     }
     /// Capture read budgets; build applies the same validation as a file load.

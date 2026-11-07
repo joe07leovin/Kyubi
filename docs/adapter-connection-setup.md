@@ -83,6 +83,30 @@ uncollected until signals are browsed, selected and applied. The old
 preconfigured openMAINT preview remains on Shift+B; it is not generic setup.
 No generic business adapter is advertised as installed before its runtime works.
 
+### Client certificate subject settings
+
+The native OPC UA profile declares five bounded certificate subject fields in the
+same form: common name, organization, organizational unit, country and state.
+Blank common name/unit requests the generated edge/device label. Country requires
+two ASCII letters. File settings use the certificate_subject table with keys
+common_name, organization, organizational_unit, country and state; exported adapter
+drafts use the corresponding certificate_subject_ prefix. Exported collection
+settings retain the complete requested group under tuning.certificate_subject.
+Original configurations and historical revisions without this optional group keep
+their previous defaults. The shared revision remains the authority for overrides;
+changing its bound base configuration still requires refresh/review.
+
+These settings apply to the next explicit certificate creation. They never rename
+the application URI, rotate existing material, change trust or authorize a PLC
+write. F1 certificate preparation reviews the requested public subject along with
+its existing identity details and binds every field to the approval. Existing
+material is inspected and preserved. Explicit CLI --replace remains necessary
+for a disposable or separately approved replacement; the server owner must then
+approve the new public certificate. Normal settings edits use Shift+E, test,
+review and confirmation. Saving those settings does not prove an existing
+certificate has changed. Punctuation is encoded as one attribute value; it cannot
+inject additional subject attributes. No private key is displayed or exported.
+
 ### Editing a source's read settings
 
 In F1, focus a signal in the table and press Ctrl+E. This edits that one stable

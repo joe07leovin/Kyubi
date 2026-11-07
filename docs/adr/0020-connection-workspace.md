@@ -6,6 +6,18 @@
 
 ## Problem
 
+### Explicit certificate subject requests (2026-11-07)
+
+The optional adapter tuning.certificate_subject group captures public subject
+requests for the next explicit certificate creation. Existing revisions omit it
+and retain their original defaults/encoding. Shared file/F1 validation and the
+existing combined revision action preserve authority; they do not copy a private
+key, change the application URI or replace current material. Requested and actual
+certificate details remain distinct. The shared preparation review binds subject
+requests, while the adapter supplies its SDK-specific value encoding. Default
+profile bindings retain compatibility with earlier receipts. Explicit replacement
+and external server-owner approval remain required where applicable.
+
 ### Per-source read settings (2026-11-07)
 
 Use the existing optional channel sampling/queue fields in the same collection

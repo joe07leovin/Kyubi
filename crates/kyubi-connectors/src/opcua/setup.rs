@@ -40,6 +40,9 @@ pub struct SetupTuning {
     /// Optional read-path budgets; absent in historical proposals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_limits: Option<super::ReadLimits>,
+    /// Public subject metadata for the next explicit certificate creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate_subject: Option<super::CertificateSubject>,
 }
 /// Explicit reconnect settings; the existing validator checks their relationship.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,6 +104,10 @@ impl SetupOptions {
                 "subscription_close_timeout_ms" => (Some("timeouts"), "close_ms"),
                 "session_close_ms" | "dead_session_ms" => (Some("timeouts"), id),
                 _ if super::config::READ_LIMIT_KEYS.contains(&id) => (Some("read_limits"), id),
+                _ if id.starts_with("certificate_subject_") => (
+                    Some("certificate_subject"),
+                    &id["certificate_subject_".len()..],
+                ),
                 _ if id.starts_with("browse_") => (Some("browse"), &id["browse_".len()..]),
                 _ if id.starts_with("history_") => (Some("history"), &id["history_".len()..]),
                 _ if id.starts_with("reconnect_") => (Some("reconnect"), &id["reconnect_".len()..]),
@@ -212,6 +219,7 @@ impl SetupOptions {
                 .map_err(|_| "Delivery margin exceeds this platform's capacity")?;
         let history = super::HistoryReadPolicy::take_settings(&mut remaining)?;
         let read_limits = super::ReadLimits::take_settings(&mut remaining)?;
+        let certificate_subject = super::CertificateSubject::take_settings(&mut remaining)?;
         if !remaining.is_empty() {
             return Err("Unknown OPC UA adapter setting".into());
         }
@@ -229,6 +237,7 @@ impl SetupOptions {
                 delivery_queue_publish_margin,
                 history,
                 read_limits,
+                certificate_subject,
             },
         })
     }
@@ -303,6 +312,9 @@ impl SetupTuning {
         if let Some(history) = self.history {
             builder = builder.history_policy(history);
         }
+        if let Some(subject) = &self.certificate_subject {
+            builder = builder.certificate_subject(subject.clone());
+        }
         if let Some(limits) = self.read_limits {
             builder = builder.read_limits(limits);
         }
@@ -351,6 +363,9 @@ impl SetupTuning {
         }
         if let Some(limits) = self.read_limits {
             lines.push(limits.summary());
+        }
+        if let Some(subject) = &self.certificate_subject {
+            lines.push(subject.summary());
         }
         lines.join("\n")
     }

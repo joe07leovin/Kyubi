@@ -202,10 +202,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let history = format!(
         "pub(crate) const HISTORY_POLICY: crate::opcua::HistoryReadPolicy = crate::opcua::HistoryReadPolicy {{ {history_fields} }};\n"
     );
+    let mut subject_fields = String::new();
+    let mut subject_labels = Vec::new();
+    for field in [
+        "common_name",
+        "organization",
+        "organizational_unit",
+        "country",
+        "state",
+    ] {
+        let id = format!("certificate_subject_{field}");
+        let value = default(&id)?;
+        subject_fields.push_str(&format!("{field}: {value:?}.to_owned(),\n"));
+        let declaration = fields
+            .iter()
+            .find(|entry| entry["id"].as_str() == Some(&id))
+            .ok_or("Missing certificate subject field")?;
+        let label = declaration["label"]
+            .as_str()
+            .ok_or("Missing certificate subject label")?;
+        subject_labels.push((field, label));
+    }
+    let subject_presentation = format!(
+        "pub(crate) const CERTIFICATE_SUBJECT_LABELS: &[(&str,&str)] = &{subject_labels:?};\n"
+    );
+    let subject = format!(
+        "pub(crate) fn certificate_subject_default() -> crate::opcua::CertificateSubject {{ crate::opcua::CertificateSubject {{ {subject_fields} }} }}\n"
+    );
     std::fs::write(
         std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("adapter_defaults.rs"),
         format!(
-            "pub(super) const ROOT:&str={root:?};\npub(super) const DEPTH:u32={depth};\npub(super) const NODES:u32={nodes};\n{numeric}{history}{read_limits}{read_presentation}"
+            "pub(super) const ROOT:&str={root:?};\npub(super) const DEPTH:u32={depth};\npub(super) const NODES:u32={nodes};\n{numeric}{history}{read_limits}{read_presentation}{subject}{subject_presentation}"
         ),
     )?;
     Ok(())

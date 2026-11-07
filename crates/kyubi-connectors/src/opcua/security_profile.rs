@@ -17,6 +17,10 @@ pub struct OpcUaCertificateProfile {
 impl OpcUaCertificateProfile {
     /// Preserve the existing device/edge application URI and PKI layout.
     pub fn new(device: OpcUaDevice, edge: EdgeId) -> Result<Self, Error> {
+        device
+            .certificate_subject
+            .validate()
+            .map_err(Error::Profile)?;
         let directory = device
             .security
             .pki_dir()
@@ -31,12 +35,20 @@ impl OpcUaCertificateProfile {
 }
 impl CertificateProfile for OpcUaCertificateProfile {
     fn binding(&self) -> String {
-        format!(
+        let legacy = format!(
             "{}\0{}\0{}",
             application_uri(&self.device, &self.edge),
             self.device.endpoint.as_str(),
             self.directory.display()
-        )
+        );
+        if self.device.certificate_subject == super::CertificateSubject::default() {
+            legacy
+        } else {
+            format!(
+                "{legacy}\0subject-v1\0{:?}",
+                self.device.certificate_subject.values()
+            )
+        }
     }
     fn directory(&self) -> &Path {
         &self.directory
@@ -64,7 +76,11 @@ impl CertificateProfile for OpcUaCertificateProfile {
         Ok(())
     }
     fn identity_details(&self) -> Vec<(String, String)> {
-        vec![("Application URI".into(),application_uri(&self.device,&self.edge)),("Next step".into(),"Give only the public certificate to the PLC owner for read-only access; the server must authorize it".into())]
+        vec![
+            ("Application URI".into(), application_uri(&self.device,&self.edge)),
+            ("Requested subject".into(), self.device.certificate_subject.summary()),
+            ("Next step".into(), "Give only the public certificate to the PLC owner for read-only access; the server must authorize it".into()),
+        ]
     }
     fn peer_encoding(&self) -> Encoding {
         Encoding::Der

@@ -447,3 +447,43 @@ required = true
 max_bytes = 20
 default = "2"
 kind = { type = "unsigned", min = 2, max = 4294967295, unit = "windows" }
+
+[[adapter.fields]]
+id = "certificate_subject_common_name"
+label = "Certificate common name (blank generates)"
+help = "Blank generates the edge/device name. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = false
+max_bytes = 256
+default = ""
+
+[[adapter.fields]]
+id = "certificate_subject_organization"
+label = "Certificate organization"
+help = "Organization in the public client certificate. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = true
+max_bytes = 256
+default = "Kyubi"
+
+[[adapter.fields]]
+id = "certificate_subject_organizational_unit"
+label = "Certificate unit (blank generates)"
+help = "Blank generates the edge/device name. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = false
+max_bytes = 256
+default = ""
+
+[[adapter.fields]]
+id = "certificate_subject_country"
+label = "Certificate country code"
+help = "Two ASCII letters for the certificate country. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = true
+max_bytes = 2
+default = "IE"
+
+[[adapter.fields]]
+id = "certificate_subject_state"
+label = "Certificate state / region"
+help = "State or region in the public client certificate. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = false
+max_bytes = 256
+default = "Dublin"
