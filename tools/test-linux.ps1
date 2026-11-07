@@ -2,7 +2,7 @@
 param(
     [ValidateSet('linux/amd64', 'linux/arm64')]
     [string]$Platform = 'linux/amd64',
-    [ValidateSet('Certificates', 'Configuration', 'Recovery')]
+    [ValidateSet('Certificates', 'Configuration', 'Connections', 'Recovery')]
     [string]$Suite = 'Certificates'
 )
 
@@ -41,7 +41,9 @@ try {
     # Named caches are Linux-only and separated by architecture. No host Docker socket.
     # WAL fixtures must use the volume's real filesystem, not container overlay.
     $checks = 'mkdir -p /build/test-tmp; export TMPDIR=/build/test-tmp; id; uname -sm; rustc --version; cargo fmt --all --check; '
-    if ($Suite -eq 'Recovery') {
+    if ($Suite -eq 'Connections') {
+        $checks += 'cargo clippy --locked -p kyubi-core -p kyubi-connectors -p kyubi-tui -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-bin --bin kyubi workspace::ui::tests; cargo test --locked -p kyubi-bin --bin kyubi workspace::tests; cargo test --locked -p kyubi-tui --test connection_setup --test workspace_screens; cargo test --locked -p kyubi-connectors --test setup_browse --test opcua_config'
+    } elseif ($Suite -eq 'Recovery') {
         $checks += 'cargo clippy --locked -p kyubi-connectors -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-bin --bin kyubi run_backfill::tests; cargo test --locked -p kyubi-bin --bin kyubi workspace::ui::tests; cargo test --locked -p kyubi-connectors --lib opcua::backfill::tests; cargo test --locked -p kyubi-connectors --lib opcua::read_limits::tests; cargo test --locked -p kyubi-connectors --test setup_browse --test opcua_config; cargo test --locked -p kyubi-bin --test backfill_history read_limits_reach_native_source_and_multiple_tag_wire_requests; cargo test --locked -p kyubi-bin --test backfill_history a_gap_is_filled_from_the_servers_history -- --nocapture'
     } else {
         $packages = if ($Suite -eq 'Configuration') { '-p kyubi-config -p kyubi-tui' } else { '-p kyubi-fs -p kyubi-security -p kyubi-ingest-json' }

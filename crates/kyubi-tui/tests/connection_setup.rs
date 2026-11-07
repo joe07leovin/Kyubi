@@ -48,6 +48,104 @@ fn text(shell: &mut Shell, width: u16, height: u16) -> String {
         .unwrap();
     kyubi_tui::render::plain_text(terminal.backend().buffer())
 }
+
+#[test]
+fn existing_connection_edit_uses_declared_fields_and_keeps_identity_read_only() {
+    let (mut shell, state) = shell();
+    let mut model = adapter();
+    let mut identity = model.fields[0].clone();
+    identity.id = "identity".into();
+    identity.label = "Identity".into();
+    model.fields.insert(0, identity);
+    let draft = kyubi_core::connection_setup::SetupDraft {
+        adapter: model.id.clone(),
+        values: [
+            ("identity".into(), "stable".into()),
+            ("tenant".into(), "plant".into()),
+        ]
+        .into(),
+    };
+    state.lock().unwrap().setup_adapters = vec![model];
+    state.lock().unwrap().setup_edit = Some((draft, vec!["identity".into()]));
+    shell.configure.connections = vec![kyubi_core::mapping_workspace::WorkspaceConnection {
+        id: kyubi_core::DeviceId::new("business").unwrap(),
+        description: "Business source".into(),
+    }];
+    shell.key(key(KeyCode::Char('E')));
+    assert!(text(&mut shell, 80, 24).contains("Edit connection"));
+    assert!(text(&mut shell, 160, 50).contains("Identity [fixed]"));
+    shell.key(key(KeyCode::Backspace));
+    assert!(text(&mut shell, 100, 28).contains("read-only"));
+    shell.key(key(KeyCode::Tab));
+    shell.key(key(KeyCode::Char('2')));
+    shell.key(key(KeyCode::Enter));
+    shell.tick();
+    let tested = state.lock().unwrap().setup_tested.clone().unwrap();
+    assert_eq!(tested.values["identity"], "stable");
+    assert_eq!(tested.values["tenant"], "plant2");
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    shell.key(key(KeyCode::Esc));
+    assert!(!state.lock().unwrap().setup_confirmed);
+    shell.key(key(KeyCode::Esc));
+    assert!(matches!(shell.configure.screen, Screen::Review));
+}
+
+#[test]
+fn existing_fixed_values_have_wrapped_scrollable_details_at_both_sizes() {
+    for (width, height) in [(80, 24), (160, 50)] {
+        let (mut shell, state) = shell();
+        let mut model = adapter();
+        model.fields[0].max_bytes = std::num::NonZeroUsize::new(2048).unwrap();
+        let draft = kyubi_core::connection_setup::SetupDraft {
+            adapter: model.id.clone(),
+            values: [("tenant".into(), format!("{}TAIL", "segment/".repeat(80)))].into(),
+        };
+        state.lock().unwrap().setup_adapters = vec![model];
+        state.lock().unwrap().setup_edit = Some((draft, vec!["tenant".into()]));
+        shell.configure.connections = vec![kyubi_core::mapping_workspace::WorkspaceConnection {
+            id: kyubi_core::DeviceId::new("business").unwrap(),
+            description: "Business source".into(),
+        }];
+        shell.key(key(KeyCode::Char('E')));
+        shell.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
+        assert!(text(&mut shell, width, height).contains("Setting details"));
+        let mut accessible = false;
+        for _ in 0..20 {
+            if text(&mut shell, width, height).contains("TAIL") {
+                accessible = true;
+                break;
+            }
+            shell.key(key(KeyCode::PageDown));
+        }
+        assert!(accessible, "complete fixed value must be accessible");
+        shell.key(key(KeyCode::Esc));
+        assert!(state.lock().unwrap().setup_tested.is_none());
+        assert!(!state.lock().unwrap().setup_confirmed);
+    }
+}
+
+#[test]
+fn edit_mode_does_not_require_an_adapter_to_lock_a_visible_field() {
+    let (mut shell, state) = shell();
+    let model = adapter();
+    state.lock().unwrap().setup_edit = Some((
+        kyubi_core::connection_setup::SetupDraft {
+            adapter: model.id,
+            values: [("tenant".into(), "plant".into())].into(),
+        },
+        Vec::new(),
+    ));
+    shell.configure.connections = vec![kyubi_core::mapping_workspace::WorkspaceConnection {
+        id: kyubi_core::DeviceId::new("business").unwrap(),
+        description: "Business source".into(),
+    }];
+    shell.key(key(KeyCode::Char('E')));
+    assert!(text(&mut shell, 80, 24).contains("Edit connection"));
+    shell.key(key(KeyCode::Char('2')));
+    shell.key(key(KeyCode::Esc));
+    assert!(matches!(shell.configure.screen, Screen::Review));
+    assert!(!state.lock().unwrap().setup_confirmed);
+}
 #[test]
 fn arbitrary_business_fields_test_and_confirm_through_normal_configure_entry() {
     let (mut shell, state) = shell();

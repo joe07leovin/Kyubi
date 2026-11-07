@@ -1107,6 +1107,10 @@ impl WorkspaceApp {
             return false;
         }
         if key.code == KeyCode::Char('A') {
+            if let Err(text) = self.io.reset_setup() {
+                self.screen = Screen::Problem { text, scroll: 0 };
+                return false;
+            }
             let adapters = match self.io.setup_adapters() {
                 Ok(adapters) => adapters,
                 Err(text) => {
@@ -1118,6 +1122,25 @@ impl WorkspaceApp {
                 Screen::ConnectionPreview(ConnectionPreviewForm::default())
             } else {
                 Screen::Setup(crate::connection_setup::SetupScreen::new(adapters))
+            };
+            return false;
+        }
+        if key.code == KeyCode::Char('E') {
+            let result = self
+                .connections
+                .get(self.connection)
+                .ok_or_else(|| "Choose a connection first".to_owned())
+                .and_then(|connection| self.io.edit_connection_settings(&connection.id))
+                .and_then(|(draft, immutable)| {
+                    crate::connection_setup::SetupScreen::for_edit(
+                        self.io.setup_adapters()?,
+                        draft,
+                        immutable,
+                    )
+                });
+            self.screen = match result {
+                Ok(form) => Screen::Setup(form),
+                Err(text) => Screen::Problem { text, scroll: 0 },
             };
             return false;
         }

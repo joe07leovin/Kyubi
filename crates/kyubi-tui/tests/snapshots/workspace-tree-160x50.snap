@@ -48,7 +48,7 @@ TEXT 160x50
 ╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 Yes 0 | No 0 | Not sure 4 | Draft saved / unchanged
 All discovered signals: 4 visible signals selected; hidden selection cleared. * toggles.
-Ctrl+G settings | Tab signals | Enter browse | r refresh | ? help | q quit
+Ctrl+G settings | E edit | Tab focus | Enter browse | r refresh | ? help | q quit
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-159 Reset/Reset/BOLD
 01:000-000 Cyan/Reset/NONE

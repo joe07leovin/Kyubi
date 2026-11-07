@@ -320,6 +320,18 @@ pub trait WorkspaceIo: Send {
     fn take_setup_draft(&mut self) -> Option<crate::connection_setup::SetupDraft> {
         None
     }
+    /// Start a new setup session, clearing any prior existing-connection target.
+    fn reset_setup(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    /// Existing connection settings and immutable field IDs, supplied by its owner.
+    /// The host must enforce those immutable values independently of presentation.
+    fn edit_connection_settings(
+        &mut self,
+        _connection: &crate::DeviceId,
+    ) -> Result<(crate::connection_setup::SetupDraft, Vec<String>), String> {
+        Err("Settings editing is unavailable for this connection".into())
+    }
     /// Begin a bounded, read-only test of these exact settings.
     fn start_setup_test(
         &mut self,

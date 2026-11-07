@@ -38,6 +38,7 @@ struct Discovery {
 
 /// Production composition; no adapter types cross into the terminal crate.
 struct Backend {
+    editing_settings: Option<EditingSettings>,
     policy: kyubi_core::configuration::ConfigurationPolicy,
     setup_declarations: Result<kyubi_config::setup::DeclarationRegistry, String>,
     initial_setup: Option<kyubi_core::connection_setup::SetupDraft>,
@@ -66,6 +67,14 @@ struct Backend {
     cancel: CancellationToken,
     running: Arc<AtomicBool>,
     _lock: crate::mapping_export::DestinationLock,
+}
+
+struct EditingSettings {
+    store: PathBuf,
+    opening: kyubi_core::connection_setup::SetupDraft,
+    base: String,
+    pending: Option<kyubi_core::connection_setup::SetupDraft>,
+    tested: Option<kyubi_core::connection_setup::SetupDraft>,
 }
 
 /// Open configured connections directly, resuming a retained draft if present.
@@ -165,6 +174,7 @@ impl Backend {
         Ok(Self {
             setup_declarations,
             initial_setup: None,
+            editing_settings: None,
             policy,
             config: config.to_owned(),
             storage: kyubi_core::ports::WorkspaceStoragePaths {
@@ -431,6 +441,20 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
         )
         .build()?;
     let edge = channels.edge_id(None)?;
+    preview_device(
+        config,
+        &device,
+        &edge,
+        &format!("{}\n{}", options.browse.summary(), options.tuning.summary()),
+    )
+}
+
+fn preview_device(
+    config: &Path,
+    device: &kyubi_connectors::opcua::OpcUaDevice,
+    edge: &kyubi_core::EdgeId,
+    settings_summary: &str,
+) -> anyhow::Result<String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -443,7 +467,7 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
                 .browse_timeout_ms
                 .get(),
         ),
-        crate::browse::with_session(&device, &edge, async |session| {
+        crate::browse::with_session(device, edge, async |session| {
             Ok(
                 kyubi_connectors::opcua::browse(session, &device.browse, Default::default())
                     .await?,
@@ -456,10 +480,9 @@ fn preview_connection(config: &Path, draft: &ConnectionPreviewDraft) -> anyhow::
         " (browse limit reached)"
     };
     let mut summary = format!(
-        "Connected. Discovered {} signals{scope}.\n{}\n{}",
+        "Connected. Discovered {} signals{scope}.\n{}",
         report.variables.len(),
-        options.browse.summary(),
-        options.tuning.summary()
+        settings_summary
     );
     if let Some(first) = report.variables.first() {
         use std::fmt::Write as _;
@@ -698,19 +721,18 @@ fn established_workspace(config: &Path) -> anyhow::Result<bool> {
         || mapping_bundle::current(&store)?.mapping.try_exists()?)
 }
 
-struct AdditionalConnection {
-    digest: String,
-    collection_base: String,
-    mapping_base: String,
-    collection: Vec<u8>,
-    mapping: Vec<u8>,
-    description: String,
-}
-
-/// Rebase only an already-applied draft across empty connection additions.
+/// Rebase only an already-applied draft across empty additions or reviewed settings.
 /// Saved engineer edits, mapping changes and nonempty collection changes refuse.
 fn applied_draft_collection(config: &Path, saved: &Saved) -> anyhow::Result<Option<Collection>> {
     let store = crate::state::store(config);
+    applied_draft_collection_at(config, saved, &store)
+}
+
+fn applied_draft_collection_at(
+    config: &Path,
+    saved: &Saved,
+    store: &Path,
+) -> anyhow::Result<Option<Collection>> {
     if saved.version != 1
         || serde_json::to_vec(&saved.collection)? != serde_json::to_vec(&saved.original_collection)?
     {
@@ -719,11 +741,11 @@ fn applied_draft_collection(config: &Path, saved: &Saved) -> anyhow::Result<Opti
     let Some(metadata) = kyubi_mapping_csv::read_export_metadata(saved.mapping.as_bytes())? else {
         return Ok(None);
     };
-    let mapping_base = mapping_commit::head_digest(&store)?;
+    let mapping_base = mapping_commit::head_digest(store)?;
     if mapping_base == "none" || metadata.base_digest != mapping_base {
         return Ok(None);
     }
-    let current_mapping = std::fs::read(mapping_bundle::current(&store)?.mapping)?;
+    let current_mapping = std::fs::read(mapping_bundle::current(store)?.mapping)?;
     if kyubi_mapping_csv::write_mapping(&kyubi_mapping_csv::read_mapping(
         saved.mapping.as_bytes(),
     )?)? != kyubi_mapping_csv::write_mapping(&kyubi_mapping_csv::read_mapping(
@@ -731,8 +753,9 @@ fn applied_draft_collection(config: &Path, saved: &Saved) -> anyhow::Result<Opti
     )?)? {
         return Ok(None);
     }
-    let current = capture(config, &store)?;
+    let current = capture(config, store)?;
     let mut previous = current.clone();
+    previous.opcua_settings = saved.collection.opcua_settings.clone();
     let added: BTreeSet<_> = current
         .opcua_connections
         .iter()
@@ -775,16 +798,7 @@ fn additional_connection_candidate(
     if mapping_bundle::read_marker(&store)?.is_some() {
         anyhow::bail!("Resolve the pending revision before adding a connection");
     }
-    let draft_path = crate::state::dir(config).join(DRAFT);
-    let retained = file_digest(&draft_path)?;
-    if retained.is_some() {
-        let saved: Saved = serde_json::from_slice(&std::fs::read(&draft_path)?)?;
-        if applied_draft_collection(config, &saved)?.is_none() {
-            anyhow::bail!(
-                "Apply or explicitly retain unresolved mapping edits before adding a connection"
-            );
-        }
-    }
+    let retained = retained_connection_guard(config, &store)?;
     let device = read_connection_proposal(config, proposal)?;
     let active = load_for_edit(config)?;
     if active
@@ -807,28 +821,12 @@ fn additional_connection_candidate(
         id: device.id.clone(),
         channels: Vec::new(),
     });
-    let collection = serde_json::to_vec_pretty(&collection)?;
-    validate_collection(config, &collection)?;
-    let mapping_base = mapping_commit::head_digest(&store)?;
-    let mapping = if mapping_base == "none" {
-        kyubi_mapping_csv::write_mapping(&[])?
-    } else {
-        std::fs::read(mapping_bundle::current(&store)?.mapping)?
-    };
-    let collection_base = collection_head(config, &store)?;
-    let digest = mapping_commit::digest_of(&serde_json::to_vec(&(
-        &mapping_base,
-        &collection_base,
-        &collection,
-        &retained,
-    ))?);
-    Ok(AdditionalConnection {
-        digest,
-        mapping_base,
-        collection_base,
-        mapping,
+    connection_change(
+        config,
+        &store,
         collection,
-        description: format!(
+        retained,
+        format!(
             "{} at {} (PKI: {})\n{}\n{}",
             device.id,
             device.endpoint,
@@ -839,8 +837,9 @@ fn additional_connection_candidate(
             ),
             device.tuning()?.summary()
         ),
-    })
+    )
 }
+
 fn confirm_additional_connection(
     config: &Path,
     proposal: &Path,
@@ -848,38 +847,155 @@ fn confirm_additional_connection(
     by: Option<&str>,
 ) -> anyhow::Result<String> {
     let candidate = additional_connection_candidate(config, proposal)?;
-    if candidate.digest != expected {
-        anyhow::bail!("Workspace configuration or proposal changed; review the connection again");
+    commit_connection_change(config, candidate, expected, by)
+}
+
+fn settings_candidate(
+    config: &Path,
+    editing: &EditingSettings,
+    draft: &kyubi_core::connection_setup::SetupDraft,
+) -> anyhow::Result<(AdditionalConnection, Channels, String)> {
+    Channels::load(config)?;
+    anyhow::ensure!(
+        crate::state::dir(config).join(crate::state::STORE) == editing.store,
+        "Workspace location changed; reopen the settings editor"
+    );
+    let store = editing.store.clone();
+    let _revision = crate::mapping_export::lock_destination(&store)?;
+    mapping_commit::verify_active(&store)?;
+    anyhow::ensure!(
+        mapping_bundle::read_marker(&store)?.is_none(),
+        "Resolve the pending revision before editing settings"
+    );
+    anyhow::ensure!(
+        collection_head(config, &store)? == editing.base,
+        "Connection configuration changed; reopen the settings editor"
+    );
+    for key in ["id", "endpoint", "trust_directory"] {
+        anyhow::ensure!(
+            draft.values.get(key) == editing.opening.values.get(key),
+            "Connection identity and trust cannot change in the settings editor"
+        );
     }
-    let store = crate::state::store(config);
+    let schema = opcua_setup_schema(
+        crate::settings::effective(config)?
+            .runtime
+            .runtime_input_max_bytes,
+    )
+    .map_err(anyhow::Error::msg)?;
+    schema
+        .validate_draft_details(draft)
+        .map_err(anyhow::Error::msg)?;
+    let values = draft
+        .values
+        .iter()
+        .filter(|(key, _)| !matches!(key.as_str(), "id" | "endpoint" | "trust_directory"))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    let options = kyubi_connectors::opcua::SetupOptions::from_settings(&values)
+        .map_err(anyhow::Error::msg)?;
+    let id = draft
+        .values
+        .get("id")
+        .ok_or_else(|| anyhow!("Missing connection identity"))?;
+    let retained = retained_connection_guard(config, &store)?;
+    let mut collection = capture(config, &store)?;
+    collection
+        .opcua_settings
+        .retain(|settings| &settings.id != id);
+    collection.opcua_settings.push(OpcUaSettings {
+        id: id.clone(),
+        browse: options.browse.clone(),
+        tuning: options.tuning.clone(),
+    });
+    let summary = kyubi_connectors::opcua::SetupOptions::describe_changes(
+        &editing.opening.values,
+        &draft.values,
+    )
+    .map_err(anyhow::Error::msg)?;
+    anyhow::ensure!(!summary.is_empty(), "No settings changed");
+    let candidate = connection_change(config, &store, collection, retained, summary.clone())?;
     let active = validate_collection(config, &candidate.collection)?;
-    let change = kyubi_core::MappingChange {
-        by: crate::mapping_history::who(by)?,
-        at: crate::log_view::now(),
-        file: "connection-proposal.toml".into(),
-        added: 0,
-        changed: 0,
-        removed: 0,
-        approved: Default::default(),
-        provenance: None,
-    };
-    mapping_commit::commit_inner(
-        &store,
-        &candidate.mapping,
-        None,
-        &active.edge_id(None)?,
-        change,
-        &candidate.mapping_base,
-        Some(mapping_commit::CollectionCommit {
-            config,
-            expected: &candidate.collection_base,
-            bytes: &candidate.collection,
-        }),
-    )?;
-    Ok(candidate.description)
+    Ok((candidate, active, summary))
+}
+
+fn retained_connection_guard(config: &Path, store: &Path) -> anyhow::Result<Option<String>> {
+    let path = store.with_file_name(DRAFT);
+    let retained = file_digest(&path)?;
+    if retained.is_some() {
+        let saved: Saved = serde_json::from_slice(&std::fs::read(&path)?)?;
+        anyhow::ensure!(
+            applied_draft_collection_at(config, &saved, store)?.is_some(),
+            "Apply or explicitly retain unresolved mapping edits before changing connection settings"
+        );
+    }
+    Ok(retained)
 }
 
 impl WorkspaceIo for Backend {
+    fn reset_setup(&mut self) -> Result<(), String> {
+        if self.connection_worker.is_some() || self.setup_action_worker.is_some() {
+            return Err("Wait for the current setup operation to finish".into());
+        }
+        self.editing_settings = None;
+        self.verified_connection = None;
+        self.saved_connection = None;
+        Ok(())
+    }
+    fn edit_connection_settings(
+        &mut self,
+        connection: &DeviceId,
+    ) -> Result<(kyubi_core::connection_setup::SetupDraft, Vec<String>), String> {
+        self.reset_setup()?;
+        let result = (|| -> anyhow::Result<_> {
+            Channels::load(&self.config)?;
+            anyhow::ensure!(
+                crate::state::dir(&self.config) == self.storage.state,
+                "Workspace location changed; reopen Kyubi"
+            );
+            let store = self.storage.state.join(crate::state::STORE);
+            let _revision = crate::mapping_export::lock_destination(&store)?;
+            mapping_commit::verify_active(&store)?;
+            let collection = capture(&self.config, &store)?;
+            let document = connection_document(&config_text(&self.config)?, &collection)?;
+            let device = document
+                .get("opcua")
+                .and_then(|v| v.get("device"))
+                .and_then(toml::Value::as_array)
+                .and_then(|devices| {
+                    devices.iter().find(|device| {
+                        device.get("id").and_then(toml::Value::as_str) == Some(connection.as_str())
+                    })
+                })
+                .and_then(toml::Value::as_table)
+                .ok_or_else(|| anyhow!("Connection settings are unavailable"))?;
+            let schema = opcua_setup_schema(self.policy.runtime.runtime_input_max_bytes)
+                .map_err(anyhow::Error::msg)?;
+            let draft = kyubi_core::connection_setup::SetupDraft {
+                adapter: schema.id.clone(),
+                values: kyubi_connectors::opcua::SetupOptions::values_from_document(device)
+                    .map_err(anyhow::Error::msg)?,
+            };
+            schema
+                .validate_draft_details(&draft)
+                .map_err(anyhow::Error::msg)?;
+            let base = collection_head(&self.config, &store)?;
+            Ok((draft, base))
+        })()
+        .map_err(|error| format!("{error:#}"))?;
+        let (draft, base) = result;
+        self.editing_settings = Some(EditingSettings {
+            store: self.storage.state.join(crate::state::STORE),
+            opening: draft.clone(),
+            base,
+            pending: None,
+            tested: None,
+        });
+        Ok((
+            draft,
+            vec!["id".into(), "endpoint".into(), "trust_directory".into()],
+        ))
+    }
     fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
         self.setup_declarations
             .as_ref()
@@ -893,12 +1009,51 @@ impl WorkspaceIo for Backend {
         &mut self,
         draft: &kyubi_core::connection_setup::SetupDraft,
     ) -> Result<(), String> {
+        if let Some(editing) = &mut self.editing_settings {
+            if self.connection_worker.is_some() || self.setup_action_worker.is_some() {
+                return Err("Wait for the current setup operation to finish".into());
+            }
+            let (_, active, summary) = settings_candidate(&self.config, editing, draft)
+                .map_err(|error| format!("{error:#}"))?;
+            let id = draft
+                .values
+                .get("id")
+                .ok_or("Missing connection identity")?;
+            let device = active
+                .opcua
+                .devices
+                .iter()
+                .find(|device| device.id.as_str() == id)
+                .cloned()
+                .ok_or("Connection is unavailable")?;
+            let edge = active.edge_id(None).map_err(|error| error.to_string())?;
+            let config = self.config.clone();
+            let diagnostics = self.diagnostics.clone();
+            self.connection_worker = Some(start_probe("kyubi-settings-test", move || {
+                let _diagnostics = tracing::dispatcher::set_default(&diagnostics);
+                preview_device(&config, &device, &edge, &summary)
+            })?);
+            editing.tested = None;
+            editing.pending = Some(draft.clone());
+            return Ok(());
+        }
         let legacy = opcua_setup_draft(&self.config, draft)?;
         self.start_connection_preview(&legacy)
     }
     fn poll_setup_test(
         &mut self,
     ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
+        if let Some(editing) = &mut self.editing_settings {
+            let result = poll_probe(&mut self.connection_worker)?;
+            let pending = editing.pending.take();
+            editing.tested = result.is_ok().then_some(pending).flatten();
+            return Some(
+                result.map(|summary| kyubi_core::connection_setup::SetupReport {
+                    summary: "Connection settings test passed".into(),
+                    details: vec![("Discovery".into(), summary)],
+                }),
+            );
+        }
         self.poll_connection_preview().map(|result| {
             result.map(|summary| kyubi_core::connection_setup::SetupReport {
                 summary: "Connection test passed".into(),
@@ -910,6 +1065,20 @@ impl WorkspaceIo for Backend {
         &mut self,
         draft: &kyubi_core::connection_setup::SetupDraft,
     ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+        if let Some(editing) = &self.editing_settings {
+            if editing.tested.as_ref() != Some(draft) {
+                return Err("Test these exact settings before review".into());
+            }
+            let (candidate, _, summary) = settings_candidate(&self.config, editing, draft)
+                .map_err(|error| format!("{error:#}"))?;
+            return Ok(kyubi_core::connection_setup::SetupReview {
+                digest: candidate.digest,
+                report: kyubi_core::connection_setup::SetupReport {
+                    summary: "Review existing connection settings".into(),
+                    details: vec![("Settings".into(), summary), ("Activation".into(), "Identity, trust, mappings and collection intent preserved. Restart collector to activate.".into())],
+                },
+            });
+        }
         let legacy = opcua_setup_draft(&self.config, draft)?;
         self.save_connection_proposal(&legacy)?;
         let review = self.review_first_connection(&legacy)?;
@@ -932,6 +1101,24 @@ impl WorkspaceIo for Backend {
         draft: &kyubi_core::connection_setup::SetupDraft,
         digest: &str,
     ) -> Result<String, String> {
+        if let Some(editing) = &self.editing_settings {
+            if editing.tested.as_ref() != Some(draft) {
+                return Err("Test these exact settings before confirmation".into());
+            }
+            // Backend owns the workspace draft lock for its entire lifetime.
+            let (candidate, _, _) = settings_candidate(&self.config, editing, draft)
+                .map_err(|error| format!("{error:#}"))?;
+            let store = candidate.store.clone();
+            let result =
+                commit_connection_change(&self.config, candidate, digest, self.by.as_deref())
+                    .map_err(|error| format!("{error:#}"))?;
+            self.collection = capture(&self.config, &store)
+                .map_err(|error| format!("Settings saved; reopen to refresh: {error:#}"))?;
+            self.editing_settings = None;
+            return Ok(format!(
+                "Settings saved. Restart collector to activate.\n{result}"
+            ));
+        }
         let legacy = opcua_setup_draft(&self.config, draft)?;
         self.confirm_first_connection(&legacy, digest)
     }
@@ -940,6 +1127,9 @@ impl WorkspaceIo for Backend {
         draft: &kyubi_core::connection_setup::SetupDraft,
         action: &str,
     ) -> Result<kyubi_core::connection_setup::SetupReview, String> {
+        if self.editing_settings.is_some() {
+            return Err("Connection settings preserve existing trust. Leave this editor to prepare certificate changes.".into());
+        }
         if self.connection_worker.is_some() || self.setup_action_worker.is_some() {
             return Err("Wait for the current setup operation to finish".into());
         }
@@ -957,6 +1147,9 @@ impl WorkspaceIo for Backend {
         action: &str,
         digest: &str,
     ) -> Result<(), String> {
+        if self.editing_settings.is_some() {
+            return Err("Connection settings preserve existing trust; leave the editor to prepare identity changes".into());
+        }
         self.review_setup_action(draft, action)?;
         let draft = opcua_setup_draft(&self.config, draft)?;
         let observed = self

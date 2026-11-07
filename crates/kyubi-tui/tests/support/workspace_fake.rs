@@ -76,6 +76,7 @@ pub struct State {
     pub business_delivery_started: bool,
     pub setup_adapters: Vec<kyubi_core::connection_setup::SetupAdapter>,
     pub setup_initial: Option<kyubi_core::connection_setup::SetupDraft>,
+    pub setup_edit: Option<(kyubi_core::connection_setup::SetupDraft, Vec<String>)>,
     pub setup_tested: Option<kyubi_core::connection_setup::SetupDraft>,
     pub setup_confirmed: bool,
     pub setup_action_started: bool,
@@ -153,6 +154,17 @@ impl WorkspaceIo for Fake {
     }
     fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
         Ok(self.state.lock().unwrap().setup_adapters.clone())
+    }
+    fn edit_connection_settings(
+        &mut self,
+        _connection: &DeviceId,
+    ) -> Result<(kyubi_core::connection_setup::SetupDraft, Vec<String>), String> {
+        self.state
+            .lock()
+            .unwrap()
+            .setup_edit
+            .clone()
+            .ok_or_else(|| "Settings unavailable".into())
     }
     fn start_setup_test(
         &mut self,

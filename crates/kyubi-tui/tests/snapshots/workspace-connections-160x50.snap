@@ -2,8 +2,8 @@ TEXT 160x50
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
 ╭Plant structure───────────────────╮╭ Browse a connection ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │                                  ││Select a connection and press Enter to discover its signals.                                                              │
-│ ▸ batch-plc                      ││m Model   o Ontology                                                                                                      │
-│   Not browsed                    ││                                                                                                                          │
+│ ▸ batch-plc                      ││E Edit connection settings                                                                                                │
+│   Not browsed                    ││m Model   o Ontology                                                                                                      │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
@@ -48,7 +48,7 @@ TEXT 160x50
 ╰──────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 All discovered signals: Choose a connection and press Enter to browse metadata. No live readings.
-Ctrl+G settings | Tab signals | Enter browse | r refresh | ? help | q quit
+Ctrl+G settings | E edit | Tab focus | Enter browse | r refresh | ? help | q quit
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-159 Reset/Reset/BOLD
 01:000-000 Cyan/Reset/NONE

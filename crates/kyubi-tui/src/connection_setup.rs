@@ -18,6 +18,8 @@ pub struct SetupScreen {
     adapters: Vec<SetupAdapter>,
     selected: usize,
     draft: Option<SetupDraft>,
+    immutable: Vec<String>,
+    editing: bool,
     field: usize,
     pending: bool,
     tested: bool,
@@ -32,6 +34,29 @@ pub struct SetupScreen {
     report_scroll: u16,
 }
 impl SetupScreen {
+    /// Reuse the declared form for settings whose identity is fixed by the host.
+    pub fn for_edit(
+        adapters: Vec<SetupAdapter>,
+        draft: SetupDraft,
+        immutable: Vec<String>,
+    ) -> Result<Self, String> {
+        let mut form = Self::from_draft(adapters, draft)?;
+        if immutable.iter().any(|id| {
+            !form.adapters[form.selected]
+                .fields
+                .iter()
+                .any(|f| &f.id == id)
+        }) {
+            return Err("Invalid immutable settings declaration".into());
+        }
+        form.immutable = immutable;
+        form.editing = true;
+        form.result = Some(Ok(SetupReport {
+            summary: "Edit connection settings".into(),
+            details: vec![("Identity".into(), "Identity fields are read-only. Test, review and confirm changes; restart the collector to activate.".into())],
+        }));
+        Ok(form)
+    }
     /// Open a validated candidate in the same form, with testing/review still required.
     pub fn from_draft(adapters: Vec<SetupAdapter>, draft: SetupDraft) -> Result<Self, String> {
         let mut form = Self::new(adapters);
@@ -55,6 +80,8 @@ impl SetupScreen {
             adapters: if valid { adapters } else { Vec::new() },
             selected: 0,
             draft: None,
+            immutable: Vec::new(),
+            editing: false,
             field: 0,
             pending: false,
             tested: false,
@@ -97,6 +124,14 @@ impl SetupScreen {
     /// Distinguish successful configuration from simply leaving the form.
     pub fn did_configure(&self) -> bool {
         self.configured
+    }
+    /// Whether the exact current settings passed their read-only test.
+    pub fn ready_for_review(&self) -> bool {
+        self.tested && !self.pending
+    }
+    /// Whether an explicit review is waiting for confirmation.
+    pub fn reviewing(&self) -> bool {
+        self.review.is_some()
     }
     /// True closes the form. Activation messages go back to the workspace.
     pub fn key(
@@ -210,6 +245,9 @@ impl SetupScreen {
             return false;
         }
         if key.code == KeyCode::Esc {
+            if self.editing {
+                return true;
+            }
             if self.draft.take().is_some() {
                 self.result = None;
                 self.tested = false;
@@ -240,7 +278,38 @@ impl SetupScreen {
             }
             return false;
         };
+        if self.immutable.contains(&adapter.fields[self.field].id)
+            && matches!(
+                key.code,
+                KeyCode::Backspace | KeyCode::Left | KeyCode::Right | KeyCode::Char(_)
+            )
+            && !key.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            self.result = Some(Err(
+                "Identity field is read-only in the settings editor".into()
+            ));
+            return false;
+        }
         match key.code {
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                let field = &adapter.fields[self.field];
+                self.result = Some(Ok(SetupReport {
+                    summary: "Setting details".into(),
+                    details: vec![
+                        ("Setting".into(), field.label.clone()),
+                        (
+                            "Value".into(),
+                            field.display_value(
+                                draft.values.get(&field.id).map_or("", String::as_str),
+                            ),
+                        ),
+                        ("Help".into(), field.help.clone()),
+                        ("Allowed values".into(), field.constraints()),
+                    ],
+                }));
+                self.report_scroll = 0;
+                self.action_report = true;
+            }
             KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 self.actions_open = true;
                 self.action_cursor = 0;
@@ -341,7 +410,7 @@ impl SetupScreen {
         } else if self.actions_open {
             "Adapter preparation"
         } else if self.action_report {
-            "Preparation result"
+            "Details"
         } else if self.draft.is_some() {
             "Settings"
         } else {
@@ -349,7 +418,14 @@ impl SetupScreen {
         };
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled("Add connection  ", t.heading()),
+                Span::styled(
+                    if self.editing {
+                        "Edit connection  "
+                    } else {
+                        "Add connection  "
+                    },
+                    t.heading(),
+                ),
                 Span::styled(stage, t.accent()),
             ]))
             .block(panel(" Connection setup ", t)),
@@ -400,8 +476,17 @@ impl SetupScreen {
         } else if let Some(draft) = &self.draft {
             if let Some(adapter) = self.adapters.get(self.selected) {
                 let rows = adapter.fields.iter().enumerate().map(|(index, field)| {
-                    let label =
-                        format!("{}{}", field.label, if field.required { " *" } else { "" });
+                    let label = format!(
+                        "{}{}",
+                        field.label,
+                        if self.immutable.contains(&field.id) {
+                            " [fixed]"
+                        } else if field.required {
+                            " *"
+                        } else {
+                            ""
+                        }
+                    );
                     let value = draft.values.get(&field.id).map_or("", String::as_str);
                     let row = Row::new(vec![label, field.display_value(value)]);
                     if index == self.field {
@@ -473,11 +558,13 @@ impl SetupScreen {
         }
         let hint = Line::styled(
             if self.action_report {
-                "↑↓/PgDn Details | Esc Settings; test the connection next"
+                "↑↓/PgDn Details | Esc Settings"
             } else if self.actions_open {
                 "↑↓ Select action | Enter Review | Esc Back"
             } else if self.review.is_some() {
                 "↑↓/PgDn Details | y Confirm reviewed action | Esc Back"
+            } else if self.editing {
+                "Tab Field | Ctrl+D Details | Enter Test | Ctrl+R Review | Esc Back"
             } else if self.draft.is_some() {
                 "Tab Field | ←→ Choice | Ctrl+P Prepare | Enter Test | Ctrl+R Review | Esc Back"
             } else {

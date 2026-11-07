@@ -115,6 +115,7 @@ fn inputs(config: &Path, root: &Path) -> WorkspaceApplyArgs {
         mapping,
         collection,
         collection_base: collection_head(config, &store).unwrap(),
+        settings_review: None,
         yes: true,
         by: Some("tester".into()),
     }

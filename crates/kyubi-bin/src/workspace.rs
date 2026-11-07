@@ -2,7 +2,7 @@
 //! Existing connection settings stay in the original configuration; reviewed
 //! OPC UA additions are kept with collection intent in immutable bundles.
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
 use kyubi_core::mapping_review::{ReviewFilter, ReviewSession};
@@ -15,6 +15,86 @@ use serde::{Deserialize, Serialize};
 use crate::channels::Channels;
 use crate::{mapping_bundle, mapping_commit};
 
+// Shared revision actions: UI and file workflows reuse the existing transaction.
+struct AdditionalConnection {
+    store: PathBuf,
+    digest: String,
+    collection_base: String,
+    mapping_base: String,
+    collection: Vec<u8>,
+    mapping: Vec<u8>,
+    description: String,
+}
+
+fn connection_change(
+    config: &Path,
+    store: &Path,
+    collection: Collection,
+    retained: Option<String>,
+    description: String,
+) -> anyhow::Result<AdditionalConnection> {
+    let collection = serde_json::to_vec_pretty(&collection)?;
+    validate_collection(config, &collection)?;
+    let mapping_base = mapping_commit::head_digest(store)?;
+    let mapping = if mapping_base == "none" {
+        kyubi_mapping_csv::write_mapping(&[])?
+    } else {
+        std::fs::read(mapping_bundle::current(store)?.mapping)?
+    };
+    let collection_base = collection_head(config, store)?;
+    let digest = mapping_commit::digest_of(&serde_json::to_vec(&(
+        &mapping_base,
+        &collection_base,
+        &collection,
+        &retained,
+    ))?);
+    Ok(AdditionalConnection {
+        store: store.to_owned(),
+        digest,
+        mapping_base,
+        collection_base,
+        mapping,
+        collection,
+        description,
+    })
+}
+fn commit_connection_change(
+    config: &Path,
+    candidate: AdditionalConnection,
+    expected: &str,
+    by: Option<&str>,
+) -> anyhow::Result<String> {
+    if candidate.digest != expected {
+        anyhow::bail!("Workspace configuration or proposal changed; review the connection again");
+    }
+    let store = &candidate.store;
+    let active = validate_collection(config, &candidate.collection)?;
+    let change = kyubi_core::MappingChange {
+        by: crate::mapping_history::who(by)?,
+        at: crate::log_view::now(),
+        file: "connection-proposal.toml".into(),
+        added: 0,
+        changed: 0,
+        removed: 0,
+        approved: Default::default(),
+        provenance: None,
+    };
+    mapping_commit::commit_inner(
+        store,
+        &candidate.mapping,
+        None,
+        &active.edge_id(None)?,
+        change,
+        &candidate.mapping_base,
+        Some(mapping_commit::CollectionCommit {
+            config,
+            expected: &candidate.collection_base,
+            bytes: &candidate.collection,
+        }),
+    )?;
+    Ok(candidate.description)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Collection {
@@ -26,6 +106,16 @@ pub(crate) struct Collection {
     /// Absent in older revisions; empty additions preserve their serialized shape.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opcua_connections: Vec<OpcUaConnection>,
+    /// Reviewed non-identity settings; absent historical revisions stay unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opcua_settings: Vec<OpcUaSettings>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OpcUaSettings {
+    pub id: String,
+    pub browse: kyubi_connectors::opcua::SetupBrowse,
+    pub tuning: kyubi_connectors::opcua::SetupTuning,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,12 +195,20 @@ fn overlay(
     collection: &Collection,
     enabled_only: bool,
 ) -> anyhow::Result<Channels> {
+    let mut document = connection_document(text, collection)?;
+    overlay_channels(config, &mut document, collection, enabled_only)
+}
+
+/// Resolve settings without copying identity or credential fields into revisions.
+fn connection_document(text: &str, collection: &Collection) -> anyhow::Result<toml::Value> {
     if collection.config_digest != mapping_commit::digest_of(text.as_bytes()) {
         return Err(anyhow!(
             "connection configuration changed; refresh and apply the workspace before run"
         ));
     }
-    let mut document: toml::Value = toml::from_str(text)?;
+    let mut document: toml::Value = toml::from_str(text).map_err(|_| {
+        anyhow!("Invalid connection configuration; validate channels.toml and reopen")
+    })?;
     if !collection.opcua_connections.is_empty() {
         let opcua = document
             .as_table_mut()
@@ -173,6 +271,36 @@ fn overlay(
             devices.push(toml::Value::Table(device));
         }
     }
+    let mut seen = BTreeSet::new();
+    for settings in &collection.opcua_settings {
+        anyhow::ensure!(seen.insert(&settings.id), "Duplicate connection settings");
+        let device = document
+            .get_mut("opcua")
+            .and_then(|value| value.get_mut("device"))
+            .and_then(toml::Value::as_array_mut)
+            .and_then(|devices| {
+                devices.iter_mut().find(|device| {
+                    device.get("id").and_then(toml::Value::as_str) == Some(&settings.id)
+                })
+            })
+            .and_then(toml::Value::as_table_mut)
+            .ok_or_else(|| anyhow!("Settings reference an unavailable connection"))?;
+        kyubi_connectors::opcua::SetupOptions {
+            browse: settings.browse.clone(),
+            tuning: settings.tuning.clone(),
+        }
+        .apply_to_document(device)
+        .map_err(anyhow::Error::msg)?;
+    }
+    Ok(document)
+}
+
+fn overlay_channels(
+    config: &Path,
+    document: &mut toml::Value,
+    collection: &Collection,
+    enabled_only: bool,
+) -> anyhow::Result<Channels> {
     let devices = document
         .get_mut("opcua")
         .and_then(|v| v.get_mut("device"))
@@ -252,6 +380,59 @@ fn overlay(
     Ok(channels)
 }
 
+fn settings_change_details(
+    config: &Path,
+    before: &Collection,
+    after: &Collection,
+) -> anyhow::Result<Vec<(String, String)>> {
+    let text = config_text(config)?;
+    let before = connection_document(&text, before)?;
+    let after = connection_document(&text, after)?;
+    let devices = |document: &toml::Value| -> Vec<toml::Table> {
+        document
+            .get("opcua")
+            .and_then(|value| value.get("device"))
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_table)
+            .cloned()
+            .collect()
+    };
+    let old = devices(&before);
+    let mut changes = Vec::new();
+    for device in devices(&after) {
+        let Some(id) = device.get("id").and_then(toml::Value::as_str) else {
+            continue;
+        };
+        let Some(previous) = old
+            .iter()
+            .find(|previous| previous.get("id").and_then(toml::Value::as_str) == Some(id))
+        else {
+            continue;
+        };
+        let before = kyubi_connectors::opcua::SetupOptions::values_from_document(previous)
+            .map_err(anyhow::Error::msg)?;
+        let after = kyubi_connectors::opcua::SetupOptions::values_from_document(&device)
+            .map_err(anyhow::Error::msg)?;
+        let summary = kyubi_connectors::opcua::SetupOptions::describe_changes(&before, &after)
+            .map_err(anyhow::Error::msg)?;
+        if !summary.is_empty() {
+            changes.push((id.to_owned(), summary));
+        }
+    }
+    Ok(changes)
+}
+
+fn settings_review_digest(base: &str, collection: &[u8], mapping: &[u8]) -> anyhow::Result<String> {
+    Ok(mapping_commit::digest_of(&serde_json::to_vec(&(
+        "kyubi-connection-settings-review-v1",
+        base,
+        collection,
+        mapping,
+    ))?))
+}
+
 fn sources(channels: &Channels) -> Vec<SourceChannel> {
     channels
         .opcua
@@ -313,6 +494,7 @@ pub(crate) fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection>
     Ok(Collection {
         version: 1,
         opcua_connections: Vec::new(),
+        opcua_settings: Vec::new(),
         config_digest: mapping_commit::digest_of(config_text(config)?.as_bytes()),
         devices: channels
             .opcua
@@ -489,10 +671,24 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
             }
         }
     }
+    let settings_changes =
+        settings_change_details(config, &capture(config, &store)?, &decode(&collection)?)?;
+    for (connection, summary) in &settings_changes {
+        println!("Connection settings ~ {connection}\n{summary}");
+    }
+    let settings_digest = settings_review_digest(&args.collection_base, &collection, &bytes)?;
+    if !settings_changes.is_empty() {
+        println!("Settings review: {settings_digest}");
+    }
     if !args.yes {
         println!("Preview only. Pass --yes to apply; run will require a restart.");
         return Ok(());
     }
+    anyhow::ensure!(
+        settings_changes.is_empty()
+            || args.settings_review.as_deref() == Some(settings_digest.as_str()),
+        "Settings changed; preview the exact files and pass --settings-review with its digest"
+    );
     let actor = crate::mapping_history::who(args.by.as_deref())?;
     let change = prepared.change(
         actor,

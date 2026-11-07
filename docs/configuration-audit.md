@@ -1,5 +1,104 @@
 # Configuration and coupling audit
 
+## Requested configuration closure pass (2026-11-07)
+
+User acceptance: finish roadmap milestone 1 in this pass, not just another
+numeric subgroup. Carry every item in the complete configuration checklist below
+and both rules.md contracts. Baseline private main 1724a78; preserve settings.rs
+and local-demo.ps1. Required outcomes: classify the full production inventory;
+owned declarations/defaults/units/ranges and activation for every tunable;
+file and shared TUI validation/update parity; non-default values reaching actual
+consumers; existing-connection editing; legacy/revision compatibility and stale,
+invalid, missing, corrupt, failed-activation/recovery checks; native event-loop
+and portable scoped gates; accurate documentation and local commits/private push.
+Do not close this request while any applicable item lacks evidence.
+
+First operator gap: F1 lacks existing-connection settings. Reuse adapter-owned
+settings conversion and the shared setup form, plus existing immutable combined
+mapping/collection transactions and CAS. Identity/trust/source channels must not
+silently change. Revisions continue to bind original configuration bytes and
+preserve original mappings, collection intent and WAL; running collectors need
+an explicit restart. Shared UI/application contracts must not gain vendor keys.
+Another adapter supplies its own settings rather than shared switches. External
+installed packages remain their own full acceptance requirement; this editor
+must not be relabelled as that capability. Test new/base/bundle connections,
+non-default file/form edits, reopen, stale and failed confirmation, cancellation,
+normal native event loop and real source behavior before delivery.
+
+Existing-connection editor evidence for this closure request:
+
+- VERIFIED scope/ownership: private main 1724a78; existing settings.rs state and
+  user local-demo excluded. Shared revision planning/commit stays in workspace.rs;
+  the terminal port delegates. Captured store identity is used throughout instead
+  of rediscovering a destination after an external configuration change.
+- VERIFIED agnosticism/reuse: the shared form receives opaque immutable field IDs,
+  uses declared labels/units and has no protocol imports. Adapter interpretation
+  stays in SetupOptions. A business-shaped independent form fixture exercises
+  the same editing/readonly/details controller; it is not a live business driver.
+  The existing writer/CAS/recovery action is reused for additions and updates.
+  The workspace already uses toml; the connector promotes its existing test/build
+  dependency to runtime for cold settings conversion, not a new package/service.
+- VERIFIED configuration/TUI: F1 E opens existing settings, with identity fields
+  visibly fixed; Ctrl+D wraps/scrolls complete values. Existing requested values
+  come from the resolved document rather than server-revised rates. Test/review/
+  explicit confirm, cancel, reopen and failed/stale paths share validation.
+  The optional settings list is an additive collection-reader extension; old
+  bytes/hashes are untouched, absent lists retain old behavior, old binaries fail
+  closed on the new extension. Base file changes invalidate the binding; overrides
+  live in the existing combined revision, not a competing store.
+- VERIFIED native event loop: on owned loopback simulator 127.0.0.1:64385, F1
+  changed output 256 to 3, tested 5441 signals, reviewed and saved. Reopening after
+  a file change showed 5; a tested 5-to-6 review was cancelled and the stored value
+  remained 5. Ctrl+D and Esc were exercised. Worker diagnostics now use the
+  existing workspace log; the final test had no diagnostics corrupting the TUI.
+  This fixture explicitly acknowledged None transport; it is not TLS qualification.
+- VERIFIED native file workflow: a scoped collection/mapping candidate reviewed
+  output 3 to 5 entries. Apply without --settings-review failed; the exact review
+  digest succeeded. The digest covers exact files and the opening collection base.
+  Combined workspace apply still applies its explicitly supplied mapping candidate;
+  TUI settings-only changes preserve active mapping bytes exactly. Historical
+  mapping/revision bytes are immutable in both paths. An unrelated full browse
+  candidate was refused rather than expanding collection. Native regression also
+  rejects a changed candidate byte after review and missing/invalid/duplicate
+  settings targets. A test fixture initially used the reserved legacy mapping.csv
+  path and triggered legitimate migration; it now uses settings-candidate.csv.
+- VERIFIED consumer/data: the ordinary controller test saved/reopened settings,
+  then a real Rust source collected and sealed a reading. Separately, file value
+  5 reached a reopened source and independent WAL verification; record and ACK head
+  15105bb6859ea78a19d06c8beac0827943dd0ad86611f549528f7621c6f5267c.
+  Original fixture config SHA256 stayed
+  866f1915fb4a560544e1664e8816778d309a5249be34c4fc8f9227e4906f8be4.
+  Existing 4/347-record sealed+ACK heads 514f7dfe.../10887b8e... still verify.
+- VERIFIED safety/resources: invalid/stale input, changed workspace locations,
+  failed network tests and forged fixed fields fail without activation. Settings
+  do not replace authentication, trust, source identities, channel selection or
+  approvals. Clean applied drafts rebase; unsaved engineer edits remain protected.
+  Source shutdown drains and errors are checked. No device writes, private-key
+  export, trust bypass or WAL format change is introduced. The initial redundant
+  self-lock was caught by regression and removed; the backend retains its lock.
+- VERIFIED native scoped gates: fmt; affected core/connectors/TUI/bin all-target
+  Clippy -D warnings; 34 workspace UI and 8 collection transaction tests; 13 setup
+  controller and 4 screen tests at 80x24/160x50; 43 adapter config and 8 setup tests.
+  Logs TEMP/kyubi-existing-settings-*.log. Explicit live file/UI test runs are
+  distinguished from optional tests returning when no endpoint is configured.
+- VERIFIED portable recovery baseline: Linux amd64 Recovery passed with 553
+  values, no missing/violations, and native multi-tag wire checks; log
+  TEMP/kyubi-certificate-check-2701408f07d049868e2d078c0b39aef6.log.
+  Final focused Linux amd64 Connections passed with the captured-store ownership
+  fix, edit-mode variation and exact-file guard, including 34 workspace, 8
+  collection, 13 setup controller, 4 screen and 43+8 adapter checks. Log:
+  TEMP/kyubi-certificate-check-bc242da61b6a4e99843438ff84f30401.log.
+  This gate first exposed write admission using the read fallback on invalid
+  config. Separate prerequisite d8a70a9 validates before directory/lock creation;
+  its strengthened regression checks the actual connector policy cause and no
+  output file. Native repeated the rejection. No ignored/full-workspace tests.
+- UNFINISHED: the full configuration checklist below remains binding. Remaining
+  OPC UA internals/channel settings, MQTT and transitional Python configuration
+  coverage and full inventory still need closure. Installed-package/native/external
+  lifecycle, business setup and platform/hardware/regulatory qualification are not
+  established by these editor tests. SSH publication is still authentication-blocked;
+  local commits remain authorized.
+
 ## Active read-path queue and request budgets
 
 Before editing: private main 739e367, rules.md and relevant OPC UA/Windows/
@@ -656,7 +755,7 @@ production claims. These unresolved groups remain on the checklist above:
 | `kyubi-bin/src/run_backfill.rs` | Recovery host policy implemented for rescan/settle, queued jobs, recent dedupe capacity, read slack, timestamp probing and live-load threshold; verified in scoped native tests and config/TUI Linux checks. Core planner and adapter history policies below remain separate unfinished items. |
 | `kyubi-bin/src/run.rs` | Implemented in collector.*: slow-append warning, startup/reconnect window and cooperative yield budgets; default dedupe tolerance preserves explicit connection overrides. |
 | `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
-| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits now capture adapter-declared defaults with file/new-connection F1 access. UNFINISHED: existing-connection F1 editing, keepalive and per-channel sampling/queue policy; this is not complete configuration coverage. |
+| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (31 non-identity fields). UNFINISHED: keepalive and per-channel sampling/queue policy plus remaining internals below; this is not complete configuration coverage. |
 | `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. UNFINISHED: certificate check/warning timing, low-level browse reference/node grouping and supertype traversal, history retry count and remaining session probes. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
 | `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. MQTT transport keepalive/connect/failover/reconnect/disconnect and PublisherConfig defaults remain adapter-owned; existing file overrides must be declared in the next adapter pass. Assigned ports and binary discriminants are protocol definitions. |
 | `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. |

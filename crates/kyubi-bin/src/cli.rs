@@ -805,6 +805,9 @@ pub struct WorkspaceApplyArgs {
     /// Collection base printed by workspace export; compared again under lock.
     #[arg(long)]
     pub collection_base: String,
+    /// Exact settings review digest printed by preview; required for settings changes.
+    #[arg(long)]
+    pub settings_review: Option<String>,
     /// Apply after validation; otherwise print a preview only.
     #[arg(long)]
     pub yes: bool,

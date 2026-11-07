@@ -9,7 +9,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suit
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite Recovery
 ```
 
-Certificates is the default. Configuration checks config/TUI crates. Recovery
+Certificates is the default. Configuration checks config/TUI crates. Connections
+checks core/connectors/TUI/bin Clippy, focused workspace/collection transactions,
+setup controller/screens and adapter configuration. Optional live endpoint tests
+need an explicitly supplied disposable endpoint; an unset fixture is not live proof.
+Recovery
 checks connectors/bin Clippy, focused recovery/workspace/setup/queue tests, a
 multi-tag Source/wire check and one history-capable CLI/WAL outage regression.
 It does not run the ignored Docker suite or full workspace. Temporary WAL

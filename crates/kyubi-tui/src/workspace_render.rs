@@ -589,7 +589,7 @@ impl WorkspaceApp {
             } else {
                 (
                     " Browse a connection ",
-                    "Select a connection and press Enter to discover its signals.\nm Model   o Ontology",
+                    "Select a connection and press Enter to discover its signals.\nE Edit connection settings\nm Model   o Ontology",
                 )
             };
             frame.render_widget(Clear, table_area);
@@ -647,7 +647,7 @@ impl WorkspaceApp {
         } else if area.width < 110 && !self.connection_focus {
             "Space toggle | * toggle visible | c clear all | b bulk | Tab tree | ? help"
         } else if self.connection_focus {
-            "Ctrl+G settings | Tab signals | Enter browse | r refresh | ? help | q quit"
+            "Ctrl+G settings | E edit | Tab focus | Enter browse | r refresh | ? help | q quit"
         } else {
             "Space toggle | * toggle visible | c clear all | b bulk | t pattern | i details | / search | a apply | s save | ?"
         };

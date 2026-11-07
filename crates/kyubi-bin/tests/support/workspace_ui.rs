@@ -8,6 +8,482 @@ use kyubi_core::{ActorId, PayloadEncoding};
 mod certificate_fixture;
 
 #[test]
+fn live_existing_settings_use_the_normal_tui_then_collect_and_seal() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let Some(config) = std::env::var_os("KYUBI_TEST_EXISTING_SETTINGS_CONFIG") else {
+        return;
+    };
+    let config = PathBuf::from(config);
+    let before = std::fs::read(&config).unwrap();
+    let active = load(&config).unwrap();
+    let edge = active.edge_id(None).unwrap();
+    assert_eq!(
+        edge.as_str(),
+        "existing-settings-check",
+        "disposable fixture only"
+    );
+    let original = active.opcua.devices[0].clone();
+    let next = if original.read_limits.source_output_capacity.get() == 3 {
+        "4"
+    } else {
+        "3"
+    };
+    let backend = Backend::new(&config, Some("live-settings-test".into())).unwrap();
+    let schema = backend.setup_adapters().unwrap().remove(0);
+    let field = schema
+        .fields
+        .iter()
+        .position(|field| field.id == "source_output_capacity")
+        .unwrap();
+    let mut shell =
+        kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    shell.key(key(KeyCode::Char('E')));
+    for _ in 0..field {
+        shell.key(key(KeyCode::Tab));
+    }
+    for _ in original
+        .read_limits
+        .source_output_capacity
+        .to_string()
+        .chars()
+    {
+        shell.key(key(KeyCode::Backspace));
+    }
+    shell.key(key(KeyCode::Char(next.chars().next().unwrap())));
+    shell.key(key(KeyCode::Enter));
+    let deadline = std::time::Instant::now() + Duration::from_secs(45);
+    loop {
+        shell.tick();
+        if matches!(&shell.configure.screen, kyubi_tui::workspace::Screen::Setup(form) if form.ready_for_review())
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "live settings test did not pass"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(
+        matches!(&shell.configure.screen, kyubi_tui::workspace::Screen::Setup(form) if form.reviewing())
+    );
+    shell.key(key(KeyCode::Char('y')));
+    assert!(matches!(
+        shell.configure.screen,
+        kyubi_tui::workspace::Screen::Review
+    ));
+    drop(shell);
+    let active = load(&config).unwrap();
+    let device = active.opcua.devices[0].clone();
+    assert_eq!(device.read_limits.source_output_capacity.to_string(), next);
+    assert_eq!(device.security, original.security);
+    assert_eq!(device.identity, original.identity);
+    assert_eq!(device.channels, original.channels);
+    assert_eq!(std::fs::read(&config).unwrap(), before);
+    collect_settings_device(device, edge);
+}
+
+#[test]
+fn live_existing_file_settings_collect_and_seal_without_changing_the_configuration() {
+    let Some(config) = std::env::var_os("KYUBI_TEST_EXISTING_FILE_CONFIG") else {
+        return;
+    };
+    let config = PathBuf::from(config);
+    let before = std::fs::read(&config).unwrap();
+    let active = load(&config).unwrap();
+    let edge = active.edge_id(None).unwrap();
+    assert_eq!(
+        edge.as_str(),
+        "existing-settings-check",
+        "disposable fixture only"
+    );
+    let device = active.opcua.devices[0].clone();
+    assert_eq!(device.read_limits.source_output_capacity.get(), 5);
+    collect_settings_device(device, edge);
+    assert_eq!(std::fs::read(&config).unwrap(), before);
+}
+
+fn collect_settings_device(device: kyubi_connectors::opcua::OpcUaDevice, edge: kyubi_core::EdgeId) {
+    use kyubi_core::{LogStore as _, Source as _};
+    let dir = tempfile::tempdir().unwrap();
+    let wal_dir = dir.path().join("wal");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let mut source = kyubi_connectors::opcua::OpcUaSource::new(
+            device,
+            edge.clone(),
+            kyubi_core::RunId::new(1),
+            Arc::new(kyubi_connectors::SystemClock::new()),
+            Arc::new(crate::log_view::NoAlarms),
+        );
+        source.connect().await.unwrap();
+        let stop = CancellationToken::new();
+        let mut stream = source.run(Box::pin(stop.clone().cancelled_owned()));
+        let reading = tokio::time::timeout(Duration::from_secs(30), async {
+            loop {
+                let event = std::future::poll_fn(|cx| stream.as_mut().poll_next(cx))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                if matches!(event, kyubi_core::SourceEvent::Reading(_)) {
+                    break event;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        stop.cancel();
+        tokio::time::timeout(Duration::from_secs(15), async {
+            while let Some(event) = std::future::poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
+                event.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        drop(stream);
+        let config = kyubi_wal::WalConfig::builder(
+            &wal_dir,
+            kyubi_core::LogId::raw(edge),
+            kyubi_wal::LogMode::Sealing,
+            Arc::new(crate::log_view::NoAlarms),
+        )
+        .build()
+        .unwrap();
+        let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(config)
+            .await
+            .unwrap();
+        writer
+            .append(vec![kyubi_core::Record::from(reading)])
+            .await
+            .unwrap();
+        writer.close().await.unwrap();
+    });
+    let mut evidence = Vec::new();
+    crate::log_view::verify_to(&wal_dir, &mut evidence).unwrap();
+    println!("{}", String::from_utf8_lossy(&evidence));
+}
+
+#[test]
+fn existing_connection_settings_preserve_identity_collection_and_reopen_values() {
+    // Persistence/policy proof only; the live test supplies actual test evidence.
+    let (_dir, config) = fixture();
+    let config_before = std::fs::read(&config).unwrap();
+    let active_before = load_for_edit(&config).unwrap();
+    let mut backend = Backend::new(&config, Some("settings-test".into())).unwrap();
+    let collection_before = backend.collection.clone();
+    let (mut draft, fixed) = backend
+        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+        .unwrap();
+    assert_eq!(fixed, ["id", "endpoint", "trust_directory"]);
+    draft
+        .values
+        .insert("source_output_capacity".into(), "3".into());
+    draft
+        .values
+        .insert("history_chunk_values".into(), "17".into());
+    assert!(backend.review_setup(&draft).is_err());
+    backend.editing_settings.as_mut().unwrap().tested = Some(draft.clone());
+    let review = backend.review_setup(&draft).unwrap();
+    assert!(
+        review
+            .report
+            .details
+            .iter()
+            .any(|(_, value)| value.contains("256 → 3"))
+    );
+    let (candidate, _, _) =
+        settings_candidate(&config, backend.editing_settings.as_ref().unwrap(), &draft).unwrap();
+    let candidate_collection = decode(&candidate.collection).unwrap();
+    let details =
+        settings_change_details(&config, &collection_before, &candidate_collection).unwrap();
+    assert!(
+        details
+            .iter()
+            .any(|(_, detail)| detail.contains("Source output queue: 256 → 3 entries"))
+    );
+    let mut forged = draft.clone();
+    forged
+        .values
+        .insert("endpoint".into(), "opc.tcp://127.0.0.1:10".into());
+    assert!(
+        settings_candidate(&config, backend.editing_settings.as_ref().unwrap(), &forged).is_err()
+    );
+    assert!(backend.confirm_setup(&draft, "wrong-review").is_err());
+    backend.confirm_setup(&draft, &review.digest).unwrap();
+    let active = load(&config).unwrap();
+    assert_eq!(
+        active.opcua.devices[0]
+            .read_limits
+            .source_output_capacity
+            .get(),
+        3
+    );
+    assert_eq!(active.opcua.devices[0].history.chunk_values.get(), 17);
+    assert_eq!(
+        active.opcua.devices[0].security,
+        active_before.opcua.devices[0].security
+    );
+    assert_eq!(
+        active.opcua.devices[0].identity,
+        active_before.opcua.devices[0].identity
+    );
+    assert_eq!(
+        active.opcua.devices[0].channels,
+        active_before.opcua.devices[0].channels
+    );
+    assert_eq!(
+        serde_json::to_vec(&backend.collection.devices).unwrap(),
+        serde_json::to_vec(&collection_before.devices).unwrap()
+    );
+    assert_eq!(std::fs::read(&config).unwrap(), config_before);
+    drop(backend);
+    let mut reopened = Backend::new(&config, None).unwrap();
+    let (again, _) = reopened
+        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+        .unwrap();
+    assert_eq!(again.values["source_output_capacity"], "3");
+    assert_eq!(again.values["history_chunk_values"], "17");
+    assert_eq!(again.values["endpoint"], draft.values["endpoint"]);
+    assert!(reopened.review_setup(&again).is_err());
+}
+
+#[test]
+fn existing_connection_settings_reject_stale_base_and_invalid_or_failed_tests() {
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let (mut draft, _) = backend
+        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+        .unwrap();
+    draft
+        .values
+        .insert("source_output_capacity".into(), "0".into());
+    assert!(backend.start_setup_test(&draft).is_err());
+    draft
+        .values
+        .insert("source_output_capacity".into(), "3".into());
+    backend.start_setup_test(&draft).unwrap();
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(result) = backend.poll_setup_test() {
+            assert!(result.is_err());
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(20));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(backend.review_setup(&draft).is_err());
+    assert_eq!(std::fs::read(&config).unwrap(), original);
+    backend.editing_settings.as_mut().unwrap().tested = Some(draft.clone());
+    let review = backend.review_setup(&draft).unwrap();
+    let mut changed = original.clone();
+    changed.extend_from_slice(b"\n# concurrent configuration edit\n");
+    std::fs::write(&config, &changed).unwrap();
+    assert!(backend.confirm_setup(&draft, &review.digest).is_err());
+    assert_eq!(std::fs::read(&config).unwrap(), changed);
+    assert!(
+        mapping_bundle::read_collection(&crate::state::store(&config))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn settings_edits_never_follow_a_changed_or_invalid_workspace_location() {
+    let (dir, config) = fixture();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let (mut draft, _) = backend
+        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+        .unwrap();
+    draft
+        .values
+        .insert("source_output_capacity".into(), "3".into());
+    let mut document: toml::Value =
+        toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    let other = dir.path().join("other-state");
+    document["edge"]["state_dir"] = other.display().to_string().into();
+    std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
+    assert!(
+        backend
+            .start_setup_test(&draft)
+            .unwrap_err()
+            .contains("Workspace location changed")
+    );
+    assert!(!other.exists());
+    std::fs::write(&config, "[edge]\nid = [\"private-location-marker\"]").unwrap();
+    let error = backend.start_setup_test(&draft).unwrap_err();
+    assert!(!error.contains("private-location-marker"));
+    assert!(!other.exists());
+}
+
+#[test]
+fn settings_edit_rebases_only_an_already_applied_mapping_draft() {
+    let (_dir, config) = fixture();
+    let mut backend = Backend::new(&config, Some("settings-test".into())).unwrap();
+    let mut original = discover_fixture(&config, &mut backend, None, &report());
+    let key = SignalKey::of(&original.catalog()[0]);
+    original.answer_row(&key, MappingStatus::Confirmed).unwrap();
+    backend.apply(&original).unwrap();
+    let mapping = std::fs::read(
+        mapping_bundle::current(&crate::state::store(&config))
+            .unwrap()
+            .mapping,
+    )
+    .unwrap();
+    let (mut draft, _) = backend
+        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+        .unwrap();
+    draft
+        .values
+        .insert("source_output_capacity".into(), "3".into());
+    backend.editing_settings.as_mut().unwrap().tested = Some(draft.clone());
+    let review = backend.review_setup(&draft).unwrap();
+    backend.confirm_setup(&draft, &review.digest).unwrap();
+    assert_eq!(
+        std::fs::read(
+            mapping_bundle::current(&crate::state::store(&config))
+                .unwrap()
+                .mapping
+        )
+        .unwrap(),
+        mapping
+    );
+    let restored = backend.resume().unwrap().unwrap();
+    assert!(restored.saved);
+    let mut dirty = restored.workspace;
+    dirty.answer_row(&key, MappingStatus::Ignore).unwrap();
+    backend.save(&dirty).unwrap();
+    let (mut next, _) = backend
+        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+        .unwrap();
+    next.values
+        .insert("source_output_capacity".into(), "4".into());
+    assert!(backend.start_setup_test(&next).is_err());
+}
+
+#[test]
+fn reviewed_settings_extension_rejects_bad_targets_missing_groups_and_invalid_values() {
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let (mut draft, _) = backend
+        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+        .unwrap();
+    draft
+        .values
+        .insert("source_output_capacity".into(), "3".into());
+    let (candidate, _, _) =
+        settings_candidate(&config, backend.editing_settings.as_ref().unwrap(), &draft).unwrap();
+    let value: serde_json::Value = serde_json::from_slice(&candidate.collection).unwrap();
+    for failure in 0..4 {
+        let mut invalid = value.clone();
+        match failure {
+            0 => {
+                invalid["opcua_settings"][0]["id"] = "missing-connection".into();
+            }
+            1 => {
+                let duplicate = invalid["opcua_settings"][0].clone();
+                invalid["opcua_settings"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(duplicate);
+            }
+            2 => {
+                invalid["opcua_settings"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("browse");
+            }
+            _ => {
+                invalid["opcua_settings"][0]["tuning"]["read_limits"]["source_output_capacity"] =
+                    0.into();
+            }
+        }
+        assert!(validate_collection(&config, &serde_json::to_vec(&invalid).unwrap()).is_err());
+    }
+    assert_eq!(std::fs::read(&config).unwrap(), original);
+    assert!(
+        mapping_bundle::read_collection(&crate::state::store(&config))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn existing_settings_file_review_binds_exact_bytes_and_preserves_the_prior_revision() {
+    let (dir, config) = fixture();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let (mut draft, _) = backend
+        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+        .unwrap();
+    draft
+        .values
+        .insert("source_output_capacity".into(), "3".into());
+    let (candidate, active, _) =
+        settings_candidate(&config, backend.editing_settings.as_ref().unwrap(), &draft).unwrap();
+    let collection = dir.path().join("settings.json");
+    // mapping.csv beside channels.toml is the legacy active-store location.
+    let mapping = dir.path().join("settings-candidate.csv");
+    std::fs::write(&collection, &candidate.collection).unwrap();
+    let row = RawMappingRow {
+        row: 2,
+        device: "plc".into(),
+        address: "nsu=urn:line;s=A".into(),
+        status: "suggested".into(),
+        ..Default::default()
+    };
+    let bytes = kyubi_mapping_csv::write_mapping_with_metadata(
+        &MappingSchema::current().for_standards(&active.standards),
+        &[row],
+        Some(&ExportMetadata {
+            base_digest: candidate.mapping_base.clone(),
+            captured_at: "2026-11-07 10:00 UTC".into(),
+        }),
+    )
+    .unwrap();
+    std::fs::write(&mapping, &bytes).unwrap();
+    let mut args = crate::cli::WorkspaceApplyArgs {
+        mapping,
+        collection: collection.clone(),
+        collection_base: candidate.collection_base.clone(),
+        settings_review: None,
+        yes: true,
+        by: Some("file-settings-test".into()),
+    };
+    let error = apply(&config, &args).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("--settings-review"),
+        "{error:#}"
+    );
+    let digest =
+        settings_review_digest(&args.collection_base, &candidate.collection, &bytes).unwrap();
+    args.settings_review = Some(digest);
+    let mut changed = candidate.collection.clone();
+    changed.push(b'\n');
+    std::fs::write(&collection, changed).unwrap();
+    assert!(apply(&config, &args).is_err());
+    assert!(
+        mapping_bundle::read_collection(&crate::state::store(&config))
+            .unwrap()
+            .is_none()
+    );
+    std::fs::write(&collection, &candidate.collection).unwrap();
+    apply(&config, &args).unwrap();
+    assert_eq!(
+        load(&config).unwrap().opcua.devices[0]
+            .read_limits
+            .source_output_capacity
+            .get(),
+        3
+    );
+}
+
+#[test]
 fn database_policy_reopens_without_rewriting_existing_configuration_or_collection() {
     use kyubi_core::configuration::ConfigurationRepository;
     let (_dir, config) = fixture();

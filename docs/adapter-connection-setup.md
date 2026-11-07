@@ -18,6 +18,42 @@ establish external adapter hosting.
 
 ## Current implementation and operation
 
+### Editing an existing connection
+
+In F1, select the connection and press Shift+E. Its declared settings open in the
+same structured form. Fixed identity/endpoint/trust fields are labelled and
+cannot be changed here. Ctrl+D opens wrapped, scrollable field details, including
+the complete value and its constraints. Authentication and certificate material remain exactly
+as configured, including supported existing security modes; this editor never
+converts a connection into the new-connection security profile.
+
+Edit a setting, press Enter to test, Ctrl+R to review labelled before/after
+values, then y to save. Esc leaves without saving. A test failure or stale review
+cannot activate settings. Restart the collector after saving; this screen does
+not claim that a running session has adopted the new values.
+
+The immutable combined collection revision owns reviewed settings overrides;
+channels.toml remains their bound base, not a competing override. Missing old
+override lists preserve legacy behavior. Invalid supplied overrides fail, rather
+than falling back. Base file edits invalidate the review. Workspace export/import
+also carries these settings through the existing reviewed collection action;
+each opcua_settings entry has id, browse and tuning, using the same adapter types
+and validation as F1. Original mapping bytes, collection intent, identity and WAL
+are preserved. Older executables cannot interpret the new optional settings
+extension; keep the current binary when reopening such a revision.
+
+For file edits, export current collection intent and a mapping candidate scoped
+to that catalog. Preview with workspace apply. The labelled settings changes
+include units and print a Settings review digest. Applying a settings change
+requires both --yes and --settings-review with that digest. The digest binds the
+exact collection/mapping bytes and collection base; changed bytes require review
+again. Existing collection-only callers keep their prior behavior. A mapping
+export containing unrelated discovered nodes must first be scoped to the
+exported collection catalog; it cannot silently add unselected sources.
+
+This is existing native connection editing, not installed-package adapter hosting.
+Verification evidence is tracked in configuration-audit.md.
+
 In F1 Configure, Shift+A opens Installed adapters in the production backend.
 Select an adapter with arrows and Enter; use Tab between its declared settings.
 Enter tests the connection. Ctrl+R saves/reviews the exact tested proposal;

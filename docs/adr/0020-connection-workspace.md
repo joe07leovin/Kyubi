@@ -6,6 +6,25 @@
 
 ## Problem
 
+### Reviewed non-identity settings extension (2026-11-07)
+
+Collection v1 may also carry optional opcua_settings entries, keyed by an existing
+connection ID, with adapter-owned browse/tuning values. Empty/absent lists retain
+old serialization and behavior; retained revision bytes and hashes are never
+rewritten. Entries cannot create connections or replace endpoint, authentication,
+security or PKI. Unknown/duplicate targets and invalid settings fail closed.
+Reviewed settings take precedence over their bound base-file values, through the
+same combined mapping/collection commit, actor history, CAS and recovery marker.
+Direct base-file changes invalidate the binding. No independent settings store is
+introduced. Restart remains required for running collectors.
+
+Only already-applied retained drafts with identical mapping/source selection may
+rebase across an explicit settings commit; unresolved engineer edits remain
+protected. The shared setup UI receives opaque immutable field IDs; adapters own
+their interpretation and the host enforces it independently of presentation.
+Downgrading to a binary that predates this extension fails decoding rather than
+silently dropping settings. This is not an installed-package lifecycle contract.
+
 Today browse discovers metadata, channels.toml independently selects collection,
 and the TUI edits an exported CSV. Answering Yes can store a mapping for a signal
 that run never reads. Exporting thousands of discoverable tags while collecting

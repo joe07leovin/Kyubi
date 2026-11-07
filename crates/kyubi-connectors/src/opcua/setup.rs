@@ -75,6 +75,109 @@ pub struct SetupOptions {
     pub tuning: SetupTuning,
 }
 impl SetupOptions {
+    /// Adapter-labelled before/after details shared by file and terminal reviews.
+    pub fn describe_changes(
+        before: &BTreeMap<String, String>,
+        after: &BTreeMap<String, String>,
+    ) -> Result<String, String> {
+        let declaration: toml::Value =
+            toml::from_str(super::SETUP_DECLARATION).map_err(|_| "Invalid adapter declaration")?;
+        let fields = declaration["adapter"]["fields"]
+            .as_array()
+            .ok_or("Missing adapter fields")?;
+        let mut lines = Vec::new();
+        for field in fields {
+            let id = field["id"].as_str().ok_or("Missing field ID")?;
+            let (Some(before), Some(after)) = (before.get(id), after.get(id)) else {
+                continue;
+            };
+            if before != after {
+                let label = field["label"].as_str().ok_or("Missing field label")?;
+                let unit = field
+                    .get("kind")
+                    .and_then(|kind| kind.get("unit"))
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or("");
+                lines.push(
+                    format!(
+                        "{label}: {} → {} {unit}",
+                        if before.is_empty() {
+                            "automatic"
+                        } else {
+                            before
+                        },
+                        if after.is_empty() { "automatic" } else { after }
+                    )
+                    .trim_end()
+                    .to_owned(),
+                );
+            }
+        }
+        Ok(lines.join("\n"))
+    }
+    /// Existing settings retain their original requested values, not server revisions.
+    /// Identity and authentication are interpreted only by their existing adapter.
+    pub fn values_from_document(device: &toml::Table) -> Result<BTreeMap<String, String>, String> {
+        let declaration: toml::Value = toml::from_str(super::SETUP_DECLARATION)
+            .map_err(|_| "Invalid bundled adapter declaration")?;
+        let fields = declaration["adapter"]["fields"]
+            .as_array()
+            .ok_or("Missing adapter fields")?;
+        let mut values = BTreeMap::new();
+        for field in fields {
+            let id = field["id"].as_str().ok_or("Missing adapter field ID")?;
+            let (group, key) = match id {
+                "trust_directory" => (None, "pki_dir"),
+                "connect_timeout_ms" => (Some("timeouts"), "connect_ms"),
+                "session_timeout_ms" => (Some("timeouts"), "session_ms"),
+                "subscription_close_timeout_ms" => (Some("timeouts"), "close_ms"),
+                "session_close_ms" | "dead_session_ms" => (Some("timeouts"), id),
+                "source_output_capacity"
+                | "source_control_capacity"
+                | "monitored_items_per_call"
+                | "history_tags_per_read"
+                | "max_notifications_per_publish" => (Some("read_limits"), id),
+                _ if id.starts_with("browse_") => (Some("browse"), &id["browse_".len()..]),
+                _ if id.starts_with("history_") => (Some("history"), &id["history_".len()..]),
+                _ if id.starts_with("reconnect_") => (Some("reconnect"), &id["reconnect_".len()..]),
+                _ => (None, id),
+            };
+            let value = group.map_or_else(
+                || device.get(key),
+                |group| device.get(group).and_then(|value| value.get(key)),
+            );
+            let value = value
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map_or_else(|| value.to_string(), str::to_owned)
+                })
+                .or_else(|| {
+                    field
+                        .get("default")
+                        .and_then(toml::Value::as_str)
+                        .map(str::to_owned)
+                })
+                .unwrap_or_default();
+            values.insert(id.into(), value);
+        }
+        Ok(values)
+    }
+
+    /// Change declared read settings without replacing security, identity or channels.
+    pub fn apply_to_document(&self, device: &mut toml::Table) -> Result<(), String> {
+        device.insert(
+            "browse".into(),
+            toml::Value::try_from(&self.browse).map_err(|_| "Invalid browse settings")?,
+        );
+        let tuning = toml::Value::try_from(&self.tuning).map_err(|_| "Invalid adapter settings")?;
+        device.extend(tuning.as_table().ok_or("Invalid settings table")?.clone());
+        // An empty optional count means automatic sizing, including when editing.
+        if self.tuning.delivery_queue_size.is_none() {
+            device.remove("delivery_queue_size");
+        }
+        Ok(())
+    }
     /// Interpret declared machine keys without adding protocol fields to core/UI.
     pub fn from_settings(settings: &BTreeMap<String, String>) -> Result<Self, String> {
         let mut remaining = settings.clone();
