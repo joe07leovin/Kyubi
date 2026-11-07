@@ -1002,6 +1002,16 @@ fn a_client_certificate_expiring_within_30_days_is_warned_about() {
         message.contains("cert create --device plc-1 --replace"),
         "{message}"
     );
+    // A non-default horizon reaches the startup warning consumer without changing
+    // the certificate or the default configuration's captured policy.
+    let mut shorter = config.clone();
+    shorter.devices[0].read_limits.certificate_warning_days = std::num::NonZeroU32::new(7).unwrap();
+    assert_eq!(shorter.startup_warnings_at(at(8)), []);
+    assert!(matches!(
+        shorter.startup_warnings_at(at(6)).as_slice(),
+        [ConfigWarning::ClientCertificateExpiresSoon { days_left: 6, .. }]
+    ));
+    assert!(!config.startup_warnings_at(at(8)).is_empty());
     // After it expired.
     let expired = config.startup_warnings_at(TimestampMs::new(cert.not_after.get() + 2 * day));
     assert!(

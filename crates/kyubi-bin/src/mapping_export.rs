@@ -90,8 +90,12 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
                 .with_context(|| format!("--root {root:?} is not a node address"))?;
         }
         let options = BrowseOptions {
-            exclude_namespace_zero: !args.include_server,
-            ..BrowseOptions::default()
+            exclude_namespace_zero: if args.include_server {
+                false
+            } else {
+                device.read_limits.mapping_exclude_namespace_zero
+            },
+            ..device.read_limits.browse_options()
         };
         let edge = channels.edge_id(args.edge.as_deref())?;
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -105,7 +109,7 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
         let browsed = runtime.block_on(with_session(device, &edge, async |session| {
             let report = kyubi_connectors::opcua::browse(session, &browse, options).await?;
             let nodes: Vec<NodeAddress> = report.variables.iter().map(|v| v.node.clone()).collect();
-            let properties = read_properties(session, &nodes, BrowseOptions::default()).await?;
+            let properties = read_properties(session, &nodes, options).await?;
             Ok((report, properties))
         }));
         browsing.finish_and_clear();

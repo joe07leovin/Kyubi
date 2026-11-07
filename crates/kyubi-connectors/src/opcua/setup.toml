@@ -312,3 +312,138 @@ required = true
 max_bytes = 10
 default = "1000"
 kind = { type = "unsigned", min = 1, max = 4294967295, unit = "notifications" }
+
+[[adapter.fields]]
+id = "certificate_check_interval_ms"
+label = "Certificate clock check"
+help = "Maximum interval between client certificate wall-clock checks; requires collector restart"
+required = true
+max_bytes = 20
+default = "60000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
+
+[[adapter.fields]]
+id = "certificate_warning_days"
+label = "Certificate expiry warning"
+help = "Warn when the client identity expires within this horizon; requires collector restart"
+required = true
+max_bytes = 20
+default = "30"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "days" }
+
+[[adapter.fields]]
+id = "subscription_keep_alive_count"
+label = "Subscription keepalive count"
+help = "Publish intervals between server keepalives; lifetime remains at least three times this count; requires collector restart"
+required = true
+max_bytes = 20
+default = "10"
+kind = { type = "unsigned", min = 1, max = 1431655765, unit = "publishes" }
+
+[[adapter.fields]]
+id = "channel_queue_cap"
+label = "Automatic channel queue cap"
+help = "Maximum automatically requested server queue per channel; explicit channel counts remain explicit; requires collector restart"
+required = true
+max_bytes = 20
+default = "200"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values/channel" }
+
+[[adapter.fields]]
+id = "browse_references_per_node"
+label = "Browse references per node"
+help = "References requested per node; continuation points fetch the remainder; requires collector restart"
+required = true
+max_bytes = 20
+default = "100"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "references/node" }
+
+[[adapter.fields]]
+id = "browse_nodes_per_request"
+label = "Browse request batch"
+help = "Nodes per browse or metadata read request; requires collector restart"
+required = true
+max_bytes = 20
+default = "20"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "nodes/call" }
+
+[[adapter.fields]]
+id = "browse_supertype_depth"
+label = "Data type ancestor limit"
+help = "Maximum type nodes inspected, starting at the declared type, before preserving opaque OPC UA binary data; requires collector restart"
+required = true
+max_bytes = 20
+default = "16"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "type nodes" }
+
+[[adapter.fields]]
+id = "history_retry_count"
+label = "History failure retries"
+help = "Additional failed-read attempts per gap job; does not spend retries on live-load backpressure; requires collector restart"
+required = true
+max_bytes = 20
+default = "1"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "retries/job" }
+
+[[adapter.fields]]
+id = "session_probe_divisor"
+label = "Session health probe frequency"
+help = "Health probes per dead-session interval; also constrained by the minimum probe interval; requires collector restart"
+required = true
+max_bytes = 20
+default = "3"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "probes/interval" }
+
+[[adapter.fields]]
+id = "minimum_dead_session_ms"
+label = "Minimum dead-session interval"
+help = "Admission floor for dead-session timeout; explicit timeout must meet this value; requires collector restart"
+required = true
+max_bytes = 20
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
+
+[[adapter.fields]]
+id = "minimum_probe_interval_ms"
+label = "Minimum health probe interval"
+help = "Admission floor for calculated session health polling; requires collector restart"
+required = true
+max_bytes = 20
+default = "1"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
+
+[[adapter.fields]]
+id = "browse_exclude_namespace_zero"
+label = "Exclude standard namespace"
+help = "Skip namespace zero descendants below the selected browse root; requires collector restart"
+required = true
+max_bytes = 20
+default = "false"
+kind = { type = "boolean" }
+
+[[adapter.fields]]
+id = "mapping_exclude_namespace_zero"
+label = "Hide standard namespace in export"
+help = "Default mapping-export namespace filter; explicit --include-server overrides it; next export uses the captured connection revision"
+required = true
+max_bytes = 20
+default = "true"
+kind = { type = "boolean" }
+
+[[adapter.fields]]
+id = "stall_publish_margin"
+label = "Stall publishing grace"
+help = "Extra publishing intervals beyond the accepted keepalive count before recording a stall; requires collector restart"
+required = true
+max_bytes = 20
+default = "1"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "publishes" }
+
+[[adapter.fields]]
+id = "stall_windows_before_resubscribe"
+label = "Stall recovery windows"
+help = "Trigger publishing before replacing a still-stalled subscription; at least two recovery phases; requires collector restart"
+required = true
+max_bytes = 20
+default = "2"
+kind = { type = "unsigned", min = 2, max = 4294967295, unit = "windows" }

@@ -2,6 +2,88 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Remaining native operating policy batch
+
+Before editing: private main e4dbbda, rules and OPC UA/hardening/backfill ADRs
+reread. Keep the full checklist and existing local edits. Move the remaining
+certificate check/warning, subscription keepalive, automatic channel queue cap,
+low-level browse request grouping/type depth/namespace exclusion, history retry
+count and session probe/admission plus stall grace/recovery policies into the adapter-owned declaration.
+Preserve their old defaults and public compatibility helpers/constructors.
+Capture once per device/session/worker; no protocol fields in shared UI/core and
+no per-observation I/O. Assigned wire bits/node IDs, time-unit conversion, lifetime
+minimum ratio and structural counters stay protocol/arithmetic definitions.
+
+Acceptance: all fields have units/bounds/default source/restart/authority; file
+and new/existing F1 use the same validation; non-defaults survive review/reopen and
+reach timers, warnings, requests, automatic sizing and recovery retries. Preserve
+identity, gaps, cancellation, sealed data and default behavior; exercise bad
+cross-field combinations. Reuse the existing Source/wire and history/WAL fixtures,
+native event loop, focused pinned gates and relevant Linux suite. Individual
+channel editing and MQTT/Python/full inventory are still required by this request;
+this batch must not close their acceptance by relabelling them.
+
+Native operating policy evidence (2026-11-07):
+
+- VERIFIED scope/ownership/boundaries: private main e24ce0f; user settings.rs and
+  local-demo remain excluded. Fifteen additional fields live only in the OPC UA
+  declaration and captured ReadLimits. The shared core/TUI has no new protocol
+  keys. Composition forwards captured browse and recovery policy. Existing
+  session, subscription, certificate, history, revision and CAS mechanisms are
+  reused; no dependency, store, data format or device-write capability is added.
+- VERIFIED settings/compatibility: 49 declared fields (46 non-identity), generated
+  defaults/labels/keys and typed cold validation serve file and F1. Existing
+  omitted fields retain their old defaults. Old revisions keep exact bytes;
+  current edits bind the new declaration. Unknown or invalid settings and bad
+  floor/divisor/keepalive/recovery-phase combinations fail closed. Public default
+  helpers and BackfillSettings constructors retain their behavior. The native
+  channel queue cap changes automatic queues only; sampling and identity persist.
+- VERIFIED consumers: wire capture observes reference budget 13, node batch 2,
+  monitored batch 1, automatic queue 41, keepalive 3, lifetime 9 and publish budget
+  7. Browse excludes namespace zero; an actual derived UInt32 type remains opaque
+  at depth 1 and resolves at depth 2. Captured certificate timer 200 ms, warning
+  7 days and expiry alarms pass, as does a startup warning with the same horizon.
+  A two-retry worker test preserves partial values and emits each origin once.
+  Watchdog window tests cover requested/server-revised intervals and the
+  dead-session floor. Normal default recovery remains qualified below.
+- VERIFIED operator/safety: the real F1 controller changes all fifteen fields,
+  tests, reviews, confirms, reopens and collects/seals independent WAL evidence.
+  All 34 workspace cases pass, including stale changes, failed tests, identity
+  protection, invalid stores and cancellation. On the native 80x24 event loop,
+  clock-check 200 to 300 ms tested 5413 signals, reviewed, saved and reopened as
+  300; Ctrl+D shows full value/help/bounds. Authentication/trust and base file
+  bytes stay unchanged. Explicit declared booleans retain On/Off cues. A native
+  file template/review also accepts non-default clock/retry/recovery settings.
+- VERIFIED resources/security: limits are captured at admission, not read from
+  SQL/files per event. Existing backpressure, dedupe, continuation handling,
+  cancellation and audit remain. Invalid mutated session policy is fatal rather
+  than retried as a network outage. Unit/time conversion, wire node/attribute
+  codes, lifetime ratio, single-supertype request and two distinct recovery
+  phases are protocol/structural definitions, not deployment defaults. All new
+  settings are non-secret; they do not grant trust or writes.
+- VERIFIED native gates: pinned fmt; connectors/bin all-target Clippy -D warnings;
+  9 setup, 43 configuration, 20 recovery-worker, 5 source, 34 workspace, 8 combined
+  transaction, 13 setup-controller and 4 screen tests; native build. Explicit
+  live controller execution is distinguished from unconfigured optional cases.
+  Logs: TEMP/kyubi-operating-*.log. An encoding error in the editing script and
+  an owned-comparison Clippy failure were corrected before the final checks.
+- VERIFIED portable gate: final Linux amd64 Recovery, Rust 1.99.1, unprivileged
+  snapshot e24ce0f plus these edits. Log:
+  TEMP/kyubi-certificate-check-b97e84246fd042b1b2eb014d006f38c0.log.
+  The CLI outage test independently recovered/sealed 799 source-ordered values
+  with no missing values, gaps or sawtooth violations. Both the new path fixture
+  and derived-type/wire regression passed. No ignored/full-workspace gate ran.
+- UNFINISHED qualification: the added native CLI history attempt exposed an
+  unescaped Windows fixture path, fixed separately in e24ce0f. Its termination
+  helper still assumes Unix kill; do not count the Linux outage result as native
+  Windows CLI shutdown qualification. Non-default multi-window watchdog recovery,
+  physical PLCs, ARM/macOS, power loss and soak qualification are not established.
+- UNFINISHED complete milestone: individual channel editing, remaining native
+  defaults/inventory, MQTT transport/publisher file/TUI parity, transitional Python
+  defaults/profile parity and broader theme editing still require closure. The
+  configuration checklist and installed-package contract remain open. Private
+  pushes remain blocked by SSH public-key authentication; local commits continue.
+
 User acceptance: finish roadmap milestone 1 in this pass, not just another
 numeric subgroup. Carry every item in the complete configuration checklist below
 and both rules.md contracts. Baseline private main 1724a78; preserve settings.rs
@@ -755,8 +837,8 @@ production claims. These unresolved groups remain on the checklist above:
 | `kyubi-bin/src/run_backfill.rs` | Recovery host policy implemented for rescan/settle, queued jobs, recent dedupe capacity, read slack, timestamp probing and live-load threshold; verified in scoped native tests and config/TUI Linux checks. Core planner and adapter history policies below remain separate unfinished items. |
 | `kyubi-bin/src/run.rs` | Implemented in collector.*: slow-append warning, startup/reconnect window and cooperative yield budgets; default dedupe tolerance preserves explicit connection overrides. |
 | `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
-| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (31 non-identity fields). UNFINISHED: keepalive and per-channel sampling/queue policy plus remaining internals below; this is not complete configuration coverage. |
-| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. UNFINISHED: certificate check/warning timing, low-level browse reference/node grouping and supertype traversal, history retry count and remaining session probes. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
+| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (46 non-identity fields). Keepalive, automatic channel cap and session probe policy now capture declared values. UNFINISHED: per-channel sampling/queue editor plus remaining internals below; this is not complete configuration coverage. |
+| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. Certificate check/warning, low-level browse grouping/type depth, namespace filters, history retries, probes and stall policies now capture declared values. UNFINISHED: legacy certificate CLI validity default and remaining library transport defaults must be reconciled/classified. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
 | `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. MQTT transport keepalive/connect/failover/reconnect/disconnect and PublisherConfig defaults remain adapter-owned; existing file overrides must be declared in the next adapter pass. Assigned ports and binary discriminants are protocol definitions. |
 | `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. |
 | `kyubi-gateway/src/runtime.rs` | Implemented gateway.* input/ledger/result/reconnect/health/readback/scan budgets. Explicit --settings-database selects the existing workspace store; legacy launchers retain defaults. Per-target approval/expiry/write/confirmation policies retain their separate authority. Queue 1 is the single pending operation contract; one-second rate arithmetic is a fixed rate unit. |

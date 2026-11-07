@@ -14,19 +14,25 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel, TimestampMs};
 use serde::Deserialize;
 
-use super::certificate::{EXPIRY_WARNING, read_client_certificate};
+use super::certificate::read_client_certificate;
 use super::node::{NodeAddress, NodeAddressError};
 
 /// Publishing intervals without data before the server sends a keep-alive.
-pub const MAX_KEEP_ALIVE_COUNT: u32 = 10;
+pub const MAX_KEEP_ALIVE_COUNT: u32 = defaults::declared::READ_LIMITS
+    .subscription_keep_alive_count
+    .get();
+
+/// OPC UA requires lifetime >= three keepalive intervals (Part 4).
+pub(super) const LIFETIME_KEEP_ALIVE_RATIO: u32 = 3;
 
 /// The shortest subscription lifetime, in publishing intervals: three
 /// keep-alive periods, the minimum OPC UA allows.
-pub const MIN_LIFETIME_COUNT: u32 = 3 * MAX_KEEP_ALIVE_COUNT;
+pub const MIN_LIFETIME_COUNT: u32 = LIFETIME_KEEP_ALIVE_RATIO * MAX_KEEP_ALIVE_COUNT;
 
-/// The shortest `timeouts.dead_session_ms`: the session's keep-alive runs
-/// every third of it.
-pub const MIN_DEAD_SESSION_MS: u64 = 1_000;
+/// Default-policy minimum for `timeouts.dead_session_ms`; devices capture their floor.
+pub const MIN_DEAD_SESSION_MS: u64 = defaults::declared::READ_LIMITS
+    .minimum_dead_session_ms
+    .get() as u64;
 
 /// Default-policy alias: publishes' worth of values. A server
 /// may report faster than its revised sampling interval (ADR 0008, finding
@@ -176,17 +182,29 @@ pub enum QueueSizeOrigin {
 }
 
 /// The most values a server queue is sized for when left out.
-pub const QUEUE_SIZE_CAP: u32 = 200;
+pub const QUEUE_SIZE_CAP: u32 = defaults::declared::READ_LIMITS.channel_queue_cap.get();
 
 /// A server queue holding `latency` worth of values at `sampling`, at most
 /// [`QUEUE_SIZE_CAP`]: one per sampling interval, rounded up. Sampling 0
 /// (every change) has no rate to divide by and gets the cap.
 pub fn queue_size_for(latency: Duration, sampling: Duration) -> NonZeroU32 {
+    queue_size_for_limit(
+        latency,
+        sampling,
+        super::ReadLimits::default().channel_queue_cap,
+    )
+}
+
+pub(super) fn queue_size_for_limit(
+    latency: Duration,
+    sampling: Duration,
+    cap: NonZeroU32,
+) -> NonZeroU32 {
     let n = match sampling.as_millis() {
-        0 => u128::from(QUEUE_SIZE_CAP),
+        0 => u128::from(cap.get()),
         ms => latency.as_millis().div_ceil(ms),
     };
-    let n = u32::try_from(n.min(u128::from(QUEUE_SIZE_CAP))).unwrap_or(QUEUE_SIZE_CAP);
+    let n = u32::try_from(n.min(u128::from(cap.get()))).unwrap_or(cap.get());
     NonZeroU32::new(n).unwrap_or(NonZeroU32::MIN)
 }
 
@@ -425,10 +443,10 @@ pub struct Timeouts {
 }
 
 impl Timeouts {
-    /// How often the session reads the server's state to show it is alive:
-    /// three times per [`dead_session`](Self::dead_session).
+    /// Default-policy helper for callers without a device snapshot. Runtime
+    /// sessions use their captured probe divisor and admission floor.
     pub fn keep_alive_interval(&self) -> Duration {
-        self.dead_session / 3
+        self.dead_session / super::ReadLimits::default().session_probe_divisor.get()
     }
 }
 
@@ -450,7 +468,7 @@ impl OpcUaConfig {
     ///
     /// Today: a password file that its group or others may access (looser
     /// than `600`), and a client certificate that has expired or expires
-    /// within [`EXPIRY_WARNING`] (30 days). A file that cannot be read at
+    /// within the captured certificate-warning horizon. A file that cannot be read at
     /// all is not a warning here; connecting reports it.
     pub fn startup_warnings(&self) -> Vec<ConfigWarning> {
         let now = SystemTime::now()
@@ -477,7 +495,7 @@ impl OpcUaConfig {
             }
             if device.security.pki_dir().is_some()
                 && let Ok(cert) = read_client_certificate(device)
-                && cert.expires_within(now, EXPIRY_WARNING)
+                && cert.expires_within(now, device.read_limits.certificate_warning())
             {
                 let days_left = (cert.not_after.get() - now.get()) / (24 * 60 * 60 * 1000);
                 warnings.push(ConfigWarning::ClientCertificateExpiresSoon {
@@ -487,8 +505,11 @@ impl OpcUaConfig {
                 });
             }
             for channel in &device.channels {
-                let needed =
-                    queue_size_for(device.timeouts.dead_session, channel.sampling_interval);
+                let needed = queue_size_for_limit(
+                    device.timeouts.dead_session,
+                    channel.sampling_interval,
+                    device.read_limits.channel_queue_cap,
+                );
                 if channel.queue_size_origin == QueueSizeOrigin::Configured
                     && channel.queue_size < needed
                 {
@@ -894,7 +915,7 @@ pub(super) const fn history_default_policy() -> super::HistoryReadPolicy {
 pub(super) const fn read_default_limits() -> super::ReadLimits {
     defaults::declared::READ_LIMITS
 }
-pub(super) use defaults::declared::READ_LIMIT_FIELDS;
+pub(super) use defaults::declared::{READ_LIMIT_FIELDS, READ_LIMIT_KEYS};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1028,8 +1049,12 @@ impl RawDevice {
         let identity = validate_identity(self.identity, &security).map_err(at)?;
         let publishing_interval =
             millis(self.publishing_interval_ms, "publishing_interval_ms").map_err(at)?;
-        let subscription_lifetime_count =
-            lifetime_count(self.subscription_lifetime_s, publishing_interval).map_err(at)?;
+        let subscription_lifetime_count = lifetime_count(
+            self.subscription_lifetime_s,
+            publishing_interval,
+            self.read_limits.subscription_keep_alive_count.get(),
+        )
+        .map_err(at)?;
         let reconnect = Reconnect {
             initial: millis(self.reconnect.initial_ms, "reconnect.initial_ms").map_err(at)?,
             max: millis(self.reconnect.max_ms, "reconnect.max_ms").map_err(at)?,
@@ -1047,8 +1072,15 @@ impl RawDevice {
             session: millis(self.timeouts.session_ms, "timeouts.session_ms").map_err(at)?,
             close: millis(self.timeouts.close_ms, "timeouts.close_ms").map_err(at)?,
             session_close: session_close(self.timeouts.session_close_ms).map_err(at)?,
-            dead_session: dead_session(self.timeouts.dead_session_ms).map_err(at)?,
+            dead_session: dead_session(
+                self.timeouts.dead_session_ms,
+                u64::from(self.read_limits.minimum_dead_session_ms.get()),
+            )
+            .map_err(at)?,
         };
+        self.read_limits
+            .probe_interval(timeouts.dead_session)
+            .map_err(|reason| at(Problem::ReadLimits { reason }))?;
         if self.gap_heartbeat_s == 0 {
             return Err(at(Problem::Zero {
                 field: "gap_heartbeat_s",
@@ -1069,7 +1101,11 @@ impl RawDevice {
                 problem,
             };
             let channel = raw
-                .validate(publishing_interval, timeouts.dead_session)
+                .validate(
+                    publishing_interval,
+                    timeouts.dead_session,
+                    self.read_limits.channel_queue_cap,
+                )
                 .map_err(in_channel)?;
             if !nodes.insert(channel.node.clone()) {
                 return Err(in_channel(Problem::DuplicateChannel {
@@ -1205,6 +1241,7 @@ impl RawChannel {
         &self,
         publishing_interval: Duration,
         dead_session: Duration,
+        queue_cap: NonZeroU32,
     ) -> Result<OpcUaChannel, Problem> {
         let node = node(&self.node, "node")?;
         // 0 asks for every change, at the server's fastest (OPC UA Part 4,
@@ -1216,7 +1253,7 @@ impl RawChannel {
         let (queue_size, queue_size_origin) = match self.queue_size {
             Some(n) => (non_zero(n, "queue_size")?, QueueSizeOrigin::Configured),
             None => (
-                queue_size_for(dead_session, sampling_interval),
+                queue_size_for_limit(dead_session, sampling_interval, queue_cap),
                 QueueSizeOrigin::DeadSession,
             ),
         };
@@ -1337,16 +1374,26 @@ fn session_close(ms: u64) -> Result<Duration, Problem> {
     Ok(Duration::from_millis(ms))
 }
 
-fn dead_session(ms: u64) -> Result<Duration, Problem> {
-    if ms < MIN_DEAD_SESSION_MS {
-        return Err(Problem::DeadSessionTooShort { ms });
+fn dead_session(ms: u64, minimum: u64) -> Result<Duration, Problem> {
+    if ms < minimum {
+        return Err(if minimum == MIN_DEAD_SESSION_MS {
+            Problem::DeadSessionTooShort { ms }
+        } else {
+            Problem::ReadLimits {
+                reason: format!("timeouts.dead_session_ms must be at least {minimum} ms"),
+            }
+        });
     }
     Ok(Duration::from_millis(ms))
 }
 
 /// The subscription lifetime in publishing intervals, rounded up, and at
-/// least [`MIN_LIFETIME_COUNT`].
-fn lifetime_count(seconds: u64, publishing_interval: Duration) -> Result<u32, Problem> {
+/// least the protocol minimum for the captured keepalive count.
+fn lifetime_count(
+    seconds: u64,
+    publishing_interval: Duration,
+    keep_alive: u32,
+) -> Result<u32, Problem> {
     if seconds == 0 {
         return Err(Problem::Zero {
             field: "subscription_lifetime_s",
@@ -1355,7 +1402,7 @@ fn lifetime_count(seconds: u64, publishing_interval: Duration) -> Result<u32, Pr
     let lifetime_ms = u128::from(seconds) * 1_000;
     let count = lifetime_ms.div_ceil(publishing_interval.as_millis().max(1));
     u32::try_from(count)
-        .map(|count| count.max(MIN_LIFETIME_COUNT))
+        .map(|count| count.max(LIFETIME_KEEP_ALIVE_RATIO * keep_alive))
         .map_err(|_| Problem::SubscriptionLifetimeTooLong { seconds })
 }
 

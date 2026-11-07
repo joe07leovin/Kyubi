@@ -28,29 +28,59 @@ fn live_existing_settings_use_the_normal_tui_then_collect_and_seal() {
     } else {
         "3"
     };
-    let backend = Backend::new(&config, Some("live-settings-test".into())).unwrap();
+    let mut backend = Backend::new(&config, Some("live-settings-test".into())).unwrap();
     let schema = backend.setup_adapters().unwrap().remove(0);
-    let field = schema
-        .fields
-        .iter()
-        .position(|field| field.id == "source_output_capacity")
-        .unwrap();
+    let (opening, _) = backend.edit_connection_settings(&original.id).unwrap();
+    let mut edits = vec![("source_output_capacity", next)];
+    edits.extend([
+        ("certificate_check_interval_ms", "200"),
+        ("certificate_warning_days", "7"),
+        ("subscription_keep_alive_count", "3"),
+        ("channel_queue_cap", "41"),
+        ("browse_references_per_node", "13"),
+        ("browse_nodes_per_request", "2"),
+        ("browse_supertype_depth", "2"),
+        ("history_retry_count", "2"),
+        ("session_probe_divisor", "4"),
+        ("minimum_dead_session_ms", "500"),
+        ("minimum_probe_interval_ms", "100"),
+        ("browse_exclude_namespace_zero", "true"),
+        ("mapping_exclude_namespace_zero", "false"),
+        ("stall_publish_margin", "2"),
+        ("stall_windows_before_resubscribe", "3"),
+    ]);
+    let mut edits: Vec<_> = edits
+        .into_iter()
+        .map(|(key, value)| {
+            (
+                schema
+                    .fields
+                    .iter()
+                    .position(|field| field.id == key)
+                    .unwrap(),
+                key,
+                value,
+            )
+        })
+        .collect();
+    edits.sort_by_key(|edit| edit.0);
     let mut shell =
         kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
     let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
     shell.key(key(KeyCode::Char('E')));
-    for _ in 0..field {
-        shell.key(key(KeyCode::Tab));
+    let mut selected = 0;
+    for (index, name, value) in &edits {
+        while selected < *index {
+            shell.key(key(KeyCode::Tab));
+            selected += 1;
+        }
+        for _ in opening.values[*name].chars() {
+            shell.key(key(KeyCode::Backspace));
+        }
+        for ch in value.chars() {
+            shell.key(key(KeyCode::Char(ch)));
+        }
     }
-    for _ in original
-        .read_limits
-        .source_output_capacity
-        .to_string()
-        .chars()
-    {
-        shell.key(key(KeyCode::Backspace));
-    }
-    shell.key(key(KeyCode::Char(next.chars().next().unwrap())));
     shell.key(key(KeyCode::Enter));
     let deadline = std::time::Instant::now() + Duration::from_secs(45);
     loop {
@@ -78,9 +108,30 @@ fn live_existing_settings_use_the_normal_tui_then_collect_and_seal() {
     let active = load(&config).unwrap();
     let device = active.opcua.devices[0].clone();
     assert_eq!(device.read_limits.source_output_capacity.to_string(), next);
+    let reopened = Backend::new(&config, Some("verify-settings".into()))
+        .unwrap()
+        .edit_connection_settings(&device.id)
+        .unwrap()
+        .0;
+    for (_, name, value) in &edits {
+        assert_eq!(&reopened.values[*name], value, "reopened {name}");
+    }
     assert_eq!(device.security, original.security);
     assert_eq!(device.identity, original.identity);
-    assert_eq!(device.channels, original.channels);
+    assert_eq!(device.channels.len(), original.channels.len());
+    for (before, after) in original.channels.iter().zip(&device.channels) {
+        assert_eq!(
+            after.source_channel(&device.id),
+            before.source_channel(&original.id)
+        );
+        assert_eq!(after.sampling_interval, before.sampling_interval);
+        assert_eq!(after.queue_size_origin, before.queue_size_origin);
+        if after.queue_size_origin == kyubi_connectors::opcua::QueueSizeOrigin::Configured {
+            assert_eq!(after.queue_size, before.queue_size);
+        } else {
+            assert!(after.queue_size.get() <= device.read_limits.channel_queue_cap.get());
+        }
+    }
     assert_eq!(std::fs::read(&config).unwrap(), before);
     collect_settings_device(device, edge);
 }

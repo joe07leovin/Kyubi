@@ -132,11 +132,7 @@ impl SetupOptions {
                 "session_timeout_ms" => (Some("timeouts"), "session_ms"),
                 "subscription_close_timeout_ms" => (Some("timeouts"), "close_ms"),
                 "session_close_ms" | "dead_session_ms" => (Some("timeouts"), id),
-                "source_output_capacity"
-                | "source_control_capacity"
-                | "monitored_items_per_call"
-                | "history_tags_per_read"
-                | "max_notifications_per_publish" => (Some("read_limits"), id),
+                _ if super::config::READ_LIMIT_KEYS.contains(&id) => (Some("read_limits"), id),
                 _ if id.starts_with("browse_") => (Some("browse"), &id["browse_".len()..]),
                 _ if id.starts_with("history_") => (Some("history"), &id["history_".len()..]),
                 _ if id.starts_with("reconnect_") => (Some("reconnect"), &id["reconnect_".len()..]),

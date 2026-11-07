@@ -20,9 +20,9 @@
 //!   reactivated session** the subscription still exists, and publishing is
 //!   restarted (finding 4).
 //! - **The stall watchdog.** No publish response, data or keep-alive, for
-//!   (keep-alive count + 1) publishing intervals, and at least
+//!   (accepted keep-alive count + configured margin) publishing intervals, and at least
 //!   `timeouts.dead_session`, while connected: a Silence gap per monitored
-//!   channel and a publish trigger. A second such window in a row: the
+//!   channel and a publish trigger. After the configured consecutive windows the
 //!   subscription is deleted and created again. Latency under the
 //!   dead-session bound therefore never counts as a stall.
 //! - **A dead session** (ADR 0013). Nothing heard from a connected session
@@ -32,8 +32,8 @@
 //!   channel's last reading, and a new session is set up. Deleting or
 //!   creating a subscription waits no longer than that either.
 //! - **The client certificate** (ADR 0013, step 11). Checked against the
-//!   wall clock while a session runs: `ClientCertificateExpiring` within 30
-//!   days of its expiry; at the expiry `ClientCertificateExpired`, the
+//!   wall clock while a session runs: `ClientCertificateExpiring` within the
+//!   captured warning horizon; at the expiry `ClientCertificateExpired`, the
 //!   session is closed and `Disconnected` gaps start. No session is opened
 //!   with an expired certificate; each attempt reads it again, so a
 //!   replaced one is picked up without a restart.
@@ -67,18 +67,13 @@ use tokio::time::Instant;
 use super::backfill::BackfillChannel;
 use super::backfill_hub::BackfillHub;
 use super::backoff::Backoff;
-use super::browse::{BrowseOptions, browse};
-use super::certificate::{ClientCertificate, EXPIRY_WARNING};
-use super::config::MAX_KEEP_ALIVE_COUNT;
+use super::browse::browse;
+use super::certificate::ClientCertificate;
 use super::config::OpcUaDevice;
 use super::history_support::HistoryCapabilities;
 use super::session::{ReadOnlySession, SessionError, SessionEvents};
 use super::subscription::DeviceSubscription;
 use crate::clock::Clock;
-
-/// How often a running session's client certificate is checked against
-/// the wall clock, at most: a jump of the clock is seen within this.
-const CERTIFICATE_CHECK: Duration = Duration::from_secs(60);
 
 /// The OPC UA connector for one device.
 pub struct OpcUaSource {
@@ -322,7 +317,7 @@ fn classify(error: &SessionError) -> Failure {
         | SessionError::UserCertificate { .. }
         | SessionError::TemporaryCertificateFolder { .. } => Failure::Fatal,
         SessionError::Service {
-            service: "client setup",
+            service: "client setup" | "read policy",
             ..
         } => Failure::Fatal,
         SessionError::PasswordEnv { .. } | SessionError::CertificateStore { .. } => Failure::Fatal,
@@ -414,9 +409,13 @@ impl Source for OpcUaSource {
         })
         .await;
         let report = match connected {
-            Ok(true) => browse(&session, &self.device.browse, BrowseOptions::default())
-                .await
-                .map_err(|e| browse_error(Box::new(e))),
+            Ok(true) => browse(
+                &session,
+                &self.device.browse,
+                self.device.read_limits.browse_options(),
+            )
+            .await
+            .map_err(|e| browse_error(Box::new(e))),
             _ => Err(browse_error(
                 format!(
                     "not connected to {} within {:?}",
@@ -844,7 +843,6 @@ impl Driver {
             heard,
             within: self.device.timeouts.dead_session,
         };
-        let window = self.stall_window();
         let mut subscription: Option<DeviceSubscription> = None;
         let mut connected = false;
         // Consecutive windows without a publish response.
@@ -859,6 +857,11 @@ impl Driver {
         let mut certificate_check_at = certificate.as_ref().map(|_| Instant::now());
 
         let served = loop {
+            let window = self.stall_window(
+                subscription
+                    .as_ref()
+                    .map(DeviceSubscription::revised_settings),
+            );
             let stall_at = (self.watchdog && connected && subscription.is_some())
                 .then(|| (*publish.borrow()).max(watched_since) + window);
             let heartbeat = self.next_heartbeat();
@@ -953,7 +956,7 @@ impl Driver {
                     Ok(())
                 }
                 () = sleep_until(stall_at) => {
-                    stalls += 1;
+                    stalls = stalls.saturating_add(1);
                     watched_since = Instant::now();
                     tracing::warn!(
                         device = %self.device.id,
@@ -967,12 +970,12 @@ impl Driver {
                     };
                     match recorded {
                         Err(Closed) => Err(Served::Stop),
-                        Ok(()) if stalls == 1 => {
+                        Ok(()) if stalls < self.device.read_limits.stall_windows_before_resubscribe.get() => {
                             session.trigger_publish_now();
                             Ok(())
                         }
                         Ok(()) => {
-                            // A second window: the subscription itself is
+                            // The configured recovery windows elapsed: the subscription is
                             // stuck, or the connection is dead.
                             stalls = 0;
                             let result = self
@@ -1058,16 +1061,16 @@ impl Driver {
     }
 
     /// When the session's client certificate `cert` is next checked: at
-    /// its expiry, or within [`CERTIFICATE_CHECK`] if that is later, so a
+    /// its expiry, or within the captured check interval if that is sooner, so a
     /// jump of the wall clock is seen.
     fn next_certificate_check(&self, cert: &ClientCertificate) -> Instant {
         let left_ms = cert.not_after.get().saturating_sub(self.clock.wall().get());
         let left = Duration::from_millis(u64::try_from(left_ms).unwrap_or(0));
-        Instant::now() + left.min(CERTIFICATE_CHECK)
+        Instant::now() + left.min(self.device.read_limits.certificate_check_interval())
     }
 
     /// Checks the session's client certificate `cert` against the wall
-    /// clock: `ClientCertificateExpiring` within [`EXPIRY_WARNING`] of its
+    /// clock: `ClientCertificateExpiring` within the captured warning horizon of its
     /// expiry; once expired, `ClientCertificateExpired` and the session
     /// ends.
     fn check_certificate(&self, cert: &ClientCertificate) -> Result<(), Served> {
@@ -1083,7 +1086,7 @@ impl Driver {
                 .client_expired(&cert.cert, &cert.not_after_text);
             return Err(Served::CertificateExpired);
         }
-        if cert.expires_within(now, EXPIRY_WARNING) {
+        if cert.expires_within(now, self.device.read_limits.certificate_warning()) {
             self.certificate_alarm.client_expiring(cert);
         }
         Ok(())
@@ -1361,16 +1364,17 @@ impl Driver {
     }
 
     /// No publish response for this long while connected is a stall: the
-    /// server sends at least a keep-alive every `MAX_KEEP_ALIVE_COUNT`
+    /// server sends at least a keep-alive every accepted keepalive count of
     /// publishing intervals. Never shorter than `timeouts.dead_session`: a
     /// slow server or network delays every response, so a shorter window
     /// would record Silence for values that are only late, and replace a
     /// subscription that is merely slow (ADR 0013, step 6).
-    fn stall_window(&self) -> Duration {
-        self.device
-            .publishing_interval
-            .saturating_mul(MAX_KEEP_ALIVE_COUNT + 1)
-            .max(self.device.timeouts.dead_session)
+    fn stall_window(&self, revised: Option<super::SubscriptionSettings>) -> Duration {
+        self.device.read_limits.stall_window(
+            self.device.publishing_interval,
+            self.device.timeouts.dead_session,
+            revised.map(|value| (value.publishing_interval, value.max_keep_alive_count)),
+        )
     }
 }
 
@@ -1434,7 +1438,11 @@ mod tests {
         fn send<T: Send>(_: T) {}
         send(ReadOnlySession::connect(device, edge));
         send(session.namespaces());
-        send(browse(session, &device.browse, BrowseOptions::default()));
+        send(browse(
+            session,
+            &device.browse,
+            device.read_limits.browse_options(),
+        ));
         send(session.close());
     }
 
@@ -1445,6 +1453,14 @@ mod tests {
             key: PathBuf::from("/pki/private/private.pem"),
         };
         assert_eq!(classify(&fatal), Failure::Fatal);
+        let invalid_policy = SessionError::Service {
+            service: "read policy",
+            source: opcua::types::Error::new(
+                StatusCode::BadConfigurationError,
+                "invalid captured policy",
+            ),
+        };
+        assert_eq!(classify(&invalid_policy), Failure::Fatal);
         let password = SessionError::PasswordFile {
             path: PathBuf::from("/run/secrets/pw"),
             source: std::io::Error::other("gone"),
@@ -1492,6 +1508,96 @@ mod tests {
             after: Duration::from_secs(30),
         };
         assert!(matches!(source_error(other), SourceError::Connect(_)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn captured_certificate_policy_reaches_timer_and_alarms() {
+        let sink = kyubi_core::testing::RecordingAlarms::new();
+        struct FixedClock;
+        impl Clock for FixedClock {
+            fn wall(&self) -> TimestampMs {
+                TimestampMs::new(0)
+            }
+            fn mono(&self) -> kyubi_core::MonoNs {
+                kyubi_core::MonoNs::new(0)
+            }
+        }
+        let clock = Arc::new(FixedClock);
+        let policy: super::super::ReadLimits =
+            toml::from_str("certificate_check_interval_ms = 200\ncertificate_warning_days = 7")
+                .unwrap();
+        let device = OpcUaDevice::builder("cert-policy", "opc.tcp://localhost:4840")
+            .read_limits(policy)
+            .build()
+            .unwrap();
+        let source = OpcUaSource::new(
+            device,
+            EdgeId::new("cert-fixture").unwrap(),
+            RunId::new(1),
+            clock.clone(),
+            Arc::new(sink.clone()),
+        );
+        let (out, _events) = source.device.read_limits.output_channel();
+        let started = source.clock.wall();
+        let driver = Driver {
+            device: source.device.clone(),
+            edge: source.edge.clone(),
+            run: source.run,
+            clock: source.clock.clone(),
+            out,
+            channels: source
+                .device
+                .channels
+                .iter()
+                .map(|c| c.source_channel(&source.device.id).id())
+                .collect(),
+            gap_channels: Vec::new(),
+            last_seen: HashMap::new(),
+            started,
+            down: None,
+            trigger_on_reactivation: source.trigger_on_reactivation,
+            watchdog: source.watchdog,
+            certificate_alarm: source.certificate_alarm.clone(),
+            late_values: source.late_values.clone(),
+            earlier: source.earlier.clone(),
+            history: HistoryCapabilities::default(),
+            hub: source.hub.clone(),
+            close_observer: source.close_observer.clone(),
+            link_observer: source.link_observer.clone(),
+            backfill_tags: Vec::new(),
+        };
+        let cert = |remaining_ms: i64| ClientCertificate {
+            cert: PathBuf::from("/fixture/cert.der"),
+            key: PathBuf::from("/fixture/private.pem"),
+            thumbprint: "AB".into(),
+            not_after: TimestampMs::new(clock.wall().get() + remaining_ms),
+            not_after_text: remaining_ms.to_string(),
+        };
+        let distant = cert(8 * 86400 * 1000);
+        assert!(driver.check_certificate(&distant).is_ok());
+        assert!(sink.alarms().is_empty());
+        let now = Instant::now();
+        assert_eq!(
+            driver.next_certificate_check(&distant) - now,
+            Duration::from_millis(200)
+        );
+        assert_eq!(
+            driver.next_certificate_check(&cert(50)) - now,
+            Duration::from_millis(50)
+        );
+        assert!(driver.check_certificate(&cert(6 * 86400 * 1000)).is_ok());
+        assert!(matches!(
+            sink.alarms()[0].kind,
+            AlarmKind::ClientCertificateExpiring { .. }
+        ));
+        assert!(matches!(
+            driver.check_certificate(&cert(-1)),
+            Err(Served::CertificateExpired)
+        ));
+        assert!(matches!(
+            sink.alarms()[1].kind,
+            AlarmKind::ClientCertificateExpired { .. }
+        ));
     }
 
     #[test]

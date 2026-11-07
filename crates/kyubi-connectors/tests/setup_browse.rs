@@ -113,6 +113,114 @@ fn read_limits_roundtrip_validate_and_keep_omitted_legacy_defaults() {
 }
 
 #[test]
+fn operating_policy_roundtrip_uses_declared_fields_and_rejects_cross_field_failures() {
+    use kyubi_connectors::opcua::{ReadLimits, SetupOptions};
+    use std::time::Duration;
+    let mut values = declared_options();
+    for (key, value) in [
+        ("certificate_check_interval_ms", "200"),
+        ("certificate_warning_days", "7"),
+        ("subscription_keep_alive_count", "3"),
+        ("channel_queue_cap", "41"),
+        ("browse_references_per_node", "13"),
+        ("browse_nodes_per_request", "2"),
+        ("browse_supertype_depth", "2"),
+        ("history_retry_count", "2"),
+        ("session_probe_divisor", "4"),
+        ("minimum_dead_session_ms", "500"),
+        ("minimum_probe_interval_ms", "100"),
+        ("browse_exclude_namespace_zero", "true"),
+        ("mapping_exclude_namespace_zero", "false"),
+        ("stall_publish_margin", "2"),
+        ("stall_windows_before_resubscribe", "3"),
+        ("dead_session_ms", "1000"),
+    ] {
+        values.insert(key.into(), value.into());
+    }
+    let options = SetupOptions::from_settings(&values).unwrap();
+    let mut document: toml::Table = toml::from_str(
+        r#"id = "policy"
+endpoint = "opc.tcp://localhost:4840"
+security = { mode = "none", acknowledge_insecure = true }
+"#,
+    )
+    .unwrap();
+    options.apply_to_document(&mut document).unwrap();
+    let reopened = SetupOptions::values_from_document(&document).unwrap();
+    for (key, value) in &values {
+        assert_eq!(reopened.get(key), Some(value), "reopen {key}");
+    }
+    let encoded = toml::to_string(&document).unwrap();
+    let fixture = format!(
+        "[[opcua.device]]\n{}",
+        encoded.replace("\n[", "\n[opcua.device.")
+    );
+    #[derive(serde::Deserialize)]
+    struct Fixture {
+        opcua: kyubi_connectors::opcua::OpcUaSection,
+    }
+    let fixture: Fixture = toml::from_str(&fixture).unwrap();
+    let device = fixture.opcua.validate().unwrap().devices.remove(0);
+    let policy = device.read_limits;
+    assert_eq!(
+        policy.certificate_check_interval(),
+        Duration::from_millis(200)
+    );
+    assert_eq!(policy.certificate_warning(), Duration::from_secs(7 * 86400));
+    assert_eq!(
+        policy.probe_interval(device.timeouts.dead_session).unwrap(),
+        Duration::from_millis(250)
+    );
+    let browse = policy.browse_options();
+    assert_eq!(browse.references_per_node.get(), 13);
+    assert_eq!(browse.nodes_per_request.get(), 2);
+    assert!(browse.exclude_namespace_zero);
+    assert!(!policy.mapping_exclude_namespace_zero);
+    assert_eq!(policy.browse_supertype_depth.get(), 2);
+    assert_eq!(policy.history_retry_count.get(), 2);
+    assert_eq!(policy.channel_queue_cap.get(), 41);
+    assert_eq!(policy.stall_windows_before_resubscribe.get(), 3);
+    assert_eq!(
+        policy.stall_window(Duration::from_millis(250), Duration::from_secs(1), None),
+        Duration::from_millis(1250)
+    );
+    assert_eq!(
+        policy.stall_window(
+            Duration::from_millis(250),
+            Duration::from_secs(1),
+            Some((Duration::from_millis(500), 10))
+        ),
+        Duration::from_secs(6)
+    );
+    assert_eq!(
+        policy.stall_window(
+            Duration::from_millis(1),
+            Duration::from_secs(1),
+            Some((Duration::from_millis(1), 1))
+        ),
+        Duration::from_secs(1)
+    );
+    for (key, invalid) in [
+        ("stall_windows_before_resubscribe", "1"),
+        ("subscription_keep_alive_count", "1431655766"),
+        ("minimum_probe_interval_ms", "251"),
+        ("minimum_dead_session_ms", "1001"),
+    ] {
+        let mut bad = values.clone();
+        bad.insert(key.into(), invalid.into());
+        let rejected = SetupOptions::from_settings(&bad).and_then(|o| {
+            o.tuning
+                .apply(OpcUaDevice::builder("bad", "opc.tcp://localhost:4840"))
+                .build()
+                .map_err(|e| e.to_string())
+        });
+        assert!(rejected.is_err(), "reject {key}");
+    }
+    let invalid: ReadLimits = toml::from_str("stall_windows_before_resubscribe = 1").unwrap();
+    assert!(invalid.validate().is_err());
+}
+
+#[test]
 fn per_device_tuning_roundtrips_and_reaches_every_existing_consumer_option() {
     use kyubi_connectors::opcua::{DeliveryQueueSize, SetupOptions, SetupTuning};
     use std::time::Duration;

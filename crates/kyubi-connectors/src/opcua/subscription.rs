@@ -24,8 +24,8 @@ use opcua::types::{
 };
 
 use super::config::{
-    DeliveryQueueSize, MAX_KEEP_ALIVE_COUNT, OpcUaChannel, OpcUaDevice, QueueSizeOrigin,
-    queue_size_for, values_per_publish,
+    DeliveryQueueSize, OpcUaChannel, OpcUaDevice, QueueSizeOrigin, queue_size_for_limit,
+    values_per_publish,
 };
 use super::mapping::{Received, map_data_value};
 use super::node::{NodeAddress, UnknownNamespace};
@@ -66,6 +66,7 @@ impl fmt::Display for Rejection {
 /// One device's subscription and the events it produces.
 pub struct DeviceSubscription {
     id: SubscriptionId,
+    revised: SubscriptionSettings,
     /// The device's channels, by [`ChannelIndex`].
     channels: Vec<Channel>,
     rejected: Vec<RejectedChannel>,
@@ -156,7 +157,7 @@ impl DeviceSubscription {
 
         let requested = SubscriptionSettings {
             publishing_interval: device.publishing_interval,
-            max_keep_alive_count: MAX_KEEP_ALIVE_COUNT,
+            max_keep_alive_count: device.read_limits.subscription_keep_alive_count.get(),
             lifetime_count: device.subscription_lifetime_count,
         };
         let id = session
@@ -234,6 +235,7 @@ impl DeviceSubscription {
 
         Ok(Self {
             id,
+            revised,
             channels,
             rejected,
             outbox,
@@ -247,6 +249,10 @@ impl DeviceSubscription {
     /// The channels that are not monitored, and why.
     pub fn rejected(&self) -> &[RejectedChannel] {
         &self.rejected
+    }
+    /// Settings accepted by the server, for liveness and diagnostics.
+    pub fn revised_settings(&self) -> SubscriptionSettings {
+        self.revised
     }
 
     /// The channels the server monitors for this subscription.
@@ -450,7 +456,12 @@ fn warn_short_queue(
 ) {
     let (sampling, kept) = revised_item(result);
     let asked = channel.queue_size.get();
-    let needed = queue_size_for(device.timeouts.dead_session, sampling).get();
+    let needed = queue_size_for_limit(
+        device.timeouts.dead_session,
+        sampling,
+        device.read_limits.channel_queue_cap,
+    )
+    .get();
     if kept < asked {
         tracing::warn!(
             device = %device.id,

@@ -305,6 +305,8 @@ pub struct DeviceBackfill {
     pub settings: BackfillSettings,
     /// Maximum chunks admitted for one gap before any plan vector allocation.
     pub plan_capacity: std::num::NonZeroUsize,
+    /// Additional failed history attempts admitted per gap job.
+    pub retry_limit: std::num::NonZeroU32,
 }
 
 // Separate reconnect settling from periodic scans: either interval may be shorter.
@@ -363,7 +365,8 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
         b.settings,
         b.out,
     )
-    .with_plan_capacity(b.plan_capacity);
+    .with_plan_capacity(b.plan_capacity)
+    .with_retry_limit(b.retry_limit);
     let (jobs, jobs_rx) = mpsc::channel::<BackfillJob>(policy.job_capacity.get());
     let worker = tokio::spawn(worker.run(jobs_rx, stop.clone()));
     let mut pending = Pending {

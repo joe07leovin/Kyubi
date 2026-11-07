@@ -11,7 +11,7 @@ use std::pin::Pin;
 use anyhow::{Context as _, anyhow};
 use futures_core::Stream;
 use kyubi_connectors::opcua::{
-    BrowseOptions, BrowseReport, OpcUaConfig, OpcUaDevice, ReadOnlySession, SessionEvents, browse,
+    BrowseReport, OpcUaConfig, OpcUaDevice, ReadOnlySession, SessionEvents, browse,
 };
 use kyubi_core::EdgeId;
 use opcua::client::SessionPollResult;
@@ -79,7 +79,7 @@ enum Connection {
 
 async fn browse_device(device: &OpcUaDevice, edge: &EdgeId) -> anyhow::Result<BrowseReport> {
     with_session(device, edge, async |session| {
-        browse(session, &device.browse, BrowseOptions::default())
+        browse(session, &device.browse, device.read_limits.browse_options())
             .await
             .map_err(anyhow::Error::from)
     })

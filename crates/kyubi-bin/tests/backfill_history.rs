@@ -34,7 +34,7 @@ use kyubi_core::{
 };
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use opcua::crypto::SecurityPolicy;
-use opcua::server::address_space::{AccessLevel, AddressSpace, VariableBuilder};
+use opcua::server::address_space::{AccessLevel, AddressSpace, DataTypeBuilder, VariableBuilder};
 use opcua::server::diagnostics::NamespaceMetadata;
 use opcua::server::node_manager::memory::{
     InMemoryNodeManager, InMemoryNodeManagerBuilder, InMemoryNodeManagerImpl,
@@ -480,8 +480,8 @@ async fn read_limits_reach_native_source_and_multiple_tag_wire_requests() {
     use kyubi_connectors::opcua::{OpcUaSection, OpcUaSource};
     use kyubi_core::{Source as _, SourceEvent};
     use opcua::types::{
-        BinaryDecodable, ContextOwned, CreateMonitoredItemsRequest, CreateSubscriptionRequest,
-        ReadRequest,
+        BinaryDecodable, BrowseRequest, ContextOwned, CreateMonitoredItemsRequest,
+        CreateSubscriptionRequest, ReadRequest,
     };
     use std::{collections::HashSet, future::poll_fn, pin::Pin};
     use support::proxy::Request;
@@ -490,6 +490,17 @@ async fn read_limits_reach_native_source_and_multiple_tag_wire_requests() {
     let server = HistoryServer::start(&dir.path().join("pki-server")).await;
     {
         let mut space = server.manager.address_space().write();
+        let derived = NodeId::new(server.namespace, "DerivedU32");
+        DataTypeBuilder::new(&derived, "DerivedU32", "DerivedU32")
+            .subtype_of(DataTypeId::UInt32)
+            .insert(&mut *space);
+        VariableBuilder::new(&NodeId::new(server.namespace, "Typed"), "Typed", "Typed")
+            .data_type(derived)
+            .value(5_u32)
+            .access_level(AccessLevel::CURRENT_READ)
+            .user_access_level(AccessLevel::CURRENT_READ)
+            .organized_by(ObjectId::ObjectsFolder)
+            .insert(&mut *space);
         for (name, value) in [("AuxA", 7_u32), ("AuxB", 9)] {
             VariableBuilder::new(&NodeId::new(server.namespace, name), name, name)
                 .data_type(DataTypeId::UInt32)
@@ -512,26 +523,72 @@ id = "read-limits"
 endpoint = "{}"
 security = {{ mode = "none", acknowledge_insecure = true }}
 publishing_interval_ms = 250
+subscription_lifetime_s = 1
+[opcua.device.timeouts]
+dead_session_ms = 1000
 [opcua.device.read_limits]
 source_output_capacity = 1
 source_control_capacity = 1
 monitored_items_per_call = 1
 history_tags_per_read = 1
 max_notifications_per_publish = 7
+subscription_keep_alive_count = 3
+channel_queue_cap = 41
+browse_references_per_node = 13
+browse_nodes_per_request = 2
+browse_supertype_depth = 1
+browse_exclude_namespace_zero = true
+session_probe_divisor = 4
+minimum_dead_session_ms = 500
+minimum_probe_interval_ms = 100
 "#,
         proxy.url()
     );
     for name in ["Saw", "AuxA", "AuxB"] {
-        text.push_str(&format!("\n[[opcua.device.channel]]\nnode = \"nsu={NAMESPACE};s={name}\"\nencoding = \"u32be\"\n"));
+        text.push_str(&format!("\n[[opcua.device.channel]]\nnode = \"nsu={NAMESPACE};s={name}\"\nencoding = \"u32be\"\nsampling_interval_ms = 0\n"));
     }
     let fixture: Fixture = toml::from_str(&text).unwrap();
     let device = fixture.opcua.validate().unwrap().devices.remove(0);
     let mut source = OpcUaSource::new(
-        device,
+        device.clone(),
         EdgeId::new("limits-fixture").unwrap(),
         kyubi_core::RunId::new(1),
         Arc::new(kyubi_connectors::SystemClock::new()),
         Arc::new(kyubi_core::testing::RecordingAlarms::new()),
+    );
+    let browsed = source.browse().await.unwrap();
+    assert!(browsed.len() >= 3);
+    assert!(browsed.iter().all(|channel| {
+        channel
+            .address
+            .as_str()
+            .starts_with(&format!("nsu={NAMESPACE};"))
+    }));
+    assert_eq!(
+        browsed
+            .iter()
+            .find(|channel| channel.address.as_str().ends_with(";s=Typed"))
+            .unwrap()
+            .encoding,
+        kyubi_core::PayloadEncoding::OpcUaBinary
+    );
+    let mut deeper_device = device;
+    deeper_device.read_limits.browse_supertype_depth = std::num::NonZeroU32::new(2).unwrap();
+    let mut deeper = OpcUaSource::new(
+        deeper_device,
+        EdgeId::new("deeper-fixture").unwrap(),
+        kyubi_core::RunId::new(1),
+        Arc::new(kyubi_connectors::SystemClock::new()),
+        Arc::new(kyubi_core::testing::RecordingAlarms::new()),
+    );
+    let deeper = deeper.browse().await.unwrap();
+    assert_eq!(
+        deeper
+            .iter()
+            .find(|channel| channel.address.as_str().ends_with(";s=Typed"))
+            .unwrap()
+            .encoding,
+        kyubi_core::PayloadEncoding::U32Be
     );
     source.connect().await.unwrap();
     let (stop, stopped) = tokio::sync::oneshot::channel();
@@ -558,21 +615,43 @@ max_notifications_per_publish = 7
     .unwrap();
 
     let context = ContextOwned::default();
-    let (mut subscriptions, mut monitored, mut history) = (0, 0, 0);
+    let (mut subscriptions, mut monitored, mut history, mut browse_requests) = (0, 0, 0, 0);
     for (request, body) in proxy.bodies() {
         match request {
             Request::Service(name) if name == "CreateSubscriptionRequest" => {
                 let request =
                     CreateSubscriptionRequest::decode(&mut &body[..], &context.context()).unwrap();
                 assert_eq!(request.max_notifications_per_publish, 7);
+                assert_eq!(request.requested_max_keep_alive_count, 3);
+                assert_eq!(request.requested_lifetime_count, 9);
                 subscriptions += 1;
             }
             Request::Service(name) if name == "CreateMonitoredItemsRequest" => {
                 let request =
                     CreateMonitoredItemsRequest::decode(&mut &body[..], &context.context())
                         .unwrap();
-                assert_eq!(request.items_to_create.unwrap().len(), 1);
+                let items = request.items_to_create.unwrap();
+                assert_eq!(items.len(), 1);
+                assert_eq!(items[0].requested_parameters.queue_size, 41);
                 monitored += 1;
+            }
+            Request::Service(name) if name == "BrowseRequest" => {
+                let request = BrowseRequest::decode(&mut &body[..], &context.context()).unwrap();
+                let nodes = request.nodes_to_browse.unwrap();
+                if nodes.iter().all(|node| {
+                    node.browse_direction == opcua::types::BrowseDirection::Inverse
+                        && node.reference_type_id == opcua::types::ReferenceTypeId::HasSubtype
+                }) {
+                    assert_eq!(nodes.len(), 1);
+                    assert_eq!(
+                        request.requested_max_references_per_node, 1,
+                        "one supertype per OPC UA type"
+                    );
+                } else {
+                    assert_eq!(request.requested_max_references_per_node, 13);
+                    assert!(nodes.len() <= 2);
+                }
+                browse_requests += 1;
             }
             Request::Service(name) if name == "ReadRequest" => {
                 let request = ReadRequest::decode(&mut &body[..], &context.context()).unwrap();
@@ -592,6 +671,7 @@ max_notifications_per_publish = 7
             _ => {}
         }
     }
+    assert!(browse_requests >= 1);
     assert!(subscriptions >= 1);
     assert!(monitored >= 3);
     assert!(history >= 3);

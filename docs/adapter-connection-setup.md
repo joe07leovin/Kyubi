@@ -81,6 +81,41 @@ uncollected until signals are browsed, selected and applied. The old
 preconfigured openMAINT preview remains on Shift+B; it is not generic setup.
 No generic business adapter is advertised as installed before its runtime works.
 
+### Captured OPC UA operating policy
+
+The same file/new-connection/existing-connection form declares read_limits:
+certificate clock checks and expiry-warning horizon; subscription keepalive;
+automatic per-channel queue cap; browse references, request batch, type-ancestor
+limit and standard-namespace filter; history failure retries; health-probe divisor
+and minimum intervals; stall publishing grace and recovery windows. Defaults,
+units, required flags, bounds and field help are owned by the adapter's setup.toml,
+not by the renderer. These are non-secret values captured once when the device,
+session or recovery worker opens. Restart an existing collector to replace that
+snapshot. New browse/export commands use the current reviewed revision.
+
+File candidates use those machine keys under draft.values; established-workspace
+exports place them under opcua_settings[].tuning.read_limits. Direct base-file
+configuration uses [opcua.device.read_limits]. These interfaces share the adapter
+validator and do not establish competing live authorities. Declaration changes
+require regenerating an old candidate before testing; historical revision bytes
+and omitted-field legacy defaults remain intact.
+
+Keepalive lifetime is at least three times the requested keepalive count, an OPC
+UA protocol requirement. The watchdog honors server-revised publish/keepalive
+values and never runs sooner than dead_session_ms. Recovery windows must allow
+at least a publish-trigger phase and a later subscription-replacement phase.
+Health probes must meet the configured minimum cadence. Incompatible values fail
+admission rather than creating a busy polling loop.
+
+The automatic queue cap changes only channels without an explicit queue count;
+explicit channel counts remain explicit. A type-ancestor limit counts the declared
+type as its first node; when the limit cannot resolve a scalar base, bytes remain
+opaque rather than guessing their meaning. History retries count failed reads,
+not waits for live-load backpressure; partial readings retain deduplication and
+independent recovery links. The mapping export namespace filter defaults to hiding
+standard nodes separately from Source/F1 browse; --include-server explicitly wins.
+These controls do not supply individual-channel editing or another adapter host.
+
 ### Preparing a secured endpoint from scratch
 
 1. Enter a unique ID and endpoint. Leave PKI directory blank for the
@@ -313,7 +348,7 @@ as incomplete discovery. The overall test deadline remains host policy.
 After test and explicit review/confirmation, the exact options are stored in the
 existing first-connection file or established-workspace revision, not a new live
 settings authority. Reopening and subsequent discovery use those options. This
-configures a new connection; it does not add an editor for existing connections.
+also applies to the existing-connection editor described above.
 Historical proposals/revision entries without browse options remain readable,
 retain their original bytes/serialized shape and legacy defaults. Old setup
 candidate files must be regenerated because their declaration binding changed.

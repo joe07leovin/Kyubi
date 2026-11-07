@@ -54,10 +54,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             key.to_ascii_uppercase()
         ));
     }
-    let positive_fields =
+    let typed_fields =
         |definitions: &[(&str, &str, &str)]| -> Result<String, Box<dyn std::error::Error>> {
             let mut generated = String::new();
             for &(key, field, primitive) in definitions {
+                if primitive == "bool" {
+                    let value: bool = default(key)?.parse()?;
+                    generated.push_str(&format!("{field}: {value},\n"));
+                    continue;
+                }
                 let value: u64 = default(key)?.parse()?;
                 let nonzero = match primitive {
                     "u32" => {
@@ -81,7 +86,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Ok(generated)
         };
-    let history_fields = positive_fields(&[
+    let history_fields = typed_fields(&[
         ("history_chunk_values", "chunk_values", "u32"),
         ("history_max_requests_per_s", "max_requests_per_s", "u32"),
         (
@@ -117,8 +122,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "max_notifications_per_publish",
             "u32",
         ),
+        (
+            "certificate_check_interval_ms",
+            "certificate_check_interval_ms",
+            "u32",
+        ),
+        (
+            "certificate_warning_days",
+            "certificate_warning_days",
+            "u32",
+        ),
+        (
+            "subscription_keep_alive_count",
+            "subscription_keep_alive_count",
+            "u32",
+        ),
+        ("channel_queue_cap", "channel_queue_cap", "u32"),
+        (
+            "browse_references_per_node",
+            "browse_references_per_node",
+            "u32",
+        ),
+        (
+            "browse_nodes_per_request",
+            "browse_nodes_per_request",
+            "usize",
+        ),
+        ("browse_supertype_depth", "browse_supertype_depth", "u32"),
+        ("history_retry_count", "history_retry_count", "u32"),
+        ("session_probe_divisor", "session_probe_divisor", "u32"),
+        ("minimum_dead_session_ms", "minimum_dead_session_ms", "u32"),
+        (
+            "minimum_probe_interval_ms",
+            "minimum_probe_interval_ms",
+            "u32",
+        ),
+        (
+            "browse_exclude_namespace_zero",
+            "browse_exclude_namespace_zero",
+            "bool",
+        ),
+        (
+            "mapping_exclude_namespace_zero",
+            "mapping_exclude_namespace_zero",
+            "bool",
+        ),
+        ("stall_publish_margin", "stall_publish_margin", "u32"),
+        (
+            "stall_windows_before_resubscribe",
+            "stall_windows_before_resubscribe",
+            "u32",
+        ),
     ];
-    let read_fields = positive_fields(&read_definitions)?;
+    let read_fields = typed_fields(&read_definitions)?;
     let mut read_labels = Vec::new();
     for (id, _, _) in read_definitions {
         let field = fields
@@ -127,14 +183,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("missing adapter field")?;
         read_labels.push((
             field["label"].as_str().ok_or("missing adapter label")?,
-            field["kind"]["unit"]
-                .as_str()
-                .ok_or("missing read-budget unit")?,
+            field
+                .get("kind")
+                .and_then(|kind| kind.get("unit"))
+                .and_then(toml::Value::as_str)
+                .unwrap_or(""),
         ));
     }
+    let read_keys = read_definitions.map(|(key, _, _)| key);
     let read_presentation = format!(
-        "pub(crate) const READ_LIMIT_FIELDS: [(&str, &str); {}] = {read_labels:?};\n",
-        read_labels.len()
+        "pub(crate) const READ_LIMIT_FIELDS: [(&str, &str); {}] = {read_labels:?};\npub(crate) const READ_LIMIT_KEYS:[&str; {}]={read_keys:?};\n",
+        read_labels.len(),
+        read_keys.len()
     );
     let read_limits = format!(
         "pub(crate) const READ_LIMITS: crate::opcua::ReadLimits = crate::opcua::ReadLimits {{ {read_fields} }};\n"

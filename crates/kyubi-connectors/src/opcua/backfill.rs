@@ -122,7 +122,7 @@ pub struct BackfillSettings {
     pub max_requests_per_s: NonZeroU32,
     /// Stop reading one chunk at this many values (`CutShort`).
     pub max_values_per_chunk: NonZeroUsize,
-    /// Wait before the one retry of a failed read, and before asking again
+    /// Wait before each bounded retry of a failed read, and before asking again
     /// while support is unknown.
     pub retry_after: Duration,
     /// History values with the same payload as a stored one up to this far
@@ -158,7 +158,7 @@ struct Running {
     /// Keys sealed from the chunk a failed read was cut off in; the retry
     /// reads that chunk again from its start.
     sealed_in_chunk: HashSet<DedupeKey>,
-    retried: bool,
+    retries: u32,
 }
 
 enum Work {
@@ -180,6 +180,7 @@ pub struct BackfillWorker<H, S, W, L> {
     context: Arc<RwLock<ContextOwned>>,
     settings: BackfillSettings,
     plan_capacity: Option<NonZeroUsize>,
+    retry_limit: NonZeroU32,
     out: mpsc::Sender<BackfillOutput>,
     last_request: Option<Instant>,
     /// Keys already handed to the sealing stage by earlier jobs: they may
@@ -253,6 +254,7 @@ where
             context,
             settings,
             plan_capacity: None,
+            retry_limit: super::ReadLimits::default().history_retry_count,
             out,
             last_request: None,
             emitted: Emitted::default(),
@@ -263,6 +265,11 @@ where
     /// Apply a host allocation budget. Existing constructor callers retain their API.
     pub fn with_plan_capacity(mut self, limit: NonZeroUsize) -> Self {
         self.plan_capacity = Some(limit);
+        self
+    }
+    /// Additional failed-read attempts per gap job; admission waits do not spend them.
+    pub fn with_retry_limit(mut self, limit: NonZeroU32) -> Self {
+        self.retry_limit = limit;
         self
     }
 
@@ -356,7 +363,7 @@ where
                         recovered: None,
                         dedupe: DedupeSummary::default(),
                         sealed_in_chunk: HashSet::new(),
-                        retried: false,
+                        retries: 0,
                     },
                 }
             }
@@ -388,9 +395,9 @@ where
             running.next_chunk += 1;
         }
         if let Some(reason) = failure {
-            if !running.retried {
-                running.retried = true;
-                tracing::warn!(device_gap = %running.job.at.seq, ?reason, "backfill read failed; one retry later");
+            if running.retries < self.retry_limit.get() {
+                running.retries += 1;
+                tracing::warn!(device_gap = %running.job.at.seq, ?reason, attempt = running.retries, "backfill read failed; bounded retry pending");
                 return Ok(Some((
                     self.settings.retry_after,
                     Work::Resume(Box::new(running)),
@@ -1167,6 +1174,52 @@ mod tests {
         let calls = rig.history.calls();
         assert_eq!(calls.len(), 3);
         assert!(calls[1].1 - calls[0].1 >= Duration::from_secs(60));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn captured_retry_budget_preserves_partial_reads_and_deduplication() {
+        let rig = Rig::new(
+            HistorySupport::Supported,
+            vec![
+                history(vec![value(500, 1.0)], HistoryEnd::Interrupted(io_error())),
+                history(
+                    vec![value(500, 1.0), value(520, 2.0)],
+                    HistoryEnd::Interrupted(io_error()),
+                ),
+                history(vec![value(500, 1.0), value(520, 2.0)], HistoryEnd::Complete),
+                history(vec![value(560, 3.0)], HistoryEnd::Complete),
+            ],
+        );
+        let policy: super::super::ReadLimits = toml::from_str("history_retry_count = 2").unwrap();
+        let settings = BackfillSettings {
+            plan: BackfillConfig {
+                max_age: Duration::from_secs(1000),
+                skew_margin: Duration::from_secs(5),
+                chunk_span: Duration::from_secs(60),
+            },
+            ..BackfillSettings::default()
+        };
+        let (out, mut sealed) = mpsc::channel(1000);
+        let (send, recv) = mpsc::channel(10);
+        let worker = rig
+            .worker(settings, out)
+            .with_retry_limit(policy.history_retry_count);
+        let task = tokio::spawn(worker.run(recv, CancellationToken::new()));
+        send.send(job(kyubi_core::GapCause::Disconnected))
+            .await
+            .unwrap();
+        drop(send);
+        task.await.unwrap();
+        let mut out = Vec::new();
+        while let Ok(item) = sealed.try_recv() {
+            out.push(item);
+        }
+        assert_eq!(origins(&out), [500, 520, 560]);
+        assert_eq!(links(&out).len(), 1);
+        assert_eq!(links(&out)[0].outcome, RecoveryOutcome::Full);
+        let calls = rig.history.calls();
+        assert_eq!(calls.len(), 4);
+        assert!(calls[2].1 - calls[0].1 >= Duration::from_secs(120));
     }
 
     #[tokio::test(start_paused = true)]

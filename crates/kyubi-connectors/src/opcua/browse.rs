@@ -44,11 +44,7 @@ pub struct BrowseOptions {
 
 impl Default for BrowseOptions {
     fn default() -> Self {
-        Self {
-            references_per_node: NonZeroU32::new(100).unwrap_or(NonZeroU32::MIN),
-            nodes_per_request: NonZeroUsize::new(20).unwrap_or(NonZeroUsize::MIN),
-            exclude_namespace_zero: false,
-        }
+        super::ReadLimits::default().browse_options()
     }
 }
 
@@ -163,9 +159,6 @@ pub enum BrowseError {
         status: StatusCode,
     },
 }
-
-/// The DataType a type walk gives up on: deeper than any real hierarchy.
-const MAX_SUPERTYPES: usize = 16;
 
 /// What browsing asks the server to return per reference: its type, the
 /// target's node class and browse name. The node id always comes back.
@@ -568,7 +561,7 @@ async fn type_encoding(
     cache: &mut HashMap<NodeId, PayloadEncoding>,
 ) -> Result<PayloadEncoding, BrowseError> {
     let mut current = data_type.clone();
-    for _ in 0..MAX_SUPERTYPES {
+    for _ in 0..session.read_limits().browse_supertype_depth.get() {
         if let Some(encoding) = cache
             .get(&current)
             .copied()

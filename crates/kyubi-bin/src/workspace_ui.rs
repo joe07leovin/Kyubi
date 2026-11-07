@@ -468,10 +468,12 @@ fn preview_device(
                 .get(),
         ),
         crate::browse::with_session(device, edge, async |session| {
-            Ok(
-                kyubi_connectors::opcua::browse(session, &device.browse, Default::default())
-                    .await?,
+            Ok(kyubi_connectors::opcua::browse(
+                session,
+                &device.browse,
+                device.read_limits.browse_options(),
             )
+            .await?)
         }),
     ))?;
     let scope = if report.limits_reached.is_empty() {
@@ -1762,7 +1764,7 @@ async fn discover(
         let report = kyubi_connectors::opcua::browse(
             session,
             &device.browse,
-            kyubi_connectors::opcua::BrowseOptions::default(),
+            device.read_limits.browse_options(),
         )
         .await?;
         let nodes = report
@@ -1773,7 +1775,7 @@ async fn discover(
         let properties = kyubi_connectors::opcua::read_properties(
             session,
             &nodes,
-            kyubi_connectors::opcua::BrowseOptions::default(),
+            device.read_limits.browse_options(),
         )
         .await?;
         Ok((report, properties))

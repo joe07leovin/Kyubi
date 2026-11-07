@@ -595,6 +595,7 @@ impl SourceFactory {
                 out,
                 since: floor,
                 plan_capacity: self.planning.max_chunks,
+                retry_limit: device.read_limits.history_retry_count,
                 settings: device
                     .history
                     .settings(self.planning.backfill_config(), self.dedupe_skew),

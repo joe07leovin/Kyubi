@@ -84,7 +84,7 @@ pub struct ReadOnlySession {
     inner: Arc<opcua::client::Session>,
     /// How long [`close`](Self::close) may take.
     close_timeout: Duration,
-    max_notifications_per_publish: u32,
+    read_limits: super::ReadLimits,
     /// Security `None` only: kept until both halves are dropped.
     _insecure: Option<Arc<Insecure>>,
     /// Secured only: the client certificate the session was opened with.
@@ -315,6 +315,15 @@ impl ReadOnlySession {
         device: &OpcUaDevice,
         edge: &EdgeId,
     ) -> Result<(Self, SessionEvents), SessionError> {
+        let invalid_policy = |reason| SessionError::Service {
+            service: "read policy",
+            source: opcua::types::Error::new(StatusCode::BadConfigurationError, reason),
+        };
+        device.read_limits.validate().map_err(invalid_policy)?;
+        let probe_interval = device
+            .read_limits
+            .probe_interval(device.timeouts.dead_session)
+            .map_err(invalid_policy)?;
         if let Security::None(_) = device.security {
             tracing::warn!(
                 device = %device.id,
@@ -338,9 +347,10 @@ impl ReadOnlySession {
             })
         };
         // One attempt only; see above.
-        let endpoints_client =
-            setup(client_builder(device, edge, pki_dir.clone()).session_retry_limit(0))?;
-        let client = setup(client_builder(device, edge, pki_dir))?;
+        let endpoints_client = setup(
+            client_builder(device, edge, pki_dir.clone(), probe_interval).session_retry_limit(0),
+        )?;
+        let client = setup(client_builder(device, edge, pki_dir, probe_interval))?;
         let offered = tokio::time::timeout(
             device.timeouts.connect,
             insecure::quietly_async(
@@ -386,10 +396,7 @@ impl ReadOnlySession {
             Self {
                 inner,
                 close_timeout: device.timeouts.session_close,
-                max_notifications_per_publish: device
-                    .read_limits
-                    .max_notifications_per_publish
-                    .get(),
+                read_limits: device.read_limits,
                 _insecure: insecure.clone(),
                 client_certificate,
             },
@@ -412,6 +419,10 @@ impl ReadOnlySession {
     /// security `None`. The session must not outlive it (ADR 0013, step 11).
     pub fn client_certificate(&self) -> Option<&ClientCertificate> {
         self.client_certificate.as_ref()
+    }
+    /// Non-secret operating limits captured when this session was admitted.
+    pub fn read_limits(&self) -> super::ReadLimits {
+        self.read_limits
     }
 
     /// `Browse`: the references of each node. A result may carry a
@@ -526,7 +537,7 @@ impl ReadOnlySession {
                 settings.publishing_interval,
                 settings.lifetime_count,
                 settings.max_keep_alive_count,
-                self.max_notifications_per_publish,
+                self.read_limits.max_notifications_per_publish.get(),
                 0,
                 true,
                 on_notification,
@@ -717,7 +728,12 @@ fn certificate_store(security: &Security, now: TimestampMs) -> Result<Store, Ses
 }
 
 /// The client configuration for one device.
-fn client_builder(device: &OpcUaDevice, edge: &EdgeId, pki_dir: PathBuf) -> ClientBuilder {
+fn client_builder(
+    device: &OpcUaDevice,
+    edge: &EdgeId,
+    pki_dir: PathBuf,
+    probe_interval: Duration,
+) -> ClientBuilder {
     let name = format!("kyubi:{edge}:{}", device.id);
     ClientBuilder::new()
         .application_name("Kyubi")
@@ -734,7 +750,7 @@ fn client_builder(device: &OpcUaDevice, edge: &EdgeId, pki_dir: PathBuf) -> Clie
         .session_retry_max(device.reconnect.max)
         // Each success shows the session alive (ADR 0013); failures alone
         // never close it: the driver decides from what it hears.
-        .keep_alive_interval(device.timeouts.keep_alive_interval())
+        .keep_alive_interval(probe_interval)
         .max_failed_keep_alive_count(0)
 }
 
@@ -1253,7 +1269,16 @@ mod tests {
             let (pki_dir, insecure, _) = certificate_store(&device.security, system_now()).unwrap();
             let edge = EdgeId::new("edge-1").unwrap();
             let client = insecure::quietly(insecure.as_deref(), || {
-                client_builder(&device, &edge, pki_dir.clone()).client()
+                client_builder(
+                    &device,
+                    &edge,
+                    pki_dir.clone(),
+                    device
+                        .read_limits
+                        .probe_interval(device.timeouts.dead_session)
+                        .unwrap(),
+                )
+                .client()
             });
             assert!(client.is_ok());
             assert!(pki_dir.is_dir());
@@ -1324,7 +1349,16 @@ mod tests {
         let edge = EdgeId::new("close-test").unwrap();
         let (pki, quiet, cert) = certificate_store(&device.security, system_now()).unwrap();
         let client = insecure::quietly(quiet.as_deref(), || {
-            client_builder(&device, &edge, pki).client()
+            client_builder(
+                &device,
+                &edge,
+                pki,
+                device
+                    .read_limits
+                    .probe_interval(device.timeouts.dead_session)
+                    .unwrap(),
+            )
+            .client()
         })
         .unwrap();
         let mut endpoint = offered(
@@ -1343,7 +1377,7 @@ mod tests {
         let session = ReadOnlySession {
             inner,
             close_timeout: device.timeouts.session_close,
-            max_notifications_per_publish: device.read_limits.max_notifications_per_publish.get(),
+            read_limits: device.read_limits,
             _insecure: quiet,
             client_certificate: cert,
         };

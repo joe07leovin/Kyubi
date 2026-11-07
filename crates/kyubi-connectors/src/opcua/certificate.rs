@@ -20,7 +20,14 @@ pub const DEFAULT_VALIDITY_DAYS: u32 = 730;
 
 /// A client certificate that expires within this is warned about at
 /// startup: 30 days.
-pub const EXPIRY_WARNING: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+pub const EXPIRY_WARNING: Duration = Duration::from_secs(
+    super::config::read_default_limits()
+        .certificate_warning_days
+        .get() as u64
+        * 24
+        * 60
+        * 60,
+);
 
 /// The RSA key size: 2048 bits, which every accepted policy allows.
 const KEY_BITS: u32 = 2048;
