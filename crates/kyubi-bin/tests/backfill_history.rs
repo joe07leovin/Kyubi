@@ -207,6 +207,7 @@ type Manager = InMemoryNodeManager<HistoryNodeManager>;
 /// The server: it listens on `addr`, counts up `Saw` every 100 ms until dropped.
 struct HistoryServer {
     addr: std::net::SocketAddr,
+    namespace: u16,
     manager: Arc<Manager>,
     _stop: tokio_util::sync::DropGuard,
 }
@@ -332,6 +333,7 @@ impl HistoryServer {
         });
         Self {
             addr,
+            namespace: ns,
             manager,
             _stop: handle.token().clone().drop_guard(),
         }
@@ -456,6 +458,129 @@ sampling_interval_ms = 0
 const CUT: Duration = Duration::from_secs(20);
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn read_limits_reach_native_source_and_multiple_tag_wire_requests() {
+    use futures_core::Stream;
+    use kyubi_connectors::opcua::{OpcUaSection, OpcUaSource};
+    use kyubi_core::{Source as _, SourceEvent};
+    use opcua::types::{
+        BinaryDecodable, ContextOwned, CreateMonitoredItemsRequest, CreateSubscriptionRequest,
+        ReadRequest,
+    };
+    use std::{collections::HashSet, future::poll_fn, pin::Pin};
+    use support::proxy::Request;
+
+    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let server = HistoryServer::start(&dir.path().join("pki-server")).await;
+    {
+        let mut space = server.manager.address_space().write();
+        for (name, value) in [("AuxA", 7_u32), ("AuxB", 9)] {
+            VariableBuilder::new(&NodeId::new(server.namespace, name), name, name)
+                .data_type(DataTypeId::UInt32)
+                .value(value)
+                .historizing(false)
+                .access_level(AccessLevel::CURRENT_READ)
+                .user_access_level(AccessLevel::CURRENT_READ)
+                .organized_by(ObjectId::ObjectsFolder)
+                .insert(&mut *space);
+        }
+    }
+    let proxy = RecordingProxy::start(server.addr).await.unwrap();
+    #[derive(serde::Deserialize)]
+    struct Fixture {
+        opcua: OpcUaSection,
+    }
+    let mut text = format!(
+        r#"[[opcua.device]]
+id = "read-limits"
+endpoint = "{}"
+security = {{ mode = "none", acknowledge_insecure = true }}
+publishing_interval_ms = 250
+[opcua.device.read_limits]
+source_output_capacity = 1
+source_control_capacity = 1
+monitored_items_per_call = 1
+history_tags_per_read = 1
+max_notifications_per_publish = 7
+"#,
+        proxy.url()
+    );
+    for name in ["Saw", "AuxA", "AuxB"] {
+        text.push_str(&format!("\n[[opcua.device.channel]]\nnode = \"nsu={NAMESPACE};s={name}\"\nencoding = \"u32be\"\n"));
+    }
+    let fixture: Fixture = toml::from_str(&text).unwrap();
+    let device = fixture.opcua.validate().unwrap().devices.remove(0);
+    let mut source = OpcUaSource::new(
+        device,
+        EdgeId::new("limits-fixture").unwrap(),
+        kyubi_core::RunId::new(1),
+        Arc::new(kyubi_connectors::SystemClock::new()),
+        Arc::new(kyubi_core::testing::RecordingAlarms::new()),
+    );
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let mut observed = HashSet::new();
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while observed.len() < 3 {
+            if let SourceEvent::Reading(reading) = poll_fn(|cx| Pin::new(&mut events).poll_next(cx))
+                .await
+                .unwrap()
+                .unwrap()
+            {
+                observed.insert(reading.channel.id());
+            }
+        }
+        stop.send(()).unwrap();
+        while let Some(event) = poll_fn(|cx| Pin::new(&mut events).poll_next(cx)).await {
+            event.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+
+    let context = ContextOwned::default();
+    let (mut subscriptions, mut monitored, mut history) = (0, 0, 0);
+    for (request, body) in proxy.bodies() {
+        match request {
+            Request::Service(name) if name == "CreateSubscriptionRequest" => {
+                let request =
+                    CreateSubscriptionRequest::decode(&mut &body[..], &context.context()).unwrap();
+                assert_eq!(request.max_notifications_per_publish, 7);
+                subscriptions += 1;
+            }
+            Request::Service(name) if name == "CreateMonitoredItemsRequest" => {
+                let request =
+                    CreateMonitoredItemsRequest::decode(&mut &body[..], &context.context())
+                        .unwrap();
+                assert_eq!(request.items_to_create.unwrap().len(), 1);
+                monitored += 1;
+            }
+            Request::Service(name) if name == "ReadRequest" => {
+                let request = ReadRequest::decode(&mut &body[..], &context.context()).unwrap();
+                let nodes = request.nodes_to_read.unwrap_or_default();
+                if nodes
+                    .iter()
+                    .any(|node| node.attribute_id == AttributeId::Historizing as u32)
+                {
+                    assert_eq!(
+                        nodes.len(),
+                        2,
+                        "one tag's fixed pair of attributes per configured call"
+                    );
+                    history += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    assert!(subscriptions >= 1);
+    assert!(monitored >= 3);
+    assert!(history >= 3);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_gap_is_filled_from_the_servers_history() {
     let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let server = HistoryServer::start(&dir.path().join("pki-server")).await;
@@ -465,6 +590,7 @@ async fn a_gap_is_filled_from_the_servers_history() {
     // settings against this history-capable loopback fixture.
     let mut text = std::fs::read_to_string(&config).unwrap();
     text.push_str("\n[opcua.device.history]\nchunk_values = 17\nmax_requests_per_s = 10\nmax_values_per_chunk = 2048\nretry_after_ms = 1000\npause_poll_ms = 5\nrequest_timeout_ms = 5000\noverall_timeout_ms = 15000\nemitted_key_capacity = 3\n");
+    text.push_str("\n[opcua.device.read_limits]\nsource_output_capacity = 1\nsource_control_capacity = 1\nmonitored_items_per_call = 1\nhistory_tags_per_read = 1\nmax_notifications_per_publish = 7\n");
     std::fs::write(&config, text).unwrap();
     let config = config.to_str().unwrap().to_owned();
 

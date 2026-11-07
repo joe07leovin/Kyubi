@@ -61,8 +61,8 @@ impl HistoryReadPolicy {
         let mut specified = false;
         macro_rules! take {
             ($key:literal, $field:ident) => {
-                if let Some(value) = values.remove($key) {
-                    policy.$field = value.parse().map_err(|_| concat!("Invalid ", $key))?;
+                if let Some(value) = super::setup::take_parsed(values, $key)? {
+                    policy.$field = value;
                     specified = true;
                 }
             };

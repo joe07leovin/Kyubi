@@ -1,5 +1,81 @@
 # Configuration and coupling audit
 
+## Active read-path queue and request budgets
+
+Before editing: private main 739e367, rules.md and relevant OPC UA/Windows/
+configuration ADRs reread; preserve user settings.rs state and local-demo.
+Carry the complete configuration and plug-and-play checklists below. Evidence:
+source output/control channels use 256/64, monitored-item and history-capability
+requests use 500 items/tags, and subscription creation uses 1000 notifications.
+These are operating budgets, not protocol constants. Declare exactly these five
+adapter-owned settings and generate unchanged defaults from metadata. Reuse
+typed snapshot validation, file/F1 review/revisions and existing session/source
+lifecycle; no shared protocol fields, new dependency or authority.
+
+Acceptance: positive/platform-safe values, including Tokio's fixed channel
+representation bound; omitted legacy values/serialized proposals preserved;
+invalid/stale/failed activation keeps active state. Non-default file/F1 values
+survive first/additional activation and reopen. Verify actual bounded channels,
+normal Source collection/shutdown and wire request sizes for multiple valid tags,
+on native Windows where practical and scoped Linux. Keep the public subscription
+settings shape and existing history-detection callers compatible. Preserve
+overflow/gap ordering, cancellation, source identity, sole WAL writer and audit.
+Use the shared structured form/review at both terminal sizes. Pinned native fmt,
+affected Clippy/tests and named Linux Recovery gate; no ignored/full-workspace
+tests. Remaining certificate timing, keepalive/channel/browse controls, history
+retry count, MQTT/Python and installed-package/runtime proofs remain explicitly
+unfinished; this supporting slice cannot close the full requirement.
+
+Read-path acceptance evidence:
+
+- VERIFIED scope/ownership/variation: five read-only OPC UA settings remain in
+  the adapter declaration and captured device snapshot. No vendor fields enter
+  core/TUI, no dependency/store/format changes, and public subscription settings
+  and history detection callers remain compatible. User settings.rs state and
+  local-demo.ps1 are excluded. Another adapter still owns its own declaration;
+  this is not a shared-host extensibility claim.
+- VERIFIED configuration/operator outcome: native F1 tested 5435 signals over
+  SignAndEncrypt, changed file output capacity 1 to 3, reviewed labelled values
+  3/2/1/1/7 and activated. Independent server DER SHA256
+  010f62260e48629d4d0890665182f38db3e9f7a9d4c6bd5c360413fb527e3d7e
+  matched the explicit trust review; only the disposable public client DER was
+  installed server-side. Reopened normal CLI browse succeeded. Active file SHA256
+  2d3935dc778aecb1959839749ceaf70dc19642285de59423b268d8dff209be71.
+  Every zero field failed before connecting without modifying that active file.
+  Unit coverage rejects platform channel representation overflow and supplied
+  blank/unknown fields; legacy omitted groups keep their declared defaults.
+- VERIFIED reuse/safety/resources: distinct bounded channel tests prove full,
+  released and closed states. The native multi-tag Source test receives all
+  three tags, checks actual wire item/history batches and Publish budget 7, and
+  drains on cancellation. First/additional connection regressions preserve
+  stale/failed activation and old collection/mappings after reopen. Workers
+  capture settings once, not per observation. Read-only capability gains no
+  writes. Tiny queues trade throughput for explicit backpressure/gap behavior;
+  these counts are not a whole-process memory ceiling.
+- VERIFIED native scoped gates: fmt; connectors/bin all-target Clippy -D warnings;
+  43 configuration, 8 setup, 19 history-worker, 26 workspace, 1 queue and 1 real
+  Source/wire tests; 10 setup controller and 4 screen tests at representative
+  80x24/160x50 sizes. Final label/unit generation parity reran 8 setup tests and
+  Clippy. Logs: TEMP/kyubi-read-limits-*.log and kyubi-read-labels-*.log.
+  Sealed fixtures still verify original heads 514f7dfe... (4 records) and
+  10887b8e... (347 records), including acknowledgements.
+- VERIFIED earlier Linux Recovery snapshot: normal CLI outage recovered 799
+  values with no missing/duplicate/violation, plus multi-tag request checks;
+  log TEMP/kyubi-certificate-check-723c5299474048aa842df3769db1f4e8.log.
+  Final-source Linux amd64 Recovery rerun also passed fmt, scoped all-target
+  Clippy and focused tests, including real multi-tag Source/wire and normal CLI
+  outage recovery: 592 values, no missing values or violations, full recovery
+  and duplicate checks passed. Log:
+  TEMP/kyubi-certificate-check-d4a8c7200b6e472ca469ab26b00bd6cc.log.
+  Its first sandbox attempt lacked Docker config access; rerunning with the
+  authorized Docker access passed without changing admission or test behavior.
+- UNFINISHED full contracts: existing-connection TUI editing, remaining inventory,
+  installed-package discovery and external streaming are still required. The
+  fixed Protocol wire codes preserve old WAL compatibility; arbitrary new
+  protocol identities need a compatible versioned extension, not renumbering.
+  macOS/ARM/hardware/production qualification and native CLI console Ctrl+C are
+  not established by these fixtures. No full-workspace/ignored suite was run.
+
 ## Active emitted-key admission pass
 
 Before editing: main 0a099dc/private origin verified; rules.md and ADR 0015
@@ -580,8 +656,8 @@ production claims. These unresolved groups remain on the checklist above:
 | `kyubi-bin/src/run_backfill.rs` | Recovery host policy implemented for rescan/settle, queued jobs, recent dedupe capacity, read slack, timestamp probing and live-load threshold; verified in scoped native tests and config/TUI Linux checks. Core planner and adapter history policies below remain separate unfinished items. |
 | `kyubi-bin/src/run.rs` | Implemented in collector.*: slow-append warning, startup/reconnect window and cooperative yield budgets; default dedupe tolerance preserves explicit connection overrides. |
 | `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
-| `kyubi-connectors/src/opcua/config.rs` | UNFINISHED: device timing/reconnect/browse defaults have existing channel-file overrides but code-owned defaults; TUI declaration coverage is incomplete. Queue sizing margin/floor and keepalive policy also need classification/ownership review. |
-| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | UNFINISHED: internal handoff limits, request grouping, emitted-history capacity, certificate check/warning timing and browse traversal budgets need adapter declarations/injection. Keep actual node IDs, epoch conversion and policy codes fixed. |
+| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits now capture adapter-declared defaults with file/new-connection F1 access. UNFINISHED: existing-connection F1 editing, keepalive and per-channel sampling/queue policy; this is not complete configuration coverage. |
+| `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. UNFINISHED: certificate check/warning timing, low-level browse reference/node grouping and supertype traversal, history retry count and remaining session probes. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
 | `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. MQTT transport keepalive/connect/failover/reconnect/disconnect and PublisherConfig defaults remain adapter-owned; existing file overrides must be declared in the next adapter pass. Assigned ports and binary discriminants are protocol definitions. |
 | `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. |
 | `kyubi-gateway/src/runtime.rs` | Implemented gateway.* input/ledger/result/reconnect/health/readback/scan budgets. Explicit --settings-database selects the existing workspace store; legacy launchers retain defaults. Per-target approval/expiry/write/confirmation policies retain their separate authority. Queue 1 is the single pending operation contract; one-second rate arithmetic is a fixed rate unit. |

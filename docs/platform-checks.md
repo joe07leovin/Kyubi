@@ -10,9 +10,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suit
 ```
 
 Certificates is the default. Configuration checks config/TUI crates. Recovery
-checks connectors/bin Clippy, focused recovery/workspace/setup tests and one
-history-capable CLI/WAL outage regression. It does not run the ignored Docker
-suite or full workspace. Temporary WAL fixtures use `/build/test-tmp` on the
+checks connectors/bin Clippy, focused recovery/workspace/setup/queue tests, a
+multi-tag Source/wire check and one history-capable CLI/WAL outage regression.
+It does not run the ignored Docker suite or full workspace. Temporary WAL
+fixtures use `/build/test-tmp` on the
 target-cache volume; unsupported storage still fails admission. This avoids
 overlay `/tmp` without weakening WAL checks.
 

@@ -54,8 +54,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             key.to_ascii_uppercase()
         ));
     }
-    let mut history_fields = String::new();
-    for (key, field, primitive) in [
+    let positive_fields =
+        |definitions: &[(&str, &str, &str)]| -> Result<String, Box<dyn std::error::Error>> {
+            let mut generated = String::new();
+            for &(key, field, primitive) in definitions {
+                let value: u64 = default(key)?.parse()?;
+                let nonzero = match primitive {
+                    "u32" => {
+                        std::num::NonZeroU32::new(u32::try_from(value)?)
+                            .ok_or("Adapter defaults must be positive")?;
+                        "std::num::NonZeroU32"
+                    }
+                    "usize" => {
+                        std::num::NonZeroUsize::new(usize::try_from(value)?)
+                            .ok_or("Adapter defaults must be positive")?;
+                        "std::num::NonZeroUsize"
+                    }
+                    "u64" => {
+                        std::num::NonZeroU64::new(value)
+                            .ok_or("Adapter defaults must be positive")?;
+                        "std::num::NonZeroU64"
+                    }
+                    _ => return Err("Unknown adapter default primitive".into()),
+                };
+                generated.push_str(&format!("{field}: match {nonzero}::new({value}) {{ Some(value) => value, None => panic!(\"Invalid generated adapter default\") }},\n"));
+            }
+            Ok(generated)
+        };
+    let history_fields = positive_fields(&[
         ("history_chunk_values", "chunk_values", "u32"),
         ("history_max_requests_per_s", "max_requests_per_s", "u32"),
         (
@@ -72,33 +98,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "emitted_key_capacity",
             "usize",
         ),
-    ] {
-        let value: u64 = default(key)?.parse()?;
-        let nonzero = match primitive {
-            "u32" => {
-                std::num::NonZeroU32::new(u32::try_from(value)?)
-                    .ok_or("History defaults must be positive")?;
-                "std::num::NonZeroU32"
-            }
-            "usize" => {
-                std::num::NonZeroUsize::new(usize::try_from(value)?)
-                    .ok_or("History defaults must be positive")?;
-                "std::num::NonZeroUsize"
-            }
-            _ => {
-                std::num::NonZeroU64::new(value).ok_or("History defaults must be positive")?;
-                "std::num::NonZeroU64"
-            }
-        };
-        history_fields.push_str(&format!("{field}: match {nonzero}::new({value}) {{ Some(value) => value, None => panic!(\"Invalid generated history default\") }},\n"));
+    ])?;
+    let read_definitions = [
+        ("source_output_capacity", "source_output_capacity", "usize"),
+        (
+            "source_control_capacity",
+            "source_control_capacity",
+            "usize",
+        ),
+        (
+            "monitored_items_per_call",
+            "monitored_items_per_call",
+            "usize",
+        ),
+        ("history_tags_per_read", "history_tags_per_read", "usize"),
+        (
+            "max_notifications_per_publish",
+            "max_notifications_per_publish",
+            "u32",
+        ),
+    ];
+    let read_fields = positive_fields(&read_definitions)?;
+    let mut read_labels = Vec::new();
+    for (id, _, _) in read_definitions {
+        let field = fields
+            .iter()
+            .find(|field| field["id"].as_str() == Some(id))
+            .ok_or("missing adapter field")?;
+        read_labels.push((
+            field["label"].as_str().ok_or("missing adapter label")?,
+            field["kind"]["unit"]
+                .as_str()
+                .ok_or("missing read-budget unit")?,
+        ));
     }
+    let read_presentation = format!(
+        "pub(crate) const READ_LIMIT_FIELDS: [(&str, &str); {}] = {read_labels:?};\n",
+        read_labels.len()
+    );
+    let read_limits = format!(
+        "pub(crate) const READ_LIMITS: crate::opcua::ReadLimits = crate::opcua::ReadLimits {{ {read_fields} }};\n"
+    );
     let history = format!(
         "pub(crate) const HISTORY_POLICY: crate::opcua::HistoryReadPolicy = crate::opcua::HistoryReadPolicy {{ {history_fields} }};\n"
     );
     std::fs::write(
         std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("adapter_defaults.rs"),
         format!(
-            "pub(super) const ROOT:&str={root:?};\npub(super) const DEPTH:u32={depth};\npub(super) const NODES:u32={nodes};\n{numeric}{history}"
+            "pub(super) const ROOT:&str={root:?};\npub(super) const DEPTH:u32={depth};\npub(super) const NODES:u32={nodes};\n{numeric}{history}{read_limits}{read_presentation}"
         ),
     )?;
     Ok(())

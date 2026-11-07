@@ -16,9 +16,6 @@ use super::session::{ReadOnlySession, SessionError};
 /// The `HistoryRead` bit of `AccessLevel` (OPC UA Part 3, `AccessLevelType`).
 const HISTORY_READ_BIT: u8 = 0x04;
 
-/// Tags read per `Read` request (two attributes each).
-const TAGS_PER_READ: usize = 500;
-
 /// What the two attributes say. `None` for an attribute means it could not
 /// be read (Bad status or an unexpected type).
 pub fn classify(access_level: Option<u8>, historizing: Option<bool>) -> HistorySupport {
@@ -85,13 +82,28 @@ impl HistoryCapabilities {
         session: &ReadOnlySession,
         tags: &[(ChannelId, NodeId)],
     ) -> Result<(), SessionError> {
+        self.detect_with_limit(
+            session,
+            tags,
+            super::ReadLimits::default().history_tags_per_read,
+        )
+        .await
+    }
+
+    /// Read the same attributes with a captured positive per-call tag budget.
+    pub async fn detect_with_limit(
+        &mut self,
+        session: &ReadOnlySession,
+        tags: &[(ChannelId, NodeId)],
+        tags_per_read: std::num::NonZeroUsize,
+    ) -> Result<(), SessionError> {
         let unread: Vec<&(ChannelId, NodeId)> = tags
             .iter()
             .filter(
                 |(id, _)| !matches!(self.known.get(id), Some(s) if *s != HistorySupport::Unknown),
             )
             .collect();
-        for batch in unread.chunks(TAGS_PER_READ) {
+        for batch in unread.chunks(tags_per_read.get()) {
             let request: Vec<ReadValueId> = batch
                 .iter()
                 .flat_map(|(_, node)| {

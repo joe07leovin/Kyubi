@@ -130,6 +130,33 @@ from the setup-backend/source rehearsal and render tests.
 
 ### Native per-device tuning
 
+Read-path budgets use the same file/F1 workflow:
+
+| Setting | Meaning / unit | Default |
+|---|---|---|
+| source_output_capacity | Events held before the source waits for its consumer, entries | 256 |
+| source_control_capacity | Connection changes waiting for the driver, entries | 64 |
+| monitored_items_per_call | Monitored items created per service call | 500 |
+| history_tags_per_read | Tags per history-capability read (two fixed attributes each) | 500 |
+| max_notifications_per_publish | Requested notifications per Publish response | 1000 |
+
+All are positive. Counts fit the target platform; response budget fits u32.
+Queue capacities also obey Tokio's fixed semaphore representation bound and are
+validated before allocation. The corresponding fields live under
+`[opcua.device.read_limits]` in channels.toml, or in the existing immutable
+connection revision for an established workspace. Omitted old fields use the
+unchanged generated defaults; invalid provided values never fall back. Defaults
+come from the owned declaration. A collector restart captures a changed snapshot.
+
+Smaller queues increase waiting and can increase explicit delivery Overflow gaps;
+the independent delivery byte cap and gap ordering still apply. Larger service
+batches may exceed a server's limits; larger publish responses can exceed message
+limits. Neither setting relaxes decoder limits or enables a write. The shared
+form shows units, bounds, help and labelled review details. The existing public
+subscription-settings shape and default history-detection method remain supported.
+These controls currently join new-connection setup; an existing-connection TUI
+editor remains required by the full configuration checklist.
+
 The native adapter also declares the following non-secret settings. Defaults are
 compiled from its owned setup.toml, not copied into runtime Rust defaults. The
 table describes new-connection fields; existing explicit channels.toml values

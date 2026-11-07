@@ -19,6 +19,100 @@ fn declared_options() -> std::collections::BTreeMap<String, String> {
 }
 
 #[test]
+fn read_limits_roundtrip_validate_and_keep_omitted_legacy_defaults() {
+    use kyubi_connectors::opcua::{ReadLimits, SetupOptions, SetupTuning};
+    let defaults = ReadLimits::default();
+    assert_eq!(defaults.source_output_capacity.get(), 256);
+    assert_eq!(defaults.source_control_capacity.get(), 64);
+    assert_eq!(defaults.monitored_items_per_call.get(), 500);
+    assert_eq!(defaults.history_tags_per_read.get(), 500);
+    assert_eq!(defaults.max_notifications_per_publish.get(), 1000);
+    defaults.validate().unwrap();
+    let mut values = declared_options();
+    for (key, value) in [
+        ("source_output_capacity", "1"),
+        ("source_control_capacity", "2"),
+        ("monitored_items_per_call", "3"),
+        ("history_tags_per_read", "4"),
+        ("max_notifications_per_publish", "7"),
+    ] {
+        values.insert(key.into(), value.into());
+    }
+    let options = SetupOptions::from_settings(&values).unwrap();
+    let tuning: SetupTuning = toml::from_str(&toml::to_string(&options.tuning).unwrap()).unwrap();
+    let device = tuning
+        .apply(OpcUaDevice::builder("limits", "opc.tcp://localhost:4840"))
+        .build()
+        .unwrap();
+    assert_eq!(device.read_limits.source_output_capacity.get(), 1);
+    assert_eq!(device.read_limits.source_control_capacity.get(), 2);
+    assert_eq!(device.read_limits.monitored_items_per_call.get(), 3);
+    assert_eq!(device.read_limits.history_tags_per_read.get(), 4);
+    assert_eq!(device.read_limits.max_notifications_per_publish.get(), 7);
+    let declaration: toml::Value =
+        toml::from_str(kyubi_connectors::opcua::SETUP_DECLARATION).unwrap();
+    let summary = device.read_limits.summary();
+    for key in [
+        "source_output_capacity",
+        "source_control_capacity",
+        "monitored_items_per_call",
+        "history_tags_per_read",
+        "max_notifications_per_publish",
+    ] {
+        let field = declaration["adapter"]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|field| field["id"].as_str() == Some(key))
+            .unwrap();
+        assert!(
+            summary.lines().any(|line| line
+                == format!(
+                    "{}: {} {}",
+                    field["label"].as_str().unwrap(),
+                    values[key],
+                    field["kind"]["unit"].as_str().unwrap()
+                )),
+            "review uses the owned label/unit for {key}"
+        );
+    }
+    let partial: ReadLimits = toml::from_str("source_output_capacity = 1").unwrap();
+    assert_eq!(
+        partial.source_control_capacity,
+        defaults.source_control_capacity
+    );
+    assert!(toml::from_str::<ReadLimits>("unknown = 1").is_err());
+    for key in [
+        "source_output_capacity",
+        "source_control_capacity",
+        "monitored_items_per_call",
+        "history_tags_per_read",
+        "max_notifications_per_publish",
+    ] {
+        assert!(toml::from_str::<ReadLimits>(&format!("{key} = 0")).is_err());
+        let mut invalid = values.clone();
+        invalid.insert(key.into(), "".into());
+        assert!(
+            SetupOptions::from_settings(&invalid).is_err(),
+            "no fallback for {key}"
+        );
+    }
+    let mut impossible = defaults;
+    impossible.source_output_capacity =
+        std::num::NonZeroUsize::new(tokio::sync::Semaphore::MAX_PERMITS + 1).unwrap();
+    assert!(impossible.validate().is_err());
+    assert!(
+        OpcUaDevice::builder("bad", "opc.tcp://localhost:4840")
+            .read_limits(impossible)
+            .build()
+            .is_err()
+    );
+    let legacy: SetupTuning = toml::from_str("").unwrap();
+    assert!(legacy.read_limits.is_none());
+    assert!(toml::to_string(&legacy).unwrap().is_empty());
+}
+
+#[test]
 fn per_device_tuning_roundtrips_and_reaches_every_existing_consumer_option() {
     use kyubi_connectors::opcua::{DeliveryQueueSize, SetupOptions, SetupTuning};
     use std::time::Duration;

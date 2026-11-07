@@ -267,3 +267,48 @@ required = true
 max_bytes = 19
 default = "100000"
 kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }
+
+[[adapter.fields]]
+id = "source_output_capacity"
+label = "Source output queue"
+help = "Events held before the source waits for its consumer; checked for this platform; requires collector restart"
+required = true
+max_bytes = 19
+default = "256"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }
+
+[[adapter.fields]]
+id = "source_control_capacity"
+label = "Source control queue"
+help = "Connection changes held between session poller and driver; checked for this platform; requires collector restart"
+required = true
+max_bytes = 19
+default = "64"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }
+
+[[adapter.fields]]
+id = "monitored_items_per_call"
+label = "Monitored-item batch"
+help = "Monitored items created in one service call; checked for this platform; requires collector restart"
+required = true
+max_bytes = 19
+default = "500"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "items/call" }
+
+[[adapter.fields]]
+id = "history_tags_per_read"
+label = "History capability batch"
+help = "Tags checked for history support per service call; two attributes per tag; checked for this platform; requires collector restart"
+required = true
+max_bytes = 19
+default = "500"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "tags/call" }
+
+[[adapter.fields]]
+id = "max_notifications_per_publish"
+label = "Publish response budget"
+help = "Requested notifications per Publish response; remaining notifications follow; checked for this platform; requires collector restart"
+required = true
+max_bytes = 10
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "notifications" }

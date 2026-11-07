@@ -59,12 +59,6 @@ impl MonitoredItemId {
     }
 }
 
-/// Most notifications the server puts in one publish response; it sends
-/// the rest in the next ones, at once. Without a limit, a subscription of
-/// thousands of items gave responses the client failed to decode, and the
-/// connection dropped each time (ADR 0013, step 9).
-pub const MAX_NOTIFICATIONS_PER_PUBLISH: u32 = 1000;
-
 /// What a new subscription asks the server for, or what the server
 /// revised it to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +84,7 @@ pub struct ReadOnlySession {
     inner: Arc<opcua::client::Session>,
     /// How long [`close`](Self::close) may take.
     close_timeout: Duration,
+    max_notifications_per_publish: u32,
     /// Security `None` only: kept until both halves are dropped.
     _insecure: Option<Arc<Insecure>>,
     /// Secured only: the client certificate the session was opened with.
@@ -391,6 +386,10 @@ impl ReadOnlySession {
             Self {
                 inner,
                 close_timeout: device.timeouts.session_close,
+                max_notifications_per_publish: device
+                    .read_limits
+                    .max_notifications_per_publish
+                    .get(),
                 _insecure: insecure.clone(),
                 client_certificate,
             },
@@ -514,8 +513,8 @@ impl ReadOnlySession {
             .map_err(SessionError::service("TranslateBrowsePathsToNodeIds"))
     }
 
-    /// `CreateSubscription`, publishing enabled, priority 0, no limit on
-    /// notifications per publish. `on_notification` receives every
+    /// `CreateSubscription`, publishing enabled, priority 0, with the captured
+    /// notifications-per-publish budget. `on_notification` receives every
     /// notification the session's event loop takes in.
     pub async fn create_subscription(
         &self,
@@ -527,7 +526,7 @@ impl ReadOnlySession {
                 settings.publishing_interval,
                 settings.lifetime_count,
                 settings.max_keep_alive_count,
-                MAX_NOTIFICATIONS_PER_PUBLISH,
+                self.max_notifications_per_publish,
                 0,
                 true,
                 on_notification,
@@ -1344,6 +1343,7 @@ mod tests {
         let session = ReadOnlySession {
             inner,
             close_timeout: device.timeouts.session_close,
+            max_notifications_per_publish: device.read_limits.max_notifications_per_publish.get(),
             _insecure: quiet,
             client_certificate: cert,
         };

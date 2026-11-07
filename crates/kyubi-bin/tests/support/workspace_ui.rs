@@ -175,6 +175,11 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
             ("delivery_queue_size".into(), "64".into()),
             ("delivery_queue_min_values".into(), "48".into()),
             ("delivery_queue_publish_margin".into(), "5".into()),
+            ("source_output_capacity".into(), "1".into()),
+            ("source_control_capacity".into(), "2".into()),
+            ("monitored_items_per_call".into(), "1".into()),
+            ("history_tags_per_read".into(), "1".into()),
+            ("max_notifications_per_publish".into(), "7".into()),
             ("history_emitted_key_capacity".into(), "2".into()),
             ("history_chunk_values".into(), "17".into()),
             ("history_max_requests_per_s".into(), "4".into()),
@@ -226,6 +231,20 @@ fn additional_connection_preserves_config_mapping_and_collection_through_reopen_
     );
     let channels = load_for_edit(&config).unwrap();
     let restored_device = &channels.opcua.devices[1];
+    assert_eq!(restored_device.read_limits.source_output_capacity.get(), 1);
+    assert_eq!(restored_device.read_limits.source_control_capacity.get(), 2);
+    assert_eq!(
+        restored_device.read_limits.monitored_items_per_call.get(),
+        1
+    );
+    assert_eq!(restored_device.read_limits.history_tags_per_read.get(), 1);
+    assert_eq!(
+        restored_device
+            .read_limits
+            .max_notifications_per_publish
+            .get(),
+        7
+    );
     assert_eq!(restored_device.history.emitted_key_capacity.get(), 2);
     assert_eq!(restored_device.history.chunk_values.get(), 17);
     assert_eq!(restored_device.history.max_requests_per_s.get(), 4);
@@ -782,6 +801,11 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
             ("delivery_queue_size".into(), "64".into()),
             ("delivery_queue_min_values".into(), "48".into()),
             ("delivery_queue_publish_margin".into(), "5".into()),
+            ("source_output_capacity".into(), "1".into()),
+            ("source_control_capacity".into(), "2".into()),
+            ("monitored_items_per_call".into(), "1".into()),
+            ("history_tags_per_read".into(), "1".into()),
+            ("max_notifications_per_publish".into(), "7".into()),
             ("history_emitted_key_capacity".into(), "2".into()),
             ("history_chunk_values".into(), "17".into()),
             ("history_max_requests_per_s".into(), "4".into()),
@@ -822,6 +846,11 @@ fn first_connection_confirmation_preserves_config_and_rejects_a_stale_review() {
     assert_eq!(device.browse.root.to_string(), "i=84");
     assert_eq!(device.browse.max_depth.get(), 4);
     assert_eq!(device.browse.max_nodes.get(), 19);
+    assert_eq!(device.read_limits.source_output_capacity.get(), 1);
+    assert_eq!(device.read_limits.source_control_capacity.get(), 2);
+    assert_eq!(device.read_limits.monitored_items_per_call.get(), 1);
+    assert_eq!(device.read_limits.history_tags_per_read.get(), 1);
+    assert_eq!(device.read_limits.max_notifications_per_publish.get(), 7);
     assert_eq!(device.history.emitted_key_capacity.get(), 2);
     assert_eq!(device.history.chunk_values.get(), 17);
     assert_eq!(device.history.max_requests_per_s.get(), 4);

@@ -37,6 +37,9 @@ pub struct SetupTuning {
     /// Optional historical request settings, omitted by older proposals/revisions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<super::HistoryReadPolicy>,
+    /// Optional read-path budgets; absent in historical proposals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_limits: Option<super::ReadLimits>,
 }
 /// Explicit reconnect settings; the existing validator checks their relationship.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +144,7 @@ impl SetupOptions {
                 .transpose()
                 .map_err(|_| "Delivery margin exceeds this platform's capacity")?;
         let history = super::HistoryReadPolicy::take_settings(&mut remaining)?;
+        let read_limits = super::ReadLimits::take_settings(&mut remaining)?;
         if !remaining.is_empty() {
             return Err("Unknown OPC UA adapter setting".into());
         }
@@ -157,6 +161,7 @@ impl SetupOptions {
                 delivery_queue_min_values,
                 delivery_queue_publish_margin,
                 history,
+                read_limits,
             },
         })
     }
@@ -166,11 +171,17 @@ impl SetupOptions {
     }
 }
 fn take_number(settings: &mut BTreeMap<String, String>, key: &str) -> Result<Option<u64>, String> {
+    take_parsed(settings, key)
+}
+pub(super) fn take_parsed<T: std::str::FromStr>(
+    settings: &mut BTreeMap<String, String>,
+    key: &str,
+) -> Result<Option<T>, String> {
     settings
         .remove(key)
         .map(|value| {
             value
-                .parse::<u64>()
+                .parse::<T>()
                 .map_err(|_| format!("Invalid {key}: use a whole number"))
         })
         .transpose()
@@ -225,6 +236,9 @@ impl SetupTuning {
         if let Some(history) = self.history {
             builder = builder.history_policy(history);
         }
+        if let Some(limits) = self.read_limits {
+            builder = builder.read_limits(limits);
+        }
         builder
     }
     /// Plain labelled review details, never a raw transport document.
@@ -267,6 +281,9 @@ impl SetupTuning {
         ));
         if let Some(history) = self.history {
             lines.push(history.summary());
+        }
+        if let Some(limits) = self.read_limits {
+            lines.push(limits.summary());
         }
         lines.join("\n")
     }

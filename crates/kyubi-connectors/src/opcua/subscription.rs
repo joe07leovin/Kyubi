@@ -31,8 +31,6 @@ use super::mapping::{Received, map_data_value};
 use super::node::{NodeAddress, UnknownNamespace};
 use super::queue::{self, ChannelIndex, Delivery, Inbox, Outbox, OverflowCounters};
 
-/// Monitored items created per call; more are created in further calls.
-const MONITORED_ITEMS_PER_CALL: usize = 500;
 use super::session::{ReadOnlySession, SessionError, SubscriptionId, SubscriptionSettings};
 use crate::clock::Clock;
 
@@ -184,7 +182,7 @@ impl DeviceSubscription {
             // MaxMonitoredItemsPerCall), and one call for thousands of items
             // failed against `opc-plc` (ADR 0013, step 9).
             let mut results = Vec::with_capacity(requests.len());
-            for batch in requests.chunks(MONITORED_ITEMS_PER_CALL) {
+            for batch in requests.chunks(device.read_limits.monitored_items_per_call.get()) {
                 match session
                     .create_monitored_items(id, TimestampsToReturn::Source, batch.to_vec())
                     .await

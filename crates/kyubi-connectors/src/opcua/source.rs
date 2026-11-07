@@ -76,13 +76,6 @@ use super::session::{ReadOnlySession, SessionError, SessionEvents};
 use super::subscription::DeviceSubscription;
 use crate::clock::Clock;
 
-/// Events the stream holds before the driver waits for its consumer.
-const OUTPUT_CAPACITY: usize = 256;
-
-/// Connection changes between the event poller and the driver. They are
-/// rare; the poller waits if the driver is this far behind.
-const CONTROL_CAPACITY: usize = 64;
-
 /// How often a running session's client certificate is checked against
 /// the wall clock, at most: a jump of the clock is seen within this.
 const CERTIFICATE_CHECK: Duration = Duration::from_secs(60);
@@ -401,7 +394,7 @@ impl Source for OpcUaSource {
         let (session, events) = ReadOnlySession::connect(&self.device, &self.edge)
             .await
             .map_err(|e| browse_error(Box::new(e)))?;
-        let (control_tx, mut control) = mpsc::channel(CONTROL_CAPACITY);
+        let (control_tx, mut control) = self.device.read_limits.control_channel();
         let (publish_tx, _) = watch::channel(Instant::now());
         let (heard_tx, _) = watch::channel(Instant::now());
         let poller = tokio::spawn(poll_events(
@@ -454,7 +447,7 @@ impl Source for OpcUaSource {
         &mut self,
         shutdown: BoxFuture<'static, ()>,
     ) -> BoxStream<'_, Result<SourceEvent, SourceError>> {
-        let (out, events) = mpsc::channel(OUTPUT_CAPACITY);
+        let (out, events) = self.device.read_limits.output_channel();
         let started = self.clock.wall();
         let driver = Driver {
             device: self.device.clone(),
@@ -837,7 +830,7 @@ impl Driver {
         events: SessionEvents,
         shutdown: &mut Shutdown,
     ) -> Served {
-        let (control_tx, mut control) = mpsc::channel(CONTROL_CAPACITY);
+        let (control_tx, mut control) = self.device.read_limits.control_channel();
         let (publish_tx, mut publish) = watch::channel(Instant::now());
         let (heard_tx, heard) = watch::channel(Instant::now());
         let mut poller = tokio::spawn(poll_events(
@@ -1229,7 +1222,7 @@ impl Driver {
                         self.gap_channels.contains(&id).then_some((id, node))
                     })
                     .collect();
-                self.history.detect(session, &tags).await.map(|()| tags)
+                self.history.detect_with_limit(session, &tags, self.device.read_limits.history_tags_per_read).await.map(|()| tags)
             }) => detected.ok(),
             () = alive.dead() => None,
         };

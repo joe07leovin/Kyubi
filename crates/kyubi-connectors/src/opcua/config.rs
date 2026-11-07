@@ -139,6 +139,8 @@ pub struct OpcUaDevice {
     pub browse: Browse,
     /// History request budgets, independent of host planning and dedupe context.
     pub history: super::HistoryReadPolicy,
+    /// Source handoff and service request budgets captured at device admission.
+    pub read_limits: super::ReadLimits,
     /// The channels subscribed, in file order. May be empty (browse only).
     pub channels: Vec<OpcUaChannel>,
 }
@@ -582,6 +584,12 @@ pub struct ConfigError {
 /// What is wrong with a configuration.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Problem {
+    /// A read budget cannot be represented safely by the target runtime.
+    #[error("{reason}")]
+    ReadLimits {
+        /// Bounded diagnostic without submitted setting values.
+        reason: String,
+    },
     /// Session close must have a finite operational bound.
     #[error("timeouts.session_close_ms must be 100..=30000 (got {ms})")]
     SessionCloseRange {
@@ -760,6 +768,8 @@ struct RawDevice {
     #[serde(default)]
     history: super::HistoryReadPolicy,
     #[serde(default)]
+    read_limits: super::ReadLimits,
+    #[serde(default)]
     channel: Vec<RawChannel>,
 }
 
@@ -881,6 +891,10 @@ pub(super) fn setup_browse_defaults() -> (String, u32, u32) {
 pub(super) const fn history_default_policy() -> super::HistoryReadPolicy {
     defaults::declared::HISTORY_POLICY
 }
+pub(super) const fn read_default_limits() -> super::ReadLimits {
+    defaults::declared::READ_LIMITS
+}
+pub(super) use defaults::declared::READ_LIMIT_FIELDS;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1005,6 +1019,9 @@ impl RawDevice {
             problem,
         };
 
+        self.read_limits
+            .validate()
+            .map_err(|reason| at(Problem::ReadLimits { reason }))?;
         let id = DeviceId::new(self.id.as_str()).map_err(|_| at(Problem::EmptyDeviceId))?;
         let endpoint = EndpointUrl::parse(&self.endpoint).map_err(at)?;
         let security = validate_security(self.security, self.pki_dir).map_err(at)?;
@@ -1099,6 +1116,7 @@ impl RawDevice {
             delivery_queue_max_bytes,
             browse,
             history: self.history,
+            read_limits: self.read_limits,
             channels,
         })
     }
@@ -1380,6 +1398,7 @@ impl OpcUaDevice {
                 delivery_queue_publish_margin: defaults::delivery_queue_publish_margin(),
                 browse: RawBrowse::default(),
                 history: super::HistoryReadPolicy::default(),
+                read_limits: super::ReadLimits::default(),
                 channel: Vec::new(),
             },
         }
@@ -1519,6 +1538,11 @@ impl OpcUaDeviceBuilder {
     /// Injects validated, captured history request limits without changing planner context.
     pub fn history_policy(mut self, policy: super::HistoryReadPolicy) -> Self {
         self.raw.history = policy;
+        self
+    }
+    /// Capture read budgets; build applies the same validation as a file load.
+    pub fn read_limits(mut self, limits: super::ReadLimits) -> Self {
+        self.raw.read_limits = limits;
         self
     }
 
