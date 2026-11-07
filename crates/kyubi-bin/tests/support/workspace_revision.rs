@@ -111,11 +111,18 @@ fn inputs(config: &Path, root: &Path) -> WorkspaceApplyArgs {
     let mapping = root.join("draft.csv");
     std::fs::write(&collection, serde_json::to_vec_pretty(&doc).unwrap()).unwrap();
     draft(config, &mapping);
+    let base = collection_head(config, &store).unwrap();
+    let settings_review = settings_review_digest(
+        &base,
+        &std::fs::read(&collection).unwrap(),
+        &std::fs::read(&mapping).unwrap(),
+    )
+    .unwrap();
     WorkspaceApplyArgs {
         mapping,
         collection,
-        collection_base: collection_head(config, &store).unwrap(),
-        settings_review: None,
+        collection_base: base,
+        settings_review: Some(settings_review),
         yes: true,
         by: Some("tester".into()),
     }
@@ -477,6 +484,14 @@ fn disabled_catalog_entries_do_not_consume_delivery_queue_budget_but_enabling_th
     doc.devices[0].channels[3].sampling_interval_ms = Some(1);
     doc.devices[0].channels[3].queue_size = Some(200);
     std::fs::write(&args.collection, serde_json::to_vec(&doc).unwrap()).unwrap();
+    args.settings_review = Some(
+        settings_review_digest(
+            &args.collection_base,
+            &std::fs::read(&args.collection).unwrap(),
+            &std::fs::read(&args.mapping).unwrap(),
+        )
+        .unwrap(),
+    );
     apply(&config, &args).unwrap();
     let store = crate::state::store(&config);
     let name = mapping_bundle::current_name(&store).unwrap();

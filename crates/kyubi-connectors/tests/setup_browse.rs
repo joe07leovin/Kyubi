@@ -541,3 +541,43 @@ fn invalid_or_unknown_options_fail_without_echoing_values() {
         assert!(!error.contains("private-marker"));
     }
 }
+
+#[test]
+fn per_source_settings_declare_optional_inheritance_and_explicit_native_limits() {
+    use kyubi_connectors::opcua::SourceReadSettings;
+    let inherited = SourceReadSettings {
+        sampling_interval_ms: None,
+        queue_size: None,
+    };
+    assert_eq!(
+        SourceReadSettings::from_settings(&inherited.values()).unwrap(),
+        inherited
+    );
+    let explicit = SourceReadSettings {
+        sampling_interval_ms: Some(0),
+        queue_size: Some(7),
+    };
+    assert_eq!(
+        SourceReadSettings::from_settings(&explicit.values()).unwrap(),
+        explicit
+    );
+    let changes = inherited.describe_changes(explicit).unwrap();
+    assert!(changes.contains("inherit publishing interval"));
+    assert!(changes.contains("automatic"));
+    assert!(changes.contains("values/channel"));
+    assert!(explicit.describe_changes(explicit).unwrap().is_empty());
+    for (name, invalid) in [
+        ("queue_size", "0"),
+        ("queue_size", "4294967296"),
+        ("sampling_interval_ms", "9223372036854775808"),
+        ("sampling_interval_ms", "-1"),
+        ("endpoint", "opc.tcp://elsewhere:4840"),
+    ] {
+        let mut values = explicit.values();
+        values.insert(name.into(), invalid.into());
+        assert!(
+            SourceReadSettings::from_settings(&values).is_err(),
+            "reject {name}"
+        );
+    }
+}

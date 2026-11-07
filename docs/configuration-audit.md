@@ -2,6 +2,134 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Per-source settings operator closure
+
+Before editing: private main 1e1406a; rules, status/origin and ADR 0020 reread.
+Existing Collection.Channel already owns optional sampling_interval_ms and
+queue_size; preserve this format and its immutable revision/CAS authority.
+Evidence: F1 has no source-settings action. The existing file delta prints basic
+sampling/queue changes, but settings_change_details compares only connection
+settings, so channel changes bypass its separately required settings-review
+digest. The pre-change native CLI reproduced this on the owned fixture with
+sampling 250 to 300 ms and automatic queue 41 to explicit 17, using --yes without
+a settings-review digest; log TEMP/kyubi-source-settings-baseline-bug.log.
+
+Outcome: a generic source-settings port opens the shared declared form from the
+focused F1 signal, retaining opaque source identity/context. The adapter owns
+optional sampling/queue fields, units, inheritance/automatic meaning and native
+validation. Another protocol supplies its own declared fields/context through the
+same port; shared UI/core gains no protocol keys. Reuse the existing test/review/
+confirm callbacks, captured target/store/base, combined transaction and restart
+semantics, not a second writer, settings store or lifecycle. The form must expose
+full context in wrapped/scrollable details. Installed-package hosting stays
+explicitly unfinished under the complete plug-and-play contract.
+
+Acceptance: sampling and queue non-defaults through file and TUI share adapter
+validation and labelled before/after review; automatic/inherited values can be
+restored explicitly. File changes require the exact settings-review digest.
+Disabled catalog entries retain settings without enabling collection. Identity,
+encoding, collection intent, mappings, approvals, authentication and WAL stay
+unchanged. Reject missing/unknown targets, stale/forged edits, invalid counts and
+failed tests without activation. Reopen and observe actual native monitored-item
+wire parameters plus collection/sealed evidence; exercise normal terminal flow
+and common form sizes, pinned scoped native/portable gates. Record all remaining
+full configuration checklist items; this is not a narrower replacement checklist.
+
+Activation wording correction: run_reload::Watch::prepare and its audited
+handover already accept per-device/channel changes while pinning fixed host
+policy. Affected source workers are replaced only after candidate validation,
+readiness and a final snapshot recheck; failures restore the previous workers.
+Earlier notes saying these adapter settings always require a full collector
+restart were too broad. Current field help/review/save distinguishes storage
+from runtime activation and source-worker restart. Host runtime-policy changes
+still require collector restart. This corrects wording, not activation policy.
+
+Per-source implementation evidence so far (qualification still open):
+
+- VERIFIED schema/authority: existing optional channel fields are reused, without
+  format, store, credential or source-identity changes. Adapter-owned source-setup
+  metadata declares bounds/units, blank inheritance/automatic values and restart.
+  Both file overlay and the form use declared validation plus the native connector
+  validator; old connector error types are preserved. Descriptor validation is
+  captured/cached, with no per-reading/render SQL or descriptor parsing.
+- VERIFIED boundaries/reuse: the core port carries generic owner-supplied form,
+  draft and immutable context; renderer has no protocol keys. Common candidate
+  planning moved into workspace's application action, with the terminal retaining
+  only its draft guard/probe. The existing combined writer, CAS and recovery
+  marker are reused. A business-shaped independent source-form fixture validates
+  the same 80x24/160x50 controller/details; it is not business runtime qualification.
+- VERIFIED safety: invalid/no-op/forged/stale source changes refuse activation;
+  disabled entries remain disabled. File tests require the exact review digest
+  for source and connection settings and reject byte changes after review. Source
+  settings preserve encoding, meaning, collection selection and original config.
+  Only already-applied drafts refresh across read settings; identity/order,
+  selection, mapping bytes and unapplied edits remain protected. Source focus is
+  retained after save; complete fixed context is available through Ctrl+D.
+- VERIFIED native controller/runtime: explicit owned simulator test used F1
+  discovery, save/apply of the catalog, focused-source Ctrl+E, actual bounded test,
+  review/confirm and reopen. Sampling 0/queue 7 reached the reopened device, which
+  collected and sealed a reading. Independent WAL verification found sealed and
+  acknowledged head 6463dc3be70a2a6541f424bd6575a80189091c2564d239ff73db570f6096a1e3.
+  Log TEMP/kyubi-source-settings-live-final.log. This used an explicit loopback
+  None fixture; no TLS or device-write qualification is claimed.
+- VERIFIED focused native checks so far: 10 adapter declaration cases, 8 combined
+  transaction cases, 38 workspace/backend cases (optional unconfigured live cases
+  are not counted as live proof), 14 form cases and 4 screens; pinned fmt and
+  affected all-target Clippy passed. Footer/help snapshots were reviewed for their
+  source-settings hint changes. The new descriptor initially omitted required
+  actions=[], and a live fixture named an incorrect screen variant; both were
+  diagnosed and corrected. Old fixture file helpers now perform the required
+  explicit settings review rather than bypassing the stronger source guard.
+- VERIFIED portable baseline before the final ownership move: Linux Connections
+  passed, including source form/file/backend cases and real monitored-item wire
+  requests for fastest sampling with explicit queue 7 alongside automatic cap 41.
+  Log TEMP/kyubi-certificate-check-417e365944e24a3cb83e2673c24acce4.log.
+  A final ownership/activation-wording snapshot remains to be checked.
+- VERIFIED native executable/file/terminal: release build under the same target
+  directory preserved the user's locked debug executable. File preview labelled
+  sampling 0 to 150 ms and queue 7 to 8; --yes alone refused, then the exact
+  settings-review digest succeeded. Logs TEMP/kyubi-source-settings-cli-final-*.log.
+  Actual native 80x24 terminal used F1 Ctrl+E, Ctrl+D, changed 0/7 to 200/9,
+  Enter test (5413 signals), Ctrl+R review, y confirm and Ctrl+E reopen; source
+  focus and both values persisted. Esc/q closed normally; fresh CLI export
+  independently retained 200/9, one enabled source, mapping head
+  07e65bb10ceb0654a820675b5a82232c13e5e511f62397d25fed6f8186081d37
+  and original config SHA256
+  866f1915fb4a560544e1664e8816778d309a5249be34c4fc8f9227e4906f8be4.
+  An overlapping owned test correctly refused the terminal's retained-draft
+  lock; after normal terminal close its rerun passed (98.80 seconds). This
+  independently verified a sealed/acknowledged one-record WAL head
+  927f171b062f7d0ab75187ea963689344f61323e9efbfb5add00b91e439e1921.
+  Log TEMP/kyubi-source-settings-live-current-rerun.log. No user TUI was stopped.
+- VERIFIED latest native fmt and affected all-target Clippy: delivery-fmt and
+  delivery-clippy logs. The activation preview sentence initially needed rustfmt;
+  formatting was corrected and the required checks rerun. CLI preview/help now
+  distinguish storing a revision from runtime validation, matching save output.
+- VERIFIED security/resources/classification: edited fields are read-only counts/
+  durations, never credentials or identity. Blank inheritance and automatic queue
+  sizing keep the existing bounded policy. Descriptor digit lengths and integer
+  maxima reflect the existing TOML/signed-duration and native u32 representations;
+  zero sampling is OPC UA fastest-request semantics, zero queue stays invalid.
+  Cursor zero and optional-source branches are structural, not deployment tuning.
+  Existing snapshot admission, one probe worker, cancellation/deadline and the
+  revision lock remain in effect; no new queue, service or hot-path read is added.
+- VERIFIED portable source gate: Linux Connections passed the ownership and
+  activation-help snapshot with 38 backend, 8 transaction, 14 form, 4 screen,
+  adapter/config cases and actual monitored-item wire requests (18.52 seconds).
+  Log TEMP/kyubi-certificate-check-53e7c8555b6a4c4398df80d5c9f58229.log.
+  The final two CLI help/preview sentences were then corrected without behavior
+  changes; final native fmt/Clippy includes those sentences. Initial Docker
+  sandbox access denial was diagnosed and the gate rerun with local Docker access.
+- VERIFIED native wire: the pinned release-profile regression passed (1.82
+  seconds), independently decoding fastest-sampling and explicit queue 7 versus
+  automatic cap 41 requests. Log TEMP/kyubi-source-settings-native-wire.log.
+  Its first optimized dependency build took 19m15s; no extra target directory,
+  ignored tests or full-workspace gate was used. Required local gates now pass.
+- DELIVERY: source-read-settings is a supporting feature, prepared for one local
+  commit/tag; private push remains subject to the known SSH access failure.
+  UNFINISHED full milestone: native CLI outage shutdown, remaining MQTT/Python/theme/native-subject
+  inventory and the full configuration/installed-package contracts stay open.
+
 ### Shared certificate lifetime follow-through
 
 Before editing: main 6941fb4, private origin/status/rules verified. The legacy
@@ -899,7 +1027,7 @@ production claims. These unresolved groups remain on the checklist above:
 | `kyubi-bin/src/run_backfill.rs` | Recovery host policy implemented for rescan/settle, queued jobs, recent dedupe capacity, read slack, timestamp probing and live-load threshold; verified in scoped native tests and config/TUI Linux checks. Core planner and adapter history policies below remain separate unfinished items. |
 | `kyubi-bin/src/run.rs` | Implemented in collector.*: slow-append warning, startup/reconnect window and cooperative yield budgets; default dedupe tolerance preserves explicit connection overrides. |
 | `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
-| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (46 non-identity fields). Keepalive, automatic channel cap and session probe policy now capture declared values. UNFINISHED: per-channel sampling/queue editor plus remaining internals below; this is not complete configuration coverage. |
+| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (46 non-identity fields). Keepalive, automatic channel cap and session probe policy now capture declared values. Per-channel sampling/queue now has shared declared file/F1 review and native terminal/collection evidence above. Remaining internals below still prevent complete configuration coverage. |
 | `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. Certificate check/warning, low-level browse grouping/type depth, namespace filters, history retries, probes and stall policies now capture declared values. The legacy certificate CLI lifetime now reuses security.validity_days and its owned default. UNFINISHED: client identity subject defaults and remaining library transport defaults must be reconciled/classified. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
 | `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. MQTT transport keepalive/connect/failover/reconnect/disconnect and PublisherConfig defaults remain adapter-owned; existing file overrides must be declared in the next adapter pass. Assigned ports and binary discriminants are protocol definitions. |
 | `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. |

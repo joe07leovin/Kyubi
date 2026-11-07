@@ -547,6 +547,7 @@ impl WorkspaceApp {
                 self.screen = Screen::BusinessPreview(status);
             }
             Screen::Setup(mut form) => {
+                let source = form.is_source_edit().then(|| self.current_key()).flatten();
                 if form.key(key, self.io.as_mut(), &mut self.message, self.dirty) {
                     self.connections = self.io.connections();
                     if form.did_configure() {
@@ -554,8 +555,28 @@ impl WorkspaceApp {
                             Ok(load) => {
                                 self.dirty = load.as_ref().is_some_and(|load| !load.saved);
                                 self.draft = load.map(|load| load.workspace);
-                                self.connection = self.connections.len().saturating_sub(1);
-                                self.connection_focus = true;
+                                if let Some(source) = source {
+                                    self.connection_focus = false;
+                                    self.cursor = self
+                                        .view()
+                                        .iter()
+                                        .position(|index| {
+                                            self.draft
+                                                .as_ref()
+                                                .and_then(|draft| {
+                                                    SignalKey::of_row(
+                                                        &draft.review().entries()[*index].row,
+                                                    )
+                                                    .ok()
+                                                })
+                                                .as_ref()
+                                                == Some(&source)
+                                        })
+                                        .unwrap_or(0);
+                                } else {
+                                    self.connection = self.connections.len().saturating_sub(1);
+                                    self.connection_focus = true;
+                                }
                             }
                             Err(error) => self
                                 .message
@@ -1122,6 +1143,24 @@ impl WorkspaceApp {
                 Screen::ConnectionPreview(ConnectionPreviewForm::default())
             } else {
                 Screen::Setup(crate::connection_setup::SetupScreen::new(adapters))
+            };
+            return false;
+        }
+        if key.code == KeyCode::Char('e') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            let result = if self.connection_focus {
+                Err(
+                    "Focus a signal first with Tab, then use Ctrl+E for its source settings"
+                        .to_owned(),
+                )
+            } else {
+                self.current_key()
+                    .ok_or_else(|| "Choose a signal first".to_owned())
+                    .and_then(|source| self.io.edit_source_settings(&source))
+                    .and_then(crate::connection_setup::SetupScreen::for_source)
+            };
+            self.screen = match result {
+                Ok(form) => Screen::Setup(form),
+                Err(text) => Screen::Problem { text, scroll: 0 },
             };
             return false;
         }

@@ -6,6 +6,20 @@
 
 ## Problem
 
+### Per-source read settings (2026-11-07)
+
+Use the existing optional channel sampling/queue fields in the same collection
+revision. There is no new stored shape or competing settings authority. F1's
+owner-bound source editor receives declared fields and immutable context through
+a generic port; the native adapter owns parameter interpretation. Source keys
+remain captured outside editable values. File and terminal reviews share declared
+validation and labels, with the existing exact-byte review digest and commit CAS.
+Common revision planning stays in the workspace application action; terminal code
+supplies its retained-draft guard and bounded probe. Already-applied retained
+catalogs may refresh only read-setting fields while matching exact source identity,
+encoding, selection, order and mapping bytes. Unapplied drafts remain protected.
+New source controls do not supply an installed-package lifecycle or device writes.
+
 ### Reviewed non-identity settings extension (2026-11-07)
 
 Collection v1 may also carry optional opcua_settings entries, keyed by an existing
@@ -16,7 +30,10 @@ security or PKI. Unknown/duplicate targets and invalid settings fail closed.
 Reviewed settings take precedence over their bound base-file values, through the
 same combined mapping/collection commit, actor history, CAS and recovery marker.
 Direct base-file changes invalidate the binding. No independent settings store is
-introduced. Restart remains required for running collectors.
+introduced. Runtime validates the revision before audited handover of affected
+source workers. Each worker retains its captured snapshot until replacement;
+saving alone does not establish activation. A manual collector restart also loads
+the reviewed snapshot.
 
 Only already-applied retained drafts with identical mapping/source selection may
 rebase across an explicit settings commit; unresolved engineer edits remain

@@ -782,7 +782,7 @@ pub enum WorkspaceCommand {
         #[arg(long)]
         out: PathBuf,
     },
-    /// Preview a combined revision; --yes applies it and requires run restart.
+    /// Preview a combined revision; --yes stores it for runtime validation.
     Apply(WorkspaceApplyArgs),
     /// Review an inactive connection proposal without changing existing collection.
     AddConnection {

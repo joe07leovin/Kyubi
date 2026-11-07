@@ -181,7 +181,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values" }
 [[adapter.fields]]
 id = "delivery_queue_min_values"
 label = "Delivery minimum count"
-help = "Automatic sizing floor; lower values can produce more explicit Overflow gaps; requires collector restart"
+help = "Automatic sizing floor; lower values can produce more explicit Overflow gaps; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "32"
@@ -190,7 +190,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "values" 
 [[adapter.fields]]
 id = "delivery_queue_publish_margin"
 label = "Delivery publish margin"
-help = "Publishes of buffering above the requested or revised rate estimate; requires collector restart"
+help = "Publishes of buffering above the requested or revised rate estimate; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "4"
@@ -199,7 +199,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "publishe
 [[adapter.fields]]
 id = "history_chunk_values"
 label = "History request batch"
-help = "Values requested per HistoryRead page; requires collector restart"
+help = "Values requested per HistoryRead page; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 10
 default = "1000"
@@ -208,7 +208,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values" }
 [[adapter.fields]]
 id = "history_max_requests_per_s"
 label = "History request rate"
-help = "Maximum request rate, including continuation pages; requires collector restart"
+help = "Maximum request rate, including continuation pages; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 10
 default = "2"
@@ -217,7 +217,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "requests/s" }
 [[adapter.fields]]
 id = "history_max_values_per_chunk"
 label = "History chunk cap"
-help = "Maximum values collected for a planned history chunk; requires collector restart"
+help = "Maximum values collected for a planned history chunk; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "1000000"
@@ -226,7 +226,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "values" 
 [[adapter.fields]]
 id = "history_retry_after_ms"
 label = "History retry delay"
-help = "Delay before the existing single retry or rechecking unknown support; requires collector restart"
+help = "Delay before the existing single retry or rechecking unknown support; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "60000"
@@ -235,7 +235,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
 [[adapter.fields]]
 id = "history_pause_poll_ms"
 label = "History pause polling"
-help = "Interval for checking live-load priority while history is paused; requires collector restart"
+help = "Interval for checking live-load priority while history is paused; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "250"
@@ -244,7 +244,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
 [[adapter.fields]]
 id = "history_request_timeout_ms"
 label = "History request timeout"
-help = "Timeout for one history request; requires collector restart"
+help = "Timeout for one history request; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "10000"
@@ -253,7 +253,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
 [[adapter.fields]]
 id = "history_overall_timeout_ms"
 label = "History chunk timeout"
-help = "Timeout for one complete planned chunk including continuation pages; requires collector restart"
+help = "Timeout for one complete planned chunk including continuation pages; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "300000"
@@ -262,7 +262,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
 [[adapter.fields]]
 id = "history_emitted_key_capacity"
 label = "History pending-key budget"
-help = "Cross-chunk keys awaiting durable confirmation; recovery waits at capacity; requires collector restart"
+help = "Cross-chunk keys awaiting durable confirmation; recovery waits at capacity; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "100000"
@@ -271,7 +271,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries"
 [[adapter.fields]]
 id = "source_output_capacity"
 label = "Source output queue"
-help = "Events held before the source waits for its consumer; checked for this platform; requires collector restart"
+help = "Events held before the source waits for its consumer; checked for this platform; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "256"
@@ -280,7 +280,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries"
 [[adapter.fields]]
 id = "source_control_capacity"
 label = "Source control queue"
-help = "Connection changes held between session poller and driver; checked for this platform; requires collector restart"
+help = "Connection changes held between session poller and driver; checked for this platform; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "64"
@@ -289,7 +289,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries"
 [[adapter.fields]]
 id = "monitored_items_per_call"
 label = "Monitored-item batch"
-help = "Monitored items created in one service call; checked for this platform; requires collector restart"
+help = "Monitored items created in one service call; checked for this platform; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "500"
@@ -298,7 +298,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "items/ca
 [[adapter.fields]]
 id = "history_tags_per_read"
 label = "History capability batch"
-help = "Tags checked for history support per service call; two attributes per tag; checked for this platform; requires collector restart"
+help = "Tags checked for history support per service call; two attributes per tag; checked for this platform; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 19
 default = "500"
@@ -307,7 +307,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "tags/cal
 [[adapter.fields]]
 id = "max_notifications_per_publish"
 label = "Publish response budget"
-help = "Requested notifications per Publish response; remaining notifications follow; checked for this platform; requires collector restart"
+help = "Requested notifications per Publish response; remaining notifications follow; checked for this platform; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 10
 default = "1000"
@@ -316,7 +316,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "notifications" }
 [[adapter.fields]]
 id = "certificate_check_interval_ms"
 label = "Certificate clock check"
-help = "Maximum interval between client certificate wall-clock checks; requires collector restart"
+help = "Maximum interval between client certificate wall-clock checks; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "60000"
@@ -325,7 +325,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
 [[adapter.fields]]
 id = "certificate_warning_days"
 label = "Certificate expiry warning"
-help = "Warn when the client identity expires within this horizon; requires collector restart"
+help = "Warn when the client identity expires within this horizon; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "30"
@@ -334,7 +334,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "days" }
 [[adapter.fields]]
 id = "subscription_keep_alive_count"
 label = "Subscription keepalive count"
-help = "Publish intervals between server keepalives; lifetime remains at least three times this count; requires collector restart"
+help = "Publish intervals between server keepalives; lifetime remains at least three times this count; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "10"
@@ -343,7 +343,7 @@ kind = { type = "unsigned", min = 1, max = 1431655765, unit = "publishes" }
 [[adapter.fields]]
 id = "channel_queue_cap"
 label = "Automatic channel queue cap"
-help = "Maximum automatically requested server queue per channel; explicit channel counts remain explicit; requires collector restart"
+help = "Maximum automatically requested server queue per channel; explicit channel counts remain explicit; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "200"
@@ -352,7 +352,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values/channel" }
 [[adapter.fields]]
 id = "browse_references_per_node"
 label = "Browse references per node"
-help = "References requested per node; continuation points fetch the remainder; requires collector restart"
+help = "References requested per node; continuation points fetch the remainder; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "100"
@@ -361,7 +361,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "references/node" 
 [[adapter.fields]]
 id = "browse_nodes_per_request"
 label = "Browse request batch"
-help = "Nodes per browse or metadata read request; requires collector restart"
+help = "Nodes per browse or metadata read request; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "20"
@@ -370,7 +370,7 @@ kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "nodes/ca
 [[adapter.fields]]
 id = "browse_supertype_depth"
 label = "Data type ancestor limit"
-help = "Maximum type nodes inspected, starting at the declared type, before preserving opaque OPC UA binary data; requires collector restart"
+help = "Maximum type nodes inspected, starting at the declared type, before preserving opaque OPC UA binary data; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "16"
@@ -379,7 +379,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "type nodes" }
 [[adapter.fields]]
 id = "history_retry_count"
 label = "History failure retries"
-help = "Additional failed-read attempts per gap job; does not spend retries on live-load backpressure; requires collector restart"
+help = "Additional failed-read attempts per gap job; does not spend retries on live-load backpressure; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "1"
@@ -388,7 +388,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "retries/job" }
 [[adapter.fields]]
 id = "session_probe_divisor"
 label = "Session health probe frequency"
-help = "Health probes per dead-session interval; also constrained by the minimum probe interval; requires collector restart"
+help = "Health probes per dead-session interval; also constrained by the minimum probe interval; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "3"
@@ -397,7 +397,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "probes/interval" 
 [[adapter.fields]]
 id = "minimum_dead_session_ms"
 label = "Minimum dead-session interval"
-help = "Admission floor for dead-session timeout; explicit timeout must meet this value; requires collector restart"
+help = "Admission floor for dead-session timeout; explicit timeout must meet this value; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "1000"
@@ -406,7 +406,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
 [[adapter.fields]]
 id = "minimum_probe_interval_ms"
 label = "Minimum health probe interval"
-help = "Admission floor for calculated session health polling; requires collector restart"
+help = "Admission floor for calculated session health polling; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "1"
@@ -415,7 +415,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
 [[adapter.fields]]
 id = "browse_exclude_namespace_zero"
 label = "Exclude standard namespace"
-help = "Skip namespace zero descendants below the selected browse root; requires collector restart"
+help = "Skip namespace zero descendants below the selected browse root; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "false"
@@ -433,7 +433,7 @@ kind = { type = "boolean" }
 [[adapter.fields]]
 id = "stall_publish_margin"
 label = "Stall publishing grace"
-help = "Extra publishing intervals beyond the accepted keepalive count before recording a stall; requires collector restart"
+help = "Extra publishing intervals beyond the accepted keepalive count before recording a stall; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "1"
@@ -442,7 +442,7 @@ kind = { type = "unsigned", min = 1, max = 4294967295, unit = "publishes" }
 [[adapter.fields]]
 id = "stall_windows_before_resubscribe"
 label = "Stall recovery windows"
-help = "Trigger publishing before replacing a still-stalled subscription; at least two recovery phases; requires collector restart"
+help = "Trigger publishing before replacing a still-stalled subscription; at least two recovery phases; runtime validates and restarts affected source workers; check activation"
 required = true
 max_bytes = 20
 default = "2"

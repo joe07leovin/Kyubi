@@ -1,0 +1,25 @@
+format_version = 1
+
+[adapter]
+id = "opcua"
+label = "OPC UA source read settings"
+description = "Read-only sampling and buffering; identity and collection selection stay fixed"
+actions = []
+
+[[adapter.fields]]
+id = "sampling_interval_ms"
+label = "Sampling interval (blank inherits)"
+help = "Blank inherits the connection publishing interval; zero requests the server's fastest rate. Runtime validates saved revisions and restarts affected source workers on accepted handover; check activation."
+required = false
+max_bytes = 19
+default = ""
+kind = { type = "unsigned", min = 0, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "queue_size"
+label = "Server queue (blank is automatic)"
+help = "Blank sizes the queue from the dead-session interval and configured channel cap; a positive count is explicit. Runtime validates saved revisions and restarts affected source workers on accepted handover; check activation."
+required = false
+max_bytes = 10
+default = ""
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values/channel" }

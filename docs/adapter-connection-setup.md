@@ -29,8 +29,10 @@ converts a connection into the new-connection security profile.
 
 Edit a setting, press Enter to test, Ctrl+R to review labelled before/after
 values, then y to save. Esc leaves without saving. A test failure or stale review
-cannot activate settings. Restart the collector after saving; this screen does
-not claim that a running session has adopted the new values.
+cannot activate settings. Saving submits the revision for runtime validation. A
+running collector may restart affected source workers through its audited
+handover; check activation status. A new collector start loads the reviewed
+snapshot. This screen does not claim a running session has adopted it.
 
 The immutable combined collection revision owns reviewed settings overrides;
 channels.toml remains their bound base, not a competing override. Missing old
@@ -81,6 +83,38 @@ uncollected until signals are browsed, selected and applied. The old
 preconfigured openMAINT preview remains on Shift+B; it is not generic setup.
 No generic business adapter is advertised as installed before its runtime works.
 
+### Editing a source's read settings
+
+In F1, focus a signal in the table and press Ctrl+E. This edits that one stable
+source, regardless of bulk selection. Its adapter supplies the declared fields.
+For the native OPC UA adapter, sampling is in milliseconds (blank inherits the
+connection publishing interval; zero requests the server's fastest rate). The
+server queue is a positive count, or blank for automatic dead-session sizing
+under the connection's configured cap. These are requested values; the server
+may revise them. Ctrl+D includes the full immutable source/connection context,
+field help, units and bounds in wrapped, scrollable details.
+
+Enter tests read-only connectivity and validates the exact settings; Ctrl+R
+reviews, y saves, and Esc cancels. A running collector validates the new revision
+and may hand over affected source workers; saving is not activation evidence.
+The next collector start also loads the snapshot. The source stays focused
+afterwards. Save/apply pending mapping/catalog edits first. A settings-only commit can refresh an already-applied retained draft;
+unresolved engineer edits are preserved and refused rather than overwritten.
+Settings on a disabled catalog entry do not enable collection. Source identity,
+encoding, meaning/approval, other sources, credentials and trust are unchanged.
+This is source configuration, not a command to write a device value.
+
+The file interface remains workspace export/apply. Existing
+collection.devices[].channels[].sampling_interval_ms and queue_size carry the
+same optional values; no format or authority migration is introduced. Preview
+shows adapter-labelled before/after values and a settings-review digest. Apply
+requires --yes plus that exact --settings-review when channel timing/queue
+values change, including supplied overrides on a new catalog source. A stale
+file, invalid disabled entry or missing/unknown target cannot activate.
+Connection-only callers retain the same action. The normal shared form can show
+another owner's declared requirements, but new installed packages and live
+business setup still require their separate host acceptance work.
+
 ### Captured OPC UA operating policy
 
 The same file/new-connection/existing-connection form declares read_limits:
@@ -90,8 +124,9 @@ limit and standard-namespace filter; history failure retries; health-probe divis
 and minimum intervals; stall publishing grace and recovery windows. Defaults,
 units, required flags, bounds and field help are owned by the adapter's setup.toml,
 not by the renderer. These are non-secret values captured once when the device,
-session or recovery worker opens. Restart an existing collector to replace that
-snapshot. New browse/export commands use the current reviewed revision.
+session or recovery worker opens. An accepted runtime handover replaces affected
+workers with the new snapshot, or a manual collector restart loads it. New
+browse/export commands use the current reviewed revision.
 
 File candidates use those machine keys under draft.values; established-workspace
 exports place them under opcua_settings[].tuning.read_limits. Direct base-file

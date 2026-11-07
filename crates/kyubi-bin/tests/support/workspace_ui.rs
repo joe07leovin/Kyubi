@@ -406,7 +406,32 @@ fn settings_edit_rebases_only_an_already_applied_mapping_draft() {
     );
     let restored = backend.resume().unwrap().unwrap();
     assert!(restored.saved);
-    let mut dirty = restored.workspace;
+    let mut source_editor = backend.edit_source_settings(&key).unwrap();
+    source_editor
+        .draft
+        .values
+        .insert("queue_size".into(), "17".into());
+    backend.editing_settings.as_mut().unwrap().tested = Some(source_editor.draft.clone());
+    let review = backend.review_setup(&source_editor.draft).unwrap();
+    backend
+        .confirm_setup(&source_editor.draft, &review.digest)
+        .unwrap();
+    let source_restored = backend.resume().unwrap().unwrap();
+    assert!(source_restored.saved);
+    assert_eq!(
+        source_restored.workspace.catalog(),
+        restored.workspace.catalog()
+    );
+    assert_eq!(
+        std::fs::read(
+            mapping_bundle::current(&crate::state::store(&config))
+                .unwrap()
+                .mapping
+        )
+        .unwrap(),
+        mapping
+    );
+    let mut dirty = source_restored.workspace;
     dirty.answer_row(&key, MappingStatus::Ignore).unwrap();
     backend.save(&dirty).unwrap();
     let (mut next, _) = backend
@@ -467,73 +492,97 @@ fn reviewed_settings_extension_rejects_bad_targets_missing_groups_and_invalid_va
 
 #[test]
 fn existing_settings_file_review_binds_exact_bytes_and_preserves_the_prior_revision() {
-    let (dir, config) = fixture();
-    let mut backend = Backend::new(&config, None).unwrap();
-    let (mut draft, _) = backend
-        .edit_connection_settings(&DeviceId::new("plc").unwrap())
+    for resource in [false, true] {
+        let (dir, config) = fixture();
+        let mut backend = Backend::new(&config, None).unwrap();
+        let mut draft = if resource {
+            backend
+                .edit_source_settings(&SignalKey {
+                    device: DeviceId::new("plc").unwrap(),
+                    address: ChannelAddress::new("nsu=urn:line;s=A").unwrap(),
+                })
+                .unwrap()
+                .draft
+        } else {
+            backend
+                .edit_connection_settings(&DeviceId::new("plc").unwrap())
+                .unwrap()
+                .0
+        };
+        draft.values.insert(
+            if resource {
+                "queue_size"
+            } else {
+                "source_output_capacity"
+            }
+            .into(),
+            if resource { "17" } else { "3" }.into(),
+        );
+        let (candidate, active, _) =
+            settings_candidate(&config, backend.editing_settings.as_ref().unwrap(), &draft)
+                .unwrap();
+        let collection = dir.path().join("settings.json");
+        // mapping.csv beside channels.toml is the legacy active-store location.
+        let mapping = dir.path().join("settings-candidate.csv");
+        std::fs::write(&collection, &candidate.collection).unwrap();
+        let row = RawMappingRow {
+            row: 2,
+            device: "plc".into(),
+            address: "nsu=urn:line;s=A".into(),
+            status: "suggested".into(),
+            ..Default::default()
+        };
+        let bytes = kyubi_mapping_csv::write_mapping_with_metadata(
+            &MappingSchema::current().for_standards(&active.standards),
+            &[row],
+            Some(&ExportMetadata {
+                base_digest: candidate.mapping_base.clone(),
+                captured_at: "2026-11-07 10:00 UTC".into(),
+            }),
+        )
         .unwrap();
-    draft
-        .values
-        .insert("source_output_capacity".into(), "3".into());
-    let (candidate, active, _) =
-        settings_candidate(&config, backend.editing_settings.as_ref().unwrap(), &draft).unwrap();
-    let collection = dir.path().join("settings.json");
-    // mapping.csv beside channels.toml is the legacy active-store location.
-    let mapping = dir.path().join("settings-candidate.csv");
-    std::fs::write(&collection, &candidate.collection).unwrap();
-    let row = RawMappingRow {
-        row: 2,
-        device: "plc".into(),
-        address: "nsu=urn:line;s=A".into(),
-        status: "suggested".into(),
-        ..Default::default()
-    };
-    let bytes = kyubi_mapping_csv::write_mapping_with_metadata(
-        &MappingSchema::current().for_standards(&active.standards),
-        &[row],
-        Some(&ExportMetadata {
-            base_digest: candidate.mapping_base.clone(),
-            captured_at: "2026-11-07 10:00 UTC".into(),
-        }),
-    )
-    .unwrap();
-    std::fs::write(&mapping, &bytes).unwrap();
-    let mut args = crate::cli::WorkspaceApplyArgs {
-        mapping,
-        collection: collection.clone(),
-        collection_base: candidate.collection_base.clone(),
-        settings_review: None,
-        yes: true,
-        by: Some("file-settings-test".into()),
-    };
-    let error = apply(&config, &args).unwrap_err();
-    assert!(
-        format!("{error:#}").contains("--settings-review"),
-        "{error:#}"
-    );
-    let digest =
-        settings_review_digest(&args.collection_base, &candidate.collection, &bytes).unwrap();
-    args.settings_review = Some(digest);
-    let mut changed = candidate.collection.clone();
-    changed.push(b'\n');
-    std::fs::write(&collection, changed).unwrap();
-    assert!(apply(&config, &args).is_err());
-    assert!(
-        mapping_bundle::read_collection(&crate::state::store(&config))
-            .unwrap()
-            .is_none()
-    );
-    std::fs::write(&collection, &candidate.collection).unwrap();
-    apply(&config, &args).unwrap();
-    assert_eq!(
-        load(&config).unwrap().opcua.devices[0]
-            .read_limits
-            .source_output_capacity
-            .get(),
-        3
-    );
+        std::fs::write(&mapping, &bytes).unwrap();
+        let mut args = crate::cli::WorkspaceApplyArgs {
+            mapping,
+            collection: collection.clone(),
+            collection_base: candidate.collection_base.clone(),
+            settings_review: None,
+            yes: true,
+            by: Some("file-settings-test".into()),
+        };
+        let error = apply(&config, &args).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("--settings-review"),
+            "{error:#}"
+        );
+        let digest =
+            settings_review_digest(&args.collection_base, &candidate.collection, &bytes).unwrap();
+        args.settings_review = Some(digest);
+        let mut changed = candidate.collection.clone();
+        changed.push(b'\n');
+        std::fs::write(&collection, changed).unwrap();
+        assert!(apply(&config, &args).is_err());
+        assert!(
+            mapping_bundle::read_collection(&crate::state::store(&config))
+                .unwrap()
+                .is_none()
+        );
+        std::fs::write(&collection, &candidate.collection).unwrap();
+        apply(&config, &args).unwrap();
+        let active = load(&config).unwrap();
+        if resource {
+            assert_eq!(active.opcua.devices[0].channels[0].queue_size.get(), 17);
+        } else {
+            assert_eq!(
+                active.opcua.devices[0]
+                    .read_limits
+                    .source_output_capacity
+                    .get(),
+                3
+            );
+        }
+    }
 }
-
 #[test]
 fn database_policy_reopens_without_rewriting_existing_configuration_or_collection() {
     use kyubi_core::configuration::ConfigurationRepository;
@@ -2001,4 +2050,324 @@ fn a_small_descriptor_budget_does_not_disable_the_settings_editor() {
         .recv_timeout(Duration::from_secs(5))
         .unwrap();
     assert!(result.is_ok());
+}
+
+#[test]
+fn source_settings_reuse_revision_review_and_keep_identity_selection_and_other_channels() {
+    // Persistence proof; the explicit live regression supplies real test evidence.
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let mut backend = Backend::new(&config, Some("source-settings-test".into())).unwrap();
+    let before = backend.collection.clone();
+    let source = SignalKey {
+        device: DeviceId::new("plc").unwrap(),
+        address: ChannelAddress::new("nsu=urn:line;s=A").unwrap(),
+    };
+    let mut editor = backend.edit_source_settings(&source).unwrap();
+    assert_eq!(editor.draft.values["sampling_interval_ms"], "100");
+    assert_eq!(editor.draft.values["queue_size"], "40");
+    assert!(
+        editor
+            .context
+            .details
+            .iter()
+            .any(|(_, value)| value == source.address.as_str())
+    );
+    editor
+        .draft
+        .values
+        .insert("sampling_interval_ms".into(), "250".into());
+    editor.draft.values.insert("queue_size".into(), "17".into());
+    assert!(backend.review_setup(&editor.draft).is_err());
+    backend.editing_settings.as_mut().unwrap().tested = Some(editor.draft.clone());
+    let review = backend.review_setup(&editor.draft).unwrap();
+    assert!(
+        review
+            .report
+            .details
+            .iter()
+            .any(|(_, value)| value.contains("100 → 250 ms"))
+    );
+    let (candidate, _, _) = settings_candidate(
+        &config,
+        backend.editing_settings.as_ref().unwrap(),
+        &editor.draft,
+    )
+    .unwrap();
+    let after = decode(&candidate.collection).unwrap();
+    let details = settings_change_details(&config, &before, &after).unwrap();
+    assert!(
+        details
+            .iter()
+            .any(|(target, detail)| target.contains(source.address.as_str())
+                && detail.contains("40 → 17 values/channel"))
+    );
+    let mut forged = editor.draft.clone();
+    forged
+        .values
+        .insert("node".into(), "nsu=urn:line;s=B".into());
+    assert!(
+        settings_candidate(&config, backend.editing_settings.as_ref().unwrap(), &forged).is_err()
+    );
+    assert!(backend.confirm_setup(&editor.draft, "wrong").is_err());
+    backend
+        .confirm_setup(&editor.draft, &review.digest)
+        .unwrap();
+    let after = load(&config).unwrap();
+    assert_eq!(
+        after.opcua.devices[0].channels[0].sampling_interval,
+        Duration::from_millis(250)
+    );
+    assert_eq!(after.opcua.devices[0].channels[0].queue_size.get(), 17);
+    assert_eq!(
+        backend.collection.devices[0].channels[0].node,
+        before.devices[0].channels[0].node
+    );
+    assert_eq!(
+        backend.collection.devices[0].channels[0].encoding,
+        before.devices[0].channels[0].encoding
+    );
+    assert_eq!(
+        backend.collection.devices[0].channels[0].enabled,
+        before.devices[0].channels[0].enabled
+    );
+    assert_eq!(std::fs::read(&config).unwrap(), original);
+    drop(backend);
+    let mut reopened = Backend::new(&config, None).unwrap();
+    let mut editor = reopened.edit_source_settings(&source).unwrap();
+    assert_eq!(editor.draft.values["queue_size"], "17");
+    editor
+        .draft
+        .values
+        .insert("sampling_interval_ms".into(), String::new());
+    editor
+        .draft
+        .values
+        .insert("queue_size".into(), String::new());
+    reopened.editing_settings.as_mut().unwrap().tested = Some(editor.draft.clone());
+    let review = reopened.review_setup(&editor.draft).unwrap();
+    reopened
+        .confirm_setup(&editor.draft, &review.digest)
+        .unwrap();
+    let inherited = load(&config).unwrap();
+    assert_eq!(
+        inherited.opcua.devices[0].channels[0].sampling_interval,
+        inherited.opcua.devices[0].publishing_interval
+    );
+    assert_eq!(
+        inherited.opcua.devices[0].channels[0].queue_size_origin,
+        kyubi_connectors::opcua::QueueSizeOrigin::DeadSession
+    );
+}
+
+#[test]
+fn source_settings_reject_unknown_targets_stale_configuration_and_invalid_or_unmodified_values() {
+    let (_dir, config) = fixture();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let source = SignalKey {
+        device: DeviceId::new("plc").unwrap(),
+        address: ChannelAddress::new("nsu=urn:line;s=A").unwrap(),
+    };
+    let mut absent = source.clone();
+    absent.address = ChannelAddress::new("nsu=urn:line;s=absent").unwrap();
+    assert!(backend.edit_source_settings(&absent).is_err());
+    let mut editor = backend.edit_source_settings(&source).unwrap();
+    assert!(
+        settings_candidate(
+            &config,
+            backend.editing_settings.as_ref().unwrap(),
+            &editor.draft
+        )
+        .is_err()
+    );
+    editor.draft.values.insert("queue_size".into(), "0".into());
+    assert!(backend.start_setup_test(&editor.draft).is_err());
+    assert!(backend.editing_settings.as_ref().unwrap().tested.is_none());
+    editor.draft.values.insert("queue_size".into(), "17".into());
+    let mut bytes = std::fs::read(&config).unwrap();
+    bytes.push(b'\n');
+    std::fs::write(&config, &bytes).unwrap();
+    assert!(backend.start_setup_test(&editor.draft).is_err());
+    assert!(
+        mapping_bundle::read_collection(&crate::state::store(&config))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn disabled_source_settings_stay_in_catalog_without_enabling_collection() {
+    let (_dir, config) = fixture();
+    let store = crate::state::store(&config);
+    let mut collection = capture(&config, &store).unwrap();
+    collection.devices[0].channels[0].enabled = false;
+    let disabled =
+        connection_change(&config, &store, collection, None, "disable fixture".into()).unwrap();
+    let digest = disabled.digest.clone();
+    commit_connection_change(&config, disabled, &digest, Some("fixture")).unwrap();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let source = SignalKey {
+        device: DeviceId::new("plc").unwrap(),
+        address: ChannelAddress::new("nsu=urn:line;s=A").unwrap(),
+    };
+    let mut editor = backend.edit_source_settings(&source).unwrap();
+    assert!(
+        editor
+            .context
+            .details
+            .iter()
+            .any(|(_, detail)| detail.contains("Disabled"))
+    );
+    editor
+        .draft
+        .values
+        .insert("sampling_interval_ms".into(), "250".into());
+    editor.draft.values.insert("queue_size".into(), "17".into());
+    backend.editing_settings.as_mut().unwrap().tested = Some(editor.draft.clone());
+    let reviewed = backend.review_setup(&editor.draft).unwrap();
+    backend
+        .confirm_setup(&editor.draft, &reviewed.digest)
+        .unwrap();
+    let stored = capture(&config, &store).unwrap();
+    assert!(!stored.devices[0].channels[0].enabled);
+    assert_eq!(
+        stored.devices[0].channels[0].sampling_interval_ms,
+        Some(250)
+    );
+    assert_eq!(stored.devices[0].channels[0].queue_size, Some(17));
+    assert!(load(&config).unwrap().opcua.devices[0].channels.is_empty());
+}
+
+#[test]
+fn live_source_settings_use_normal_f1_review_then_collect_and_seal() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let Some(config) = std::env::var_os("KYUBI_TEST_SOURCE_SETTINGS_CONFIG") else {
+        return;
+    };
+    let config = PathBuf::from(config);
+    let before = std::fs::read(&config).unwrap();
+    let active = load(&config).unwrap();
+    let edge = active.edge_id(None).unwrap();
+    assert_eq!(
+        edge.as_str(),
+        "existing-settings-check",
+        "owned disposable fixture only"
+    );
+    let target = SignalKey::of(
+        &active.opcua.devices[0].channels[0].source_channel(&active.opcua.devices[0].id),
+    );
+    let backend = Backend::new(&config, Some("source-live-test".into())).unwrap();
+    let mut shell =
+        kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    if shell.configure.draft.is_none() {
+        shell.key(key(KeyCode::Enter));
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        while shell.configure.busy {
+            shell.tick();
+            assert!(
+                std::time::Instant::now() < deadline,
+                "metadata discovery timed out"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    assert!(
+        shell.configure.draft.is_some(),
+        "{}",
+        shell.configure.message
+    );
+    if shell.configure.dirty {
+        shell.key(key(KeyCode::Char('s')));
+        shell.key(key(KeyCode::Char('a')));
+        assert!(
+            matches!(
+                shell.configure.screen,
+                kyubi_tui::workspace::Screen::Apply { .. }
+            ),
+            "{}",
+            shell.configure.message
+        );
+        shell.key(key(KeyCode::Char('y')));
+        assert!(!shell.configure.dirty, "{}", shell.configure.message);
+    }
+    if shell.configure.connection_focus {
+        shell.key(key(KeyCode::Tab));
+    }
+    // Select by stable identity through the normal keyboard cursor, not display order.
+    let limit = shell.configure.view().len();
+    for _ in 0..limit {
+        if shell.configure.current_key().as_ref() == Some(&target) {
+            break;
+        }
+        shell.key(key(KeyCode::Down));
+    }
+    assert_eq!(shell.configure.current_key().as_ref(), Some(&target));
+    shell.key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+    assert!(matches!(
+        shell.configure.screen,
+        kyubi_tui::workspace::Screen::Setup(_)
+    ));
+    let active = load(&config).unwrap();
+    let requested = active.opcua.devices[0].channels[0]
+        .sampling_interval
+        .as_millis()
+        .to_string();
+    for _ in requested.chars() {
+        shell.key(key(KeyCode::Backspace));
+    }
+    shell.key(key(KeyCode::Char('0')));
+    shell.key(key(KeyCode::Tab));
+    for _ in active.opcua.devices[0].channels[0]
+        .queue_size
+        .to_string()
+        .chars()
+    {
+        shell.key(key(KeyCode::Backspace));
+    }
+    shell.key(key(KeyCode::Char('7')));
+    shell.key(key(KeyCode::Enter));
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    loop {
+        shell.tick();
+        if matches!(&shell.configure.screen, kyubi_tui::workspace::Screen::Setup(form) if form.ready_for_review())
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "source settings test failed: {}",
+            shell.configure.message
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(
+        matches!(&shell.configure.screen, kyubi_tui::workspace::Screen::Setup(form) if form.reviewing())
+    );
+    shell.key(key(KeyCode::Char('y')));
+    assert!(matches!(
+        shell.configure.screen,
+        kyubi_tui::workspace::Screen::Review
+    ));
+    assert!(!shell.configure.connection_focus);
+    assert_eq!(shell.configure.current_key().as_ref(), Some(&target));
+    drop(shell);
+    let active = load(&config).unwrap();
+    let device = active.opcua.devices[0].clone();
+    assert_eq!(device.channels.len(), 1);
+    assert_eq!(device.channels[0].sampling_interval, Duration::ZERO);
+    assert_eq!(device.channels[0].queue_size.get(), 7);
+    assert_eq!(
+        SignalKey::of(&device.channels[0].source_channel(&device.id)),
+        target
+    );
+    assert_eq!(std::fs::read(&config).unwrap(), before);
+    let mut reopened = Backend::new(&config, None).unwrap();
+    assert!(reopened.resume().unwrap().unwrap().saved);
+    let editor = reopened.edit_source_settings(&target).unwrap();
+    assert_eq!(editor.draft.values["sampling_interval_ms"], "0");
+    assert_eq!(editor.draft.values["queue_size"], "7");
+    drop(reopened);
+    collect_settings_device(device, edge);
 }

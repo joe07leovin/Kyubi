@@ -490,3 +490,56 @@ fn multiline_review_values_keep_distinct_labelled_lines() {
         assert!(rendered.contains("y Confirm reviewed action"));
     }
 }
+
+#[test]
+fn focused_source_settings_use_owner_fields_and_full_context_at_both_sizes() {
+    for (width, height) in [(80, 24), (160, 50)] {
+        let (mut shell, state) = shell();
+        let model = adapter();
+        state.lock().unwrap().source_edit = Some(kyubi_core::connection_setup::SettingsEditor {
+            adapter: model.clone(),
+            draft: kyubi_core::connection_setup::SetupDraft {
+                adapter: model.id,
+                values: [("tenant".into(), "plant".into())].into(),
+            },
+            context: kyubi_core::connection_setup::SetupReport {
+                summary: "Edit resource settings".into(),
+                details: vec![(
+                    "Resource (fixed)".into(),
+                    format!("{}TAIL", "resource/".repeat(90)),
+                )],
+            },
+        });
+        shell.configure.draft = Some(fake::draft());
+        shell.configure.connection_focus = false;
+        let source = shell.configure.current_key().unwrap();
+        shell.key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
+        assert!(matches!(shell.configure.screen, Screen::Setup(_)));
+        assert_eq!(
+            state.lock().unwrap().source_requested.as_ref(),
+            Some(&source)
+        );
+        assert!(text(&mut shell, width, height).contains("Tenant reference"));
+        shell.key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
+        let mut full = false;
+        for _ in 0..30 {
+            if text(&mut shell, width, height).contains("TAIL") {
+                full = true;
+                break;
+            }
+            shell.key(key(KeyCode::PageDown));
+        }
+        assert!(full, "full immutable context remains accessible");
+        shell.key(key(KeyCode::Esc));
+        shell.key(key(KeyCode::Char('2')));
+        shell.key(key(KeyCode::Enter));
+        shell.tick();
+        assert_eq!(
+            state.lock().unwrap().setup_tested.as_ref().unwrap().values["tenant"],
+            "plant2"
+        );
+        shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        shell.key(key(KeyCode::Esc));
+        assert!(!state.lock().unwrap().setup_confirmed);
+    }
+}

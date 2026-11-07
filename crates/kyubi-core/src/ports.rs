@@ -332,6 +332,13 @@ pub trait WorkspaceIo: Send {
     ) -> Result<(crate::connection_setup::SetupDraft, Vec<String>), String> {
         Err("Settings editing is unavailable for this connection".into())
     }
+    /// Open settings for a stable source identity. Unsupported owners fail visibly.
+    fn edit_source_settings(
+        &mut self,
+        _source: &crate::mapping_workspace::SignalKey,
+    ) -> Result<crate::connection_setup::SettingsEditor, String> {
+        Err("Source settings are unavailable for this adapter".into())
+    }
     /// Begin a bounded, read-only test of these exact settings.
     fn start_setup_test(
         &mut self,

@@ -375,3 +375,14 @@ impl SetupField {
         }
     }
 }
+
+/// Owner-supplied resource settings editor, using the existing test/review actions.
+#[derive(Debug, Clone)]
+pub struct SettingsEditor {
+    /// Declared requirements for this resource context.
+    pub adapter: SetupAdapter,
+    /// Exact requested settings, without source identity or secrets.
+    pub draft: SetupDraft,
+    /// Structured, immutable context, accessible in details.
+    pub context: SetupReport,
+}

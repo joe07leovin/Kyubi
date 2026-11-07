@@ -58,6 +58,8 @@ pub fn draft() -> MappingWorkspace {
 }
 #[derive(Default)]
 pub struct State {
+    pub source_edit: Option<kyubi_core::connection_setup::SettingsEditor>,
+    pub source_requested: Option<SignalKey>,
     pub setup_review_details: Option<Vec<(String, String)>>,
     pub settings_result: Option<Result<kyubi_core::configuration::SettingsView, String>>,
     pub settings_edit: Option<kyubi_core::configuration::SettingsEdit>,
@@ -154,6 +156,17 @@ impl WorkspaceIo for Fake {
     }
     fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
         Ok(self.state.lock().unwrap().setup_adapters.clone())
+    }
+    fn edit_source_settings(
+        &mut self,
+        source: &SignalKey,
+    ) -> Result<kyubi_core::connection_setup::SettingsEditor, String> {
+        let mut state = self.state.lock().unwrap();
+        state.source_requested = Some(source.clone());
+        state
+            .source_edit
+            .clone()
+            .ok_or_else(|| "Source settings unavailable".into())
     }
     fn edit_connection_settings(
         &mut self,

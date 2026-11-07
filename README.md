@@ -34,8 +34,11 @@ are tracked in the [configuration audit](docs/configuration-audit.md).
 New native connections use the [shared connection form](docs/adapter-connection-setup.md).
 Adapter settings files can preload F1 for testing and reviewed activation; OPC UA
 declares discovery scope, per-device timings, retries, queue budgets and history
-request limits and pending-key budgets there. History availability still depends
-on the source. Full installed-package
+request limits and pending-key budgets there. Existing connection settings open
+with Shift+E; a focused signal's read settings open with Ctrl+E. The native source
+form declares sampling/queue requests, immutable context, test/review and activation
+behavior; file apply binds those changes to its exact review digest. History
+availability still depends on the source. Full installed-package
 adapter hosting and generic business setup remain in development.
 
 The integration roadmap keeps both configurable JSON endpoints and vendor

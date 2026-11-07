@@ -69,14 +69,6 @@ struct Backend {
     _lock: crate::mapping_export::DestinationLock,
 }
 
-struct EditingSettings {
-    store: PathBuf,
-    opening: kyubi_core::connection_setup::SetupDraft,
-    base: String,
-    pending: Option<kyubi_core::connection_setup::SetupDraft>,
-    tested: Option<kyubi_core::connection_setup::SetupDraft>,
-}
-
 /// Open configured connections directly, resuming a retained draft if present.
 pub(crate) fn open(config: &Path, by: Option<String>) -> anyhow::Result<()> {
     open_with_setup(config, by, None)
@@ -758,6 +750,23 @@ fn applied_draft_collection_at(
     let current = capture(config, store)?;
     let mut previous = current.clone();
     previous.opcua_settings = saved.collection.opcua_settings.clone();
+    // Rebase an already-applied draft across read-settings-only commits. Keep
+    // exact identity, order, encoding and collection intent in the comparison.
+    for device in &mut previous.devices {
+        if let Some(prior) = saved
+            .collection
+            .devices
+            .iter()
+            .find(|prior| prior.id == device.id)
+        {
+            for channel in &mut device.channels {
+                if let Some(old) = prior.channels.iter().find(|old| old.node == channel.node) {
+                    channel.sampling_interval_ms = old.sampling_interval_ms;
+                    channel.queue_size = old.queue_size;
+                }
+            }
+        }
+    }
     let added: BTreeSet<_> = current
         .opcua_connections
         .iter()
@@ -857,68 +866,7 @@ fn settings_candidate(
     editing: &EditingSettings,
     draft: &kyubi_core::connection_setup::SetupDraft,
 ) -> anyhow::Result<(AdditionalConnection, Channels, String)> {
-    Channels::load(config)?;
-    anyhow::ensure!(
-        crate::state::dir(config).join(crate::state::STORE) == editing.store,
-        "Workspace location changed; reopen the settings editor"
-    );
-    let store = editing.store.clone();
-    let _revision = crate::mapping_export::lock_destination(&store)?;
-    mapping_commit::verify_active(&store)?;
-    anyhow::ensure!(
-        mapping_bundle::read_marker(&store)?.is_none(),
-        "Resolve the pending revision before editing settings"
-    );
-    anyhow::ensure!(
-        collection_head(config, &store)? == editing.base,
-        "Connection configuration changed; reopen the settings editor"
-    );
-    for key in ["id", "endpoint", "trust_directory"] {
-        anyhow::ensure!(
-            draft.values.get(key) == editing.opening.values.get(key),
-            "Connection identity and trust cannot change in the settings editor"
-        );
-    }
-    let schema = opcua_setup_schema(
-        crate::settings::effective(config)?
-            .runtime
-            .runtime_input_max_bytes,
-    )
-    .map_err(anyhow::Error::msg)?;
-    schema
-        .validate_draft_details(draft)
-        .map_err(anyhow::Error::msg)?;
-    let values = draft
-        .values
-        .iter()
-        .filter(|(key, _)| !matches!(key.as_str(), "id" | "endpoint" | "trust_directory"))
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    let options = kyubi_connectors::opcua::SetupOptions::from_settings(&values)
-        .map_err(anyhow::Error::msg)?;
-    let id = draft
-        .values
-        .get("id")
-        .ok_or_else(|| anyhow!("Missing connection identity"))?;
-    let retained = retained_connection_guard(config, &store)?;
-    let mut collection = capture(config, &store)?;
-    collection
-        .opcua_settings
-        .retain(|settings| &settings.id != id);
-    collection.opcua_settings.push(OpcUaSettings {
-        id: id.clone(),
-        browse: options.browse.clone(),
-        tuning: options.tuning.clone(),
-    });
-    let summary = kyubi_connectors::opcua::SetupOptions::describe_changes(
-        &editing.opening.values,
-        &draft.values,
-    )
-    .map_err(anyhow::Error::msg)?;
-    anyhow::ensure!(!summary.is_empty(), "No settings changed");
-    let candidate = connection_change(config, &store, collection, retained, summary.clone())?;
-    let active = validate_collection(config, &candidate.collection)?;
-    Ok((candidate, active, summary))
+    prepare_settings_candidate(config, editing, draft, retained_connection_guard)
 }
 
 fn retained_connection_guard(config: &Path, store: &Path) -> anyhow::Result<Option<String>> {
@@ -928,7 +876,7 @@ fn retained_connection_guard(config: &Path, store: &Path) -> anyhow::Result<Opti
         let saved: Saved = serde_json::from_slice(&std::fs::read(&path)?)?;
         anyhow::ensure!(
             applied_draft_collection_at(config, &saved, store)?.is_some(),
-            "Apply or explicitly retain unresolved mapping edits before changing connection settings"
+            "Apply pending mapping/catalog edits first; the retained draft is unchanged"
         );
     }
     Ok(retained)
@@ -987,6 +935,7 @@ impl WorkspaceIo for Backend {
         .map_err(|error| format!("{error:#}"))?;
         let (draft, base) = result;
         self.editing_settings = Some(EditingSettings {
+            source: None,
             store: self.storage.state.join(crate::state::STORE),
             opening: draft.clone(),
             base,
@@ -997,6 +946,30 @@ impl WorkspaceIo for Backend {
             draft,
             vec!["id".into(), "endpoint".into(), "trust_directory".into()],
         ))
+    }
+    fn edit_source_settings(
+        &mut self,
+        source: &SignalKey,
+    ) -> Result<kyubi_core::connection_setup::SettingsEditor, String> {
+        self.reset_setup()?;
+        (|| -> anyhow::Result<_> {
+            Channels::load(&self.config)?;
+            anyhow::ensure!(crate::state::dir(&self.config) == self.storage.state, "Workspace location changed; reopen Kyubi");
+            let store = self.storage.state.join(crate::state::STORE);
+            let _revision = crate::mapping_export::lock_destination(&store)?;
+            mapping_commit::verify_active(&store)?;
+            let mut collection = capture(&self.config, &store)?;
+            let channel = source_entry_mut(&mut collection, source)?;
+            let values = source_read_settings(channel)?.values();
+            let enabled = channel.enabled;
+            let adapter = declared_setup_schema(kyubi_connectors::opcua::SOURCE_SETUP_DECLARATION, self.policy.runtime.runtime_input_max_bytes).map_err(anyhow::Error::msg)?;
+            let draft = kyubi_core::connection_setup::SetupDraft { adapter: adapter.id.clone(), values };
+            adapter.validate_draft_details(&draft).map_err(anyhow::Error::msg)?;
+            self.editing_settings = Some(EditingSettings { source: Some(source.clone()), store: store.clone(), opening: draft.clone(), base: collection_head(&self.config, &store)?, pending: None, tested: None });
+            Ok(kyubi_core::connection_setup::SettingsEditor { adapter, draft, context: kyubi_core::connection_setup::SetupReport {
+                summary: "Edit source read settings".into(), details: vec![("Connection".into(), source.device.to_string()), ("Source (fixed)".into(), source.address.to_string()), ("Collection".into(), if enabled { "Enabled; this edit preserves selection" } else { "Disabled; this edit does not enable collection" }.into()), ("Activation".into(), "Test, review and confirm. Saving submits a revision for runtime validation and possible worker handover. Ctrl+D shows full setting and source details.".into())],
+            } })
+        })().map_err(|error| format!("{error:#}"))
     }
     fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
         self.setup_declarations
@@ -1017,9 +990,11 @@ impl WorkspaceIo for Backend {
             }
             let (_, active, summary) = settings_candidate(&self.config, editing, draft)
                 .map_err(|error| format!("{error:#}"))?;
-            let id = draft
-                .values
-                .get("id")
+            let id = editing
+                .source
+                .as_ref()
+                .map(|source| source.device.as_str())
+                .or_else(|| draft.values.get("id").map(String::as_str))
                 .ok_or("Missing connection identity")?;
             let device = active
                 .opcua
@@ -1076,8 +1051,8 @@ impl WorkspaceIo for Backend {
             return Ok(kyubi_core::connection_setup::SetupReview {
                 digest: candidate.digest,
                 report: kyubi_core::connection_setup::SetupReport {
-                    summary: "Review existing connection settings".into(),
-                    details: vec![("Settings".into(), summary), ("Activation".into(), "Identity, trust, mappings and collection intent preserved. Restart collector to activate.".into())],
+                    summary: if editing.source.is_some() { "Review source settings" } else { "Review existing connection settings" }.into(),
+                    details: vec![("Settings".into(), summary), ("Activation".into(), "Identity, trust, mappings and collection intent preserved. Runtime validates the revision before handing over affected source workers; saving is not activation proof.".into())],
                 },
             });
         }
@@ -1118,7 +1093,7 @@ impl WorkspaceIo for Backend {
                 .map_err(|error| format!("Settings saved; reopen to refresh: {error:#}"))?;
             self.editing_settings = None;
             return Ok(format!(
-                "Settings saved. Restart collector to activate.\n{result}"
+                "Settings saved for runtime validation. Check activation status; the next collector start also loads this revision.\n{result}"
             ));
         }
         let legacy = opcua_setup_draft(&self.config, draft)?;
@@ -1634,12 +1609,7 @@ impl WorkspaceIo for Backend {
 fn opcua_setup_schema(
     max_bytes: std::num::NonZeroUsize,
 ) -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
-    kyubi_config::setup::declaration_toml(
-        kyubi_connectors::opcua::SETUP_DECLARATION.as_bytes(),
-        max_bytes,
-    )
-    .map(|declaration| declaration.adapter().clone())
-    .map_err(|error| error.to_string())
+    declared_setup_schema(kyubi_connectors::opcua::SETUP_DECLARATION, max_bytes)
 }
 
 fn opcua_setup_draft(

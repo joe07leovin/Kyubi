@@ -80,41 +80,9 @@ impl SetupOptions {
         before: &BTreeMap<String, String>,
         after: &BTreeMap<String, String>,
     ) -> Result<String, String> {
-        let declaration: toml::Value =
-            toml::from_str(super::SETUP_DECLARATION).map_err(|_| "Invalid adapter declaration")?;
-        let fields = declaration["adapter"]["fields"]
-            .as_array()
-            .ok_or("Missing adapter fields")?;
-        let mut lines = Vec::new();
-        for field in fields {
-            let id = field["id"].as_str().ok_or("Missing field ID")?;
-            let (Some(before), Some(after)) = (before.get(id), after.get(id)) else {
-                continue;
-            };
-            if before != after {
-                let label = field["label"].as_str().ok_or("Missing field label")?;
-                let unit = field
-                    .get("kind")
-                    .and_then(|kind| kind.get("unit"))
-                    .and_then(toml::Value::as_str)
-                    .unwrap_or("");
-                lines.push(
-                    format!(
-                        "{label}: {} → {} {unit}",
-                        if before.is_empty() {
-                            "automatic"
-                        } else {
-                            before
-                        },
-                        if after.is_empty() { "automatic" } else { after }
-                    )
-                    .trim_end()
-                    .to_owned(),
-                );
-            }
-        }
-        Ok(lines.join("\n"))
+        describe_declared_changes(super::SETUP_DECLARATION, before, after)
     }
+
     /// Existing settings retain their original requested values, not server revisions.
     /// Identity and authentication are interpreted only by their existing adapter.
     pub fn values_from_document(device: &toml::Table) -> Result<BTreeMap<String, String>, String> {
@@ -452,4 +420,46 @@ impl SetupBrowse {
             self.root, self.max_depth, self.max_nodes
         )
     }
+}
+
+/// Adapter-owned labels shared by connection/resource review consumers.
+pub(super) fn describe_declared_changes(
+    declaration: &str,
+    before: &BTreeMap<String, String>,
+    after: &BTreeMap<String, String>,
+) -> Result<String, String> {
+    let declaration: toml::Value =
+        toml::from_str(declaration).map_err(|_| "Invalid adapter declaration")?;
+    let fields = declaration["adapter"]["fields"]
+        .as_array()
+        .ok_or("Missing adapter fields")?;
+    let mut lines = Vec::new();
+    for field in fields {
+        let id = field["id"].as_str().ok_or("Missing field ID")?;
+        let (Some(before), Some(after)) = (before.get(id), after.get(id)) else {
+            continue;
+        };
+        if before != after {
+            let label = field["label"].as_str().ok_or("Missing field label")?;
+            let unit = field
+                .get("kind")
+                .and_then(|kind| kind.get("unit"))
+                .and_then(toml::Value::as_str)
+                .unwrap_or("");
+            lines.push(
+                format!(
+                    "{label}: {} → {} {unit}",
+                    if before.is_empty() {
+                        "automatic"
+                    } else {
+                        before
+                    },
+                    if after.is_empty() { "automatic" } else { after }
+                )
+                .trim_end()
+                .to_owned(),
+            );
+        }
+    }
+    Ok(lines.join("\n"))
 }

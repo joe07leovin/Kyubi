@@ -20,6 +20,7 @@ pub struct SetupScreen {
     draft: Option<SetupDraft>,
     immutable: Vec<String>,
     editing: bool,
+    context: Option<SetupReport>,
     field: usize,
     pending: bool,
     tested: bool,
@@ -34,6 +35,19 @@ pub struct SetupScreen {
     report_scroll: u16,
 }
 impl SetupScreen {
+    /// Keep focus on the edited source after the shared save action.
+    pub fn is_source_edit(&self) -> bool {
+        self.context.is_some()
+    }
+    /// Reuse the form for an owner-bound source; identity is not editable input.
+    pub fn for_source(
+        editor: kyubi_core::connection_setup::SettingsEditor,
+    ) -> Result<Self, String> {
+        let mut form = Self::for_edit(vec![editor.adapter], editor.draft, Vec::new())?;
+        form.result = Some(Ok(editor.context.clone()));
+        form.context = Some(editor.context);
+        Ok(form)
+    }
     /// Reuse the declared form for settings whose identity is fixed by the host.
     pub fn for_edit(
         adapters: Vec<SetupAdapter>,
@@ -53,7 +67,7 @@ impl SetupScreen {
         form.editing = true;
         form.result = Some(Ok(SetupReport {
             summary: "Edit connection settings".into(),
-            details: vec![("Identity".into(), "Identity fields are read-only. Test, review and confirm changes; restart the collector to activate.".into())],
+            details: vec![("Identity".into(), "Identity fields are read-only. Test, review and confirm changes. Saving does not prove runtime activation; review the owner's activation details.".into())],
         }));
         Ok(form)
     }
@@ -82,6 +96,7 @@ impl SetupScreen {
             draft: None,
             immutable: Vec::new(),
             editing: false,
+            context: None,
             field: 0,
             pending: false,
             tested: false,
@@ -307,6 +322,9 @@ impl SetupScreen {
                         ("Allowed values".into(), field.constraints()),
                     ],
                 }));
+                if let (Some(context), Some(Ok(report))) = (&self.context, &mut self.result) {
+                    report.details.extend(context.details.clone());
+                }
                 self.report_scroll = 0;
                 self.action_report = true;
             }
@@ -419,7 +437,9 @@ impl SetupScreen {
         frame.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(
-                    if self.editing {
+                    if self.context.is_some() {
+                        "Edit source  "
+                    } else if self.editing {
                         "Edit connection  "
                     } else {
                         "Add connection  "

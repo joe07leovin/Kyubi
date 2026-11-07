@@ -15,6 +15,135 @@ use serde::{Deserialize, Serialize};
 use crate::channels::Channels;
 use crate::{mapping_bundle, mapping_commit};
 
+// One captured edit context and planner for read-settings transactions. The
+// terminal adapter supplies its retained-draft guard and network probing only.
+struct EditingSettings {
+    source: Option<SignalKey>,
+    store: PathBuf,
+    opening: kyubi_core::connection_setup::SetupDraft,
+    base: String,
+    pending: Option<kyubi_core::connection_setup::SetupDraft>,
+    tested: Option<kyubi_core::connection_setup::SetupDraft>,
+}
+
+fn source_entry_mut<'a>(
+    collection: &'a mut Collection,
+    source: &SignalKey,
+) -> anyhow::Result<&'a mut Channel> {
+    let device = collection
+        .devices
+        .iter_mut()
+        .find(|device| device.id == source.device.as_str())
+        .ok_or_else(|| anyhow!("Source connection is unavailable"))?;
+    device.channels.iter_mut().find(|channel| channel.node.parse::<kyubi_connectors::opcua::NodeAddress>()
+        .is_ok_and(|node| node.to_string() == source.address.as_str()))
+        .ok_or_else(|| anyhow!("Source is not in the applied catalog; save/apply the catalog before editing read settings"))
+}
+
+fn prepare_settings_candidate(
+    config: &Path,
+    editing: &EditingSettings,
+    draft: &kyubi_core::connection_setup::SetupDraft,
+    retained_guard: impl FnOnce(&Path, &Path) -> anyhow::Result<Option<String>>,
+) -> anyhow::Result<(AdditionalConnection, Channels, String)> {
+    Channels::load(config)?;
+    anyhow::ensure!(
+        crate::state::dir(config).join(crate::state::STORE) == editing.store,
+        "Workspace location changed; reopen the settings editor"
+    );
+    let store = editing.store.clone();
+    let _revision = crate::mapping_export::lock_destination(&store)?;
+    mapping_commit::verify_active(&store)?;
+    anyhow::ensure!(
+        mapping_bundle::read_marker(&store)?.is_none(),
+        "Resolve the pending revision before editing settings"
+    );
+    anyhow::ensure!(
+        collection_head(config, &store)? == editing.base,
+        "Connection configuration changed; reopen the settings editor"
+    );
+    let retained = retained_guard(config, &store)?;
+    let mut collection = capture(config, &store)?;
+    let summary = if let Some(source) = &editing.source {
+        let schema = declared_setup_schema(
+            kyubi_connectors::opcua::SOURCE_SETUP_DECLARATION,
+            crate::settings::effective(config)?
+                .runtime
+                .runtime_input_max_bytes,
+        )
+        .map_err(anyhow::Error::msg)?;
+        schema
+            .validate_draft_details(draft)
+            .map_err(anyhow::Error::msg)?;
+        let settings = kyubi_connectors::opcua::SourceReadSettings::from_settings(&draft.values)
+            .map_err(anyhow::Error::msg)?;
+        let channel = source_entry_mut(&mut collection, source)?;
+        let before = source_read_settings(channel)?;
+        channel.sampling_interval_ms = settings.sampling_interval_ms;
+        channel.queue_size = settings.queue_size;
+        let details = before
+            .describe_changes(settings)
+            .map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(!details.is_empty(), "No settings changed");
+        format!("{} / {}\n{details}", source.device, source.address)
+    } else {
+        for key in ["id", "endpoint", "trust_directory"] {
+            anyhow::ensure!(
+                draft.values.get(key) == editing.opening.values.get(key),
+                "Connection identity and trust cannot change in the settings editor"
+            );
+        }
+        let schema = declared_setup_schema(
+            kyubi_connectors::opcua::SETUP_DECLARATION,
+            crate::settings::effective(config)?
+                .runtime
+                .runtime_input_max_bytes,
+        )
+        .map_err(anyhow::Error::msg)?;
+        schema
+            .validate_draft_details(draft)
+            .map_err(anyhow::Error::msg)?;
+        let values = draft
+            .values
+            .iter()
+            .filter(|(key, _)| !matches!(key.as_str(), "id" | "endpoint" | "trust_directory"))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        let options = kyubi_connectors::opcua::SetupOptions::from_settings(&values)
+            .map_err(anyhow::Error::msg)?;
+        let id = draft
+            .values
+            .get("id")
+            .ok_or_else(|| anyhow!("Missing connection identity"))?;
+        collection
+            .opcua_settings
+            .retain(|settings| &settings.id != id);
+        collection.opcua_settings.push(OpcUaSettings {
+            id: id.clone(),
+            browse: options.browse.clone(),
+            tuning: options.tuning.clone(),
+        });
+        kyubi_connectors::opcua::SetupOptions::describe_changes(
+            &editing.opening.values,
+            &draft.values,
+        )
+        .map_err(anyhow::Error::msg)?
+    };
+    anyhow::ensure!(!summary.is_empty(), "No settings changed");
+    let candidate = connection_change(config, &store, collection, retained, summary.clone())?;
+    let active = validate_collection(config, &candidate.collection)?;
+    Ok((candidate, active, summary))
+}
+
+fn declared_setup_schema(
+    declaration: &str,
+    max_bytes: std::num::NonZeroUsize,
+) -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
+    kyubi_config::setup::declaration_toml(declaration.as_bytes(), max_bytes)
+        .map(|declaration| declaration.adapter().clone())
+        .map_err(|error| error.to_string())
+}
+
 // Shared revision actions: UI and file workflows reuse the existing transaction.
 struct AdditionalConnection {
     store: PathBuf,
@@ -374,10 +503,28 @@ fn overlay_channels(
         return Err(anyhow!("unknown collection connection {id}"));
     }
     let mut channels = Channels::parse(&toml::to_string(&document)?)?;
+    // Keep established native diagnostics first, then enforce the same declared
+    // source-field schema as the editor, including disabled catalog entries.
+    for device in &collection.devices {
+        for channel in &device.channels {
+            source_read_settings(channel)?;
+        }
+    }
     if let Some(ontology) = &channels.ontology {
         channels.ontology = Some(config.with_file_name(ontology));
     }
     Ok(channels)
+}
+
+fn source_read_settings(
+    channel: &Channel,
+) -> anyhow::Result<kyubi_connectors::opcua::SourceReadSettings> {
+    let requested = kyubi_connectors::opcua::SourceReadSettings {
+        sampling_interval_ms: channel.sampling_interval_ms,
+        queue_size: channel.queue_size,
+    };
+    kyubi_connectors::opcua::SourceReadSettings::from_settings(&requested.values())
+        .map_err(anyhow::Error::msg)
 }
 
 fn settings_change_details(
@@ -385,6 +532,8 @@ fn settings_change_details(
     before: &Collection,
     after: &Collection,
 ) -> anyhow::Result<Vec<(String, String)>> {
+    let prior_channels = &before.devices;
+    let next_channels = &after.devices;
     let text = config_text(config)?;
     let before = connection_document(&text, before)?;
     let after = connection_document(&text, after)?;
@@ -419,6 +568,37 @@ fn settings_change_details(
             .map_err(anyhow::Error::msg)?;
         if !summary.is_empty() {
             changes.push((id.to_owned(), summary));
+        }
+    }
+    let mut previous = BTreeMap::new();
+    for device in prior_channels {
+        for channel in &device.channels {
+            let node = channel
+                .node
+                .parse::<kyubi_connectors::opcua::NodeAddress>()?
+                .to_string();
+            previous.insert((device.id.as_str(), node), source_read_settings(channel)?);
+        }
+    }
+    for device in next_channels {
+        for channel in &device.channels {
+            let node = channel
+                .node
+                .parse::<kyubi_connectors::opcua::NodeAddress>()?
+                .to_string();
+            let before = previous
+                .get(&(device.id.as_str(), node.clone()))
+                .copied()
+                .unwrap_or(kyubi_connectors::opcua::SourceReadSettings {
+                    sampling_interval_ms: None,
+                    queue_size: None,
+                });
+            let summary = before
+                .describe_changes(source_read_settings(channel)?)
+                .map_err(anyhow::Error::msg)?;
+            if !summary.is_empty() {
+                changes.push((format!("{} / {node}", device.id), summary));
+            }
         }
     }
     Ok(changes)
@@ -681,7 +861,9 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
         println!("Settings review: {settings_digest}");
     }
     if !args.yes {
-        println!("Preview only. Pass --yes to apply; run will require a restart.");
+        println!(
+            "Preview only. Pass --yes to store the revision; a running collector validates it before activation."
+        );
         return Ok(());
     }
     anyhow::ensure!(

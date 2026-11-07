@@ -546,6 +546,9 @@ minimum_probe_interval_ms = 100
     );
     for name in ["Saw", "AuxA", "AuxB"] {
         text.push_str(&format!("\n[[opcua.device.channel]]\nnode = \"nsu={NAMESPACE};s={name}\"\nencoding = \"u32be\"\nsampling_interval_ms = 0\n"));
+        if name == "AuxB" {
+            text.push_str("queue_size = 7\n");
+        }
     }
     let fixture: Fixture = toml::from_str(&text).unwrap();
     let device = fixture.opcua.validate().unwrap().devices.remove(0);
@@ -632,7 +635,14 @@ minimum_probe_interval_ms = 100
                         .unwrap();
                 let items = request.items_to_create.unwrap();
                 assert_eq!(items.len(), 1);
-                assert_eq!(items[0].requested_parameters.queue_size, 41);
+                let expected_queue =
+                    if items[0].item_to_monitor.node_id == NodeId::new(server.namespace, "AuxB") {
+                        7
+                    } else {
+                        41
+                    };
+                assert_eq!(items[0].requested_parameters.queue_size, expected_queue);
+                assert_eq!(items[0].requested_parameters.sampling_interval, 0.0);
                 monitored += 1;
             }
             Request::Service(name) if name == "BrowseRequest" => {

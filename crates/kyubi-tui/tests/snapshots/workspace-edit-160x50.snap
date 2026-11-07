@@ -48,7 +48,7 @@ TEXT 160x50
 
 
 
-Space toggle | * toggle visible | c clear all | b bulk | t pattern | i details | / search | a apply | s save | ?
+Ctrl+E source settings | Space select | * visible | c clear | b bulk | t pattern | i details | / search | a apply | s save | ?
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-159 Reset/Reset/BOLD
 01:000-159 Reset/Reset/NONE
