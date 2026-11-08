@@ -144,3 +144,11 @@ async fn configured_hello_limits_reach_the_real_endpoint_discovery_socket() {
     );
     server.await.unwrap();
 }
+
+#[test]
+fn shared_native_sdk_keeps_the_existing_read_descriptor_bytes() {
+    assert_eq!(
+        kyubi_connectors::opcua::SETUP_DECLARATION.as_bytes(),
+        include_bytes!("fixtures/setup-pre-sdk-sharing.toml")
+    );
+}

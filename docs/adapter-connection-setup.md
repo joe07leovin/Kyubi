@@ -82,7 +82,12 @@ anything, and its bounded worker finishes in the background.
 The form uses shared theme colours (success, warning, failure), labelled field
 tables, selected-row scrolling, progress and review states. Colours have text
 equivalents and no icon/font dependency. Labels/help/input limits for the current
-OPC UA registration live in `crates/kyubi-connectors/src/opcua/setup.toml`.
+OPC UA registration are exported in `crates/kyubi-connectors/src/opcua/setup.toml`.
+The build checks that export against `setup-base.toml`, the shared native SDK
+field template in `kyubi-opcua-common`, and the read adapter's SDK activation hint.
+Edit those owned sources; if the export is stale, the build names the generated
+declaration to review/copy back. The generated SDK field copies are compatibility
+metadata, not another default authority.
 Existing WorkspaceIo implementors without a setup registration retain the legacy
 preview path for compatibility.
 
@@ -160,7 +165,7 @@ certificate clock checks and expiry-warning horizon; subscription keepalive;
 automatic per-channel queue cap; browse references, request batch, type-ancestor
 limit and standard-namespace filter; history failure retries; health-probe divisor
 and minimum intervals; stall publishing grace and recovery windows. Defaults,
-units, required flags, bounds and field help are owned by the adapter's setup.toml,
+units, required flags, bounds and field help come from the adapter's checked declaration,
 not by the renderer. These are non-secret values captured once when the device,
 session or recovery worker opens. An accepted runtime handover replaces affected
 workers with the new snapshot, or a manual collector restart loads it. New
@@ -302,7 +307,7 @@ These controls currently join new-connection setup; an existing-connection TUI
 editor remains required by the full configuration checklist.
 
 The native adapter also declares the following non-secret settings. Defaults are
-compiled from its owned setup.toml, not copied into runtime Rust defaults. The
+compiled from the owned shared native SDK template, not copied into runtime Rust defaults. The
 table describes new-connection fields; existing explicit channels.toml values
 remain unchanged and authoritative for their connection.
 

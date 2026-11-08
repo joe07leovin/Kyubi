@@ -7,7 +7,7 @@
 use futures_core::Stream;
 use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
 use kyubi_core::{BoxFuture, Protocol, SourceChannel};
-use kyubi_opcua_common::{Namespaces, NodeAddress};
+use kyubi_opcua_common::{Namespaces, NodeAddress, native_sdk::SdkLimits};
 use opcua::client::{ClientBuilder, IdentityToken};
 use opcua::types::{
     AttributeId, DataValue, MessageSecurityMode, NumericRange, ReadValueId, TimestampsToReturn,
@@ -20,6 +20,7 @@ pub struct OpcUaWriteDriver {
     endpoint: String,
     target: SourceChannel,
     pki: std::path::PathBuf,
+    sdk: SdkLimits,
 }
 /// Native driver configuration failure.
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +35,17 @@ impl OpcUaWriteDriver {
         pki: std::path::PathBuf,
         acknowledge: bool,
     ) -> Result<Self, DriverConfigError> {
+        Self::demo_with_sdk(endpoint, target, pki, acknowledge, SdkLimits::legacy_019())
+    }
+    /// Capture a validated native SDK policy; loopback consent and one-attempt rules remain fixed.
+    pub fn demo_with_sdk(
+        endpoint: String,
+        target: SourceChannel,
+        pki: std::path::PathBuf,
+        acknowledge: bool,
+        sdk: SdkLimits,
+    ) -> Result<Self, DriverConfigError> {
+        sdk.validate().map_err(|_| DriverConfigError)?;
         let valid = endpoint
             .strip_prefix("opc.tcp://")
             .and_then(|s| s.split('/').next())
@@ -59,13 +71,14 @@ impl OpcUaWriteDriver {
             endpoint,
             target,
             pki,
+            sdk,
         })
     }
     async fn once(&mut self, command: &NativeWrite) -> WriteOutcome {
         if command.target() != &self.target {
             return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
         }
-        let client = match ClientBuilder::new()
+        let builder = ClientBuilder::new()
             .application_name("Kyubi isolated write demo")
             .application_uri("urn:kyubi:write-demo")
             .product_uri("urn:kyubi")
@@ -73,9 +86,8 @@ impl OpcUaWriteDriver {
             .create_sample_keypair(false)
             .verify_server_certs(false)
             .trust_server_certs(false)
-            .session_retry_limit(0)
-            .client()
-        {
+            .session_retry_limit(0);
+        let client = match self.sdk.apply(builder).client() {
             Ok(c) => c,
             Err(_) => return WriteOutcome::NotSent(NotSentReason::NotConnected),
         };
@@ -225,6 +237,61 @@ mod tests {
                 f::target(),
                 "pki".into(),
                 false
+            )
+            .is_err()
+        );
+    }
+    #[tokio::test]
+    async fn isolated_driver_uses_shared_sdk_limits_in_its_real_hello() {
+        use tokio::io::AsyncReadExt as _;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("opc.tcp://{}", listener.local_addr().unwrap());
+        let peer = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut header = [0u8; 8];
+            socket.read_exact(&mut header).await.unwrap();
+            assert_eq!(&header[..4], b"HELF");
+            let len = u32::from_le_bytes(header[4..8].try_into().unwrap()) as usize;
+            assert!(len < 1024);
+            let mut body = vec![0; len - header.len()];
+            socket.read_exact(&mut body).await.unwrap();
+            body
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let sdk = SdkLimits {
+            max_chunk_size: 16384,
+            max_incoming_chunk_size: 24576,
+            max_message_size: 131072,
+            max_chunk_count: 8,
+            ..SdkLimits::legacy_019()
+        };
+        let mut driver =
+            OpcUaWriteDriver::demo_with_sdk(endpoint, f::target(), dir.path().into(), true, sdk)
+                .unwrap();
+        let command = NativeWrite::from_request(
+            &f::request("sdk-hello"),
+            WriteTimeout::from_millis(500).unwrap(),
+        );
+        let outcome = driver.write(&command).await;
+        assert!(matches!(
+            outcome,
+            WriteOutcome::NotSent(_) | WriteOutcome::Uncertain
+        ));
+        let hello = peer.await.unwrap();
+        let word = |offset| u32::from_le_bytes(hello[offset..offset + 4].try_into().unwrap());
+        assert_eq!(word(4), sdk.max_incoming_chunk_size as u32);
+        assert_eq!(word(8), sdk.max_chunk_size as u32);
+        assert_eq!(word(12), sdk.max_message_size as u32);
+        assert_eq!(word(16), sdk.max_chunk_count as u32);
+        let mut invalid = sdk;
+        invalid.max_chunk_count = 0;
+        assert!(
+            OpcUaWriteDriver::demo_with_sdk(
+                "opc.tcp://127.0.0.1:9".into(),
+                f::target(),
+                dir.path().into(),
+                true,
+                invalid
             )
             .is_err()
         );

@@ -1,0 +1,489 @@
+format_version = 1
+
+[adapter]
+id = "opcua"
+label = "OPC UA"
+description = "Read-only discovery · Sign and encrypt · Anonymous login · Reviewed connection activation"
+
+[[adapter.actions]]
+id = "client_identity"
+label = "Create or show client certificate"
+
+[[adapter.actions]]
+id = "trust_server"
+label = "Review and trust observed server certificate"
+
+[[adapter.fields]]
+id = "id"
+label = "Connection ID"
+help = "Unique identifier for this source connection"
+required = true
+max_bytes = 512
+
+[[adapter.fields]]
+id = "endpoint"
+kind = { type = "endpoint" }
+label = "Endpoint"
+help = "OPC UA server address without embedded credentials"
+required = true
+max_bytes = 4096
+
+[[adapter.fields]]
+id = "trust_directory"
+label = "PKI directory (optional)"
+help = "Leave blank for a workspace-managed identity; Ctrl+P opens certificate preparation"
+required = false
+max_bytes = 32768
+
+[[adapter.fields]]
+id = "browse_root"
+label = "Browse root"
+help = "Node address to start discovery from; applied after reviewed activation"
+required = true
+max_bytes = 4096
+default = "i=85"
+
+[[adapter.fields]]
+id = "browse_max_depth"
+label = "Browse depth limit"
+help = "Maximum levels below the root; bounds each discovery traversal"
+required = true
+max_bytes = 10
+default = "10"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "levels" }
+
+[[adapter.fields]]
+id = "browse_max_nodes"
+label = "Browse node limit"
+help = "Maximum nodes visited per discovery; incomplete discovery is reported"
+required = true
+max_bytes = 10
+default = "10000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "nodes" }
+
+[[adapter.fields]]
+id = "publishing_interval_ms"
+label = "Publishing interval"
+help = "Requested subscription publishing cadence; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "subscription_lifetime_s"
+label = "Subscription lifetime"
+help = "Subscription lifetime; validated against the publishing interval; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "60"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "s" }
+
+[[adapter.fields]]
+id = "reconnect_initial_ms"
+label = "Initial reconnect delay"
+help = "First reconnect backoff; cannot exceed its maximum; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "500"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "reconnect_max_ms"
+label = "Maximum reconnect delay"
+help = "Backoff ceiling; must be at least the initial delay; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "30000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "reconnect_jitter_percent"
+label = "Reconnect jitter"
+help = "Percentage jitter applied to reconnect delays; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "50"
+kind = { type = "unsigned", min = 0, max = 100, unit = "%" }
+
+[[adapter.fields]]
+id = "connect_timeout_ms"
+label = "Connect timeout"
+help = "Socket connection budget; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "10000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "session_timeout_ms"
+label = "Session setup timeout"
+help = "Creating a session and its subscription; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "30000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "subscription_close_timeout_ms"
+label = "Subscription close timeout"
+help = "Deleting the subscription during shutdown; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "30000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "session_close_ms"
+label = "Session close timeout"
+help = "Whole session shutdown budget; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "5000"
+kind = { type = "unsigned", min = 100, max = 30000, unit = "ms" }
+
+[[adapter.fields]]
+id = "dead_session_ms"
+label = "Silent session timeout"
+help = "Connected silence before replacing a session; existing keepalive floor applies; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "15000"
+kind = { type = "unsigned", min = 1000, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "gap_heartbeat_s"
+label = "Gap heartbeat"
+help = "Progress heartbeat while disconnected; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "60"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "s" }
+
+[[adapter.fields]]
+id = "delivery_queue_max_mib"
+label = "Delivery memory cap"
+help = "Maximum queued delivery memory; checked for this platform; takes effect after activation and collector restart"
+required = true
+max_bytes = 19
+default = "256"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "MiB" }
+
+[[adapter.fields]]
+id = "delivery_queue_size"
+label = "Delivery queue size (optional)"
+help = "Blank sizes from server-revised rates; an explicit count must meet the existing delivery minimum"
+required = false
+max_bytes = 10
+default = ""
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values" }
+
+[[adapter.fields]]
+id = "delivery_queue_min_values"
+label = "Delivery minimum count"
+help = "Automatic sizing floor; lower values can produce more explicit Overflow gaps; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "32"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "values" }
+
+[[adapter.fields]]
+id = "delivery_queue_publish_margin"
+label = "Delivery publish margin"
+help = "Publishes of buffering above the requested or revised rate estimate; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "4"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "publishes" }
+
+[[adapter.fields]]
+id = "history_chunk_values"
+label = "History request batch"
+help = "Values requested per HistoryRead page; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 10
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values" }
+
+[[adapter.fields]]
+id = "history_max_requests_per_s"
+label = "History request rate"
+help = "Maximum request rate, including continuation pages; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 10
+default = "2"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "requests/s" }
+
+[[adapter.fields]]
+id = "history_max_values_per_chunk"
+label = "History chunk cap"
+help = "Maximum values collected for a planned history chunk; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "1000000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "values" }
+
+[[adapter.fields]]
+id = "history_retry_after_ms"
+label = "History retry delay"
+help = "Delay before the existing single retry or rechecking unknown support; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "60000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "history_pause_poll_ms"
+label = "History pause polling"
+help = "Interval for checking live-load priority while history is paused; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "250"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "history_request_timeout_ms"
+label = "History request timeout"
+help = "Timeout for one history request; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "10000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "history_overall_timeout_ms"
+label = "History chunk timeout"
+help = "Timeout for one complete planned chunk including continuation pages; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "300000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "history_emitted_key_capacity"
+label = "History pending-key budget"
+help = "Cross-chunk keys awaiting durable confirmation; recovery waits at capacity; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "100000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }
+
+[[adapter.fields]]
+id = "source_output_capacity"
+label = "Source output queue"
+help = "Events held before the source waits for its consumer; checked for this platform; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "256"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }
+
+[[adapter.fields]]
+id = "source_control_capacity"
+label = "Source control queue"
+help = "Connection changes held between session poller and driver; checked for this platform; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "64"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }
+
+[[adapter.fields]]
+id = "monitored_items_per_call"
+label = "Monitored-item batch"
+help = "Monitored items created in one service call; checked for this platform; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "500"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "items/call" }
+
+[[adapter.fields]]
+id = "history_tags_per_read"
+label = "History capability batch"
+help = "Tags checked for history support per service call; two attributes per tag; checked for this platform; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 19
+default = "500"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "tags/call" }
+
+[[adapter.fields]]
+id = "max_notifications_per_publish"
+label = "Publish response budget"
+help = "Requested notifications per Publish response; remaining notifications follow; checked for this platform; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 10
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "notifications" }
+
+[[adapter.fields]]
+id = "certificate_check_interval_ms"
+label = "Certificate clock check"
+help = "Maximum interval between client certificate wall-clock checks; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "60000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
+
+[[adapter.fields]]
+id = "certificate_warning_days"
+label = "Certificate expiry warning"
+help = "Warn when the client identity expires within this horizon; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "30"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "days" }
+
+[[adapter.fields]]
+id = "subscription_keep_alive_count"
+label = "Subscription keepalive count"
+help = "Publish intervals between server keepalives; lifetime remains at least three times this count; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "10"
+kind = { type = "unsigned", min = 1, max = 1431655765, unit = "publishes" }
+
+[[adapter.fields]]
+id = "channel_queue_cap"
+label = "Automatic channel queue cap"
+help = "Maximum automatically requested server queue per channel; explicit channel counts remain explicit; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "200"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "values/channel" }
+
+[[adapter.fields]]
+id = "browse_references_per_node"
+label = "Browse references per node"
+help = "References requested per node; continuation points fetch the remainder; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "100"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "references/node" }
+
+[[adapter.fields]]
+id = "browse_nodes_per_request"
+label = "Browse request batch"
+help = "Nodes per browse or metadata read request; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "20"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "nodes/call" }
+
+[[adapter.fields]]
+id = "browse_supertype_depth"
+label = "Data type ancestor limit"
+help = "Maximum type nodes inspected, starting at the declared type, before preserving opaque OPC UA binary data; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "16"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "type nodes" }
+
+[[adapter.fields]]
+id = "history_retry_count"
+label = "History failure retries"
+help = "Additional failed-read attempts per gap job; does not spend retries on live-load backpressure; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "1"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "retries/job" }
+
+[[adapter.fields]]
+id = "session_probe_divisor"
+label = "Session health probe frequency"
+help = "Health probes per dead-session interval; also constrained by the minimum probe interval; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "3"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "probes/interval" }
+
+[[adapter.fields]]
+id = "minimum_dead_session_ms"
+label = "Minimum dead-session interval"
+help = "Admission floor for dead-session timeout; explicit timeout must meet this value; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
+
+[[adapter.fields]]
+id = "minimum_probe_interval_ms"
+label = "Minimum health probe interval"
+help = "Admission floor for calculated session health polling; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "1"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
+
+[[adapter.fields]]
+id = "browse_exclude_namespace_zero"
+label = "Exclude standard namespace"
+help = "Skip namespace zero descendants below the selected browse root; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "false"
+kind = { type = "boolean" }
+
+[[adapter.fields]]
+id = "mapping_exclude_namespace_zero"
+label = "Hide standard namespace in export"
+help = "Default mapping-export namespace filter; explicit --include-server overrides it; next export uses the captured connection revision"
+required = true
+max_bytes = 20
+default = "true"
+kind = { type = "boolean" }
+
+[[adapter.fields]]
+id = "stall_publish_margin"
+label = "Stall publishing grace"
+help = "Extra publishing intervals beyond the accepted keepalive count before recording a stall; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "1"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "publishes" }
+
+[[adapter.fields]]
+id = "stall_windows_before_resubscribe"
+label = "Stall recovery windows"
+help = "Trigger publishing before replacing a still-stalled subscription; at least two recovery phases; runtime validates and restarts affected source workers; check activation"
+required = true
+max_bytes = 20
+default = "2"
+kind = { type = "unsigned", min = 2, max = 4294967295, unit = "windows" }
+
+[[adapter.fields]]
+id = "certificate_subject_common_name"
+label = "Certificate common name (blank generates)"
+help = "Blank generates the edge/device name. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = false
+max_bytes = 256
+default = ""
+
+[[adapter.fields]]
+id = "certificate_subject_organization"
+label = "Certificate organization"
+help = "Organization in the public client certificate. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = true
+max_bytes = 256
+default = "Kyubi"
+
+[[adapter.fields]]
+id = "certificate_subject_organizational_unit"
+label = "Certificate unit (blank generates)"
+help = "Blank generates the edge/device name. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = false
+max_bytes = 256
+default = ""
+
+[[adapter.fields]]
+id = "certificate_subject_country"
+label = "Certificate country code"
+help = "Two ASCII letters for the certificate country. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = true
+max_bytes = 2
+default = "IE"
+
+[[adapter.fields]]
+id = "certificate_subject_state"
+label = "Certificate state / region"
+help = "State or region in the public client certificate. Applies only to the next explicit certificate creation; existing identity and trust material are never replaced automatically."
+required = false
+max_bytes = 256
+default = "Dublin"

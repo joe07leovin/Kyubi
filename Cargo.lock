@@ -2196,10 +2196,14 @@ dependencies = [
 name = "kyubi-opcua-common"
 version = "0.1.0"
 dependencies = [
+ "async-opcua",
  "async-opcua-types",
+ "kyubi-core",
  "proptest",
+ "serde",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

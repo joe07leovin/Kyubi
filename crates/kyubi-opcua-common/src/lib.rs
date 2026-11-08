@@ -521,3 +521,8 @@ mod tests {
         );
     }
 }
+
+/// Validated native SDK limits shared by read and isolated write adapters.
+/// Enable `native-sdk` only for consumers of that SDK; address-only users stay independent.
+#[cfg(feature = "native-sdk")]
+pub mod native_sdk;

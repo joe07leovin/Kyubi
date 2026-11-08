@@ -10,7 +10,7 @@ publish.workspace = true
 kyubi-security.workspace = true
 x509-cert.workspace = true
 kyubi-fs.workspace = true
-kyubi-opcua-common.workspace = true
+kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
 async-opcua = { workspace = true, features = ["client"] }
 async-trait.workspace = true
 futures-core.workspace = true

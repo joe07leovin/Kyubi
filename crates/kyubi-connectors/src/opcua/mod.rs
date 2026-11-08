@@ -78,4 +78,5 @@ pub use subscription::{DeviceSubscription, RejectedChannel, Rejection};
 
 /// Adapter-owned declaration; the host parses it with its bounded descriptor adapter.
 /// This metadata grants neither trust nor permission to activate a connection.
-pub const SETUP_DECLARATION: &str = include_str!("setup.toml");
+pub const SETUP_DECLARATION: &str =
+    include_str!(concat!(env!("OUT_DIR"), "/connection_declaration.toml"));

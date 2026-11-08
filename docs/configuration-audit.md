@@ -2,6 +2,100 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Active isolated native SDK policy closure (2026-11-08)
+
+Before editing: private maine337cf3/origin/status, rules/AGENTS, Windows guide,
+ADRs0011/0033 and isolated driver/gateway/native read SDK paths inspected. The
+complete configuration and plug-and-play checklist below remains binding.
+
+Evidence: kyubi-opcua-write::once inherits SDK operating defaults and fixes
+best-effort disconnect at500ms. Existing validated twelve-field SdkLimits and
+frozen019 behavior are trapped in the read adapter. The isolated write crate
+must not depend on that read adapter or be linked into the read process merely
+for settings. Gateway is a separate executable with its own authorization-policy
+file; a file/F1 value is not delivered until that process actually consumes it.
+
+Smallest complete owner outcome remains: common native SDK policy/schema/default
+ownership, isolated write SDK and disconnect settings in the common file/F1 action,
+explicit gateway snapshot selection/restart, non-default real consumers, old policy
+bytes/digests and source descriptors preserved, safe single attempt/no retry,
+loopback consent, approval/expiry/ownership/readback and ambiguous outcomes intact.
+Do not relabel an extracted type, argument or fixture as that operator workflow.
+
+Supporting sequence (each is unfinished toward that complete outcome until all
+operator checks pass):
+1. Move reusable native SDK policy/metadata/default generation into protocol-common;
+   re-export existing read API and reconstruct the read descriptor byte-for-byte.
+   Apply the same frozen SDK snapshot in the isolated driver, with no Write API in
+   the read process, no read adapter in the gateway and no copied SDK policy engine.
+2. Reuse/extract the existing reviewed workspace snapshot reader for the second
+   process, without a competing configuration store or bypass of active-bundle,
+   provenance, stale/corrupt/missing-state checks. Declare the host activation
+   boundary honestly; do not pretend collector restart updates a separate gateway.
+3. Complete file/F1 edit/review/confirm/reopen -> gateway pinned snapshot -> actual
+   SDK and non-default disconnect behavior. Preserve old config digests when no
+   new override is supplied and bind explicit changed operating policy. Finish
+   native and Linux scoped gates and normal gateway/CLI checks before owner tag.
+
+Current supporting-step acceptance: owned SDK asset is the only default/schema
+source, old source declaration SHA256 unchanged, old sdk JSON/TOML/callers preserved,
+real read and isolated driver builder consumers use it, invalid snapshots refused
+before connection, no automatic retries/security/identity changes. Fixed UACP
+minimums, service identifiers/fresh namespace lookup and zero write retry remain
+protocol/safety definitions;500ms remains UNFINISHED operating tuning until step3.
+Run pinned fmt/affected all-target Clippy/focused SDK/source/driver/compile-fail tests;
+exercise portable follow-up. No new dependency version, store or service. Other
+inventory findings (gateway parsing/admission, SDK/kernel defaults and broader
+operator/package workflows) stay open; no full-configuration completion claim.
+
+Supporting SDK extraction review (2026-11-08; operator owner remains unfinished):
+
+- VERIFIED scope/ownership/reuse: one optional native-sdk feature in existing
+  protocol-common package owns the twelve fields, validation, builder injection,
+  default asset and frozen 0.19 compatibility interpretation. Both native read
+  and isolated write adapters consume it. Address-only users do not enable the
+  SDK client. Cargo.lock adds existing dependency edges without version changes.
+  No settings store, lifecycle engine or shared vendor switch was introduced.
+- VERIFIED compatibility/safety: read API re-export retained; generated public
+  read descriptor matches its frozen pre-extraction bytes, SHA256
+  551f8c36fe25706959d4a4a703a5912cb15c2da8efbabcebe653d05f02ca26a3.
+  The build rejects a stale checked descriptor export. Historical absent SDK
+  configuration still uses the frozen compatibility asset. Explicit documents
+  remain complete/versioned/strict. Read-only compile-fail boundary passes;
+  dependency trees exclude writer from kyubi-bin and read adapter from gateway.
+  Driver consent, canonical namespace resolution, one attempt/no automatic retry,
+  outer deadline and uncertain outcomes retain existing behavior. No PLC write,
+  WAL mutation, credential/trust change or command permission was tested or added.
+- VERIFIED consumer/resource evidence: independent real TCP Hello captures prove
+  non-default chunk/message limits in endpoint discovery and isolated driver;
+  malformed shared policy is refused before connection. Existing bounded silent
+  peer/uncertain tests pass. Fixed UACP minimums, message field offsets, policy
+  version, identity and no-retry rules remain protocol/safety definitions.
+- VERIFIED native scoped gates: pinned Rust 1.99.1, incremental off, two jobs,
+  ignored Docker tests disabled. Address-only and three affected crates pass
+  all-target Clippy with -D warnings. Common tests, SDK compatibility/socket tests,
+  captured read builder, read-only compile-fail and isolated driver tests pass.
+  Logs: TEMP/kyubi-shared-sdk-{address-only,compat-clippy,common,compat-read,
+  boundary,builder,final-write}.log. Linux/final formatting evidence is recorded
+  below after those gates finish.
+- UNFINISHED configuration/operator/TUI: file/F1 -> reviewed workspace snapshot
+  -> separate gateway -> actual SDK/disconnect consumer and reopen/restart still
+  require implementation. The disconnect500ms literal remains unresolved.
+  Existing read editor/descriptor is preserved; no new write form is claimed.
+  Installed-package/language-neutral adapter hosting, other inventory tunables,
+  hardware/soak/ARM/macOS/manual-terminal qualification remain unfinished under
+  the complete checklist. This extraction is supporting work, not owner closure.
+- VERIFIED final portable/delivery gate: final cargo fmt --all --check and both
+  staged/working whitespace checks pass after correcting the generated asset's
+  trailing separator. Re-ran affected native Clippy and SDK socket/compatibility
+  tests (whitespace-clippy/read logs). Executed the real native build script on
+  disposable LF and CRLF copies; both generate the exact checked public bytes
+  (data/native-sdk-sharing-check-20261108/{lf,crlf}/build.log). Final Linux amd64
+  SharedSdk passes fmt, address-only and affected all-target Clippy, common tests,
+  SDK socket/compatibility tests, read-only compile-fail, captured builder and
+  isolated driver tests; TEMP/kyubi-certificate-check-
+  06a4033845b8496d91eef25b5cf77be3.log. No ignored/full-workspace suite ran.
+
 ### Active native JSON ingress operating-owner closure (2026-11-08)
 
 Before editing: private main5c1e38e/origin/status, rules/AGENTS, Windows guide,

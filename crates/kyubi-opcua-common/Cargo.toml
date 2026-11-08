@@ -1,18 +1,29 @@
 [package]
 name = "kyubi-opcua-common"
-description = "Shared OPC UA addressing; no Source or command authority."
+description = "Shared OPC UA addressing and native SDK policy; no Source or command authority."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+native-sdk = ["dep:async-opcua", "dep:kyubi-core", "dep:serde", "dep:toml"]
+
 [dependencies]
+async-opcua = { workspace = true, features = ["client"], optional = true }
+kyubi-core = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+toml = { workspace = true, optional = true }
 async-opcua-types.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
 tempfile.workspace = true
+
+[build-dependencies]
+toml = { workspace = true, optional = true }
 
 [lints]
 workspace = true

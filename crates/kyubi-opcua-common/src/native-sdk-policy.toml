@@ -1,0 +1,115 @@
+format_version = 1
+
+[adapter]
+id = "kyubi-opcua-native-sdk"
+label = "Native OPC UA SDK policy"
+description = "Native SDK resource and lifetime policy; activation belongs to its consumer"
+actions = []
+
+[[adapter.fields]]
+id = "sdk_max_array_length"
+label = "SDK array element limit"
+help = "Elements accepted in one decoded array. ${activation}"
+required = true
+max_bytes = 19
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 2147483647, unit = "elements" }
+
+[[adapter.fields]]
+id = "sdk_max_string_length"
+label = "SDK string limit"
+help = "Bytes accepted in one decoded string. ${activation}"
+required = true
+max_bytes = 19
+default = "65535"
+kind = { type = "unsigned", min = 1, max = 2147483647, unit = "bytes" }
+
+[[adapter.fields]]
+id = "sdk_max_byte_string_length"
+label = "SDK byte-string limit"
+help = "Bytes accepted in one decoded byte string. ${activation}"
+required = true
+max_bytes = 19
+default = "65535"
+kind = { type = "unsigned", min = 1, max = 2147483647, unit = "bytes" }
+
+[[adapter.fields]]
+id = "sdk_max_chunk_count"
+label = "SDK message chunk limit"
+help = "Finite chunks accepted in one response; zero unlimited is unsupported. ${activation}"
+required = true
+max_bytes = 19
+default = "5"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "chunks" }
+
+[[adapter.fields]]
+id = "sdk_max_chunk_size"
+label = "SDK outgoing chunk limit"
+help = "Largest sent chunk; current RSA/None transport profile requires at least 8192 bytes. ${activation}"
+required = true
+max_bytes = 19
+default = "65535"
+kind = { type = "unsigned", min = 8192, max = 4294967295, unit = "bytes" }
+
+[[adapter.fields]]
+id = "sdk_max_incoming_chunk_size"
+label = "SDK incoming chunk limit"
+help = "Largest received chunk; current RSA/None transport profile requires at least 8192 bytes. ${activation}"
+required = true
+max_bytes = 19
+default = "65535"
+kind = { type = "unsigned", min = 8192, max = 4294967295, unit = "bytes" }
+
+[[adapter.fields]]
+id = "sdk_max_message_size"
+label = "SDK response message limit"
+help = "Finite unencrypted response body limit; zero unlimited is unsupported. ${activation}"
+required = true
+max_bytes = 19
+default = "327675"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "bytes" }
+
+[[adapter.fields]]
+id = "sdk_channel_lifetime_ms"
+label = "SDK secure-channel lifetime"
+help = "Requested channel lifetime; the server may revise it. ${activation}"
+required = true
+max_bytes = 19
+default = "60000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
+
+[[adapter.fields]]
+id = "sdk_session_lease_ms"
+label = "SDK server session lease"
+help = "Requested server inactivity lease, separate from local service deadlines; the server may revise it. ${activation}"
+required = true
+max_bytes = 19
+default = "60000"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "ms" }
+
+[[adapter.fields]]
+id = "sdk_request_timeout_ms"
+label = "SDK service request deadline"
+help = "SDK request deadline, also bounded by the existing outer operation timeout. ${activation}"
+required = true
+max_bytes = 19
+default = "60000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "sdk_publish_timeout_ms"
+label = "SDK Publish request deadline"
+help = "SDK Publish service deadline, separate from generic service requests. ${activation}"
+required = true
+max_bytes = 19
+default = "60000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "sdk_min_publish_interval_ms"
+label = "SDK Publish batching interval"
+help = "Minimum SDK Publish batching interval; zero disables this extra batching delay. ${activation}"
+required = true
+max_bytes = 19
+default = "100"
+kind = { type = "unsigned", min = 0, max = 9223372036854775807, unit = "ms" }
