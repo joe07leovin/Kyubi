@@ -113,22 +113,7 @@ impl Channels {
     }
 
     pub(crate) fn parse(text: &str) -> anyhow::Result<Self> {
-        // Parser errors retain source snippets and may include submitted values
-        // in their messages. Keep only the location, never the original cause.
-        let file: ChannelsFile = toml::from_str(text).map_err(|error: toml::de::Error| {
-            let location = error
-                .span()
-                .and_then(|span| text.get(..span.start))
-                .map(|prefix| {
-                    let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
-                    let column = prefix.rsplit('\n').next().unwrap_or_default().chars().count() + 1;
-                    format!(" at line {line}, column {column}")
-                })
-                .unwrap_or_default();
-            anyhow!(
-                "invalid configuration syntax or schema{location}; check field names, required values, types and ranges"
-            )
-        })?;
+        let file: ChannelsFile = kyubi_config::input::parse_toml(text)?;
         let site = file
             .edge
             .as_ref()

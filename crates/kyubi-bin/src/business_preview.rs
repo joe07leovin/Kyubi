@@ -56,6 +56,13 @@ struct Summary {
 }
 
 impl Summary {
+    fn decode(output: &[u8]) -> anyhow::Result<Self> {
+        serde_json::from_slice(output).map_err(|_| {
+            anyhow::anyhow!(
+                "Invalid business preview summary; check adapter output shape and types"
+            )
+        })
+    }
     fn display(self) -> anyhow::Result<String> {
         use kyubi_core::business::IdentityPart;
         let scope = IdentityPart::new(self.scope)?;
@@ -78,9 +85,20 @@ impl Summary {
 
 fn read_settings(config: &Path) -> anyhow::Result<(Settings, String)> {
     let path = config.with_file_name(CONFIG);
-    let text = std::fs::read_to_string(&path)
-        .with_context(|| format!("Configure the openMAINT preview in {}", path.display()))?;
-    let settings: Settings = toml::from_str(&text).context("Invalid business preview settings")?;
+    crate::channels::Channels::load(config)?;
+    let budget = crate::settings::effective(config)?
+        .runtime
+        .runtime_input_max_bytes;
+    let bytes = crate::adapter_settings::read(&path, budget).with_context(|| {
+        format!(
+            "Cannot read business preview settings at {}",
+            path.display()
+        )
+    })?;
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| anyhow::anyhow!("Business preview settings must be UTF-8"))?;
+    let settings: Settings =
+        kyubi_config::input::parse_toml(text).context("Invalid business preview settings")?;
     if !settings.python.is_absolute() || !settings.profile.is_absolute() {
         bail!("Business preview requires absolute Python and profile paths");
     }
@@ -108,8 +126,7 @@ pub(crate) fn openmaint(config: &Path) -> anyhow::Result<Preview> {
         .context(
             "openMAINT preview failed. Check profile, session reference, and server reachability",
         )?;
-    let response: Summary =
-        serde_json::from_slice(&output).context("Invalid business preview summary")?;
+    let response = Summary::decode(&output)?;
     let profile_digest = response
         .profile_digest
         .as_deref()
@@ -220,6 +237,14 @@ mod tests {
     fn delivery_refuses_a_changed_settings_file_before_starting_the_adapter() {
         let temp = tempfile::tempdir().unwrap();
         let config = temp.path().join("channels.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "[edge]\nid='preview-test'\nstate_dir={:?}\n",
+                temp.path().join("state")
+            ),
+        )
+        .unwrap();
         let document = format!(
             "python = {:?}\nprofile = {:?}\ntimeout_ms = 10000\nmax_response_bytes = 4096\n",
             temp.path().join("missing-python"),
@@ -236,6 +261,23 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("settings changed after review"));
+    }
+
+    #[test]
+    fn invalid_summary_drops_submitted_values_and_parser_causes() {
+        let body = br#"{"scope":"plant","instance":"maintenance","resource":"WorkOrder","page_records":"private-input-regression-marker","has_more":false}"#;
+        let error = Summary::decode(body)
+            .err()
+            .unwrap_or_else(|| panic!("invalid summary accepted"));
+        for diagnostic in [
+            error.to_string(),
+            format!("{error:#}"),
+            format!("{error:?}"),
+        ] {
+            assert!(!diagnostic.contains("private-input-regression-marker"));
+            assert!(!diagnostic.contains("page_records"));
+        }
+        assert_eq!(error.chain().count(), 1);
     }
 
     #[test]

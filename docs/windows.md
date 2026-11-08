@@ -130,3 +130,17 @@ Automatic agent startup requires Windows administrator rights. An administrator
 can set `Set-Service ssh-agent -StartupType Automatic`; otherwise check/start the
 service again after reboot. No automatic-start change is implied by a successful
 push. This affects developer Git access, not the portable collector runtime.
+
+## Existing business preview input
+
+The transitional business preview launched from Configure (Shift+B) reads
+`business-preview.toml` beside `channels.toml`. Its launch/profile/delivery values
+remain file-owned; this is not the future generic business-connection wizard.
+The file must be a regular UTF-8 file within `runtime.runtime_input_max_bytes`,
+using the existing Settings file/F1 policy editor to review that input budget.
+The budget is captured when preview/delivery starts; no per-record read is added.
+A corrupt supplied settings database fails visibly rather than reverting to the
+bootstrap budget. Parser errors show a location without copying submitted values
+into the screen. Correct the file and retry; failed input does not launch a
+connector, approve delivery or alter pending outbox/WAL data. Delivery continues
+to require the exact settings/profile review, as before.

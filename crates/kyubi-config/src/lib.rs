@@ -8,6 +8,7 @@ const SCHEMA_VERSION: i64 = 1;
 const MAX_SNAPSHOT_BYTES: usize = 64 * 1024;
 const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
 pub mod document;
+pub mod input;
 pub mod setup;
 
 // Stored policy layouts are decoded strictly before adding frozen historical behavior.

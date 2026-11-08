@@ -2,6 +2,72 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Active F4 configuration-input safety prerequisite (2026-11-08)
+
+Before editing: main 2f404ed/private origin/status verified, rules/AGENTS,
+Windows guide and ADRs 0029/0032/0033 read; no deeper instructions found.
+The full configuration and plug-and-play checklists below remain acceptance.
+Evidence: normal F4 preview calls business_preview::read_settings, which uses
+unbounded read_to_string and retains TOML parser causes containing submitted
+values. This supporting security fix does not complete connector profile parity.
+
+Acceptance: reproduce the visible production-backend failure with disposable
+input, then redact source snippets/values while retaining an actionable location;
+apply runtime.runtime_input_max_bytes using the existing bounded regular-file
+reader before parsing/spawning. Capture the existing setting, no new setting,
+store, dependency or fallback. Reject invalid UTF-8, oversized/nonregular input
+and corrupt policy visibly before child creation; preserve valid settings,
+review digests, outboxes and WAL. Reuse one redacted TOML decoder for channel and
+business launch documents so diagnostics policy is not copied into a vendor path.
+Test normal F4 worker errors plus native focused format/Clippy/regression gates.
+UI retains its existing loading/failure states. No protocol/vendor types enter
+shared core/TUI; another TOML consumer reuses the decoder without vendor names.
+All changed numbers are structural source coordinates or disposable test values.
+No new package/adapter hosting, configuration authority migration, network/device
+writes or live business integration is claimed by this prerequisite.
+
+#### F4 input prerequisite review and evidence
+
+- VERIFIED diagnosis: TEMP/kyubi-business-input-red.log captures the new regression
+  failing on the old production backend with a dummy submitted TOML value in the
+  visible error chain. No real credential exposure is asserted.
+- VERIFIED scope/ownership/reuse: source-free parsing lives in kyubi-config and
+  is consumed by both Channels and the existing launch-file path. The decoder
+  retains only source coordinates, no parser cause/text. Existing bounded reader
+  and runtime.runtime_input_max_bytes are reused. No dependencies, services,
+  settings authority, vendor contract or lifecycle engine were added. Shared
+  core/TUI contain no new vendor branches. User edits stay excluded.
+- VERIFIED configuration/security: the existing file/F1 budget applies before
+  parsing/spawning. Oversized, nonregular, non-UTF-8 and corrupt-store input
+  refuses via the real backend; no bootstrap fallback for a supplied corrupt DB.
+  Summary decoding likewise discards potentially sensitive JSON parser causes.
+  No new tunable needs declaration; byte limits retain their existing documented
+  schema, authority and activation, captured once per preview/delivery action.
+- VERIFIED operator/safety: the normal Shell Shift+B path shows loading, then
+  a source-free failure with location; Esc returns to Configure. Failed input
+  cannot produce a delivery plan. Valid launch parsing and changed-review refusal
+  preserve prior behavior. Exact UTF-8 file bytes still determine the review
+  digest. No secrets, private identity, outbox, WAL or saved revisions are rewritten.
+- VERIFIED native workflow/gates: actual 80x24 kyubi open on owned fixture
+  data/business-input-check-20261108, Shift+B showed loading then a wrapped
+  line/column diagnostic without the dummy submitted value; Esc returned to
+  Configure and q closed normally. Pinned fmt, config/bin all-target Clippy,
+  focused business safety/summary/review tests, shared parser and ten channel-file
+  regressions passed; native binary rebuilt. Logs:
+  TEMP/kyubi-business-input-final-{fmt,clippy,tests,channels,parser}.log,
+  TEMP/kyubi-business-input-{channel-compat,native-build}.log. No ignored tests
+  or full-workspace gate ran. Linux amd64 BusinessInputs passed fmt, affected
+  all-target Clippy, shared parser, normal business/backend safety tests and the
+  channel redaction regression. Log:
+  TEMP/kyubi-certificate-check-e1105c8eb2314fc2b9305aefb16d7015.log.
+- UNFINISHED qualification: real CMMS/process delivery is not exercised by the
+  optional fixture test without its explicit environment. This is an input-safety
+  fix, not business profile editing or installed-adapter completion. The full
+  configuration checklist and all remaining operator flows remain mandatory.
+  Adapter installation/extensibility gates are not exercised by this narrow
+  input fix; registration, capabilities and hosting remain unchanged. No blanket
+  configuration, security, hardware, macOS/ARM, GMP or CFR qualification is claimed.
+
 ### Configuration delivery recovery (2026-11-08)
 
 Before editing: private main e1303dc, origin/status, rules/AGENTS, Windows guide

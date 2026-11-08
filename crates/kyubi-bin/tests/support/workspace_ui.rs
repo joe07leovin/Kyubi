@@ -8,6 +8,101 @@ use kyubi_core::{ActorId, PayloadEncoding};
 mod certificate_fixture;
 
 #[test]
+fn business_preview_configuration_errors_do_not_expose_submitted_values() {
+    let (_dir, config) = fixture();
+    let marker = "private-input-regression-marker";
+    std::fs::write(
+        config.with_file_name("business-preview.toml"),
+        format!("python = [\"{marker}\"]\n"),
+    )
+    .unwrap();
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use kyubi_tui::workspace::{BusinessPreviewState, Screen};
+    let backend = Backend::new(&config, None).unwrap();
+    let mut shell =
+        kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
+    shell.key(KeyEvent::new(KeyCode::Char('B'), KeyModifiers::NONE));
+    assert!(matches!(
+        &shell.configure.screen,
+        Screen::BusinessPreview(BusinessPreviewState::Previewing)
+    ));
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let error = loop {
+        shell.tick();
+        if let Screen::BusinessPreview(BusinessPreviewState::Previewed(Err(error))) =
+            &shell.configure.screen
+        {
+            break error.clone();
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(!error.contains(marker), "{error}");
+    assert!(!error.contains("python ="), "{error}");
+    assert!(error.contains("line"), "{error}");
+    shell.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(matches!(&shell.configure.screen, Screen::Review));
+}
+
+#[test]
+fn business_preview_uses_existing_input_budget_and_refuses_corrupt_policy() {
+    use kyubi_core::configuration::ConfigurationRepository;
+    for case in ["oversized", "utf8", "nonregular", "corrupt-policy"] {
+        let (_dir, config) = fixture();
+        let initial = Backend::new(&config, None).unwrap();
+        drop(initial);
+        let mut db = kyubi_config::Database::open(
+            &crate::settings::path(&config),
+            crate::settings::bootstrap(),
+            crate::log_view::now(),
+        )
+        .unwrap();
+        let current = db.snapshot().unwrap();
+        let mut policy = current.policy;
+        policy.runtime.runtime_input_max_bytes = std::num::NonZeroUsize::new(1024).unwrap();
+        db.update(
+            current.revision,
+            policy,
+            ActorId::new("input-test").unwrap(),
+            crate::log_view::now(),
+        )
+        .unwrap();
+        drop(db);
+        let mut backend = Backend::new(&config, None).unwrap();
+        let path = config.with_file_name("business-preview.toml");
+        match case {
+            "oversized" => std::fs::write(&path, vec![b'x'; 2048]).unwrap(),
+            "utf8" => std::fs::write(&path, [0xff]).unwrap(),
+            "nonregular" => std::fs::create_dir(&path).unwrap(),
+            "corrupt-policy" => {
+                std::fs::write(&path, "python='not-launched'\n").unwrap();
+                std::fs::write(crate::settings::path(&config), b"invalid database fixture")
+                    .unwrap();
+            }
+            _ => unreachable!(),
+        }
+        backend.start_business_preview().unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let error = loop {
+            if let Some(result) = backend.poll_business_preview() {
+                break result.err().unwrap();
+            }
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert!(!error.contains("Cannot launch"), "{case}: {error}");
+        assert!(backend.review_business_delivery().is_err());
+        match case {
+            "oversized" => assert!(error.contains("bounded"), "{error}"),
+            "utf8" => assert!(error.contains("UTF-8"), "{error}"),
+            "nonregular" => assert!(error.contains("Cannot read"), "{error}"),
+            "corrupt-policy" => assert!(!error.contains("not-launched"), "{error}"),
+            _ => unreachable!(),
+        }
+    }
+}
+
+#[test]
 fn live_native_sdk_policy_uses_f1_review_reopens_and_collects_sealed_evidence() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let Some(config) = std::env::var_os("KYUBI_TEST_SDK_SETTINGS_CONFIG") else {
