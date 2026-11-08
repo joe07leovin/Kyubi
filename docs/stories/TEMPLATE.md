@@ -7,6 +7,7 @@ Status: Draft
 As [operator/developer], I need [observable outcome], so [benefit].
 
 - User request and normal CLI/TUI/tool entry point:
+- Separate technical design link (with backlink), design status and ADR matrix:
 - Parent task/roadmap link and requirement IDs:
 - Complete parent acceptance reference; criteria covered here and carried forward:
 - Applicable configuration/plug-and-play contracts and ADRs:
@@ -18,6 +19,11 @@ As [operator/developer], I need [observable outcome], so [benefit].
 - Reproduction steps, exact failure/current behavior and evidence locations:
 - In scope / expected files or components:
 - Non-goals / explicitly deferred decisions:
+
+Before implementation: the linked design must be Ready, applicable ADRs actually
+read/mapped, and material conflicts/required decisions resolved. Keep technical
+detail in that separate design; summarize responsibilities below rather than
+copying it. At closure, update its as-built conformance and evidence links.
 
 ## Ownership, reuse and variation
 

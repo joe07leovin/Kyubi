@@ -1,0 +1,54 @@
+# Story-linked technical designs
+
+Every picked-up work item/pass needs a separate technical design before
+implementation edits, including fixes, refactors, tooling, tests and documentation.
+Create `YYYY-MM-DD-NNN-title.md` matching the [story](../stories/README.md), using
+[TEMPLATE.md](TEMPLATE.md), and link both documents to one another. The design ID
+is `DESIGN-PASS-YYYY-MM-DD-NNN`. A resumed story updates its existing design.
+
+The story owns outcome, scope, acceptance and execution evidence. The design
+explains how and why the change will work, against the ADRs, for a contributor
+who has not read the chat. Link parent feature designs and existing mechanisms;
+each story still needs its own current ADR/acceptance mapping. Avoid duplicating
+the full parent design or creating another roadmap/tracking service.
+
+## Before implementation
+
+- Read actual applicable ADRs and amendments, current rules and source paths.
+  Include their relative links, status and the specific constraints that apply.
+- For each ADR, map the proposed design to the constraint: conforms, change needed,
+  or not applicable with a reason. Explain evidence and unresolved decisions.
+  A list of ADR filenames or “follows SOLID” alone is insufficient.
+- Describe current behavior, proposed ownership/dependencies, reused ports and
+  implementations, relevant data/control flow/contracts, alternatives/trade-offs,
+  configuration/compatibility, security/resources/failure/recovery and UX effects.
+- Map every story AC to the designed component/contract and its observable
+  verification. Define the smallest sufficient gate; no automatic broad test run.
+- Resolve ADR conflicts/gaps before dependent implementation. A new/materially
+  changed architecture decision needs a linked ADR proposal with rationale and
+  supersession/amendment relationship, following repo conventions. Do not silently
+  rewrite an accepted ADR or treat a design as an ADR replacement. Do not invent
+  an ADR for a routine conforming fix; record the reason none is needed.
+- Current explicit user requirements take precedence over older guidance. Record
+  the discrepancy and its ADR treatment; pause for a genuinely required decision,
+  not for routine implementation choices within existing authorization.
+- Mark the design Ready after conformance and open-decision review. The story is
+  Ready only when its contract and linked design are Ready. This is a mandatory
+  review step, not a new routine user-approval loop or automated enforcement claim.
+
+## Keep the design useful
+
+Use a short flow/relationship diagram when it clarifies a boundary; diagrams and
+unaffected sections may be N/A with a concrete reason. A documentation-only design
+can be brief, but must still explain ADR applicability, scope and verification.
+Never use N/A to hide an unimplemented required operator flow.
+
+Update the design and affected ADR/AC mappings before implementing a material
+design change. Preserve the reason and before/after decision record. At closure,
+record the as-built result, deviations, final ADR conformance and exact evidence
+links/qualification limits; keep test execution detail in the story rather than
+copying logs. A design is not proof the feature works.
+
+New work follows this gate. Existing unfinished work documents its actual current
+design before further implementation; completed historical passes are not
+retroactively labelled as having had a design/review they did not have.

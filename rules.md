@@ -33,6 +33,23 @@ explicit user-visible outcome; it is not automatically a completed milestone.
   scope/non-goals, ownership/reuse/variation, risks and the smallest sufficient
   verification gate; set Ready before implementation. Existing authorization
   permits proceeding without a new routine approval step.
+- Create a separate story-linked technical design in
+  [docs/designs](docs/designs/README.md) before implementation, including fixes,
+  tooling and documentation. Use the template and mutual story/design links.
+  Map specific applicable ADR decisions/amendments to the proposed ownership,
+  contracts/flow, alternatives, configuration/safety/UX and AC verification.
+  Read the actual ADRs: a filename list or a design document alone is not proof
+  of conformance. The story is Ready only when its design is Ready.
+- Record and resolve material ADR gaps/conflicts before dependent implementation;
+  a new/materially changed architecture decision requires a linked ADR proposal
+  with its amendment/supersession relationship. Routine conforming work records
+  why no ADR change is needed. Do not silently rewrite accepted decisions or use
+  an older ADR to waive current user requirements. Pause only for a genuinely
+  required decision; no routine approval is introduced for authorized work.
+- Keep design/ADR/AC mappings current before material implementation changes,
+  and record final as-built conformance, deviations and evidence at closure.
+  Designs explain the approach for new contributors; stories retain execution
+  evidence. Neither replaces the full parent acceptance or creates another backlog.
 - The story is the canonical execution/evidence record for that pass, linked to
   the existing task/roadmap's complete acceptance contract. It is not another
   milestone backlog or permission to narrow the user's outcome. Carry unfinished

@@ -24,7 +24,14 @@ where applicable. Do not replace the user's full outcome with a component-only
 definition of done. Record which parent criteria this pass satisfies and which
 remain unfinished.
 
-Set the story Ready only after its contract and test scope are written. For work
+Each story must link its own separate [technical design](../designs/README.md)
+with a backlink and specific ADR-conformance/acceptance mapping. Use
+[the design template](../designs/TEMPLATE.md); read applicable ADRs/amendments,
+resolve material conflicts or needed decisions, and document the proposed approach
+before implementation. Keep as-built decisions and source/evidence links current.
+
+Set the story Ready only after its contract/test scope and linked design are
+Ready. Documentation-only work needs a concise design too. For work
 already authorized by the user, Ready is an agent/developer check, not a new user
 approval step. Proceed without routine confirmation. Ask only for missing access,
 a required user decision, or destructive work outside the authorized scope.

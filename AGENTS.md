@@ -28,3 +28,11 @@ sufficient gate before setting Ready. Record scope changes before dependent edit
 and attach evidence to each applicable criterion/gate before closure. A Ready
 story does not require routine user approval for already-authorized work. These
 are review instructions, not a claim of automated enforcement.
+
+**Every story must also link a separate [technical design](docs/designs/README.md)
+before implementation.** Use [the design template](docs/designs/TEMPLATE.md),
+link the design back to the story, and map specific applicable ADR decisions to
+the proposed implementation, alternatives, risks and acceptance evidence. Story
+Ready requires design Ready and resolution of material ADR conflicts/decisions.
+Keep the as-built design current. Documentation-only work may be concise but is
+not exempt; neither designs nor historical ADRs waive current user requirements.

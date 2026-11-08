@@ -14,6 +14,12 @@ These are review instructions, not claims of an automated hook or CI gate.
 - [ ] Write the story's outcome, actual entry point, reproduced/current evidence,
   scope/non-goals and strict numbered acceptance criteria before implementation.
   Link the complete parent roadmap/acceptance; never silently shrink that outcome.
+- [ ] Create the separate [technical design](designs/README.md), linked both ways
+  with the story. Read applicable ADRs/amendments and map constraints to the
+  proposed implementation, alternatives, trade-offs, risks and each story AC.
+  Resolve material ADR conflicts/gaps and any required decisions before dependent
+  edits; link a new/amended ADR when needed, otherwise explain why none is needed.
+  Story Ready requires design Ready. A concise documentation design is still required.
 - [ ] Map each criterion to observable behavior and required evidence. Include
   invalid/missing/corrupt input, stale/duplicate/concurrent requests, actual
   consumers, activation/reopen/recovery and preserved active state where affected.
@@ -41,6 +47,8 @@ These are review instructions, not claims of an automated hook or CI gate.
 
 ## During implementation — boundaries, safety and usability
 
+- [ ] Keep the linked technical design and ADR/AC mapping current before material
+  implementation changes; record as-built conformance and deviations at closure.
 - [ ] Keep to the story. Record necessary scope/AC/gate changes and their evidence
   before dependent edits. Preserve required acceptance; track unrelated findings
   in the existing parent backlog rather than expanding this pass automatically.
