@@ -105,3 +105,28 @@ are unchanged. This configures the registered native publisher; it does not
 install an adapter package or configure brokers, credentials, trust or PLC writes.
 Persistent sessions are currently supported for the JSON face only; Sparkplug's
 existing bdSeq/rebirth profile requires a clean session.
+
+## Developer GitHub SSH recovery
+
+If pushes report `Permission denied (publickey)` after a restart, first check
+`Get-Service ssh-agent` and `ssh-add -l`. A stopped Windows agent can make an
+already registered key unavailable. Start it with `Start-Service ssh-agent` in
+a shell permitted to control that service, then verify authentication with:
+
+```powershell
+& "$env:WINDIR\System32\OpenSSH\ssh.exe" -T -p 443 git@ssh.github.com
+```
+
+GitHub's successful greeting exits with status 1 because it provides no shell.
+Do not paste passphrases or private keys into chat. Starting the agent can restore
+an identity previously provisioned there; if it has no identities, unlock your
+existing key locally with `ssh-add "$HOME\.ssh\id_ed25519"`.
+
+This checkout uses Windows OpenSSH through its repository-local core.sshCommand.
+An environment override containing only `ssh` may instead select Git's bundled
+binary, which cannot use the Windows agent. Remove that override or name the
+Windows executable explicitly; do not replace or regenerate the registered key.
+Automatic agent startup requires Windows administrator rights. An administrator
+can set `Set-Service ssh-agent -StartupType Automatic`; otherwise check/start the
+service again after reboot. No automatic-start change is implied by a successful
+push. This affects developer Git access, not the portable collector runtime.

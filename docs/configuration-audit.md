@@ -2,6 +2,44 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Configuration delivery recovery (2026-11-08)
+
+Before editing: private main e1303dc, origin/status, rules/AGENTS, Windows guide
+and ADRs 0029/0032 rechecked. Preserve settings.rs/local-demo.ps1. This is a
+scoped delivery/documentation correction within the carried complete checklist;
+no runtime, profile, outbox, WAL or revision format changes. Acceptance: diagnose
+SSH from evidence, publish the verified local backlog and exact scoped tags,
+independently check remote main/tag, document recurrence without secrets, and
+retain every unfinished configuration/installed-adapter item. No code gate is
+applicable to this documentation-only change; require whitespace/diff checks.
+
+VERIFIED: GitHub accepted the existing public identity, but no Windows SSH agent
+was available. Starting the installed ssh-agent restored its already-provisioned
+identity without loading, replacing or exporting a private key. An explicit
+short `ssh` override selected Git's other binary; use the configured Windows
+OpenSSH binary instead. Authentication identified joe07leovin. Atomic push moved
+private main from 3e9e439 to e1303dc and published six pending configuration tags:
+existing-connection-settings-v1, opcua-operating-settings-v1,
+source-read-settings-v1, certificate-subject-settings-v1,
+publishing-operating-settings-v1 and native-sdk-settings-v1 (all under feature/).
+Independent ls-remote verified main and the peeled SDK tag both resolve to
+`e1303dc560d45577561d8cc90417e1795b4ecf98`. Earlier publickey-blocked notes remain
+historical evidence, not the current delivery state. Runtime verification
+recorded for each commit still carries its original scope/qualification limits.
+
+UNFINISHED recurrence prevention: the agent is running with Manual startup.
+Windows denied changing it to Automatic under this process's permissions. The
+operator guide records an administrator-only remedy; current pushes work.
+No credential contents or external account settings were changed.
+
+UNFINISHED configuration: inspection confirms the F4 transitional Python path
+still has implicit HTTP/ingress/traversal limits and no common profile editor.
+ADRs 0029/0032 require Rust-owned host mechanisms and preservation of pending
+Python outboxes. Merely adding another Python defaults asset or storing profile
+fields in the unrelated runtime-policy database would not close file/TUI parity.
+The existing native HTTP/process/outbox ports must be reused when that operator
+path is completed. No new host workflow is claimed by this delivery repair.
+
 ### Active native SDK operating policy closure (2026-11-08)
 
 Before editing: private main 95c457a, origin/status and user-owned settings.rs /
