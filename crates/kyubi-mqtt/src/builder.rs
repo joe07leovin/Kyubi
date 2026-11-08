@@ -10,10 +10,37 @@ use crate::transport::MqttWeftTransport;
 pub const DEFAULT_FAILOVER_AFTER: u32 = 3;
 
 /// TLS material for brokers configured with TLS on (ADR 0018, Config).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct TlsOptions {
     ca_pem: Vec<u8>,
     client_auth_pem: Option<(Vec<u8>, Vec<u8>)>,
+}
+
+impl std::fmt::Debug for TlsOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TlsOptions")
+            .field("ca_bytes", &self.ca_pem.len())
+            .field("client_auth_configured", &self.client_auth_pem.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tls_debug_tests {
+    use super::*;
+    #[test]
+    fn tls_and_builder_debug_never_expose_certificate_or_private_key_bytes() {
+        let cert = b"fixture-client-certificate".to_vec();
+        let key = b"fixture-private-key".to_vec();
+        let tls =
+            TlsOptions::new(b"fixture-ca".to_vec()).with_client_auth(cert.clone(), key.clone());
+        let builder = MqttWeftTransportBuilder::new("fixture").tls(tls.clone());
+        for diagnostic in [format!("{tls:?}"), format!("{builder:?}")] {
+            assert!(!diagnostic.contains(&format!("{key:?}")));
+            assert!(!diagnostic.contains(&format!("{cert:?}")));
+        }
+        assert_eq!(tls.client_auth_pem(), Some(&(cert, key)));
+    }
 }
 
 impl TlsOptions {
