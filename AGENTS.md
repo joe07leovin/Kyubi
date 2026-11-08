@@ -26,8 +26,11 @@ edits.** Use [the template](docs/stories/TEMPLATE.md), link the full parent
 acceptance contract, and write strict observable criteria and the smallest
 sufficient gate before setting Ready. Record scope changes before dependent edits
 and attach evidence to each applicable criterion/gate before closure. A Ready
-story does not require routine user approval for already-authorized work. These
-are review instructions, not a claim of automated enforcement.
+story/design must be presented for discussion and explicitly approved before
+development under the [design approval gate](rules.md#technical-design-discussion-and-approval-gate).
+Record the approved revision, scope and approval evidence; no approval by silence
+or blanket roadmap authorization. Routine steps within that approved design need
+no repeated approval. These are review instructions, not automated enforcement.
 
 **Every story must also link a separate [technical design](docs/designs/README.md)
 before implementation.** Use [the design template](docs/designs/TEMPLATE.md),

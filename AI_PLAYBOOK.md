@@ -66,9 +66,14 @@ REPL and other explicitly deferred work remain deferred.
    infrastructure/adapters, proposed contracts/flow, alternatives and trade-offs,
    configuration/safety/resources/UX, implementation sequence and AC verification.
    Resolve material architecture gaps/conflicts before dependent implementation.
-5. Fix the smallest sufficient verification gate before editing. Mark design and
-   story Ready only when required decisions and criteria are clear. This is not
-   a routine permission request for work already authorized by the user.
+5. Fix the smallest sufficient verification gate. Mark design/story Ready for
+   discussion when required decisions and criteria are clear, then present the
+   design revision, diagram, scope, alternatives, risks, ADR fit and acceptance.
+   Follow the [explicit approval gate](rules.md#technical-design-discussion-and-approval-gate):
+   record user approval of that revision/scope before development. Mark Awaiting
+   approval until it arrives; blanket access, silence or roadmap continuation is
+   not approval of a newly prepared design. Re-present material changes before
+   dependent implementation; routine steps within the approved design continue.
 
 ## 4. Implement and verify within that contract
 
@@ -138,7 +143,9 @@ delivery is unavailable under the existing authorization; never claim it was pus
 
 Report outcome, verification, commit/tag and material remaining limits briefly.
 Do not call a supporting pass the full parent milestone. Continue the next already
-authorized task without routine approval. No fictional background work, automatic
+authorized task by preparing/presenting its design; obtain explicit design approval
+before development. Routine steps within approved scope need no repeated approval.
+No fictional background work, automatic
 quota-reset resumption, invented reviewers or unperformed tests.
 
 ## Portable bootstrap — use with any tool
@@ -147,7 +154,8 @@ quota-reset resumption, invented reviewers or unperformed tests.
 Work in the authorized private Kyubi checkout. Read AGENTS.md, rules.md and
 AI_PLAYBOOK.md, then the per-pass checklist and relevant parent task/ADRs.
 Verify branch/HEAD/origin/local edits. Resume the existing story and separate
-ADR-aligned design, or create both before implementation. Fix strict acceptance
+ADR-aligned design, or create both. Present the design revision and diagram for
+discussion; record explicit user approval before development. Fix strict acceptance
 criteria and the smallest sufficient gate first. Preserve user data and scope.
 Record actual evidence/as-built changes and delivery; do not expand into unrelated
 refactors, repeat passed gates blindly or claim unsupported completion.

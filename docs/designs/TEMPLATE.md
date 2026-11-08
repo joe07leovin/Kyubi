@@ -7,6 +7,19 @@ Status: Draft
 - Author/review record, date, baseline branch/HEAD:
 - Scope and non-goals; existing user work/data to preserve:
 
+## Discussion and approval record
+
+- Presented design revision/path, discussion date/message and summary:
+- Status: Ready for discussion / Awaiting approval / Approved:
+- Explicit approver/date and exact approval message/reference:
+- Approved revision and scope; unresolved decisions:
+- Material changes and renewed approval evidence:
+
+Present the completed design/diagram, alternatives, ADR fit, risks, scope and
+acceptance to the user. Development begins only after explicit approval; Ready,
+blanket access, silence or generic continuation does not establish approval.
+Follow the [approval gate](../../rules.md#technical-design-discussion-and-approval-gate).
+
 ## Problem and current behavior
 
 Describe the actual CLI/TUI/runtime path, current implementation and reproduced

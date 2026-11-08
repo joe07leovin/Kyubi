@@ -20,10 +20,19 @@ As [operator/developer], I need [observable outcome], so [benefit].
 - In scope / expected files or components:
 - Non-goals / explicitly deferred decisions:
 
-Before implementation: the linked design must be Ready, applicable ADRs actually
-read/mapped, and material conflicts/required decisions resolved. Keep technical
+Before implementation: the linked design must be presented for discussion and
+explicitly approved, applicable ADRs read/mapped and material conflicts/decisions
+resolved. Ready is not approval; use Awaiting approval until approval is recorded. Keep technical
 detail in that separate design; summarize responsibilities below rather than
 copying it. At closure, update its as-built conformance and evidence links.
+
+## Design discussion and approval
+
+- Presented design path/revision and discussion message/date:
+- Status: Awaiting approval / Approved (do not infer from Ready or generic continue):
+- Explicit approver, date and exact approval message/reference:
+- Approved design revision and scope; unresolved discussion items:
+- Material changes requiring renewed approval; latest approval evidence:
 
 ## Ownership, reuse and variation
 

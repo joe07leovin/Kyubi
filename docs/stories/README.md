@@ -30,11 +30,25 @@ with a backlink and specific ADR-conformance/acceptance mapping. Use
 resolve material conflicts or needed decisions, and document the proposed approach
 before implementation. Keep as-built decisions and source/evidence links current.
 
-Set the story Ready only after its contract/test scope and linked design are
-Ready. Documentation-only work needs a concise design too. For work
-already authorized by the user, Ready is an agent/developer check, not a new user
-approval step. Proceed without routine confirmation. Ask only for missing access,
-a required user decision, or destructive work outside the authorized scope.
+Set story/design Ready for discussion only when the contract/test scope and ADR
+review are prepared. Present the design revision/diagram, scope, alternatives,
+risks and acceptance; mark Awaiting approval. Development requires explicit user
+approval under the [approval gate](../../rules.md#technical-design-discussion-and-approval-gate).
+Record approver/date/message, approved revision and scope in both records. Blanket
+roadmap authorization or silence is not design approval. Documentation-only work
+still needs its concise design; no automatic approval exception is introduced.
+
+```mermaid
+flowchart LR
+    DRAFT["Story and separate technical design"] --> READY["Ready for discussion"]
+    READY --> WAIT["Presented: Awaiting approval"]
+    WAIT --> APPROVED["Explicit approval recorded"]
+    APPROVED --> WORK["In progress within approved design"]
+    WORK --> VERIFY["Verified acceptance / scoped delivery"]
+    WORK -->|"material change"| WAIT
+```
+
+The nodes are contributor workflow states; they do not authorize runtime commands.
 
 ## Execution and closure
 
@@ -54,9 +68,11 @@ a required user decision, or destructive work outside the authorized scope.
    use Delivery pending and name the local commit and reason; existing local-commit
    authorization remains valid. Do not claim a push or a milestone closure.
 6. Preserve evidence/qualification limits and carry unfinished parent criteria
-   forward. Continue the next already-authorized item without routine approval.
+   forward. Prepare/present the next authorized design; await approval before
+   development. Routine steps within approved scope need no repeated approval.
 
-Statuses: Draft → Ready → In progress → Verified → Done. Use Blocked for an
+Statuses: Draft → Ready for discussion → Awaiting approval → Approved → In progress
+→ Verified → Done. Use Blocked for an
 actual missing dependency and Delivery pending for verified local work awaiting
 delivery. Do not label ordinary test execution as a blocker.
 

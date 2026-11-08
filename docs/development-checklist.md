@@ -46,8 +46,15 @@ These are review instructions, not claims of an automated hook or CI gate.
   structural arithmetic or test-only fixtures. Renaming a tunable to a constant
   is not configuration closure. No unsupported repository-wide zero-literal claim.
 - [ ] Choose the smallest sufficient regression/workflow gate and qualification
-  scope in the story. Set Ready and proceed on existing authorization; no routine
-  user confirmation step is introduced.
+  scope in the story. Set Ready for discussion; present the technical design
+  revision/diagram, scope, alternatives, ADR fit, risks and acceptance to the user.
+- [ ] Mark Awaiting approval; record explicit approver/date/message, design revision
+  and approved scope in story/design before development. Follow the
+  [approval gate](../rules.md#technical-design-discussion-and-approval-gate);
+  generic continuation, silence or blanket access is not design approval.
+- [ ] Return material scope/design/ADR/safety/acceptance changes for discussion and
+  renewed approval before dependent work; no repeated approval for routine steps
+  inside the already approved design.
 
 ## During implementation — boundaries, safety and usability
 
@@ -111,4 +118,5 @@ These are review instructions, not claims of an automated hook or CI gate.
   If access blocks delivery, record the local commit and delivery-pending status.
 - [ ] Report outcome, evidence, commit/tag and material unverified scope briefly.
   Do not call a supporting slice the completed parent workflow. Continue the next
-  already-authorized item without routine approval or fictional background work.
+  already-authorized item by preparing/presenting its design; wait for explicit
+  design approval before development. No fictional background work.

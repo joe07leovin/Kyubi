@@ -32,9 +32,16 @@ the full parent design or creating another roadmap/tracking service.
 - Current explicit user requirements take precedence over older guidance. Record
   the discrepancy and its ADR treatment; pause for a genuinely required decision,
   not for routine implementation choices within existing authorization.
-- Mark the design Ready after conformance and open-decision review. The story is
-  Ready only when its contract and linked design are Ready. This is a mandatory
-  review step, not a new routine user-approval loop or automated enforcement claim.
+- Mark the design Ready for discussion after conformance/open-decision review.
+  Present the revision, diagram, scope, alternatives, ADR fit, risks and strict
+  acceptance to the user; mark story/design Awaiting approval. Follow the
+  [approval gate](../../rules.md#technical-design-discussion-and-approval-gate).
+- Development starts only after explicit approval of that presented revision/scope.
+  Record approver/date/message/reference and approved revision/scope in both
+  records; no automatic approval from Ready, blanket access, silence or a generic
+  roadmap continue. Material design/scope/ADR/safety/acceptance changes require
+  renewed discussion/approval; routine steps within approved scope do not.
+- This is a mandatory approval/review gate, not automated enforcement.
 
 ## Keep the design useful
 
@@ -52,8 +59,9 @@ flowchart LR
     STORY["Story: outcome and strict acceptance"] --> DESIGN["Separate ADR-aligned technical design"]
     ADR["Applicable ADR constraints"] --> DESIGN
     DESIGN --> DIAGRAM["Subject-specific components and relationship diagram"]
-    DIAGRAM --> READY["Ready after design / acceptance review"]
-    READY --> BUILT["Implementation and as-built diagram update"]
+    DIAGRAM --> READY["Present revision for discussion"]
+    READY --> APPROVAL["Explicit user approval recorded"]
+    APPROVAL --> BUILT["Implementation and as-built diagram update"]
 ```
 
 The diagram shows document responsibilities and readiness, not runtime components.

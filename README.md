@@ -269,6 +269,8 @@ an observable [story](docs/stories/README.md) and separate
 [ADR-aligned design](docs/designs/README.md) before implementation. Every technical
 document must include an explanatory diagram under the
 [technical documentation contract](rules.md#technical-documentation-diagram-contract).
+Present each technical design for discussion and record explicit approval of its
+revision/scope before development under the [design approval gate](rules.md#technical-design-discussion-and-approval-gate).
 
 The [delivery roadmap](docs/delivery-roadmap.md#accepted-correction-order-2026-11-05)
 retains the accepted order: configuration closure, installed adapters, native

@@ -35,8 +35,8 @@ explicit user-visible outcome; it is not automatically a completed milestone.
   before implementation edits. This applies to every pass, including small fixes,
   tooling and documentation. Record observable numbered acceptance criteria,
   scope/non-goals, ownership/reuse/variation, risks and the smallest sufficient
-  verification gate; set Ready before implementation. Existing authorization
-  permits proceeding without a new routine approval step.
+  verification gate; set Ready for discussion. Present the design and obtain
+  explicit approval under the design discussion gate before implementation.
 - Create a separate story-linked technical design in
   [docs/designs](docs/designs/README.md) before implementation, including fixes,
   tooling and documentation. Use the template and mutual story/design links.
@@ -49,7 +49,8 @@ explicit user-visible outcome; it is not automatically a completed milestone.
   with its amendment/supersession relationship. Routine conforming work records
   why no ADR change is needed. Do not silently rewrite accepted decisions or use
   an older ADR to waive current user requirements. Pause only for a genuinely
-  required decision; no routine approval is introduced for authorized work.
+  required decision or the explicit design approval gate. Do not add repetitive
+  approvals for routine steps within an already approved design.
 - Keep design/ADR/AC mappings current before material implementation changes,
   and record final as-built conformance, deviations and evidence at closure.
   Designs explain the approach for new contributors; stories retain execution
@@ -102,7 +103,7 @@ rather than copying them. No new reporting service is required.
 | Safety and compatibility | Existing formats/data/callers preserved; WAL, approvals, independent readback, ownership and ambiguous outcomes protected where affected. |
 | Security and resource bounds | Secret handling, trust/encryption, memory/queue/disk growth, timeouts, concurrency and cancellation reviewed where affected. |
 | Verification | Required scoped gates passed; regression and original-workflow evidence recorded; failures diagnosed and qualification gaps named. |
-| Documentation and delivery | Documentation and required explanatory diagrams match behavior; diagram checks/coverage limits recorded; precise completion scope; one coherent commit, verified private push, meaningful tag if warranted. |
+| Documentation and delivery | Explicit design approval and approved revision/scope recorded; documentation and required explanatory diagrams match behavior; diagram checks/coverage limits recorded; precise completion scope; one coherent commit, verified private push, meaningful tag if warranted. |
 
 A failed or blocked required gate prevents calling the pass complete. Do not
 mark agnosticism NOT APPLICABLE merely because only one adapter is currently
@@ -111,9 +112,44 @@ must not introduce shared coupling; a shared-capability claim needs the second
 consumer proof. Documentation-only work still checks scope, architectural
 accuracy and delivery, with code/UI/runtime gates explicitly inapplicable.
 
-After a verified pass, continue the next already-authorized roadmap item without
-routine approval. Never substitute completion of a supporting pass for completion
+After a verified pass, prepare the next authorized roadmap design and present it
+for discussion. Implement only after its explicit approval; continue routine steps
+within an already approved design without repeated approval. Never substitute completion of a supporting pass for completion
 of the requested operator workflow.
+
+## Technical design discussion and approval gate
+
+After preparing the story-linked technical design, present it to the user/design
+owner for discussion before development. Include the design path and revision,
+explanatory diagram, outcome/scope, ADR conformance, alternatives/trade-offs,
+configuration/safety/UX implications, strict acceptance and scoped verification.
+Read-only investigation and story/design preparation are allowed before approval;
+implementation edits and implementation-driven runtime changes are not.
+
+Mark the design and story **Awaiting approval** after presentation. Development
+starts only after explicit approval of the presented design/revision/scope. Record
+the approver, date, exact approval message/reference, approved revision and scope in
+both linked records. Ready means prepared for discussion, not permission to develop.
+Silence, elapsed time, prior blanket access, roadmap authorization or a generic
+continue instruction must not be inferred as approval of a newly prepared design.
+Never invent or retroactively backdate approval.
+
+Material changes to approved scope, design, ADR decisions, safety or acceptance
+return to discussion and require renewed approval before dependent implementation.
+Within the approved design, proceed through implementation, checks and authorized
+private delivery without asking after every routine step. A different unapproved
+design needs its own approval. Approval never waives safety, access or test gates.
+These are mandatory contributor review requirements, not automated enforcement.
+
+```mermaid
+flowchart LR
+    DESIGN["Story-linked design and explanatory diagram"] --> PRESENT["Present revision for discussion"]
+    PRESENT --> WAIT["Awaiting explicit user approval"]
+    WAIT --> APPROVED["Record revision-bound approval"]
+    APPROVED --> DEVELOP["Development and scoped verification"]
+    DEVELOP -->|"material change"| PRESENT
+    DEVELOP -->|"within approved scope; gates pass"| DELIVER["Authorized commit / private push"]
+```
 
 ## Technical documentation diagram contract
 
@@ -384,9 +420,10 @@ enforcement or prove the implementation now complies.
 - Keep README, roadmap, relevant ADRs and operator instructions aligned with
   implemented behavior. Clearly separate shipped code, working end-to-end paths,
   planned work and unverified deployment claims.
-- Continue authorized milestones in the agreed order without routine permission
-  requests. Pause only for missing access, a required user decision, or a
-  destructive action outside scope. Do not stop after every supporting component
+- Continue authorized milestones in the agreed order, presenting each technical
+  design for discussion and obtaining explicit approval before development.
+  Within an approved design, avoid routine permission requests. Pause for its
+  approval, missing access, a required decision or destructive work outside scope. Do not stop after every supporting component
   and present the larger operator task as finished.
 - Never claim work continues in the background unless an actual tracked process
   is running. Do not promise automatic continuation across quota resets or app
