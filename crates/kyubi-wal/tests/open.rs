@@ -829,3 +829,57 @@ fn a_lowered_batch_allowance_cannot_relabel_an_older_partial_batch_as_corruption
     let reopened = open(sufficient).unwrap();
     assert_eq!(reopened.recovered().head, e.head_of(3));
 }
+
+#[test]
+fn startup_uses_captured_frame_buffer_instead_of_allocating_the_segment() {
+    let e = env();
+    e.build(&[12]);
+    let maximum = e
+        .envelopes
+        .iter()
+        .map(|envelope| frames(std::slice::from_ref(envelope)).len())
+        .max()
+        .unwrap()
+        .max(SEGMENT_HEADER_LEN);
+    let policy = kyubi_core::configuration::StoragePolicy {
+        reader_chunk_bytes: std::num::NonZeroUsize::new(1).unwrap(),
+        ..Default::default()
+    };
+    e.faults.track_reads();
+    let opened = open_read_only(&e.builder().policy(policy).build().unwrap()).unwrap();
+    assert_eq!(opened.recovered.records, 12);
+    assert_eq!(opened.recovered.head, e.head_of(12));
+    let actual = e
+        .faults
+        .largest_read_for(&segment_file_name(SeqId::FIRST))
+        .unwrap();
+    assert!(
+        actual <= maximum,
+        "startup requested {actual} bytes; frame/header budget is {maximum}"
+    );
+}
+
+#[test]
+fn oversized_metadata_is_rejected_before_reading_and_never_repaired() {
+    use kyubi_wal::{
+        acked::ACKED_LEN,
+        manifest::MAX_MANIFEST_LEN,
+        names::{ACKED_FILE, MANIFEST_FILE},
+    };
+    for (name, maximum) in [(ACKED_FILE, ACKED_LEN), (MANIFEST_FILE, MAX_MANIFEST_LEN)] {
+        let e = env();
+        e.build(&[3]);
+        let path = e.path().join(name);
+        let malformed = vec![0; maximum + 1];
+        std::fs::write(&path, &malformed).unwrap();
+        e.faults.track_reads();
+        let error = open_read_only(&e.config()).unwrap_err();
+        assert!(matches!(
+            corruption(&error),
+            CorruptionKind::AckedHead(_) | CorruptionKind::Manifest(_)
+        ));
+        assert_eq!(e.faults.largest_read_for(name), None);
+        assert_eq!(std::fs::read(&path).unwrap(), malformed);
+        assert!(e.modifying_ops().is_empty());
+    }
+}

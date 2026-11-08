@@ -19,6 +19,7 @@ pub mod acked;
 pub mod batcher;
 pub mod config;
 pub mod error;
+mod file_read;
 pub mod format;
 pub mod frame;
 pub mod fs_kind;

@@ -2,6 +2,85 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Active WAL allocation-path closure (2026-11-08)
+
+Before editing: main f0cb5e1/private origin/status, rules/AGENTS, Windows guide,
+ADRs 0003/0021 and read/recovery/format/storage paths checked. Preserve user files.
+The complete configuration checklist and expanded unresolved inventory remain
+binding. Normal native kyubi run/read/verify exercised the current path above.
+
+Evidence: reader row reservation uses arbitrary min(limit,1024), detached ACKED
+refresh uses a 4096 cap despite the exact 81-byte format, and startup read_file
+allocates entire MANIFEST/ACKED/segment file sizes before validation. The latter
+ignores the captured storage.reader_chunk_bytes policy. This requires tracing
+allocation sources as well as literal matches; the AST list alone is insufficient.
+
+Acceptance/ownership: WAL owns bounded file/frame mechanics and immutable format
+geometry. Reuse its Storage/StorageFile and one frame decoder; extract the existing
+bounded frame cursor for both normal reads and startup verification rather than
+copying another parser or imposing a new segment-size cap. Honor the captured
+reader chunk floor, extending only to a validated single-frame size under the
+existing wire ceiling; old valid large frames/segments must remain readable.
+ACKED and MANIFEST allocations use their format-owned bounds. Keep the caller's
+existing row Limit and allocate output only for actual returned records, without
+an independent initial-reservation cutoff. No new deployment setting, store,
+service, dependency, file/TUI policy fork, WAL format or default migration.
+
+Preserve every frame CRC/hash/link/sequence/head check, index offsets, exact torn
+bytes, repair ordering, no-ACK-before-sync, last-segment damage classification,
+recovery budget and read-only behavior. Reject malformed metadata before large
+allocation. Test actual positional read sizes with disposable tracking storage,
+old data under a small chunk floor, corruption/truncation/trailing metadata,
+writer recovery versus detached read-only behavior and empty/beyond-head reads.
+Run pinned scoped WAL fmt/Clippy/reader/open/known-answer/writer tests, native CLI
+read/verify and portable follow-up. Existing UI loading/failure/evidence paths
+stay shared; no new UI setting is warranted for format arithmetic. Any unqualified
+index growth/retention, physical power loss, platform or remaining owner remains
+explicit; no whole-system bounded-memory or full-configuration claim.
+
+WAL allocation evidence and mandatory review (2026-11-08):
+
+- VERIFIED scope/ownership: private main f0cb5e1, existing user settings.rs and
+  local-demo.ps1 untouched. Shared WAL mechanics only; no protocol/vendor/UI/OS
+  dispatch or new dependency. Ordinary row reads and startup/recovery use the
+  same FrameCursor and existing frame decoder/Storage ports.
+- VERIFIED diagnosis: native regression failed before production edits: startup
+  requested 1704 bytes with a one-byte floor and largest frame/header 136 bytes.
+  Afterward actual read requests stay within the captured floor/single-frame
+  envelope. Existing small-buffer/replay tests preserve previously written data.
+- VERIFIED configuration/literals: captured storage.reader_chunk_bytes remains
+  the single read-buffer policy; fixed ACKED 81 and MANIFEST u16 envelope sizes
+  are format definitions, zero/offset arithmetic structural. Caller Limit bounds
+  returned rows; empty/beyond-head reads now reserve zero output rows. No new
+  settings/schema/authority/activation or operator editing path was introduced.
+  Previous file/TUI setting action is retained; this pass proves its WAL consumer.
+- VERIFIED safety/security: oversized metadata rejected before any content read;
+  read-only fixture bytes unchanged, detached ACKED refresh rejects oversize.
+  Fallible byte reservation reports allocation failure. Frame CRC/hash/sequence,
+  independent ACKED prefix, torn bytes/repair order and recovery allowance remain
+  intact. Startup and read use a pinned file size, avoiding a size/read reopen.
+- VERIFIED native gate: pinned fmt check, WAL all-target Clippy -D warnings,
+  lib/reader/open/known_answer/writer suites, additional detached-refresh regression
+  and native binary build. Logs TEMP/kyubi-wal-allocation-{red,fmt,clippy,tests,
+  refresh,build}.log. The red failure was the reproduced bug, not a waived gate;
+  initial mechanical Clippy failures were corrected before the passing gate.
+- VERIFIED CLI outcome: rebuilt kyubi verify/read against the retained supervision
+  fixture through its explicit runtime-channels.toml. All 48 records verify,
+  ACKED remains47, read shows the two latest readings. Every WAL file SHA-256
+  unchanged. An initial read without the fixture config correctly refused the
+  unavailable default configuration database; using the fixture authority passed.
+  Logs TEMP/kyubi-wal-allocation-native-{verify,read}.log.
+- VERIFIED portable scope: Linux x86_64 WalReads fmt/Clippy and the same scoped
+  WAL suites pass; log TEMP/kyubi-certificate-check-c613fd7009de4a83bd6a7c44efb84645.log.
+  The later detached-refresh test is additionally verified natively. Hardware Pi,
+  ARM/macOS and physical power-loss/soak qualification remain UNFINISHED.
+- NOT APPLICABLE adapter-package installation and new presentation: no adapter
+  contract or operator layout changed; existing loading/error/evidence UI remains.
+  This is an internal shared-read correction, not a new TUI qualification claim.
+- UNFINISHED overall closure: startup index/history cardinality and retention,
+  other operating owners and all outstanding checklist items below. Bounded
+  buffers do not establish total bounded process memory or regulatory compliance.
+
 ### Expanded pre-closure literal audit and supervisor acceptance (2026-11-08)
 
 Before editing: private main 841a134, origin/status and user-owned files verified;

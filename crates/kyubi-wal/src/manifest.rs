@@ -16,6 +16,13 @@ use crate::format::{FormatError, be_u32, check_magic, crc};
 pub const MANIFEST_MAGIC: [u8; 4] = *b"SWLM";
 /// The manifest version this build writes and reads.
 pub const MANIFEST_VERSION: u8 = 1;
+/// Largest possible v1 envelope, derived from its u16 identifier length and field widths.
+pub const MAX_MANIFEST_LEN: usize = MANIFEST_MAGIC.len()
+    + std::mem::size_of::<u8>()
+    + std::mem::size_of::<u8>()
+    + std::mem::size_of::<u16>()
+    + u16::MAX as usize
+    + std::mem::size_of::<u32>();
 
 /// How a log is written. Fixed when the log is created. Codes are stored and never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

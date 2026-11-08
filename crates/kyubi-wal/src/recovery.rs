@@ -29,11 +29,12 @@ use kyubi_core::{
     Alarm, AlarmKind, AlarmSite, ChainError, ChainFault, ChainHead, Hash32, LogId, RecordRef, SeqId,
 };
 
-use crate::acked::AckedHead;
+use crate::acked::{ACKED_LEN, AckedHead};
 use crate::config::WalConfig;
 use crate::error::SegmentError;
+use crate::file_read::{self, FileReadError, FrameCursor};
 use crate::format::FormatError;
-use crate::frame::{FrameRead, read_frame};
+use crate::frame::FrameRead;
 use crate::fs_kind::is_trusted;
 use crate::header::{SEGMENT_HEADER_LEN, SegmentHeader};
 use crate::manifest::{LogMode, Manifest};
@@ -588,21 +589,23 @@ fn segments_in(names: &[String]) -> Vec<(SeqId, String)> {
         .collect()
 }
 
-fn read_file(storage: &dyn Storage, path: &Path) -> io::Result<Vec<u8>> {
-    let file = storage.open_read(path)?;
-    let size = usize::try_from(file.size()?)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "file too large"))?;
-    let mut buf = vec![0u8; size];
-    file.read_exact_at(&mut buf, 0)?;
-    Ok(buf)
-}
-
 fn check_manifest(config: &WalConfig, expected: &Manifest) -> Result<(), OpenError> {
     let path = config.dir.join(MANIFEST_FILE);
-    let bytes = read_file(config.storage.as_ref(), &path).map_err(|source| OpenError::Io {
-        op: "read",
-        path,
-        source,
+    let bytes = file_read::metadata(
+        config.storage.as_ref(),
+        &path,
+        crate::manifest::MAX_MANIFEST_LEN,
+        "manifest",
+    )
+    .map_err(|error| match error {
+        FileReadError::Io(source) => OpenError::Io {
+            op: "read",
+            path: path.clone(),
+            source,
+        },
+        FileReadError::Format { error, .. } => {
+            corrupt(config, None, 0, CorruptionKind::Manifest(error))
+        }
     })?;
     let found = Manifest::decode(&bytes)
         .map_err(|e| corrupt(config, None, 0, CorruptionKind::Manifest(e)))?;
@@ -619,10 +622,21 @@ fn check_manifest(config: &WalConfig, expected: &Manifest) -> Result<(), OpenErr
 
 fn read_acked(config: &WalConfig) -> Result<AckedHead, OpenError> {
     let path = config.dir.join(ACKED_FILE);
-    let bytes = read_file(config.storage.as_ref(), &path).map_err(|source| OpenError::Io {
-        op: "read",
-        path,
-        source,
+    let bytes = file_read::metadata(
+        config.storage.as_ref(),
+        &path,
+        ACKED_LEN,
+        "acknowledged head",
+    )
+    .map_err(|error| match error {
+        FileReadError::Io(source) => OpenError::Io {
+            op: "read",
+            path: path.clone(),
+            source,
+        },
+        FileReadError::Format { error, .. } => {
+            corrupt(config, None, 0, CorruptionKind::AckedHead(error))
+        }
     })?;
     let acked = AckedHead::decode(&bytes)
         .map_err(|e| corrupt(config, None, 0, CorruptionKind::AckedHead(e)))?;
@@ -804,13 +818,21 @@ fn scan(
             offset,
             kind,
         };
-        let buf = read_file(config.storage.as_ref(), &path).map_err(|source| {
+        let io = |source| {
             Damage::Io(Box::new(OpenError::Io {
                 op: "read",
                 path: path.clone(),
                 source,
             }))
-        })?;
+        };
+        let file = config.storage.open_read(&path).map_err(io)?;
+        let size = file.size().map_err(io)?;
+        let buf = file_read::read_range(
+            file.as_ref(),
+            0,
+            size.min(SEGMENT_HEADER_LEN as u64) as usize,
+        )
+        .map_err(io)?;
         let header = SegmentHeader::decode(&buf)
             .map_err(|e| corrupt(0, CorruptionKind::SegmentHeader(e)))?;
         if !header.belongs_to(log) {
@@ -853,15 +875,30 @@ fn scan(
             ));
         }
 
-        let mut offset = SEGMENT_HEADER_LEN;
+        drop(buf);
+        let mut cursor = FrameCursor::new(
+            file,
+            SEGMENT_HEADER_LEN as u64,
+            size,
+            config.read_policy.reader_chunk_bytes.get(),
+        );
+        let mut offset = SEGMENT_HEADER_LEN as u64;
         let mut last_id = None;
         let mut frames_in_segment: u64 = 0;
         loop {
-            let rest = &buf[offset..];
-            if rest.is_empty() {
-                break;
-            }
-            let damaged = match read_frame(rest) {
+            let frame = match cursor.next_frame() {
+                Ok(None) => break,
+                Ok(Some((at, frame))) => {
+                    debug_assert_eq!(at, offset);
+                    Ok(frame)
+                }
+                Err(FileReadError::Io(source)) => return Err(io(source)),
+                Err(FileReadError::Format { offset: at, error }) => {
+                    debug_assert_eq!(at, offset);
+                    Err(error)
+                }
+            };
+            let damaged = match frame {
                 Ok(FrameRead::Complete { envelope, len }) => {
                     let fail = |fault| {
                         Damage::Chain(ChainError {
@@ -891,7 +928,7 @@ fn scan(
                         index.entries.push(IndexEntry {
                             id: envelope.id(),
                             segment: segment_index,
-                            offset: offset as u64,
+                            offset,
                         });
                     }
                     if Some(envelope.id()) == acked_id {
@@ -904,7 +941,7 @@ fn scan(
                     last_id = Some(reached.id());
                     records += 1;
                     frames_in_segment += 1;
-                    offset += len;
+                    offset += len as u64;
                     continue;
                 }
                 Ok(FrameRead::Incomplete { .. }) => None,
@@ -916,20 +953,20 @@ fn scan(
                 Err(e) => Some(e),
             };
             if let Some(e) = damaged {
-                return Err(corrupt(offset as u64, CorruptionKind::Frame(e)));
+                return Err(corrupt(offset, CorruptionKind::Frame(e)));
             }
             if !is_last {
                 // A sealed segment ends exactly at a frame boundary.
                 return Err(corrupt(
-                    offset as u64,
+                    offset,
                     CorruptionKind::Frame(FormatError::Truncated {
                         what: "frame",
                         needed: crate::frame::FRAME_HEADER_LEN,
-                        available: rest.len(),
+                        available: usize::try_from(size - offset).unwrap_or(usize::MAX),
                     }),
                 ));
             }
-            let bytes = rest.len() as u64;
+            let bytes = size - offset;
             let max = config.max_batch_bytes as u64;
             if bytes > max {
                 // The previous writer may have used a larger batch allowance.
@@ -947,15 +984,15 @@ fn scan(
             }
             torn = Some(Torn {
                 segment_index,
-                offset: offset as u64,
-                bytes: rest.to_vec(),
+                offset,
+                bytes: cursor.read_range(offset, bytes as usize).map_err(io)?,
             });
             break;
         }
         infos.push(SegmentInfo {
             first_id: *named,
             path,
-            len: offset as u64,
+            len: offset,
             last_id,
         });
     }

@@ -464,3 +464,44 @@ async fn captured_writer_batch_budget_refuses_excess_without_sealing_or_losing_p
     assert_eq!(rows.len(), 2);
     assert_eq!(reader.durable_head().unwrap(), before);
 }
+
+#[tokio::test]
+async fn idle_and_past_head_readers_reserve_no_rows_before_finding_data() {
+    let e = env();
+    let mut writer = e.writer(e.builder()).await;
+    let live = writer.reader();
+    let empty = live.rows_since_blocking(None, limit(10000)).unwrap();
+    assert!(empty.is_empty());
+    assert_eq!(
+        empty.capacity(),
+        0,
+        "idle polling must not reserve nonexistent result rows"
+    );
+    let envelopes = writer.append(sample_records(1..3)).await.unwrap();
+    writer.close().await.unwrap();
+    let detached = e.detached();
+    for reader in [&live, &detached] {
+        let empty = reader
+            .rows_since_blocking(Some(envelopes[1].id()), limit(10000))
+            .unwrap();
+        assert!(empty.is_empty());
+        assert_eq!(empty.capacity(), 0);
+    }
+}
+
+#[tokio::test]
+async fn detached_acked_refresh_rejects_oversized_metadata_before_reading() {
+    use kyubi_wal::{acked::ACKED_LEN, names::ACKED_FILE};
+    let e = env();
+    let writer = e.writer(e.builder()).await;
+    let reader = e.detached();
+    let path = e.dir.path().join(ACKED_FILE);
+    let malformed = vec![0; ACKED_LEN + 1];
+    std::fs::write(&path, &malformed).unwrap();
+    e.faults.track_reads();
+    assert!(reader.acked_head().is_err());
+    assert_eq!(e.faults.largest_read_for(ACKED_FILE), None);
+    assert_eq!(std::fs::read(&path).unwrap(), malformed);
+    drop(reader);
+    drop(writer);
+}

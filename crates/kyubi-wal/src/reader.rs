@@ -27,9 +27,10 @@ use kyubi_core::{
 };
 use tokio::sync::watch;
 
-use crate::acked::AckedHead;
+use crate::acked::{ACKED_LEN, AckedHead};
 use crate::config::WalConfig;
 use crate::error::WalError;
+use crate::file_read::{self, FileReadError};
 use crate::header::{SEGMENT_HEADER_LEN, SegmentHeader};
 use crate::names::{ACKED_FILE, parse_segment_file_name};
 use crate::read::{self, AlarmTarget, ReplayStream};
@@ -154,7 +155,7 @@ impl WalReader {
         limit: Limit,
     ) -> Result<Vec<Envelope>, ReadError> {
         let limit = limit.get() as usize;
-        let mut rows = Vec::with_capacity(limit.min(1024));
+        let mut rows = Vec::new();
         self.visit_since_blocking(since, |envelope| {
             rows.push(envelope);
             rows.len() < limit
@@ -253,15 +254,20 @@ fn refresh(config: &WalConfig, state: &mut Published) -> Result<(), ReadError> {
 
 fn read_acked(storage: &dyn Storage, config: &WalConfig) -> Result<Option<AckedHead>, ReadError> {
     let path = config.dir.join(ACKED_FILE);
-    let file = match storage.open_read(&path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(io_error(&path, e)),
+    let bytes = match file_read::metadata(storage, &path, ACKED_LEN, "acknowledged head") {
+        Ok(bytes) => bytes,
+        Err(FileReadError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(FileReadError::Io(error)) => return Err(io_error(&path, error)),
+        Err(FileReadError::Format { error, .. }) => {
+            return Err(ReadError::Storage(Box::new(WalError::Damaged {
+                segment: SeqId::FIRST,
+                offset: 0,
+                reason: format!("unreadable ACKED: {error}"),
+            })));
+        }
     };
-    let size = file.size().map_err(|e| io_error(&path, e))?;
-    let mut bytes = vec![0u8; usize::try_from(size).unwrap_or(usize::MAX).min(4096)];
-    file.read_exact_at(&mut bytes, 0)
-        .map_err(|e| io_error(&path, e))?;
     let acked = AckedHead::decode(&bytes).map_err(|e| {
         ReadError::Storage(Box::new(WalError::Damaged {
             segment: SeqId::FIRST,

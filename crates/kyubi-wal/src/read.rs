@@ -23,10 +23,11 @@ use kyubi_core::{
 
 use crate::config::Clock;
 use crate::error::WalError;
+use crate::file_read::{FileReadError, FrameCursor};
 use crate::format::FormatError;
-use crate::frame::{FrameRead, read_frame};
+use crate::frame::FrameRead;
 use crate::header::{SEGMENT_HEADER_LEN, SegmentHeader};
-use crate::storage::{Storage, StorageFile};
+use crate::storage::Storage;
 use crate::writer::Published;
 
 /// Why a read stopped.
@@ -129,58 +130,35 @@ pub(crate) fn raise(failure: &ReadFailure, log: &LogId, alarms: &dyn AlarmSink, 
 
 /// Reads frames of one segment between `offset` and `end`, a chunk at a time.
 struct SegmentReader {
-    chunk_bytes: usize,
-    file: Box<dyn StorageFile>,
+    cursor: FrameCursor,
     path: PathBuf,
     segment: SeqId,
-    end: u64,
-    buf: Vec<u8>,
-    /// File offset of `buf[0]`.
-    buf_at: u64,
-    cursor: usize,
 }
-
 impl SegmentReader {
     fn next(&mut self) -> Result<Option<(u64, Envelope)>, ReadFailure> {
-        loop {
-            let at = self.buf_at + self.cursor as u64;
-            if at >= self.end {
-                return Ok(None);
+        match self.cursor.next_frame() {
+            Ok(None) => Ok(None),
+            Ok(Some((at, FrameRead::Complete { envelope, .. }))) => Ok(Some((at, envelope))),
+            Ok(Some((at, FrameRead::Incomplete { needed, available }))) => {
+                Err(ReadFailure::Damaged {
+                    segment: self.segment,
+                    offset: at,
+                    error: FormatError::Truncated {
+                        what: "frame",
+                        needed,
+                        available,
+                    },
+                })
             }
-            let damaged = |error| ReadFailure::Damaged {
+            Err(FileReadError::Io(source)) => Err(ReadFailure::Io {
+                path: self.path.clone(),
+                source,
+            }),
+            Err(FileReadError::Format { offset, error }) => Err(ReadFailure::Damaged {
                 segment: self.segment,
-                offset: at,
+                offset,
                 error,
-            };
-            match read_frame(&self.buf[self.cursor..]) {
-                Ok(FrameRead::Complete { envelope, len }) => {
-                    self.cursor += len;
-                    return Ok(Some((at, envelope)));
-                }
-                Ok(FrameRead::Incomplete { needed, .. }) => {
-                    let remaining = self.end - at;
-                    if (needed as u64) > remaining {
-                        // The durable range holds only whole frames.
-                        return Err(damaged(FormatError::Truncated {
-                            what: "frame",
-                            needed,
-                            available: remaining as usize,
-                        }));
-                    }
-                    let want = needed.max(self.chunk_bytes).min(remaining as usize);
-                    let mut buf = vec![0u8; want];
-                    self.file
-                        .read_exact_at(&mut buf, at)
-                        .map_err(|source| ReadFailure::Io {
-                            path: self.path.clone(),
-                            source,
-                        })?;
-                    self.buf = buf;
-                    self.buf_at = at;
-                    self.cursor = 0;
-                }
-                Err(error) => return Err(damaged(error)),
-            }
+            }),
         }
     }
 }
@@ -249,14 +227,9 @@ pub(crate) fn visit_with_policy(
             expected = Some(header.first_id);
         }
         let mut reader = SegmentReader {
-            chunk_bytes: policy.reader_chunk_bytes.get(),
-            file,
+            cursor: FrameCursor::new(file, offset, info.len, policy.reader_chunk_bytes.get()),
             path: info.path.clone(),
             segment: info.first_id,
-            end: info.len,
-            buf: Vec::new(),
-            buf_at: offset,
-            cursor: 0,
         };
         while let Some((_, envelope)) = reader.next()? {
             if let Some(expected) = expected

@@ -121,6 +121,7 @@ struct Shared {
     ops: Vec<Op>,
     filesystem: Option<String>,
     gate: Option<SyncGate>,
+    reads: Option<std::collections::BTreeMap<String, usize>>,
 }
 
 #[derive(Debug, Default)]
@@ -199,6 +200,21 @@ impl FaultyStorage {
     /// Every operation attempted so far, in order.
     pub fn ops(&self) -> Vec<Op> {
         self.shared.lock().unwrap().ops.clone()
+    }
+
+    /// Start a fresh per-file maximum positional-read observation (test support only).
+    pub fn track_reads(&self) {
+        self.shared.lock().unwrap().reads = Some(Default::default());
+    }
+    /// Largest actual read request for this filename since tracking started.
+    pub fn largest_read_for(&self, name: &str) -> Option<usize> {
+        self.shared
+            .lock()
+            .unwrap()
+            .reads
+            .as_ref()
+            .and_then(|reads| reads.get(name))
+            .copied()
     }
 
     /// Holds the next `sync_data` until the returned gate is released.
@@ -356,6 +372,10 @@ impl StorageFile for FaultyFile {
     }
 
     fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()> {
+        if let Some(reads) = &mut self.storage.shared.lock().unwrap().reads {
+            let largest = reads.entry(self.name.clone()).or_default();
+            *largest = (*largest).max(buf.len());
+        }
         self.inner.read_exact_at(buf, offset)
     }
 
