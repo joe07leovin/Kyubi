@@ -149,6 +149,8 @@ pub struct OpcUaDevice {
     pub history: super::HistoryReadPolicy,
     /// Source handoff and service request budgets captured at device admission.
     pub read_limits: super::ReadLimits,
+    /// Optional explicit SDK policy; absence retains the frozen 0.19.0 interpretation.
+    pub sdk: Option<super::SdkLimits>,
     /// The channels subscribed, in file order. May be empty (browse only).
     pub channels: Vec<OpcUaChannel>,
 }
@@ -613,6 +615,12 @@ pub enum Problem {
         /// Fixed diagnostic without field values.
         reason: String,
     },
+    /// SDK policy did not satisfy its declared or wire constraints.
+    #[error("{reason}")]
+    SdkLimits {
+        /// Bounded diagnostic without submitted values.
+        reason: String,
+    },
     /// Invalid native read policy.
     #[error("{reason}")]
     ReadLimits {
@@ -800,6 +808,8 @@ struct RawDevice {
     history: super::HistoryReadPolicy,
     #[serde(default)]
     read_limits: super::ReadLimits,
+    #[serde(default)]
+    sdk: Option<super::SdkLimits>,
     #[serde(default)]
     channel: Vec<RawChannel>,
 }
@@ -1064,6 +1074,10 @@ impl RawDevice {
         self.read_limits
             .validate()
             .map_err(|reason| at(Problem::ReadLimits { reason }))?;
+        self.sdk
+            .unwrap_or_else(super::SdkLimits::legacy_019)
+            .validate()
+            .map_err(|reason| at(Problem::SdkLimits { reason }))?;
         let id = DeviceId::new(self.id.as_str()).map_err(|_| at(Problem::EmptyDeviceId))?;
         let endpoint = EndpointUrl::parse(&self.endpoint).map_err(at)?;
         let security = validate_security(self.security, self.pki_dir).map_err(at)?;
@@ -1175,6 +1189,7 @@ impl RawDevice {
             browse,
             history: self.history,
             read_limits: self.read_limits,
+            sdk: self.sdk,
             channels,
         })
     }
@@ -1443,6 +1458,10 @@ pub struct OpcUaDeviceBuilder {
 }
 
 impl OpcUaDevice {
+    /// Captured SDK behavior; absent historical policy never follows new defaults.
+    pub fn sdk_policy(&self) -> super::SdkLimits {
+        self.sdk.unwrap_or_else(super::SdkLimits::legacy_019)
+    }
     /// A builder for a device with this id and endpoint.
     pub fn builder(id: impl Into<String>, endpoint: impl Into<String>) -> OpcUaDeviceBuilder {
         OpcUaDeviceBuilder {
@@ -1469,6 +1488,7 @@ impl OpcUaDevice {
                 browse: RawBrowse::default(),
                 history: super::HistoryReadPolicy::default(),
                 read_limits: super::ReadLimits::default(),
+                sdk: None,
                 channel: Vec::new(),
             },
         }
@@ -1613,6 +1633,11 @@ impl OpcUaDeviceBuilder {
     /// Subject requests affect explicit certificate creation, never automatic rotation.
     pub fn certificate_subject(mut self, subject: super::CertificateSubject) -> Self {
         self.raw.certificate_subject = subject;
+        self
+    }
+    /// Set a complete explicit SDK policy, admitted by the normal device validator.
+    pub fn sdk_limits(mut self, limits: super::SdkLimits) -> Self {
+        self.raw.sdk = Some(limits);
         self
     }
     /// Capture read budgets; build applies the same validation as a file load.

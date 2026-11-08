@@ -1,0 +1,15 @@
+# Frozen interpretation of absent SDK policy for async-opcua 0.19.0.
+# Do not replace these with future shipped defaults or rewrite historical revisions.
+version = 1
+max_array_length = 1000
+max_string_length = 65535
+max_byte_string_length = 65535
+max_chunk_count = 5
+max_chunk_size = 65535
+max_incoming_chunk_size = 65535
+max_message_size = 327675
+channel_lifetime_ms = 60000
+session_lease_ms = 60000
+request_timeout_ms = 60000
+publish_timeout_ms = 60000
+min_publish_interval_ms = 100

@@ -53,6 +53,20 @@ again. Existing collection-only callers keep their prior behavior. A mapping
 export containing unrelated discovered nodes must first be scoped to the
 exported collection catalog; it cannot silently add unselected sources.
 
+The native adapter also declares SDK decoding, chunk/message, channel/session,
+request/Publish deadline and batching settings in this same form (SDK-labelled
+fields). Ctrl+D explains units, limits and activation. They are adapter policy;
+other adapters provide their own declarations without shared screen changes.
+The exported `tuning.sdk` document is a complete versioned group (`version = 1`),
+with machine keys matching those SDK fields without their `sdk_` prefix. Missing
+or unknown fields in a supplied group are errors. An absent historical group
+retains the frozen async-opcua 0.19.0 limits; it does not silently acquire later
+shipped defaults. Reviewing the form makes those actual values explicit. Both
+endpoint testing and the live session consume the validated captured policy.
+Saving requests runtime validation/worker handover, not immediate adoption by an
+already running session. Verify activation status or restart the collector.
+These controls cannot enable automatic trust or replace private identity material.
+
 This is existing native connection editing, not installed-package adapter hosting.
 Verification evidence is tracked in configuration-audit.md.
 

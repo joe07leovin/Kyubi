@@ -40,6 +40,9 @@ pub struct SetupTuning {
     /// Optional read-path budgets; absent in historical proposals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_limits: Option<super::ReadLimits>,
+    /// Optional strict SDK policy; absence preserves historical serialized tuning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sdk: Option<super::SdkLimits>,
     /// Public subject metadata for the next explicit certificate creation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub certificate_subject: Option<super::CertificateSubject>,
@@ -89,6 +92,7 @@ impl SetupOptions {
     /// Existing settings retain their original requested values, not server revisions.
     /// Identity and authentication are interpreted only by their existing adapter.
     pub fn values_from_document(device: &toml::Table) -> Result<BTreeMap<String, String>, String> {
+        let sdk_values = super::SdkLimits::from_document(device)?.values()?;
         let declaration: toml::Value = toml::from_str(super::SETUP_DECLARATION)
             .map_err(|_| "Invalid bundled adapter declaration")?;
         let fields = declaration["adapter"]["fields"]
@@ -97,6 +101,16 @@ impl SetupOptions {
         let mut values = BTreeMap::new();
         for field in fields {
             let id = field["id"].as_str().ok_or("Missing adapter field ID")?;
+            if id.starts_with("sdk_") {
+                values.insert(
+                    id.into(),
+                    sdk_values
+                        .get(id)
+                        .ok_or("Missing native SDK setting")?
+                        .clone(),
+                );
+                continue;
+            }
             let (group, key) = match id {
                 "trust_directory" => (None, "pki_dir"),
                 "connect_timeout_ms" => (Some("timeouts"), "connect_ms"),
@@ -220,6 +234,7 @@ impl SetupOptions {
         let history = super::HistoryReadPolicy::take_settings(&mut remaining)?;
         let read_limits = super::ReadLimits::take_settings(&mut remaining)?;
         let certificate_subject = super::CertificateSubject::take_settings(&mut remaining)?;
+        let sdk = super::SdkLimits::take_settings(&mut remaining)?;
         if !remaining.is_empty() {
             return Err("Unknown OPC UA adapter setting".into());
         }
@@ -237,6 +252,7 @@ impl SetupOptions {
                 delivery_queue_publish_margin,
                 history,
                 read_limits,
+                sdk,
                 certificate_subject,
             },
         })
@@ -318,6 +334,9 @@ impl SetupTuning {
         if let Some(limits) = self.read_limits {
             builder = builder.read_limits(limits);
         }
+        if let Some(sdk) = self.sdk {
+            builder = builder.sdk_limits(sdk);
+        }
         builder
     }
     /// Plain labelled review details, never a raw transport document.
@@ -366,6 +385,9 @@ impl SetupTuning {
         }
         if let Some(subject) = &self.certificate_subject {
             lines.push(subject.summary());
+        }
+        if let Some(sdk) = self.sdk {
+            lines.push(sdk.summary());
         }
         lines.join("\n")
     }

@@ -8,6 +8,122 @@ use kyubi_core::{ActorId, PayloadEncoding};
 mod certificate_fixture;
 
 #[test]
+fn live_native_sdk_policy_uses_f1_review_reopens_and_collects_sealed_evidence() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let Some(config) = std::env::var_os("KYUBI_TEST_SDK_SETTINGS_CONFIG") else {
+        return;
+    };
+    let config = PathBuf::from(config);
+    let bytes = std::fs::read(&config).unwrap();
+    let active = load(&config).unwrap();
+    let edge = active.edge_id(None).unwrap();
+    assert_eq!(
+        edge.as_str(),
+        "sdk-settings-check",
+        "disposable fixture only"
+    );
+    let original = active.opcua.devices[0].clone();
+    let mut backend = Backend::new(&config, Some("sdk-settings-proof".into())).unwrap();
+    let schema = backend.setup_adapters().unwrap().remove(0);
+    let (opening, _) = backend.edit_connection_settings(&original.id).unwrap();
+    let expected = kyubi_connectors::opcua::SdkLimits {
+        max_array_length: 777,
+        max_string_length: 32768,
+        max_byte_string_length: 49152,
+        max_chunk_count: 8,
+        max_chunk_size: 16384,
+        max_incoming_chunk_size: 24576,
+        max_message_size: 131072,
+        channel_lifetime_ms: 120000,
+        session_lease_ms: 45000,
+        request_timeout_ms: 9000,
+        publish_timeout_ms: 11000,
+        min_publish_interval_ms: 37,
+        ..Default::default()
+    };
+    let requested = expected.values().unwrap();
+    assert_ne!(
+        original.sdk_policy(),
+        expected,
+        "reset this owned fixture before repeating"
+    );
+    let mut edits = requested
+        .iter()
+        .map(|(name, value)| {
+            (
+                schema
+                    .fields
+                    .iter()
+                    .position(|field| &field.id == name)
+                    .unwrap(),
+                name,
+                value,
+            )
+        })
+        .collect::<Vec<_>>();
+    edits.sort_by_key(|edit| edit.0);
+    let mut shell =
+        kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    shell.key(key(KeyCode::Char('E')));
+    let mut selected = 0;
+    for (index, name, value) in &edits {
+        while selected < *index {
+            shell.key(key(KeyCode::Tab));
+            selected += 1;
+        }
+        for _ in opening.values[*name].chars() {
+            shell.key(key(KeyCode::Backspace));
+        }
+        for ch in value.chars() {
+            shell.key(key(KeyCode::Char(ch)));
+        }
+    }
+    shell.key(key(KeyCode::Enter));
+    let deadline = std::time::Instant::now() + Duration::from_secs(45);
+    loop {
+        shell.tick();
+        if matches!(&shell.configure.screen,kyubi_tui::workspace::Screen::Setup(form) if form.ready_for_review())
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "SDK settings test did not pass"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(
+        matches!(&shell.configure.screen,kyubi_tui::workspace::Screen::Setup(form) if form.reviewing())
+    );
+    shell.key(key(KeyCode::Char('y')));
+    assert!(matches!(
+        shell.configure.screen,
+        kyubi_tui::workspace::Screen::Review
+    ));
+    drop(shell);
+    let active = load(&config).unwrap();
+    let device = active.opcua.devices[0].clone();
+    assert_eq!(device.sdk, Some(expected));
+    assert_eq!(device.read_limits, original.read_limits);
+    assert_eq!(device.history, original.history);
+    assert_eq!(device.security, original.security);
+    assert_eq!(device.identity, original.identity);
+    assert_eq!(device.channels.len(), original.channels.len());
+    assert_eq!(std::fs::read(&config).unwrap(), bytes);
+    let reopened = Backend::new(&config, None)
+        .unwrap()
+        .edit_connection_settings(&device.id)
+        .unwrap()
+        .0;
+    for (key, value) in requested {
+        assert_eq!(reopened.values[&key], value);
+    }
+    collect_settings_device(device, edge);
+}
+
+#[test]
 fn component_settings_preserve_the_supported_legacy_store_location() {
     let (_dir, config) = fixture();
     let legacy = config.with_file_name("mapping.csv");
@@ -591,7 +707,8 @@ fn reviewed_settings_extension_rejects_bad_targets_missing_groups_and_invalid_va
 
 #[test]
 fn existing_settings_file_review_binds_exact_bytes_and_preserves_the_prior_revision() {
-    for resource in [false, true] {
+    for case in ["connection", "resource", "sdk"] {
+        let resource = case == "resource";
         let (dir, config) = fixture();
         let mut backend = Backend::new(&config, None).unwrap();
         let mut draft = if resource {
@@ -617,6 +734,11 @@ fn existing_settings_file_review_binds_exact_bytes_and_preserves_the_prior_revis
             .into(),
             if resource { "17" } else { "3" }.into(),
         );
+        if case == "sdk" {
+            draft
+                .values
+                .insert("sdk_request_timeout_ms".into(), "9000".into());
+        }
         let (candidate, active, _) =
             settings_candidate(&config, backend.editing_settings.as_ref().unwrap(), &draft)
                 .unwrap();
@@ -671,6 +793,11 @@ fn existing_settings_file_review_binds_exact_bytes_and_preserves_the_prior_revis
         let active = load(&config).unwrap();
         if resource {
             assert_eq!(active.opcua.devices[0].channels[0].queue_size.get(), 17);
+        } else if case == "sdk" {
+            assert_eq!(
+                active.opcua.devices[0].sdk.unwrap().request_timeout_ms,
+                9000
+            );
         } else {
             assert_eq!(
                 active.opcua.devices[0]

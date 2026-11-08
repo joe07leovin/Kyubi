@@ -320,6 +320,7 @@ impl ReadOnlySession {
             source: opcua::types::Error::new(StatusCode::BadConfigurationError, reason),
         };
         device.read_limits.validate().map_err(invalid_policy)?;
+        device.sdk_policy().validate().map_err(invalid_policy)?;
         let probe_interval = device
             .read_limits
             .probe_interval(device.timeouts.dead_session)
@@ -735,7 +736,7 @@ fn client_builder(
     probe_interval: Duration,
 ) -> ClientBuilder {
     let name = format!("kyubi:{edge}:{}", device.id);
-    ClientBuilder::new()
+    let builder = ClientBuilder::new()
         .application_name("Kyubi")
         .application_uri(format!("urn:{name}"))
         .product_uri("urn:kyubi")
@@ -751,7 +752,8 @@ fn client_builder(
         // Each success shows the session alive (ADR 0013); failures alone
         // never close it: the driver decides from what it hears.
         .keep_alive_interval(probe_interval)
-        .max_failed_keep_alive_count(0)
+        .max_failed_keep_alive_count(0);
+    device.sdk_policy().apply(builder)
 }
 
 /// Checks the server certificate offered with `endpoint` against the
@@ -986,6 +988,91 @@ fn policy_name(policy: SecurityPolicy) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn captured_sdk_policy_reaches_both_client_builder_uses_and_keeps_legacy_defaults() {
+        use crate::opcua::SdkLimits;
+        let legacy = OpcUaDevice::builder("sdk-default", "opc.tcp://127.0.0.1:9")
+            .build()
+            .unwrap();
+        assert!(legacy.sdk.is_none());
+        let edge = EdgeId::new("sdk-test").unwrap();
+        let capture = |device: &OpcUaDevice| {
+            toml::Value::try_from(
+                client_builder(
+                    device,
+                    &edge,
+                    PathBuf::from("unused-test-pki"),
+                    Duration::from_secs(1),
+                )
+                .into_config(),
+            )
+            .unwrap()
+        };
+        let old = capture(&legacy);
+        let pinned = toml::Value::try_from(ClientBuilder::new().into_config()).unwrap();
+        assert_eq!(old["decoding_options"], pinned["decoding_options"]);
+        for key in [
+            "channel_lifetime",
+            "session_timeout",
+            "request_timeout",
+            "publish_timeout",
+            "min_publish_interval",
+        ] {
+            assert_eq!(old[key], pinned[key], "frozen 0.19.0 interpretation: {key}");
+        }
+        let sdk = SdkLimits {
+            max_array_length: 777,
+            max_string_length: 32768,
+            max_byte_string_length: 49152,
+            max_chunk_count: 8,
+            max_chunk_size: 16384,
+            max_incoming_chunk_size: 24576,
+            max_message_size: 131072,
+            channel_lifetime_ms: 120000,
+            session_lease_ms: 45000,
+            request_timeout_ms: 9000,
+            publish_timeout_ms: 11000,
+            min_publish_interval_ms: 37,
+            ..Default::default()
+        };
+        let device = OpcUaDevice::builder("sdk-explicit", "opc.tcp://127.0.0.1:9")
+            .sdk_limits(sdk)
+            .build()
+            .unwrap();
+        let actual = capture(&device);
+        for (key, value) in [
+            ("max_array_length", 777),
+            ("max_string_length", 32768),
+            ("max_byte_string_length", 49152),
+            ("max_chunk_count", 8),
+            ("max_chunk_size", 16384),
+            ("max_incoming_chunk_size", 24576),
+            ("max_message_size", 131072),
+        ] {
+            assert_eq!(actual["decoding_options"][key].as_integer(), Some(value));
+        }
+        assert_eq!(actual["channel_lifetime"].as_integer(), Some(120000));
+        assert_eq!(actual["session_timeout"].as_integer(), Some(45000));
+        assert_eq!(actual["request_timeout"]["secs"].as_integer(), Some(9));
+        assert_eq!(actual["publish_timeout"]["secs"].as_integer(), Some(11));
+        assert_eq!(
+            actual["min_publish_interval"]["nanos"].as_integer(),
+            Some(37_000_000)
+        );
+        for key in [
+            "trust_server_certs",
+            "create_sample_keypair",
+            "recreate_subscriptions",
+        ] {
+            assert_eq!(
+                actual[key].as_bool(),
+                Some(false),
+                "SDK policy must not grant {key}"
+            );
+        }
+        assert_eq!(actual["verify_server_certs"].as_bool(), Some(true));
+    }
+
     use kyubi_core::PayloadEncoding;
     use opcua::types::{UAString, UserTokenPolicy};
 

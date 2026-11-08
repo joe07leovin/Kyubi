@@ -13,6 +13,54 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("missing adapter declaration")?;
         Ok(field["default"].as_str().ok_or("missing adapter default")?)
     };
+    let legacy_asset = "src/opcua/sdk-legacy-019.toml";
+    println!("cargo:rerun-if-changed={legacy_asset}");
+    let legacy: toml::Table = toml::from_str(&std::fs::read_to_string(legacy_asset)?)?;
+    if legacy.get("version").and_then(toml::Value::as_integer) != Some(1) {
+        return Err("Invalid frozen SDK policy version".into());
+    }
+    let mut current_sdk = String::new();
+    let mut legacy_sdk = String::new();
+    let mut sdk_count = 0;
+    for field in fields.iter().filter(|field| {
+        field["id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("sdk_"))
+    }) {
+        let id = field["id"].as_str().ok_or("Missing SDK field identity")?;
+        let key = id
+            .strip_prefix("sdk_")
+            .ok_or("Invalid SDK field identity")?;
+        let current: u64 = default(id)?.parse()?;
+        let previous = legacy
+            .get(key)
+            .and_then(toml::Value::as_integer)
+            .ok_or("Missing frozen SDK value")?;
+        let previous = u64::try_from(previous)?;
+        for value in [current, previous] {
+            let min = field["kind"]["min"]
+                .as_integer()
+                .ok_or("Missing SDK minimum")? as u64;
+            let max = field["kind"]["max"]
+                .as_integer()
+                .ok_or("Missing SDK maximum")? as u64;
+            if !(min..=max).contains(&value) {
+                return Err("SDK default exceeds its declaration".into());
+            }
+        }
+        current_sdk.push_str(&format!("{key}:{current},\n"));
+        legacy_sdk.push_str(&format!("{key}:{previous},\n"));
+        sdk_count += 1;
+    }
+    if sdk_count == 0 || legacy.len() != sdk_count + 1 {
+        return Err("SDK compatibility fields differ from the declaration".into());
+    }
+    std::fs::write(
+        std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("sdk_defaults.rs"),
+        format!(
+            "const DEFAULT_SDK_LIMITS:SdkLimits=SdkLimits{{version:SDK_POLICY_VERSION,{current_sdk}}};\nconst LEGACY_SDK_LIMITS:SdkLimits=SdkLimits{{version:1,{legacy_sdk}}};\n"
+        ),
+    )?;
     let root = default("browse_root")?;
     let depth: std::num::NonZeroU32 = default("browse_max_depth")?.parse()?;
     let nodes: std::num::NonZeroU32 = default("browse_max_nodes")?.parse()?;

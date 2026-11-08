@@ -2,6 +2,115 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Active native SDK operating policy closure (2026-11-08)
+
+Before editing: private main 95c457a, origin/status and user-owned settings.rs /
+local-demo.ps1 verified; rules/AGENTS, Windows guide and ADRs 0008/0031/0033 read.
+The complete configuration/plug-and-play checklist remains binding. This group
+covers the native implementation's inherited SDK policy, not new adapter hosting,
+business write-back or the rest of the configuration milestone.
+
+Evidence: client_builder sets security/retry ownership but leaves twelve active
+async-opcua 0.19.0 operating values implicit: array/string/byte-string limits,
+chunk count, outgoing/incoming chunk sizes, whole-message size, channel lifetime,
+server session lease, request/publish deadlines and minimum publish batching.
+Current defaults are 1000 elements; 65535-byte strings/byte strings/chunks;
+5 chunks; 327675 message bytes; 60000 ms for both lease/lifetime and both SDK
+deadlines; 100 ms batching. Native logs independently show negotiated chunk /
+message limits. Preferred locales are empty (no preference); automatic trust,
+identity creation, subscription recreation, clock-skew bypass and SDK auto-close
+remain prohibited/externally owned. Nonce/key/security-policy definitions retain
+their security-profile owners. Decoder-depth and remaining SDK paths still need
+explicit inventory/classification; no blanket closure claim is made here.
+
+Ownership/variation: the adapter owns a strict captured SDK policy and declared
+fields in its existing setup metadata. Core/shared TUI must gain no SDK names,
+methods or protocol switches. Reuse the normal F1 E / settings-file review action,
+existing SetupTuning serialization, collection revision/CAS/audit, builder and
+read-only session. Another protocol supplies its own declaration and driver.
+No new store, dependency, service or lifecycle implementation.
+
+Compatibility contract: absent SDK policy continues the frozen 0.19.0 values,
+from an adapter-owned compatibility asset, rather than future shipped defaults.
+Historical serialized tuning omits that absent group. A present sdk group is
+complete and strict; no missing-field fallback. New forms use declared current
+defaults; existing old connections display their actual frozen values. Reviewed
+explicit values survive reopen/restart and reach both endpoint discovery and the
+live client. Never alter saved trust, private identities, sources, selection,
+existing numeric groups, WAL/receipts or previously written revision bytes.
+
+Acceptance: fields declare name, meaning, unit, default, bounds and activation;
+file and common TUI share validation, labelled review, exact-byte/CAS protections
+and visible invalid/partial/corrupt input failures. Prove non-default SDK consumer
+configuration and independently captured real Hello values, plus normal native
+F1/file/reopen, collection/sealed WAL and failed-test/stale protections. Require
+finite positive wire limits; current RSA/None UACP chunk buffers obey the
+[Part 6 Hello minimum](https://reference.opcfoundation.org/specs/OPC-10000-6/7.1.2.3).
+Unsigned wire widths, signed encoded length bounds and platform allocation/timer
+representation stay fixed constraints, not arbitrary deployment ceilings. Keep
+new fields adapter-owned and capture once, without per-reading schema/file/SQL
+reads. Run scoped pinned native fmt/Clippy/tests and relevant portable follow-up;
+record every remaining full-contract item before committing only this group.
+
+#### SDK group evidence and review
+
+- VERIFIED scope/ownership: native policy stays in kyubi-connectors. Production
+  core/TUI/composition are unchanged; existing declared form, SetupTuning,
+  collection binding, revision locks/audit/CAS and session builder are reused.
+  User settings.rs and local-demo.ps1 are excluded. No new dependency/service.
+- VERIFIED configuration/compatibility: twelve fields declare units, defaults,
+  ranges/help and activation in setup.toml; SDK v1 requires a complete strict
+  group. Absent historical tuning serializes unchanged and uses frozen 0.19.0
+  values. Test compares actual SDK config against pinned defaults and checks
+  all twelve non-default consumer properties. SDK versions/profile/field IDs,
+  wire integer widths, encoded lengths and minimum RSA/None buffers are fixed
+  definitions; collection/test arithmetic and disposable values are structural
+  or fixtures. Decoder recursion policy remains unresolved, not a tunable closed
+  by this change. SDK timeout hints saturate at u32 wire maximum; local deadlines
+  remain Duration values and are also bounded by existing outer operation timers.
+- VERIFIED operator/consumer evidence: native F1 controller changed all twelve
+  fields against the loopback simulator, tested/reviewed/confirmed/reopened and
+  collected a sealed read-only record. Matching sealed/acknowledged head:
+  46c9ae262ab2d2985b2afa599aa438b53763a60bde6283631a9d0ec616d3a406.
+  Real 80x24 kyubi open terminal edited request deadline 9500 -> 9600 ms through
+  Shift+E / Enter / Ctrl+R / y. Fresh CLI export after closing retained 9600.
+  Independent loopback TCP peer captured Hello buffers 24576/16384, message
+  131072 and chunks 8. Native simulator endpoint discovery also logged negotiated
+  client limits 131072/8. No device writes occurred. Normal kyubi run reopened the
+  reviewed revision, collected one channel and negotiated those limits. Its
+  retained disposable WAL verifies 57 records with matching sealed/ACKED head
+  6ac8989a2c7ab71dd5c57e2207fb300c5b448c4e92d5377306eb2bc8aa212671.
+  Tool-terminal Ctrl+C did not stop it; only verified owned PID 18408 was killed.
+  This establishes abrupt-stop integrity, not graceful Windows shutdown or a
+  restart/recovery qualification. That existing shutdown gap remains open.
+- VERIFIED file/safety/concurrency: actual workspace export/apply preview showed
+  9000 -> 9500 ms; missing settings-review and changed submitted bytes refused.
+  Exact approved digest saved; fresh export retained 9500. Existing file-review
+  regression now includes SDK; failed/stale edit tests retain prior revisions.
+  Original file, identities, trust, selected channels and other tuning retained.
+  No live activation claim from save alone. Snapshot captured/validated before
+  client creation; no metadata/store reads per sample. Unsafe SDK trust/identity/
+  subscription recreation flags remain fixed. Resource fields require finite
+  positive bounds (batching permits zero), with platform representation checks.
+- VERIFIED native gates: pinned fmt; connectors/bin all-target Clippy -D warnings;
+  3 sdk_limits, 43 opcua_config, 10 setup_browse, 3 certificate_subject tests;
+  50 workspace tests; actual live F1 test separately configured (not counted from
+  its optional-environment skip); actual SDK consumer unit; native binary build.
+  Logs: TEMP/kyubi-sdk-policy-{final-fmt,final-clippy,final-tests,workspace-tests,
+  live-tui,final-consumer,native-build}.log. Initial test-only Clippy initializer
+  failure corrected before final gates. Linux amd64 Connections gate also passed:
+  fmt, affected all-target Clippy, certificate/CLI/workspace/form/screen tests,
+  native configuration/SDK Hello and consumer tests, existing multi-tag wire test.
+  Log: TEMP/kyubi-certificate-check-01188a9a3a7244d4a07ac14817c3e8e9.log.
+- UNFINISHED full configuration/adapter acceptance: the carried full checklist
+  below remains authoritative. Transitional Python settings/file/TUI parity,
+  publishing connection/credential/trust inputs, presentation editing, remaining
+  SDK inventory and installed external/native adapter workflow are not delivered
+  by this group. No claim of fully configurable or plug-and-play completion.
+  Raspberry Pi/hardware, macOS, soak and production qualification are unverified.
+  Scoped portable gate passed; GitHub authentication remains
+  blocked by the previously observed publickey refusal (local commits authorized).
+
 ### MQTT debug redaction prerequisite
 
 Private main 485f782/status/origin and rules rechecked during publishing review.
