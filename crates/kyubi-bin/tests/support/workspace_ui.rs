@@ -295,6 +295,9 @@ fn check_component_f1_field(owner_id: &str, field_id: &str, value: &str) {
     for ch in value.chars() {
         shell.key(key(KeyCode::Char(ch)));
     }
+    // Back to the owner chooser and resume the edited candidate before checking.
+    shell.key(key(KeyCode::Esc));
+    shell.key(key(KeyCode::Enter));
     shell.key(key(KeyCode::Enter));
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
@@ -3001,4 +3004,173 @@ fn inspection_settings_use_normal_shell_keys_save_reopen_and_stale_refusal() {
         5
     );
     assert_eq!(std::fs::read(&config).unwrap(), original);
+}
+
+#[test]
+fn setup_navigation_preserves_actual_backend_identity_and_entered_settings() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use kyubi_tui::{shell::Shell, theme::Theme, workspace::Screen};
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let backend = Backend::new(&config, Some("setup-navigation-test".into())).unwrap();
+    let mut candidate = backend
+        .setup_adapters()
+        .unwrap()
+        .remove(0)
+        .initial_draft()
+        .unwrap();
+    candidate
+        .values
+        .insert("id".into(), "navigation-demo".into());
+    candidate
+        .values
+        .insert("endpoint".into(), "opc.tcp://127.0.0.1:9".into());
+    let native = opcua_setup_draft(&config, &candidate).unwrap();
+    let identity = Path::new(&native.trust_directory).join("own/cert.der");
+    assert!(!identity.exists());
+    let mut shell = Shell::new(Box::new(backend), Theme::new(false, true));
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let ctrl = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::CONTROL);
+    // Real Shell/controller/backend path; terminal rendering has separate TUI coverage.
+    let render = |shell: &mut Shell| format!("{:?}", shell.configure.screen);
+    shell.key(key(KeyCode::BackTab));
+    shell.key(key(KeyCode::Enter));
+    shell.key(key(KeyCode::Enter));
+    for ch in "navigation-demo".chars() {
+        shell.key(key(KeyCode::Char(ch)));
+    }
+    shell.key(key(KeyCode::Tab));
+    for ch in "opc.tcp://127.0.0.1:9".chars() {
+        shell.key(key(KeyCode::Char(ch)));
+    }
+    shell.key(ctrl('p'));
+    shell.key(key(KeyCode::Down));
+    shell.key(key(KeyCode::Enter));
+    assert!(render(&mut shell).contains("Test connection first"));
+    assert!(!identity.exists(), "review must not create identity");
+    shell.key(ctrl('p'));
+    shell.key(key(KeyCode::Enter));
+    assert!(render(&mut shell).contains("Prepare or show client identity"));
+    shell.key(key(KeyCode::Esc)); // review -> preparation
+    shell.key(key(KeyCode::Enter));
+    shell.key(key(KeyCode::Char('y')));
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    loop {
+        shell.tick();
+        if render(&mut shell).contains("Local preparation completed") {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{}",
+            render(&mut shell)
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let certificate = std::fs::read(&identity).unwrap();
+    shell.key(key(KeyCode::Esc)); // report -> preparation
+    shell.key(key(KeyCode::Esc)); // preparation -> form
+    let form = render(&mut shell);
+    assert!(form.contains("navigation-demo"), "{form}");
+    assert!(form.contains("opc.tcp://127.0.0.1:9"));
+    shell.key(key(KeyCode::Esc)); // form -> chooser, retain inputs
+    shell.key(key(KeyCode::Enter));
+    // SetupDraft Debug deliberately redacts values. Verify via the real public
+    // identity-review output, which binds these exact retained settings.
+    shell.key(ctrl('p'));
+    shell.key(key(KeyCode::Enter));
+    let form = render(&mut shell);
+    assert!(form.contains("navigation-demo"), "{form}");
+    assert!(form.contains("opc.tcp://127.0.0.1:9"));
+    shell.key(key(KeyCode::Esc)); // review -> preparation
+    shell.key(key(KeyCode::Esc)); // preparation -> form
+    shell.key(ctrl('r'));
+    assert!(render(&mut shell).contains("Test these exact settings"));
+    shell.key(ctrl('x'));
+    shell.key(key(KeyCode::Esc));
+    shell.key(ctrl('p'));
+    shell.key(key(KeyCode::Enter));
+    assert!(render(&mut shell).contains("navigation-demo"));
+    shell.key(key(KeyCode::Esc));
+    shell.key(key(KeyCode::Esc));
+    shell.key(ctrl('x'));
+    shell.key(key(KeyCode::Char('y')));
+    assert!(matches!(shell.configure.screen, Screen::Review));
+    assert_eq!(std::fs::read(identity).unwrap(), certificate);
+    assert_eq!(std::fs::read(&config).unwrap(), original);
+    assert!(
+        mapping_bundle::current_name(&crate::state::store(&config))
+            .unwrap()
+            .is_none()
+    );
+    drop(shell);
+    let reopened = Backend::new(&config, None).unwrap();
+    assert_eq!(
+        reopened.connections().len(),
+        1,
+        "no connection was activated"
+    );
+}
+
+#[test]
+fn component_resume_keeps_original_revision_and_rejects_same_value_config_change() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let (_dir, config) = fixture();
+    let original = std::fs::read_to_string(&config).unwrap();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let owners = backend.component_settings().unwrap();
+    let index = owners
+        .iter()
+        .position(|owner| owner.id == "kyubi-json-ingress-native")
+        .unwrap();
+    let editor = backend.edit_component_settings(&owners[index].id).unwrap();
+    let field = owners[index]
+        .fields
+        .iter()
+        .position(|field| field.id == "header_max_bytes")
+        .unwrap();
+    let mut shell =
+        kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    shell.key(key(KeyCode::Char('P')));
+    for _ in 0..index {
+        shell.key(key(KeyCode::Down));
+    }
+    shell.key(key(KeyCode::Enter));
+    for _ in 0..field {
+        shell.key(key(KeyCode::Tab));
+    }
+    for _ in editor.draft.values["header_max_bytes"].chars() {
+        shell.key(key(KeyCode::Backspace));
+    }
+    for ch in "256".chars() {
+        shell.key(key(KeyCode::Char(ch)));
+    }
+    shell.key(key(KeyCode::Esc)); // keep original backend revision; no rebase
+    shell.key(key(KeyCode::Down));
+    shell.key(key(KeyCode::Enter));
+    assert!(format!("{:?}", shell.configure.screen).contains("Another settings owner"));
+    shell.key(key(KeyCode::Up));
+    shell.key(key(KeyCode::Enter));
+    assert!(!format!("{:?}", shell.configure.screen).contains("Another settings owner"));
+    shell.key(key(KeyCode::Esc));
+    std::fs::write(
+        &config,
+        format!("{original}\n# same settings, different configuration bytes\n"),
+    )
+    .unwrap();
+    shell.key(key(KeyCode::Enter));
+    shell.key(key(KeyCode::Enter));
+    assert!(format!("{:?}", shell.configure.screen).contains("Connection configuration changed"));
+    assert!(
+        mapping_bundle::current_name(&crate::state::store(&config))
+            .unwrap()
+            .is_none()
+    );
+    shell.key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
+    shell.key(key(KeyCode::Char('y')));
+    assert!(matches!(
+        shell.configure.screen,
+        kyubi_tui::workspace::Screen::Review
+    ));
 }

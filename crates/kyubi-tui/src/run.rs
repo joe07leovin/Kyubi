@@ -4,7 +4,7 @@ use std::io::{self, Stdout};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use crossterm::event::{self, Event};
+use crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -84,18 +84,42 @@ pub fn run_with_context(
 fn init_terminal() -> io::Result<Terminal<CrosstermBackend<Stdout>>> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
-    let backend = CrosstermBackend::new(stdout);
-    Terminal::new(backend).map_err(io::Error::other)
+    let result = (|| {
+        execute!(stdout, EnterAlternateScreen)?;
+        Terminal::new(CrosstermBackend::new(stdout)).map_err(io::Error::other)
+    })();
+    if result.is_err() {
+        let _ = disable_raw_mode();
+        let _ = execute!(
+            io::stdout(),
+            DisableMouseCapture,
+            LeaveAlternateScreen,
+            crossterm::cursor::Show
+        );
+    }
+    result
+}
+
+fn mouse_capture(
+    terminal: &mut Terminal<CrosstermBackend<Stdout>>,
+    enabled: bool,
+) -> io::Result<()> {
+    if enabled {
+        execute!(terminal.backend_mut(), EnableMouseCapture)
+    } else {
+        execute!(terminal.backend_mut(), DisableMouseCapture)
+    }
 }
 
 fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<Stdout>>) -> io::Result<()> {
-    disable_raw_mode()?;
-    execute!(
+    let raw = disable_raw_mode();
+    let screen = execute!(
         terminal.backend_mut(),
+        DisableMouseCapture,
         LeaveAlternateScreen,
         crossterm::cursor::Show,
-    )?;
+    );
+    raw.and(screen)?;
     terminal.show_cursor().map_err(io::Error::other)
 }
 
@@ -104,7 +128,12 @@ fn install_panic_hook() {
     std::panic::set_hook(Box::new(move |info| {
         let _ = disable_raw_mode();
         let mut stdout = io::stdout();
-        let _ = execute!(stdout, LeaveAlternateScreen, crossterm::cursor::Show,);
+        let _ = execute!(
+            stdout,
+            DisableMouseCapture,
+            LeaveAlternateScreen,
+            crossterm::cursor::Show,
+        );
         original(info);
     }));
 }
@@ -216,7 +245,17 @@ pub fn run_workspace(io: Box<dyn kyubi_core::ports::WorkspaceIo>) -> io::Result<
     let mut terminal = init_terminal()?;
     let result = (|| -> io::Result<()> {
         let mut redraw = true;
+        let mut captured = false;
         loop {
+            let wanted = !app.help
+                && matches!(
+                    app.screen,
+                    crate::workspace::Screen::Review | crate::workspace::Screen::Setup(_)
+                );
+            if wanted != captured {
+                mouse_capture(&mut terminal, wanted)?;
+                captured = wanted;
+            }
             redraw |= app.poll_storage();
             redraw |= app.poll_connection_preview();
             redraw |= app.poll_business_preview();
@@ -233,6 +272,12 @@ pub fn run_workspace(io: Box<dyn kyubi_core::ports::WorkspaceIo>) -> io::Result<
                 match event::read()? {
                     Event::Key(key) if key.kind != crossterm::event::KeyEventKind::Release => {
                         if app.key(key) {
+                            break;
+                        }
+                        redraw = true;
+                    }
+                    Event::Mouse(event) => {
+                        if app.mouse(event) {
                             break;
                         }
                         redraw = true;
@@ -312,7 +357,18 @@ pub fn run_application(
         let mut head_tick = Instant::now();
         let mut redraw = true;
         let mut last = Instant::now();
+        let mut captured = false;
         loop {
+            let wanted = app.tab == Tab::Configure
+                && !app.configure.help
+                && matches!(
+                    app.configure.screen,
+                    crate::workspace::Screen::Review | crate::workspace::Screen::Setup(_)
+                );
+            if wanted != captured {
+                mouse_capture(&mut terminal, wanted)?;
+                captured = wanted;
+            }
             let now = || {
                 kyubi_core::TimestampMs::new(
                     std::time::SystemTime::now()
@@ -365,6 +421,12 @@ pub fn run_application(
                 match event::read()? {
                     Event::Key(key) => {
                         if app.key(key) {
+                            break;
+                        }
+                        redraw = true;
+                    }
+                    Event::Mouse(event) => {
+                        if app.mouse(event) {
                             break;
                         }
                         redraw = true;

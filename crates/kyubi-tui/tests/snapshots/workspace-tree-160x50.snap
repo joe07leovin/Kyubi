@@ -1,5 +1,6 @@
 TEXT 160x50
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
+[ Add connection  Shift+A ]  Shift+Tab focus action · Enter opens
 ╭Plant structure───────────────────╮╭Signals 1 / 4 | selected 4 (0 hidden)─────────────────────────────────────────────────────────────────────────────────────╮
 │                                  ││ Sel  Collect  Answer      Signal                    UoM     Conf    Equipment                                            │
 │ ▾ batch-plc (4)                  ││                                                                                                                          │
@@ -10,7 +11,6 @@ TEXT 160x50
 │     │ └─· TK-201温度 (1)         ││                                                                                                                          │
 │     └─▾ u300 (2)                 ││                                                                                                                          │
 │       └─· TK-201 (2)             ││                                                                                                                          │
-│                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
@@ -51,43 +51,30 @@ All discovered signals: 4 visible signals selected; hidden selection cleared. * 
 Ctrl+G settings | E edit | Tab focus | Enter browse | r refresh | ? help | q quit
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-159 Reset/Reset/BOLD
-01:000-000 Cyan/Reset/NONE
-01:001-015 Reset/Reset/BOLD
-01:016-035 Cyan/Reset/NONE
-01:036-036 Reset/Reset/DIM
-01:037-073 Cyan/Reset/BOLD | DIM
-01:074-159 Reset/Reset/DIM
+01:000-026 Cyan/Reset/BOLD
+01:027-064 Reset/Reset/BOLD | DIM
+01:065-159 Reset/Reset/BOLD
 02:000-000 Cyan/Reset/NONE
-02:001-034 Reset/Reset/NONE
-02:035-035 Cyan/Reset/NONE
+02:001-015 Reset/Reset/BOLD
+02:016-035 Cyan/Reset/NONE
 02:036-036 Reset/Reset/DIM
-02:037-037 Reset/Reset/NONE
-02:038-157 Cyan/Reset/BOLD | UNDERLINED
-02:158-158 Reset/Reset/NONE
-02:159-159 Reset/Reset/DIM
+02:037-073 Cyan/Reset/BOLD | DIM
+02:074-159 Reset/Reset/DIM
 03:000-000 Cyan/Reset/NONE
-03:001-001 Reset/Reset/NONE
-03:002-016 Cyan/Reset/BOLD
-03:017-034 Reset/Reset/NONE
+03:001-034 Reset/Reset/NONE
 03:035-035 Cyan/Reset/NONE
 03:036-036 Reset/Reset/DIM
-03:037-158 Reset/Reset/NONE
+03:037-037 Reset/Reset/NONE
+03:038-157 Cyan/Reset/BOLD | UNDERLINED
+03:158-158 Reset/Reset/NONE
 03:159-159 Reset/Reset/DIM
 04:000-000 Cyan/Reset/NONE
-04:001-034 Reset/Reset/NONE
+04:001-001 Reset/Reset/NONE
+04:002-016 Cyan/Reset/BOLD
+04:017-034 Reset/Reset/NONE
 04:035-035 Cyan/Reset/NONE
 04:036-036 Reset/Reset/DIM
-04:037-037 Reset/Reset/NONE
-04:038-040 Cyan/Reset/NONE
-04:041-042 Reset/Reset/NONE
-04:043-045 Reset/Reset/DIM
-04:046-051 Reset/Reset/NONE
-04:052-061 Yellow/Reset/NONE
-04:062-063 Reset/Reset/NONE
-04:064-068 Reset/Reset/BOLD
-04:069-097 Reset/Reset/NONE
-04:098-101 Green/Reset/NONE
-04:102-158 Reset/Reset/NONE
+04:037-158 Reset/Reset/NONE
 04:159-159 Reset/Reset/DIM
 05:000-000 Cyan/Reset/NONE
 05:001-034 Reset/Reset/NONE
@@ -100,15 +87,13 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 05:046-051 Reset/Reset/NONE
 05:052-061 Yellow/Reset/NONE
 05:062-063 Reset/Reset/NONE
-05:064-074 Reset/Reset/BOLD
-05:075-097 Reset/Reset/NONE
-05:098-103 Yellow/Reset/NONE
-05:104-158 Reset/Reset/NONE
+05:064-068 Reset/Reset/BOLD
+05:069-097 Reset/Reset/NONE
+05:098-101 Green/Reset/NONE
+05:102-158 Reset/Reset/NONE
 05:159-159 Reset/Reset/DIM
 06:000-000 Cyan/Reset/NONE
-06:001-001 Reset/Reset/NONE
-06:002-017 Cyan/Reset/BOLD | REVERSED
-06:018-034 Reset/Reset/NONE
+06:001-034 Reset/Reset/NONE
 06:035-035 Cyan/Reset/NONE
 06:036-036 Reset/Reset/DIM
 06:037-037 Reset/Reset/NONE
@@ -118,13 +103,15 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 06:046-051 Reset/Reset/NONE
 06:052-061 Yellow/Reset/NONE
 06:062-063 Reset/Reset/NONE
-06:064-068 Reset/Reset/BOLD
-06:069-097 Reset/Reset/NONE
-06:098-101 Green/Reset/NONE
-06:102-158 Reset/Reset/NONE
+06:064-074 Reset/Reset/BOLD
+06:075-097 Reset/Reset/NONE
+06:098-103 Yellow/Reset/NONE
+06:104-158 Reset/Reset/NONE
 06:159-159 Reset/Reset/DIM
 07:000-000 Cyan/Reset/NONE
-07:001-034 Reset/Reset/NONE
+07:001-001 Reset/Reset/NONE
+07:002-017 Cyan/Reset/BOLD | REVERSED
+07:018-034 Reset/Reset/NONE
 07:035-035 Cyan/Reset/NONE
 07:036-036 Reset/Reset/DIM
 07:037-037 Reset/Reset/NONE
@@ -134,16 +121,26 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 07:046-051 Reset/Reset/NONE
 07:052-061 Yellow/Reset/NONE
 07:062-063 Reset/Reset/NONE
-07:064-074 Reset/Reset/BOLD
-07:075-097 Reset/Reset/NONE
-07:098-103 Yellow/Reset/NONE
-07:104-158 Reset/Reset/NONE
+07:064-068 Reset/Reset/BOLD
+07:069-097 Reset/Reset/NONE
+07:098-101 Green/Reset/NONE
+07:102-158 Reset/Reset/NONE
 07:159-159 Reset/Reset/DIM
 08:000-000 Cyan/Reset/NONE
 08:001-034 Reset/Reset/NONE
 08:035-035 Cyan/Reset/NONE
 08:036-036 Reset/Reset/DIM
-08:037-158 Reset/Reset/NONE
+08:037-037 Reset/Reset/NONE
+08:038-040 Cyan/Reset/NONE
+08:041-042 Reset/Reset/NONE
+08:043-045 Reset/Reset/DIM
+08:046-051 Reset/Reset/NONE
+08:052-061 Yellow/Reset/NONE
+08:062-063 Reset/Reset/NONE
+08:064-074 Reset/Reset/BOLD
+08:075-097 Reset/Reset/NONE
+08:098-103 Yellow/Reset/NONE
+08:104-158 Reset/Reset/NONE
 08:159-159 Reset/Reset/DIM
 09:000-000 Cyan/Reset/NONE
 09:001-034 Reset/Reset/NONE

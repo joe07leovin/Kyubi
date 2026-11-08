@@ -18,6 +18,67 @@ establish external adapter hosting.
 
 ## Current implementation and operation
 
+### Connection setup navigation
+
+F1 shows **Add connection (Shift+A)**. Click it, use Shift+A directly, or
+Shift+Tab to focus the visible action and Enter to open it. Ordinary Tab retains
+the existing connection/signals focus behavior. Mouse support currently covers
+this action and the setup form, not every application screen.
+
+Choose the registered adapter, then enter the basic settings. Fields without a
+provided default are shown first, including unanswered optional fields. Ctrl+A
+expands all settings; the Advanced action shows how many defaulted fields exist
+and how many differ from their defaults. Values are retained when collapsed.
+Forms with only defaulted fields, and existing settings editors, open expanded.
+A component-settings session retains one owner's original revision binding. To
+choose a different owner, explicitly cancel the retained session first; Back and
+resume never silently rebase an edit onto a newer configuration.
+The grouping uses the declaration, never vendor-specific field names. Numeric
+units and full constraints come from that same declaration; Ctrl+D opens full
+wrapped, scrollable field details. Terminal font size remains terminal-owned.
+
+**Back (Esc) retains input.** From a report, Back returns to preparation; from
+preparation it returns to the populated form; from a new-connection form it
+returns to the adapter chooser. Selecting that adapter resumes its session draft.
+Explicit **Cancel (Ctrl+X)** or Ctrl+C asks before discarding changed inputs.
+Leaving a chooser with retained changes also asks. In an existing connection or
+source editor, Back asks before abandoning changed values. Keep editing/Esc
+refuses the discard. Draft retention is within this setup session, not recovery
+after restarting the process. Discarding text does not undo certificate actions.
+
+Client-identity preparation first shows a review. **Confirm (y)** performs that
+exact reviewed action. Merely viewing the review does not create an identity.
+After identity preparation, return to settings and **Test** to obtain server
+certificate evidence where the adapter supports it. **Review and trust** without
+an observed certificate now explains this prerequisite. Compare the actual peer
+fingerprint independently before approving trust. Testing, trust approval and
+connection activation remain distinct operations.
+
+A pending bounded operation retains its originating form and ignores further
+edits/discard until its result arrives. This avoids attaching a late completion
+to another draft or silently abandoning an approved certificate action. Other
+shell tabs remain accessible. No new network cancellation/retry engine is added.
+Mouse capture is enabled only for Configure/setup and restored when leaving,
+on normal terminal exit, on setup failure and through the panic hook.
+
+```mermaid
+flowchart LR
+    ENTRY["F1 visible Add connection"] --> PICK["Choose adapter"]
+    PICK --> FORM["Basic / advanced settings; session draft"]
+    FORM --> PREP["Prepare: explicit reviewed actions"]
+    PREP --> DETAILS["Review / completion details"]
+    DETAILS -->|"Back"| PREP
+    PREP -->|"Back keeps values"| FORM
+    FORM -->|"Back keeps draft"| PICK
+    FORM --> TEST["Test then connection review / confirmation"]
+    FORM --> CANCEL["Explicit Cancel: confirm discard"]
+```
+
+This is navigation around the existing configuration/security ports. It does not
+install packages, grant writes, start collection or implement endpoint discovery.
+See [story 008](stories/2026-11-08-008-connection-setup-ux.md) for verification and
+qualification boundaries. Generic business connection setup remains unfinished.
+
 ### Editing an existing connection
 
 In F1, select the connection and press Shift+E. Its declared settings open in the
@@ -28,7 +89,7 @@ as configured, including supported existing security modes; this editor never
 converts a connection into the new-connection security profile.
 
 Edit a setting, press Enter to test, Ctrl+R to review labelled before/after
-values, then y to save. Esc leaves without saving. A test failure or stale review
+values, then y to save. Esc asks before discarding changed values. A test failure or stale review
 cannot activate settings. Saving submits the revision for runtime validation. A
 running collector may restart affected source workers through its audited
 handover; check activation status. A new collector start loads the reviewed

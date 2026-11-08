@@ -154,6 +154,10 @@ impl Shell {
         }
     }
 
+    /// Mouse support is currently scoped to Configure connection setup.
+    pub fn mouse(&mut self, event: crossterm::event::MouseEvent) -> bool {
+        self.tab == Tab::Configure && self.configure.mouse(event)
+    }
     /// Switch with F1 through F6; Tab retains its existing in-workspace meaning.
     pub fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {

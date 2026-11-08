@@ -78,6 +78,11 @@ pub(super) fn review(
     requested: &str,
     observed: Option<&ObservedCertificate>,
 ) -> anyhow::Result<SetupReview> {
+    if matches!(action(requested)?, Action::TrustServer) && observed.is_none() {
+        anyhow::bail!(
+            "No server certificate has been observed yet. Return to connection settings and Test connection first; then review the observed certificate and compare its fingerprint with the server owner before trusting it."
+        );
+    }
     Ok(preparation(config, draft)?.review(
         &profile(config, draft)?,
         action(requested)?,

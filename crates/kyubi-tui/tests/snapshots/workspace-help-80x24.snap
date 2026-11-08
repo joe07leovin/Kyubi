@@ -1,7 +1,7 @@
 TEXT 80x24
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
-╭╭Workspace keys──────────────────────────────────────────────────────────────╮╮
-││ Tab: connections / signals                                                 ││
+[╭Workspace keys──────────────────────────────────────────────────────────────╮
+╭│ Tab: connections / signals                                                 │╮
 ││ Ctrl+G: runtime settings; P: adapter operating settings                    ││
 ││ m: plant model; o: ontology; S: storage paths; A: add connection           ││
 ││ B: preview business connection                                             ││
@@ -25,10 +25,11 @@ A╰─────────────────────────�
 Ctrl+E source | Space select | * visible | c clear | b bulk | Tab tree | ?
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Reset/Reset/BOLD
-01:000-000 Reset/Reset/DIM
+01:000-000 Cyan/Reset/BOLD
 01:001-001 Cyan/Reset/NONE
 01:002-015 Cyan/Reset/BOLD
-01:016-079 Cyan/Reset/NONE
+01:016-078 Cyan/Reset/NONE
+01:079-079 Reset/Reset/BOLD
 02:000-000 Reset/Reset/DIM
 02:001-001 Cyan/Reset/NONE
 02:002-077 Reset/Reset/NONE

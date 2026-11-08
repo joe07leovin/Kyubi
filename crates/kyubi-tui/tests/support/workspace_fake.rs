@@ -58,6 +58,9 @@ pub fn draft() -> MappingWorkspace {
 }
 #[derive(Default)]
 pub struct State {
+    pub configured_connections: Option<Vec<WorkspaceConnection>>,
+    pub browsed_connection: Option<DeviceId>,
+    pub setup_test_details: Option<Vec<(String, String)>>,
     pub source_edit: Option<kyubi_core::connection_setup::SettingsEditor>,
     pub source_requested: Option<SignalKey>,
     pub setup_review_details: Option<Vec<(String, String)>>,
@@ -191,7 +194,13 @@ impl WorkspaceIo for Fake {
     ) -> Option<Result<kyubi_core::connection_setup::SetupReport, String>> {
         Some(Ok(kyubi_core::connection_setup::SetupReport {
             summary: "Business fixture reachable".into(),
-            details: vec![("Resources".into(), "Assets, orders".into())],
+            details: self
+                .state
+                .lock()
+                .unwrap()
+                .setup_test_details
+                .clone()
+                .unwrap_or_else(|| vec![("Resources".into(), "Assets, orders".into())]),
         }))
     }
     fn review_setup(
@@ -338,10 +347,17 @@ impl WorkspaceIo for Fake {
     }
 
     fn connections(&self) -> Vec<WorkspaceConnection> {
-        vec![WorkspaceConnection {
-            id: DeviceId::new("batch-plc").unwrap(),
-            description: "OPC UA configured".into(),
-        }]
+        self.state
+            .lock()
+            .unwrap()
+            .configured_connections
+            .clone()
+            .unwrap_or_else(|| {
+                vec![WorkspaceConnection {
+                    id: DeviceId::new("batch-plc").unwrap(),
+                    description: "OPC UA configured".into(),
+                }]
+            })
     }
     fn resume(&mut self) -> Result<Option<WorkspaceLoad>, String> {
         Ok(self.initial.take().map(|workspace| WorkspaceLoad {
@@ -350,8 +366,10 @@ impl WorkspaceIo for Fake {
             notice: "Retained metadata; no live readings".into(),
         }))
     }
-    fn browse(&mut self, _: &DeviceId, _: Option<MappingWorkspace>) -> Result<(), String> {
-        self.state.lock().unwrap().begins += 1;
+    fn browse(&mut self, device: &DeviceId, _: Option<MappingWorkspace>) -> Result<(), String> {
+        let mut state = self.state.lock().unwrap();
+        state.begins += 1;
+        state.browsed_connection = Some(device.clone());
         Ok(())
     }
     fn poll(&mut self) -> Option<Result<WorkspaceLoad, String>> {

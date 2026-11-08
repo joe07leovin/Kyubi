@@ -1,5 +1,5 @@
 //! Connection-first controller. Domain changes delegate to MappingWorkspace.
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use kyubi_core::mapping_asset::AssetKey;
 use kyubi_core::mapping_review::ReviewFilter;
 use kyubi_core::mapping_rules::MappingStatus;
@@ -225,6 +225,8 @@ pub struct WorkspaceApp {
     pub connection: usize,
     /// Whether keyboard navigation targets the connections panel.
     pub connection_focus: bool,
+    pub(crate) add_connection_focus: bool,
+    pub(crate) add_connection_hit: Option<ratatui::layout::Rect>,
     /// Cursor within the filtered source rows.
     pub cursor: usize,
     /// First visible row, adjusted by the renderer.
@@ -302,6 +304,8 @@ impl WorkspaceApp {
         let utf8 = crate::theme::utf8_locale();
         Self {
             connection_focus: draft.is_none(),
+            add_connection_focus: false,
+            add_connection_hit: None,
             draft,
             connections,
             connection: 0,
@@ -578,6 +582,17 @@ impl WorkspaceApp {
                                 } else {
                                     self.connection = self.connections.len().saturating_sub(1);
                                     self.connection_focus = true;
+                                    if let Some(connection) = self.connections.get(self.connection)
+                                    {
+                                        self.tree_cursor = self
+                                            .tree()
+                                            .iter()
+                                            .position(|node| {
+                                                node.path.len() == 1
+                                                    && node.path[0] == connection.id.as_str()
+                                            })
+                                            .unwrap_or(0);
+                                    }
                                 }
                             }
                             Err(error) => self
@@ -1118,7 +1133,39 @@ impl WorkspaceApp {
         }
     }
 
-    fn review_key(&mut self, key: KeyEvent) -> bool {
+    /// Configure mouse input uses only current visible hit targets and normal actions.
+    pub fn mouse(&mut self, event: MouseEvent) -> bool {
+        if self.help {
+            return false;
+        }
+        let key = if let Screen::Setup(form) = &mut self.screen {
+            form.mouse_key(event)
+        } else if matches!(self.screen, Screen::Review)
+            && event.kind == MouseEventKind::Down(MouseButton::Left)
+            && self.add_connection_hit.is_some_and(|rect| {
+                rect.contains(ratatui::layout::Position::new(event.column, event.row))
+            })
+        {
+            Some(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::NONE))
+        } else {
+            None
+        };
+        key.is_some_and(|key| self.key(key))
+    }
+    fn review_key(&mut self, mut key: KeyEvent) -> bool {
+        if key.code == KeyCode::BackTab {
+            self.add_connection_focus = !self.add_connection_focus;
+            return false;
+        }
+        if self.add_connection_focus {
+            if key.code == KeyCode::Enter {
+                key.code = KeyCode::Char('A');
+            } else if key.code == KeyCode::Tab || key.code == KeyCode::Esc {
+                self.add_connection_focus = false;
+                return false;
+            }
+            self.add_connection_focus = false;
+        }
         if key.code == KeyCode::Char('g') && key.modifiers.contains(KeyModifiers::CONTROL) {
             self.screen = Screen::Settings(crate::settings_screen::SettingsScreen::new(
                 self.io.as_mut(),

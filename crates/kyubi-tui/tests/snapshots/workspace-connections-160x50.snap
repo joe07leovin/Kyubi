@@ -1,11 +1,11 @@
 TEXT 160x50
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
+[ Add connection  Shift+A ]  Shift+Tab focus action · Enter opens
 ╭Plant structure───────────────────╮╭ Browse a connection ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │                                  ││Select a connection and press Enter to discover its signals.                                                              │
 │ ▸ batch-plc                      ││E Edit connection settings                                                                                                │
 │   Not browsed                    ││P Adapter operating settings                                                                                              │
 │                                  ││m Model   o Ontology                                                                                                      │
-│                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
@@ -51,36 +51,33 @@ All discovered signals: Choose a connection and press Enter to browse metadata. 
 Ctrl+G settings | E edit | Tab focus | Enter browse | r refresh | ? help | q quit
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-159 Reset/Reset/BOLD
-01:000-000 Cyan/Reset/NONE
-01:001-015 Reset/Reset/BOLD
-01:016-035 Cyan/Reset/NONE
-01:036-036 Reset/Reset/DIM
-01:037-057 Cyan/Reset/BOLD | DIM
-01:058-159 Reset/Reset/DIM
+01:000-026 Cyan/Reset/BOLD
+01:027-064 Reset/Reset/BOLD | DIM
+01:065-159 Reset/Reset/BOLD
 02:000-000 Cyan/Reset/NONE
-02:001-034 Reset/Reset/NONE
-02:035-035 Cyan/Reset/NONE
+02:001-015 Reset/Reset/BOLD
+02:016-035 Cyan/Reset/NONE
 02:036-036 Reset/Reset/DIM
-02:037-158 Reset/Reset/NONE
-02:159-159 Reset/Reset/DIM
+02:037-057 Cyan/Reset/BOLD | DIM
+02:058-159 Reset/Reset/DIM
 03:000-000 Cyan/Reset/NONE
-03:001-001 Reset/Reset/NONE
-03:002-012 Cyan/Reset/BOLD | REVERSED
-03:013-034 Reset/Reset/NONE
+03:001-034 Reset/Reset/NONE
 03:035-035 Cyan/Reset/NONE
 03:036-036 Reset/Reset/DIM
 03:037-158 Reset/Reset/NONE
 03:159-159 Reset/Reset/DIM
 04:000-000 Cyan/Reset/NONE
 04:001-001 Reset/Reset/NONE
-04:002-014 Yellow/Reset/NONE
-04:015-034 Reset/Reset/NONE
+04:002-012 Cyan/Reset/BOLD | REVERSED
+04:013-034 Reset/Reset/NONE
 04:035-035 Cyan/Reset/NONE
 04:036-036 Reset/Reset/DIM
 04:037-158 Reset/Reset/NONE
 04:159-159 Reset/Reset/DIM
 05:000-000 Cyan/Reset/NONE
-05:001-034 Reset/Reset/NONE
+05:001-001 Reset/Reset/NONE
+05:002-014 Yellow/Reset/NONE
+05:015-034 Reset/Reset/NONE
 05:035-035 Cyan/Reset/NONE
 05:036-036 Reset/Reset/DIM
 05:037-158 Reset/Reset/NONE

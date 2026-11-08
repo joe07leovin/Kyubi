@@ -1,5 +1,6 @@
 TEXT 80x24
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
+[ Add connection  Shift+A ]  Shift+Tab focus action · Enter opens
 ╭Plant structure───────╮╭Signals 1 / 4 | selected 4 (0 hidden)─────────────────╮
 │                      ││ Sel  Collect  Answer      Signal                     │
 │ ▾ batch-plc (4)      ││                                                      │
@@ -10,7 +11,6 @@ TEXT 80x24
 │     │ └─· TK-201温度 ││                                                      │
 │     └─▾ u300         ││                                                      │
 │       └─· TK-201     ││                                                      │
-│                      ││                                                      │
 │                      ││                                                      │
 │                      │╰──────────────────────────────────────────────────────╯
 │                      │╭Inspector   [ ] tabs   i expand───────────────────────╮
@@ -25,49 +25,38 @@ All discovered signals: 4 visible signals selected; hidden selection cleared. *�
 Ctrl+E source | Space select | * visible | c clear | b bulk | Tab tree | ?
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Reset/Reset/BOLD
-01:000-000 Reset/Reset/DIM
-01:001-015 Cyan/Reset/BOLD | DIM
-01:016-023 Reset/Reset/DIM
-01:024-024 Cyan/Reset/NONE
-01:025-061 Cyan/Reset/BOLD
-01:062-079 Cyan/Reset/NONE
+01:000-026 Cyan/Reset/BOLD
+01:027-064 Reset/Reset/BOLD | DIM
+01:065-079 Reset/Reset/BOLD
 02:000-000 Reset/Reset/DIM
-02:001-022 Reset/Reset/NONE
-02:023-023 Reset/Reset/DIM
+02:001-015 Cyan/Reset/BOLD | DIM
+02:016-023 Reset/Reset/DIM
 02:024-024 Cyan/Reset/NONE
-02:025-025 Reset/Reset/NONE
-02:026-077 Cyan/Reset/BOLD | UNDERLINED
-02:078-078 Reset/Reset/NONE
-02:079-079 Cyan/Reset/NONE
+02:025-061 Cyan/Reset/BOLD
+02:062-079 Cyan/Reset/NONE
 03:000-000 Reset/Reset/DIM
-03:001-001 Reset/Reset/NONE
-03:002-016 Cyan/Reset/BOLD
-03:017-022 Reset/Reset/NONE
+03:001-022 Reset/Reset/NONE
 03:023-023 Reset/Reset/DIM
 03:024-024 Cyan/Reset/NONE
-03:025-078 Reset/Reset/NONE
+03:025-025 Reset/Reset/NONE
+03:026-077 Cyan/Reset/BOLD | UNDERLINED
+03:078-078 Reset/Reset/NONE
 03:079-079 Cyan/Reset/NONE
 04:000-000 Reset/Reset/DIM
-04:001-022 Reset/Reset/NONE
+04:001-001 Reset/Reset/NONE
+04:002-016 Cyan/Reset/BOLD
+04:017-022 Reset/Reset/NONE
 04:023-023 Reset/Reset/DIM
 04:024-024 Cyan/Reset/NONE
-04:025-025 Reset/Reset/NONE
-04:026-077 Cyan/Reset/BOLD | REVERSED
-04:078-078 Reset/Reset/NONE
+04:025-078 Reset/Reset/NONE
 04:079-079 Cyan/Reset/NONE
 05:000-000 Reset/Reset/DIM
 05:001-022 Reset/Reset/NONE
 05:023-023 Reset/Reset/DIM
 05:024-024 Cyan/Reset/NONE
 05:025-025 Reset/Reset/NONE
-05:026-028 Cyan/Reset/NONE
-05:029-030 Reset/Reset/NONE
-05:031-033 Reset/Reset/DIM
-05:034-039 Reset/Reset/NONE
-05:040-049 Yellow/Reset/NONE
-05:050-051 Reset/Reset/NONE
-05:052-062 Reset/Reset/BOLD
-05:063-078 Reset/Reset/NONE
+05:026-077 Cyan/Reset/BOLD | REVERSED
+05:078-078 Reset/Reset/NONE
 05:079-079 Cyan/Reset/NONE
 06:000-000 Reset/Reset/DIM
 06:001-022 Reset/Reset/NONE
@@ -80,8 +69,8 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 06:034-039 Reset/Reset/NONE
 06:040-049 Yellow/Reset/NONE
 06:050-051 Reset/Reset/NONE
-06:052-056 Reset/Reset/BOLD
-06:057-078 Reset/Reset/NONE
+06:052-062 Reset/Reset/BOLD
+06:063-078 Reset/Reset/NONE
 06:079-079 Cyan/Reset/NONE
 07:000-000 Reset/Reset/DIM
 07:001-022 Reset/Reset/NONE
@@ -94,14 +83,22 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 07:034-039 Reset/Reset/NONE
 07:040-049 Yellow/Reset/NONE
 07:050-051 Reset/Reset/NONE
-07:052-062 Reset/Reset/BOLD
-07:063-078 Reset/Reset/NONE
+07:052-056 Reset/Reset/BOLD
+07:057-078 Reset/Reset/NONE
 07:079-079 Cyan/Reset/NONE
 08:000-000 Reset/Reset/DIM
 08:001-022 Reset/Reset/NONE
 08:023-023 Reset/Reset/DIM
 08:024-024 Cyan/Reset/NONE
-08:025-078 Reset/Reset/NONE
+08:025-025 Reset/Reset/NONE
+08:026-028 Cyan/Reset/NONE
+08:029-030 Reset/Reset/NONE
+08:031-033 Reset/Reset/DIM
+08:034-039 Reset/Reset/NONE
+08:040-049 Yellow/Reset/NONE
+08:050-051 Reset/Reset/NONE
+08:052-062 Reset/Reset/BOLD
+08:063-078 Reset/Reset/NONE
 08:079-079 Cyan/Reset/NONE
 09:000-000 Reset/Reset/DIM
 09:001-022 Reset/Reset/NONE

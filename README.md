@@ -236,6 +236,12 @@ See [getting started](docs/getting-started.md), [Windows/PowerShell](docs/window
 ## Configuration, security and storage
 
 Numeric host policy uses a local revisioned [settings database](docs/runtime-settings.md).
+F1 now exposes **Add connection (Shift+A)** as a visible action. Connection setup
+retains entered values through Back navigation, separates basic/defaulted settings,
+and asks before discarding edits. See [the setup guide](docs/adapter-connection-setup.md#connection-setup-navigation)
+for keyboard/mouse scope and certificate steps. This does not add business setup
+or independently installed adapter packages.
+
 F1 Ctrl+G and reviewed TOML export/import share schema, revision history and stale-edit
 protection; the file is a reviewed candidate, not a silent live override. Runtime
 policy requires restart; the separate gateway must explicitly select that repository

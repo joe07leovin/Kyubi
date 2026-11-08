@@ -1,5 +1,26 @@
 # Kyubi delivery roadmap
 
+Current operator checkpoint (2026-11-08): roadmap implementation is paused for
+an actual-product walkthrough and the approved [connection setup UX repair](stories/2026-11-08-008-connection-setup-ux.md).
+Resume the demo after this scoped repair; it does not close configuration,
+installed adapters or generic business setup.
+
+```mermaid
+flowchart LR
+    DEMO["Current checkpoint: demo and setup UX repair"] --> RECHECK["Repeat operator walkthrough"]
+    RECHECK --> CONFIG["1 Configuration closure: unfinished"]
+    CONFIG --> ADAPTER["2 Installed adapter lifecycle: unfinished"]
+    ADAPTER --> BUSINESS["3 Native business connections"]
+    BUSINESS --> WRITE["4 Audited CMMS actions"]
+    WRITE --> CONTEXT["5 Relationships / documents / indexing"]
+    CONTEXT --> DELIVERY["6 Packaging / storage recovery"]
+    DELIVERY --> NEXO["7 Nexo / cloud coordination"]
+```
+
+The arrows show development order, not runtime data or permission to start new
+implementation. Each step retains its full acceptance and approval gates below;
+platform and regulated-environment qualification run on the separate evidence track.
+
 Development continues while access and hardware checks wait on the
 [verification roadmap](verification-roadmap.md). Each change still passes its
 own scoped tests before it is pushed. Each support claim has its own release

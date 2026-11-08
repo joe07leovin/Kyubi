@@ -159,7 +159,7 @@ impl WorkspaceApp {
             form.render(frame, area, t);
             return;
         }
-        if let Screen::Setup(form) = &self.screen {
+        if let Screen::Setup(form) = &mut self.screen {
             form.render(frame, area, t);
             return;
         }
@@ -295,7 +295,7 @@ impl WorkspaceApp {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
-                Constraint::Length(1),
+                Constraint::Length(2),
                 Constraint::Min(3),
                 Constraint::Length(2),
                 Constraint::Length(1),
@@ -313,6 +313,33 @@ impl WorkspaceApp {
             ))
             .style(t.bar().add_modifier(Modifier::BOLD)),
             chunks[0],
+        );
+        let action = "[ Add connection  Shift+A ]";
+        let action_row = Rect::new(
+            area.x,
+            chunks[0].y.saturating_add(1),
+            area.width,
+            u16::from(chunks[0].height > 1),
+        );
+        self.add_connection_hit = (action_row.height > 0).then_some(Rect::new(
+            action_row.x,
+            action_row.y,
+            (action.len() as u16).min(action_row.width),
+            action_row.height,
+        ));
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(
+                    action,
+                    if self.add_connection_focus {
+                        t.selection()
+                    } else {
+                        t.accent()
+                    },
+                ),
+                Span::styled("  Shift+Tab focus action · Enter opens", t.dim()),
+            ])),
+            action_row,
         );
         // Connected navigation plus stacked work/inspector panes, matching the
         // reference. The main split keeps roughly three fifths for signals.

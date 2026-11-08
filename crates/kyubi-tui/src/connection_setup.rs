@@ -1,6 +1,6 @@
 //! Shared adapter picker and settings controller. No protocol/vendor branches.
 use crate::{theme::Theme, workspace_render::panel};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use kyubi_core::{
     connection_setup::{SetupAdapter, SetupDraft, SetupReport, SetupReview},
     ports::WorkspaceIo,
@@ -9,13 +9,38 @@ use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     text::{Line, Span},
-    widgets::{Paragraph, Row, Table, TableState, Wrap},
+    widgets::{Padding, Paragraph, Row, Table, TableState, Wrap},
 };
+use std::collections::BTreeMap;
+
+// A session keeps one bounded draft per registered identity. Proof is never cached here.
+#[derive(Debug, Clone)]
+struct RetainedDraft {
+    draft: SetupDraft,
+    original: SetupDraft,
+    immutable: Vec<String>,
+    context: Option<SetupReport>,
+    field: usize,
+    advanced: bool,
+    editing: bool,
+}
+#[derive(Debug, Clone, Copy)]
+enum Hit {
+    Field(usize),
+    Adapter(usize),
+    Action(usize),
+    Key(KeyCode, KeyModifiers),
+}
 
 /// One retained setup operation, independent of mapping drafts.
 #[derive(Debug, Clone)]
 pub struct SetupScreen {
     adapters: Vec<SetupAdapter>,
+    retained: BTreeMap<String, RetainedDraft>,
+    original: Option<Box<SetupDraft>>,
+    advanced: bool,
+    discard: bool,
+    hits: Vec<(Rect, Hit)>,
     selected: usize,
     draft: Option<SetupDraft>,
     immutable: Vec<String>,
@@ -33,6 +58,7 @@ pub struct SetupScreen {
     action_review: Option<String>,
     working_action: bool,
     action_report: bool,
+    report_back_to_actions: bool,
     report_scroll: u16,
 }
 impl SetupScreen {
@@ -76,6 +102,7 @@ impl SetupScreen {
         }
         form.immutable = immutable;
         form.editing = true;
+        form.advanced = true;
         form.result = Some(Ok(SetupReport {
             summary: "Edit connection settings".into(),
             details: vec![("Identity".into(), "Identity fields are read-only. Test, review and confirm changes. Saving does not prove runtime activation; review the owner's activation details.".into())],
@@ -92,6 +119,7 @@ impl SetupScreen {
             .ok_or_else(|| "Adapter is unavailable or its declaration is invalid".to_owned())?;
         form.adapters[at].validate_draft_details(&draft)?;
         form.selected = at;
+        form.original = Some(Box::new(draft.clone()));
         form.draft = Some(draft);
         Ok(form)
     }
@@ -103,6 +131,11 @@ impl SetupScreen {
             .all(|adapter| adapter.validate().is_ok() && names.insert(&adapter.id));
         Self {
             adapters: if valid { adapters } else { Vec::new() },
+            retained: BTreeMap::new(),
+            original: None,
+            advanced: false,
+            discard: false,
+            hits: Vec::new(),
             selected: 0,
             draft: None,
             immutable: Vec::new(),
@@ -126,7 +159,95 @@ impl SetupScreen {
             action_review: None,
             working_action: false,
             action_report: false,
+            report_back_to_actions: false,
             report_scroll: 0,
+        }
+    }
+    fn changed(&self) -> bool {
+        self.draft
+            .as_ref()
+            .is_some_and(|draft| Some(draft) != self.original.as_deref())
+            || self
+                .retained
+                .values()
+                .any(|saved| saved.draft != saved.original)
+    }
+    fn retain(&mut self) {
+        if let (Some(draft), Some(original)) = (self.draft.take(), self.original.take()) {
+            self.retained.insert(
+                draft.adapter.clone(),
+                RetainedDraft {
+                    draft,
+                    original: *original,
+                    immutable: std::mem::take(&mut self.immutable),
+                    context: self.context.take(),
+                    field: self.field,
+                    advanced: self.advanced,
+                    editing: self.editing,
+                },
+            );
+        }
+        self.tested = false;
+        self.review = None;
+        self.action_review = None;
+        self.result = None;
+    }
+    fn resume(&mut self, saved: RetainedDraft) {
+        self.result = None;
+        self.draft = Some(saved.draft);
+        self.original = Some(Box::new(saved.original));
+        self.immutable = saved.immutable;
+        self.context = saved.context;
+        self.field = saved.field;
+        self.advanced = saved.advanced;
+        self.editing = saved.editing;
+    }
+    fn visible_fields(&self) -> Vec<usize> {
+        self.adapters
+            .get(self.selected)
+            .map_or_else(Vec::new, |adapter| {
+                adapter
+                    .fields
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, field)| self.advanced || field.default.is_none())
+                    .map(|(index, _)| index)
+                    .collect()
+            })
+    }
+    /// Mouse targets are generated only for the last rendered, visible controls.
+    /// Activation is routed back through the same key handler as keyboard input.
+    pub fn mouse_key(&mut self, event: MouseEvent) -> Option<KeyEvent> {
+        match event.kind {
+            MouseEventKind::ScrollDown => {
+                return Some(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+            }
+            MouseEventKind::ScrollUp => {
+                return Some(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
+            }
+            MouseEventKind::Down(MouseButton::Left) => {}
+            _ => return None,
+        }
+        let point = ratatui::layout::Position::new(event.column, event.row);
+        match self
+            .hits
+            .iter()
+            .find(|(rect, _)| rect.contains(point))
+            .map(|(_, hit)| *hit)?
+        {
+            Hit::Field(field) => {
+                self.field = field;
+                None
+            }
+            Hit::Adapter(at) => {
+                self.selected = at;
+                Some(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+            }
+            Hit::Action(at) => {
+                self.action_cursor = at;
+                Some(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE))
+            }
+            Hit::Key(code, modifiers) => Some(KeyEvent::new(code, modifiers)),
         }
     }
     /// Poll only the setup worker; terminal input never performs network I/O.
@@ -141,6 +262,7 @@ impl SetupScreen {
             self.pending = false;
             self.tested = !self.working_action && result.is_ok();
             self.action_report = self.working_action && result.is_ok();
+            self.report_back_to_actions = self.action_report;
             self.report_scroll = 0;
             self.working_action = false;
             self.result = Some(result);
@@ -168,8 +290,29 @@ impl SetupScreen {
         message: &mut String,
         has_mapping_edits: bool,
     ) -> bool {
+        self.hits.clear();
         if self.pending {
-            return key.code == KeyCode::Esc;
+            if key.code == KeyCode::Esc || key.modifiers.contains(KeyModifiers::CONTROL) {
+                *message = "Operation in progress; inputs retained. Wait for its bounded result; no action is retried.".into();
+            }
+            return false;
+        }
+        if self.discard {
+            match key.code {
+                KeyCode::Char('y') => {
+                    *message = "Setup cancelled. Entered settings discarded; any completed certificate preparation remains on disk.".into();
+                    return true;
+                }
+                KeyCode::Esc | KeyCode::Char('n') => self.discard = false,
+                _ => {}
+            }
+            return false;
+        }
+        if (key.code == KeyCode::Char('x') || key.code == KeyCode::Char('c'))
+            && key.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            self.discard = self.changed();
+            return !self.discard;
         }
         if self.action_report || self.review.is_some() {
             match key.code {
@@ -195,6 +338,7 @@ impl SetupScreen {
         if self.action_report {
             if key.code == KeyCode::Esc {
                 self.action_report = false;
+                self.actions_open = self.report_back_to_actions;
             }
             return false;
         }
@@ -202,7 +346,7 @@ impl SetupScreen {
             match key.code {
                 KeyCode::Esc => {
                     self.review = None;
-                    self.action_review = None;
+                    self.actions_open = self.action_review.take().is_some();
                 }
                 KeyCode::Char('y') => {
                     if let Some(draft) = &self.draft {
@@ -272,16 +416,33 @@ impl SetupScreen {
             return false;
         }
         if key.code == KeyCode::Esc {
-            if self.editing {
-                return true;
+            if self.editing && !self.component {
+                self.discard = self.changed();
+                return !self.discard;
             }
-            if self.draft.take().is_some() {
-                self.result = None;
-                self.tested = false;
+            if self.draft.is_some() {
+                self.retain();
                 return false;
             }
-            return true;
+            self.discard = self.changed();
+            return !self.discard;
         }
+        if self.draft.is_some()
+            && key.code == KeyCode::Char('a')
+            && key.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            self.advanced = !self.advanced
+                || self.adapters[self.selected]
+                    .fields
+                    .iter()
+                    .all(|field| field.default.is_some());
+            let visible = self.visible_fields();
+            if !visible.contains(&self.field) {
+                self.field = visible.first().copied().unwrap_or(0);
+            }
+            return false;
+        }
+        let visible = self.visible_fields();
         let Some(adapter) = self.adapters.get(self.selected) else {
             return false;
         };
@@ -295,24 +456,48 @@ impl SetupScreen {
                         .min(self.adapters.len().saturating_sub(1))
                 }
                 KeyCode::Enter => {
+                    if self.component
+                        && !self.retained.is_empty()
+                        && !self.retained.contains_key(&adapter.id)
+                    {
+                        self.result = Some(Err("Another settings owner has a retained draft. Resume that owner, or use Cancel to discard its session before choosing a different owner.".into()));
+                        return false;
+                    }
+                    if let Some(saved) = self.retained.remove(&adapter.id) {
+                        // Keep the original backend revision binding. Reopening the
+                        // owner here would silently rebase stale edits.
+                        self.resume(saved);
+                        return false;
+                    }
                     if self.component {
                         match io
                             .edit_component_settings(&adapter.id)
                             .and_then(Self::for_source)
                         {
-                            Ok(mut form) => {
-                                form.component = true;
-                                *self = form;
+                            Ok(form) => {
+                                self.draft = form.draft;
+                                self.original = form.original;
+                                self.context = form.context;
+                                self.immutable = form.immutable;
+                                self.editing = true;
+                                self.advanced = true;
+                                self.field = 0;
+                                self.result = form.result;
                             }
                             Err(error) => self.result = Some(Err(error)),
                         }
                         return false;
                     }
                     match adapter.initial_draft() {
-                        Ok(draft) => self.draft = Some(draft),
+                        Ok(draft) => {
+                            self.original = Some(Box::new(draft.clone()));
+                            self.draft = Some(draft);
+                            self.advanced =
+                                adapter.fields.iter().all(|field| field.default.is_some());
+                        }
                         Err(error) => self.result = Some(Err(error.into())),
                     }
-                    self.field = 0;
+                    self.field = self.visible_fields().first().copied().unwrap_or(0);
                 }
                 _ => {}
             }
@@ -352,6 +537,7 @@ impl SetupScreen {
                 }
                 self.report_scroll = 0;
                 self.action_report = true;
+                self.report_back_to_actions = false;
             }
             KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 if adapter.actions.is_empty() {
@@ -362,12 +548,19 @@ impl SetupScreen {
                     self.result = None;
                 }
             }
-            KeyCode::Tab | KeyCode::Down => self.field = (self.field + 1) % adapter.fields.len(),
-            KeyCode::BackTab | KeyCode::Up => {
-                self.field = self
-                    .field
-                    .checked_sub(1)
-                    .unwrap_or(adapter.fields.len() - 1)
+            KeyCode::Tab | KeyCode::Down | KeyCode::BackTab | KeyCode::Up => {
+                if !visible.is_empty() {
+                    let at = visible
+                        .iter()
+                        .position(|index| *index == self.field)
+                        .unwrap_or(0);
+                    let next = if matches!(key.code, KeyCode::BackTab | KeyCode::Up) {
+                        at.checked_sub(1).unwrap_or(visible.len() - 1)
+                    } else {
+                        (at + 1) % visible.len()
+                    };
+                    self.field = visible[next];
+                }
             }
             KeyCode::Enter => {
                 let result = adapter
@@ -437,58 +630,64 @@ impl SetupScreen {
         }
         false
     }
-    /// Shared themed tables/details and explicit progress, never raw JSON.
-    pub fn render(&self, frame: &mut Frame, area: Rect, t: Theme) {
+    /// Shared themed forms and explicit progress, never raw JSON.
+    pub fn render(&mut self, frame: &mut Frame, area: Rect, t: Theme) {
+        self.hits.clear();
+        // Geometry follows content: bordered one-line heading, two help lines,
+        // two action rows plus keyboard help. One blank row separates fields.
+        let heading_rows = 1 + 2;
+        let help_rows = 3 + 2;
+        let action_rows = 2 + 1;
         let sections = Layout::vertical([
-            Constraint::Length(3),
-            Constraint::Min(3),
-            Constraint::Length(5),
-            Constraint::Length(1),
+            Constraint::Length(heading_rows),
+            Constraint::Min(0),
+            Constraint::Length(help_rows),
+            Constraint::Length(action_rows),
         ])
         .split(area);
-        let stage = if self.review.is_some() {
+        let stage = if self.discard {
+            "Cancel setup?"
+        } else if self.review.is_some() {
             "Review"
         } else if self.pending {
             if self.working_action {
                 "Preparing…"
             } else {
-                if self.component {
-                    "Checking…"
-                } else {
-                    "Testing…"
-                }
+                "Testing…"
             }
-        } else if self.actions_open {
-            "Adapter preparation"
         } else if self.action_report {
-            "Details"
+            "Preparation / details"
+        } else if self.actions_open {
+            "Prepare security"
         } else if self.draft.is_some() {
-            "Settings"
+            if self.advanced {
+                "All settings"
+            } else {
+                "Basic settings"
+            }
         } else if self.component {
             "Choose owner"
         } else {
             "Choose adapter"
         };
+        let title = if self.component {
+            "Component settings"
+        } else if self.context.is_some() {
+            "Edit source"
+        } else if self.editing {
+            "Edit connection"
+        } else {
+            "Add connection"
+        };
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                Span::styled(
-                    if self.component {
-                        "Component settings  "
-                    } else if self.context.is_some() {
-                        "Edit source  "
-                    } else if self.editing {
-                        "Edit connection  "
-                    } else {
-                        "Add connection  "
-                    },
-                    t.heading(),
-                ),
+                Span::styled(format!("{title}  /  "), t.heading()),
                 Span::styled(stage, t.accent()),
             ]))
-            .block(panel(" Connection setup ", t)),
+            .block(panel(" Connection setup ", t).padding(Padding::horizontal(1))),
             sections[0],
         );
-        if let Some(report) = self
+        let report = self
             .review
             .as_ref()
             .map(|review| &review.report)
@@ -498,8 +697,22 @@ impl SetupScreen {
                 } else {
                     None
                 }
-            })
-        {
+            });
+        if self.discard {
+            frame.render_widget(
+                Paragraph::new(vec![
+                    Line::styled("Discard entered settings?", t.warning()),
+                    Line::from(""),
+                    Line::from("Back keeps your inputs. Only Discard ends this setup session."),
+                    Line::from(
+                        "Completed certificate actions remain on disk; they are not undone.",
+                    ),
+                ])
+                .wrap(Wrap { trim: false })
+                .block(panel(" Confirm cancellation ", t).padding(Padding::horizontal(1))),
+                sections[1],
+            );
+        } else if let Some(report) = report {
             let lines = report
                 .details
                 .iter()
@@ -513,7 +726,7 @@ impl SetupScreen {
                 Paragraph::new(lines)
                     .wrap(Wrap { trim: false })
                     .scroll((self.report_scroll, 0))
-                    .block(panel(&report.summary, t)),
+                    .block(panel(&report.summary, t).padding(Padding::horizontal(1))),
                 sections[1],
             );
         } else if self.actions_open {
@@ -522,19 +735,43 @@ impl SetupScreen {
                 .get(self.selected)
                 .into_iter()
                 .flat_map(|adapter| adapter.actions.iter())
-                .map(|action| Row::new([action.label.as_str()]));
+                .map(|action| Row::new([action.label.as_str()]).bottom_margin(1));
+            let block = panel(" Choose a preparation action ", t).padding(Padding::horizontal(1));
+            let inner = block.inner(sections[1]);
+            let mut state = TableState::default().with_selected(Some(self.action_cursor));
             frame.render_stateful_widget(
-                Table::new(rows, [Constraint::Percentage(100)])
+                Table::new(rows, [Constraint::Fill(1)])
                     .row_highlight_style(t.selection())
-                    .block(panel(" Adapter actions (explicit review required) ", t)),
+                    .block(block),
                 sections[1],
-                &mut TableState::default().with_selected(Some(self.action_cursor)),
+                &mut state,
             );
+            for index in state.offset()..self.adapters[self.selected].actions.len() {
+                let row = (index - state.offset()).saturating_mul(2);
+                if row >= usize::from(inner.height) {
+                    break;
+                }
+                self.hits.push((
+                    Rect::new(inner.x, inner.y + row as u16, inner.width, 1),
+                    Hit::Action(index),
+                ));
+            }
         } else if let Some(draft) = &self.draft {
             if let Some(adapter) = self.adapters.get(self.selected) {
-                let rows = adapter.fields.iter().enumerate().map(|(index, field)| {
+                let visible = self.visible_fields();
+                let rows = visible.iter().map(|index| {
+                    let field = &adapter.fields[*index];
+                    let unit = match &field.kind {
+                        kyubi_core::connection_setup::SetupValueKind::Unsigned { unit, .. }
+                        | kyubi_core::connection_setup::SetupValueKind::Decimal { unit, .. }
+                            if !unit.is_empty() =>
+                        {
+                            format!(" ({unit})")
+                        }
+                        _ => String::new(),
+                    };
                     let label = format!(
-                        "{}{}",
+                        "{}{unit}{}",
                         field.label,
                         if self.immutable.contains(&field.id) {
                             " [fixed]"
@@ -545,109 +782,238 @@ impl SetupScreen {
                         }
                     );
                     let value = draft.values.get(&field.id).map_or("", String::as_str);
-                    let row = Row::new(vec![label, field.display_value(value)]);
-                    if index == self.field {
-                        row.style(t.selection())
-                    } else {
-                        row
-                    }
+                    Row::new(vec![label, field.display_value(value)]).bottom_margin(1)
                 });
+                let block = panel(&adapter.label, t).padding(Padding::horizontal(1));
+                let inner = block.inner(sections[1]);
+                let focused = visible.iter().position(|index| *index == self.field);
+                let mut state = TableState::default().with_selected(focused);
                 frame.render_stateful_widget(
-                    Table::new(
-                        rows,
-                        [Constraint::Percentage(35), Constraint::Percentage(65)],
-                    )
-                    .block(panel(&adapter.label, t)),
+                    Table::new(rows, [Constraint::Fill(1), Constraint::Fill(1)])
+                        .row_highlight_style(t.selection())
+                        .block(block),
                     sections[1],
-                    &mut TableState::default().with_selected(Some(self.field)),
+                    &mut state,
                 );
+                for (position, index) in visible.iter().enumerate().skip(state.offset()) {
+                    let row = (position - state.offset()).saturating_mul(2);
+                    if row >= usize::from(inner.height) {
+                        break;
+                    }
+                    self.hits.push((
+                        Rect::new(inner.x, inner.y + row as u16, inner.width, 1),
+                        Hit::Field(*index),
+                    ));
+                }
             }
         } else {
-            let rows = self.adapters.iter().enumerate().map(|(index, adapter)| {
-                let row = Row::new([adapter.label.as_str(), adapter.description.as_str()]);
-                if index == self.selected {
-                    row.style(t.selection())
-                } else {
-                    row
-                }
+            let rows = self.adapters.iter().map(|adapter| {
+                Row::new([adapter.label.as_str(), adapter.description.as_str()]).bottom_margin(1)
             });
+            let block = panel(
+                if self.component {
+                    " Configuration owners "
+                } else {
+                    " Installed adapters | choose how to connect "
+                },
+                t,
+            )
+            .padding(Padding::horizontal(1));
+            let inner = block.inner(sections[1]);
+            let mut state = TableState::default().with_selected(Some(self.selected));
             frame.render_stateful_widget(
-                Table::new(
-                    rows,
-                    [Constraint::Percentage(25), Constraint::Percentage(75)],
-                )
-                .block(panel(
-                    if self.component {
-                        " Configuration owners "
-                    } else {
-                        " Installed adapters "
-                    },
-                    t,
-                )),
+                Table::new(rows, [Constraint::Fill(1), Constraint::Fill(1)])
+                    .row_highlight_style(t.selection())
+                    .block(block),
                 sections[1],
-                &mut TableState::default().with_selected(Some(self.selected)),
+                &mut state,
             );
+            for index in state.offset()..self.adapters.len() {
+                let row = (index - state.offset()).saturating_mul(2);
+                if row >= usize::from(inner.height) {
+                    break;
+                }
+                self.hits.push((
+                    Rect::new(inner.x, inner.y + row as u16, inner.width, 1),
+                    Hit::Adapter(index),
+                ));
+            }
         }
         let mut lines = Vec::new();
         if self.pending {
             lines.push(Line::styled(
-                    if self.working_action {"Applying the approved local action… Esc leaves it running in the background."} else if self.component {"Checking settings… Esc leaves the form; the bounded check finishes in the background."} else {"Testing connection… Esc leaves the form; the bounded test finishes in the background."},
+                if self.working_action {
+                    "Applying the approved local action…"
+                } else {
+                    "Testing connection…"
+                },
                 t.warning(),
             ));
+            lines.push(Line::from(
+                "Inputs retained. Wait for the bounded operation; no automatic retry.",
+            ));
+        } else if self.discard {
+            lines.push(Line::from("Keep editing preserves every entered value."));
+        } else if self.review.is_some() {
+            lines.push(Line::from(
+                "Review all details before confirming this exact action.",
+            ));
+            lines.push(Line::from("Back changes nothing. Confirmation is separate from collection or runtime activation."));
         } else if let Some(result) = &self.result {
             match result {
                 Ok(report) => {
                     lines.push(Line::styled(&report.summary, t.success()));
-                    lines.extend(report.details.iter().flat_map(|(label, value)| {
-                        format!("{label}: {value}")
-                            .lines()
-                            .map(|line| Line::from(line.to_owned()))
-                            .collect::<Vec<_>>()
-                    }));
+                    if self.action_report {
+                        lines.push(Line::from(if self.report_back_to_actions {
+                            "Esc Back to preparation; then Esc returns to your settings."
+                        } else {
+                            "Esc Back returns to your settings and keeps entered values."
+                        }));
+                    } else {
+                        lines.extend(report.details.iter().flat_map(|(label, value)| {
+                            format!("{label}: {value}")
+                                .lines()
+                                .map(|line| Line::from(line.to_owned()))
+                                .collect::<Vec<_>>()
+                        }));
+                    }
                 }
                 Err(error) => lines.push(Line::styled(error, t.failure())),
             }
         } else if let Some(adapter) = self.adapters.get(self.selected) {
-            if self.draft.is_some() {
+            if self.actions_open {
+                lines.push(Line::from(
+                    "Client identity and server trust are separate reviewed actions.",
+                ));
+                lines.push(Line::from("Prepare identity, return to settings and Test before reviewing a server certificate."));
+            } else if self.draft.is_some() {
                 let field = &adapter.fields[self.field];
                 lines.push(Line::from(field.help.as_str()));
                 lines.push(Line::styled(field.constraints(), t.dim()));
             } else {
                 lines.push(Line::from(adapter.description.as_str()));
+                if self.retained.contains_key(&adapter.id) {
+                    lines.push(Line::styled(
+                        "Resume entered settings. Nothing has been activated.",
+                        t.accent(),
+                    ));
+                }
             }
         } else {
             lines.push(Line::from(
                 "No installed adapters provide connection setup.",
             ));
         }
-        let hint = Line::styled(
-            if self.action_report {
-                "↑↓/PgDn Details | Esc Settings"
-            } else if self.actions_open {
-                "↑↓ Select action | Enter Review | Esc Back"
-            } else if self.review.is_some() {
-                "↑↓/PgDn Details | y Confirm reviewed action | Esc Back"
-            } else if self.component && self.draft.is_some() {
-                "Tab Field | Ctrl+D Details | Enter Check | Ctrl+R Review | Esc Back"
-            } else if self.editing {
-                "Tab Field | Ctrl+D Details | Enter Test | Ctrl+R Review | Esc Back"
-            } else if self.draft.is_some() {
-                "Tab Field | ←→ Choice | Ctrl+P Prepare | Enter Test | Ctrl+R Review | Esc Back"
-            } else {
-                if self.component {
-                    "↑↓ Select owner | Enter Edit settings | Esc Back"
-                } else {
-                    "↑↓ Select adapter | Enter Configure | Esc Back"
-                }
-            },
-            t.accent(),
-        );
         frame.render_widget(
             Paragraph::new(lines)
                 .wrap(Wrap { trim: false })
-                .block(panel(" Status / actions ", t)),
+                .block(panel(" Guidance / status ", t).padding(Padding::horizontal(1))),
             sections[2],
         );
-        frame.render_widget(Paragraph::new(hint), sections[3]);
+        self.render_actions(frame, sections[3], t);
+    }
+    fn render_actions(&mut self, frame: &mut Frame, area: Rect, t: Theme) {
+        let plain = KeyModifiers::NONE;
+        let ctrl = KeyModifiers::CONTROL;
+        let mut actions: Vec<(String, KeyCode, KeyModifiers)> = Vec::new();
+        let hint = if self.pending {
+            "Operation in progress | inputs retained"
+        } else if self.discard {
+            actions.push(("[Keep editing Esc]".into(), KeyCode::Esc, plain));
+            actions.push(("[Discard y]".into(), KeyCode::Char('y'), plain));
+            "Nothing is discarded until you confirm"
+        } else if self.review.is_some() {
+            actions.push(("[Confirm y]".into(), KeyCode::Char('y'), plain));
+            actions.push(("[Back Esc]".into(), KeyCode::Esc, plain));
+            "Up/Down / PgDn scroll | confirm only after reviewing"
+        } else if self.action_report {
+            actions.push(("[Back Esc]".into(), KeyCode::Esc, plain));
+            "Up/Down / PgDn scroll | complete paths remain accessible"
+        } else if self.actions_open || self.draft.is_none() {
+            actions.push(("[Choose Enter]".into(), KeyCode::Enter, plain));
+            actions.push(("[Back Esc]".into(), KeyCode::Esc, plain));
+            actions.push(("[Cancel Ctrl+X]".into(), KeyCode::Char('x'), ctrl));
+            "Up/Down select | click a row to open"
+        } else {
+            actions.push((
+                (if self.component {
+                    "[Check Enter]"
+                } else {
+                    "[Test Enter]"
+                })
+                .into(),
+                KeyCode::Enter,
+                plain,
+            ));
+            if self
+                .adapters
+                .get(self.selected)
+                .is_some_and(|adapter| !adapter.actions.is_empty())
+            {
+                actions.push(("[Prepare Ctrl+P]".into(), KeyCode::Char('p'), ctrl));
+            }
+            actions.push(("[Review Ctrl+R]".into(), KeyCode::Char('r'), ctrl));
+            if let Some(adapter) = self.adapters.get(self.selected) {
+                let count = adapter
+                    .fields
+                    .iter()
+                    .filter(|field| field.default.is_some())
+                    .count();
+                let changed = self.draft.as_ref().map_or(0, |draft| {
+                    adapter
+                        .fields
+                        .iter()
+                        .filter(|field| {
+                            field
+                                .default
+                                .as_ref()
+                                .is_some_and(|value| draft.values.get(&field.id) != Some(value))
+                        })
+                        .count()
+                });
+                if count > 0 {
+                    actions.push((
+                        format!("[Advanced {count} / {changed} changed Ctrl+A]"),
+                        KeyCode::Char('a'),
+                        ctrl,
+                    ));
+                }
+            }
+            actions.push(("[Back Esc]".into(), KeyCode::Esc, plain));
+            actions.push(("[Cancel Ctrl+X]".into(), KeyCode::Char('x'), ctrl));
+            "Tab field | Left/Right choice | Ctrl+D full help | Back keeps inputs"
+        };
+        let mut x = area.x;
+        let mut y = area.y;
+        // Each label is an ASCII action token; one cell separates adjacent tokens.
+        for (label, code, modifiers) in actions {
+            let width = u16::try_from(label.len())
+                .unwrap_or(u16::MAX)
+                .min(area.width);
+            if x.saturating_add(width) > area.right() {
+                x = area.x;
+                y = y.saturating_add(1);
+            }
+            if y >= area.bottom().saturating_sub(1) {
+                break;
+            }
+            let rect = Rect::new(x, y, width, 1);
+            let style = match code {
+                KeyCode::Char('y') if self.discard => t.failure(),
+                KeyCode::Char('y') | KeyCode::Enter => t.success(),
+                KeyCode::Char('r') if modifiers == KeyModifiers::CONTROL => t.warning(),
+                KeyCode::Esc => t.dim(),
+                _ => t.accent(),
+            };
+            frame.render_widget(Paragraph::new(label).style(style), rect);
+            self.hits.push((rect, Hit::Key(code, modifiers)));
+            x = x.saturating_add(width).saturating_add(1);
+        }
+        if area.height > 0 {
+            frame.render_widget(
+                Paragraph::new(hint).style(t.dim()),
+                Rect::new(area.x, area.bottom() - 1, area.width, 1),
+            );
+        }
     }
 }
