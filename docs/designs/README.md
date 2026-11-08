@@ -38,10 +38,25 @@ the full parent design or creating another roadmap/tracking service.
 
 ## Keep the design useful
 
-Use a short flow/relationship diagram when it clarifies a boundary; diagrams and
-unaffected sections may be N/A with a concrete reason. A documentation-only design
-can be brief, but must still explain ADR applicability, scope and verification.
-Never use N/A to hide an unimplemented required operator flow.
+Every technical design must include a subject-specific explanatory diagram before
+Ready, including a documentation-only design. Follow the mandatory
+[diagram contract](../../rules.md#technical-documentation-diagram-contract): label
+components/concepts, relationships/flow, ownership and implemented/planned state.
+Diagrams cannot be N/A; unrelated sections may be N/A with a concrete reason.
+Keep the diagram consistent with the as-built design and record actual syntax/
+structure/render verification. Never substitute a generic template example for
+the subject's actual design, or hide a required missing operator workflow.
+
+```mermaid
+flowchart LR
+    STORY["Story: outcome and strict acceptance"] --> DESIGN["Separate ADR-aligned technical design"]
+    ADR["Applicable ADR constraints"] --> DESIGN
+    DESIGN --> DIAGRAM["Subject-specific components and relationship diagram"]
+    DIAGRAM --> READY["Ready after design / acceptance review"]
+    READY --> BUILT["Implementation and as-built diagram update"]
+```
+
+The diagram shows document responsibilities and readiness, not runtime components.
 
 Update the design and affected ADR/AC mappings before implementing a material
 design change. Preserve the reason and before/after decision record. At closure,

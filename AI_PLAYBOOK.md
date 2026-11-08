@@ -72,6 +72,12 @@ REPL and other explicitly deferred work remain deferred.
 
 ## 4. Implement and verify within that contract
 
+Every technical document needs a subject-specific explanatory diagram under the
+[rules diagram contract](rules.md#technical-documentation-diagram-contract).
+Include it before design Ready; update it with as-built changes and check it at
+closure. Label ownership, relationships and implemented/planned scope; record
+actual structure/render verification. A missing diagram cannot be waived as N/A.
+
 - Reuse existing mechanisms. Domain/application ports belong in core; shared I/O
   implementations belong in infrastructure; protocol/vendor differences belong in
   adapters; composition wires; UI presents. Do not add vendor/identity switches,

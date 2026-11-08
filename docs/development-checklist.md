@@ -20,6 +20,10 @@ These are review instructions, not claims of an automated hook or CI gate.
   Resolve material ADR conflicts/gaps and any required decisions before dependent
   edits; link a new/amended ADR when needed, otherwise explain why none is needed.
   Story Ready requires design Ready. A concise documentation design is still required.
+- [ ] Include a subject-specific explanatory diagram in every technical document
+  under the [diagram contract](../rules.md#technical-documentation-diagram-contract),
+  including this pass's design before Ready. Label components, relationships,
+  ownership and current/planned scope; no diagram N/A or placeholder substitution.
 - [ ] Map each criterion to observable behavior and required evidence. Include
   invalid/missing/corrupt input, stale/duplicate/concurrent requests, actual
   consumers, activation/reopen/recovery and preserved active state where affected.
@@ -98,6 +102,8 @@ These are review instructions, not claims of an automated hook or CI gate.
 - [ ] Record each rules.md gate PASS / NOT APPLICABLE with reason / BLOCKED:
   scope, coupling, configuration, extensibility, reuse, UX, safety, security/
   resources, verification and documentation/delivery. Keep parent gaps visible.
+- [ ] Review technical diagrams against actual behavior/as-built contracts and
+  record structure/render evidence and outstanding older-document coverage honestly.
 - [ ] Review the final diff for unintended changes, coupling, literals, encoding
   damage, secret leakage and backward compatibility. Documentation matches behavior.
 - [ ] Stage only this coherent pass's files; make its commit and verified private

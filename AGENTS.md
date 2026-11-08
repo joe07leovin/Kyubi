@@ -34,6 +34,9 @@ before implementation.** Use [the design template](docs/designs/TEMPLATE.md),
 link the design back to the story, and map specific applicable ADR decisions to
 the proposed implementation, alternatives, risks and acceptance evidence. Story
 Ready requires design Ready and resolution of material ADR conflicts/decisions.
+Every technical document must include an explanatory diagram under the
+[diagram contract](rules.md#technical-documentation-diagram-contract); designs
+cannot mark diagrams N/A. Check diagram consistency and record rendering evidence.
 Keep the as-built design current. Documentation-only work may be concise but is
 not exempt; neither designs nor historical ADRs waive current user requirements.
 

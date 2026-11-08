@@ -1,9 +1,17 @@
 # Kyubi
 
-Kyubi connects plant and business systems, seals their observations into a local
-append-only write-ahead log (WAL), and makes that evidence available for replay,
-contextual publishing and separately approved execution. It is an **Industrial
-Evidence and Execution Platform**, with protocol-neutral ingress and egress.
+Kyubi provides **traceable operational context across plant and business systems,
+with governed two-way execution**. It seals observations into a local append-only
+write-ahead log (WAL), connects them to reviewed meaning and evidence, and supports
+separately approved actions with independent readback. Ingress and egress remain
+protocol-, vendor- and language-neutral boundaries.
+
+**Context as a Service** describes the product offering: observations enriched by
+asset/process models, ontology, documents and business feedback, available to
+operators and connected applications. It does not require cloud hosting. Two-way
+communication and model-based context help are committed product scope, alongside
+document enrichment and feedback from business actions. Their full workflows are
+still being built; the capability table below states what works today.
 
 - **Kyubi** is the collector and local execution runtime. It owns source adapters,
   the local WAL and audited execution. It can run on a floor, at a site, or in a
@@ -18,6 +26,47 @@ An adapter owns its protocol/vendor behavior; a connection is a configured
 instance of that adapter. Native implementations use Rust ports. External plugins
 can use a versioned process/wire contract; full installed-package, language-neutral
 hosting remains unfinished. Merely changing a URL does not adapt a new business API.
+
+## Context and the operational feedback loop
+
+The **model** represents actual assets, processes, signals and relationships;
+the **ontology** defines their meaning and relationship types. Manuals, SOPs and
+service reports add revision-specific supporting context. Business feedback adds
+findings, tickets, actions and observed outcomes. A ticket may concern an asset
+without being triggered by a PLC reading; event-triggered tickets retain the exact
+reading/rule references. Model-based help can use these relationships; any learned
+classifier or model-generated suggestion remains distinct from approved context.
+
+This diagram shows the **required product workflow**, not a claim that every node
+is already implemented. Existing model/ontology views and sealed observations are
+foundations; complete document/feedback linking, context help and business execution
+remain delivery work.
+
+```mermaid
+flowchart LR
+    OBS["Sealed observations / events"] --> MODEL["Model: actual assets and process relationships"]
+    ONT["Ontology: types, meaning and relationship rules"] --> CTX["Reviewed operational context"]
+    MODEL --> CTX
+    DOC["Manuals / SOPs / reports: exact revisions and anchors"] --> CTX
+    FEED["Business feedback: tickets, findings and outcomes"] --> CTX
+    CTX --> HELP["Model-based context help / evidence-linked proposals"]
+    HELP --> REVIEW["Human review: accepted / disputed / rejected"]
+    REVIEW -->|"approved contextual relationships"| CTX
+    CTX --> SERVE["Operator views / governed application egress"]
+    CTX --> REQUEST["Proposed device or business action"]
+    REQUEST --> POLICY["Policy / separate approval / sealed intent"]
+    POLICY --> EXEC["Audited execution adapter"]
+    EXEC --> READ["Independent normal-source readback"]
+    READ -->|"confirmed outcome or visible uncertainty"| FEED
+```
+
+Context retains provenance, scoped identities, revisions, time validity and access
+controls. Conflicting evidence stays visible; a maintenance note or suggestion is
+not automatically verified truth, an approved procedure or permission to execute.
+New evidence supplements the record rather than rewriting history. See
+[business relationships and document provenance](docs/business-relationships-and-documents.md).
+The specific ML approach remains undecided; that does not make context help or
+enrichment optional product capabilities.
 
 ## Architecture
 
@@ -64,7 +113,10 @@ flowchart LR
     class NEXO,VALID planned
 ```
 
-Audited device writes have a separate process, identity, policy and write WAL.
+Two-way device and business communication is required product scope. Enabling
+writes for a particular installation is an explicit authorized deployment choice;
+read-only installations remain valid. Audited device writes have a separate
+process, identity, policy and write WAL.
 Kokonoe publishing does not grant writes. The current executable driver is an
 explicitly opted-in **loopback OPC UA simulator** profile; secured production
 writes and CMMS end-to-end mutation are not qualified.
@@ -214,7 +266,9 @@ to GAMP/GMP/CFR requirements; each deployment requires intended-use validation.
 Read [rules.md](rules.md), the [AI contributor playbook](AI_PLAYBOOK.md) and
 [per-pass checklist](docs/development-checklist.md) before each pass. Create/resume
 an observable [story](docs/stories/README.md) and separate
-[ADR-aligned design](docs/designs/README.md) before implementation.
+[ADR-aligned design](docs/designs/README.md) before implementation. Every technical
+document must include an explanatory diagram under the
+[technical documentation contract](rules.md#technical-documentation-diagram-contract).
 
 The [delivery roadmap](docs/delivery-roadmap.md#accepted-correction-order-2026-11-05)
 retains the accepted order: configuration closure, installed adapters, native

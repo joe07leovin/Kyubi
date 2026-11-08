@@ -39,10 +39,24 @@ silently weaken the user requirement, reinterpret accepted ADRs or invent approv
 ## Contracts and data/control flow
 
 Describe relevant inputs/outputs, schema/version/identity, validation, error states,
-ownership and lifecycle. Include a short diagram only where useful. Explain
+ownership and lifecycle. Include a mandatory subject-specific explanatory diagram
+before marking Ready; follow the [diagram contract](../../rules.md#technical-documentation-diagram-contract).
+Name actual components/concepts, relationships, ownership, current/planned scope and
+relevant trust/storage boundaries. Replace the example below; a placeholder does
+not satisfy acceptance. Explain
 admission/backpressure, cancellation, concurrency, stale/duplicate requests,
 activation/restart, retry and recovery where affected. No new hot-path store lookup.
-Mark unaffected contracts N/A with a reason; do not invent a framework/port in prose.
+Mark unaffected contracts N/A with a reason; the diagram itself cannot be N/A.
+Do not invent a framework/port in prose.
+
+```mermaid
+flowchart LR
+    INPUT["Replace: actual input / caller"] --> OWNER["Replace: actual owning component"]
+    OWNER --> OUTPUT["Replace: actual output / consumer"]
+```
+
+Explain these actual nodes, arrows, evidence/source links and qualification limits.
+Record diagram structure checks and whether rendering was actually inspected.
 
 ## Configuration, compatibility, safety and UX
 

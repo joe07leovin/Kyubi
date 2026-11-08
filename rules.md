@@ -102,7 +102,7 @@ rather than copying them. No new reporting service is required.
 | Safety and compatibility | Existing formats/data/callers preserved; WAL, approvals, independent readback, ownership and ambiguous outcomes protected where affected. |
 | Security and resource bounds | Secret handling, trust/encryption, memory/queue/disk growth, timeouts, concurrency and cancellation reviewed where affected. |
 | Verification | Required scoped gates passed; regression and original-workflow evidence recorded; failures diagnosed and qualification gaps named. |
-| Documentation and delivery | Documentation matches behavior; precise completion scope; one coherent commit, verified private push, meaningful tag if warranted. |
+| Documentation and delivery | Documentation and required explanatory diagrams match behavior; diagram checks/coverage limits recorded; precise completion scope; one coherent commit, verified private push, meaningful tag if warranted. |
 
 A failed or blocked required gate prevents calling the pass complete. Do not
 mark agnosticism NOT APPLICABLE merely because only one adapter is currently
@@ -114,6 +114,39 @@ accuracy and delivery, with code/UI/runtime gates explicitly inapplicable.
 After a verified pass, continue the next already-authorized roadmap item without
 routine approval. Never substitute completion of a supporting pass for completion
 of the requested operator workflow.
+
+## Technical documentation diagram contract
+
+Every technical document must contain a diagram explaining what its components,
+concepts or steps are and how they relate. This includes ADRs, technical designs,
+architecture, interface/protocol, configuration, security, deployment/recovery and
+technical operator/developer guides. A link to another document, a table, a generic
+placeholder or prose alone does not satisfy this requirement. Concise designs,
+including documentation-only designs, cannot waive their diagram as N/A.
+
+- Prefer repository-native Mermaid; use component/relationship, sequence, state,
+  data-flow or a clear labelled text diagram suited to the subject. No external
+  rendering service, new dependency or particular editor is required.
+- Label nodes, arrow meanings, ownership and relevant system/trust/storage
+  boundaries. Separate implemented, proposed and unverified behavior explicitly.
+  Explain the diagram in nearby prose and link actual source/ADRs where applicable.
+- Keep diagrams consistent with contracts, code and as-built decisions in the same
+  pass. Check syntax/structure, readability and links; record whether actual
+  rendering was verified. Do not claim a rendered preview from structure checks.
+- Review this before marking a technical design Ready and before closing a pass.
+  New or edited technical documents must comply. Existing missing diagrams remain
+  unfinished documentation under this same requirement, not exempt or retroactively
+  compliant; preserve historical decisions and record outstanding coverage honestly.
+- These are mandatory contributor review gates, not an assertion that a CI hook,
+  model or editor automatically enforces diagram presence or correctness.
+
+```mermaid
+flowchart LR
+    DOC["Technical document and its subject"] --> DIAGRAM["Labelled components / relationships / flow"]
+    DIAGRAM --> CHECK["Source and contract consistency; structure / render evidence"]
+    CHECK --> READY["Design Ready / pass documentation gate"]
+    CHANGE["Behavior or design changes"] --> DOC
+```
 
 ## Non-negotiable configuration acceptance contract
 
