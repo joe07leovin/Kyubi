@@ -77,8 +77,15 @@ pub(crate) fn topic_name(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 impl Config {
-    pub fn load(path: &std::path::Path) -> Result<Self> {
-        let mut c: Self = toml::from_str(&std::fs::read_to_string(path)?)?;
+    pub fn load(
+        path: &std::path::Path,
+        policy: &kyubi_core::configuration::ConfigurationPolicy,
+    ) -> Result<Self> {
+        let bytes =
+            kyubi_config::input::read_bounded(path, policy.runtime.runtime_input_max_bytes)?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|_| anyhow::anyhow!("Gateway configuration must be UTF-8"))?;
+        let mut c: Self = kyubi_config::input::parse_toml(text)?;
         EdgeId::new(&c.edge)?;
         ensure!(
             topic_name(&c.edge) && topic_name(&c.gateway_user),

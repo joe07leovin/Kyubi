@@ -436,6 +436,16 @@ the flag retain owned compatibility defaults. Command authorization config and
 policy digests retain their existing authority; tuning cannot grant permission.
 Restart the gateway after desired tuning changes.
 
+The selected snapshot's `runtime.runtime_input_max_bytes` also bounds capture of
+the gateway configuration file, before TOML parsing. This applies to `--describe`
+as well as execution: diagnostic mode validates the selected store instead of
+ignoring it. Inputs must be regular UTF-8 files; oversize or invalid documents
+fail without opening the write log or a device. Parser errors show coordinates
+and corrective guidance without copying submitted configuration lines into logs.
+The existing command configuration schema and authorization-policy digest are
+unchanged. Edit this budget through the same F1 runtime settings or reviewed
+settings-file action, then restart the separate gateway to capture that revision.
+
 Current documents export version 5 and require all declared groups. Historical
 v1/v2/v3 bodies retain exact bytes/hash/parents and custom values; new host fields
 use frozen runtime-v3-host.toml, never today's bootstrap defaults. Missing current,

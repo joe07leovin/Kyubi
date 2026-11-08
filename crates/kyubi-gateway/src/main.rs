@@ -33,14 +33,6 @@ fn now() -> TimestampMs {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    let config = config::Config::load(&args.config)?;
-    if args.describe {
-        println!(
-            "{}",
-            serde_json::json!({"policyDigest": config.digest()?.to_string(), "targets": config.points.iter().map(|p| &p.alias).collect::<Vec<_>>() })
-        );
-        return Ok(());
-    }
     let policy = match args.settings_database {
         Some(path) => {
             use kyubi_core::configuration::ConfigurationRepository as _;
@@ -48,5 +40,13 @@ async fn main() -> anyhow::Result<()> {
         }
         None => kyubi_config::bootstrap_policy()?,
     };
+    let config = config::Config::load(&args.config, &policy)?;
+    if args.describe {
+        println!(
+            "{}",
+            serde_json::json!({"policyDigest": config.digest()?.to_string(), "targets": config.points.iter().map(|p| &p.alias).collect::<Vec<_>>() })
+        );
+        return Ok(());
+    }
     runtime::run(config, policy).await
 }

@@ -1,26 +1,10 @@
 //! File-only adapter preflight over the same descriptor/draft validation as F1.
 use anyhow::{Context as _, Result, ensure};
 use kyubi_config::setup::{self, Declaration, DraftDocument};
-use std::{
-    io::{Read as _, Write as _},
-    num::NonZeroUsize,
-    path::Path,
-};
+use std::{io::Write as _, num::NonZeroUsize, path::Path};
 
 pub(crate) fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
-    let file = std::fs::File::open(path).context("Cannot open adapter document")?;
-    let metadata = file.metadata()?;
-    ensure!(
-        metadata.is_file() && metadata.len() <= limit.get() as u64,
-        "Adapter document must be a bounded regular file"
-    );
-    let mut bytes = Vec::new();
-    file.take(limit.get() as u64 + 1).read_to_end(&mut bytes)?;
-    ensure!(
-        bytes.len() <= limit.get(),
-        "Adapter document grew beyond its byte budget"
-    );
-    Ok(bytes)
+    kyubi_config::input::read_bounded(path, limit).context("Cannot read adapter document")
 }
 /// Composition registers only implementations whose setup execution already works.
 /// An arbitrary descriptor file never enters this registry.

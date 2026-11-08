@@ -2,6 +2,89 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Active gateway input admission correction (2026-11-08)
+
+Before editing: re-read rules, verified private main bb313aa/origin/status and
+preserved user settings.rs, local-demo.ps1 and newly present docs/patent files.
+The complete configuration/plug-and-play acceptance checklist remains binding.
+Native --describe on disposable invalid.toml reproduced an error containing the
+submitted kyubi-redaction-canary line. Config::load also reads unbounded bytes;
+main loads configuration and returns from --describe before reading the selected
+settings database. Existing source-free parse_toml and reviewed
+runtime.runtime_input_max_bytes are the existing mechanisms to reuse.
+
+Scoped acceptance: shared bounded regular-file reading in existing kyubi-config
+input infrastructure, used by both existing adapter document admission and gateway
+configuration. Capture selected existing DB policy before input/--describe; no new
+authority, store, dependency, live reread or fallback on invalid DB. Preserve the
+configuration schema/canonical digest, simulator restrictions, authorization,
+WAL/policy archives and actual command behavior. Redact parser Display/Debug/
+source chains, reject oversize/non-regular/invalid UTF-8/missing inputs and keep
+the old admitted bytes unchanged. Demonstrate a non-default budget from existing
+file/F1 authority reaching the actual gateway CLI; settings CAS/reopen remain
+the existing action. Add focused regression checks for that CLI and selected
+missing/corrupt DB, with no writer/network activity. Run pinned scoped fmt,
+affected all-target Clippy/focused input/gateway/document tests and native CLI
+before/after. Keep other gateway admission/transport/SDK/operator work unfinished;
+this security/input correction does not close the write-settings owner.
+
+Gateway input correction review evidence (2026-11-08):
+
+- VERIFIED scope/ownership/agnosticism/reuse: private main bb313aa verified;
+  user-owned edits/new patent documents preserved. Existing kyubi-config input
+  infrastructure now admits regular files under an injected NonZeroUsize budget;
+  metadata admission plus capped read reject oversize/growth. The existing adapter
+  document reader delegates to that same mechanism; gateway is the second real
+  consumer. No protocol, vendor, language, OS, locator or authority branch enters
+  shared infrastructure, core or TUI. No dependency or parallel store introduced.
+  Callers own the input path; path precheck avoids known non-regular files, then
+  opened-handle metadata is rechecked. Concurrent malicious path replacement is
+  not a new filesystem sandbox/security guarantee.
+- VERIFIED configuration/literals: existing runtime.runtime_input_max_bytes
+  remains the setting/default/range/file/F1 authority; gateway captures the
+  explicitly selected DB snapshot (or existing bootstrap only when not selected)
+  before reading input, also for --describe. No new fallback or hot-path read.
+  Extra byte/count arithmetic detects overrun; integer maxima are representation
+  limits, not deployment tuning. Existing gateway target/principal/deadline/MQTT
+  literals remain UNFINISHED under the full inventory, not reclassified here.
+- VERIFIED original operator/consumer workflow: native before.log includes the
+  disposable canary; after.log includes only line/column and corrective guidance.
+  Valid before/after --describe retains authorization digest
+  0a50bd70a01c2b8ae9602c445e17d20a57df2202160122ae71784f1fa3436e84.
+  data/gateway-input-check-20261108/operator contains actual normal Kyubi
+  settings export/review/import and gateway --settings-database --describe logs:
+  byte size minus one refuses, exact size admits, both stale reimports refuse.
+  No raw/write/PKI directories or network/device sessions were created.
+- VERIFIED safety/security/compatibility: configuration schema, canonical command
+  digest, command permissions, archives/WAL and driver execution unchanged.
+  Source-free shared TOML errors retain no parser cause or submitted excerpt;
+  invalid UTF-8 has a fixed diagnostic. Three new actual gateway CLI regressions
+  prove non-default consumption/reopen/CAS, unchanged digest/file, selected
+  missing/corrupt DB refusal without reseeding, invalid/nonregular/missing input
+  refusal. Shared exact-byte reader and parser-cause tests pass. No new write
+  attempt, retry, acknowledgement or readback path was added.
+- VERIFIED native verification/TUI reuse: pinned fmt and affected config/bin/
+  gateway all-target Clippy -D warnings pass. Focused config input/schema/document/
+  repository tests, gateway CLI/binary tests (including independent endpoint/epoch
+  readback), four native business-profile tests and existing component-file exact
+  review/stale tests pass. Settings backend review/save/reopen/stale and small
+  descriptor-budget editor tests pass. No screen/layout/action changed; existing
+  common structured settings UI is reused. These are backend/automated checks,
+  not new manual terminal or hardware qualification. TEMP/kyubi-gateway-input-*
+  logs retain results; no ignored/full-workspace gate ran.
+- UNFINISHED complete request: shared reviewed workspace snapshot consumption by
+  the separate gateway, file/F1 write SDK/disconnect owner, other literal inventory,
+  installed-package adapters and broader operator/platform/soak qualification
+  remain on the complete checklist. This input correction is not configuration
+  closure or a new plug-and-play/write capability. Linux gate evidence follows.
+- VERIFIED portable/delivery gate: final Linux amd64 GatewayInputs suite passes
+  fmt, affected all-target Clippy -D warnings, shared input tests, setup/document/
+  repository tests, gateway CLI and endpoint/readback tests, native profile tests
+  and component exact-byte/stale file workflow. Log:
+  TEMP/kyubi-certificate-check-2ee42b9131914a9bb933dd705c7811f0.log.
+  Final staged/working whitespace checks pass. ARM/macOS/physical PLC/security
+  qualification and long-running soak are not established by this scoped gate.
+
 ### Active isolated native SDK policy closure (2026-11-08)
 
 Before editing: private maine337cf3/origin/status, rules/AGENTS, Windows guide,
