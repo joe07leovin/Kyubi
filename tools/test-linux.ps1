@@ -2,7 +2,7 @@
 param(
     [ValidateSet('linux/amd64', 'linux/arm64')]
     [string]$Platform = 'linux/amd64',
-    [ValidateSet('Certificates', 'Configuration', 'Connections', 'Recovery', 'Publishing', 'PublishingTransport', 'BusinessInputs', 'Supervision', 'WalReads', 'PublishingBatch')]
+    [ValidateSet('Certificates', 'Configuration', 'Connections', 'Recovery', 'Publishing', 'PublishingTransport', 'BusinessInputs', 'Supervision', 'WalReads', 'PublishingBatch', 'IngressProfile')]
     [string]$Suite = 'Certificates'
 )
 
@@ -43,6 +43,8 @@ try {
     $checks = 'mkdir -p /build/test-tmp; export TMPDIR=/build/test-tmp; id; uname -sm; rustc --version; cargo fmt --all --check; '
     if ($Suite -eq 'Connections') {
         $checks += 'cargo clippy --locked -p kyubi-core -p kyubi-connectors -p kyubi-tui -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-bin --bin kyubi cert::tests; cargo test --locked -p kyubi-bin --bin kyubi cli::tests::cert_create_takes_a_device_days_and_replace; cargo test --locked -p kyubi-bin --bin kyubi workspace::ui::tests; cargo test --locked -p kyubi-bin --bin kyubi workspace::tests; cargo test --locked -p kyubi-tui --test connection_setup --test workspace_screens; cargo test --locked -p kyubi-connectors --test setup_browse --test opcua_config --test certificate_subject --test sdk_limits; cargo test --locked -p kyubi-connectors --lib captured_sdk_policy; cargo test --locked -p kyubi-bin --test backfill_history read_limits_reach_native_source_and_multiple_tag_wire_requests'
+    } elseif ($Suite -eq 'IngressProfile') {
+        $checks += 'cargo clippy --locked -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-bin --bin kyubi run_business::tests; cargo test --locked -p kyubi-bin --bin kyubi settings::tests'
     } elseif ($Suite -eq 'PublishingBatch') {
         $checks += 'cargo clippy --locked -p kyubi-core -p kyubi-mqtt -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-mqtt --lib --test weft_birth --test weft_position --test weft_gaps --test weft_sparkplug; cargo test --locked -p kyubi-bin --bin kyubi component_; cargo test --locked -p kyubi-bin --bin kyubi history_rebuild_batch_uses_normal_f1_form_and_reopens; cargo test --locked -p kyubi-bin --test workspace_cli component_settings'
     } elseif ($Suite -eq 'WalReads') {

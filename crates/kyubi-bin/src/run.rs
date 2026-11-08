@@ -127,7 +127,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
     let business = args
         .business_ingress
         .as_deref()
-        .map(crate::run_business::Profile::read)
+        .map(|path| crate::run_business::Profile::read(path, &settings))
         .transpose()?;
     let setup = Setup {
         settings,

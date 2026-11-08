@@ -2,6 +2,79 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Active business launch-profile admission correction (2026-11-08)
+
+Before editing: rules/AGENTS, Windows guide, ADRs0032/0033, private main3e0dcd4,
+origin/status and run -> Profile::read -> shared ingress inspected. Preserve user
+files. Full configuration/operator checklist below remains binding.
+
+Evidence: Profile::read stat-then-unbounded-read ignores the existing
+runtime.runtime_input_max_bytes and admits capacity against literal1000000
+instead of captured admission.max_capacity. Reuse adapter_settings::read (same
+bounded regular-file helper used by business preview) and the captured complete
+policy already available in run::prepare. No new setting/store/service/schema.
+Input budget now explicitly follows the existing runtime input authority rather
+than the old separate65536 cutoff; default effective input budget is64MiB, and
+operators can review a lower value through existing file/F1 action. Index
+admission default stays1000000 via the existing owned asset. Existing profile
+capacity remains the requested override; this change does not introduce its
+missing common profile editor. Secret/source/header limits remain open below.
+
+Acceptance: shared read helper bounds stat and actual reads, rejects nonregular,
+oversize/malformed input without exposing contents; admission uses captured
+nondefault max_capacity, zero/over-budget refused, valid old profiles continue.
+No binding/token resolution/WAL write before successful admission. Preserve
+loopback-only restriction, profile/secret bytes and default capacities. Focused
+native bin Clippy/fmt/profile/regressions, CLI failure workflow and Linux gate.
+File/TUI authority tests already cover the existing runtime/admission schema;
+this pass must demonstrate its new launch-profile consumer, not merely storage.
+
+Business launch-profile review evidence (2026-11-08):
+
+- VERIFIED scope/agnosticism/reuse: only launch composition, its focused tests,
+  scoped runner and audit changed. User settings.rs/local-demo.ps1 untouched.
+  Same bounded file helper now serves adapter documents, business preview and
+  ingress profiles. Full policy is captured once in normal run preparation;
+  composition passes existing settings, no vendor/protocol dispatch or new port,
+  setting, revision authority, store, migration or dependency was introduced.
+- VERIFIED configuration/security: profile reads use existing
+  runtime.runtime_input_max_bytes; requested index capacity is admitted against
+  existing admission.max_capacity. Default admission stays1M. The old65536 file
+  cutoff is deliberately replaced by the declared input budget (default64MiB).
+  Loopback-only rules, private env reference and source-free JSON errors remain;
+  directory/oversize inputs refused, no token resolution/bind during admission.
+  Literal128 secret-reference budget and HTTP/source limits remain UNFINISHED.
+- VERIFIED native consumer/regression: custom byte allowance exactly at/below a
+  valid profile, capacity1000001 under default and raised admission, malformed
+  source redaction, directory refusal; seal-before-receipt/retry/reopen and
+  independent retained-delivery WAL readback tests pass. Initial test compilation
+  incorrectly called ConfigurationPolicy::default; use the existing bootstrap
+  seed; final Clippy/test gates pass. No ignored/workspace gate run.
+- VERIFIED normal native CLI: disposable ingress-profile-check-20261108 fixture,
+  file export/edit/review/import then kyubi run --business-ingress. At312 bytes
+  the1184-byte padded profile is refused by the bounded reader with no raw WAL;
+  at1184 it passes admission and refuses the intentionally unprovisioned secret.
+  Source profile SHA256 unchanged. An initial64-byte fixture also rejected the
+  larger channels file earlier in run_reload; fixture corrected to isolate the
+  profile consumer. Request1000001 refused under1M, then admitted to the same
+  missing-secret boundary after reviewing admission1000001. No credential was
+  provisioned, socket bound or device write attempted. Successful file admission
+  initializes an empty disposable WAL before the existing secret check; no new
+  receipt/data record was claimed. Logs TEMP/kyubi-ingress-profile-{run-low2,
+  run-high2,capacity-low,capacity-high,import-low2,import-high2,capacity-import}.log.
+- VERIFIED scoped gate: pinned native fmt, bin all-target Clippy -D warnings,
+  run_business tests, existing settings export/import/reopen/stale-TUI-authority
+  test and native binary build. Logs TEMP/kyubi-ingress-profile-{fmt,clippy,tests,
+  settings,build}.log. Linux x86_64 same scoped Clippy/business/settings tests
+  pass: TEMP/kyubi-certificate-check-390607649e274509bd0650b1de978d0d.log.
+- NOT APPLICABLE new TUI/render/adapter installation: no new field/form/layout
+  or package operation; existing runtime/admission file and TUI action remain.
+  Actual profile consumer is verified through CLI; no fresh manual terminal,
+  Pi/ARM/macOS, malicious special-file race, power-loss or soak qualification.
+- UNFINISHED entire requested outcome: this is a consumer/admission correction;
+  common ingress-profile editing, remaining literal owners and all broader
+  configuration/plug-and-play acceptance items below remain binding and open.
+
 ### Active publishing view-rebuild batch closure (2026-11-08)
 
 Before editing: rules/AGENTS, Windows guide, ADRs0011/0018/0033 and private

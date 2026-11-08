@@ -26,20 +26,20 @@ struct Source {
     instance: String,
 }
 impl Profile {
-    pub fn read(path: &Path) -> Result<Self> {
-        ensure!(
-            std::fs::metadata(path)?.len() <= 65536,
-            "business policy exceeds limit"
-        );
-        let value: Self = serde_json::from_slice(&std::fs::read(path)?)
+    pub fn read(
+        path: &Path,
+        settings: &kyubi_core::configuration::ConfigurationPolicy,
+    ) -> Result<Self> {
+        let bytes = crate::adapter_settings::read(path, settings.runtime.runtime_input_max_bytes)?;
+        let value: Self = serde_json::from_slice(&bytes)
             .map_err(|_| anyhow!("invalid business ingress policy"))?;
         ensure!(
             value.bind.ip().is_loopback(),
             "business ingress requires loopback"
         );
         ensure!(
-            (1..=1_000_000).contains(&value.capacity),
-            "business index capacity must be 1..=1000000"
+            (1..=settings.admission.max_capacity.get()).contains(&value.capacity),
+            "business index capacity must fit the configured admission budget"
         );
         ensure!(
             !value.token_env.is_empty()
@@ -183,6 +183,28 @@ mod tests {
         ))
         .unwrap()
         .observation(TimestampMs::new(100))
+    }
+    #[test]
+    fn launch_profile_uses_captured_input_and_index_admission_without_resolving_secrets() {
+        use std::num::NonZeroUsize;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.json");
+        let body = br#"{"bind":"127.0.0.1:0","token_env":"KYUBI_DISPOSABLE_NOT_RESOLVED","sources":[{"scope":"cmms","instance":"test"}],"capacity":1000001}"#;
+        std::fs::write(&path, body).unwrap();
+        let mut policy = crate::settings::bootstrap();
+        assert!(Profile::read(&path, &policy).is_err());
+        policy.admission.max_capacity = NonZeroUsize::new(1_000_001).unwrap();
+        policy.validate().unwrap();
+        assert_eq!(Profile::read(&path, &policy).unwrap().capacity(), 1_000_001);
+        policy.runtime.runtime_input_max_bytes = NonZeroUsize::new(body.len() - 1).unwrap();
+        assert!(Profile::read(&path, &policy).is_err());
+        policy.runtime.runtime_input_max_bytes = NonZeroUsize::new(body.len()).unwrap();
+        assert!(Profile::read(&path, &policy).is_ok());
+        assert!(Profile::read(dir.path(), &policy).is_err());
+        std::fs::write(&path, br#"{"token_env":"PRIVATE_SUBMITTED_VALUE",broken}"#).unwrap();
+        let error = Profile::read(&path, &policy).err().unwrap().to_string();
+        assert!(!error.contains("PRIVATE_SUBMITTED_VALUE"));
+        assert!(!dir.path().join("raw").exists());
     }
     #[tokio::test]
     async fn business_receipt_waits_for_sync_and_retry_survives_reopen() {
