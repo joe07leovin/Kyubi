@@ -36,3 +36,10 @@ the proposed implementation, alternatives, risks and acceptance evidence. Story
 Ready requires design Ready and resolution of material ADR conflicts/decisions.
 Keep the as-built design current. Documentation-only work may be concise but is
 not exempt; neither designs nor historical ADRs waive current user requirements.
+
+**All AI-assisted contributors and tools must follow the canonical
+[AI_PLAYBOOK.md](AI_PLAYBOOK.md).** It links the rules, checklist, story/design
+contracts, ADRs and roadmaps and defines tool-independent startup, handoff and
+closure. Verify instructions are actually loaded; no automatic cross-client
+compliance or enforcement is claimed. Thin tool entry files point to that same
+playbook instead of maintaining separate policy copies.

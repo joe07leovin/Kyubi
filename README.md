@@ -162,3 +162,12 @@ Recovery suites, including the history-capable CLI/WAL regression.
 The [architecture decisions](docs/adr/) retain the design history. Track delivery and
 release evidence separately in the [delivery roadmap](docs/delivery-roadmap.md)
 and [verification roadmap](docs/verification-roadmap.md).
+
+## Contributing with AI tools
+
+Every AI-assisted contributor starts with the [AI playbook](AI_PLAYBOOK.md),
+[engineering rules](rules.md) and [per-pass checklist](docs/development-checklist.md).
+Create or resume a [story](docs/stories/README.md) and separate
+[ADR-aligned technical design](docs/designs/README.md) before implementation.
+The playbook covers cross-tool handoffs and links current roadmap/qualification
+records; it does not assume every client automatically loads repository instructions.

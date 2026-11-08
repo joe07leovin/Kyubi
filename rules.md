@@ -5,6 +5,10 @@ planning, editing, reviewing or claiming completion. Follow the user's current
 scope and explicit decisions; do not silently weaken these rules or treat a
 roadmap as permission for unrelated changes.
 
+For tool-neutral onboarding, navigation and contributor/agent handoffs, follow
+[AI_PLAYBOOK.md](AI_PLAYBOOK.md). This file remains engineering-policy authority;
+the playbook and thin tool entry points do not replace its complete contracts.
+
 ## Mandatory workflow for every development pass
 
 This applies to every developer, human or agent, and every bug fix, feature,
