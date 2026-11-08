@@ -215,7 +215,7 @@ change the interpretation of an old revision. Reads preserve exact original
 bytes/digests; a subsequent edit appends a complete child revision. Missing or
 invalid fields inside any declared group still fail validation.
 
-Current settings documents use version 5 and require all current groups.
+Current settings documents use version 6 and require all current groups.
 Version 1/2/3 documents remain supported with frozen semantics and their
 original expected revision; stale revision checks still apply. A v2 document
 missing recovery or v3 document missing planning is rejected. Older binaries
@@ -446,7 +446,7 @@ The existing command configuration schema and authorization-policy digest are
 unchanged. Edit this budget through the same F1 runtime settings or reviewed
 settings-file action, then restart the separate gateway to capture that revision.
 
-Current documents export version 5 and require all declared groups. Historical
+Current documents export version 6 and require all declared groups. Historical
 v1/v2/v3 bodies retain exact bytes/hash/parents and custom values; new host fields
 use frozen runtime-v3-host.toml, never today's bootstrap defaults. Missing current,
 unknown and duplicate fields fail. No WAL format migration is introduced.
@@ -506,3 +506,46 @@ Invalid, missing-current or corrupt supplied data fails without fallback. The
 new group participates in runtime identity, so an upgrade/reviewed change can
 require collector restart; unchanged historical runtime-identity hashes across
 binary versions are not promised. WAL and outbox encodings are unchanged.
+
+## Inspect and CLI read settings
+
+The `inspection` group uses the same reviewed file/F1 authority and CAS as the
+other numeric settings. Changes take effect when reopening the terminal or starting
+a new CLI read; saving does not hot-update an already-open F3/F4 controller. No
+collector or gateway restart is needed for this presentation-only group.
+
+```mermaid
+flowchart LR
+    FILE["Reviewed TOML candidate"] --> CAS["Existing settings validation and revision CAS"]
+    FORM["F1 Ctrl+G edit / review / save"] --> CAS
+    CAS --> DB["Desired settings revision"]
+    DB --> ENTRY["Capture at terminal open / CLI read start"]
+    ENTRY --> BROWSER["F3/F4 reader, filter input, page guard and preview labels"]
+    ENTRY --> CLI["CLI read preview / alignment"]
+```
+
+| Setting | Default | Unit / effect |
+|---|---|---|
+| inspection.page_records | 50 | Matching records returned per page |
+| inspection.scan_records | 500 | Original records or indexed candidates examined per request |
+| inspection.query_max_bytes | 256 | UTF-8 filter bytes, shared by input/parser |
+| inspection.detail_text_max_bytes | 1024 | UTF-8 bytes per rendered summary/detail value |
+| inspection.payload_hex_preview_bytes | 256 | Original payload bytes shown as hex in evidence details |
+| inspection.scalar_decode_max_bytes | 1024 | Payload bytes admitted to display-only decoding |
+| inspection.opaque_hex_preview_bytes | 16 | Undecoded bytes represented in CLI/summary hex |
+| inspection.read_name_width | 60 | Maximum name-column padding width in characters; complete identities remain visible |
+
+All are positive and bounded by existing admission.max_capacity plus integer
+representation. Scan count must cover page count; checked twice-the-payload hex
+length must fit the detail byte budget. Increase the containing budget first for
+single-field edits, or use a reviewed full-file atomic change. Very small query
+budgets can reject built-in Business filters too; increase the budget if the
+browser reports that its query exceeds it. Limits do not bypass WAL frame checks,
+shrink a valid envelope or authorize any source/action. Larger values increase
+memory/latency; no whole-process resource/soak guarantee is implied.
+
+The existing owned host-defaults asset generates library defaults. Settings files
+now export v6; strict v1-v5 readers supply frozen pre-v6 inspection values while
+retaining exact original revision bytes/hashes/custom settings. A missing v6 group
+or field fails, not silently defaulting. Use the upgraded binary for new revisions.
+No settings database schema, WAL record or immutable evidence format changes.

@@ -1,7 +1,8 @@
 # Architecture decisions — current reading guide
 
 Reviewed 2026-11-08 against private main cfb275a (source baseline). This is the
-navigation/reconciliation of all 33 numbered records, not a new acceptance backlog.
+navigation/reconciliation of the 33 baseline records, plus subsequent explicitly labelled
+decisions/proposals; it is not a new acceptance backlog.
 See the [root architecture diagrams](../../README.md#architecture) and the
 [review story](../stories/2026-11-08-004-architecture-review.md) for scope/evidence.
 
@@ -64,7 +65,9 @@ New material architecture decisions still require their own ADR relationship.
 | [0030 — Business workspace/actions](0030-business-workspace-and-actions.md) | F4 catalog plus typed request/review/execution/readback coordinator foundation implemented. Earlier pending statements are chronological; Business TUI action input, authenticated vendor dispatch and disposable-order end-to-end confirmation remain unfinished. Nexo is deferred. | [business_coordinator.rs](../../crates/kyubi-command/src/business_coordinator.rs) |
 | [0031 — Shared certificate preparation](0031-shared-certificate-preparation.md) | Shared security mechanism used by OPC UA profile and HTTPS CA-root profile. Protocol trust rules stay separate; generic HTTPS TUI setup is not implied. No automatic trust or encryption-at-rest qualification. | [lib.rs](../../crates/kyubi-security/src/lib.rs) |
 | [0032 — Native business recovery](0032-native-business-outbox.md) | Compatible native SQLite outbox, ownership and retained-page authenticated delivery implemented. Read with native-page-delivery guide; no automatic active-runner switch, scheduled host or generic wizard. | [outbox.rs](../../crates/kyubi-ingest-json/src/outbox.rs) |
-| [0033 — Revisioned settings](0033-local-runtime-policy.md) | Embedded revision authority and reviewed TOML file/F1 CAS implemented, current policy document v5 with frozen historical decoding. Component/adapter declarations retain their owners. This is not closure of full configuration inventory/file-TUI-consumer acceptance. | [lib.rs](../../crates/kyubi-config/src/lib.rs) |
+| [0033 — Revisioned settings](0033-local-runtime-policy.md) | Embedded revision authority and reviewed TOML file/F1 CAS implemented, current policy document v6 with frozen historical decoding. Component/adapter declarations retain their owners. This is not closure of full configuration inventory/file-TUI-consumer acceptance. | [lib.rs](../../crates/kyubi-config/src/lib.rs) |
+
+| [0034 — Audit reader and SDK boundaries](0034-audit-reader-and-sdk-boundaries.md) | Accepted by explicit user approval of story 007 r2. Configuration receives audit data from composition; concrete reader is in WAL. Exact optional SDK dependency declarations and isolated address-only guards retain command/core separation. | [dependency guards](../../crates/kyubi-bin/tests/architecture.rs) |
 
 ## Architecture caveats found in this review
 
@@ -90,3 +93,19 @@ regulated deployment validation remain separate delivery/verification work.
 Keep this guide and applicable record notes current when a story changes their
 meaning. Do not rewrite immutable formats, fabricate qualification, promote all
 historical proposals to Accepted, or erase contradictory historical evidence.
+
+## Settings and evidence relationship
+
+```mermaid
+flowchart LR
+    CORE["0001 / 0011: neutral ports and adapter ownership"] --> SETTINGS["0033: revisioned settings and captured budgets"]
+    CORE --> EVIDENCE["0002 / 0003: immutable WAL formats and integrity"]
+    SETTINGS --> INSPECT["0028: bounded read-only evidence browser"]
+    EVIDENCE --> INSPECT
+    CORE --> COMMAND["0012 / 0022: separate audited write gateway"]
+    EVIDENCE --> COMMAND
+```
+
+These links describe decision responsibilities, not a claim that every proposed
+feature in each record is implemented. Inspection settings adjust presentation
+and read budgets without rewriting original WAL evidence or granting writes.

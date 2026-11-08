@@ -66,11 +66,12 @@ impl Shell {
         Self {
             configure,
             operate: OperateApp::with_colors(theme, settings.colors).with_policy(settings.policy()),
-            inspect: crate::inspect::InspectApp::new(theme),
+            inspect: crate::inspect::InspectApp::new(theme).with_policy(settings.inspection),
             business: crate::inspect::InspectApp::business_catalog_with_capacity(
                 theme,
                 settings.policy().business_catalog_capacity,
-            ),
+            )
+            .with_policy(settings.inspection),
             model: None,
             ontology: None,
             ontology_linked: false,

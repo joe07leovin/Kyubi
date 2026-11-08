@@ -25,6 +25,7 @@ use kyubi_wal::{LogMode, Manifest, OpenError, WalConfig, WalReader, open_read_on
 use crate::channels::{Channels, DEFAULT_LOG_DIR};
 use crate::cli::{ReadArgs, Since, VerifyArgs};
 use crate::style::{self, Stream, Tone};
+use kyubi_core::configuration::InspectionPolicy;
 
 /// A reader never raises alarms: damage is returned to the caller, who prints it.
 pub(crate) struct NoAlarms;
@@ -79,7 +80,15 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
     let now = now();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
-    let shown = match show(&reader, &names, &selection, now, args.json, &mut out) {
+    let shown = match show_with_policy(
+        &reader,
+        &names,
+        &selection,
+        now,
+        args.json,
+        &mut out,
+        settings.inspection,
+    ) {
         Ok(shown) => shown,
         Err(e) if broken_pipe(&e) => return Ok(()),
         Err(e) => return Err(e),
@@ -98,14 +107,14 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
         };
         loop {
             std::thread::sleep(Duration::from_millis(policy.follow_ms.get()));
-            match follow_once(
+            match follow_with_policy(
                 &reader,
                 &names,
                 &follow,
                 after,
                 args.json,
                 &mut out,
-                policy.follow_name_width.get(),
+                (policy.follow_name_width.get(), settings.inspection),
             ) {
                 Ok(next) => after = next,
                 Err(e) if broken_pipe(&e) => return Ok(()),
@@ -448,7 +457,7 @@ struct Value {
 }
 
 impl Line {
-    fn of(envelope: &Envelope, names: &Names) -> Self {
+    fn of(envelope: &Envelope, names: &Names, policy: InspectionPolicy) -> Self {
         let id = envelope.id();
         match envelope.record() {
             Record::RawPayload(reading) => {
@@ -463,7 +472,11 @@ impl Line {
                             reading.channel.device.as_str(),
                             tag_of_address(reading.channel.address.as_str())
                         ),
-                        value: decode_value(reading.channel.encoding, reading.payload.as_bytes()),
+                        value: decode_value_with_policy(
+                            reading.channel.encoding,
+                            reading.payload.as_bytes(),
+                            policy,
+                        ),
                         unit: mapped_unit,
                         quality: reading.source_quality.map(|q| (q.class, q.native)),
                     },
@@ -596,17 +609,29 @@ impl Line {
 /// A scalar `value` of `encoding` as text and JSON; what is not a number, a flag or text is shown as
 /// hex (cut short if long).
 /// Reuses the CLI scalar decoder without allocating an unbounded text/JSON payload.
-pub(crate) fn payload_preview(encoding: PayloadEncoding, bytes: &[u8]) -> String {
-    if bytes.len() > 1024 {
+pub(crate) fn payload_preview_with_policy(
+    encoding: PayloadEncoding,
+    bytes: &[u8],
+    policy: InspectionPolicy,
+) -> String {
+    if bytes.len() > policy.scalar_decode_max_bytes.get() {
         return format!(
             "large payload ({} bytes); see bounded hex preview",
             bytes.len()
         );
     }
-    decode_value(encoding, bytes).text
+    decode_value_with_policy(encoding, bytes, policy).text
 }
 
+#[cfg(test)]
 fn decode_value(encoding: PayloadEncoding, bytes: &[u8]) -> Value {
+    decode_value_with_policy(encoding, bytes, InspectionPolicy::default())
+}
+fn decode_value_with_policy(
+    encoding: PayloadEncoding,
+    bytes: &[u8],
+    policy: InspectionPolicy,
+) -> Value {
     fn number<const N: usize>(bytes: &[u8]) -> Option<[u8; N]> {
         bytes.try_into().ok()
     }
@@ -671,8 +696,12 @@ fn decode_value(encoding: PayloadEncoding, bytes: &[u8]) -> Value {
         PayloadEncoding::Bytes => None,
     };
     decoded.unwrap_or_else(|| {
-        let hex: String = bytes.iter().take(16).map(|b| format!("{b:02x}")).collect();
-        let text = if bytes.len() > 16 {
+        let hex: String = bytes
+            .iter()
+            .take(policy.opaque_hex_preview_bytes.get())
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        let text = if bytes.len() > policy.opaque_hex_preview_bytes.get() {
             format!("0x{hex}... ({} bytes)", bytes.len())
         } else {
             format!("0x{hex}")
@@ -729,6 +758,7 @@ fn opcua_scalar(bytes: &[u8]) -> Option<Value> {
 }
 
 /// Reads the log as the selection says, writes the lines, and says where it got to.
+#[cfg(test)]
 fn show(
     reader: &WalReader,
     names: &Names,
@@ -737,13 +767,32 @@ fn show(
     json: bool,
     out: &mut dyn Write,
 ) -> anyhow::Result<Shown> {
-    let (lines, shown) = collect(reader, names, selection, now)?;
+    show_with_policy(
+        reader,
+        names,
+        selection,
+        now,
+        json,
+        out,
+        InspectionPolicy::default(),
+    )
+}
+fn show_with_policy(
+    reader: &WalReader,
+    names: &Names,
+    selection: &Selection,
+    now: TimestampMs,
+    json: bool,
+    out: &mut dyn Write,
+    policy: InspectionPolicy,
+) -> anyhow::Result<Shown> {
+    let (lines, shown) = collect_with_policy(reader, names, selection, now, policy)?;
     let width = lines
         .iter()
         .map(|l| l.name().chars().count())
         .max()
         .unwrap_or(0)
-        .min(60);
+        .min(policy.read_name_width.get());
     for line in &lines {
         write_line(out, line, width, json)?;
     }
@@ -752,23 +801,32 @@ fn show(
 }
 
 /// One look for records after `after`, for `--follow`.
-fn follow_once(
+fn follow_with_policy(
     reader: &WalReader,
     names: &Names,
     selection: &Selection,
     after: Option<SeqId>,
     json: bool,
     out: &mut dyn Write,
-    name_width: usize,
+    formatting: (usize, InspectionPolicy),
 ) -> anyhow::Result<Option<SeqId>> {
+    let (name_width, policy) = formatting;
     let mut seen = after;
     let mut batch = Vec::new();
-    scan(reader, names, selection, after, None, &mut |line, id| {
-        seen = Some(id);
-        if let Some(line) = line {
-            batch.push(line);
-        }
-    })?;
+    scan(
+        reader,
+        names,
+        selection,
+        after,
+        None,
+        policy,
+        &mut |line, id| {
+            seen = Some(id);
+            if let Some(line) = line {
+                batch.push(line);
+            }
+        },
+    )?;
     for line in &batch {
         write_line(out, line, name_width, json)?;
     }
@@ -777,11 +835,12 @@ fn follow_once(
 }
 
 /// The lines the selection picks, oldest first, and the last record looked at.
-fn collect(
+fn collect_with_policy(
     reader: &WalReader,
     names: &Names,
     selection: &Selection,
     now: TimestampMs,
+    policy: InspectionPolicy,
 ) -> anyhow::Result<(Vec<Line>, Shown)> {
     let head = reader.durable_head().map_err(read_failure)?;
     let Some(head) = head else {
@@ -809,17 +868,25 @@ fn collect(
     };
     let mut ring: VecDeque<Line> = VecDeque::new();
     let mut seen = None;
-    scan(reader, names, selection, after, cutoff, &mut |line, id| {
-        seen = Some(id);
-        if let Some(line) = line {
-            ring.push_back(line);
-            if let Some(last) = selection.last
-                && ring.len() > last
-            {
-                ring.pop_front();
+    scan(
+        reader,
+        names,
+        selection,
+        after,
+        cutoff,
+        policy,
+        &mut |line, id| {
+            seen = Some(id);
+            if let Some(line) = line {
+                ring.push_back(line);
+                if let Some(last) = selection.last
+                    && ring.len() > last
+                {
+                    ring.pop_front();
+                }
             }
-        }
-    })?;
+        },
+    )?;
     Ok((ring.into(), Shown { last_seen: seen }))
 }
 
@@ -831,6 +898,7 @@ fn scan(
     selection: &Selection,
     mut after: Option<SeqId>,
     cutoff: Option<TimestampMs>,
+    policy: InspectionPolicy,
     each: &mut dyn FnMut(Option<Line>, SeqId),
 ) -> anyhow::Result<()> {
     let limit = Limit::new(Limit::MAX).map_err(|e| anyhow!("{e}"))?;
@@ -843,7 +911,7 @@ fn scan(
             return Ok(());
         };
         for envelope in &batch {
-            let line = Line::of(envelope, names);
+            let line = Line::of(envelope, names, policy);
             let time = line.time.or(carried);
             carried = time;
             let recent = cutoff.is_none_or(|c| time.is_some_and(|t| t >= c));
@@ -1321,6 +1389,26 @@ mod tests {
         assert_eq!(
             log_dir(&dir.path().join("none.toml"), None),
             PathBuf::from("data/raw")
+        );
+    }
+    #[test]
+    fn inspection_preview_policy_controls_decode_and_opaque_bytes() {
+        let policy = InspectionPolicy {
+            scalar_decode_max_bytes: std::num::NonZeroUsize::new(3).unwrap(),
+            opaque_hex_preview_bytes: std::num::NonZeroUsize::new(2).unwrap(),
+            ..Default::default()
+        };
+        assert!(
+            payload_preview_with_policy(PayloadEncoding::Utf8, b"abcd", policy)
+                .contains("large payload")
+        );
+        assert_eq!(
+            payload_preview_with_policy(PayloadEncoding::Utf8, b"abc", policy),
+            "abc"
+        );
+        assert_eq!(
+            decode_value_with_policy(PayloadEncoding::Bytes, &[1, 2, 3], policy).text,
+            "0x0102... (3 bytes)"
         );
     }
 }

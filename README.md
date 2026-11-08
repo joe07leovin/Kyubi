@@ -146,7 +146,7 @@ uncertain outcome and ownership until reconciled; it is never blindly retried.
 Readback confirms an observed value, not physical actuation or sole causation.
 See the [gateway guide](docs/command-gateway.md) and [concurrency limits](docs/concurrency.md).
 
-The [ADR reading guide](docs/adr/README.md) covers all 33 decisions and their
+The [ADR reading guide](docs/adr/README.md) indexes the architecture decisions/proposals and their
 amendments, source evidence and remaining limits. Original proposals and milestone
 names are historical; they are not a current feature/support matrix.
 
@@ -246,6 +246,9 @@ settings. Existing connection settings use Shift+E; focused source settings use
 Ctrl+E. File/F1 review shares validation and precise activation wording. See the
 [configuration audit](docs/configuration-audit.md) for remaining inventory and
 file/TUI/actual-consumer acceptance. Full configuration closure is not claimed.
+Inspect/read page, scan, filter and preview controls are available as
+`inspection.*` in that same F1/file workflow. Reopen the terminal to activate them;
+the next CLI read captures the new values without restarting collection.
 
 [Shared certificate preparation](docs/shared-certificate-preparation.md) supplies
 bounded inspection, review and protected storage to OPC UA and HTTPS profiles;

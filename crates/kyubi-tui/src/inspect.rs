@@ -34,6 +34,7 @@ struct Bookmark {
 }
 /// Immutable timeline browser with bounded navigation and follow buffers.
 pub struct InspectApp {
+    policy: kyubi_core::configuration::InspectionPolicy,
     business: bool,
     catalog: Option<crate::business_catalog::Catalog>,
     request: PageRequest,
@@ -56,6 +57,12 @@ pub struct InspectApp {
     theme: Theme,
 }
 impl InspectApp {
+    /// Capture the same validated limits as the evidence backend at terminal entry.
+    pub fn with_policy(mut self, policy: kyubi_core::configuration::InspectionPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
     /// Start lazily: the shell dispatches the first read only after opening Inspect.
     pub fn new(theme: Theme) -> Self {
         Self::with_view(theme, false)
@@ -84,6 +91,7 @@ impl InspectApp {
             },
         };
         Self {
+            policy: kyubi_core::configuration::InspectionPolicy::default(),
             business,
             catalog: None,
             pending: Some(Job::Page(request.clone())),
@@ -161,7 +169,7 @@ impl InspectApp {
                 }
             }
             Ok(Reply::Page(page)) => {
-                if page.records.len() > PAGE_LIMIT {
+                if page.records.len() > self.policy.page_records.get() {
                     self.error = Some("Read failed: provider exceeded page limit".into());
                     self.follow = false;
                     return;
@@ -339,7 +347,7 @@ impl InspectApp {
                         } else {
                             text
                         };
-                    match Filter::parse(&text) {
+                    match Filter::parse_with_policy(&text, self.policy) {
                         Ok(_) => {
                             self.remember();
                             self.request.query = text;
@@ -357,7 +365,10 @@ impl InspectApp {
                     text.pop();
                     self.editing = Some(text);
                 }
-                KeyCode::Char(c) if !c.is_control() && text.len() + c.len_utf8() <= 256 => {
+                KeyCode::Char(c)
+                    if !c.is_control()
+                        && text.len() + c.len_utf8() <= self.policy.query_max_bytes.get() =>
+                {
                     text.push(c);
                     self.editing = Some(text);
                 }
@@ -560,7 +571,7 @@ impl InspectApp {
             );
             frame.render_widget(Clear, rect);
             if self.help {
-                frame.render_widget(Paragraph::new("PgDn next scanned page / PgUp previous\nLeft/Right raw / mapping / write\nw Work Orders; append the order number to the filter for its revisions\n/ filter; Enter accept / Esc cancel\ndevice: channel: command: kind: entity: after: before:\nTime filters use local epoch milliseconds\nf follow; selection/inspection pauses follow\ni/Enter details; j/k scroll detail; Esc close\n[ and ] choose linked RecordRef; l follows\nBackspace returns after closing details\nr refresh; q exits through Configure guard\nNo repair, edits, writes or command approval.\nPayload preview limited to first 256 bytes.").wrap(Wrap {trim:false}).block(panel(" Inspect help ",t)),rect);
+                frame.render_widget(Paragraph::new(format!("PgDn next scanned page / PgUp previous\nLeft/Right raw / mapping / write\nw Work Orders; append the order number to the filter for its revisions\n/ filter; Enter accept / Esc cancel\ndevice: channel: command: kind: entity: after: before:\nTime filters use local epoch milliseconds\nf follow; selection/inspection pauses follow\ni/Enter details; j/k scroll detail; Esc close\n[ and ] choose linked RecordRef; l follows\nBackspace returns after closing details\nr refresh; q exits through Configure guard\nNo repair, edits, writes or command approval.\nPayload preview limited to first {} bytes.", self.policy.payload_hex_preview_bytes)).wrap(Wrap {trim:false}).block(panel(" Inspect help ",t)),rect);
             } else {
                 self.detail(frame, rect);
             }
@@ -591,7 +602,12 @@ impl InspectApp {
         }
         let title = self.page.as_ref().map_or_else(
             || " Sealed timeline / waiting ".into(),
-            |p| format!(" {} / UTC time / at most 50 matches ", p.log),
+            |p| {
+                format!(
+                    " {} / UTC time / at most {} matches ",
+                    p.log, self.policy.page_records
+                )
+            },
         );
         let block = panel(&title, t);
         let inside = block.inner(area);
@@ -697,9 +713,10 @@ impl InspectApp {
                 for (key, value) in &row.details {
                     text.push_str(&format!("{key}: {value}\n"));
                 }
-                text.push_str(
-                "\nFields limited to 1024 UTF-8 bytes; payload is a preview.\nLinked evidence:\n",
-            );
+                text.push_str(&format!(
+                    "\nFields limited to {} UTF-8 bytes; payload is a preview.\nLinked evidence:\n",
+                    self.policy.detail_text_max_bytes
+                ));
                 for (i, reference) in row.links.iter().enumerate() {
                     text.push_str(&format!(
                         "{} {}\n",

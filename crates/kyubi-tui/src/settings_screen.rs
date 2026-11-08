@@ -45,7 +45,7 @@ impl SettingsScreen {
                 self.input = None;
                 self.review = None;
                 self.message = format!(
-                    "{}. Runtime/supervision/storage/ingress/publishing/admission: restart collector. Gateway: restart gateway. UI/presentation: reopen terminal. Security: next preparation. Repository: next transaction.",
+                    "{}. Runtime/supervision/storage/ingress/publishing/admission: restart collector. Gateway: restart gateway. UI/presentation/inspection: reopen terminal (next CLI read uses latest). Security: next preparation. Repository: next transaction.",
                     if saved {
                         "Desired settings saved"
                     } else {

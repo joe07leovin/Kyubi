@@ -1,0 +1,11 @@
+# Frozen pre-v6 inspection behavior; never substitute future bootstrap defaults.
+
+[inspection]
+page_records = 50
+scan_records = 500
+query_max_bytes = 256
+detail_text_max_bytes = 1024
+payload_hex_preview_bytes = 256
+scalar_decode_max_bytes = 1024
+opaque_hex_preview_bytes = 16
+read_name_width = 60

@@ -2920,3 +2920,85 @@ fn write_settings_use_normal_f1_component_review_and_reopen() {
         "24576",
     );
 }
+
+#[test]
+fn inspection_settings_use_normal_shell_keys_save_reopen_and_stale_refusal() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let initial = crate::settings::load(&config).unwrap();
+    let view = crate::settings::view(initial.clone()).unwrap();
+    let index = view
+        .fields
+        .iter()
+        .position(|f| f.name == "inspection.page_records")
+        .unwrap();
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let make_shell = || {
+        kyubi_tui::shell::Shell::new(
+            Box::new(Backend::new(&config, Some("inspection-ui-test".into())).unwrap()),
+            kyubi_tui::theme::Theme::new(false, true),
+        )
+    };
+    let wait = |shell: &mut kyubi_tui::shell::Shell, expected: &str| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            shell.tick();
+            if format!("{:?}", shell.configure.screen).contains(expected) {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "settings event loop did not reach {expected}: {:?}",
+                shell.configure.screen
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let mut shell = make_shell();
+    shell.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+    wait(&mut shell, "Desired settings loaded");
+    for _ in 0..index {
+        shell.key(key(KeyCode::Down));
+    }
+    shell.key(key(KeyCode::Enter));
+    shell.key(key(KeyCode::Char('3')));
+    shell.key(key(KeyCode::Enter));
+    shell.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    wait(&mut shell, "Desired settings saved");
+    let saved = crate::settings::load(&config).unwrap();
+    assert_eq!(saved.policy.inspection.page_records.get(), 3);
+    assert_eq!(saved.parent, Some(initial.revision));
+    shell.key(key(KeyCode::Esc));
+    drop(shell);
+    let mut reopened = make_shell();
+    reopened.key(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL));
+    wait(&mut reopened, "Desired settings loaded");
+    assert!(format!("{:?}", reopened.configure.screen).contains("inspection.page_records"));
+    for _ in 0..index {
+        reopened.key(key(KeyCode::Down));
+    }
+    reopened.key(key(KeyCode::Enter));
+    reopened.key(key(KeyCode::Char('4')));
+    reopened.key(key(KeyCode::Enter));
+    crate::settings::update(
+        &config,
+        saved.revision,
+        "inspection.page_records",
+        5,
+        Some("other-editor"),
+    )
+    .unwrap();
+    reopened.key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    wait(&mut reopened, "Not saved");
+    assert_eq!(
+        crate::settings::load(&config)
+            .unwrap()
+            .policy
+            .inspection
+            .page_records
+            .get(),
+        5
+    );
+    assert_eq!(std::fs::read(&config).unwrap(), original);
+}

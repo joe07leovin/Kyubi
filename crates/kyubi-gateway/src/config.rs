@@ -198,6 +198,20 @@ impl Config {
             &bytes,
             &EdgeId::new(&self.edge)?,
             policy,
+            || {
+                kyubi_wal::mapping_audit::last_audit(
+                    &store.with_file_name("mapping-history"),
+                    policy.storage,
+                )
+                .map(|value| {
+                    value.map(
+                        |(log, change)| kyubi_config::workspace_snapshot::MappingAudit {
+                            log,
+                            change,
+                        },
+                    )
+                })
+            },
         )?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| anyhow::anyhow!("Workspace configuration must be UTF-8"))?;

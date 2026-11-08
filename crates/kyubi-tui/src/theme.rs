@@ -30,6 +30,8 @@ impl Palette {
 #[derive(Debug, Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    #[serde(skip)]
+    pub(crate) inspection: kyubi_core::configuration::InspectionPolicy,
     #[serde(skip, default = "default_ui_policy")]
     pub(crate) policy: kyubi_core::configuration::UiPolicy,
     pub(crate) wordmark: String,
@@ -53,6 +55,12 @@ pub(crate) struct ActivityColors {
 }
 
 impl Settings {
+    /// Capture read-only inspection policy at terminal startup; saves require reopen.
+    pub fn with_inspection(mut self, policy: kyubi_core::configuration::InspectionPolicy) -> Self {
+        self.inspection = policy;
+        self
+    }
+
     /// Inject one validated host snapshot; no database access occurs in rendering.
     pub fn with_policy(mut self, policy: kyubi_core::configuration::UiPolicy) -> Self {
         self.policy = policy;

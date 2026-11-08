@@ -7,6 +7,20 @@ use kyubi_core::{
 };
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use std::{path::Path, sync::Arc};
+fn read_verified(
+    store: &Path,
+    base: &[u8],
+    edge: &EdgeId,
+    policy: &kyubi_core::configuration::ConfigurationPolicy,
+) -> std::io::Result<VerifiedWorkspace> {
+    kyubi_config::workspace_snapshot::read_verified(store, base, edge, policy, || {
+        kyubi_wal::mapping_audit::last_audit(
+            &store.with_file_name("mapping-history"),
+            policy.storage,
+        )
+        .map(|value| value.map(|(log, change)| MappingAudit { log, change }))
+    })
+}
 struct NoAlarms;
 impl kyubi_core::AlarmSink for NoAlarms {
     fn raise(&self, _: kyubi_core::Alarm) {}
@@ -104,4 +118,75 @@ fn legacy_mapping_only_and_workspace_hash_domains_keep_their_original_contract()
         revision_digest(b"a", None, b"d"),
         revision_digest(b"a", Some(b""), b"d")
     );
+}
+
+#[tokio::test]
+async fn injected_audit_is_read_at_proof_boundary_and_pending_or_changed_capture_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, base, edge) = reviewed(root.path()).await;
+    let policy = kyubi_config::bootstrap_policy().unwrap();
+    let marker = bundles_dir(&store).join("import.pending");
+    std::fs::write(&marker, b"pending").unwrap();
+    let result =
+        kyubi_config::workspace_snapshot::read_verified(&store, &base, &edge, &policy, || {
+            panic!("pending capture must not invoke audit reader")
+        });
+    assert!(result.is_err());
+    std::fs::remove_file(&marker).unwrap();
+    let missing =
+        kyubi_config::workspace_snapshot::read_verified(&store, &base, &edge, &policy, || Ok(None));
+    assert!(
+        missing
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("no sealed mapping audit")
+    );
+    let failed =
+        kyubi_config::workspace_snapshot::read_verified(&store, &base, &edge, &policy, || {
+            Err(std::io::Error::other("reader fixture failed"))
+        });
+    assert_eq!(failed.err().unwrap().to_string(), "reader fixture failed");
+    let result =
+        kyubi_config::workspace_snapshot::read_verified(&store, &base, &edge, &policy, || {
+            let audit = kyubi_wal::mapping_audit::last_audit(
+                &store.with_file_name("mapping-history"),
+                policy.storage,
+            )?;
+            std::fs::write(&marker, b"concurrent import")?;
+            Ok(audit.map(|(log, change)| MappingAudit { log, change }))
+        });
+    assert!(
+        result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("changed during capture")
+    );
+}
+#[tokio::test]
+async fn relocated_reader_rejects_damaged_history_without_mutating_bytes() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, _, _) = reviewed(root.path()).await;
+    let history = store.with_file_name("mapping-history");
+    let segment = std::fs::read_dir(&history)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "seg"))
+        .unwrap();
+    let mut damaged = std::fs::read(&segment).unwrap();
+    *damaged.last_mut().unwrap() ^= 1;
+    std::fs::write(&segment, &damaged).unwrap();
+    assert!(kyubi_wal::mapping_audit::last_audit(&history, Default::default()).is_err());
+    assert_eq!(std::fs::read(&segment).unwrap(), damaged);
+    let absent = root.path().join("absent");
+    assert!(
+        kyubi_wal::mapping_audit::last_audit(&absent, Default::default())
+            .unwrap()
+            .is_none()
+    );
+    let manifest = history.join("MANIFEST");
+    std::fs::remove_file(&manifest).unwrap();
+    std::fs::create_dir(&manifest).unwrap();
+    assert!(kyubi_wal::mapping_audit::last_audit(&history, Default::default()).is_err());
 }

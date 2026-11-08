@@ -85,3 +85,24 @@ or storage adapter. Existing read adapters and the read binary cannot depend on
 it. Future write adapters may depend on its ports without depending on peer
 adapters; they are composed only in the separate gateway process. Architecture
 tests enforce the exact current dependency allowlists.
+
+## Boundary clarification (2026-11-08)
+
+See [accepted ADR 0034](0034-audit-reader-and-sdk-boundaries.md).
+
+The configuration adapter again depends only on core and leaf filesystem utilities.
+Verified audit reading belongs to WAL; composition injects that evidence. Explicit
+native-sdk protocol infrastructure is feature-scoped, with isolated address-only
+and exact dependency guards. Core remains runtime/protocol/I/O-neutral.
+
+```mermaid
+flowchart LR
+    ROOT["Bin / gateway composition"] --> CONFIG["Configuration adapter"]
+    ROOT --> WAL["WAL audit reader"]
+    CONFIG --> CORE["Core contracts"]
+    CONFIG --> FS["Leaf filesystem utility"]
+    WAL --> CORE
+    WAL --> FS
+```
+
+Arrows are normal dependency/wiring direction; config does not depend on WAL.

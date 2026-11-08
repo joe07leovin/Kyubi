@@ -68,6 +68,55 @@ struct V4Policy {
     publishing: PublishingPolicy,
     gateway: GatewayPolicy,
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct V5Policy {
+    runtime: RuntimePolicy,
+    ui: UiPolicy,
+    security: SecurityPolicy,
+    repository: RepositoryPolicy,
+    recovery: RecoveryPolicy,
+    planning: PlanningPolicy,
+    admission: AdmissionPolicy,
+    collector: CollectorPolicy,
+    storage: StoragePolicy,
+    ingress: IngressPolicy,
+    presentation: PresentationPolicy,
+    publishing: PublishingPolicy,
+    gateway: GatewayPolicy,
+    supervision: SupervisionPolicy,
+}
+fn legacy_inspection() -> Result<InspectionPolicy, ConfigurationError> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Frozen {
+        inspection: InspectionPolicy,
+    }
+    let frozen: Frozen = toml::from_str(include_str!("../../../config/runtime-v5-inspection.toml"))
+        .map_err(|_| ConfigurationError::Invalid)?;
+    Ok(frozen.inspection)
+}
+fn extend_v5(old: V5Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
+    let policy = ConfigurationPolicy {
+        runtime: old.runtime,
+        ui: old.ui,
+        security: old.security,
+        repository: old.repository,
+        recovery: old.recovery,
+        planning: old.planning,
+        collector: old.collector,
+        admission: old.admission,
+        storage: old.storage,
+        ingress: old.ingress,
+        presentation: old.presentation,
+        publishing: old.publishing,
+        gateway: old.gateway,
+        supervision: old.supervision,
+        inspection: legacy_inspection()?,
+    };
+    policy.validate()?;
+    Ok(policy)
+}
 fn legacy_supervision() -> Result<SupervisionPolicy, ConfigurationError> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -95,6 +144,7 @@ fn extend_v4(old: V4Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
         publishing: old.publishing,
         gateway: old.gateway,
         supervision: legacy_supervision()?,
+        inspection: legacy_inspection()?,
     };
     policy.validate()?;
     Ok(policy)
@@ -117,6 +167,7 @@ fn extend_host(old: V3Policy) -> Result<ConfigurationPolicy, ConfigurationError>
         publishing: frozen.publishing,
         gateway: frozen.gateway,
         supervision: legacy_supervision()?,
+        inspection: legacy_inspection()?,
     };
     policy.validate()?;
     Ok(policy)
@@ -136,6 +187,9 @@ pub(crate) fn decode_legacy_policy(
     body: &[u8],
     version: u32,
 ) -> Result<ConfigurationPolicy, ConfigurationError> {
+    if version == 5 {
+        return extend_v5(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
+    }
     if version == 4 {
         return extend_v4(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
     }
@@ -177,7 +231,8 @@ pub(crate) fn decode_policy(body: &[u8]) -> Result<ConfigurationPolicy, Configur
         policy.validate()?;
         return Ok(policy);
     }
-    decode_legacy_policy(body, 4)
+    decode_legacy_policy(body, 5)
+        .or_else(|_| decode_legacy_policy(body, 4))
         .or_else(|_| decode_legacy_policy(body, 3))
         .or_else(|_| decode_legacy_policy(body, 2))
         .or_else(|_| decode_legacy_policy(body, 1))
@@ -640,6 +695,7 @@ mod compatibility_tests {
             "publishing",
             "gateway",
             "supervision",
+            "inspection",
         ] {
             body.as_object_mut().unwrap().remove(key);
         }
@@ -708,6 +764,7 @@ mod compatibility_tests {
             "publishing",
             "gateway",
             "supervision",
+            "inspection",
         ] {
             interpreted.as_object_mut().unwrap().remove(key);
         }
@@ -770,6 +827,7 @@ mod compatibility_tests {
             "publishing",
             "gateway",
             "supervision",
+            "inspection",
         ] {
             interpreted.as_object_mut().unwrap().remove(key);
         }
@@ -804,5 +862,55 @@ mod compatibility_tests {
                 .unwrap(),
             vec![next, old]
         );
+    }
+    #[test]
+    fn v5_revision_bytes_hash_and_custom_values_survive_inspection_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.db");
+        let mut policy = bootstrap_policy().unwrap();
+        policy.presentation.read_last = std::num::NonZeroUsize::new(7).unwrap();
+        let db = Database::open(&path, policy, TimestampMs::new(1)).unwrap();
+        let first = db.snapshot().unwrap();
+        let mut old = serde_json::to_value(policy).unwrap();
+        old.as_object_mut().unwrap().remove("inspection");
+        let original = serde_json::to_vec(&old).unwrap();
+        let old_hash = digest(None, &first.by, first.at, &original);
+        db.db
+            .execute(
+                "UPDATE revisions SET digest=?,body=?",
+                params![old_hash.to_string(), original],
+            )
+            .unwrap();
+        db.db
+            .execute("UPDATE desired SET digest=?", params![old_hash.to_string()])
+            .unwrap();
+        drop(db);
+        let mut future_seed = policy;
+        future_seed.inspection.page_records = std::num::NonZeroUsize::new(1).unwrap();
+        let mut db = Database::open(&path, future_seed, TimestampMs::new(2)).unwrap();
+        let old = db.snapshot().unwrap();
+        assert_eq!(old.revision, old_hash);
+        assert_eq!(old.policy.presentation.read_last.get(), 7);
+        assert_eq!(old.policy.inspection.page_records.get(), 50);
+        let mut next = old.policy;
+        next.inspection.page_records = std::num::NonZeroUsize::new(2).unwrap();
+        let saved = db
+            .update(
+                old_hash,
+                next,
+                ActorId::new("inspection-test").unwrap(),
+                TimestampMs::new(3),
+            )
+            .unwrap();
+        assert_eq!(saved.parent, Some(old_hash));
+        let retained: Vec<u8> = db
+            .db
+            .query_row(
+                "SELECT body FROM revisions WHERE digest=?",
+                params![old_hash.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(retained, original);
     }
 }

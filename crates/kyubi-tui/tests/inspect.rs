@@ -172,3 +172,35 @@ fn links_keep_chain_identity_missing_data_is_not_corruption_and_stale_replies_ar
         "newer requested log must still be read"
     );
 }
+
+#[test]
+fn inspection_snapshot_changes_page_guard_query_input_and_labels_together() {
+    let policy = kyubi_core::configuration::InspectionPolicy {
+        page_records: std::num::NonZeroUsize::new(3).unwrap(),
+        query_max_bytes: std::num::NonZeroUsize::new(2).unwrap(),
+        payload_hex_preview_bytes: std::num::NonZeroUsize::new(7).unwrap(),
+        ..Default::default()
+    };
+    let mut browser = InspectApp::new(Theme::new(false, true)).with_policy(policy);
+    let (id, _) = browser.take_work().unwrap();
+    browser.receive(id, Ok(Reply::Page(page())));
+    assert!(plain_text(&render(&browser, 160, 50)).contains("Read failed"));
+    let mut browser = InspectApp::new(Theme::new(false, true)).with_policy(policy);
+    let (id, _) = browser.take_work().unwrap();
+    let mut allowed = page();
+    allowed.records.truncate(3);
+    browser.receive(id, Ok(Reply::Page(allowed)));
+    assert!(plain_text(&render(&browser, 160, 50)).contains("at most 3 matches"));
+    browser.key(key(KeyCode::Char('/')));
+    for c in ['é', 'x'] {
+        browser.key(key(KeyCode::Char(c)));
+    }
+    browser.key(key(KeyCode::Enter));
+    let (_, job) = browser.take_work().unwrap();
+    let kyubi_tui::inspect::Job::Page(request) = job else {
+        panic!("page expected")
+    };
+    assert_eq!(request.query, "é");
+    browser.key(key(KeyCode::Char('?')));
+    assert!(plain_text(&render(&browser, 160, 50)).contains("first 7 bytes"));
+}

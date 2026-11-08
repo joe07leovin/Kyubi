@@ -60,6 +60,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut generated = format!(
         "pub(crate) const DEFAULT_DEDUPE_MS:u64={dedupe};\n/// Compatibility default generated from the shared security settings asset.\npub const DEFAULT_CERTIFICATE_VALIDITY_DAYS:u32={validity};\n"
     );
+    for field in ["page_records", "scan_records"] {
+        let value = host["inspection"][field]
+            .as_integer()
+            .ok_or("invalid inspection default")?;
+        generated.push_str(&format!(
+            "pub(crate) const DEFAULT_INSPECTION_{}:usize={value};\n",
+            field.to_uppercase()
+        ));
+    }
     for (group, fields) in host {
         let name = match group.as_str() {
             "ui" => "UiPolicy".to_owned(),

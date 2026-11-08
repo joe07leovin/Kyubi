@@ -285,7 +285,47 @@ fn existing_read_process_and_adapters_cannot_pull_in_command_write_ports() {
 fn new_adapters_are_separate_and_address_types_are_a_leaf() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
-    assert!(normal_workspace_deps(ws["kyubi-opcua-common"], &ws).is_empty());
+    let common = ws["kyubi-opcua-common"];
+    assert_eq!(
+        normal_workspace_deps(common, &ws),
+        BTreeSet::from([CORE.into()])
+    );
+    let normal: Vec<_> = common
+        .dependencies
+        .iter()
+        .filter(|d| d.kind == DependencyKind::Normal)
+        .collect();
+    let required: BTreeSet<_> = normal
+        .iter()
+        .filter(|d| !d.optional)
+        .map(|d| d.name.as_str())
+        .collect();
+    assert_eq!(required, BTreeSet::from(["async-opcua-types", "thiserror"]));
+    let optional: BTreeSet<_> = normal
+        .iter()
+        .filter(|d| d.optional)
+        .map(|d| d.name.as_str())
+        .collect();
+    assert_eq!(
+        optional,
+        BTreeSet::from(["async-opcua", CORE, "serde", "toml"])
+    );
+    assert!(common.features.get("default").is_some_and(Vec::is_empty));
+    assert_eq!(
+        common
+            .features
+            .keys()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["default", "native-sdk"])
+    );
+    assert_eq!(
+        common.features["native-sdk"]
+            .iter()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["dep:async-opcua", "dep:kyubi-core", "dep:serde", "dep:toml"])
+    );
     assert_eq!(
         normal_workspace_deps(ws["kyubi-command-mqtt"], &ws),
         BTreeSet::from([CORE.into()])
@@ -302,8 +342,53 @@ fn new_adapters_are_separate_and_address_types_are_a_leaf() {
                 && !deps.contains("kyubi-command-mqtt")
         );
     }
+    // Workspace feature unification enables the SDK for real read/write consumers.
+    // Inspect the isolated no-default-features tree instead of declaring that tree pure.
+    let output =
+        std::process::Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .args([
+                "tree",
+                "--locked",
+                "--offline",
+                "-p",
+                "kyubi-opcua-common",
+                "--no-default-features",
+                "--edges",
+                "normal",
+                "--prefix",
+                "none",
+                "--format",
+                "{p}",
+            ])
+            .output()
+            .expect("address-only cargo tree failed to start");
     assert!(
-        !normal_closure(&meta, &ws["kyubi-opcua-common"].id).contains("async-opcua-client"),
-        "shared address types must not acquire network client capability"
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
+    let names: BTreeSet<_> = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    for forbidden in [
+        CORE,
+        "tokio",
+        "mio",
+        "async-opcua",
+        "async-opcua-client",
+        CONFIG,
+        COMMAND,
+        "kyubi-wal",
+        "kyubi-gateway",
+        "kyubi-mqtt",
+        "kyubi-tui",
+    ] {
+        assert!(
+            !names.contains(forbidden),
+            "address-only feature acquired {forbidden}"
+        );
+    }
 }

@@ -96,3 +96,25 @@ Windows/macOS/Linux runtime behavior continues to rely on their existing native
 storage implementation; native CI validates compilation/tests, not hardware
 power-loss durability. Capacity/free-space sampling and richer per-device charts
 remain future work. CMMS integration is the next integration-roadmap milestone.
+
+## Captured inspection settings extension (2026-11-08)
+
+The earlier fixed inspection budgets describe historical defaults. The existing
+revisioned settings authority now supplies an inspection snapshot to F3/F4 backend
+and controller, and the CLI read formatter. Runtime page/scan/query/preview guards
+and labels use that same opening snapshot. Saves require terminal reopen; each new
+CLI read captures desired policy. No collector identity or audit activation changes.
+
+```mermaid
+flowchart LR
+    SETTINGS["Existing settings repository / file-F1 CAS"] --> SNAP["Captured inspection policy"]
+    SNAP --> INPUT["Query validation and UI page guard / labels"]
+    SNAP --> READER["Indexed / sequential acknowledged reads and previews"]
+    READER --> ORIGINAL["Unchanged WAL identities and typed links"]
+```
+
+Settings documents export v6; v1-v5 revisions retain exact bytes/hashes and frozen
+pre-extension behavior. Legacy public entry points retain owned default behavior.
+This refines operating budgets, not immutable record formats or the read-only/
+sole-writer boundary. See [inspection setting units, bounds and activation](../runtime-settings.md#inspect-and-cli-read-settings)
+and [story acceptance/evidence](../stories/2026-11-08-007-inspection-settings.md).

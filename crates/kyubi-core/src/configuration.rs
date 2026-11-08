@@ -178,6 +178,27 @@ pub struct IngressPolicy {
     /// max in flight; items, bytes, character cells or RGB according to the field.
     pub max_in_flight: NonZeroUsize,
 }
+/// Read-only inspection and display budgets; captured at terminal/command entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InspectionPolicy {
+    /// Maximum records returned per evidence page (records).
+    pub page_records: NonZeroUsize,
+    /// Maximum records or index candidates examined per request (records).
+    pub scan_records: NonZeroUsize,
+    /// Maximum UTF-8 filter bytes (bytes).
+    pub query_max_bytes: NonZeroUsize,
+    /// Maximum rendered summary/detail value bytes (UTF-8 bytes).
+    pub detail_text_max_bytes: NonZeroUsize,
+    /// Original payload bytes represented in an evidence hex preview (bytes).
+    pub payload_hex_preview_bytes: NonZeroUsize,
+    /// Maximum payload accepted for display-oriented decoding (bytes).
+    pub scalar_decode_max_bytes: NonZeroUsize,
+    /// Original undecoded bytes shown in the read formatter (bytes).
+    pub opaque_hex_preview_bytes: NonZeroUsize,
+    /// Maximum ordinary CLI name-column padding (characters); identities are not truncated.
+    pub read_name_width: NonZeroUsize,
+}
 /// Host-owned presentation deployment policy; captured once at the boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -302,6 +323,8 @@ pub struct ConfigurationPolicy {
     pub gateway: GatewayPolicy,
     /// Captured source-supervisor policy.
     pub supervision: SupervisionPolicy,
+    /// Captured read-only inspection and formatting policy.
+    pub inspection: InspectionPolicy,
 }
 impl ConfigurationPolicy {
     /// Validate the complete snapshot against operator admission budgets and fixed representations.
@@ -314,6 +337,33 @@ impl ConfigurationPolicy {
             || self.admission.max_database_bytes.get() as u128 > i64::MAX as u128
             || self.admission.min_database_bytes > self.admission.max_database_bytes
             || self.storage.acked_every_batches.get() > u32::MAX as usize
+        {
+            return Err(ConfigurationError::Invalid);
+        }
+        let inspect = self.inspection;
+        let byte_bound = self.admission.max_capacity.get();
+        if inspect.page_records > inspect.scan_records
+            || [
+                inspect.page_records,
+                inspect.scan_records,
+                inspect.read_name_width,
+            ]
+            .iter()
+            .any(|v| v.get() > self.admission.max_capacity.get())
+            || [
+                inspect.query_max_bytes,
+                inspect.detail_text_max_bytes,
+                inspect.payload_hex_preview_bytes,
+                inspect.scalar_decode_max_bytes,
+                inspect.opaque_hex_preview_bytes,
+            ]
+            .iter()
+            .any(|v| v.get() > byte_bound)
+            || inspect
+                .payload_hex_preview_bytes
+                .get()
+                .checked_mul(2)
+                .is_none_or(|bytes| bytes > inspect.detail_text_max_bytes.get())
         {
             return Err(ConfigurationError::Invalid);
         }

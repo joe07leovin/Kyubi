@@ -125,10 +125,7 @@ pub fn append(dir: &Path, edge: &EdgeId, change: MappingChange) -> anyhow::Resul
 /// The last import recorded in the history in `dir`, or `None` if no history exists yet. Used to
 /// recognise an import whose history record was already sealed, so recovery never seals it twice.
 pub fn last(dir: &Path) -> anyhow::Result<Option<MappingChange>> {
-    Ok(
-        kyubi_config::workspace_snapshot::last_audit(dir, Default::default())?
-            .map(|audit| audit.change),
-    )
+    Ok(kyubi_wal::mapping_audit::last_audit(dir, Default::default())?.map(|(_, change)| change))
 }
 
 /// One line of the history, for people.

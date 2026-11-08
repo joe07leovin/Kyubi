@@ -25,6 +25,8 @@ pub mod frame;
 pub mod fs_kind;
 pub mod header;
 pub mod manifest;
+/// Verified read-only mapping-history audit capture.
+pub mod mapping_audit;
 pub mod names;
 mod read;
 pub mod reader;

@@ -1,42 +1,11 @@
 //! Source-free configuration parsing diagnostics shared by document consumers.
 use serde::de::DeserializeOwned;
-use std::{io::Read as _, num::NonZeroUsize, path::Path};
+use std::{num::NonZeroUsize, path::Path};
 
-/// Capture a regular configuration document under its caller's reviewed byte budget.
-/// Metadata admission and a capped read both apply, including if the file grows.
-/// This does not select a store, supply defaults or parse the captured content.
+/// Capture a regular configuration document using shared leaf filesystem admission.
+/// Retains the existing entry point, limits and diagnostics for all callers.
 pub fn read_bounded(path: &Path, limit: NonZeroUsize) -> std::io::Result<Vec<u8>> {
-    // Avoid opening known non-regular inputs (notably blocking FIFOs on Unix).
-    // Recheck the opened handle too; callers retain ownership of their input path.
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(std::io::Error::other(
-            "Configuration input must be a regular file",
-        ));
-    }
-    let file = std::fs::File::open(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(std::io::Error::other(
-            "Configuration input must be a regular file",
-        ));
-    }
-    let ceiling = limit.get() as u64;
-    let overrun = ceiling.checked_add(1).ok_or_else(|| {
-        std::io::Error::other("Configuration byte budget exceeds reader representation")
-    })?;
-    if metadata.len() > ceiling {
-        return Err(std::io::Error::other(
-            "Configuration input exceeds its byte budget",
-        ));
-    }
-    let mut bytes = Vec::new();
-    file.take(overrun).read_to_end(&mut bytes)?;
-    if bytes.len() > limit.get() {
-        return Err(std::io::Error::other(
-            "Configuration input grew beyond its byte budget",
-        ));
-    }
-    Ok(bytes)
+    kyubi_fs::read_bounded(path, limit)
 }
 
 /// Parse failure retaining coordinates only; no submitted values or parser cause.

@@ -1,7 +1,7 @@
 # ADR 0033: Revisioned local numeric policy
 
 > **Current reading (2026-11-08):** Embedded revision authority and reviewed TOML file/F1 CAS
-> implemented, current policy document v5 with frozen historical decoding. Component/adapter
+> implemented, current policy document v6 with frozen historical decoding. Component/adapter
 > declarations retain their owners. This is not closure of full configuration inventory/file-
 > TUI-consumer acceptance.
 > See the [all-ADR reading guide](README.md) for source evidence and current scope.
@@ -91,3 +91,25 @@ runtime-v4-supervision.toml, preserving exact old bytes/hashes and custom values
 The immutable repository remains the sole desired authority; common file/F1
 review/CAS is reused. Supervision joins captured runtime identity; restart is
 required. This does not close the broader literal inventory or adapter workflows.
+
+## Captured inspection settings extension (2026-11-08)
+
+The earlier fixed inspection budgets describe historical defaults. The existing
+revisioned settings authority now supplies an inspection snapshot to F3/F4 backend
+and controller, and the CLI read formatter. Runtime page/scan/query/preview guards
+and labels use that same opening snapshot. Saves require terminal reopen; each new
+CLI read captures desired policy. No collector identity or audit activation changes.
+
+```mermaid
+flowchart LR
+    SETTINGS["Existing settings repository / file-F1 CAS"] --> SNAP["Captured inspection policy"]
+    SNAP --> INPUT["Query validation and UI page guard / labels"]
+    SNAP --> READER["Indexed / sequential acknowledged reads and previews"]
+    READER --> ORIGINAL["Unchanged WAL identities and typed links"]
+```
+
+Settings documents export v6; v1-v5 revisions retain exact bytes/hashes and frozen
+pre-extension behavior. Legacy public entry points retain owned default behavior.
+This refines operating budgets, not immutable record formats or the read-only/
+sole-writer boundary. See [inspection setting units, bounds and activation](../runtime-settings.md#inspect-and-cli-read-settings)
+and [story acceptance/evidence](../stories/2026-11-08-007-inspection-settings.md).

@@ -1,4 +1,4 @@
-//! Platform-specific file publication shared by storage adapters.
+//! Protected file publication and bounded regular-file admission shared by adapters.
 //!
 //! Unix publishes with rename followed by parent-directory fsync. Windows
 //! publishes after file flush, using write-through MoveFileExW or a POSIX
@@ -220,4 +220,42 @@ mod windows_tests {
         assert_ne!(kind, "unknown");
         assert!(!kind.is_empty());
     }
+}
+
+/// Capture a regular configuration document under its caller's reviewed byte budget.
+/// Metadata admission and a capped read both apply, including if the file grows.
+/// This does not select a store, supply defaults or parse the captured content.
+pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    // Avoid opening known non-regular inputs (notably blocking FIFOs on Unix).
+    // Recheck the opened handle too; callers retain ownership of their input path.
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(std::io::Error::other(
+            "Configuration input must be a regular file",
+        ));
+    }
+    let file = std::fs::File::open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::other(
+            "Configuration input must be a regular file",
+        ));
+    }
+    let ceiling = limit.get() as u64;
+    let overrun = ceiling.checked_add(1).ok_or_else(|| {
+        std::io::Error::other("Configuration byte budget exceeds reader representation")
+    })?;
+    if metadata.len() > ceiling {
+        return Err(std::io::Error::other(
+            "Configuration input exceeds its byte budget",
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(overrun).read_to_end(&mut bytes)?;
+    if bytes.len() > limit.get() {
+        return Err(std::io::Error::other(
+            "Configuration input grew beyond its byte budget",
+        ));
+    }
+    Ok(bytes)
 }

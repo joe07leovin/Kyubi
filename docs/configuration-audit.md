@@ -1,5 +1,32 @@
 # Configuration and coupling audit
 
+## Inspect/read owner closure (2026-11-08)
+
+Approved scope and acceptance: [story 007](stories/2026-11-08-007-inspection-settings.md)
+and [technical design r1](designs/2026-11-08-007-inspection-settings.md).
+R1/r2 scoped checks passed after explicit r2/ADR 0034 approval. Configuration
+no longer depends on WAL; both compositions inject its verified audit reader.
+All 12 architecture checks, native F1/file/CLI/unchanged-WAL and scoped Linux
+Configuration checks pass. Exact evidence and remaining limits are in story 007.
+This closes only the eight-control inspection owner and approved boundary repair;
+full configuration closure is not claimed.
+Eight inspection controls use the existing file/F1 revision authority, a captured
+entry snapshot and strict v6/frozen v1-v5 interpretation. Reader/controller paging,
+query/preview labels and CLI opaque/alignment formatting are actual consumers.
+
+```mermaid
+flowchart LR
+    EDIT["File review/import or F1 reviewed save"] --> DB["Existing settings revision CAS"]
+    DB --> OPEN["Terminal reopen / next CLI read"]
+    OPEN --> CONSUME["F3/F4 page and preview limits / CLI formatting"]
+    CONSUME --> CHECK["Focused regression and normal operator evidence"]
+```
+
+Remaining owner groups and the full carried-forward acceptance checklist below
+remain binding. Company-specific schema import/mapping is also separate planned
+work; this presentation-settings slice does not replace that requirement.
+
+
 ## Requested configuration closure pass (2026-11-07)
 
 ### Active gateway input admission correction (2026-11-08)

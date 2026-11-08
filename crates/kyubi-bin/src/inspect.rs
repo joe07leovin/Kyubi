@@ -88,6 +88,7 @@ impl BusinessIndex {
         after: Option<SeqId>,
         filter: &Filter,
         head: Option<SeqId>,
+        policy: kyubi_core::configuration::InspectionPolicy,
     ) -> Result<Option<Page>, InspectError> {
         let Some(anchor) = self.through.filter(|anchor| after < Some(anchor.id())) else {
             return Ok(None);
@@ -95,18 +96,22 @@ impl BusinessIndex {
         let start = self.ids.partition_point(|id| Some(*id) <= after);
         let mut through = anchor.id();
         let mut records = Vec::new();
-        for (offset, &id) in self.ids[start..].iter().take(SCAN_LIMIT).enumerate() {
+        for (offset, &id) in self.ids[start..]
+            .iter()
+            .take(policy.scan_records.get())
+            .enumerate()
+        {
             let row = read_one(reader, id)?
                 .filter(|row| matches!(row.record(), Record::BusinessObservation(_)))
                 .ok_or_else(|| {
                     InspectError::ReadFailed(format!("Indexed business record {id} is unavailable"))
                 })?;
-            let evidence = preview(reader.log(), &row);
+            let evidence = preview_with_policy(reader.log(), &row, policy);
             if filter.matches(&evidence) {
                 records.push(evidence);
             }
-            if records.len() == PAGE_LIMIT
-                || (offset + 1 == SCAN_LIMIT && start + offset + 1 < self.ids.len())
+            if records.len() == policy.page_records.get()
+                || (offset + 1 == policy.scan_records.get() && start + offset + 1 < self.ids.len())
             {
                 through = id;
                 break;
@@ -125,6 +130,7 @@ impl BusinessIndex {
 pub(crate) struct Backend {
     config: PathBuf,
     business: bool,
+    policy: kyubi_core::configuration::InspectionPolicy,
     diagnostics: tracing::Dispatch,
     readers: HashMap<LogKind, WalReader>,
     business_index: BusinessIndex,
@@ -141,10 +147,18 @@ impl Backend {
             ..Self::new(config)
         }
     }
+    pub(crate) fn with_policy(
+        mut self,
+        policy: kyubi_core::configuration::InspectionPolicy,
+    ) -> Self {
+        self.policy = policy;
+        self
+    }
     pub fn new(config: &Path) -> Self {
         Self {
             config: config.into(),
             business: false,
+            policy: kyubi_core::configuration::InspectionPolicy::default(),
             diagnostics: tracing::dispatcher::get_default(Clone::clone),
             readers: HashMap::new(),
             business_index: BusinessIndex::default(),
@@ -221,7 +235,8 @@ impl Backend {
 }
 impl EvidenceRead for Backend {
     fn page(&mut self, request: &PageRequest) -> Result<Page, InspectError> {
-        let filter = Filter::parse(&request.query)?;
+        let policy = self.policy;
+        let filter = Filter::parse_with_policy(&request.query, policy)?;
         let reader = self.reader(request.kind)?.clone();
         if request
             .expected
@@ -246,9 +261,9 @@ impl EvidenceRead for Backend {
             && !self.business_index.saturated;
         if indexed {
             self.business_index.validate(&reader, durable_head)?;
-            if let Some(page) = self
-                .business_index
-                .page(&reader, request.after, &filter, head)?
+            if let Some(page) =
+                self.business_index
+                    .page(&reader, request.after, &filter, head, policy)?
             {
                 return Ok(page);
             }
@@ -274,12 +289,12 @@ impl EvidenceRead for Backend {
                     }
                 }
                 if !indexed || business {
-                    let evidence = preview(reader.log(), &row);
+                    let evidence = preview_with_policy(reader.log(), &row, policy);
                     if filter.matches(&evidence) {
                         records.push(evidence);
                     }
                 }
-                scanned < SCAN_LIMIT && records.len() < PAGE_LIMIT
+                scanned < policy.scan_records.get() && records.len() < policy.page_records.get()
             })
             .map_err(|e| InspectError::ReadFailed(e.to_string()))?;
         if let Some(checkpoint) = checkpoint {
@@ -300,12 +315,15 @@ impl EvidenceRead for Backend {
             .map_err(|e| InspectError::ReadFailed(e.to_string()))
     }
 }
-fn clipped(value: impl std::fmt::Display) -> String {
+fn clipped(
+    value: impl std::fmt::Display,
+    policy: kyubi_core::configuration::InspectionPolicy,
+) -> String {
     {
         let mut out = String::new();
         for c in value.to_string().chars() {
             let c = if c.is_control() { ' ' } else { c };
-            if out.len() + c.len_utf8() > 1024 {
+            if out.len() + c.len_utf8() > policy.detail_text_max_bytes.get() {
                 break;
             }
             out.push(c);
@@ -313,7 +331,19 @@ fn clipped(value: impl std::fmt::Display) -> String {
         out
     }
 }
+#[cfg(test)]
 fn preview(log: &LogId, row: &Envelope) -> Evidence {
+    preview_with_policy(
+        log,
+        row,
+        kyubi_core::configuration::InspectionPolicy::default(),
+    )
+}
+fn preview_with_policy(
+    log: &LogId,
+    row: &Envelope,
+    policy: kyubi_core::configuration::InspectionPolicy,
+) -> Evidence {
     let mut e = Evidence {
         reference: RecordRef {
             log: log.clone(),
@@ -331,29 +361,40 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
         details: Vec::new(),
         links: Vec::new(),
     };
+    let payload_label = format!(
+        "Payload preview (first {} bytes)",
+        policy.payload_hex_preview_bytes
+    );
     let mut fields = Vec::new();
     match row.record() {
         Record::RawPayload(r) => {
             e.at = Some(r.t_wall);
-            e.device = Some(clipped(&r.channel.device));
+            e.device = Some(r.channel.device.to_string());
             e.channel = Some(r.channel.id().to_string());
-            e.summary = clipped(format!("{} / {}", r.channel.device, r.channel.address));
+            e.summary = clipped(
+                format!("{} / {}", r.channel.device, r.channel.address),
+                policy,
+            );
             fields.extend([
                 ("Device", r.channel.device.to_string()),
                 ("Protocol", format!("{:?}", r.channel.protocol)),
-                ("Address", clipped(&r.channel.address)),
+                ("Address", clipped(&r.channel.address, policy)),
                 ("Encoding", format!("{:?}", r.channel.encoding)),
                 (
                     "Value (declared encoding)",
-                    crate::log_view::payload_preview(r.channel.encoding, r.payload.as_bytes()),
+                    crate::log_view::payload_preview_with_policy(
+                        r.channel.encoding,
+                        r.payload.as_bytes(),
+                        policy,
+                    ),
                 ),
                 ("Payload length", r.payload.as_bytes().len().to_string()),
                 (
-                    "Payload preview (first 256 bytes)",
+                    payload_label.as_str(),
                     r.payload
                         .as_bytes()
                         .iter()
-                        .take(256)
+                        .take(policy.payload_hex_preview_bytes.get())
                         .map(|b| format!("{b:02x}"))
                         .collect::<String>(),
                 ),
@@ -460,7 +501,7 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
                         .get(key)
                         .and_then(|value| value.as_str())
                         .filter(|value| !value.trim().is_empty())
-                        .map_or_else(|| "—".to_owned(), clipped)
+                        .map_or_else(|| "—".to_owned(), |v| clipped(v, policy))
                 };
                 let number = field("Number");
                 let status = field("_ProcessStatus_description");
@@ -494,10 +535,10 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
                 ),
                 ("Payload length", r.payload.len().to_string()),
                 (
-                    "Payload preview (first 256 bytes)",
+                    payload_label.as_str(),
                     r.payload
                         .iter()
-                        .take(256)
+                        .take(policy.payload_hex_preview_bytes.get())
                         .map(|b| format!("{b:02x}"))
                         .collect(),
                 ),
@@ -600,10 +641,10 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
             fields.push(("Recovery", format!("{r:?}")));
         }
     }
-    e.summary = clipped(e.summary);
+    e.summary = clipped(e.summary, policy);
     e.details = fields
         .into_iter()
-        .map(|(k, v)| (k.into(), clipped(v)))
+        .map(|(k, v)| (k.into(), clipped(v, policy)))
         .collect();
     e
 }
@@ -866,5 +907,87 @@ mod tests {
             Err(InspectError::ReadFailed(_))
         ));
         assert_eq!(std::fs::read(&segment).unwrap(), bytes);
+    }
+    #[tokio::test]
+    async fn inspection_policy_reaches_real_reader_and_preview_without_changing_refs() {
+        let (_dir, mut backend, mut writer) = fixture().await;
+        writer
+            .append((1..=7).map(|n| reading(n, 32)).collect())
+            .await
+            .unwrap();
+        writer.record_acked_head().await.unwrap();
+        let policy = kyubi_core::configuration::InspectionPolicy {
+            page_records: std::num::NonZeroUsize::new(2).unwrap(),
+            scan_records: std::num::NonZeroUsize::new(3).unwrap(),
+            payload_hex_preview_bytes: std::num::NonZeroUsize::new(3).unwrap(),
+            ..Default::default()
+        };
+        backend = backend.with_policy(policy);
+        let first = backend.page(&request()).unwrap();
+        assert_eq!(first.records.len(), 2);
+        assert_eq!(first.through.unwrap().get(), 2);
+        assert_eq!(
+            first.records[0]
+                .details
+                .iter()
+                .find(|(k, _)| k.starts_with("Payload preview"))
+                .unwrap()
+                .1
+                .len(),
+            6
+        );
+        let mut filtered = request();
+        filtered.query = "device:absent".into();
+        let empty = backend.page(&filtered).unwrap();
+        assert!(empty.records.is_empty());
+        assert_eq!(empty.through.unwrap().get(), 3);
+        filtered.after = empty.through;
+        assert_eq!(backend.page(&filtered).unwrap().through.unwrap().get(), 6);
+        let mut short = policy;
+        short.detail_text_max_bytes = std::num::NonZeroUsize::new(5).unwrap();
+        assert_eq!(clipped("ééé", short), "éé");
+        assert_eq!(first.records[0].reference.seq.get(), 1);
+        writer.close().await.unwrap();
+    }
+    #[tokio::test]
+    async fn inspection_policy_controls_warm_business_index_pages() {
+        let (_dir, mut backend, mut writer) = fixture().await;
+        backend.business = true;
+        backend.policy.page_records = std::num::NonZeroUsize::new(2).unwrap();
+        backend.policy.scan_records = std::num::NonZeroUsize::new(3).unwrap();
+        let business = || {
+            Record::BusinessObservation(
+                kyubi_ingest_json::decode(include_bytes!(
+                    "../../../fixtures/business/submission-v1.json"
+                ))
+                .unwrap()
+                .observation(TimestampMs::new(7)),
+            )
+        };
+        writer
+            .append((0..7).map(|_| business()).collect())
+            .await
+            .unwrap();
+        writer.record_acked_head().await.unwrap();
+        let mut query = request();
+        query.query = "kind:businessobservation".into();
+        loop {
+            let page = backend.page(&query).unwrap();
+            assert!(page.records.len() <= 2);
+            query.after = page.through;
+            if !page.more {
+                break;
+            }
+        }
+        assert_eq!(backend.business_index.ids.len(), 7);
+        query.after = None;
+        let page = backend.page(&query).unwrap();
+        assert_eq!(page.records.len(), 2);
+        assert_eq!(page.through.unwrap().get(), 2);
+        query.query = "kind:businessobservation entity:absent".into();
+        let page = backend.page(&query).unwrap();
+        assert!(page.records.is_empty());
+        assert_eq!(page.through.unwrap().get(), 3);
+        writer.close().await.unwrap();
     }
 }

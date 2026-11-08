@@ -1,19 +1,15 @@
 //! Read-only capture of existing reviewed workspace bundles and sealed mapping evidence.
 //! No locator, repair, store, runtime activation or adapter implementation is owned here.
 use kyubi_core::{
-    Alarm, AlarmSink, EdgeId, Hash32, Limit, LogId, LogKind, MappingChange, Provenance, Record,
-    SeqId,
-    configuration::{ConfigurationPolicy, StoragePolicy},
+    EdgeId, Hash32, LogId, MappingChange, Provenance, configuration::ConfigurationPolicy,
     connection_setup::SetupDraft,
 };
-use kyubi_wal::{Manifest, WalConfig, WalReader};
 use sha2::{Digest as _, Sha256};
 use std::{
     collections::BTreeSet,
     io,
     num::NonZeroUsize,
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 /// Existing version-one digest domain. Changing it would invalidate retained audit evidence.
@@ -66,68 +62,6 @@ pub struct MappingAudit {
     /// Last acknowledged mapping-history change.
     pub change: MappingChange,
 }
-struct NoAlarms;
-impl AlarmSink for NoAlarms {
-    fn raise(&self, _: Alarm) {}
-}
-/// Read the acknowledged tail through the existing WAL integrity reader, without repair.
-/// A single record is structural: only the final sealed import binds the active pointer.
-pub fn last_audit(dir: &Path, storage: StoragePolicy) -> io::Result<Option<MappingAudit>> {
-    if !dir.try_exists()? {
-        return Ok(None);
-    }
-    let limit = NonZeroUsize::new(kyubi_wal::manifest::MAX_MANIFEST_LEN)
-        .ok_or_else(|| invalid("Invalid manifest format bound"))?;
-    let bytes = crate::input::read_bounded(&dir.join(kyubi_wal::names::MANIFEST_FILE), limit)?;
-    let manifest =
-        Manifest::decode(&bytes).map_err(|_| invalid("Mapping history manifest is invalid"))?;
-    if manifest.log.kind != LogKind::Mapping {
-        return Err(invalid("Expected a mapping-history log"));
-    }
-    let log = manifest.log.clone();
-    let config = WalConfig::builder(dir, manifest.log, manifest.mode, Arc::new(NoAlarms))
-        .policy(storage)
-        .build()
-        .map_err(|_| invalid("Mapping history reader policy is invalid"))?;
-    let reader = WalReader::open_detached(config).map_err(|_| {
-        invalid("Mapping history integrity cannot be verified; restore or recover it")
-    })?;
-    let Some(head) = reader
-        .durable_head()
-        .map_err(|_| invalid("Mapping history acknowledged head cannot be read"))?
-    else {
-        return Ok(None);
-    };
-    let since = if head.id().get() > 1 {
-        Some(
-            SeqId::new(head.id().get() - 1)
-                .map_err(|_| invalid("Invalid mapping history sequence"))?,
-        )
-    } else {
-        None
-    };
-    let rows = reader
-        .rows_since_blocking(
-            since,
-            Limit::new(1).map_err(|_| invalid("Invalid audit-tail selection"))?,
-        )
-        .map_err(|_| invalid("Mapping history acknowledged record cannot be verified"))?;
-    let row = rows
-        .last()
-        .ok_or_else(|| invalid("Mapping history acknowledged record is missing"))?;
-    if row.id() != head.id() || row.hash() != head.hash() {
-        return Err(invalid(
-            "Mapping history changed while capturing its audit; retry capture",
-        ));
-    }
-    match row.record() {
-        Record::MappingChange(change) => Ok(Some(MappingAudit {
-            log,
-            change: change.clone(),
-        })),
-        _ => Err(invalid("Mapping history contains an unexpected record")),
-    }
-}
 /// Existing bundle directory derived only from the explicitly selected store path.
 pub fn bundles_dir(store: &Path) -> PathBuf {
     let mut name = store.file_name().unwrap_or_default().to_os_string();
@@ -171,12 +105,15 @@ pub struct VerifiedWorkspace {
 }
 /// Capture an explicitly selected reviewed workspace. Missing/corrupt/unsealed evidence
 /// is an error, never a legacy/default fallback. Normal legacy readers remain supported
-/// by verify_provenance; this new selection explicitly requests a reviewed collection.
+/// by verify_provenance; this selection explicitly requests a reviewed collection.
+/// Composition supplies a one-shot acknowledged audit reader. It is invoked only after
+/// candidate files are captured, before provenance and final pending/pointer checks.
 pub fn read_verified(
     store: &Path,
     base_configuration: &[u8],
     edge: &EdgeId,
     policy: &ConfigurationPolicy,
+    read_audit: impl FnOnce() -> io::Result<Option<MappingAudit>>,
 ) -> io::Result<VerifiedWorkspace> {
     let dir = bundles_dir(store);
     let marker = dir.join("import.pending");
@@ -196,8 +133,8 @@ pub fn read_verified(
         Err(error) => return Err(error),
     };
     let revision = revision_digest(&mapping, rules.as_deref(), &collection);
-    let audit = last_audit(&store.with_file_name("mapping-history"), policy.storage)?
-        .ok_or_else(|| invalid("Reviewed workspace has no sealed mapping audit"))?;
+    let audit =
+        read_audit()?.ok_or_else(|| invalid("Reviewed workspace has no sealed mapping audit"))?;
     if &audit.log.edge != edge {
         return Err(invalid("Workspace audit belongs to a different collector"));
     }

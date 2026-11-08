@@ -87,3 +87,20 @@ reads sealed records through `LogReplay` and keeps its own position.
 - **One package per direction** (`kyubi-mqtt-in`, `kyubi-mqtt-out`).
   Duplicates connection and security code for the same system.
 - **Define `Sink` now.** No Sink exists yet to shape it.
+
+## Boundary clarification (2026-11-08)
+
+See [accepted ADR 0034](0034-audit-reader-and-sdk-boundaries.md).
+
+ADR 0034 keeps concrete WAL reading outside configuration and scopes native SDK
+sharing to an explicit protocol-infrastructure feature. Address-only/default use
+remains isolated. Source/Sink direction and command separation are unchanged.
+
+```mermaid
+flowchart LR
+    SOURCE["Read-only Source"] --> WAL["Sealed observations"]
+    WAL --> SINK["Publishing / export Sink"]
+    REQUEST["Separately authorized command"] --> GATEWAY["Gateway application and isolated write adapter"]
+```
+
+Arrows show data/control flow; Source and Sink acquire no command authority.

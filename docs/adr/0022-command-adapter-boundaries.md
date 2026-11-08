@@ -103,3 +103,25 @@ WALs. This is a loopback simulator profile; production security and power-loss
 qualification are separate.
 
 [Gateway guide](../command-gateway.md) · [Concurrency](../concurrency.md)
+
+## Boundary clarification (2026-11-08)
+
+See [accepted ADR 0034](0034-audit-reader-and-sdk-boundaries.md).
+
+ADR 0034 clarifies the common crate's two feature modes: address-only/default
+contains native types, while explicit native-sdk shares protocol-specific SDK
+settings/mechanisms with read and write adapters. Neither mode owns approval,
+audit, retry or execution authorization. Gateway config receives verified audit
+data through composition; configuration never opens the WAL adapter itself.
+
+```mermaid
+flowchart LR
+    TYPES["Address-only common types"] --> READ["Read-only adapter"]
+    TYPES --> WRITE["Isolated write adapter"]
+    SDK["Explicit native-sdk protocol infrastructure"] --> READ
+    SDK --> WRITE
+    GATEWAY["Gateway policy / approval / audit"] --> WRITE
+```
+
+Arrows show supplied types/mechanisms or authorized dispatch; there is no
+read-adapter-to-write-adapter dependency or transfer of approval authority.

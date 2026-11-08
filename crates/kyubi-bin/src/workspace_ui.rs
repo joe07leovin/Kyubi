@@ -100,21 +100,29 @@ pub(crate) fn open_with_setup(
         )?);
     }
     let policy = backend.policy;
-    let settings = settings.with_policy(policy.ui);
+    let settings = settings
+        .with_policy(policy.ui)
+        .with_inspection(policy.inspection);
     let diagnostics = backend.diagnostics.clone();
     tracing::dispatcher::with_default(&diagnostics, || {
         kyubi_tui::run::run_application(
             Box::new(backend),
-            Box::new(crate::inspect::Backend::with_capacity(
-                config,
-                policy.runtime.inspect_index_capacity,
-                false,
-            )),
-            Box::new(crate::inspect::Backend::with_capacity(
-                config,
-                policy.runtime.inspect_index_capacity,
-                true,
-            )),
+            Box::new(
+                crate::inspect::Backend::with_capacity(
+                    config,
+                    policy.runtime.inspect_index_capacity,
+                    false,
+                )
+                .with_policy(policy.inspection),
+            ),
+            Box::new(
+                crate::inspect::Backend::with_capacity(
+                    config,
+                    policy.runtime.inspect_index_capacity,
+                    true,
+                )
+                .with_policy(policy.inspection),
+            ),
             Box::new(crate::operations::Backend {
                 state: crate::state::dir(config),
                 max_bytes: policy.runtime.operations_max_bytes.get(),

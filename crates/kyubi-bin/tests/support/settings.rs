@@ -33,6 +33,8 @@ fn exported_file_review_import_reopen_and_stale_tui_edit_use_one_authority() {
     command(&config, &SettingsCommand::Export { file: file.clone() }).unwrap();
     assert!(command(&config, &SettingsCommand::Export { file: file.clone() }).is_err());
     let (mut document, _) = read_document(&file).unwrap();
+    document.policy.inspection.page_records = std::num::NonZeroUsize::new(3).unwrap();
+    document.policy.inspection.payload_hex_preview_bytes = std::num::NonZeroUsize::new(7).unwrap();
     document.policy.ui.freshness_ms = std::num::NonZeroU64::new(750).unwrap();
     document.policy.planning.skew_margin_ms = 0;
     document.policy.supervision.control_queue = std::num::NonZeroUsize::new(2).unwrap();
@@ -61,6 +63,8 @@ fn exported_file_review_import_reopen_and_stale_tui_edit_use_one_authority() {
     std::fs::write(&file, reviewed_bytes).unwrap();
     command(&config, &import).unwrap();
     let next = load(&config).unwrap();
+    assert_eq!(next.policy.inspection.page_records.get(), 3);
+    assert_eq!(next.policy.inspection.payload_hex_preview_bytes.get(), 7);
     assert_eq!(next.policy.ui.freshness_ms.get(), 750);
     assert_eq!(next.policy.planning.skew_margin_ms, 0);
     assert_eq!(next.policy.supervision.control_queue.get(), 2);

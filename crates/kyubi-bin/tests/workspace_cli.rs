@@ -222,3 +222,132 @@ fn check_component_file(
     assert!(!run(&["apply", reopened.to_str().unwrap()]).status.success());
     assert_eq!(std::fs::read(&config).unwrap(), base);
 }
+
+#[test]
+fn inspection_policy_changes_actual_cli_opaque_preview_and_preserves_wal() {
+    use kyubi_core::configuration::ConfigurationRepository;
+    use kyubi_core::*;
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("state");
+    let raw = dir.path().join("raw");
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!("[edge]\nid=\"inspect-cli\"\nstate_dir={state:?}\nlog_dir={raw:?}\n"),
+    )
+    .unwrap();
+    struct Quiet;
+    impl AlarmSink for Quiet {
+        fn raise(&self, _: Alarm) {}
+    }
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let cfg = kyubi_wal::WalConfig::builder(
+            raw.clone(),
+            LogId::raw(EdgeId::new("inspect-cli").unwrap()),
+            kyubi_wal::LogMode::Sealing,
+            std::sync::Arc::new(Quiet),
+        )
+        .build()
+        .unwrap();
+        let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(cfg)
+            .await
+            .unwrap();
+        let first = Record::RawPayload(RawReading {
+            channel: SourceChannel {
+                device: DeviceId::new("fixture").unwrap(),
+                protocol: Protocol::OpcUa,
+                address: ChannelAddress::new("nsu=urn:test;s=Opaque").unwrap(),
+                encoding: PayloadEncoding::Bytes,
+            },
+            payload: Payload::from(vec![1, 2, 3, 4]),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(1),
+            t_mono: MonoNs::new(1),
+            t_origin: None,
+            source_id: None,
+            source_quality: None,
+            late: None,
+        });
+        let mut second = first.clone();
+        if let Record::RawPayload(reading) = &mut second {
+            reading.channel.address = ChannelAddress::new("i=1").unwrap();
+        }
+        writer.append(vec![first, second]).await.unwrap();
+        writer.close().await.unwrap();
+    });
+    let invoke_cli = |args: &[&str]| {
+        let mut all = vec!["--config", config.to_str().unwrap()];
+        all.extend_from_slice(args);
+        invoke(&dir.path().join("registry"), dir.path(), &all)
+    };
+    // The normal CLI creates/loads its existing settings authority.
+    assert!(invoke_cli(&["settings", "show"]).status.success());
+    let before = invoke_cli(&["verify"]);
+    assert!(before.status.success());
+    let baseline = invoke_cli(&["read"]);
+    assert!(baseline.status.success());
+    assert!(String::from_utf8_lossy(&baseline.stdout).contains("0x01020304"));
+    let store = state.join("settings.db");
+    // Locate the existing repository created by the real CLI; never create another authority.
+    assert!(store.exists(), "normal settings path must remain explicit");
+    let db = kyubi_config::Database::read(&store).unwrap();
+    let old = db.snapshot().unwrap();
+    drop(db);
+    let revision = old.revision.to_string();
+    let changed = invoke_cli(&[
+        "settings",
+        "set",
+        "inspection.opaque_hex_preview_bytes",
+        "2",
+        "--expect",
+        &revision,
+        "--by",
+        "inspection-cli-test",
+    ]);
+    assert!(
+        changed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&changed.stderr)
+    );
+    let output = invoke_cli(&["read"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("0x0102... (4 bytes)"));
+    let revision = kyubi_config::Database::read(&store)
+        .unwrap()
+        .snapshot()
+        .unwrap()
+        .revision
+        .to_string();
+    assert!(
+        invoke_cli(&[
+            "settings",
+            "set",
+            "inspection.read_name_width",
+            "2",
+            "--expect",
+            &revision,
+            "--by",
+            "inspection-cli-test"
+        ])
+        .status
+        .success()
+    );
+    let aligned = invoke_cli(&["read"]);
+    assert!(aligned.status.success());
+    assert!(
+        aligned.stdout.len() < output.stdout.len(),
+        "short-name padding must consume the non-default width"
+    );
+    assert!(
+        String::from_utf8_lossy(&aligned.stdout).contains("fixture/Opaque"),
+        "existing source display name is not truncated by the padding setting"
+    );
+    let after = invoke_cli(&["verify"]);
+    assert!(after.status.success());
+    assert_eq!(before.stdout, after.stdout);
+}

@@ -1,9 +1,9 @@
 //! Bounded, read-only evidence browsing. Storage decoding remains in the existing WAL adapter.
 use crate::{Hash32, LogId, LogKind, RecordRef, RecordType, SeqId, TimestampMs};
-/// Maximum summaries returned by one browser page.
-pub const PAGE_LIMIT: usize = 50;
-/// Maximum records examined by one filtered page request.
-pub const SCAN_LIMIT: usize = 500;
+/// Compatibility default for summaries per page; explicit policy may choose another budget.
+pub const PAGE_LIMIT: usize = crate::configuration::DEFAULT_INSPECTION_PAGE_RECORDS;
+/// Compatibility default for records scanned; explicit policy may choose another budget.
+pub const SCAN_LIMIT: usize = crate::configuration::DEFAULT_INSPECTION_SCAN_RECORDS;
 /// Stable observed connection and resource identity.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BusinessGroup {
@@ -69,7 +69,7 @@ pub struct PageRequest {
     pub expected: Option<LogId>,
     /// Exclusive cursor, None starts at the first record.
     pub after: Option<SeqId>,
-    /// Filter expression, at most 256 bytes.
+    /// Filter expression bounded by the reader/controller captured inspection policy.
     pub query: String,
 }
 /// Result observed at one sampled head.
@@ -77,7 +77,7 @@ pub struct PageRequest {
 pub struct Page {
     /// Actual chain read.
     pub log: LogId,
-    /// At most PAGE_LIMIT compact summaries.
+    /// Compact summaries bounded by the captured page budget.
     pub records: Vec<Evidence>,
     /// Sampled acknowledged/durable head, not a projected message position.
     pub head: Option<SeqId>,
@@ -101,7 +101,7 @@ pub enum InspectError {
 }
 /// Synchronous read port owned by the UI's background worker, never its render thread.
 pub trait EvidenceRead: Send {
-    /// Return one bounded page, scanning at most SCAN_LIMIT records.
+    /// Return one page bounded by the reader's captured page and scan budgets.
     fn page(&mut self, request: &PageRequest) -> Result<Page, InspectError>;
     /// Observe only the existing acknowledged head; never changes selected rows.
     fn head(&mut self, kind: LogKind) -> Result<Option<SeqId>, InspectError>;
@@ -112,10 +112,18 @@ pub struct Filter(Vec<(String, String)>);
 impl Filter {
     /// Supports device:, channel:, command:, kind:, entity:, after:, before:, plus plain text.
     pub fn parse(text: &str) -> Result<Self, InspectError> {
-        if text.len() > 256 || text.chars().any(char::is_control) {
-            return Err(InspectError::InvalidRequest(
-                "filter exceeds 256 bytes or contains controls".into(),
-            ));
+        Self::parse_with_policy(text, crate::configuration::InspectionPolicy::default())
+    }
+    /// Parse using the captured operator policy; query text never changes evidence identity.
+    pub fn parse_with_policy(
+        text: &str,
+        policy: crate::configuration::InspectionPolicy,
+    ) -> Result<Self, InspectError> {
+        if text.len() > policy.query_max_bytes.get() || text.chars().any(char::is_control) {
+            return Err(InspectError::InvalidRequest(format!(
+                "filter exceeds {} bytes or contains controls",
+                policy.query_max_bytes
+            )));
         }
         let mut terms = Vec::new();
         for term in text.split_whitespace() {
