@@ -135,6 +135,12 @@ pub(crate) fn component_settings() -> Result<std::collections::BTreeMap<String, 
 {
     let registrations = [
         RegisteredSettings {
+            owner: Box::new(kyubi_opcua_common::write_settings::WriteSettingsOwner),
+            probe: |_config, _channels| {
+                Ok(kyubi_opcua_common::write_settings::VALIDATION_NOTICE.into())
+            },
+        },
+        RegisteredSettings {
             owner: Box::new(kyubi_mqtt::MqttSettingsOwner),
             probe: crate::run_weft::probe_settings,
         },

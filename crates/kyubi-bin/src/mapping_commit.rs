@@ -319,31 +319,19 @@ pub(crate) fn verify_active(store: &Path) -> anyhow::Result<()> {
     let Some(name) = mapping_bundle::current_name(store)? else {
         return Ok(());
     };
-    let Some(digest) = mapping_bundle::revision_digest(store, &name)? else {
-        // A collection file removed after a workspace commit must not make the
-        // revision silently look like a legacy mapping-only bundle.
-        if let Some(change) = mapping_history::last(&mapping_history::dir_beside(store))?
-            && let Some(p) = change.provenance
-            && p.bundle == name
-            && p.digest != head_digest(store)?
-        {
-            return Err(anyhow!(
-                "workspace collection is missing or revision integrity failed"
-            ));
-        }
-        return Ok(());
+    let revision = mapping_bundle::revision_digest(store, &name)?;
+    let audit = mapping_history::last(&mapping_history::dir_beside(store))?;
+    let mapping_digest = if revision.is_none() {
+        head_digest(store)?
+    } else {
+        String::new()
     };
-    let change = mapping_history::last(&mapping_history::dir_beside(store))?.ok_or_else(|| {
-        anyhow!("workspace revision has no audit record; recover the pending import")
-    })?;
-    if !change
-        .provenance
-        .is_some_and(|p| p.bundle == name && p.digest == digest)
-    {
-        return Err(anyhow!(
-            "workspace revision integrity does not match its sealed audit"
-        ));
-    }
+    kyubi_config::workspace_snapshot::verify_provenance(
+        &name,
+        &mapping_digest,
+        revision.as_deref(),
+        audit.as_ref().and_then(|change| change.provenance.as_ref()),
+    )?;
     Ok(())
 }
 

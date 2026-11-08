@@ -441,11 +441,12 @@ async fn intake(
     Ok(())
 }
 async fn worker(shared: Shared, point: Point, mut input: mpsc::Receiver<Job>) -> Result<()> {
-    let mut driver = kyubi_opcua_write::OpcUaWriteDriver::demo(
+    let mut driver = kyubi_opcua_write::OpcUaWriteDriver::demo_with_settings(
         point.endpoint.clone(),
         point.target()?,
         shared.config.pki_dir.join(&point.alias),
         true,
+        shared.config.operating_settings(),
     )?;
     let policy = point.policy(&shared.config, shared.digest)?;
     let actor = ActorId::new(&shared.config.gateway_user)?;

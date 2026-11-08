@@ -93,7 +93,7 @@ fn business_preview_uses_existing_input_budget_and_refuses_corrupt_policy() {
         assert!(!error.contains("Cannot launch"), "{case}: {error}");
         assert!(backend.review_business_delivery().is_err());
         match case {
-            "oversized" => assert!(error.contains("bounded"), "{error}"),
+            "oversized" => assert!(error.contains("byte budget"), "{error}"),
             "utf8" => assert!(error.contains("UTF-8"), "{error}"),
             "nonregular" => assert!(error.contains("Cannot read"), "{error}"),
             "corrupt-policy" => assert!(!error.contains("not-launched"), "{error}"),
@@ -2909,4 +2909,14 @@ fn ingress_limits_use_the_same_f1_component_editor_and_reopen() {
     check_component_f1_field("kyubi-json-ingress-native", "max_sources", "1");
     check_component_f1_field("kyubi-json-ingress-native", "body_max_bytes", "1024");
     check_component_f1_field("kyubi-json-ingress-native", "secret_ref_max_bytes", "64");
+}
+
+#[test]
+fn write_settings_use_normal_f1_component_review_and_reopen() {
+    check_component_f1_field("kyubi-opcua-write-native", "disconnect_timeout_ms", "7");
+    check_component_f1_field(
+        "kyubi-opcua-write-native",
+        "sdk_max_incoming_chunk_size",
+        "24576",
+    );
 }

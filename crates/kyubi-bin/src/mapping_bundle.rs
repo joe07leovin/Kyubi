@@ -248,18 +248,11 @@ pub(crate) fn revision_digest(store: &Path, name: &str) -> anyhow::Result<Option
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.into()),
     };
-    let mut bytes = b"\x73elvedge-workspace-revision-v1\0".to_vec();
-    for part in [
-        Some(mapping.as_slice()),
+    Ok(Some(kyubi_config::workspace_snapshot::revision_digest(
+        &mapping,
         rules.as_deref(),
-        Some(collection.as_slice()),
-    ] {
-        bytes.push(u8::from(part.is_some()));
-        let part = part.unwrap_or_default();
-        bytes.extend_from_slice(&(part.len() as u64).to_be_bytes());
-        bytes.extend_from_slice(part);
-    }
-    Ok(Some(crate::mapping_commit::digest_of(&bytes)))
+        &collection,
+    )))
 }
 
 #[cfg(test)]

@@ -14,7 +14,7 @@ kyubi-config.workspace = true
 kyubi-command.workspace = true
 kyubi-wal.workspace = true
 kyubi-fs.workspace = true
-kyubi-opcua-common.workspace = true
+kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
 kyubi-opcua-write.workspace = true
 kyubi-command-mqtt.workspace = true
 serde.workspace = true

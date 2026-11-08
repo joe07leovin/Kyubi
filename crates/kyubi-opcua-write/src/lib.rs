@@ -7,7 +7,9 @@
 use futures_core::Stream;
 use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
 use kyubi_core::{BoxFuture, Protocol, SourceChannel};
-use kyubi_opcua_common::{Namespaces, NodeAddress, native_sdk::SdkLimits};
+use kyubi_opcua_common::{
+    Namespaces, NodeAddress, native_sdk::SdkLimits, write_settings::WriteSettings,
+};
 use opcua::client::{ClientBuilder, IdentityToken};
 use opcua::types::{
     AttributeId, DataValue, MessageSecurityMode, NumericRange, ReadValueId, TimestampsToReturn,
@@ -20,7 +22,7 @@ pub struct OpcUaWriteDriver {
     endpoint: String,
     target: SourceChannel,
     pki: std::path::PathBuf,
-    sdk: SdkLimits,
+    settings: WriteSettings,
 }
 /// Native driver configuration failure.
 #[derive(Debug, thiserror::Error)]
@@ -45,7 +47,26 @@ impl OpcUaWriteDriver {
         acknowledge: bool,
         sdk: SdkLimits,
     ) -> Result<Self, DriverConfigError> {
-        sdk.validate().map_err(|_| DriverConfigError)?;
+        Self::demo_with_settings(
+            endpoint,
+            target,
+            pki,
+            acknowledge,
+            WriteSettings {
+                sdk,
+                ..WriteSettings::legacy_019()
+            },
+        )
+    }
+    /// Capture reviewed operating limits; this never grants approval or retries.
+    pub fn demo_with_settings(
+        endpoint: String,
+        target: SourceChannel,
+        pki: std::path::PathBuf,
+        acknowledge: bool,
+        settings: WriteSettings,
+    ) -> Result<Self, DriverConfigError> {
+        settings.validate().map_err(|_| DriverConfigError)?;
         let valid = endpoint
             .strip_prefix("opc.tcp://")
             .and_then(|s| s.split('/').next())
@@ -71,7 +92,7 @@ impl OpcUaWriteDriver {
             endpoint,
             target,
             pki,
-            sdk,
+            settings,
         })
     }
     async fn once(&mut self, command: &NativeWrite) -> WriteOutcome {
@@ -87,7 +108,7 @@ impl OpcUaWriteDriver {
             .verify_server_certs(false)
             .trust_server_certs(false)
             .session_retry_limit(0);
-        let client = match self.sdk.apply(builder).client() {
+        let client = match self.settings.sdk.apply(builder).client() {
             Ok(c) => c,
             Err(_) => return WriteOutcome::NotSent(NotSentReason::NotConnected),
         };
@@ -191,9 +212,16 @@ impl OpcUaWriteDriver {
             }
             _ => WriteOutcome::Uncertain,
         };
-        let _ = tokio::time::timeout(Duration::from_millis(500), guard.session.disconnect()).await;
+        finish_disconnect(self.settings, guard.session.disconnect()).await;
         outcome
     }
+}
+async fn finish_disconnect(settings: WriteSettings, disconnect: impl std::future::Future) {
+    let _ = tokio::time::timeout(
+        Duration::from_millis(settings.disconnect_timeout_ms),
+        disconnect,
+    )
+    .await;
 }
 struct SessionGuard {
     session: Arc<opcua::client::Session>,
@@ -241,6 +269,44 @@ mod tests {
             .is_err()
         );
     }
+    #[tokio::test(start_paused = true)]
+    async fn reviewed_disconnect_deadline_reaches_the_actual_cleanup_wait() {
+        use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
+        use kyubi_opcua_common::write_settings::WriteSettingsOwner;
+        for ms in [7, 19] {
+            let owner = WriteSettingsOwner;
+            let mut draft = owner.read("").unwrap();
+            draft
+                .values
+                .insert("disconnect_timeout_ms".into(), ms.to_string());
+            let policy = WriteSettings::from_draft(&draft).unwrap();
+            let driver = OpcUaWriteDriver::demo_with_settings(
+                "opc.tcp://127.0.0.1:50000".into(),
+                f::target(),
+                "pki".into(),
+                true,
+                policy,
+            )
+            .unwrap();
+            let start = tokio::time::Instant::now();
+            finish_disconnect(driver.settings, std::future::pending::<()>()).await;
+            assert_eq!(start.elapsed(), Duration::from_millis(ms));
+        }
+        let sdk = SdkLimits {
+            publish_timeout_ms: 37,
+            ..SdkLimits::legacy_019()
+        };
+        assert!(
+            OpcUaWriteDriver::demo_with_sdk(
+                "opc.tcp://127.0.0.1:50000".into(),
+                f::target(),
+                "pki".into(),
+                true,
+                sdk
+            )
+            .is_ok()
+        );
+    }
     #[tokio::test]
     async fn isolated_driver_uses_shared_sdk_limits_in_its_real_hello() {
         use tokio::io::AsyncReadExt as _;
@@ -265,9 +331,21 @@ mod tests {
             max_chunk_count: 8,
             ..SdkLimits::legacy_019()
         };
-        let mut driver =
-            OpcUaWriteDriver::demo_with_sdk(endpoint, f::target(), dir.path().into(), true, sdk)
-                .unwrap();
+        let requested = WriteSettings {
+            sdk,
+            disconnect_timeout_ms: 7,
+        }
+        .draft()
+        .unwrap();
+        let captured = WriteSettings::from_draft(&requested).unwrap();
+        let mut driver = OpcUaWriteDriver::demo_with_settings(
+            endpoint,
+            f::target(),
+            dir.path().into(),
+            true,
+            captured,
+        )
+        .unwrap();
         let command = NativeWrite::from_request(
             &f::request("sdk-hello"),
             WriteTimeout::from_millis(500).unwrap(),

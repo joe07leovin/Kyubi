@@ -108,6 +108,18 @@ fn ingress_component_file_uses_shared_review_reopen_and_stale_protection() {
         "8192 → 256 bytes",
     );
 }
+#[test]
+fn write_component_file_uses_shared_review_reopen_and_stale_protection() {
+    check_component_file(
+        "kyubi-opcua-write-native",
+        &[
+            ("disconnect_timeout_ms", "500", "7"),
+            ("sdk_max_incoming_chunk_size", "65535", "24576"),
+        ],
+        ("disconnect_timeout_ms", "7", "0"),
+        "500 → 7 ms",
+    );
+}
 fn check_component_file(
     owner: &str,
     updates: &[(&str, &str, &str)],

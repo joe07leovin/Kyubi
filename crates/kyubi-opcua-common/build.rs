@@ -1,7 +1,10 @@
 //! Compile one owned SDK policy and frozen compatibility seed for both adapters.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "native-sdk")]
-    compile_sdk()?;
+    {
+        compile_sdk()?;
+        compile_write()?;
+    }
     Ok(())
 }
 #[cfg(feature = "native-sdk")]
@@ -66,6 +69,51 @@ fn compile_sdk() -> Result<(), Box<dyn std::error::Error>> {
         std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("sdk_defaults.rs"),
         format!(
             "const DEFAULT_SDK_LIMITS:SdkLimits=SdkLimits{{version:SDK_POLICY_VERSION,{current_sdk}}};\nconst LEGACY_SDK_LIMITS:SdkLimits=SdkLimits{{version:1,{legacy_sdk}}};\n"
+        ),
+    )?;
+    Ok(())
+}
+
+#[cfg(feature = "native-sdk")]
+fn compile_write() -> Result<(), Box<dyn std::error::Error>> {
+    let asset = "src/write-settings.toml";
+    let legacy_asset = "src/write-legacy-019.toml";
+    println!("cargo:rerun-if-changed={asset}");
+    println!("cargo:rerun-if-changed={legacy_asset}");
+    let declaration: toml::Table = toml::from_str(&std::fs::read_to_string(asset)?)?;
+    let field = declaration["adapter"]["fields"]
+        .as_array()
+        .ok_or("Missing driver settings")?
+        .iter()
+        .find(|field| field["id"].as_str() == Some("disconnect_timeout_ms"))
+        .ok_or("Missing driver disconnect setting")?;
+    let current: u64 = field["default"]
+        .as_str()
+        .ok_or("Missing disconnect default")?
+        .parse()?;
+    let legacy: toml::Table = toml::from_str(&std::fs::read_to_string(legacy_asset)?)?;
+    let previous = u64::try_from(
+        legacy["disconnect_timeout_ms"]
+            .as_integer()
+            .ok_or("Missing compatibility deadline")?,
+    )?;
+    let min = u64::try_from(
+        field["kind"]["min"]
+            .as_integer()
+            .ok_or("Missing deadline minimum")?,
+    )?;
+    let max = u64::try_from(
+        field["kind"]["max"]
+            .as_integer()
+            .ok_or("Missing deadline maximum")?,
+    )?;
+    if !(min..=max).contains(&current) || !(min..=max).contains(&previous) {
+        return Err("Disconnect policy exceeds its declaration".into());
+    }
+    std::fs::write(
+        std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("write_defaults.rs"),
+        format!(
+            "const DEFAULT_DISCONNECT_MS:u64={current};\nconst LEGACY_DISCONNECT_MS:u64={previous};\n"
         ),
     )?;
     Ok(())

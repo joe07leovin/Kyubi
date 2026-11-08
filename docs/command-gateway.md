@@ -16,6 +16,58 @@ a newer, fresh, Good native Int16 reading from the normal raw WAL for the exact
 channel/value. This is observed agreement, not proof of physical actuation or
 causation when another writer can touch the point.
 
+## Reviewed native driver operating settings
+
+In `kyubi open`, F1 **Shift+P** lists **Native OPC UA command driver** alongside
+the other registered component owners. Edit its declared limits, Enter to check,
+Ctrl+R to review and `y` to save. This checks settings only: it does not open a
+device session, grant writes, approve a command or attest gateway activation.
+The common settings-file export/review/confirm action is equivalent:
+
+```text
+kyubi workspace settings export --owner kyubi-opcua-write-native --out driver.toml
+kyubi workspace settings apply driver.toml
+kyubi workspace settings apply driver.toml --confirm <printed-settings-review>
+```
+
+Both interfaces use the same validation, exact-byte review and workspace revision
+checks. The base configuration stays unchanged. The owner declares SDK array,
+string, byte-string, chunk-count, sent/received chunk, message-size, channel lease,
+session lease and service-request limits using the existing shared native SDK
+schema. Publish-only settings are omitted because this driver makes one attempt
+without a subscription. Best-effort disconnect has its own millisecond setting.
+The outer command deadline still bounds SDK work and cleanup; increasing either
+limit cannot extend an approval or authorize a retry. Defaults/ranges/help are
+owned by `kyubi-opcua-common/src/{native-sdk-policy,write-settings}.toml`;
+historical absent policy retains frozen compatibility assets.
+
+Restart the **separate gateway**, selecting the exact reviewed workspace:
+
+```text
+kyubi-gateway --config gateway.toml --settings-database <state>/settings.db --workspace-config channels.toml --workspace-store <state>/mapping.csv --describe
+kyubi-gateway --config gateway.toml --settings-database <state>/settings.db --workspace-config channels.toml --workspace-store <state>/mapping.csv
+```
+
+Use the same collector ID in the gateway and collector configuration. Paths are
+explicit: no store-location guessing, background repair or alternative settings
+database is introduced. The gateway verifies the existing mapping/rules/collection
+digest against the acknowledged mapping-history WAL, checks the base configuration
+and collector identity, and pins the requested owner policy at startup. Missing,
+modified, unsealed, pending or stale workspace evidence refuses startup. Recover
+an interrupted import through Kyubi, then review/retry. Workspace input admission
+uses the selected `runtime.runtime_input_max_bytes`; increase it through the
+existing reviewed settings action when a legitimate bundle exceeds that budget.
+
+`--describe` is an explicit diagnostic: it reports the captured bundle/revision,
+effective driver limits and command-policy digest without opening a device or
+write WAL. Selected policy and revision are bound into the authorization digest
+and policy archive; approvals for the previous digest do not become approvals for
+the new one. The running gateway retains its captured policy after another F1
+save. Collector activation does not attest gateway activation. Launches without
+workspace selection preserve the previous policy bytes/digest and frozen driver
+behavior. Production credentials/fencing and manual hardware qualification remain
+separate from this simulator-only operating-settings workflow.
+
 ## Run the isolated rehearsal
 
 Prerequisites: Rust toolchain from the repository, Python 3.11+, Docker and local

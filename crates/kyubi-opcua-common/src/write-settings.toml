@@ -1,0 +1,14 @@
+format_version = 1
+[adapter]
+id = "kyubi-opcua-write-native"
+label = "Native OPC UA command driver"
+description = "Operating limits for the separately launched simulator gateway. Does not grant writes, approval or trust; restart that gateway with the reviewed workspace selected."
+actions = []
+[[adapter.fields]]
+id = "disconnect_timeout_ms"
+label = "Best-effort disconnect deadline"
+help = "Maximum cleanup wait after one native attempt, still bounded by the remaining command deadline. Does not extend authorization or retry a write. Restart the separate gateway to activate."
+required = true
+max_bytes = 19
+default = "500"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }

@@ -87,6 +87,117 @@ Gateway input correction review evidence (2026-11-08):
 
 ### Active isolated native SDK policy closure (2026-11-08)
 
+Continuation contract (private main7b20573 verified; rules re-read): finish the
+existing step2/3 operator outcome without another authority. Extract the existing
+workspace digest/audit verification into shared configuration infrastructure;
+gateway explicitly names the reviewed base configuration and mapping store and
+pins a verified collection snapshot. Missing/corrupt/pending/stale evidence fails
+closed; no recovery, source adapter import, local write permission, credential
+resolution or unrequested device action occurs during settings review. Existing
+mapping-only/workspace framing and optional serialization remain byte-compatible.
+Use existing bounded document input and captured WAL storage policy; read the
+sealed mapping-history head through the existing WAL reader, not a second log
+format/engine. Reuse that audit reader/verifier in current collection paths.
+
+The native write owner belongs in protocol-common as pure settings/metadata;
+read process must still exclude the driver. Compose relevant existing SDK fields
+from the shared template and declare best-effort disconnect in an owned asset.
+Publish-only SDK fields are not meaningful controls for one-attempt writes.
+Absent historical policy uses frozen compatibility, not current bootstrap;
+explicit changed policy binds the gateway authorization digest. File/F1 use the
+existing component editor/review/CAS and actual owner lookup. Declare external
+process restart honestly; collector activation cannot attest gateway activation.
+Prove non-default file/F1 values, shared rejection and stale/reopen behavior,
+verified gateway snapshot consumption, native Hello and bounded cleanup, old
+digests, two materially different existing component owners, and both read/write
+dependency boundaries. Preserve separate approval, expiry, ownership, one attempt,
+uncertainty, independent readback and WAL/archives. Scoped native/Linux gates and
+normal CLI/backend workflows remain required. Full inventory/plug-in and manual
+platform/hardware qualification still remain under the original checklist.
+
+Native command-owner verification record (2026-11-08):
+
+- VERIFIED scope/ownership/reuse: private main7b20573/origin checked; existing
+  settings.rs residue, local-demo.ps1 and docs/patent preserved. Protocol-common
+  owns the native SDK/driver metadata and pure policy, while configuration
+  infrastructure shares existing bundle digest/provenance and acknowledged WAL
+  audit reading with the original mapping paths and separate gateway. Core adds
+  only generic ExternalProcessRestart guidance. Composition registers the owner
+  and wires its captured policy; no vendor switch enters core or the TUI. Reused
+  workspace crates and test-only Tokio features; no new dependency version/store.
+- VERIFIED configuration/authority: eleven operator fields (ten applicable SDK
+  limits and disconnect_timeout_ms) use owned declarations/default assets, common
+  file/form validation, exact-byte review and existing collection CAS/audit.
+  Publish-only fields are not presented as write-driver controls. Original base
+  configuration is unchanged; the gateway explicitly selects that base and store,
+  verifies sealed review evidence, and captures policy once. No lookup per write
+  or render, implicit locator, live override or new configuration database.
+  Collector activation never attests external gateway activation.
+- VERIFIED operator/TUI: real Shell keyboard -> backend -> review/confirm ->
+  reopen passes for disconnect7ms and SDK receive24576 bytes. Existing ingress and
+  MQTT component flows, selection/base preservation, invalid values, exact-byte
+  file binding and stale-edit refusal pass. Normal gateway diagnostics consume
+  the pinned snapshot, show bundle/revision/effective limits, and refuse missing,
+  corrupt, pending, modified, stale and cross-collector evidence. Ordinary command
+  TOML cannot inject internal verified operating state. Shared TUI render tests
+  pass at representative sizes; no new manual terminal qualification claimed.
+- VERIFIED normal execution consumer: explicit authenticated Mosquitto rehearsal
+  uses the actual settings export/review/confirm CLI, gateway executable, separate
+  requester/approver ACLs and dispatcher. A disposable TCP peer captures native
+  Hello receive24576, then closes without supplying ACK/channel/endpoints: no
+  Write service can occur. A known failure receipt is observed, the owned process
+  is deliberately terminated, and existing WAL recovery/coordinator replay plus
+  independent read-only verification confirms four audit records, approval and
+  NotSent/Uncertain failure, with no Accepted/Confirmed event. Retained evidence:
+  data/write-owner-runtime-check-20261108c/runtime/evidence.txt; acknowledged head
+  4 / 2ea2b310cb70b24d4edb0f0b185ff6f3ffb23705caae2dacf57ffd1e1d8e525a.
+  This is a disposable failure rehearsal, not physical PLC actuation/readback or
+  graceful Windows process-shutdown qualification. Cleanup wait7/19ms is tested
+  deterministically through the actual driver's cleanup function; SDK wire limits
+  are independently captured through its real socket.
+- VERIFIED safety/compatibility/security: historical constructors/absent settings,
+  public read descriptor bytes and legacy gateway policy bytes/digest survive.
+  Retained native fixture digest remains
+  0a50bd70a01c2b8ae9602c445e17d20a57df2202160122ae71784f1fa3436e84.
+  Explicit policy and reviewed revision bind the new digest and immutable archive.
+  Consent, one attempt, separate approval, expiry, ownership, uncertainty and
+  independent confirmation semantics are unchanged. Dependency trees exclude the
+  write driver from kyubi-bin and the read adapter from the gateway. No automatic
+  trust, credential resolution during review, real PLC write or existing WAL
+  modification. The broker initially failed because Windows-bound passwd access
+  was denied; fixture files now copy into container-local storage owned by the
+  unprivileged daemon. Authentication/ACLs stay enabled; broker logs are retained.
+- VERIFIED native gate: pinned Rust1.99.1, incremental off, two jobs, one target,
+  automatic Docker tests disabled. Affected all-target Clippy -D warnings, optional
+  address-only boundary, fmt, snapshot tests, twelve common tests, four driver
+  tests, gateway policy/archive/diagnostic tests, seven mapping recovery tests,
+  five bundle tests, eight workspace tests, seven component/backend tests, three
+  component-file tests, six preview tests, read-only compile-fail/SDK socket tests
+  and eighteen TUI setup/render tests pass. Logs TEMP/kyubi-write-owner-*. No
+  ignored/full-workspace gate ran. The explicit broker test is separately selected;
+  its unselected no-op in ordinary test runs is not runtime qualification.
+- VERIFIED literal classification: SDK/cleanup operating defaults live in owned
+  assets with frozen compatibility seeds. Existing workspace domain tags, version,
+  file layout names, SHA/framing geometry and one-record tail selection remain
+  immutable format/structural definitions. Test ports/timings/values are disposable
+  fixtures. Remaining command transport, gateway admission, other SDK/kernel,
+  Inspect/Python and repository inventory findings remain UNFINISHED; no claim
+  that all hardcoded values or plug-and-play hosting are closed. Linux final gate
+  and delivery evidence follow after completion.
+- VERIFIED final portable gate: Linux amd64 WriteOwner passes affected all-target
+  Clippy -D warnings, address-only optional feature boundary, fmt, snapshot/schema/
+  driver/gateway tests, mapping recovery, workspace/F1/file/preview workflows,
+  read-only compile-fail, SDK wire/descriptor compatibility and TUI renders.
+  TEMP/kyubi-certificate-check-41118ba295404ed59543e230e7fdfa63.log.
+  Authenticated full-dispatch rehearsal is qualified on native Windows only;
+  ordinary Linux runs do not select that optional external-broker rehearsal.
+  Native final dependency/format/whitespace and runner syntax reviews pass.
+  Runtime broker cleanup retains logs and removes only its owned container.
+  This closes the eleven-field native command operating-owner pass. The complete
+  repository configuration/plug-and-play checklist remains open as stated above;
+  ARM/macOS, real hardware, production credentials, soak and graceful Windows
+  gateway shutdown qualification are not claimed.
+
 Before editing: private maine337cf3/origin/status, rules/AGENTS, Windows guide,
 ADRs0011/0033 and isolated driver/gateway/native read SDK paths inspected. The
 complete configuration and plug-and-play checklist below remains binding.

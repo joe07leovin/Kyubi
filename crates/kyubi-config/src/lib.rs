@@ -10,6 +10,7 @@ const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
 pub mod document;
 pub mod input;
 pub mod setup;
+pub mod workspace_snapshot;
 
 // Stored policy layouts are decoded strictly before adding frozen historical behavior.
 #[derive(serde::Deserialize)]

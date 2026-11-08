@@ -22,6 +22,15 @@ pub(crate) struct Config {
     pub requesters: Vec<String>,
     pub approvers: Vec<String>,
     pub points: Vec<Point>,
+    #[serde(skip)]
+    pub resolved_operating: Option<ResolvedOperating>,
+}
+/// Internal result of verified workspace capture; raw command TOML cannot set it.
+#[derive(Serialize, Clone)]
+pub(crate) struct ResolvedOperating {
+    pub settings: kyubi_opcua_common::write_settings::WriteSettings,
+    pub bundle: String,
+    pub revision: String,
 }
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -166,10 +175,80 @@ impl Config {
         }
         Ok(c)
     }
+    pub fn operating_settings(&self) -> kyubi_opcua_common::write_settings::WriteSettings {
+        self.resolved_operating.as_ref().map_or_else(
+            kyubi_opcua_common::write_settings::WriteSettings::legacy_019,
+            |resolved| resolved.settings,
+        )
+    }
+    pub fn select_workspace(
+        &mut self,
+        configuration: &std::path::Path,
+        store: &std::path::Path,
+        policy: &kyubi_core::configuration::ConfigurationPolicy,
+    ) -> Result<()> {
+        use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
+        use kyubi_opcua_common::write_settings::{WriteSettings, WriteSettingsOwner};
+        let bytes = kyubi_config::input::read_bounded(
+            configuration,
+            policy.runtime.runtime_input_max_bytes,
+        )?;
+        let snapshot = kyubi_config::workspace_snapshot::read_verified(
+            store,
+            &bytes,
+            &EdgeId::new(&self.edge)?,
+            policy,
+        )?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|_| anyhow::anyhow!("Workspace configuration must be UTF-8"))?;
+        let owner = WriteSettingsOwner;
+        let identity = owner.declaration().map_err(anyhow::Error::msg)?.id;
+        let document = match snapshot
+            .component_settings
+            .iter()
+            .find(|draft| draft.adapter == identity)
+        {
+            Some(draft) => owner
+                .restore_saved(text, draft)
+                .map_err(anyhow::Error::msg)?,
+            None => text.to_owned(),
+        };
+        let requested = owner.read(&document).map_err(anyhow::Error::msg)?;
+        let settings = WriteSettings::from_draft(&requested).map_err(anyhow::Error::msg)?;
+        for point in &self.points {
+            kyubi_opcua_write::OpcUaWriteDriver::demo_with_settings(
+                point.endpoint.clone(),
+                point.target()?,
+                self.pki_dir.join(&point.alias),
+                true,
+                settings,
+            )?;
+        }
+        self.resolved_operating = Some(ResolvedOperating {
+            settings,
+            bundle: snapshot.bundle,
+            revision: snapshot.revision,
+        });
+        Ok(())
+    }
+    fn policy_bytes(&self) -> Result<Vec<u8>> {
+        #[derive(Serialize)]
+        struct Bound<'a> {
+            configuration: &'a Config,
+            operating_policy: &'a ResolvedOperating,
+        }
+        Ok(match &self.resolved_operating {
+            Some(resolved) => serde_json::to_vec(&Bound {
+                configuration: self,
+                operating_policy: resolved,
+            })?,
+            None => serde_json::to_vec(self)?,
+        })
+    }
     pub fn digest(&self) -> Result<Hash32> {
         // Paths and credential environment references are part of the configured authority.
         Ok(Hash32::from_bytes(
-            Sha256::digest(serde_json::to_vec(self)?).into(),
+            Sha256::digest(self.policy_bytes()?).into(),
         ))
     }
     pub fn persist(&self) -> Result<()> {
@@ -180,7 +259,7 @@ impl Config {
             kyubi_fs::sync_dir(parent)?;
         }
         let path = directory.join(format!("{}.json", self.digest()?));
-        let bytes = serde_json::to_vec(self)?;
+        let bytes = self.policy_bytes()?;
         match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -204,5 +283,63 @@ impl Config {
             "on" => Some(true),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    #[test]
+    fn legacy_policy_bytes_stay_exact_and_resolved_driver_policy_is_bound_and_archived() {
+        let root = tempfile::tempdir().unwrap();
+        let mut config = Config {
+            edge: "archive-check".into(),
+            write_dir: root.path().join("write"),
+            raw_dir: root.path().join("raw"),
+            pki_dir: root.path().join("pki"),
+            kill_switch: root.path().join("kill"),
+            acknowledge_insecure_simulator: true,
+            broker_host: "127.0.0.1".into(),
+            broker_port: 1883,
+            gateway_user: "gateway".into(),
+            password_env: "TEST_PASSWORD_REF".into(),
+            requesters: vec!["requester".into()],
+            approvers: vec!["approver".into()],
+            points: vec![],
+            resolved_operating: None,
+        };
+        let original = serde_json::to_vec(&config).unwrap();
+        assert_eq!(config.policy_bytes().unwrap(), original);
+        let old = config.digest().unwrap();
+        let settings = kyubi_opcua_common::write_settings::WriteSettings {
+            disconnect_timeout_ms: 19,
+            ..Default::default()
+        };
+        config.resolved_operating = Some(ResolvedOperating {
+            settings,
+            bundle: "0001".into(),
+            revision: "reviewed-revision".into(),
+        });
+        let bound = config.digest().unwrap();
+        assert_ne!(old, bound);
+        config.persist().unwrap();
+        config.persist().unwrap();
+        let stored = std::fs::read(
+            config
+                .write_dir
+                .with_extension("policies")
+                .join(format!("{bound}.json")),
+        )
+        .unwrap();
+        assert_eq!(Hash32::from_bytes(Sha256::digest(&stored).into()), bound);
+        let decoded: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+        assert_eq!(
+            decoded["operating_policy"]["settings"]["disconnect_timeout_ms"],
+            19
+        );
+        assert_eq!(decoded["operating_policy"]["revision"], "reviewed-revision");
+        assert_eq!(serde_json::to_vec(&config).unwrap(), original);
+        assert!(toml::from_str::<Config>("resolved_operating = 'cannot-inject'\n").is_err());
     }
 }

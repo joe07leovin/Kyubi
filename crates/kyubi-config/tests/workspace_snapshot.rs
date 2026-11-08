@@ -1,0 +1,107 @@
+//! Disposable version-one bundle/audit evidence; no production workspace is opened.
+#![allow(clippy::unwrap_used)]
+use kyubi_config::workspace_snapshot::*;
+use kyubi_core::{
+    ActorId, ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Provenance, Record,
+    TimestampMs,
+};
+use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+use std::{path::Path, sync::Arc};
+struct NoAlarms;
+impl kyubi_core::AlarmSink for NoAlarms {
+    fn raise(&self, _: kyubi_core::Alarm) {}
+}
+async fn reviewed(root: &Path) -> (std::path::PathBuf, Vec<u8>, EdgeId) {
+    let base = b"[edge]\nid='snapshot-check'\n".to_vec();
+    let store = root.join("mapping.csv");
+    let folder = bundles_dir(&store).join("0001");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mapping = b"reviewed mapping bytes";
+    let collection=serde_json::to_vec(&serde_json::json!({"version":1,"config_digest":digest(&base),"devices":[],"component_settings":[]})).unwrap();
+    std::fs::write(folder.join("mapping.csv"), mapping).unwrap();
+    std::fs::write(folder.join("collection.json"), &collection).unwrap();
+    std::fs::write(bundles_dir(&store).join("current"), "0001\n").unwrap();
+    let edge = EdgeId::new("snapshot-check").unwrap();
+    let config = WalConfig::builder(
+        root.join("mapping-history"),
+        LogId::mapping(edge.clone()),
+        LogMode::Sealing,
+        Arc::new(NoAlarms),
+    )
+    .build()
+    .unwrap();
+    let mut writer = WalWriter::<Sealing>::open(config).await.unwrap();
+    writer
+        .append(vec![Record::MappingChange(MappingChange {
+            by: ActorId::new("fixture-reviewer").unwrap(),
+            at: TimestampMs::new(1),
+            file: "fixture".into(),
+            added: 0,
+            changed: 0,
+            removed: 0,
+            approved: ApprovedBy::default(),
+            provenance: Some(Provenance {
+                transaction: "fixture-transaction".into(),
+                bundle: "0001".into(),
+                digest: revision_digest(mapping, None, &collection),
+            }),
+        })])
+        .await
+        .unwrap();
+    writer.close().await.unwrap();
+    (store, base, edge)
+}
+#[tokio::test]
+async fn captured_workspace_reopens_and_rejects_modified_stale_cross_collector_pending_and_bad_pointer()
+ {
+    let root = tempfile::tempdir().unwrap();
+    let (store, base, edge) = reviewed(root.path()).await;
+    let policy = kyubi_config::bootstrap_policy().unwrap();
+    let snapshot = read_verified(&store, &base, &edge, &policy).unwrap();
+    assert_eq!(snapshot.bundle, "0001");
+    assert!(snapshot.component_settings.is_empty());
+    assert_eq!(
+        read_verified(&store, &base, &edge, &policy)
+            .unwrap()
+            .revision,
+        snapshot.revision
+    );
+    assert!(read_verified(&store, b"changed", &edge, &policy).is_err());
+    assert!(read_verified(&store, &base, &EdgeId::new("other-edge").unwrap(), &policy).is_err());
+    let marker = bundles_dir(&store).join("import.pending");
+    std::fs::write(&marker, b"pending fixture").unwrap();
+    assert!(read_verified(&store, &base, &edge, &policy).is_err());
+    std::fs::remove_file(marker).unwrap();
+    let pointer = bundles_dir(&store).join("current");
+    for name in ["", "../outside", "..\\outside", "C:outside", ".hidden"] {
+        std::fs::write(&pointer, name).unwrap();
+        assert!(read_verified(&store, &base, &edge, &policy).is_err());
+    }
+    std::fs::write(&pointer, "0001\n").unwrap();
+    let mapping = bundles_dir(&store).join("0001/mapping.csv");
+    let original = std::fs::read(&mapping).unwrap();
+    std::fs::write(&mapping, b"changed").unwrap();
+    assert!(read_verified(&store, &base, &edge, &policy).is_err());
+    std::fs::write(&mapping, original).unwrap();
+    let collection = bundles_dir(&store).join("0001/collection.json");
+    std::fs::remove_file(collection).unwrap();
+    assert!(read_verified(&store, &base, &edge, &policy).is_err());
+}
+#[test]
+fn legacy_mapping_only_and_workspace_hash_domains_keep_their_original_contract() {
+    let provenance = Provenance {
+        transaction: "legacy".into(),
+        bundle: "0001".into(),
+        digest: digest(b"mapping"),
+    };
+    assert!(verify_provenance("0001", &digest(b"mapping"), None, Some(&provenance)).is_ok());
+    assert!(verify_provenance("0001", &digest(b"changed"), None, Some(&provenance)).is_err());
+    assert_ne!(
+        revision_digest(b"ab", Some(b"c"), b"d"),
+        revision_digest(b"a", Some(b"bc"), b"d")
+    );
+    assert_ne!(
+        revision_digest(b"a", None, b"d"),
+        revision_digest(b"a", Some(b""), b"d")
+    );
+}

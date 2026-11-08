@@ -2,7 +2,7 @@
 param(
     [ValidateSet('linux/amd64', 'linux/arm64')]
     [string]$Platform = 'linux/amd64',
-    [ValidateSet('Certificates', 'Configuration', 'Connections', 'Recovery', 'Publishing', 'PublishingTransport', 'BusinessInputs', 'Supervision', 'WalReads', 'PublishingBatch', 'IngressProfile', 'IngressOwner', 'SharedSdk', 'GatewayInputs')]
+    [ValidateSet('Certificates', 'Configuration', 'Connections', 'Recovery', 'Publishing', 'PublishingTransport', 'BusinessInputs', 'Supervision', 'WalReads', 'PublishingBatch', 'IngressProfile', 'IngressOwner', 'SharedSdk', 'GatewayInputs', 'WriteOwner')]
     [string]$Suite = 'Certificates'
 )
 
@@ -43,6 +43,8 @@ try {
     $checks = 'mkdir -p /build/test-tmp; export TMPDIR=/build/test-tmp; id; uname -sm; rustc --version; cargo fmt --all --check; '
     if ($Suite -eq 'Connections') {
         $checks += 'cargo clippy --locked -p kyubi-core -p kyubi-connectors -p kyubi-tui -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-bin --bin kyubi cert::tests; cargo test --locked -p kyubi-bin --bin kyubi cli::tests::cert_create_takes_a_device_days_and_replace; cargo test --locked -p kyubi-bin --bin kyubi workspace::ui::tests; cargo test --locked -p kyubi-bin --bin kyubi workspace::tests; cargo test --locked -p kyubi-tui --test connection_setup --test workspace_screens; cargo test --locked -p kyubi-connectors --test setup_browse --test opcua_config --test certificate_subject --test sdk_limits; cargo test --locked -p kyubi-connectors --lib captured_sdk_policy; cargo test --locked -p kyubi-bin --test backfill_history read_limits_reach_native_source_and_multiple_tag_wire_requests'
+    } elseif ($Suite -eq 'WriteOwner') {
+        $checks += 'cargo clippy --locked -p kyubi-core -p kyubi-config -p kyubi-opcua-common -p kyubi-opcua-write -p kyubi-bin -p kyubi-gateway --all-targets -- -D warnings; cargo clippy --locked -p kyubi-opcua-common --no-default-features --all-targets -- -D warnings; cargo test --locked -p kyubi-config --test workspace_snapshot; cargo test --locked -p kyubi-opcua-common --features native-sdk --lib; cargo test --locked -p kyubi-opcua-write --lib; cargo test --locked -p kyubi-gateway --bin kyubi-gateway --test configuration_input; cargo test --locked -p kyubi-bin --bin kyubi mapping_commit::tests; cargo test --locked -p kyubi-bin --bin kyubi mapping_bundle::tests; cargo test --locked -p kyubi-bin --bin kyubi workspace::tests; cargo test --locked -p kyubi-bin --bin kyubi component_; cargo test --locked -p kyubi-bin --bin kyubi business_preview; cargo test --locked -p kyubi-bin --test workspace_cli component_; cargo test --locked -p kyubi-connectors --test sdk_limits --test read_only_session; cargo test --locked -p kyubi-tui --test workspace_screens --test connection_setup'
     } elseif ($Suite -eq 'GatewayInputs') {
         $checks += 'cargo clippy --locked -p kyubi-config -p kyubi-bin -p kyubi-gateway --all-targets -- -D warnings; cargo test --locked -p kyubi-config --lib input::tests; cargo test --locked -p kyubi-config --test setup --test document --test repository; cargo test --locked -p kyubi-gateway --test configuration_input --bin kyubi-gateway; cargo test --locked -p kyubi-bin --bin kyubi run_business::tests; cargo test --locked -p kyubi-bin --test workspace_cli component_settings'
     } elseif ($Suite -eq 'SharedSdk') {

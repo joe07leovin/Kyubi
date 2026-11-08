@@ -1,0 +1,2 @@
+# Frozen interpretation for callers without explicit driver operating policy.
+disconnect_timeout_ms = 500

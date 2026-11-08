@@ -393,6 +393,8 @@ pub struct SettingsEditor {
 pub enum SettingsActivation {
     /// Retain the current runtime snapshot until a collector restart.
     CollectorRestart,
+    /// A separately launched owning process must capture the saved revision.
+    ExternalProcessRestart,
     /// The host already provides reviewed, audited worker replacement.
     ReviewedWorkerReplacement,
 }
@@ -402,6 +404,9 @@ impl SettingsActivation {
         match self {
             Self::CollectorRestart => {
                 "Save the reviewed revision, then restart the collector to activate these limits. The running collector retains its previous snapshot; saving is not activation proof."
+            }
+            Self::ExternalProcessRestart => {
+                "Save the reviewed revision, then restart the owning external process with this workspace selected. Collector activation does not attest external activation; inspect that process before issuing commands."
             }
             Self::ReviewedWorkerReplacement => {
                 "Runtime validates the saved revision before replacing affected workers; inspect activation status. Saving alone is not activation proof."

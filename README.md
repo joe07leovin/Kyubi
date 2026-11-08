@@ -33,8 +33,12 @@ are tracked in the [configuration audit](docs/configuration-audit.md).
 
 Existing component limits open with **F1 Configure → Shift+P**. Choose
 **Native JSON ingress limits** for approved-source, HTTP header/body and
-secret-reference budgets, or **Kokonoe MQTT operating settings** for publishing.
-Both use reviewed settings files and the same revision action as the form.
+secret-reference budgets, **Kokonoe MQTT operating settings** for publishing, or
+**Native OPC UA command driver** for the separate simulator gateway's operating
+limits. The command driver requires an explicit reviewed workspace selection and
+gateway restart; changing limits does not grant writes or approve a command. See
+[command-driver settings](docs/command-gateway.md#reviewed-native-driver-operating-settings).
+All three use reviewed settings files and the same revision action as the form.
 Ingress limits activate on collector restart; publishing uses validated worker
 replacement. Local business submission still uses an explicit ingress profile.
 

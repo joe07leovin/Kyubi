@@ -161,6 +161,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let target = kyubi_core::testing::command::target();
         let config = Config {
+            resolved_operating: None,
             edge: "test-edge".into(),
             raw_dir: temp.path().join("raw"),
             write_dir: temp.path().join("write"),

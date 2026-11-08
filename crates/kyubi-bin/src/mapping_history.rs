@@ -10,7 +10,7 @@ use anyhow::{Context as _, anyhow};
 use kyubi_core::mapping_diff::MappingChanges;
 use kyubi_core::mapping_prefill::tag_of_address;
 use kyubi_core::mapping_rules::RawMappingRow;
-use kyubi_core::{ActorId, ApprovedBy, EdgeId, Limit, LogId, LogStore as _, MappingChange, Record};
+use kyubi_core::{ActorId, ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Record};
 use kyubi_mapping_xlsx::{APPROVED_VIA, RuleLine};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 
@@ -125,33 +125,10 @@ pub fn append(dir: &Path, edge: &EdgeId, change: MappingChange) -> anyhow::Resul
 /// The last import recorded in the history in `dir`, or `None` if no history exists yet. Used to
 /// recognise an import whose history record was already sealed, so recovery never seals it twice.
 pub fn last(dir: &Path) -> anyhow::Result<Option<MappingChange>> {
-    if !dir.exists() {
-        return Ok(None);
-    }
-    let reader = crate::log_view::open(dir)?;
-    let page = Limit::new(10_000).map_err(|e| anyhow!("{e}"))?;
-    let mut since = None;
-    let mut last = None;
-    loop {
-        let rows = reader
-            .rows_since_blocking(since, page)
-            .map_err(|e| anyhow!("cannot read the mapping history at {}: {e}", dir.display()))?;
-        let Some(tail) = rows.last() else { break };
-        last = match tail.record() {
-            Record::MappingChange(change) => Some(change.clone()),
-            other => {
-                return Err(anyhow!(
-                    "the mapping history at {} holds an unexpected record: {other:?}",
-                    dir.display()
-                ));
-            }
-        };
-        if rows.len() < page.get() as usize {
-            break;
-        }
-        since = Some(tail.id());
-    }
-    Ok(last)
+    Ok(
+        kyubi_config::workspace_snapshot::last_audit(dir, Default::default())?
+            .map(|audit| audit.change),
+    )
 }
 
 /// One line of the history, for people.

@@ -526,3 +526,7 @@ mod tests {
 /// Enable `native-sdk` only for consumers of that SDK; address-only users stay independent.
 #[cfg(feature = "native-sdk")]
 pub mod native_sdk;
+
+/// Pure operating settings for the separately launched native command driver.
+#[cfg(feature = "native-sdk")]
+pub mod write_settings;

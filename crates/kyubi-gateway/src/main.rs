@@ -15,6 +15,12 @@ struct Args {
     /// Existing workspace settings.db, edited by Kyubi F1 or reviewed settings files.
     #[arg(long)]
     settings_database: Option<std::path::PathBuf>,
+    /// Base collector configuration bound by the reviewed collection revision.
+    #[arg(long, requires = "workspace_store")]
+    workspace_config: Option<std::path::PathBuf>,
+    /// Explicit existing mapping store; no location guessing or automatic recovery.
+    #[arg(long, requires = "workspace_config")]
+    workspace_store: Option<std::path::PathBuf>,
 }
 struct Alarms;
 impl AlarmSink for Alarms {
@@ -40,12 +46,20 @@ async fn main() -> anyhow::Result<()> {
         }
         None => kyubi_config::bootstrap_policy()?,
     };
-    let config = config::Config::load(&args.config, &policy)?;
+    let mut config = config::Config::load(&args.config, &policy)?;
+    if let (Some(configuration), Some(store)) = (
+        args.workspace_config.as_deref(),
+        args.workspace_store.as_deref(),
+    ) {
+        config.select_workspace(configuration, store, &policy)?;
+    }
     if args.describe {
-        println!(
-            "{}",
-            serde_json::json!({"policyDigest": config.digest()?.to_string(), "targets": config.points.iter().map(|p| &p.alias).collect::<Vec<_>>() })
-        );
+        let mut description = serde_json::json!({"policyDigest": config.digest()?.to_string(),
+            "targets": config.points.iter().map(|p| &p.alias).collect::<Vec<_>>()});
+        if let Some(resolved) = &config.resolved_operating {
+            description["operatingPolicy"] = serde_json::to_value(resolved)?;
+        }
+        println!("{description}");
         return Ok(());
     }
     runtime::run(config, policy).await
