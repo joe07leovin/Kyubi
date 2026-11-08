@@ -215,7 +215,7 @@ change the interpretation of an old revision. Reads preserve exact original
 bytes/digests; a subsequent edit appends a complete child revision. Missing or
 invalid fields inside any declared group still fail validation.
 
-Current settings documents use version 4 and require all current groups.
+Current settings documents use version 5 and require all current groups.
 Version 1/2/3 documents remain supported with frozen semantics and their
 original expected revision; stale revision checks still apply. A v2 document
 missing recovery or v3 document missing planning is rejected. Older binaries
@@ -436,7 +436,7 @@ the flag retain owned compatibility defaults. Command authorization config and
 policy digests retain their existing authority; tuning cannot grant permission.
 Restart the gateway after desired tuning changes.
 
-Current documents export version 4 and require all declared groups. Historical
+Current documents export version 5 and require all declared groups. Historical
 v1/v2/v3 bodies retain exact bytes/hash/parents and custom values; new host fields
 use frozen runtime-v3-host.toml, never today's bootstrap defaults. Missing current,
 unknown and duplicate fields fail. No WAL format migration is introduced.
@@ -467,3 +467,32 @@ four-record sealed/acknowledged WAL head. Only disposable state was used.
 Read budgets apply when a detached reader opens; reopen a terminal to replace
 its already cached readers. No physical PLC/broker timing, macOS/ARM or power-loss
 qualification is claimed. Adapter field parity remains the next declaration pass.
+
+## Source supervisor policy (settings document version 5)
+
+The common F1 Ctrl+G editor and `kyubi settings export/review/import` use the
+existing desired repository and CAS action for these settings. Reviewed files
+are candidates, not another live authority. All are non-secret; defaults come
+from host-defaults.toml and values are captured at collector startup. Restart
+the collector after saving; the TUI does not claim immediate adoption.
+
+| Setting | Meaning | Unit | Default | Allowed range |
+|---|---|---|---|---|
+| supervision.control_queue | Queued source-control requests; backpressure preserves one receiver/acknowledgement owner. | requests | 4 | 1..=admission.max_capacity |
+| supervision.readiness_poll_ms | Replacement-source readiness check interval; the overall handover deadline still bounds the wait. | ms | 20 | 1..=admission.max_timer_ms |
+| supervision.reap_interval_ms | Completed/failed worker detection interval. | ms | 100 | 1..=admission.max_timer_ms |
+
+The actual supervisor also uses runtime.max_source_workers and
+collector.lookup_window_records / lookup_yield_records; a hidden 256-worker cap
+or fixed lookup page no longer overrides these existing settings. Admission
+checks the whole requested batch before opening new epochs. Protocol-specific
+connection, close and retry policy stays in each adapter.
+
+Version 5 requires the complete supervision group. Historical v1-v4 documents
+and repository revision bodies keep frozen 4/20/100 behavior when the group did
+not exist, independent of future defaults. Retained bytes, parent/actor/time and
+hashes are not rewritten; the next reviewed edit records a child revision.
+Invalid, missing-current or corrupt supplied data fails without fallback. The
+new group participates in runtime identity, so an upgrade/reviewed change can
+require collector restart; unchanged historical runtime-identity hashes across
+binary versions are not promised. WAL and outbox encodings are unchanged.

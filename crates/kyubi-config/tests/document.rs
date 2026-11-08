@@ -56,7 +56,7 @@ fn invalid_documents_never_receive_defaults() {
     let db = Database::open(&dir.path().join("settings.db"), policy, TimestampMs::new(1)).unwrap();
     let text = Document::new(&db.snapshot().unwrap()).encode().unwrap();
     for bad in [
-        text.replace("version = 4", "version = 99"),
+        text.replace("version = 5", "version = 99"),
         text.replace("freshness_ms = 5000", "freshness_ms = 0"),
         text.replace("freshness_ms = 5000", "unknown_field = 5000"),
         text.replace(
@@ -89,7 +89,7 @@ fn legacy_files_receive_frozen_compatibility_but_missing_current_settings_are_re
         .split("[policy.collector]")
         .next()
         .unwrap()
-        .replace("version = 4", "version = 3");
+        .replace("version = 5", "version = 3");
     assert_eq!(
         Document::parse(v3.as_bytes()).unwrap().policy,
         snapshot.policy
@@ -98,16 +98,75 @@ fn legacy_files_receive_frozen_compatibility_but_missing_current_settings_are_re
     assert!(Document::parse(no_host.as_bytes()).is_err());
     let incomplete = modern.split("[policy.planning]").next().unwrap();
     assert!(Document::parse(incomplete.as_bytes()).is_err());
-    let v2 = incomplete.replace("version = 4", "version = 2");
+    let v2 = incomplete.replace("version = 5", "version = 2");
     let upgraded_v2 = Document::parse(v2.as_bytes()).unwrap();
     assert_eq!(upgraded_v2.policy, snapshot.policy);
     let old = modern
         .split("[policy.recovery]")
         .next()
         .unwrap()
-        .replace("version = 4", "version = 1");
+        .replace("version = 5", "version = 1");
     let upgraded = Document::parse(old.as_bytes()).unwrap();
     assert_eq!(upgraded.expected().unwrap(), snapshot.revision);
     assert_eq!(upgraded.policy, snapshot.policy);
-    assert!(upgraded.encode().unwrap().contains("version = 4"));
+    assert!(upgraded.encode().unwrap().contains("version = 5"));
+}
+
+#[test]
+fn supervision_documents_are_strict_and_v4_uses_frozen_compatibility() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Database::open(
+        &dir.path().join("settings.db"),
+        bootstrap_policy().unwrap(),
+        TimestampMs::new(1),
+    )
+    .unwrap();
+    let original = Document::new(&db.snapshot().unwrap()).encode().unwrap();
+    let mut value: toml::Value = toml::from_str(&original).unwrap();
+    value["policy"]["supervision"]["control_queue"] = toml::Value::Integer(2);
+    let parsed = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
+    assert_eq!(parsed.policy.supervision.control_queue.get(), 2);
+    for field in ["control_queue", "readiness_poll_ms", "reap_interval_ms"] {
+        let mut bad = value.clone();
+        bad["policy"]["supervision"]
+            .as_table_mut()
+            .unwrap()
+            .remove(field);
+        assert!(Document::parse(toml::to_string(&bad).unwrap().as_bytes()).is_err());
+        let mut bad = value.clone();
+        bad["policy"]["supervision"][field] = toml::Value::Integer(0);
+        assert!(Document::parse(toml::to_string(&bad).unwrap().as_bytes()).is_err());
+    }
+    for (field, ceiling) in [
+        (
+            "control_queue",
+            parsed.policy.admission.max_capacity.get() as u64,
+        ),
+        (
+            "readiness_poll_ms",
+            parsed.policy.admission.max_timer_ms.get(),
+        ),
+        (
+            "reap_interval_ms",
+            parsed.policy.admission.max_timer_ms.get(),
+        ),
+    ] {
+        assert!(
+            kyubi_config::with_numeric_value(
+                parsed.policy,
+                &format!("supervision.{field}"),
+                ceiling + 1
+            )
+            .is_err()
+        );
+    }
+    value["policy"]
+        .as_table_mut()
+        .unwrap()
+        .remove("supervision");
+    assert!(Document::parse(toml::to_string(&value).unwrap().as_bytes()).is_err());
+    value["version"] = toml::Value::Integer(4);
+    let old = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
+    assert_eq!(old.policy.supervision.control_queue.get(), 4);
+    assert!(old.encode().unwrap().contains("version = 5"));
 }

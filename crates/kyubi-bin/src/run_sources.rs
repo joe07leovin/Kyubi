@@ -145,6 +145,7 @@ enum Change {
 #[derive(Clone)]
 pub(crate) struct Handle {
     commands: mpsc::Sender<Change>,
+    readiness_poll: Duration,
     pub states: States,
     stop: CancellationToken,
 }
@@ -185,7 +186,7 @@ impl Handle {
                         return Ok(());
                     }
                 }
-                tokio::select! {biased;()=self.stop.cancelled()=>return Err(anyhow!("run is stopping")),()=tokio::time::sleep(Duration::from_millis(20))=>{}}
+                tokio::select! {biased;()=self.stop.cancelled()=>return Err(anyhow!("run is stopping")),()=tokio::time::sleep(self.readiness_poll)=>{}}
             }
         };
         tokio::time::timeout(within, wait)
@@ -193,25 +194,32 @@ impl Handle {
             .map_err(|_| anyhow!("replacement source readiness timed out"))?
     }
 }
-pub(crate) fn channel(stop: CancellationToken) -> (Handle, Supervisor) {
-    let (commands, receiver) = mpsc::channel(4);
+pub(crate) fn channel(
+    stop: CancellationToken,
+    policy: kyubi_core::configuration::ConfigurationPolicy,
+) -> Result<(Handle, Supervisor)> {
+    policy.validate()?;
+    let (commands, receiver) = mpsc::channel(policy.supervision.control_queue.get());
     let states = Arc::new(RwLock::new(Vec::new()));
-    (
+    Ok((
         Handle {
             commands,
+            readiness_poll: Duration::from_millis(policy.supervision.readiness_poll_ms.get()),
             states: states.clone(),
             stop: stop.clone(),
         },
         Supervisor {
             receiver,
+            policy,
             states,
             stop,
             workers: HashMap::new(),
             failures: HashMap::new(),
         },
-    )
+    ))
 }
 pub(crate) struct Supervisor {
+    policy: kyubi_core::configuration::ConfigurationPolicy,
     receiver: mpsc::Receiver<Change>,
     states: States,
     stop: CancellationToken,
@@ -257,8 +265,12 @@ impl Supervisor {
         reader: &(impl kyubi_core::LogReplay + Sync),
     ) -> Result<()> {
         ensure!(
-            self.workers.len() + workers.len() <= 256,
-            "at most 256 source workers supported"
+            self.workers
+                .len()
+                .checked_add(workers.len())
+                .is_some_and(|count| count <= self.policy.runtime.max_source_workers.get()),
+            "source workers exceed configured runtime.max_source_workers ({})",
+            self.policy.runtime.max_source_workers
         );
         for worker in workers {
             ensure!(
@@ -268,7 +280,7 @@ impl Supervisor {
             if self.stop.is_cancelled() {
                 break;
             }
-            let previous = tokio::select! {biased;()=self.stop.cancelled()=>break,result=previous_source(reader,&worker.id)=>result?};
+            let previous = tokio::select! {biased;()=self.stop.cancelled()=>break,result=previous_source(reader,&worker.id,self.policy.collector)=>result?};
             let history = match previous {
                 Some((at, event)) if event.origin == worker.origin => match event.history {
                     SourceHistory::Legacy => SourceHistory::Legacy,
@@ -400,7 +412,7 @@ impl Supervisor {
         let (_ingest, _backfill) = (keep_ingest, keep_backfill);
         let result:Result<()>=async {
             self.start_workers(initial,&audit,&reader).await?;
-            let mut tick=tokio::time::interval(Duration::from_millis(100));
+            let mut tick=tokio::time::interval(Duration::from_millis(self.policy.supervision.reap_interval_ms.get()));
             loop {tokio::select! {biased;()=self.stop.cancelled()=>break,
                 change=self.receiver.recv()=>match change {
                     Some(Change::Stop(ids,done))=>{self.stop_workers(ids,true,&audit).await?;let _=done.send(());},
@@ -433,20 +445,25 @@ pub(crate) fn failure(joined: Result<FeedOutcome, tokio::task::JoinError>) -> Op
 async fn previous_source(
     reader: &(impl kyubi_core::LogReplay + Sync),
     device: &DeviceId,
+    policy: kyubi_core::configuration::CollectorPolicy,
 ) -> Result<Option<(RecordRef, SourceLifecycle)>> {
     let Some(head) = reader.head() else {
         return Ok(None);
     };
     let mut end = head.id().get();
     loop {
-        let start = end.saturating_sub(4095).max(1);
+        let start = end
+            .saturating_sub(u64::try_from(
+                policy.lookup_window_records.get().saturating_sub(1),
+            )?)
+            .max(1);
         let mut found = None;
         let mut scanned = 0usize;
         let mut rows = reader.replay(kyubi_core::SeqId::new(start)?);
         while let Some(row) = std::future::poll_fn(|cx| rows.as_mut().poll_next(cx)).await {
             let row = row?;
             scanned += 1;
-            if scanned.is_multiple_of(256) {
+            if scanned.is_multiple_of(policy.lookup_yield_records.get()) {
                 tokio::task::yield_now().await;
             }
             if row.id().get() > end {
@@ -504,6 +521,214 @@ mod tests {
     use super::*;
     use kyubi_core::{EdgeId, LogId, LogStore, SeqId, TimestampMs};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+    #[tokio::test(start_paused = true)]
+    async fn captured_supervision_bounds_queue_and_observes_readiness_cadence() {
+        let mut policy = crate::settings::bootstrap();
+        policy.supervision.control_queue = std::num::NonZeroUsize::new(2).unwrap();
+        policy.supervision.readiness_poll_ms = std::num::NonZeroU64::new(73).unwrap();
+        let stop = CancellationToken::new();
+        let (handle, _supervisor) = channel(stop.clone(), policy).unwrap();
+        for _ in 0..2 {
+            let (done, _) = oneshot::channel();
+            handle
+                .commands
+                .try_send(Change::Stop(Vec::new(), done))
+                .unwrap();
+        }
+        let (done, _) = oneshot::channel();
+        assert!(matches!(
+            handle.commands.try_send(Change::Stop(Vec::new(), done)),
+            Err(mpsc::error::TrySendError::Full(_))
+        ));
+        let id = DeviceId::new("readiness-test").unwrap();
+        let state = Arc::new(DeviceState::new(id.clone()));
+        handle.states.write().unwrap().push(state.clone());
+        let waiter = tokio::spawn(async move { handle.ready(&[id], Duration::from_secs(1)).await });
+        tokio::task::yield_now().await;
+        state.reading.store(true, Ordering::Release);
+        state.link.store(1, Ordering::Release);
+        tokio::time::advance(Duration::from_millis(72)).await;
+        assert!(!waiter.is_finished());
+        tokio::time::advance(Duration::from_millis(1)).await;
+        waiter.await.unwrap().unwrap();
+        stop.cancel();
+    }
+    struct EmptyReplay(LogId);
+    impl kyubi_core::LogReplay for EmptyReplay {
+        fn log(&self) -> &LogId {
+            &self.0
+        }
+        fn replay(
+            &self,
+            _: SeqId,
+        ) -> kyubi_core::BoxStream<'_, Result<kyubi_core::Envelope, kyubi_core::LogStoreError>>
+        {
+            struct Empty;
+            impl futures_core::Stream for Empty {
+                type Item = Result<kyubi_core::Envelope, kyubi_core::LogStoreError>;
+                fn poll_next(
+                    self: std::pin::Pin<&mut Self>,
+                    _: &mut std::task::Context<'_>,
+                ) -> std::task::Poll<Option<Self::Item>> {
+                    std::task::Poll::Ready(None)
+                }
+            }
+            Box::pin(Empty)
+        }
+        fn head(&self) -> Option<kyubi_core::ChainHead> {
+            None
+        }
+    }
+    #[tokio::test(start_paused = true)]
+    async fn failed_worker_reap_uses_the_captured_interval() {
+        let mut policy = crate::settings::bootstrap();
+        policy.supervision.reap_interval_ms = std::num::NonZeroU64::new(13).unwrap();
+        let stop = CancellationToken::new();
+        let (_handle, supervisor) = channel(stop.clone(), policy).unwrap();
+        let log = LogId::raw(EdgeId::new("reap-fixture").unwrap());
+        let replay = EmptyReplay(log.clone());
+        let (audit, mut requests) = mpsc::channel::<crate::run_reload::AuditRequest>(1);
+        let (failed, mut failure) = oneshot::channel();
+        // Scheduler fixture receipts only; the separate admission test seals real WAL evidence.
+        let writer = tokio::spawn(async move {
+            let mut failed = Some(failed);
+            let mut seq = 0;
+            while let Some(request) = requests.recv().await {
+                if matches!(&request.event,Record::SourceLifecycle(event) if matches!(event.transition,SourceTransition::Failed(_)))
+                {
+                    let _ = failed.take().unwrap().send(());
+                }
+                seq += 1;
+                let _ = request.sealed.send(RecordRef {
+                    log: log.clone(),
+                    seq: SeqId::new(seq).unwrap(),
+                });
+            }
+        });
+        let (entered, starting) = oneshot::channel();
+        let (finish, finished) = oneshot::channel();
+        let mut initial = worker(0);
+        initial.launch = Box::new(move |_, _, _| {
+            Box::pin(async move {
+                let _ = entered.send(());
+                let _ = finished.await;
+                FeedOutcome::Done
+            })
+        });
+        let running = tokio::spawn(supervisor.run(vec![initial], audit.clone(), (), (), replay));
+        starting.await.unwrap();
+        tokio::task::yield_now().await;
+        finish.send(()).unwrap();
+        tokio::task::yield_now().await;
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_millis(12)).await;
+        assert!(matches!(
+            failure.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        ));
+        tokio::time::advance(Duration::from_millis(1)).await;
+        tokio::time::timeout(Duration::from_millis(1), failure)
+            .await
+            .unwrap()
+            .unwrap();
+        stop.cancel();
+        running.await.unwrap().unwrap();
+        drop(audit);
+        writer.await.unwrap();
+    }
+    fn worker(id: usize) -> Worker {
+        let id = DeviceId::new(format!("source-{id}")).unwrap();
+        Worker {
+            id: id.clone(),
+            origin: Hash32::from_bytes([1; 32]),
+            selected: Hash32::from_bytes([2; 32]),
+            state: Arc::new(DeviceState::new(id)),
+            launch: Box::new(|stop, _, _| {
+                Box::pin(async move {
+                    stop.cancelled().await;
+                    FeedOutcome::Done
+                })
+            }),
+        }
+    }
+    #[tokio::test]
+    async fn declared_worker_budget_replaces_hidden_cap_with_sealed_lifecycle_evidence() {
+        let temp = tempfile::tempdir().unwrap();
+        let log = LogId::raw(EdgeId::new("worker-budget").unwrap());
+        let cfg = WalConfig::builder(
+            temp.path(),
+            log.clone(),
+            LogMode::Sealing,
+            Arc::new(crate::log_view::NoAlarms),
+        )
+        .build()
+        .unwrap();
+        let mut wal = WalWriter::<Sealing>::open(cfg).await.unwrap();
+        let reader = wal.reader();
+        let (audit, mut pending) = mpsc::channel::<crate::run_reload::AuditRequest>(1);
+        let saved = tokio::spawn(async move {
+            let mut count = 0;
+            while let Some(request) = pending.recv().await {
+                let rows = wal.append(vec![request.event]).await.unwrap();
+                count += rows.len();
+                let _ = request.sealed.send(RecordRef {
+                    log: log.clone(),
+                    seq: rows[0].id(),
+                });
+            }
+            wal.close().await.unwrap();
+            count
+        });
+        let stop = CancellationToken::new();
+        let mut policy = crate::settings::bootstrap();
+        policy.runtime.max_source_workers = std::num::NonZeroUsize::new(257).unwrap();
+        let (_handle, mut supervisor) = channel(stop.clone(), policy).unwrap();
+        supervisor
+            .start_workers((0..257).map(worker).collect(), &audit, &reader)
+            .await
+            .unwrap();
+        assert_eq!(supervisor.workers.len(), 257);
+        assert!(
+            supervisor
+                .start_workers(vec![worker(257)], &audit, &reader)
+                .await
+                .is_err()
+        );
+        supervisor
+            .stop_workers((0..257).map(|id| worker(id).id).collect(), false, &audit)
+            .await
+            .unwrap();
+        assert!(supervisor.workers.is_empty());
+        drop(audit);
+        assert_eq!(saved.await.unwrap(), 514);
+        let mut rows = kyubi_core::LogReplay::replay(&reader, SeqId::FIRST);
+        let mut count = 0;
+        while let Some(row) = std::future::poll_fn(|cx| rows.as_mut().poll_next(cx)).await {
+            assert!(matches!(row.unwrap().record(), Record::SourceLifecycle(_)));
+            count += 1;
+        }
+        assert_eq!(count, 514);
+    }
+    struct ReplayProbe {
+        reader: kyubi_wal::WalReader,
+        starts: std::sync::Mutex<Vec<u64>>,
+    }
+    impl kyubi_core::LogReplay for ReplayProbe {
+        fn log(&self) -> &LogId {
+            kyubi_core::LogReplay::log(&self.reader)
+        }
+        fn replay(
+            &self,
+            from: SeqId,
+        ) -> kyubi_core::BoxStream<'_, Result<kyubi_core::Envelope, kyubi_core::LogStoreError>>
+        {
+            self.starts.lock().unwrap().push(from.get());
+            kyubi_core::LogReplay::replay(&self.reader, from)
+        }
+        fn head(&self) -> Option<kyubi_core::ChainHead> {
+            kyubi_core::LogReplay::head(&self.reader)
+        }
+    }
     #[tokio::test]
     async fn previous_epoch_is_recovered_after_close_and_reopen() {
         let temp = tempfile::tempdir().unwrap();
@@ -540,12 +765,23 @@ mod tests {
         wal.close().await.unwrap();
         let wal = WalWriter::<Sealing>::open(cfg).await.unwrap();
         let reader = wal.reader();
-        let (at, previous) = previous_source(&reader, &device).await.unwrap().unwrap();
+        let probe = ReplayProbe {
+            reader,
+            starts: Default::default(),
+        };
+        let mut lookup = crate::settings::bootstrap().collector;
+        lookup.lookup_window_records = std::num::NonZeroUsize::new(1).unwrap();
+        lookup.lookup_yield_records = std::num::NonZeroUsize::new(1).unwrap();
+        let (at, previous) = previous_source(&probe, &device, lookup)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(*probe.starts.lock().unwrap(), vec![2, 1]);
         assert_eq!(at.seq, SeqId::FIRST);
         assert_eq!(previous.history, SourceHistory::ThisEpoch);
         assert_eq!(previous.transition, SourceTransition::Opened);
         let stop = CancellationToken::new();
-        let (handle, _supervisor) = channel(stop.clone());
+        let (handle, _supervisor) = channel(stop.clone(), crate::settings::bootstrap()).unwrap();
         assert!(
             handle
                 .ready(&[device], Duration::from_millis(20))

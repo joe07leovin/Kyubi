@@ -905,6 +905,78 @@ fn existing_settings_file_review_binds_exact_bytes_and_preserves_the_prior_revis
     }
 }
 #[test]
+fn supervision_settings_use_the_common_worker_review_and_reopen() {
+    use kyubi_core::configuration::{SettingsEdit, SettingsView};
+    fn poll(backend: &mut Backend) -> SettingsView {
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(view) = backend.poll_settings() {
+                return view.unwrap();
+            }
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let mut backend = Backend::new(&config, Some("supervision-editor".into())).unwrap();
+    backend.start_settings(None).unwrap();
+    let mut view = poll(&mut backend);
+    let opening = view.revision;
+    for (name, value) in [
+        ("supervision.control_queue", 2),
+        ("supervision.readiness_poll_ms", 7),
+        ("supervision.reap_interval_ms", 13),
+    ] {
+        assert!(
+            view.fields
+                .iter()
+                .any(|field| field.name == name && !field.zero_allowed)
+        );
+        backend
+            .start_settings(Some(SettingsEdit {
+                expected: view.revision,
+                name: name.into(),
+                value,
+            }))
+            .unwrap();
+        view = poll(&mut backend);
+        assert_eq!(
+            view.fields
+                .iter()
+                .find(|field| field.name == name)
+                .unwrap()
+                .value,
+            value
+        );
+    }
+    backend
+        .start_settings(Some(SettingsEdit {
+            expected: opening,
+            name: "supervision.control_queue".into(),
+            value: 3,
+        }))
+        .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(result) = backend.poll_settings() {
+            assert!(result.is_err());
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(backend);
+    let snapshot = crate::settings::load(&config).unwrap();
+    assert_eq!(snapshot.policy.supervision.control_queue.get(), 2);
+    assert_eq!(snapshot.policy.supervision.readiness_poll_ms.get(), 7);
+    assert_eq!(snapshot.policy.supervision.reap_interval_ms.get(), 13);
+    let (_handle, _supervisor) =
+        crate::run_sources::channel(CancellationToken::new(), snapshot.policy).unwrap();
+    assert_eq!(std::fs::read(&config).unwrap(), original);
+}
+
+#[test]
 fn database_policy_reopens_without_rewriting_existing_configuration_or_collection() {
     use kyubi_core::configuration::ConfigurationRepository;
     let (_dir, config) = fixture();

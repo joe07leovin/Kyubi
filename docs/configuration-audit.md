@@ -2,6 +2,124 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Expanded pre-closure literal audit and supervisor acceptance (2026-11-08)
+
+Before editing: private main 841a134, origin/status and user-owned files verified;
+rules/AGENTS, Windows guide, ADRs 0029/0032/0033 and relevant production paths read.
+The complete configuration checklist below is retained. Do not equate existing
+owned assets or prior commits with complete consumer coverage.
+
+Audit evidence: a disposable offline Rust syn 2.0.119/proc-macro2 1.0.107 AST
+inventory parsed 220 tracked Rust source/build files, including macro/attribute
+tokens and excluding inline cfg(test)/test functions and external test trees.
+Python AST scanning covered all 11 production modules. Baseline source hashes,
+scanner source and 8352 number/string candidates are retained in ignored
+`data/configuration-inventory-20261108`. This is candidate evidence, NOT an
+exhaustive semantic classification or an installed enforcement gate. Test-support
+feature modules still require exclusion/classification; build defaults, layouts,
+wire definitions, timestamps and labels are not automatically tunables. No
+product dependency or Cargo.lock changed for the disposable audit tool.
+
+Confirmed operating/unresolved owners needing closure, beyond previous notes:
+
+| Owner | Evidence / required closure |
+|---|---|
+| Source supervision | readiness poll 20 ms, control queue 4, hard worker cap 256, reap tick 100 ms, epoch lookup page 4096/yield 256. The latter worker/lookup values duplicate existing declared policy but ignore its snapshot. |
+| Command MQTT | keepalive 5 s, packet 8192 bytes, outgoing/receive/request capacities 64 and inherited SDK operating defaults. Adapter-owned settings and actual consumers need review; no permission changes. |
+| Isolated OPC UA write driver | disconnect deadline 500 ms and inherited SDK policy; keep single-attempt/no-retry/loopback consent fixed. |
+| Publication view rebuild | JSON and Sparkplug read_batch size 1024 remains outside the completed scalar-policy group. Preserve existing stored component overrides when extending its declaration. |
+| Inspect/read presentation | preview text 1024 bytes, preview entity/field counts 256, raw hex 16 bytes, display width 60; core PAGE_LIMIT 50/SCAN_LIMIT 500 require classification and UI/file closure. Timestamp geometry is structural. |
+| WAL reader | initial row reservation 1024 is an allocation policy; ACKED read cap 4096 needs reconciliation with the exact 81-byte format, not a new arbitrary ceiling. |
+| Runtime business ingress | profile input 65536, declared source capacity ceiling 1000000, source registrations 64 and HTTP header 8192 need configuration/contract review. Token syntax/status codes are separate definitions. |
+| Transitional Python | HTTP defaults/ranges, retry seed 0.1 and chunk 65536; ingress timeout/receipt budgets; traversal max_pages 100; outbox default budgets; profile/page limits. Profiles/outboxes/digests must stay compatible; native host remains the target. |
+| Admission/types/history | command TTL/observation/write-timeout and ledger ceilings, import history page 10000, DB history page 1000, bootstrap/document bounds: classify invariants versus operating ceilings with evidence before moving them. |
+| Presentation and identities | ANSI semantic palette, file/env/path defaults and logo/colour file/TUI editing remain under the full checklist. Fixed key names, numeric wire discriminants, hash lengths, epochs and protocol unit conversions stay with their owners. |
+
+First complete owner closure in this pass: supervision. Add a shared captured
+supervision policy for control queue/readiness polling/reap interval using the
+existing host-defaults asset and repository/file/F1 action. Reuse existing
+runtime.max_source_workers and collector.lookup_window_records/lookup_yield_records
+in the actual supervisor. No adapter names or I/O enter core. New settings file
+version 5 must be strict; v1-v4 documents/DB revision bytes/hashes/custom values
+retain frozen historical interpretation, with no fallback to future defaults.
+Saving remains restart-required; include supervision in runtime identity.
+
+Acceptance: declare units/default source/ranges/activation; non-default file and
+normal F1 save/review/reopen; actual bounded control channel/timers/worker admission
+and epoch lookup consumers; old-row/file compatibility, strict missing/unknown/
+invalid current fields, stale edits, corruption and failed activation preservation.
+Keep sole WAL writer, source epochs, audit/ownership, reconnect/cancellation and
+previous data intact. Use disposable workers/WAL, scoped pinned native fmt,
+core/config/bin Clippy and focused tests, portable follow-up, one scoped commit
+and verified push. Complete remaining owner rows before claiming configuration
+closure; this group cannot waive them or the installed-adapter contract.
+
+
+#### Supervisor closure evidence and remaining full scope
+
+- VERIFIED scope/architecture/reuse: pure SupervisionPolicy in core, generated
+  defaults in the existing owned asset, same embedded repository/file/F1/CAS
+  actions. The existing supervisor consumes the captured snapshot; composition
+  only passes it. No protocol/vendor/OS assumptions, new service/store, product
+  dependency, WAL/outbox format or driver behavior were introduced. User files
+  settings.rs and local-demo.ps1 remain excluded.
+- VERIFIED declarations/compatibility: three new fields have meaning/unit/default/
+  range/activation in runtime-settings.md. Settings documents use strict v5;
+  complete historical v1-v4 shapes use a frozen supervision asset. V4 custom
+  live_queue=19, exact retained bytes/hash/parent and old actor/time survive a
+  changed seed and subsequent reviewed edit. Invalid/missing/unknown/current
+  fields and over-admission values refuse; corrupt repositories keep the existing
+  fail-closed path. No SQL/file reads were added to observation/render loops.
+- VERIFIED actual consumers: control queue 2 rejects a third queued request;
+  paused-clock readiness waits the configured 73 ms and failed-worker reap uses
+  13 ms. The actual supervisor admitted 257 disposable workers under a reviewed
+  257 limit and refused one more before opening it; 514 lifecycle records were
+  durably appended/read from a disposable native WAL. One-record epoch lookup
+  actually requested [2,1] and recovered the previous opening boundary. Existing
+  two-worker handover preserves the other source and seals its complete tail.
+- VERIFIED normal operator flows: native settings export/review/import/re-export
+  used 2/7/13. Real 80x24 kyubi open -> Ctrl+G -> Enter/review/Ctrl+S changed queue
+  2 -> 3; after normal exit a fresh CLI export retained 3/7/13. Base channels.toml
+  remained byte-identical. Common backend saves/reopens and rejects stale edits;
+  loading/review/failure/recovery render tests pass at both standard sizes.
+  Runtime Watch regression explicitly rejects supervision changes as restart-
+  required while retaining the previous active snapshot; UI-only edits do not
+  change active identity.
+- VERIFIED normal collector: owned runtime-channels.toml reused that reviewed
+  repository, one explicit loopback/None simulator source at 127.0.0.1:64385 and
+  isolated raw/state. kyubi run collected FastUInt1; independent read returned
+  good readings. While running, verify checked 34 records with matching sealed/
+  ACKED head 4fcb7962a2cb218b948fe369f301acfa79ad910c505c79ab598117aad1a491c8.
+  Only verified owned PID 12028 was killed to end the rehearsal. After deliberate
+  abrupt stop the chain verifies through 48, head
+  84f5b7839232f36012737e2f63723a90382b627e49bc35e138e835ba43d75e3b;
+  ACKED remains the valid prefix at 47. This is not graceful-shutdown, physical
+  power-loss or zero-acknowledgement-lag qualification. No device writes occurred.
+- VERIFIED scoped native gates: fmt; core/config/TUI/bin all-target Clippy;
+  configuration unit/document/repository, supervisor, handover, settings file,
+  production settings backend and settings-screen tests. Final activation/bounds
+  test additions also pass native config/bin Clippy and focused tests. Logs:
+  TEMP/kyubi-supervision-{final-fmt,final-clippy,config-tests,final-consumer,
+  handover,files,ui,screen,native-build,native-file-review}.log and
+  TEMP/kyubi-supervision-review-{fmt,clippy,document,activation}.log.
+- VERIFIED Linux amd64: scoped Supervision fmt/Clippy and the configuration,
+  supervisor, handover, file/backend/screen gates passed. Log:
+  TEMP/kyubi-certificate-check-f6c9a9e93a8f4c1fbe1eaac5d96f3b1d.log.
+  The later extra activation/bounds cases are native follow-up evidence; production
+  code is unchanged from the portable gate. Initial all-target check found one
+  stale test caller, corrected before final gates. No ignored/full-workspace tests.
+- VERIFIED affected literal classification: follow-up AST scan of run_sources.rs
+  leaves only internal atomic link-state codes and structural first-sequence,
+  inclusive-page and counter arithmetic. Deployment queue/timers/worker/lookup
+  values now come from the documented snapshots. Frozen compatibility values
+  and format version 5 are deliberate definitions, not competing live settings.
+- UNFINISHED full configuration: all other owner rows in the expanded audit stay
+  open; 8352 candidates are not all semantically classified. No repository-wide
+  no-magic-number claim or automated semantic enforcement is made. Adapter
+  installation/hosting is unchanged and unqualified by this policy change.
+  Raspberry Pi/hardware, macOS, soak, power loss and regulatory qualification
+  remain on the verification track. Delivery is recorded by the scoped commit.
+
 ### Active F4 configuration-input safety prerequisite (2026-11-08)
 
 Before editing: main 2f404ed/private origin/status verified, rules/AGENTS,
@@ -1545,10 +1663,10 @@ production claims. These unresolved groups remain on the checklist above:
 | `kyubi-bin/src/run_backfill.rs` | Recovery host policy implemented for rescan/settle, queued jobs, recent dedupe capacity, read slack, timestamp probing and live-load threshold; verified in scoped native tests and config/TUI Linux checks. Core planner and adapter history policies below remain separate unfinished items. |
 | `kyubi-bin/src/run.rs` | Implemented in collector.*: slow-append warning, startup/reconnect window and cooperative yield budgets; default dedupe tolerance preserves explicit connection overrides. |
 | `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
-| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access (51 non-identity fields, including optional subject metadata). Keepalive, automatic channel cap and session probe policy now capture declared values. Per-channel sampling/queue now has shared declared file/F1 review and native terminal/collection evidence above. Remaining internals below still prevent complete configuration coverage. |
+| `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access, including public subject metadata and the captured SDK group. Keepalive, automatic channel cap and session probe policy now capture declared values. Per-channel sampling/queue now has shared declared file/F1 review and native terminal/collection evidence above. Remaining internals below still prevent complete configuration coverage. |
 | `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. Certificate check/warning, low-level browse grouping/type depth, namespace filters, history retries, probes and stall policies now capture declared values. The legacy certificate CLI lifetime now reuses security.validity_days and its owned default. Client subject defaults now have declared file/F1 access and explicit-creation evidence above. UNFINISHED: remaining library transport/security-profile defaults must be reconciled/classified. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
-| `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. MQTT transport keepalive/connect/failover/reconnect/disconnect and PublisherConfig defaults remain adapter-owned; existing file overrides must be declared in the next adapter pass. Assigned ports and binary discriminants are protocol definitions. |
-| `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. |
+| `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. Native MQTT scalar transport/publisher policy now has declared file/F1 review and consumer evidence above. UNFINISHED: view rebuild batch 1024 and connection/broker/credential/trust/face/selection editing; the previous scalar group did not close these paths. Assigned ports and binary discriminants are protocol definitions. |
+| `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. UNFINISHED: initial row reservation and ACKED read-envelope classification identified above. |
 | `kyubi-gateway/src/runtime.rs` | Implemented gateway.* input/ledger/result/reconnect/health/readback/scan budgets. Explicit --settings-database selects the existing workspace store; legacy launchers retain defaults. Per-target approval/expiry/write/confirmation policies retain their separate authority. Queue 1 is the single pending operation contract; one-second rate arithmetic is a fixed rate unit. |
 | `kyubi-ingest-json/src/server.rs`, Python `kyubi_connector/{http,ingress}.py` | Native server deadline/concurrency implemented in ingress.*. Transitional Python profile/default timing remains adapter-owned for the next declaration pass. Zero SQLite busy timeout is deliberate fail-fast ownership, not retry tuning. |
 | `kyubi-bin/src/{log_view,style,main,ontology_proposals}.rs` | Implemented presentation.* follow, read-row/name-width, spinner, temporary-folder age and ontology example budgets. Structural counters and ANSI encoding of named tones remain code; existing RGB shell branding remains in tui.toml. |

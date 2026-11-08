@@ -394,7 +394,8 @@ async fn pipeline(
         dedupe_skew: setup.dedupe_skew,
         planning: setup.settings.planning,
     };
-    let (source_control, source_supervisor) = crate::run_sources::channel(stop.clone());
+    let (source_control, source_supervisor) =
+        crate::run_sources::channel(stop.clone(), setup.settings)?;
     let states = source_control.states.clone();
     let mut operations = crate::operations::Monitor::start(
         setup.state_dir.clone(),

@@ -35,6 +35,9 @@ fn exported_file_review_import_reopen_and_stale_tui_edit_use_one_authority() {
     let (mut document, _) = read_document(&file).unwrap();
     document.policy.ui.freshness_ms = std::num::NonZeroU64::new(750).unwrap();
     document.policy.planning.skew_margin_ms = 0;
+    document.policy.supervision.control_queue = std::num::NonZeroUsize::new(2).unwrap();
+    document.policy.supervision.readiness_poll_ms = std::num::NonZeroU64::new(7).unwrap();
+    document.policy.supervision.reap_interval_ms = std::num::NonZeroU64::new(13).unwrap();
     std::fs::write(&file, document.encode().unwrap()).unwrap();
     command(&config, &SettingsCommand::Review { file: file.clone() }).unwrap();
     assert_eq!(load(&config).unwrap(), initial);
@@ -60,6 +63,9 @@ fn exported_file_review_import_reopen_and_stale_tui_edit_use_one_authority() {
     let next = load(&config).unwrap();
     assert_eq!(next.policy.ui.freshness_ms.get(), 750);
     assert_eq!(next.policy.planning.skew_margin_ms, 0);
+    assert_eq!(next.policy.supervision.control_queue.get(), 2);
+    assert_eq!(next.policy.supervision.readiness_poll_ms.get(), 7);
+    assert_eq!(next.policy.supervision.reap_interval_ms.get(), 13);
     assert_eq!(next.parent, Some(initial.revision));
     assert_eq!(next.by.as_str(), "file-test");
     assert!(update(&config, initial.revision, "ui.freshness_ms", 1000, None).is_err());

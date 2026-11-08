@@ -175,3 +175,13 @@ were exercised by the suite itself, not a new full-workspace run. Output/logs,
 source admission, mounts and existing default scope remain intact. Private push
 is blocked by SSH authentication; ARM/macOS/native-Windows-history/hardware/soak
 and full product contracts remain unqualified. No automatic CI job is added.
+
+## Source supervision scope
+
+`tools/test-linux.ps1 -Suite Supervision` checks core/config/TUI/bin Clippy,
+strict current and frozen historical settings, source-control queue/readiness/
+reap consumers, worker admission with sealed lifecycle records, epoch recovery,
+two-worker handover, file/backend settings updates and the common settings screen.
+It uses disposable state, existing caches and the pinned toolchain, without
+ignored tests or a full-workspace gate. Native CLI/TUI/collector rehearsal and
+remaining full configuration inventory are recorded in configuration-audit.md.

@@ -257,6 +257,17 @@ pub struct AdmissionPolicy {
     /// max shutdown attempts; limits other desired fields, never automatic hardware sizing.
     pub max_shutdown_attempts: NonZeroU32,
 }
+/// Protocol-neutral source-control operating policy, captured at collector startup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SupervisionPolicy {
+    /// Maximum queued source-control requests (requests); collector restart.
+    pub control_queue: NonZeroUsize,
+    /// Replacement readiness check cadence (ms); collector restart.
+    pub readiness_poll_ms: NonZeroU64,
+    /// Completed/failed source-worker reap cadence (ms); collector restart.
+    pub reap_interval_ms: NonZeroU64,
+}
 include!(concat!(env!("OUT_DIR"), "/host_defaults.rs"));
 
 /// Complete versioned policy value. Missing/unknown/invalid values fail closed.
@@ -289,6 +300,8 @@ pub struct ConfigurationPolicy {
     pub publishing: PublishingPolicy,
     /// Captured gateway settings.
     pub gateway: GatewayPolicy,
+    /// Captured source-supervisor policy.
+    pub supervision: SupervisionPolicy,
 }
 impl ConfigurationPolicy {
     /// Validate the complete snapshot against operator admission budgets and fixed representations.
@@ -311,7 +324,10 @@ impl ConfigurationPolicy {
         let max_lifetime_days = self.admission.max_lifetime_days.get();
         let min_database_bytes = self.admission.min_database_bytes.get();
         let max_shutdown_attempts = self.admission.max_shutdown_attempts.get();
-        if self.collector.default_dedupe_skew_ms > max_timer_ms
+        if self.supervision.control_queue.get() > max_capacity
+            || self.supervision.readiness_poll_ms.get() > max_timer_ms
+            || self.supervision.reap_interval_ms.get() > max_timer_ms
+            || self.collector.default_dedupe_skew_ms > max_timer_ms
             || self.gateway.observation_rows.get() > 10000
             || self.collector.slow_append_ms.get() > max_timer_ms
             || self.collector.lookup_window_records.get() > max_capacity

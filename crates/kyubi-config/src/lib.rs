@@ -50,6 +50,54 @@ struct FrozenHost {
     publishing: PublishingPolicy,
     gateway: GatewayPolicy,
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct V4Policy {
+    runtime: RuntimePolicy,
+    ui: UiPolicy,
+    security: SecurityPolicy,
+    repository: RepositoryPolicy,
+    recovery: RecoveryPolicy,
+    planning: PlanningPolicy,
+    admission: AdmissionPolicy,
+    collector: CollectorPolicy,
+    storage: StoragePolicy,
+    ingress: IngressPolicy,
+    presentation: PresentationPolicy,
+    publishing: PublishingPolicy,
+    gateway: GatewayPolicy,
+}
+fn legacy_supervision() -> Result<SupervisionPolicy, ConfigurationError> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Frozen {
+        supervision: SupervisionPolicy,
+    }
+    let frozen: Frozen =
+        toml::from_str(include_str!("../../../config/runtime-v4-supervision.toml"))
+            .map_err(|_| ConfigurationError::Invalid)?;
+    Ok(frozen.supervision)
+}
+fn extend_v4(old: V4Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
+    let policy = ConfigurationPolicy {
+        runtime: old.runtime,
+        ui: old.ui,
+        security: old.security,
+        repository: old.repository,
+        recovery: old.recovery,
+        planning: old.planning,
+        admission: old.admission,
+        collector: old.collector,
+        storage: old.storage,
+        ingress: old.ingress,
+        presentation: old.presentation,
+        publishing: old.publishing,
+        gateway: old.gateway,
+        supervision: legacy_supervision()?,
+    };
+    policy.validate()?;
+    Ok(policy)
+}
 fn extend_host(old: V3Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
     let frozen: FrozenHost = toml::from_str(include_str!("../../../config/runtime-v3-host.toml"))
         .map_err(|_| ConfigurationError::Invalid)?;
@@ -67,6 +115,7 @@ fn extend_host(old: V3Policy) -> Result<ConfigurationPolicy, ConfigurationError>
         presentation: frozen.presentation,
         publishing: frozen.publishing,
         gateway: frozen.gateway,
+        supervision: legacy_supervision()?,
     };
     policy.validate()?;
     Ok(policy)
@@ -86,6 +135,9 @@ pub(crate) fn decode_legacy_policy(
     body: &[u8],
     version: u32,
 ) -> Result<ConfigurationPolicy, ConfigurationError> {
+    if version == 4 {
+        return extend_v4(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
+    }
     if version == 3 {
         return extend_host(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
     }
@@ -124,7 +176,8 @@ pub(crate) fn decode_policy(body: &[u8]) -> Result<ConfigurationPolicy, Configur
         policy.validate()?;
         return Ok(policy);
     }
-    decode_legacy_policy(body, 3)
+    decode_legacy_policy(body, 4)
+        .or_else(|_| decode_legacy_policy(body, 3))
         .or_else(|_| decode_legacy_policy(body, 2))
         .or_else(|_| decode_legacy_policy(body, 1))
 }
@@ -244,6 +297,7 @@ pub fn runtime_digest(policy: &ConfigurationPolicy) -> Result<Hash32, Configurat
         policy.recovery,
         policy.planning,
         policy.collector,
+        policy.supervision,
         policy.storage,
         policy.ingress,
         policy.publishing,
@@ -510,6 +564,64 @@ impl ConfigurationRepository for Database {
 mod compatibility_tests {
     use super::*;
     #[test]
+    fn v4_revision_bytes_custom_values_and_hash_survive_supervision_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.db");
+        let db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
+        let first = db.snapshot().unwrap();
+        let original = include_bytes!("../tests/fixtures/policy-v4.json").to_vec();
+        let old_hash = digest(None, &first.by, first.at, &original);
+        db.db
+            .execute(
+                "UPDATE revisions SET digest=?,body=?",
+                params![old_hash.to_string(), original],
+            )
+            .unwrap();
+        db.db
+            .execute("UPDATE desired SET digest=?", params![old_hash.to_string()])
+            .unwrap();
+        drop(db);
+        let mut seed = bootstrap_policy().unwrap();
+        seed.supervision.control_queue = std::num::NonZeroUsize::new(9).unwrap();
+        seed.supervision.readiness_poll_ms = std::num::NonZeroU64::new(73).unwrap();
+        let mut db = Database::open(&path, seed, TimestampMs::new(2)).unwrap();
+        let old = db.snapshot().unwrap();
+        assert_eq!(old.revision, old_hash);
+        assert_eq!(old.policy.runtime.live_queue.get(), 19);
+        assert_eq!(old.policy.supervision.control_queue.get(), 4);
+        assert_eq!(old.policy.supervision.readiness_poll_ms.get(), 20);
+        assert_eq!(old.policy.supervision.reap_interval_ms.get(), 100);
+        let mut next = old.policy;
+        next.supervision.control_queue = std::num::NonZeroUsize::new(2).unwrap();
+        assert_ne!(
+            runtime_digest(&old.policy).unwrap(),
+            runtime_digest(&next).unwrap()
+        );
+        let saved = db
+            .update(
+                old_hash,
+                next,
+                ActorId::new("supervision-test").unwrap(),
+                TimestampMs::new(3),
+            )
+            .unwrap();
+        assert_eq!(saved.parent, Some(old_hash));
+        let retained: Vec<u8> = db
+            .db
+            .query_row(
+                "SELECT body FROM revisions WHERE digest=?",
+                params![old_hash.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(retained, original);
+        assert_eq!(
+            db.history(saved.revision, std::num::NonZeroUsize::new(2).unwrap())
+                .unwrap(),
+            vec![saved, old]
+        );
+    }
+    #[test]
     fn v3_revision_keeps_exact_values_and_uses_frozen_host_defaults() {
         let original = include_bytes!("../tests/fixtures/policy-v3.json");
         let old = decode_policy(original).unwrap();
@@ -526,6 +638,7 @@ mod compatibility_tests {
             "presentation",
             "publishing",
             "gateway",
+            "supervision",
         ] {
             body.as_object_mut().unwrap().remove(key);
         }
@@ -593,6 +706,7 @@ mod compatibility_tests {
             "presentation",
             "publishing",
             "gateway",
+            "supervision",
         ] {
             interpreted.as_object_mut().unwrap().remove(key);
         }
@@ -654,6 +768,7 @@ mod compatibility_tests {
             "presentation",
             "publishing",
             "gateway",
+            "supervision",
         ] {
             interpreted.as_object_mut().unwrap().remove(key);
         }

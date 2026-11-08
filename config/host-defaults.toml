@@ -56,3 +56,8 @@ max_database_bytes = 1073741824
 max_lifetime_days = 36500
 min_database_bytes = 65536
 max_shutdown_attempts = 1000
+
+[supervision]
+control_queue = 4
+readiness_poll_ms = 20
+reap_interval_ms = 100

@@ -74,3 +74,14 @@ File/F1 updates reuse repository CAS. Gateway can explicitly select the existing
 workspace repository by path; legacy launchers retain defaults and authorization
 config remains separate. See runtime-settings.md for fields, units, precedence,
 activation and qualification. Adapter declarations are the next stage.
+
+## Source supervision snapshot extension (2026-11-08)
+
+Settings documents export version 5 with strict queue/readiness/reap policy.
+Runtime worker admission and epoch lookup reuse the existing declared worker
+and collector budgets instead of shadowing them with literals. Historical v1-v4
+revision/file readers supply the frozen pre-extension supervision behavior from
+runtime-v4-supervision.toml, preserving exact old bytes/hashes and custom values.
+The immutable repository remains the sole desired authority; common file/F1
+review/CAS is reused. Supervision joins captured runtime identity; restart is
+required. This does not close the broader literal inventory or adapter workflows.

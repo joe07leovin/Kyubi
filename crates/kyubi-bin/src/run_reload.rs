@@ -562,52 +562,59 @@ mod tests {
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     #[test]
     fn desired_runtime_policy_requires_restart_but_ui_edits_do_not_change_active_identity() {
-        use kyubi_core::configuration::ConfigurationRepository;
-        let (_dir, old) = fixture();
-        crate::settings::load(&old.config).unwrap();
-        let watch = Watch::new(&old.config, old.edge.clone(), old.configured.clone()).unwrap();
-        let before = watch.snapshot.clone();
-        let mut db = kyubi_config::Database::open(
-            &crate::settings::path(&watch.config),
-            crate::settings::bootstrap(),
-            crate::log_view::now(),
-        )
-        .unwrap();
-        let current = db.snapshot().unwrap();
-        let mut policy = current.policy;
-        policy.ui.freshness_ms = std::num::NonZeroU64::new(700).unwrap();
-        let ui = db
-            .update(
-                current.revision,
+        for supervision in [false, true] {
+            use kyubi_core::configuration::ConfigurationRepository;
+            let (_dir, old) = fixture();
+            crate::settings::load(&old.config).unwrap();
+            let watch = Watch::new(&old.config, old.edge.clone(), old.configured.clone()).unwrap();
+            let before = watch.snapshot.clone();
+            let mut db = kyubi_config::Database::open(
+                &crate::settings::path(&watch.config),
+                crate::settings::bootstrap(),
+                crate::log_view::now(),
+            )
+            .unwrap();
+            let current = db.snapshot().unwrap();
+            let mut policy = current.policy;
+            policy.ui.freshness_ms = std::num::NonZeroU64::new(700).unwrap();
+            let ui = db
+                .update(
+                    current.revision,
+                    policy,
+                    ActorId::new("test").unwrap(),
+                    crate::log_view::now(),
+                )
+                .unwrap();
+            assert_eq!(
+                Snapshot::capture(&watch.config, &watch.store).unwrap(),
+                before
+            );
+            if supervision {
+                policy.supervision.control_queue = std::num::NonZeroUsize::new(2).unwrap();
+            } else {
+                policy.runtime.live_queue = std::num::NonZeroUsize::new(17).unwrap();
+            }
+            db.update(
+                ui.revision,
                 policy,
                 ActorId::new("test").unwrap(),
                 crate::log_view::now(),
             )
             .unwrap();
-        assert_eq!(
-            Snapshot::capture(&watch.config, &watch.store).unwrap(),
-            before
-        );
-        policy.runtime.live_queue = std::num::NonZeroUsize::new(17).unwrap();
-        db.update(
-            ui.revision,
-            policy,
-            ActorId::new("test").unwrap(),
-            crate::log_view::now(),
-        )
-        .unwrap();
-        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
-        assert_ne!(candidate.digest, before.digest);
-        assert!(
-            watch
-                .prepare(&candidate)
-                .err()
-                .unwrap()
-                .to_string()
-                .contains("restart")
-        );
-        assert_eq!(watch.snapshot, before);
+            let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+            assert_ne!(candidate.digest, before.digest);
+            assert!(
+                watch
+                    .prepare(&candidate)
+                    .err()
+                    .unwrap()
+                    .to_string()
+                    .contains("restart")
+            );
+            assert_eq!(watch.snapshot, before);
+        }
     }
+
     fn fixture() -> (tempfile::TempDir, Watch) {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("channels.toml");
