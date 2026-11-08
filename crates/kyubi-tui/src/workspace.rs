@@ -547,7 +547,9 @@ impl WorkspaceApp {
                 self.screen = Screen::BusinessPreview(status);
             }
             Screen::Setup(mut form) => {
-                let source = form.is_source_edit().then(|| self.current_key()).flatten();
+                let source = (form.preserves_selection() && !self.connection_focus)
+                    .then(|| self.current_key())
+                    .flatten();
                 if form.key(key, self.io.as_mut(), &mut self.message, self.dirty) {
                     self.connections = self.io.connections();
                     if form.did_configure() {
@@ -1143,6 +1145,17 @@ impl WorkspaceApp {
                 Screen::ConnectionPreview(ConnectionPreviewForm::default())
             } else {
                 Screen::Setup(crate::connection_setup::SetupScreen::new(adapters))
+            };
+            return false;
+        }
+        if key.code == KeyCode::Char('P') {
+            let result=self.io.reset_setup().and_then(|()|self.io.component_settings()).and_then(|owners| {
+                if owners.is_empty() {Err("No component settings owners are available; this does not install an adapter".into())}
+                else {Ok(crate::connection_setup::SetupScreen::for_components(owners))}
+            });
+            self.screen = match result {
+                Ok(form) => Screen::Setup(form),
+                Err(text) => Screen::Problem { text, scroll: 0 },
             };
             return false;
         }

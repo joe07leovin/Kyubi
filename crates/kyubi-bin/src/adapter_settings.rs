@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
+pub(crate) fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
     let file = std::fs::File::open(path).context("Cannot open adapter document")?;
     let metadata = file.metadata()?;
     ensure!(
@@ -62,14 +62,7 @@ pub(crate) fn template(
     let (declaration, limit) = declaration(config, source)?;
     let candidate = DraftDocument::new(&declaration)?;
     let encoded = candidate.encode(limit)?;
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(file)
-        .context("Template destination must be a new file in an existing directory")?;
-    kyubi_fs::owner_only(file)?;
-    out.write_all(encoded.as_bytes())?;
-    out.sync_all()?;
+    write_new(file, &encoded)?;
     println!(
         "Exported inactive adapter settings template. Fill required fields, then use adapter-settings review. Nothing was installed, stored or activated."
     );
@@ -133,4 +126,51 @@ pub(crate) fn load_registered(
     limit: NonZeroUsize,
 ) -> Result<kyubi_core::connection_setup::SetupDraft> {
     Ok(registry.parse_draft(&read(path, limit)?, limit)?)
+}
+
+/// Reuse the protected create-new export mechanism for source and component files.
+pub(crate) fn write_new(file: &Path, encoded: &str) -> Result<()> {
+    let mut out = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(file)
+        .context("Template destination must be a new file in an existing directory")?;
+    kyubi_fs::owner_only(file)?;
+    out.write_all(encoded.as_bytes())?;
+    out.sync_all()?;
+    Ok(())
+}
+
+/// Composition only: owner implementation and existing runtime probe are paired here.
+pub(crate) struct RegisteredSettings {
+    pub owner: Box<dyn kyubi_core::connection_setup::ConfigurationSettingsOwner>,
+    pub probe: fn(&Path, &crate::channels::Channels) -> Result<String>,
+}
+/// Configuration owners are separate from ingress setup/package registrations.
+pub(crate) fn component_settings() -> Result<std::collections::BTreeMap<String, RegisteredSettings>>
+{
+    let registrations = [RegisteredSettings {
+        owner: Box::new(kyubi_mqtt::MqttSettingsOwner),
+        probe: crate::run_weft::probe_settings,
+    }];
+    let mut owners = std::collections::BTreeMap::new();
+    for registration in registrations {
+        let declaration = registration
+            .owner
+            .declaration()
+            .map_err(anyhow::Error::msg)?;
+        declaration.validate().map_err(anyhow::Error::msg)?;
+        ensure!(
+            !owners.contains_key(&declaration.id),
+            "Duplicate component settings owner; registration refused"
+        );
+        owners.insert(declaration.id, registration);
+    }
+    Ok(owners)
+}
+/// Resolve an implementation identity without protocol-name switches.
+pub(crate) fn component_owner(id: &str) -> Result<RegisteredSettings> {
+    component_settings()?.remove(id).context(
+        "Settings owner is unavailable; use a registered owner or restore a supported revision",
+    )
 }

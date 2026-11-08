@@ -7,6 +7,8 @@ engine running:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite Certificates
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite Configuration
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite Recovery
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite Publishing
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-linux.ps1 -Suite PublishingTransport
 ```
 
 Certificates is the default. Configuration checks config/TUI crates. Connections
@@ -20,6 +22,22 @@ It does not run the ignored Docker suite or full workspace. Temporary WAL
 fixtures use `/build/test-tmp` on the
 target-cache volume; unsupported storage still fails admission. This avoids
 overlay `/tmp` without weakening WAL checks.
+
+## Publishing scopes
+
+`Publishing` checks core/config/TUI/MQTT/bin Clippy, duplicate-setting handling,
+file declarations, JSON/Sparkplug birth and contiguous positions, workspace
+transactions, the normal F1 component editor, exact-file CLI updates and screens.
+`PublishingTransport` is the smaller MQTT follow-up for adapter-only changes:
+Clippy plus unit/birth/position/gap/Sparkplug regressions. Both skip ignored tests
+and reuse the pinned toolchain, unprivileged snapshot and architecture cache.
+
+A passing container gate is Linux software evidence. Independent broker readback
+and a collector/WAL rehearsal are separate evidence; optional fixtures without an
+explicit endpoint are not live tests. See the [configuration audit](configuration-audit.md)
+for native Windows field/file/reopen, constrained queues, cancellation, reconnect
+and independent publication evidence. Neither scope qualifies ARM, macOS,
+hardware, production power loss or sustained resource growth.
 
 ## Windows PowerShell logging correction
 

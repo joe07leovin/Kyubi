@@ -81,3 +81,93 @@ fn short_commands_expose_existing_save_and_apply_semantics() {
     );
     assert!(!conflicting.status.success());
 }
+
+#[test]
+fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid_updates() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("channels.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[edge]\nid='component-file'\nstate_dir={:?}\nlog_dir={:?}\n[opcua]\ndevice=[]\n",
+            dir.path().join("state"),
+            dir.path().join("raw")
+        ),
+    )
+    .unwrap();
+    let base = std::fs::read(&config).unwrap();
+    let candidate = dir.path().join("candidate.toml");
+    let run = |args: &[&str]| {
+        let mut all = vec![
+            "--config",
+            config.to_str().unwrap(),
+            "workspace",
+            "settings",
+        ];
+        all.extend_from_slice(args);
+        invoke(dir.path(), dir.path(), &all)
+    };
+    let out = run(&[
+        "export",
+        "--owner",
+        "kyubi-mqtt-native",
+        "--out",
+        candidate.to_str().unwrap(),
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = std::fs::read_to_string(&candidate)
+        .unwrap()
+        .replace("poll_ms = \"200\"", "poll_ms = \"73\"");
+    std::fs::write(&candidate, &text).unwrap();
+    let out = run(&["apply", candidate.to_str().unwrap()]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let output = String::from_utf8(out.stdout).unwrap();
+    let digest = output
+        .lines()
+        .find_map(|line| line.strip_prefix("Settings review: "))
+        .unwrap();
+    assert!(output.contains("200 → 73 ms"));
+    std::fs::write(&candidate, format!("{text}\n# exact bytes matter\n")).unwrap();
+    let rejected = run(&["apply", candidate.to_str().unwrap(), "--confirm", digest]);
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("exact bytes"));
+    std::fs::write(&candidate, &text).unwrap();
+    let applied = run(&["apply", candidate.to_str().unwrap(), "--confirm", digest]);
+    assert!(
+        applied.status.success(),
+        "{}",
+        String::from_utf8_lossy(&applied.stderr)
+    );
+    let stale = run(&["apply", candidate.to_str().unwrap(), "--confirm", digest]);
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("revision binding"));
+    let reopened = dir.path().join("reopened.toml");
+    assert!(
+        run(&[
+            "export",
+            "--owner",
+            "kyubi-mqtt-native",
+            "--out",
+            reopened.to_str().unwrap()
+        ])
+        .status
+        .success()
+    );
+    let saved = std::fs::read_to_string(&reopened).unwrap();
+    assert!(saved.contains("poll_ms = \"73\""));
+    std::fs::write(
+        &reopened,
+        saved.replace("ack_capacity = \"256\"", "ack_capacity = \"1\""),
+    )
+    .unwrap();
+    assert!(!run(&["apply", reopened.to_str().unwrap()]).status.success());
+    assert_eq!(std::fs::read(&config).unwrap(), base);
+}

@@ -187,10 +187,11 @@ pub trait WeftTransport: Send {
     /// Takes effect from the next `connect`.
     fn set_will(&mut self, topic: &str, payload: Vec<u8>);
 
-    /// The `session_present` of the next (re)connect not yet taken, if
-    /// any; one per connection the adapter made, in order. Never blocks.
-    /// `Some(false)` means the broker forgot the session: the publisher
-    /// republishes its compacted view.
+    /// An unconsumed (re)connect observation, if any. Never blocks.
+    /// Bounded adapters may coalesce observations, but must report that a
+    /// reconnect occurred and preserve any `false` until consumed. `false`
+    /// requires rebirth of the compacted view. This is a resynchronization
+    /// obligation, not a connection counter; observers measure link transitions.
     fn try_next_session(&mut self) -> Option<bool>;
 
     /// Closes the connection gracefully. A no-op if not connected.
@@ -315,6 +316,17 @@ pub trait WorkspaceIo: Send {
     /// Installed setup registrations; no vendor dispatch is owned by the UI.
     fn setup_adapters(&self) -> Result<Vec<crate::connection_setup::SetupAdapter>, String> {
         Ok(Vec::new())
+    }
+    /// Registered component policy owners; this does not advertise installed ingress packages.
+    fn component_settings(&self) -> Result<Vec<crate::connection_setup::SetupAdapter>, String> {
+        Ok(Vec::new())
+    }
+    /// Open the captured current policy through its declared owner.
+    fn edit_component_settings(
+        &mut self,
+        _owner: &str,
+    ) -> Result<crate::connection_setup::SettingsEditor, String> {
+        Err("Component settings are unavailable in this workspace".into())
     }
     /// Take a preloaded, inactive settings-file candidate once. No test/approval is implied.
     fn take_setup_draft(&mut self) -> Option<crate::connection_setup::SetupDraft> {

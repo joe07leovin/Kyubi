@@ -3,8 +3,8 @@ TEXT 160x50
 ╭Plant structure───────────────────╮╭ Browse a connection ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │                                  ││Select a connection and press Enter to discover its signals.                                                              │
 │ ▸ batch-plc                      ││E Edit connection settings                                                                                                │
-│   Not browsed                    ││m Model   o Ontology                                                                                                      │
-│                                  ││                                                                                                                          │
+│   Not browsed                    ││P Adapter operating settings                                                                                              │
+│                                  ││m Model   o Ontology                                                                                                      │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │
 │                                  ││                                                                                                                          │

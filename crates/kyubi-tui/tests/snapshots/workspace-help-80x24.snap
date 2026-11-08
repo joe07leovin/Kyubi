@@ -2,7 +2,7 @@ TEXT 80x24
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
 ╭╭Workspace keys──────────────────────────────────────────────────────────────╮╮
 ││ Tab: connections / signals                                                 ││
-││ Ctrl+G: runtime settings                                                   ││
+││ Ctrl+G: runtime settings; P: adapter operating settings                    ││
 ││ m: plant model; o: ontology; S: storage paths; A: add connection           ││
 ││ B: preview business connection                                             ││
 ││ Tree: Up/Down choose; Enter opens a branch or browses an empty connection  ││

@@ -1,0 +1,232 @@
+format_version = 1
+
+[adapter]
+id = "kyubi-mqtt-native"
+label = "Kokonoe MQTT operating settings"
+description = "Publisher and transport policy; brokers, credentials, trust and collection remain fixed"
+actions = []
+
+[[adapter.fields]]
+id = "window"
+label = "Publishing window"
+help = "Most sealed-data publishes awaiting acknowledgement. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "32"
+kind = { type = "unsigned", min = 1, max = 65535, unit = "messages" }
+
+[[adapter.fields]]
+id = "max_window"
+label = "Publishing window admission"
+help = "Admission ceiling, also bounded by transport in-flight and acknowledgement capacity. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "100"
+kind = { type = "unsigned", min = 1, max = 65535, unit = "messages" }
+
+[[adapter.fields]]
+id = "poll_ms"
+label = "Publisher poll interval"
+help = "Wait for records, acknowledgements or request-capacity retries; no longer than acknowledgement timeout. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "200"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "ack_timeout_ms"
+label = "Acknowledgement timeout"
+help = "No-progress timeout before replay, also bounding unaccepted request-capacity waits. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "10000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "min_ack_timeout_ms"
+label = "Minimum acknowledgement timeout"
+help = "Operating admission floor for acknowledgement timeout. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "10"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "max_ack_timeout_ms"
+label = "Maximum acknowledgement timeout"
+help = "Operating admission ceiling for acknowledgement timeout. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "600000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "failover_after"
+label = "Failures before broker failover"
+help = "Consecutive failed attempts before trying the next configured broker. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "3"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "attempts" }
+
+[[adapter.fields]]
+id = "shutdown_timeout_ms"
+label = "Shutdown phase timeout"
+help = "Per-phase publisher drain and offline-publication timeout. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "3000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "max_shutdown_timeout_ms"
+label = "Shutdown timeout admission"
+help = "Operating admission ceiling for publisher shutdown phases. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "60000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "keepalive_s"
+label = "MQTT keepalive"
+help = "MQTT keepalive; zero explicitly disables protocol keepalive. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "30"
+kind = { type = "unsigned", min = 0, max = 65535, unit = "s" }
+
+[[adapter.fields]]
+id = "connect_timeout_ms"
+label = "Broker connect attempt timeout"
+help = "Deadline for a broker CONNECT attempt. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "10000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "reconnect_delay_ms"
+label = "Driver reconnect delay"
+help = "Delay between failed event-loop reconnect attempts. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "disconnect_flush_ms"
+label = "Disconnect flush timeout"
+help = "Deadline for writing the clean DISCONNECT packet. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "2000"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "request_capacity"
+label = "MQTT request queue"
+help = "Bounded client-to-driver request handoff. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "64"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }
+
+[[adapter.fields]]
+id = "inflight_limit"
+label = "MQTT in-flight limit"
+help = "Maximum wire packet IDs in flight; must accommodate the publisher window. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "100"
+kind = { type = "unsigned", min = 1, max = 65535, unit = "messages" }
+
+[[adapter.fields]]
+id = "incoming_packet_bytes"
+label = "Incoming packet budget"
+help = "Maximum MQTT remaining-length payload accepted from a broker. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "10240"
+kind = { type = "unsigned", min = 1, max = 268435455, unit = "bytes" }
+
+[[adapter.fields]]
+id = "outgoing_packet_bytes"
+label = "Outgoing packet budget"
+help = "Maximum MQTT outgoing packet payload. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "10240"
+kind = { type = "unsigned", min = 1, max = 268435455, unit = "bytes" }
+
+[[adapter.fields]]
+id = "pending_throttle_ms"
+label = "Pending retransmission delay"
+help = "Throttle between retransmitted pending requests. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "0"
+kind = { type = "unsigned", min = 0, max = 9223372036854775807, unit = "ms" }
+
+[[adapter.fields]]
+id = "network_timeout_s"
+label = "Network operation timeout"
+help = "MQTT library connection/network operation deadline. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "5"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "s" }
+
+[[adapter.fields]]
+id = "tcp_send_buffer_bytes"
+label = "TCP send buffer request"
+help = "Zero preserves operating-system selection. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "0"
+kind = { type = "unsigned", min = 0, max = 4294967295, unit = "bytes" }
+
+[[adapter.fields]]
+id = "tcp_recv_buffer_bytes"
+label = "TCP receive buffer request"
+help = "Zero preserves operating-system selection. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "0"
+kind = { type = "unsigned", min = 0, max = 4294967295, unit = "bytes" }
+
+[[adapter.fields]]
+id = "ack_capacity"
+label = "Unconsumed publish admission"
+help = "Bound on queued, in-flight and acknowledged-but-unconsumed tokens; drain before publishing more. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "256"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "messages" }
+
+[[adapter.fields]]
+id = "measurement_capacity"
+label = "Acknowledgement timing budget"
+help = "Optional timing observations; never controls durable delivery. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 19
+default = "8192"
+kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "entries" }
+
+[[adapter.fields]]
+id = "clean_session"
+label = "Clean MQTT session"
+help = "Ask the broker for a fresh session on CONNECT. The current Sparkplug face requires true; persistent sessions are supported only with JSON alone. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 5
+default = "true"
+kind = { type = "boolean" }
+
+[[adapter.fields]]
+id = "tcp_nodelay"
+label = "TCP no-delay"
+help = "Disable Nagle buffering on the network socket. Runtime validates the saved revision before replacing publishing workers; saving alone is not activation evidence."
+required = true
+max_bytes = 5
+default = "false"
+kind = { type = "boolean" }

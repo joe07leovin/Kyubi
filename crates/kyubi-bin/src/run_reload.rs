@@ -747,6 +747,7 @@ encoding="f64be"
         let held = crate::mapping_bundle::current(&watch.store).unwrap();
         let bytes = std::fs::read(held.mapping).unwrap();
         let collection = crate::workspace::Collection {
+            component_settings: Vec::new(),
             version: 1,
             opcua_connections: Vec::new(),
             opcua_settings: Vec::new(),

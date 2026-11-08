@@ -8,6 +8,105 @@ use kyubi_core::{ActorId, PayloadEncoding};
 mod certificate_fixture;
 
 #[test]
+fn component_settings_preserve_the_supported_legacy_store_location() {
+    let (_dir, config) = fixture();
+    let legacy = config.with_file_name("mapping.csv");
+    std::fs::write(&legacy, kyubi_mapping_csv::write_mapping(&[]).unwrap()).unwrap();
+    assert_eq!(crate::state::store(&config), legacy);
+    let (editing, editor) = component_edit(&config, "kyubi-mqtt-native").unwrap();
+    let mut draft = editor.draft;
+    draft.values.insert("poll_ms".into(), "79".into());
+    let (candidate, _, _) =
+        prepare_settings_candidate(&config, &editing, &draft, retained_connection_guard).unwrap();
+    let digest = candidate.digest.clone();
+    commit_connection_change(&config, candidate, &digest, Some("legacy-settings-test")).unwrap();
+    assert_eq!(crate::state::store(&config), legacy);
+    assert!(
+        !crate::state::dir(&config)
+            .join(crate::state::STORE)
+            .exists()
+    );
+    assert_eq!(
+        component_edit(&config, "kyubi-mqtt-native")
+            .unwrap()
+            .1
+            .draft
+            .values["poll_ms"],
+        "79"
+    );
+}
+
+#[test]
+fn component_policy_uses_normal_f1_form_and_reopens_without_changing_base_or_selection() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let (_dir, config) = fixture();
+    let base = std::fs::read(&config).unwrap();
+    let mut backend = Backend::new(&config, Some("component-check".into())).unwrap();
+    let mut original = discover_fixture(&config, &mut backend, None, &report());
+    let key = SignalKey::of(&original.catalog()[0]);
+    original.answer_row(&key, MappingStatus::Confirmed).unwrap();
+    backend.apply(&original).unwrap();
+    let store = crate::state::store(&config);
+    let mapping = std::fs::read(mapping_bundle::current(&store).unwrap().mapping).unwrap();
+    let owner = backend.component_settings().unwrap().remove(0);
+    let editor = backend.edit_component_settings(&owner.id).unwrap();
+    let index = owner
+        .fields
+        .iter()
+        .position(|field| field.id == "poll_ms")
+        .unwrap();
+    let mut shell =
+        kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    shell.key(key(KeyCode::Char('P')));
+    shell.key(key(KeyCode::Enter));
+    for _ in 0..index {
+        shell.key(key(KeyCode::Tab));
+    }
+    for _ in editor.draft.values["poll_ms"].chars() {
+        shell.key(key(KeyCode::Backspace));
+    }
+    for ch in "73".chars() {
+        shell.key(key(KeyCode::Char(ch)));
+    }
+    shell.key(key(KeyCode::Enter));
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        shell.tick();
+        if matches!(&shell.configure.screen, kyubi_tui::workspace::Screen::Setup(form) if form.ready_for_review())
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "component test did not become ready"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(
+        matches!(&shell.configure.screen, kyubi_tui::workspace::Screen::Setup(form) if form.reviewing())
+    );
+    shell.key(key(KeyCode::Char('y')));
+    assert!(matches!(
+        shell.configure.screen,
+        kyubi_tui::workspace::Screen::Review
+    ));
+    drop(shell);
+    let mut reopened = Backend::new(&config, None).unwrap();
+    let editor = reopened.edit_component_settings(&owner.id).unwrap();
+    assert_eq!(editor.draft.values["poll_ms"], "73");
+    let requested = capture(&config, &store).unwrap();
+    assert_eq!(requested.component_settings.len(), 1);
+    assert_eq!(std::fs::read(&config).unwrap(), base);
+    assert_eq!(
+        std::fs::read(mapping_bundle::current(&store).unwrap().mapping).unwrap(),
+        mapping
+    );
+    assert_eq!(load(&config).unwrap().opcua.devices[0].channels.len(), 1);
+}
+
+#[test]
 fn live_existing_settings_use_the_normal_tui_then_collect_and_seal() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let Some(config) = std::env::var_os("KYUBI_TEST_EXISTING_SETTINGS_CONFIG") else {

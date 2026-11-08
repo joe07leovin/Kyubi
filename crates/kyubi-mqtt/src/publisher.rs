@@ -163,11 +163,13 @@ pub struct PublisherConfig {
 
 /// Largest in-flight window: `rumqttc`'s default in-flight limit, so the
 /// whole window is on the wire rather than queued in the client.
-pub const MAX_WINDOW: usize = 100;
+pub const MAX_WINDOW: usize = crate::DEFAULT_SETTINGS.max_window as usize;
 /// Shortest ack timeout.
-pub const MIN_ACK_TIMEOUT: Duration = Duration::from_millis(10);
+pub const MIN_ACK_TIMEOUT: Duration =
+    Duration::from_millis(crate::DEFAULT_SETTINGS.min_ack_timeout_ms);
 /// Longest ack timeout.
-pub const MAX_ACK_TIMEOUT: Duration = Duration::from_secs(600);
+pub const MAX_ACK_TIMEOUT: Duration =
+    Duration::from_millis(crate::DEFAULT_SETTINGS.max_ack_timeout_ms);
 
 /// A [`PublisherConfig`] value out of range.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -181,9 +183,39 @@ pub enum PublisherConfigError {
     /// `poll` is zero or longer than `ack_timeout`.
     #[error("poll must be above zero and at most ack_timeout, got {0:?}")]
     Poll(Duration),
+    /// Captured operating admission failed.
+    #[error("{0}")]
+    Policy(String),
 }
 
 impl PublisherConfig {
+    /// Validate against the exact captured adapter admission, not library defaults.
+    pub fn validate_with_settings(
+        &self,
+        settings: crate::MqttSettings,
+    ) -> Result<(), PublisherConfigError> {
+        settings.validate().map_err(PublisherConfigError::Policy)?;
+        if u64::try_from(self.window).map_err(|_| PublisherConfigError::Window(self.window))?
+            > settings.max_window
+            || u64::try_from(self.window).map_err(|_| PublisherConfigError::Window(self.window))?
+                > settings.inflight_limit
+            || u64::try_from(self.window).map_err(|_| PublisherConfigError::Window(self.window))?
+                > settings.ack_capacity
+            || self.window == 0
+        {
+            return Err(PublisherConfigError::Window(self.window));
+        }
+        if !(Duration::from_millis(settings.min_ack_timeout_ms)
+            ..=Duration::from_millis(settings.max_ack_timeout_ms))
+            .contains(&self.ack_timeout)
+        {
+            return Err(PublisherConfigError::AckTimeout(self.ack_timeout));
+        }
+        if self.poll.is_zero() || self.poll > self.ack_timeout {
+            return Err(PublisherConfigError::Poll(self.poll));
+        }
+        Ok(())
+    }
     /// Checks every value is in range.
     pub fn validate(&self) -> Result<(), PublisherConfigError> {
         if !(1..=MAX_WINDOW).contains(&self.window) {
@@ -202,9 +234,9 @@ impl PublisherConfig {
 impl Default for PublisherConfig {
     fn default() -> Self {
         Self {
-            window: 32,
-            poll: Duration::from_millis(200),
-            ack_timeout: Duration::from_secs(10),
+            window: crate::DEFAULT_SETTINGS.window as usize,
+            poll: Duration::from_millis(crate::DEFAULT_SETTINGS.poll_ms),
+            ack_timeout: Duration::from_millis(crate::DEFAULT_SETTINGS.ack_timeout_ms),
         }
     }
 }
@@ -217,6 +249,7 @@ pub struct WeftPublisher<T, E> {
     log: LogId,
     config: PublisherConfig,
     idle_ack: Duration,
+    birth_ack_allowance: usize,
     tracker: AckTracker,
     tokens: HashMap<PublishToken, SeqId>,
     persisted: Option<SeqId>,
@@ -239,7 +272,25 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         log: LogId,
         config: PublisherConfig,
     ) -> Result<Self, PublisherConfigError> {
-        config.validate()?;
+        Self::open_with_settings(
+            transport,
+            encoder,
+            file,
+            log,
+            config,
+            crate::MqttSettings::default(),
+        )
+    }
+    /// Capture the adapter's declared admission while preserving legacy open callers.
+    pub fn open_with_settings(
+        transport: T,
+        encoder: E,
+        file: PositionFile,
+        log: LogId,
+        config: PublisherConfig,
+        settings: crate::MqttSettings,
+    ) -> Result<Self, PublisherConfigError> {
+        config.validate_with_settings(settings)?;
         let resumed = file.load(&log);
         let position = resumed.position();
         Ok(Self {
@@ -247,6 +298,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
             encoder,
             file,
             log,
+            birth_ack_allowance: (settings.ack_capacity as usize).saturating_sub(config.window),
             config,
             idle_ack: Duration::from_millis(
                 kyubi_core::configuration::PublishingPolicy::default()
@@ -434,11 +486,24 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
                     .map(|topic| (topic.clone(), status_json(true).into_bytes())),
             )
             .collect();
-        for (topic, payload) in messages {
-            if let Err(err) = self.transport.publish(&topic, payload, true).await {
-                tracing::warn!(error = %err, "weft birth failed; retrying");
-                return false;
-            }
+        let ok = publish_bounded(
+            &mut self.transport,
+            messages
+                .into_iter()
+                .map(|(topic, payload)| (topic, payload, true)),
+            &self.config,
+            self.config.ack_timeout,
+            self.idle_ack,
+            self.birth_ack_allowance,
+            |token| {
+                if let Some(seq) = self.tokens.remove(&token) {
+                    self.tracker.ack(seq);
+                }
+            },
+        )
+        .await;
+        if !ok {
+            return false;
         }
         tracing::info!(topics = self.view.len(), "weft birth published");
         true
@@ -548,23 +613,22 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
     /// after `connect`, before the first turn. Returns whether all were
     /// acknowledged.
     pub async fn clear(&mut self, topics: &[String], max: Duration) -> bool {
-        let mut pending = HashSet::new();
-        for topic in topics {
-            match self.transport.publish(topic, Vec::new(), true).await {
-                Ok(token) => {
-                    pending.insert(token);
+        let ok = publish_bounded(
+            &mut self.transport,
+            topics
+                .iter()
+                .map(|topic| (topic.clone(), Vec::new(), true))
+                .collect::<Vec<_>>(),
+            &self.config,
+            max,
+            self.idle_ack,
+            0, // Clearing requires every PUBACK before discarding old topics.
+            |token| {
+                if let Some(seq) = self.tokens.remove(&token) {
+                    self.tracker.ack(seq);
                 }
-                Err(err) => {
-                    tracing::warn!(error = %err, %topic, "weft could not clear a vacated topic");
-                    return false;
-                }
-            }
-        }
-        let ok = wait_tokens(&mut self.transport, pending, max, self.idle_ack, |t| {
-            if let Some(seq) = self.tokens.remove(&t) {
-                self.tracker.ack(seq);
-            }
-        })
+            },
+        )
         .await;
         if ok {
             tracing::info!(cleared = topics.len(), "weft cleared vacated topics");
@@ -628,6 +692,56 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         }
         acked
     }
+}
+
+/// Bounded administrative publication with one deadline for the whole operation.
+/// Birth/clear acknowledgements never advance the sealed-data position.
+pub(crate) async fn publish_bounded<T: WeftTransport>(
+    transport: &mut T,
+    messages: impl IntoIterator<Item = (String, Vec<u8>, bool)>,
+    config: &PublisherConfig,
+    max: Duration,
+    idle: Duration,
+    unconsumed_allowance: usize,
+    mut other: impl FnMut(PublishToken),
+) -> bool {
+    let deadline = Instant::now() + max;
+    let mut pending = HashSet::new();
+    for (topic, payload, retain) in messages {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return false;
+        }
+        match timeout(left, transport.publish(&topic, payload, retain)).await {
+            Ok(Ok(token)) => {
+                pending.insert(token);
+            }
+            _ => return false,
+        }
+        if pending.len() >= config.window
+            && !wait_tokens(
+                transport,
+                std::mem::take(&mut pending),
+                deadline.saturating_duration_since(Instant::now()),
+                idle,
+                &mut other,
+            )
+            .await
+        {
+            return false;
+        }
+    }
+    if pending.len() <= unconsumed_allowance {
+        return true;
+    }
+    wait_tokens(
+        transport,
+        pending,
+        deadline.saturating_duration_since(Instant::now()),
+        idle,
+        other,
+    )
+    .await
 }
 
 /// Waits up to `max` until every token in `pending` is acknowledged;

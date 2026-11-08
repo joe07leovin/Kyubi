@@ -29,7 +29,9 @@ use kyubi_core::{
 use tokio::time::{Instant, sleep, timeout};
 
 use crate::position::PositionFile;
-use crate::publisher::{PublisherConfig, PublisherConfigError, read_batch, wait_tokens};
+use crate::publisher::{
+    PublisherConfig, PublisherConfigError, publish_bounded, read_batch, wait_tokens,
+};
 use crate::sparkplug_proto::encode;
 
 const MAGIC: &[u8; 4] = b"SWBD";
@@ -118,6 +120,7 @@ pub struct SparkplugPublisher<T> {
     log: LogId,
     config: PublisherConfig,
     idle_ack: Duration,
+    birth_ack_allowance: usize,
     tracker: AckTracker,
     tokens: HashMap<PublishToken, SeqId>,
     persisted: Option<SeqId>,
@@ -142,7 +145,25 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
         log: LogId,
         config: PublisherConfig,
     ) -> Result<Self, PublisherConfigError> {
-        config.validate()?;
+        Self::open_with_settings(
+            transport,
+            face,
+            file,
+            log,
+            config,
+            crate::MqttSettings::default(),
+        )
+    }
+    /// Use the component's captured admission for this publishing instance.
+    pub fn open_with_settings(
+        transport: T,
+        face: SparkplugFace,
+        file: PositionFile,
+        log: LogId,
+        config: PublisherConfig,
+        settings: crate::MqttSettings,
+    ) -> Result<Self, PublisherConfigError> {
+        config.validate_with_settings(settings)?;
         let position = file.load(&log).position();
         let bd_file = BdSeqFile::beside(&file);
         let next_bd = bd_file.load().map_or(BdSeq::new(0), BdSeq::next);
@@ -152,6 +173,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
             file,
             bd_file,
             log,
+            birth_ack_allowance: (settings.ack_capacity as usize).saturating_sub(config.window),
             config,
             idle_ack: Duration::from_millis(
                 kyubi_core::configuration::PublishingPolicy::default()
@@ -277,15 +299,25 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
         let Some(bd) = self.current_bd else {
             return false;
         };
-        for msg in self.face.birth(bd, (self.clock)()) {
-            if let Err(err) = self
-                .transport
-                .publish(&msg.topic, encode(&msg.payload), false)
-                .await
-            {
-                tracing::warn!(error = %err, "weft sparkplug birth failed; reconnecting");
-                return false;
-            }
+        let messages = self.face.birth(bd, (self.clock)());
+        if !publish_bounded(
+            &mut self.transport,
+            messages
+                .into_iter()
+                .map(|msg| (msg.topic, encode(&msg.payload), false)),
+            &self.config,
+            self.config.ack_timeout,
+            self.config.poll,
+            self.birth_ack_allowance,
+            |token| {
+                if let Some(seq) = self.tokens.remove(&token) {
+                    self.tracker.ack(seq);
+                }
+            },
+        )
+        .await
+        {
+            return false;
         }
         tracing::info!(bd_seq = bd.get(), "weft sparkplug birth published");
         true

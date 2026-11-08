@@ -184,6 +184,9 @@ fn declaration_hash(bytes: &[u8], newline: Option<&[u8]>) -> Hash32 {
 pub struct DraftDocument {
     format_version: u32,
     declaration_digest: String,
+    /// Optional workspace revision for an existing-component update, not activation authority.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<String>,
     /// Exact adapter identity and machine-keyed values, never secret values.
     pub draft: SetupDraft,
 }
@@ -200,6 +203,7 @@ impl DraftDocument {
         Ok(Self {
             format_version: DECLARATION_VERSION,
             declaration_digest: declaration.digest.to_string(),
+            expected_revision: None,
             draft: declaration
                 .adapter()
                 .initial_draft()

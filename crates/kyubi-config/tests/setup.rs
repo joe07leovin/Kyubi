@@ -262,3 +262,14 @@ fn endpoint_fields_do_not_accept_inline_credentials_or_secret_query_strings() {
         assert!(!error.contains("secret-marker"));
     }
 }
+
+#[test]
+fn old_draft_files_keep_their_bytes_without_a_workspace_binding() {
+    let declaration = declaration_toml(PLC.as_bytes(), limit()).unwrap();
+    let document = DraftDocument::new(&declaration).unwrap();
+    let encoded = document.encode(limit()).unwrap();
+    assert!(!encoded.contains("expected_revision"));
+    let mut bound = document;
+    bound.expected_revision = Some("reviewed-workspace".into());
+    assert!(bound.encode(limit()).unwrap().contains("expected_revision"));
+}

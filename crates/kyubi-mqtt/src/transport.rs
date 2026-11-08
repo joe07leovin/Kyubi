@@ -18,12 +18,6 @@ use tokio::time::timeout;
 
 use crate::builder::{MqttWeftTransportBuilder, TlsOptions};
 
-/// How long the driver waits before polling again after the connection
-/// drops; `rumqttc` reconnects on the next poll and resends what is pending.
-const RECONNECT_DELAY: Duration = Duration::from_secs(1);
-/// How long `disconnect` waits for the DISCONNECT packet to be written.
-const DISCONNECT_FLUSH: Duration = Duration::from_secs(2);
-
 /// Maps MQTT packet ids to [`PublishToken`]s (M6 step 4).
 ///
 /// `AsyncClient::publish` returns no packet id. The event loop assigns ids
@@ -70,6 +64,8 @@ impl PkidCorrelator {
 struct Shared {
     correlator: PkidCorrelator,
     session_present: Option<bool>,
+    pending_session: Option<bool>,
+    outstanding: usize,
     /// Index in the failover list of the broker last connected to.
     broker: Option<usize>,
     observer: Option<Arc<dyn PublishObserver>>,
@@ -82,6 +78,23 @@ fn lock(shared: &SharedState) -> std::sync::MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Releases an unaccepted handoff when its future is cancelled.
+struct PublishReservation {
+    shared: SharedState,
+    token: PublishToken,
+    accepted: bool,
+}
+impl Drop for PublishReservation {
+    fn drop(&mut self) {
+        if !self.accepted {
+            let mut shared = lock(&self.shared);
+            shared.sent.remove(&self.token);
+            shared.correlator.unqueued(self.token);
+            shared.outstanding -= 1;
+        }
+    }
+}
+
 /// MQTT adapter for [`WeftTransport`] (ADR 0014, ADR 0018).
 ///
 /// Built with [`MqttWeftTransportBuilder`]. `connect` tries each broker in
@@ -91,6 +104,7 @@ fn lock(shared: &SharedState) -> std::sync::MutexGuard<'_, Shared> {
 /// accepts; that task rotates through the list the same way when
 /// reconnecting.
 pub struct MqttWeftTransport {
+    settings: crate::MqttSettings,
     client_id: String,
     brokers: Vec<BrokerAddr>,
     tls: Option<TlsOptions>,
@@ -105,8 +119,7 @@ pub struct MqttWeftTransport {
     client: Option<AsyncClient>,
     driver: Option<JoinHandle<()>>,
     shared: SharedState,
-    acks: Option<mpsc::UnboundedReceiver<PublishToken>>,
-    sessions: Option<mpsc::UnboundedReceiver<bool>>,
+    acks: Option<mpsc::Receiver<PublishToken>>,
     next_token: u64,
 }
 
@@ -119,6 +132,7 @@ impl MqttWeftTransport {
 
     pub(crate) fn from_builder(builder: MqttWeftTransportBuilder) -> Self {
         Self {
+            settings: builder.settings,
             client_id: builder.client_id,
             brokers: builder.brokers,
             tls: builder.tls,
@@ -133,7 +147,6 @@ impl MqttWeftTransport {
             driver: None,
             shared: SharedState::default(),
             acks: None,
-            sessions: None,
             next_token: 0,
         }
     }
@@ -141,6 +154,10 @@ impl MqttWeftTransport {
     /// Whether `connect` has established a session.
     pub fn is_connected(&self) -> bool {
         self.client.is_some()
+            && self
+                .driver
+                .as_ref()
+                .is_some_and(|driver| !driver.is_finished())
     }
 
     /// The broker last connected to, if any.
@@ -151,6 +168,19 @@ impl MqttWeftTransport {
     fn mqtt_options(&self, broker: &BrokerAddr) -> Result<MqttOptions, WeftTransportError> {
         let mut options = MqttOptions::new(self.client_id.clone(), broker.host(), broker.port());
         options.set_keep_alive(self.keepalive);
+        options.set_clean_session(self.settings.clean_session);
+        options.set_inflight(u16::try_from(self.settings.inflight_limit).map_err(|_| {
+            WeftTransportError::InvalidConfig("MQTT in-flight limit exceeds packet ID space")
+        })?);
+        options.set_max_packet_size(
+            usize::try_from(self.settings.incoming_packet_bytes).map_err(|_| {
+                WeftTransportError::InvalidConfig("Incoming MQTT budget exceeds platform capacity")
+            })?,
+            usize::try_from(self.settings.outgoing_packet_bytes).map_err(|_| {
+                WeftTransportError::InvalidConfig("Outgoing MQTT budget exceeds platform capacity")
+            })?,
+        );
+        options.set_pending_throttle(Duration::from_millis(self.settings.pending_throttle_ms));
         if let Some(c) = &self.credentials {
             options.set_credentials(c.username(), c.password());
         }
@@ -184,6 +214,22 @@ impl MqttWeftTransport {
 #[async_trait]
 impl WeftTransport for MqttWeftTransport {
     async fn connect(&mut self) -> Result<(), WeftTransportError> {
+        if self.is_connected() {
+            return Ok(());
+        }
+        if let Some(driver) = self.driver.take() {
+            driver.abort();
+        }
+        self.client = None;
+        self.acks = None;
+        {
+            let mut shared = lock(&self.shared);
+            shared.correlator = PkidCorrelator::default();
+            shared.outstanding = 0;
+            shared.sent.clear();
+            shared.pending_session = None;
+        }
+
         if let Some(observer) = &lock(&self.shared).observer {
             observer.link(LinkState::Connecting);
         }
@@ -207,7 +253,38 @@ impl WeftTransport for MqttWeftTransport {
             let (index, options) = candidates[at].clone();
             let broker = &self.brokers[index];
             for attempt in 1..=self.failover_after {
-                let (client, mut eventloop) = AsyncClient::new(options.clone(), 64);
+                let (client, mut eventloop) = AsyncClient::new(
+                    options.clone(),
+                    usize::try_from(self.settings.request_capacity).map_err(|_| {
+                        WeftTransportError::InvalidConfig(
+                            "MQTT request budget exceeds platform capacity",
+                        )
+                    })?,
+                );
+                eventloop
+                    .network_options
+                    .set_connection_timeout(self.settings.network_timeout_s);
+                eventloop
+                    .network_options
+                    .set_tcp_nodelay(self.settings.tcp_nodelay);
+                if self.settings.tcp_send_buffer_bytes != 0 {
+                    eventloop.network_options.set_tcp_send_buffer_size(
+                        u32::try_from(self.settings.tcp_send_buffer_bytes).map_err(|_| {
+                            WeftTransportError::InvalidConfig(
+                                "TCP send buffer exceeds platform capacity",
+                            )
+                        })?,
+                    );
+                }
+                if self.settings.tcp_recv_buffer_bytes != 0 {
+                    eventloop.network_options.set_tcp_recv_buffer_size(
+                        u32::try_from(self.settings.tcp_recv_buffer_bytes).map_err(|_| {
+                            WeftTransportError::InvalidConfig(
+                                "TCP receive buffer exceeds platform capacity",
+                            )
+                        })?,
+                    );
+                }
                 match timeout(self.connect_timeout, eventloop.poll()).await {
                     Ok(Ok(Event::Incoming(Incoming::ConnAck(ack)))) => {
                         tracing::info!(%broker, session_present = ack.session_present, "weft transport connected");
@@ -222,22 +299,22 @@ impl WeftTransport for MqttWeftTransport {
                         {
                             let mut shared = lock(&self.shared);
                             shared.session_present = Some(ack.session_present);
+                            shared.pending_session =
+                                Some(shared.pending_session.unwrap_or(true) && ack.session_present);
                             if let Some(observer) = &shared.observer {
                                 observer.link(LinkState::Up);
                             }
                             shared.broker = Some(index);
                         }
-                        let (tx, rx) = mpsc::unbounded_channel();
-                        let (stx, srx) = mpsc::unbounded_channel();
-                        let _ = stx.send(ack.session_present);
+                        let (tx, rx) = mpsc::channel(self.settings.ack_capacity as usize);
+                        lock(&self.shared).pending_session = Some(ack.session_present);
                         self.client = Some(client);
                         self.acks = Some(rx);
-                        self.sessions = Some(srx);
                         self.driver = Some(spawn_driver(
                             eventloop,
                             self.shared.clone(),
                             tx,
-                            stx,
+                            self.settings,
                             Failover {
                                 candidates,
                                 at,
@@ -271,7 +348,7 @@ impl WeftTransport for MqttWeftTransport {
     }
 
     fn try_next_session(&mut self) -> Option<bool> {
-        self.sessions.as_mut()?.try_recv().ok()
+        lock(&self.shared).pending_session.take()
     }
 
     async fn disconnect(&mut self) -> Result<(), WeftTransportError> {
@@ -283,7 +360,12 @@ impl WeftTransport for MqttWeftTransport {
             }
         }
         self.acks = None;
-        self.sessions = None;
+        {
+            let mut shared = lock(&self.shared);
+            shared.pending_session = None;
+            shared.correlator = PkidCorrelator::default();
+            shared.outstanding = 0;
+        }
         if let Some(client) = self.client.take() {
             client
                 .disconnect()
@@ -294,7 +376,13 @@ impl WeftTransport for MqttWeftTransport {
             // `client.disconnect()` only queues the request: the driver must
             // poll once more to write DISCONNECT. Aborting at once could drop
             // the socket first, and the broker would then fire the will.
-            if timeout(DISCONNECT_FLUSH, &mut driver).await.is_err() {
+            if timeout(
+                Duration::from_millis(self.settings.disconnect_flush_ms),
+                &mut driver,
+            )
+            .await
+            .is_err()
+            {
                 driver.abort();
             }
         }
@@ -312,35 +400,97 @@ impl WeftTransport for MqttWeftTransport {
             .as_ref()
             .ok_or(WeftTransportError::NotConnected)?;
         let token = PublishToken(self.next_token);
-        self.next_token += 1;
-        // Queue the token before the request reaches the event loop, so the
-        // driver always finds it when the pkid is assigned.
-        {
-            let mut shared = lock(&self.shared);
-            // Observation storage has its own hard cap; dropped timing never blocks publication.
-            if shared.observer.is_some() && shared.sent.len() < 8192 {
-                shared.sent.insert(token, Instant::now());
+        self.next_token =
+            self.next_token
+                .checked_add(1)
+                .ok_or(WeftTransportError::InvalidConfig(
+                    "Publish token space exhausted; recreate transport",
+                ))?;
+        if !rumqttc::valid_topic(topic) {
+            return Err(WeftTransportError::InvalidConfig(
+                "Invalid MQTT publish topic",
+            ));
+        }
+        let deadline = Instant::now()
+            .checked_add(Duration::from_millis(self.settings.ack_timeout_ms))
+            .ok_or(WeftTransportError::InvalidConfig(
+                "Invalid MQTT request deadline",
+            ))?;
+        let mut payload = payload;
+        loop {
+            if Instant::now() >= deadline {
+                return Err(WeftTransportError::Publish(Box::new(std::io::Error::new(
+                    std::io::ErrorKind::WouldBlock,
+                    "MQTT request capacity deadline reached; retry without advancing delivery",
+                ))));
             }
-            shared.correlator.queued(token);
+            {
+                let mut shared = lock(&self.shared);
+                if shared.outstanding >= self.settings.ack_capacity as usize {
+                    return Err(WeftTransportError::Publish(Box::new(std::io::Error::new(
+                        std::io::ErrorKind::WouldBlock,
+                        "MQTT acknowledgement budget exhausted; consume acknowledgements before publishing",
+                    ))));
+                }
+                shared.outstanding += 1;
+                // Observation storage has its own hard cap; dropped timing never blocks publication.
+                if shared.observer.is_some()
+                    && shared.sent.len()
+                        < usize::try_from(self.settings.measurement_capacity).map_err(|_| {
+                            WeftTransportError::InvalidConfig(
+                                "MQTT measurement budget exceeds platform capacity",
+                            )
+                        })?
+                {
+                    shared.sent.insert(token, Instant::now());
+                }
+                shared.correlator.queued(token);
+            }
+            let mut reservation = PublishReservation {
+                shared: self.shared.clone(),
+                token,
+                accepted: false,
+            };
+            match client.try_publish(topic, QoS::AtLeastOnce, retain, payload) {
+                Ok(()) => {
+                    reservation.accepted = true;
+                    return Ok(token);
+                }
+                Err(error) => {
+                    drop(reservation);
+                    if self
+                        .driver
+                        .as_ref()
+                        .is_none_or(|driver| driver.is_finished())
+                    {
+                        return Err(WeftTransportError::Publish(Box::new(error)));
+                    }
+                    let rumqttc::ClientError::TryRequest(rumqttc::Request::Publish(request)) =
+                        error
+                    else {
+                        return Err(WeftTransportError::Publish(Box::new(error)));
+                    };
+                    payload = request.payload.to_vec();
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    // Wait only while no request was accepted. Cancellation cannot
+                    // detach a pending SDK send from its correlation token.
+                    tokio::time::sleep(left.min(Duration::from_millis(self.settings.poll_ms)))
+                        .await;
+                }
+            }
         }
-        if let Err(err) = client
-            .publish(topic, QoS::AtLeastOnce, retain, payload)
-            .await
-        {
-            let mut shared = lock(&self.shared);
-            shared.sent.remove(&token);
-            shared.correlator.unqueued(token);
-            return Err(WeftTransportError::Publish(Box::new(err)));
-        }
-        Ok(token)
     }
 
     fn try_next_ack(&mut self) -> Option<PublishToken> {
-        self.acks.as_mut()?.try_recv().ok()
+        let token = self.acks.as_mut()?.try_recv().ok()?;
+        lock(&self.shared).outstanding -= 1;
+        Some(token)
     }
 
     async fn next_ack(&mut self) -> Option<PublishToken> {
-        self.acks.as_mut()?.recv().await
+        let token = self.acks.as_mut()?.recv().await?;
+        lock(&self.shared).outstanding -= 1;
+        Some(token)
     }
 
     fn session_present(&self) -> Option<bool> {
@@ -374,19 +524,34 @@ struct Failover {
 /// pings, acknowledgements, and reconnects after a drop (`rumqttc` resends
 /// unacknowledged publishes with their pkids). After `after` consecutive
 /// failures it moves to the next broker. Forwards each `PUBACK` as its
-/// token and each `CONNACK`'s `session_present`. The ack channel is
-/// unbounded but holds at most the publisher's in-flight window.
+/// token through the admitted acknowledgement budget. Session notifications
+/// coalesce into one obligation; a lost session remains visible until consumed.
 fn spawn_driver(
     mut eventloop: EventLoop,
     shared: SharedState,
-    acks: mpsc::UnboundedSender<PublishToken>,
-    sessions: mpsc::UnboundedSender<bool>,
+    acks: mpsc::Sender<PublishToken>,
+    settings: crate::MqttSettings,
     mut failover: Failover,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut failures = 0u32;
         loop {
-            match eventloop.poll().await {
+            // rumqttc clears pending retransmissions AND requests drained by clean()
+            // when the broker has no session. Requests admitted while reconnecting
+            // remain in the request channel and must keep their FIFO tokens.
+            let pending_publishes = eventloop
+                .pending
+                .iter()
+                .filter(|request| matches!(request, rumqttc::Request::Publish(_)))
+                .count();
+            // A failed network flush can leave valid SDK events buffered while
+            // network=None. Correlate the old epoch before a new CONNACK can
+            // discard its pending packets and introduce new-session tokens.
+            let event = match eventloop.state.events.pop_front() {
+                Some(buffered) => Ok(buffered),
+                None => eventloop.poll().await,
+            };
+            match event {
                 Ok(Event::Outgoing(Outgoing::Disconnect)) => return,
                 Ok(Event::Outgoing(Outgoing::Publish(pkid))) => {
                     lock(&shared).correlator.outgoing(pkid);
@@ -404,7 +569,16 @@ fn spawn_driver(
                         observer.acknowledged(elapsed);
                     }
                     if let Some(token) = token {
-                        let _ = acks.send(token);
+                        match acks.try_send(token) {
+                            Ok(()) | Err(mpsc::error::TrySendError::Closed(_)) => {}
+                            Err(mpsc::error::TrySendError::Full(_)) => {
+                                // Reservations include acknowledgements awaiting consumption.
+                                tracing::error!(
+                                    "MQTT acknowledgement budget invariant failed; replay from persisted position required"
+                                );
+                                return;
+                            }
+                        }
                     }
                 }
                 Ok(Event::Incoming(Incoming::ConnAck(ack))) => {
@@ -415,6 +589,8 @@ fn spawn_driver(
                     );
                     let mut shared = lock(&shared);
                     shared.session_present = Some(ack.session_present);
+                    shared.pending_session =
+                        Some(shared.pending_session.unwrap_or(true) && ack.session_present);
                     if let Some(observer) = &shared.observer {
                         let (host, port) = eventloop.mqtt_options.broker_address();
                         let tls = matches!(eventloop.mqtt_options.transport(), Transport::Tls(_));
@@ -425,20 +601,29 @@ fn spawn_driver(
                     }
                     shared.broker = Some(failover.candidates[failover.at].0);
                     if !ack.session_present {
-                        // A new session: `rumqttc` drops what was pending, so
-                        // those tokens are never acknowledged. The publisher
-                        // republishes them after its ack timeout.
-                        shared.correlator = PkidCorrelator::default();
-                        shared.sent.clear();
+                        let mut abandoned = shared
+                            .correlator
+                            .by_pkid
+                            .drain()
+                            .map(|(_, token)| token)
+                            .collect::<Vec<_>>();
+                        let queued_discarded = pending_publishes.saturating_sub(abandoned.len());
+                        abandoned.extend(
+                            (0..queued_discarded)
+                                .filter_map(|_| shared.correlator.queued.pop_front()),
+                        );
+                        shared.outstanding = shared.outstanding.saturating_sub(abandoned.len());
+                        for token in abandoned {
+                            shared.sent.remove(&token);
+                        }
                     }
-                    let _ = sessions.send(ack.session_present);
                 }
                 Ok(_) => {}
                 Err(err) => {
                     if let Some(observer) = &lock(&shared).observer {
                         observer.link(LinkState::Down);
                     }
-                    failures += 1;
+                    failures = failures.saturating_add(1);
                     tracing::warn!(error = %err, failures, "weft transport connection lost, reconnecting");
                     if failures >= failover.after && failover.candidates.len() > 1 {
                         failover.at = (failover.at + 1) % failover.candidates.len();
@@ -449,7 +634,7 @@ fn spawn_driver(
                             "weft transport moving to the next broker"
                         );
                     }
-                    tokio::time::sleep(RECONNECT_DELAY).await;
+                    tokio::time::sleep(Duration::from_millis(settings.reconnect_delay_ms)).await;
                 }
             }
         }
@@ -502,6 +687,176 @@ mod tests {
         c.queued(PublishToken(3));
         c.outgoing(5);
         assert_eq!(c.puback(5), Some(PublishToken(3)));
+    }
+
+    #[tokio::test]
+    async fn admitted_budget_rejects_without_handoff_and_cancel_releases_reservation() {
+        let mut transport = MqttWeftTransportBuilder::new("budget-test")
+            .settings(crate::MqttSettings {
+                window: 1,
+                ack_capacity: 1,
+                request_capacity: 1,
+                ..Default::default()
+            })
+            .broker(BrokerAddr::new("127.0.0.1", 1, false).unwrap())
+            .build()
+            .unwrap();
+        let (client, _loop) = AsyncClient::new(MqttOptions::new("fixture", "127.0.0.1", 1), 1);
+        transport.client = Some(client.clone());
+        transport.driver = Some(tokio::spawn(std::future::pending::<()>()));
+        client
+            .publish("occupied", QoS::AtLeastOnce, false, vec![])
+            .await
+            .unwrap();
+        assert!(
+            timeout(
+                Duration::from_millis(20),
+                transport.publish("cancelled", vec![], false)
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(lock(&transport.shared).outstanding, 0);
+        assert!(lock(&transport.shared).correlator.queued.is_empty());
+        // Free the fixture's handoff; enqueue one accepted publication.
+        drop(_loop);
+        transport.driver.take().unwrap().abort();
+        transport.client = Some(AsyncClient::new(MqttOptions::new("fixture", "127.0.0.1", 1), 1).0);
+        assert!(transport.publish("closed", vec![], false).await.is_err());
+        assert_eq!(lock(&transport.shared).outstanding, 0);
+        let (client, _loop) = AsyncClient::new(MqttOptions::new("fixture", "127.0.0.1", 1), 1);
+        transport.client = Some(client);
+        transport.publish("one", vec![], false).await.unwrap();
+        assert!(transport.publish("refused", vec![], false).await.is_err());
+        let shared = lock(&transport.shared);
+        assert_eq!(shared.outstanding, 1);
+        assert_eq!(shared.correlator.queued.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn cancellation_after_client_capacity_opens_cannot_leave_an_untracked_request() {
+        let mut transport = MqttWeftTransportBuilder::new("cancel-handoff")
+            .broker(BrokerAddr::new("127.0.0.1", 1, false).unwrap())
+            .build()
+            .unwrap();
+        let (client, mut eventloop) =
+            AsyncClient::new(MqttOptions::new("fixture", "127.0.0.1", 1), 1);
+        client
+            .publish("occupied", QoS::AtLeastOnce, false, vec![])
+            .await
+            .unwrap();
+        transport.client = Some(client);
+        transport.driver = Some(tokio::spawn(std::future::pending::<()>()));
+        let mut request = Box::pin(transport.publish("cancelled", vec![], false));
+        std::future::poll_fn(|cx| {
+            assert!(std::future::Future::poll(request.as_mut(), cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        // The real pinned SDK drains the request channel on a network error.
+        // Capacity can accept a blocked send before its caller is polled again.
+        eventloop.clean();
+        eventloop.clean(); // A second drain accepts a blocked sender without polling its caller.
+        drop(request);
+        assert!(
+            eventloop.pending.iter().all(|request| !matches!(request,
+            rumqttc::Request::Publish(publish) if publish.topic == "cancelled")),
+            "cancelled handoff was accepted without a surviving correlation token"
+        );
+        assert_eq!(lock(&transport.shared).outstanding, 0);
+        assert!(lock(&transport.shared).correlator.queued.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_request_queue_smaller_than_the_window_drains_without_an_async_send_hook() {
+        let (port, connect) = responder(false).await;
+        let mut transport = MqttWeftTransportBuilder::new("small-request-queue")
+            .settings(crate::MqttSettings {
+                window: 3,
+                ack_capacity: 3,
+                request_capacity: 1,
+                poll_ms: 2,
+                ..Default::default()
+            })
+            .broker(BrokerAddr::new("127.0.0.1", port, false).unwrap())
+            .build()
+            .unwrap();
+        transport.connect().await.unwrap();
+        connect.await.unwrap();
+        timeout(Duration::from_secs(1), async {
+            for _ in 0..3 {
+                transport.publish("test", vec![1], false).await.unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(lock(&transport.shared).outstanding, 3);
+        assert!(
+            transport
+                .publish("over-budget", vec![], false)
+                .await
+                .is_err()
+        );
+        transport.disconnect().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn buffered_sdk_acknowledgements_are_correlated_before_reconnecting() {
+        let options = MqttOptions::new("buffered-ack", "127.0.0.1", dead_port());
+        let mut eventloop = EventLoop::new(options.clone(), 1);
+        // A flush/read error may leave already-produced SDK events buffered
+        // while clean() has set network=None. Consume these in the old epoch.
+        eventloop
+            .state
+            .events
+            .push_back(Event::Outgoing(Outgoing::Publish(7)));
+        eventloop
+            .state
+            .events
+            .push_back(Event::Incoming(Incoming::PubAck(rumqttc::PubAck::new(7))));
+        let shared = SharedState::default();
+        lock(&shared).correlator.queued(PublishToken(4));
+        lock(&shared).outstanding = 1;
+        let (acks, mut received) = mpsc::channel(1);
+        let driver = spawn_driver(
+            eventloop,
+            shared.clone(),
+            acks,
+            Default::default(),
+            Failover {
+                candidates: vec![(0, options)],
+                at: 0,
+                after: 1,
+            },
+        );
+        let ack = timeout(Duration::from_millis(200), received.recv()).await;
+        driver.abort();
+        assert_eq!(
+            ack.unwrap(),
+            Some(PublishToken(4)),
+            "buffered events must not wait for a new CONNACK or consume tokens from the new session"
+        );
+        assert!(lock(&shared).correlator.queued.is_empty());
+        assert!(lock(&shared).correlator.by_pkid.is_empty());
+    }
+
+    #[tokio::test]
+    async fn repeated_live_connect_keeps_one_driver_and_one_broker_session() {
+        let (port, connect) = responder(false).await;
+        let mut transport = MqttWeftTransportBuilder::new("single-driver")
+            .broker(BrokerAddr::new("127.0.0.1", port, false).unwrap())
+            .build()
+            .unwrap();
+        transport.connect().await.unwrap();
+        connect.await.unwrap();
+        let driver = transport.driver.as_ref().unwrap().id();
+        timeout(Duration::from_millis(100), transport.connect())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(transport.driver.as_ref().unwrap().id(), driver);
+        transport.disconnect().await.unwrap();
+        assert!(!transport.is_connected());
     }
 
     #[tokio::test]

@@ -168,6 +168,9 @@ fn run() -> anyhow::Result<()> {
         Some(Command::Workspace(cli::WorkspaceCommand::Apply(args))) => {
             workspace::apply(&cli.config, args)
         }
+        Some(Command::Workspace(cli::WorkspaceCommand::Settings(command))) => {
+            workspace::component_settings_command(&cli.config, command)
+        }
         Some(Command::Workspace(cli::WorkspaceCommand::AddConnection {
             proposal,
             confirm_base,

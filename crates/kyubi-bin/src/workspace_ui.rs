@@ -779,6 +779,7 @@ fn applied_draft_collection_at(
     let current = capture(config, store)?;
     let mut previous = current.clone();
     previous.opcua_settings = saved.collection.opcua_settings.clone();
+    previous.component_settings = saved.collection.component_settings.clone();
     // Rebase an already-applied draft across read-settings-only commits. Keep
     // exact identity, order, encoding and collection intent in the comparison.
     for device in &mut previous.devices {
@@ -898,7 +899,10 @@ fn settings_candidate(
     prepare_settings_candidate(config, editing, draft, retained_connection_guard)
 }
 
-fn retained_connection_guard(config: &Path, store: &Path) -> anyhow::Result<Option<String>> {
+pub(super) fn retained_connection_guard(
+    config: &Path,
+    store: &Path,
+) -> anyhow::Result<Option<String>> {
     let path = store.with_file_name(DRAFT);
     let retained = file_digest(&path)?;
     if retained.is_some() {
@@ -964,6 +968,7 @@ impl WorkspaceIo for Backend {
         .map_err(|error| format!("{error:#}"))?;
         let (draft, base) = result;
         self.editing_settings = Some(EditingSettings {
+            owner: None,
             source: None,
             store: self.storage.state.join(crate::state::STORE),
             opening: draft.clone(),
@@ -994,7 +999,7 @@ impl WorkspaceIo for Backend {
             let adapter = declared_setup_schema(kyubi_connectors::opcua::SOURCE_SETUP_DECLARATION, self.policy.runtime.runtime_input_max_bytes).map_err(anyhow::Error::msg)?;
             let draft = kyubi_core::connection_setup::SetupDraft { adapter: adapter.id.clone(), values };
             adapter.validate_draft_details(&draft).map_err(anyhow::Error::msg)?;
-            self.editing_settings = Some(EditingSettings { source: Some(source.clone()), store: store.clone(), opening: draft.clone(), base: collection_head(&self.config, &store)?, pending: None, tested: None });
+            self.editing_settings = Some(EditingSettings { owner:None, source: Some(source.clone()), store: store.clone(), opening: draft.clone(), base: collection_head(&self.config, &store)?, pending: None, tested: None });
             Ok(kyubi_core::connection_setup::SettingsEditor { adapter, draft, context: kyubi_core::connection_setup::SetupReport {
                 summary: "Edit source read settings".into(), details: vec![("Connection".into(), source.device.to_string()), ("Source (fixed)".into(), source.address.to_string()), ("Collection".into(), if enabled { "Enabled; this edit preserves selection" } else { "Disabled; this edit does not enable collection" }.into()), ("Activation".into(), "Test, review and confirm. Saving submits a revision for runtime validation and possible worker handover. Ctrl+D shows full setting and source details.".into())],
             } })
@@ -1005,6 +1010,33 @@ impl WorkspaceIo for Backend {
             .as_ref()
             .map(|registry| registry.adapters())
             .map_err(Clone::clone)
+    }
+    fn component_settings(
+        &self,
+    ) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
+        crate::adapter_settings::component_settings()
+            .and_then(|owners| {
+                owners
+                    .into_values()
+                    .map(|registration| {
+                        registration.owner.declaration().map_err(anyhow::Error::msg)
+                    })
+                    .collect()
+            })
+            .map_err(|error| format!("{error:#}"))
+    }
+    fn edit_component_settings(
+        &mut self,
+        owner: &str,
+    ) -> Result<kyubi_core::connection_setup::SettingsEditor, String> {
+        self.reset_setup()?;
+        if crate::state::dir(&self.config) != self.storage.state {
+            return Err("Workspace location changed; reopen Kyubi".into());
+        }
+        let (editing, editor) =
+            component_edit(&self.config, owner).map_err(|error| format!("{error:#}"))?;
+        self.editing_settings = Some(editing);
+        Ok(editor)
     }
     fn take_setup_draft(&mut self) -> Option<kyubi_core::connection_setup::SetupDraft> {
         self.initial_setup.take()
@@ -1019,6 +1051,21 @@ impl WorkspaceIo for Backend {
             }
             let (_, active, summary) = settings_candidate(&self.config, editing, draft)
                 .map_err(|error| format!("{error:#}"))?;
+            if let Some(owner) = &editing.owner {
+                let registration = crate::adapter_settings::component_owner(owner)
+                    .map_err(|error| format!("{error:#}"))?;
+                let config = self.config.clone();
+                let diagnostics = self.diagnostics.clone();
+                self.connection_worker =
+                    Some(start_probe("kyubi-component-settings-test", move || {
+                        let _diagnostics = tracing::dispatcher::set_default(&diagnostics);
+                        (registration.probe)(&config, &active)
+                            .map(|result| format!("{result}\n{summary}"))
+                    })?);
+                editing.tested = None;
+                editing.pending = Some(draft.clone());
+                return Ok(());
+            }
             let id = editing
                 .source
                 .as_ref()
@@ -1053,12 +1100,25 @@ impl WorkspaceIo for Backend {
             let result = poll_probe(&mut self.connection_worker)?;
             let pending = editing.pending.take();
             editing.tested = result.is_ok().then_some(pending).flatten();
-            return Some(
-                result.map(|summary| kyubi_core::connection_setup::SetupReport {
-                    summary: "Connection settings test passed".into(),
-                    details: vec![("Discovery".into(), summary)],
-                }),
-            );
+            return Some(result.map(|summary| {
+                kyubi_core::connection_setup::SetupReport {
+                    summary: if editing.owner.is_some() {
+                        "Component settings checked"
+                    } else {
+                        "Connection settings test passed"
+                    }
+                    .into(),
+                    details: vec![(
+                        if editing.owner.is_some() {
+                            "Checks"
+                        } else {
+                            "Discovery"
+                        }
+                        .into(),
+                        summary,
+                    )],
+                }
+            }));
         }
         self.poll_connection_preview().map(|result| {
             result.map(|summary| kyubi_core::connection_setup::SetupReport {
@@ -1080,8 +1140,8 @@ impl WorkspaceIo for Backend {
             return Ok(kyubi_core::connection_setup::SetupReview {
                 digest: candidate.digest,
                 report: kyubi_core::connection_setup::SetupReport {
-                    summary: if editing.source.is_some() { "Review source settings" } else { "Review existing connection settings" }.into(),
-                    details: vec![("Settings".into(), summary), ("Activation".into(), "Identity, trust, mappings and collection intent preserved. Runtime validates the revision before handing over affected source workers; saving is not activation proof.".into())],
+                    summary: if editing.owner.is_some() { "Review component settings" } else if editing.source.is_some() { "Review source settings" } else { "Review existing connection settings" }.into(),
+                    details: vec![("Settings".into(), summary), ("Activation".into(), "Identity, trust, mappings and collection intent preserved. Runtime validates the revision before handing over affected workers; saving is not activation proof.".into())],
                 },
             });
         }

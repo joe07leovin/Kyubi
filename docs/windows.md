@@ -69,3 +69,39 @@ cargo test --locked -p kyubi-bin -p kyubi-connectors --lib --bins
 ```
 
 No ignored tests are enabled by these commands.
+
+## Publishing operating settings
+
+In `kyubi open`, F1 **Shift+P** opens declared component settings. Select
+**Kokonoe MQTT operating settings**, edit values, press Enter to check, then
+Ctrl+R to review and `y` to confirm. Ctrl+D shows full field help. Disabled
+publishing reports validation only; an enabled publisher tests a temporary clean
+broker session without publishing data or disturbing the live clients.
+
+The equivalent settings-file workflow is:
+
+```powershell
+kyubi workspace settings list
+kyubi workspace settings export --owner kyubi-mqtt-native --out publishing.toml
+# Edit publishing.toml, then preview the exact candidate.
+kyubi workspace settings apply publishing.toml
+# Repeat with --confirm followed by the printed settings-review digest.
+```
+
+The export must use a new file. Its schema and workspace revision bindings reject
+stale edits, and confirmation binds the exact submitted bytes. File and TUI use
+the same declared validation and immutable collection revision action. The
+original channels.toml stays unchanged; a reviewed component override takes
+precedence over its bound base settings. Review restoring the base values to
+remove that override. Legacy `[weft]` tuning scalars remain supported; use either
+those scalars or `[weft.tuning]`, not both. Partial tuning tables inherit the
+adapter's declared defaults; exported candidates contain every field.
+
+Values are captured per worker, with no per-reading settings-file/database reads.
+Saving requests a revision; the running collector validates it and audits
+activation or rejection before replacing publishing workers. Inspect activation
+status separately from broker acknowledgements. WAL, position and bdSeq formats
+are unchanged. This configures the registered native publisher; it does not
+install an adapter package or configure brokers, credentials, trust or PLC writes.
+Persistent sessions are currently supported for the JSON face only; Sparkplug's
+existing bdSeq/rebirth profile requires a clean session.

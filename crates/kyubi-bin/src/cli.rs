@@ -784,6 +784,9 @@ pub enum WorkspaceCommand {
     },
     /// Preview a combined revision; --yes stores it for runtime validation.
     Apply(WorkspaceApplyArgs),
+    /// Review component policy files through the same revision action as F1.
+    #[command(subcommand)]
+    Settings(ComponentSettingsCommand),
     /// Review an inactive connection proposal without changing existing collection.
     AddConnection {
         /// Proposal TOML saved by Configure.
@@ -791,6 +794,33 @@ pub enum WorkspaceCommand {
         /// Candidate digest printed by review. Supplying it confirms the change.
         #[arg(long)]
         confirm_base: Option<String>,
+    },
+}
+
+/// Owner-declared component policy file commands. No package installation.
+#[derive(Debug, Subcommand)]
+pub enum ComponentSettingsCommand {
+    /// List available configuration owners, without installing or enabling anything.
+    List,
+    /// Export current requested values and their workspace/schema bindings.
+    Export {
+        /// Implementation identity printed by list.
+        #[arg(long)]
+        owner: String,
+        /// New destination TOML file.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Preview; --confirm applies the exact reviewed bytes through the shared action.
+    Apply {
+        /// Exported, edited component policy TOML file.
+        file: PathBuf,
+        /// Exact settings-review digest printed by preview.
+        #[arg(long)]
+        confirm: Option<String>,
+        /// Actor identity; defaults to the current OS user.
+        #[arg(long)]
+        by: Option<String>,
     },
 }
 

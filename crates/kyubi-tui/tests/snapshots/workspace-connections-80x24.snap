@@ -4,8 +4,8 @@ TEXT 80x24
 │                      ││Select a connection and press Enter to discover its   │
 │ ▸ batch-plc          ││signals.                                              │
 │   Not browsed        ││E Edit connection settings                            │
+│                      ││P Adapter operating settings                          │
 │                      ││m Model   o Ontology                                  │
-│                      ││                                                      │
 │                      ││                                                      │
 │                      ││                                                      │
 │                      ││                                                      │

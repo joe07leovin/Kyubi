@@ -349,6 +349,7 @@ pub(crate) fn plan_clears(
 
 /// The JSON face, given its transport (not connected yet).
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 pub(crate) fn json_face<T: WeftTransport + 'static>(
     transport: T,
     projection: WeftProjection,
@@ -360,10 +361,38 @@ pub(crate) fn json_face<T: WeftTransport + 'static>(
     timing: FaceTiming,
     policy: kyubi_core::configuration::PublishingPolicy,
 ) -> anyhow::Result<Launch> {
-    let publisher = WeftPublisher::open(transport, projection, position, log, config)
-        .map_err(|e| anyhow!("weft json: {e}"))?
-        .with_status(status_topic)
-        .with_idle_ack(policy.idle_ack_ms);
+    json_face_with_settings(
+        transport,
+        projection,
+        status_topic,
+        position,
+        log,
+        config,
+        start,
+        timing,
+        policy,
+        Default::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn json_face_with_settings<T: WeftTransport + 'static>(
+    transport: T,
+    projection: WeftProjection,
+    status_topic: String,
+    position: PositionFile,
+    log: LogId,
+    config: PublisherConfig,
+    start: JsonStart,
+    timing: FaceTiming,
+    policy: kyubi_core::configuration::PublishingPolicy,
+    settings: kyubi_mqtt::MqttSettings,
+) -> anyhow::Result<Launch> {
+    let publisher =
+        WeftPublisher::open_with_settings(transport, projection, position, log, config, settings)
+            .map_err(|e| anyhow!("weft json: {e}"))?
+            .with_status(status_topic)
+            .with_idle_ack(policy.idle_ack_ms);
     Ok(Box::new(move |reader, stop| {
         Box::pin(run_json_face(
             publisher,
@@ -376,6 +405,7 @@ pub(crate) fn json_face<T: WeftTransport + 'static>(
 }
 
 /// The Sparkplug face, given its transport (not connected yet).
+#[cfg(test)]
 pub(crate) fn sparkplug_face<T: WeftTransport + 'static>(
     transport: T,
     face: SparkplugFace,
@@ -385,9 +415,33 @@ pub(crate) fn sparkplug_face<T: WeftTransport + 'static>(
     timing: FaceTiming,
     policy: kyubi_core::configuration::PublishingPolicy,
 ) -> anyhow::Result<Launch> {
-    let publisher = SparkplugPublisher::open(transport, face, position, log, config)
-        .map_err(|e| anyhow!("weft sparkplug: {e}"))?
-        .with_idle_ack(policy.idle_ack_ms);
+    sparkplug_face_with_settings(
+        transport,
+        face,
+        position,
+        log,
+        config,
+        timing,
+        policy,
+        Default::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sparkplug_face_with_settings<T: WeftTransport + 'static>(
+    transport: T,
+    face: SparkplugFace,
+    position: PositionFile,
+    log: LogId,
+    config: PublisherConfig,
+    timing: FaceTiming,
+    policy: kyubi_core::configuration::PublishingPolicy,
+    settings: kyubi_mqtt::MqttSettings,
+) -> anyhow::Result<Launch> {
+    let publisher =
+        SparkplugPublisher::open_with_settings(transport, face, position, log, config, settings)
+            .map_err(|e| anyhow!("weft sparkplug: {e}"))?
+            .with_idle_ack(policy.idle_ack_ms);
     Ok(Box::new(move |reader, stop| {
         Box::pin(run_sparkplug_face(
             publisher,
@@ -518,7 +572,7 @@ impl Pinned {
             };
             faces.push((
                 "json",
-                json_face(
+                json_face_with_settings(
                     transport,
                     WeftProjection::new(log.clone(), map, version),
                     status,
@@ -535,6 +589,7 @@ impl Pinned {
                     },
                     timing,
                     policy,
+                    config.mqtt,
                 )?,
             ));
         }
@@ -547,7 +602,7 @@ impl Pinned {
             };
             faces.push((
                 "sparkplug",
-                sparkplug_face(
+                sparkplug_face_with_settings(
                     transport,
                     SparkplugFace::new(log.clone(), map, version),
                     PositionFile::new(dir.join("sparkplug.position")),
@@ -555,6 +610,7 @@ impl Pinned {
                     config.publisher(),
                     timing,
                     policy,
+                    config.mqtt,
                 )?,
             ));
         }
@@ -598,6 +654,7 @@ fn transport_builder(
         .clone()
         .unwrap_or_else(|| format!("kyubi-{edge}"));
     let mut b = MqttWeftTransportBuilder::new(id)
+        .settings(config.mqtt)
         .brokers(config.brokers.iter().cloned())
         .keepalive(config.keepalive)
         .failover_after(config.failover_after);
@@ -724,3 +781,45 @@ impl WeftTasks {
 
 #[cfg(test)]
 mod tests;
+
+/// Read-only connectivity probe through the same builder as production publishing.
+pub(crate) fn probe_settings(config_path: &Path, channels: &Channels) -> anyhow::Result<String> {
+    let Some(config) = &channels.weft else {
+        return Ok(
+            "Settings valid; publishing is disabled. No broker connection was attempted.".into(),
+        );
+    };
+    let policy = crate::settings::effective(config_path)?.runtime;
+    let edge = channels.edge_id(None)?;
+    let mut settings = config.mqtt;
+    // A probe must not leave an orphaned broker session or disturb a running face.
+    settings.clean_session = true;
+    let mut transport = transport_builder(config, &edge)?
+        .settings(settings)
+        .client_id_suffix(&format!(
+            "settings-check-{}-{}",
+            std::process::id(),
+            crate::log_view::now().get()
+        ))
+        .build()
+        .map_err(|error| anyhow!("Publishing probe: {error}"))?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let result = runtime.block_on(async {
+        tokio::time::timeout(
+            Duration::from_millis(policy.browse_timeout_ms.get()),
+            async {
+                transport.connect().await?;
+                transport.disconnect().await?;
+                Ok::<_, kyubi_core::WeftTransportError>(())
+            },
+        )
+        .await
+        .context("Publishing connectivity test reached its deadline")?
+        .map_err(|error| anyhow!("Publishing connectivity test failed: {error}"))
+    });
+    runtime.shutdown_timeout(Duration::from_millis(policy.discovery_shutdown_ms.get()));
+    result?;
+    Ok("Broker CONNECT accepted and temporary clean test session closed; no data was published. Production session policy is unchanged.".into())
+}

@@ -12,6 +12,9 @@
 //! ([`run_json_face`], [`run_sparkplug_face`]) that `kyubi run` spawns.
 
 mod builder;
+mod settings;
+pub use settings::LegacyMqttSettings;
+pub use settings::{DEFAULT_SETTINGS, MqttSettings, MqttSettingsOwner, SETTINGS_DECLARATION};
 mod position;
 mod publisher;
 mod runner;

@@ -27,6 +27,7 @@ struct Broker {
     sessions: VecDeque<bool>,
     will: Option<(String, Vec<u8>)>,
     hold_acks: bool,
+    ack_limit: Option<usize>,
 }
 
 #[derive(Clone, Default)]
@@ -81,6 +82,11 @@ impl WeftTransport for Fake {
         let token = PublishToken(self.next);
         self.next += 1;
         let mut b = self.broker.lock().unwrap();
+        if b.ack_limit.is_some_and(|limit| b.acks.len() >= limit) {
+            return Err(WeftTransportError::Publish(Box::new(std::io::Error::from(
+                std::io::ErrorKind::WouldBlock,
+            ))));
+        }
         b.sent.push((
             topic.to_owned(),
             String::from_utf8(payload).unwrap(),
@@ -329,5 +335,54 @@ fn window_and_ack_timeout_are_bounded() {
     assert_eq!(
         bad(PublisherConfig { poll: zero, ..ok }),
         PublisherConfigError::Poll(zero)
+    );
+}
+
+#[tokio::test]
+async fn birth_and_clearing_many_topics_fit_a_single_unconsumed_acknowledgement() {
+    let dir = tempfile::tempdir().unwrap();
+    let t = Fake::default();
+    t.broker.lock().unwrap().ack_limit = Some(1);
+    let settings = kyubi_mqtt::MqttSettings {
+        window: 1,
+        ack_capacity: 1,
+        ..Default::default()
+    };
+    let mut p = WeftPublisher::open_with_settings(
+        t.clone(),
+        encoder as Enc,
+        PositionFile::new(dir.path().join("weft.pos")),
+        sample_log(),
+        PublisherConfig {
+            window: 1,
+            ..config()
+        },
+        settings,
+    )
+    .unwrap()
+    .with_status(STATUS);
+    let mut log = log_with(3).await;
+    assert!(p.birth(&mut log).await);
+    assert!(t.broker.lock().unwrap().acks.is_empty());
+    assert_eq!(
+        p.persisted(),
+        None,
+        "birth must not advance the sealed-data position"
+    );
+    let topics = (0..7).map(|n| format!("vacated/{n}")).collect::<Vec<_>>();
+    assert!(p.clear(&topics, Duration::from_secs(1)).await);
+    assert_eq!(
+        t.sent()
+            .iter()
+            .filter(|(topic, payload, retained)| topics.contains(topic)
+                && payload.is_empty()
+                && *retained)
+            .count(),
+        topics.len()
+    );
+    assert_eq!(
+        p.persisted(),
+        None,
+        "administrative PUBACKs are not data acknowledgements"
     );
 }

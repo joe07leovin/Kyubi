@@ -18,6 +18,7 @@ use crate::{mapping_bundle, mapping_commit};
 // One captured edit context and planner for read-settings transactions. The
 // terminal adapter supplies its retained-draft guard and network probing only.
 struct EditingSettings {
+    owner: Option<String>,
     source: Option<SignalKey>,
     store: PathBuf,
     opening: kyubi_core::connection_setup::SetupDraft,
@@ -48,7 +49,7 @@ fn prepare_settings_candidate(
 ) -> anyhow::Result<(AdditionalConnection, Channels, String)> {
     Channels::load(config)?;
     anyhow::ensure!(
-        crate::state::dir(config).join(crate::state::STORE) == editing.store,
+        crate::state::store(config) == editing.store,
         "Workspace location changed; reopen the settings editor"
     );
     let store = editing.store.clone();
@@ -64,7 +65,48 @@ fn prepare_settings_candidate(
     );
     let retained = retained_guard(config, &store)?;
     let mut collection = capture(config, &store)?;
-    let summary = if let Some(source) = &editing.source {
+    let summary = if let Some(owner_id) = &editing.owner {
+        let registration = crate::adapter_settings::component_owner(owner_id)?;
+        let document = toml::to_string(&connection_document(&config_text(config)?, &collection)?)?;
+        let before = registration
+            .owner
+            .read(&document)
+            .map_err(anyhow::Error::msg)?;
+        let overlaid = registration
+            .owner
+            .overlay(&document, draft)
+            .map_err(anyhow::Error::msg)?;
+        let after = registration
+            .owner
+            .read(&overlaid)
+            .map_err(anyhow::Error::msg)?;
+        let details = registration
+            .owner
+            .changes(&before, &after)
+            .map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(!details.is_empty(), "No settings changed");
+        let base = registration
+            .owner
+            .read(&config_text(config)?)
+            .map_err(anyhow::Error::msg)?;
+        collection
+            .component_settings
+            .retain(|settings| &settings.adapter != owner_id);
+        let inheritance = if after == base {
+            "Restore the base configuration's settings; no component override remains"
+        } else {
+            collection.component_settings.push(after);
+            "Reviewed component settings override the bound base configuration"
+        };
+        format!(
+            "{}\n{details}\n{inheritance}",
+            registration
+                .owner
+                .declaration()
+                .map_err(anyhow::Error::msg)?
+                .label
+        )
+    } else if let Some(source) = &editing.source {
         let schema = declared_setup_schema(
             kyubi_connectors::opcua::SOURCE_SETUP_DECLARATION,
             crate::settings::effective(config)?
@@ -130,7 +172,10 @@ fn prepare_settings_candidate(
         .map_err(anyhow::Error::msg)?
     };
     anyhow::ensure!(!summary.is_empty(), "No settings changed");
-    let candidate = connection_change(config, &store, collection, retained, summary.clone())?;
+    let mut candidate = connection_change(config, &store, collection, retained, summary.clone())?;
+    if editing.owner.is_some() {
+        candidate.evidence_name = "component-settings.toml";
+    }
     let active = validate_collection(config, &candidate.collection)?;
     Ok((candidate, active, summary))
 }
@@ -146,6 +191,7 @@ fn declared_setup_schema(
 
 // Shared revision actions: UI and file workflows reuse the existing transaction.
 struct AdditionalConnection {
+    evidence_name: &'static str,
     store: PathBuf,
     digest: String,
     collection_base: String,
@@ -178,6 +224,7 @@ fn connection_change(
         &retained,
     ))?);
     Ok(AdditionalConnection {
+        evidence_name: "connection-proposal.toml",
         store: store.to_owned(),
         digest,
         mapping_base,
@@ -201,7 +248,7 @@ fn commit_connection_change(
     let change = kyubi_core::MappingChange {
         by: crate::mapping_history::who(by)?,
         at: crate::log_view::now(),
-        file: "connection-proposal.toml".into(),
+        file: candidate.evidence_name.into(),
         added: 0,
         changed: 0,
         removed: 0,
@@ -230,6 +277,9 @@ pub(crate) struct Collection {
     pub version: u32,
     /// Binds non-channel adapter settings without copying credentials to a draft.
     pub config_digest: String,
+    /// Credential-free requests supplied by registered configuration owners.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub component_settings: Vec<kyubi_core::connection_setup::SetupDraft>,
     pub devices: Vec<Device>,
     /// Reviewed OPC UA additions live with collection intent in the same bundle.
     /// Absent in older revisions; empty additions preserve their serialized shape.
@@ -421,6 +471,20 @@ fn connection_document(text: &str, collection: &Collection) -> anyhow::Result<to
         .apply_to_document(device)
         .map_err(anyhow::Error::msg)?;
     }
+    let mut owners = BTreeSet::new();
+    for requested in &collection.component_settings {
+        anyhow::ensure!(
+            owners.insert(&requested.adapter),
+            "Duplicate component settings owner"
+        );
+        let registration = crate::adapter_settings::component_owner(&requested.adapter)?;
+        let serialized = registration
+            .owner
+            .overlay(&toml::to_string(&document)?, requested)
+            .map_err(anyhow::Error::msg)?;
+        document = toml::from_str(&serialized)
+            .map_err(|_| anyhow!("Component settings owner returned an invalid configuration"))?;
+    }
     Ok(document)
 }
 
@@ -430,11 +494,17 @@ fn overlay_channels(
     collection: &Collection,
     enabled_only: bool,
 ) -> anyhow::Result<Channels> {
-    let devices = document
+    let Some(devices) = document
         .get_mut("opcua")
         .and_then(|v| v.get_mut("device"))
         .and_then(toml::Value::as_array_mut)
-        .ok_or_else(|| anyhow!("collection needs configured OPC UA connections"))?;
+    else {
+        anyhow::ensure!(
+            collection.devices.is_empty(),
+            "Collection references unconfigured sources; reopen and review"
+        );
+        return parse_collection_document(config, document, collection);
+    };
     let mut requested = BTreeMap::new();
     for device in &collection.devices {
         if requested
@@ -502,7 +572,14 @@ fn overlay_channels(
     if let Some((id, _)) = requested.first_key_value() {
         return Err(anyhow!("unknown collection connection {id}"));
     }
-    let mut channels = Channels::parse(&toml::to_string(&document)?)?;
+    parse_collection_document(config, document, collection)
+}
+fn parse_collection_document(
+    config: &Path,
+    document: &toml::Value,
+    collection: &Collection,
+) -> anyhow::Result<Channels> {
+    let mut channels = Channels::parse(&toml::to_string(document)?)?;
     // Keep established native diagnostics first, then enforce the same declared
     // source-field schema as the editor, including disabled catalog entries.
     for device in &collection.devices {
@@ -532,6 +609,8 @@ fn settings_change_details(
     before: &Collection,
     after: &Collection,
 ) -> anyhow::Result<Vec<(String, String)>> {
+    let before_components = &before.component_settings;
+    let after_components = &after.component_settings;
     let prior_channels = &before.devices;
     let next_channels = &after.devices;
     let text = config_text(config)?;
@@ -599,6 +678,36 @@ fn settings_change_details(
             if !summary.is_empty() {
                 changes.push((format!("{} / {node}", device.id), summary));
             }
+        }
+    }
+    let owners: BTreeSet<_> = before_components
+        .iter()
+        .chain(after_components.iter())
+        .map(|settings| settings.adapter.as_str())
+        .collect();
+    for id in owners {
+        let registration = crate::adapter_settings::component_owner(id)?;
+        let prior = registration
+            .owner
+            .read(&toml::to_string(&before)?)
+            .map_err(anyhow::Error::msg)?;
+        let next = registration
+            .owner
+            .read(&toml::to_string(&after)?)
+            .map_err(anyhow::Error::msg)?;
+        let details = registration
+            .owner
+            .changes(&prior, &next)
+            .map_err(anyhow::Error::msg)?;
+        if !details.is_empty() {
+            changes.push((
+                registration
+                    .owner
+                    .declaration()
+                    .map_err(anyhow::Error::msg)?
+                    .label,
+                details,
+            ));
         }
     }
     Ok(changes)
@@ -675,6 +784,7 @@ pub(crate) fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection>
         version: 1,
         opcua_connections: Vec::new(),
         opcua_settings: Vec::new(),
+        component_settings: Vec::new(),
         config_digest: mapping_commit::digest_of(config_text(config)?.as_bytes()),
         devices: channels
             .opcua
@@ -908,3 +1018,161 @@ mod tests;
 
 #[path = "workspace_ui.rs"]
 pub(crate) mod ui;
+
+fn component_edit(
+    config: &Path,
+    id: &str,
+) -> anyhow::Result<(
+    EditingSettings,
+    kyubi_core::connection_setup::SettingsEditor,
+)> {
+    Channels::load(config)?;
+    let registration = crate::adapter_settings::component_owner(id)?;
+    let store = crate::state::store(config);
+    if let Some(parent) = store.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let _revision = crate::mapping_export::lock_destination(&store)?;
+    mapping_commit::verify_active(&store)?;
+    let collection = capture(config, &store)?;
+    let document = toml::to_string(&connection_document(&config_text(config)?, &collection)?)?;
+    let opening = registration
+        .owner
+        .read(&document)
+        .map_err(anyhow::Error::msg)?;
+    let adapter = registration
+        .owner
+        .declaration()
+        .map_err(anyhow::Error::msg)?;
+    adapter
+        .validate_draft_details(&opening)
+        .map_err(anyhow::Error::msg)?;
+    let base = collection_head(config, &store)?;
+    let context=kyubi_core::connection_setup::SetupReport {summary:"Edit adapter operating settings".into(),details:vec![
+        ("Owner".into(),adapter.label.clone()),
+        ("Scope".into(),"Requested policy only; endpoints, credentials, trust, sources and mappings stay fixed".into()),
+        ("Activation".into(),"Test, review and confirm. Runtime validates the saved revision before replacing publishing workers; inspect activation status. Saving is not activation proof.".into())
+    ]};
+    Ok((
+        EditingSettings {
+            owner: Some(id.into()),
+            source: None,
+            store,
+            opening: opening.clone(),
+            base,
+            pending: None,
+            tested: None,
+        },
+        kyubi_core::connection_setup::SettingsEditor {
+            adapter,
+            draft: opening,
+            context,
+        },
+    ))
+}
+
+fn component_declaration(
+    config: &Path,
+    owner: &dyn kyubi_core::connection_setup::ConfigurationSettingsOwner,
+) -> anyhow::Result<kyubi_config::setup::Declaration> {
+    let model = kyubi_core::connection_setup::SetupDeclaration {
+        format_version: kyubi_core::connection_setup::DECLARATION_VERSION,
+        adapter: owner.declaration().map_err(anyhow::Error::msg)?,
+    };
+    Ok(kyubi_config::setup::declaration_toml(
+        toml::to_string(&model)?.as_bytes(),
+        crate::settings::effective(config)?
+            .runtime
+            .runtime_input_max_bytes,
+    )?)
+}
+/// File and terminal edits share capture, owner validation and the same revision transaction.
+pub(crate) fn component_settings_command(
+    config: &Path,
+    command: &crate::cli::ComponentSettingsCommand,
+) -> anyhow::Result<()> {
+    use crate::cli::ComponentSettingsCommand;
+    match command {
+        ComponentSettingsCommand::List => {
+            let mut table = crate::style::table(&["Implementation", "Configuration owner"]);
+            for (id, registration) in crate::adapter_settings::component_settings()? {
+                table.add_row([
+                    id,
+                    registration
+                        .owner
+                        .declaration()
+                        .map_err(anyhow::Error::msg)?
+                        .label,
+                ]);
+            }
+            println!(
+                "{table}\nConfiguration owners only. No package was installed and no connection was added."
+            );
+        }
+        ComponentSettingsCommand::Export { owner, out } => {
+            let (editing, editor) = component_edit(config, owner)?;
+            let registration = crate::adapter_settings::component_owner(owner)?;
+            let declaration = component_declaration(config, registration.owner.as_ref())?;
+            let mut file = kyubi_config::setup::DraftDocument::new(&declaration)?;
+            file.expected_revision = Some(editing.base);
+            file.draft = editor.draft;
+            let encoded = file.encode(
+                crate::settings::effective(config)?
+                    .runtime
+                    .runtime_input_max_bytes,
+            )?;
+            crate::adapter_settings::write_new(out, &encoded)?;
+            println!(
+                "Exported current component policy with schema and workspace revision bindings. Edit, then preview with workspace settings apply. Nothing was activated."
+            );
+        }
+        ComponentSettingsCommand::Apply { file, confirm, by } => {
+            Channels::load(config)?;
+            let budget = crate::settings::effective(config)?
+                .runtime
+                .runtime_input_max_bytes;
+            let bytes = crate::adapter_settings::read(file, budget)?;
+            let envelope: kyubi_config::setup::DraftDocument = toml::from_str(
+                std::str::from_utf8(&bytes)
+                    .map_err(|_| anyhow!("Component settings file must be UTF-8"))?,
+            )
+            .map_err(|_| anyhow!("Invalid component settings file schema"))?;
+            let registration = crate::adapter_settings::component_owner(&envelope.draft.adapter)?;
+            let declaration = component_declaration(config, registration.owner.as_ref())?;
+            let file = kyubi_config::setup::DraftDocument::parse(&bytes, &declaration, budget)?;
+            let (editing, _) = component_edit(config, &file.draft.adapter)?;
+            anyhow::ensure!(
+                file.expected_revision.as_deref() == Some(editing.base.as_str()),
+                "Workspace configuration changed or revision binding is missing; export and review again"
+            );
+            let (candidate, _, details) = prepare_settings_candidate(
+                config,
+                &editing,
+                &file.draft,
+                ui::retained_connection_guard,
+            )?;
+            let review = mapping_commit::digest_of(&serde_json::to_vec(&(
+                "kyubi-component-settings-file-v1",
+                &bytes,
+                &candidate.digest,
+            ))?);
+            println!("{details}\nSettings review: {review}");
+            if let Some(expected) = confirm {
+                anyhow::ensure!(
+                    expected == &review,
+                    "Settings file or workspace changed; preview these exact bytes again"
+                );
+                let digest = candidate.digest.clone();
+                commit_connection_change(config, candidate, &digest, by.as_deref())?;
+                println!(
+                    "Component policy stored. A running collector validates it before replacing publishing workers; inspect activation status. Saving alone is not activation proof."
+                );
+            } else {
+                println!(
+                    "Preview only. Pass --confirm with the settings-review digest to store these exact requested bytes."
+                );
+            }
+        }
+    }
+    Ok(())
+}

@@ -16,9 +16,6 @@ use serde::Deserialize;
 /// Default MQTT port without and with TLS.
 const PORT: u16 = 1883;
 const TLS_PORT: u16 = 8883;
-/// Default bound on each shutdown phase (drain, offline publish).
-pub const DEFAULT_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
-
 /// `[weft]` as written.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,11 +33,12 @@ pub(crate) struct WeftSection {
     sparkplug_group: Option<String>,
     sparkplug_edge_node: Option<String>,
     client_id: Option<String>,
-    window: Option<usize>,
+    window: Option<u64>,
     ack_timeout_ms: Option<u64>,
-    failover_after: Option<u32>,
+    failover_after: Option<u64>,
     shutdown_timeout_ms: Option<u64>,
     keepalive_s: Option<u64>,
+    tuning: Option<kyubi_mqtt::MqttSettings>,
     #[serde(default)]
     publish_unmapped: bool,
     #[serde(default)]
@@ -186,6 +184,7 @@ impl Selection {
 /// `[weft]`, validated. Present only when `enabled = true`.
 #[derive(Debug, Clone)]
 pub(crate) struct WeftConfig {
+    pub mqtt: kyubi_mqtt::MqttSettings,
     pub json: bool,
     /// Group and edge node, when the Sparkplug face is on.
     pub sparkplug: Option<(SparkplugId, SparkplugId)>,
@@ -251,19 +250,29 @@ impl WeftSection {
                 .map(|p| PathPrefix::parse(p).map_err(|e| anyhow!("[weft] {what}: {e}")))
                 .collect()
         };
-        let window = self.window.unwrap_or(32);
-        let ack_timeout = Duration::from_millis(self.ack_timeout_ms.unwrap_or(10_000));
-        let failover_after = self.failover_after.unwrap_or(3);
-        if failover_after == 0 {
-            bail!("[weft] failover_after must be at least 1");
+        let mqtt = kyubi_mqtt::MqttSettings::resolve(
+            self.tuning,
+            kyubi_mqtt::LegacyMqttSettings {
+                window: self.window,
+                ack_timeout_ms: self.ack_timeout_ms,
+                failover_after: self.failover_after,
+                shutdown_timeout_ms: self.shutdown_timeout_ms,
+                keepalive_s: self.keepalive_s,
+            },
+        )
+        .map_err(anyhow::Error::msg)?;
+        if sparkplug.is_some() {
+            mqtt.validate_sparkplug_session()
+                .map_err(anyhow::Error::msg)?;
         }
-        let shutdown_timeout = self
-            .shutdown_timeout_ms
-            .map_or(DEFAULT_SHUTDOWN_TIMEOUT, Duration::from_millis);
-        if shutdown_timeout.is_zero() || shutdown_timeout > Duration::from_secs(60) {
-            bail!("[weft] shutdown_timeout_ms must be 1..=60000");
-        }
+        let window = usize::try_from(mqtt.window)
+            .map_err(|_| anyhow!("Publishing window exceeds this platform's capacity"))?;
+        let ack_timeout = Duration::from_millis(mqtt.ack_timeout_ms);
+        let failover_after = u32::try_from(mqtt.failover_after)
+            .map_err(|_| anyhow!("Failover attempts exceed their declared representation"))?;
+        let shutdown_timeout = Duration::from_millis(mqtt.shutdown_timeout_ms);
         let config = WeftConfig {
+            mqtt,
             json: self.json,
             sparkplug,
             brokers,
@@ -274,7 +283,7 @@ impl WeftSection {
             ack_timeout,
             failover_after,
             shutdown_timeout,
-            keepalive: Duration::from_secs(self.keepalive_s.unwrap_or(30)),
+            keepalive: Duration::from_secs(mqtt.keepalive_s),
             selection: Selection {
                 allow: prefixes("allow", self.allow)?,
                 deny: prefixes("deny", self.deny)?,
@@ -283,7 +292,7 @@ impl WeftSection {
         };
         config
             .publisher()
-            .validate()
+            .validate_with_settings(mqtt)
             .map_err(|e| anyhow!("[weft] {e}"))?;
         Ok(Some(config))
     }
@@ -296,7 +305,7 @@ impl WeftConfig {
         kyubi_mqtt::PublisherConfig {
             window: self.window,
             ack_timeout: self.ack_timeout,
-            poll: Duration::from_millis(200).min(self.ack_timeout),
+            poll: Duration::from_millis(self.mqtt.poll_ms).min(self.ack_timeout),
         }
     }
 }

@@ -7,7 +7,7 @@ use kyubi_core::{BrokerAddr, WeftTransportError};
 use crate::transport::MqttWeftTransport;
 
 /// Default consecutive connection failures before moving to the next broker.
-pub const DEFAULT_FAILOVER_AFTER: u32 = 3;
+pub const DEFAULT_FAILOVER_AFTER: u32 = crate::DEFAULT_SETTINGS.failover_after as u32;
 
 /// TLS material for brokers configured with TLS on (ADR 0018, Config).
 #[derive(Clone)]
@@ -111,6 +111,7 @@ impl std::fmt::Debug for Credentials {
 /// Builds an [`MqttWeftTransport`].
 #[derive(Debug, Clone)]
 pub struct MqttWeftTransportBuilder {
+    pub(crate) settings: crate::MqttSettings,
     pub(crate) client_id: String,
     pub(crate) brokers: Vec<BrokerAddr>,
     pub(crate) tls: Option<TlsOptions>,
@@ -125,15 +126,25 @@ impl MqttWeftTransportBuilder {
     /// Starts a builder for the given MQTT client id.
     pub fn new(client_id: impl Into<String>) -> Self {
         Self {
+            settings: crate::MqttSettings::default(),
             client_id: client_id.into(),
             brokers: Vec::new(),
             tls: None,
-            keepalive: Duration::from_secs(30),
-            connect_timeout: Duration::from_secs(10),
+            keepalive: Duration::from_secs(crate::DEFAULT_SETTINGS.keepalive_s),
+            connect_timeout: Duration::from_millis(crate::DEFAULT_SETTINGS.connect_timeout_ms),
             failover_after: DEFAULT_FAILOVER_AFTER,
             will_retain: true,
             credentials: None,
         }
+    }
+
+    /// Capture one declared policy before constructing transport resources.
+    pub fn settings(mut self, settings: crate::MqttSettings) -> Self {
+        self.keepalive = Duration::from_secs(settings.keepalive_s);
+        self.connect_timeout = Duration::from_millis(settings.connect_timeout_ms);
+        self.failover_after = settings.failover_after as u32;
+        self.settings = settings;
+        self
     }
 
     /// Sets the username and password sent on every connect.
@@ -197,6 +208,24 @@ impl MqttWeftTransportBuilder {
     /// Builds the transport. Fails if the failover list is empty or
     /// `failover_after` is 0.
     pub fn build(self) -> Result<MqttWeftTransport, WeftTransportError> {
+        self.settings
+            .validate()
+            .map_err(|_| WeftTransportError::InvalidConfig("Invalid MQTT operating policy"))?;
+        // MQTT encodes keepalive as whole seconds in an unsigned 16-bit field.
+        if self.keepalive.subsec_nanos() != 0 || self.keepalive.as_secs() > u64::from(u16::MAX) {
+            return Err(WeftTransportError::InvalidConfig(
+                "Keepalive must fit whole MQTT wire seconds",
+            ));
+        }
+        if self.connect_timeout.is_zero()
+            || std::time::Instant::now()
+                .checked_add(self.connect_timeout)
+                .is_none()
+        {
+            return Err(WeftTransportError::InvalidConfig(
+                "Invalid broker connect deadline",
+            ));
+        }
         if self.brokers.is_empty() {
             return Err(WeftTransportError::NoBrokers);
         }

@@ -126,6 +126,7 @@ pub struct SetupDraft {
     /// Installed adapter identity.
     pub adapter: String,
     /// Settings keyed by machine identity, never by display order.
+    #[serde(deserialize_with = "unique_settings_values")]
     pub values: BTreeMap<String, String>,
 }
 impl std::fmt::Debug for SetupDraft {
@@ -385,4 +386,124 @@ pub struct SettingsEditor {
     pub draft: SetupDraft,
     /// Structured, immutable context, accessible in details.
     pub context: SetupReport,
+}
+
+/// Owner of component settings. It transforms captured documents, never performs
+/// storage or network I/O. The host owns revision, audit, budgets and supervision.
+pub trait ConfigurationSettingsOwner: Send + Sync {
+    /// Declared requirements for this independently identified implementation.
+    fn declaration(&self) -> Result<SetupAdapter, String>;
+    /// Read requested values from the captured effective configuration.
+    fn read(&self, configuration: &str) -> Result<SetupDraft, String>;
+    /// Overlay only owned settings in memory; the original file stays unchanged.
+    fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, String>;
+    /// Labelled before/after review, using the same declared field validation.
+    fn changes(&self, before: &SetupDraft, after: &SetupDraft) -> Result<String, String> {
+        let schema = self.declaration()?;
+        schema.validate_draft_details(before)?;
+        schema.validate_draft_details(after)?;
+        let mut lines = Vec::new();
+        for field in &schema.fields {
+            let prior = before.values.get(&field.id).map_or("", String::as_str);
+            let next = after.values.get(&field.id).map_or("", String::as_str);
+            if prior != next {
+                let unit = match &field.kind {
+                    SetupValueKind::Unsigned { unit, .. }
+                    | SetupValueKind::Decimal { unit, .. } => unit.as_str(),
+                    _ => "",
+                };
+                lines.push(
+                    format!(
+                        "{}: {} → {} {}",
+                        field.label,
+                        field.display_value(prior),
+                        field.display_value(next),
+                        unit
+                    )
+                    .trim_end()
+                    .to_owned(),
+                );
+            }
+        }
+        Ok(lines.join("\n"))
+    }
+}
+
+fn unique_settings_values<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, String>, D::Error> {
+    struct Values;
+    impl<'de> serde::de::Visitor<'de> for Values {
+        type Value = BTreeMap<String, String>;
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("unique setting names and string values")
+        }
+        fn visit_map<M: serde::de::MapAccess<'de>>(
+            self,
+            mut map: M,
+        ) -> Result<Self::Value, M::Error> {
+            let mut values = BTreeMap::new();
+            while let Some((name, value)) = map.next_entry::<String, String>()? {
+                if values.insert(name, value).is_some() {
+                    return Err(serde::de::Error::custom(
+                        "Duplicate setting names are not allowed",
+                    ));
+                }
+            }
+            Ok(values)
+        }
+    }
+    deserializer.deserialize_map(Values)
+}
+
+#[cfg(test)]
+mod settings_value_tests {
+    use super::*;
+    #[test]
+    fn optional_blank_values_are_reviewed_but_missing_machine_keys_are_rejected() {
+        struct Owner;
+        impl ConfigurationSettingsOwner for Owner {
+            fn declaration(&self) -> Result<SetupAdapter, String> {
+                serde_json::from_value(serde_json::json!({
+                    "id":"optional-owner", "label":"Optional policy", "description":"Test review",
+                    "fields":[{"id":"optional", "label":"Optional", "help":"May be omitted", "required":false, "max_bytes":8}], "actions":[]
+                })).map_err(|_| "Invalid fixture declaration".into())
+            }
+            fn read(&self, _: &str) -> Result<SetupDraft, String> {
+                Err("Fixture has no runtime".into())
+            }
+            fn overlay(&self, _: &str, _: &SetupDraft) -> Result<String, String> {
+                Err("Fixture has no runtime".into())
+            }
+        }
+        let mut before = SetupDraft {
+            adapter: "optional-owner".into(),
+            values: BTreeMap::new(),
+        };
+        assert!(Owner.changes(&before, &before).is_err());
+        before.values.insert("optional".into(), String::new());
+        assert_eq!(Owner.changes(&before, &before).unwrap(), "");
+        let mut after = before.clone();
+        after.values.insert("optional".into(), "enabled".into());
+        assert!(Owner.changes(&before, &after).unwrap().contains("enabled"));
+    }
+
+    #[test]
+    fn duplicate_machine_keys_are_rejected_without_echoing_values() {
+        let error = serde_json::from_str::<SetupDraft>(
+            r#"{"adapter":"test","values":{"a":"sensitive-first","a":"sensitive-second"}}"#,
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("Duplicate setting"));
+        assert!(!error.contains("sensitive"));
+        let old = SetupDraft {
+            adapter: "test".into(),
+            values: [("a".into(), "1".into())].into(),
+        };
+        assert_eq!(
+            serde_json::from_slice::<SetupDraft>(&serde_json::to_vec(&old).unwrap()).unwrap(),
+            old
+        );
+    }
 }

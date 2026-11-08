@@ -20,6 +20,7 @@ pub struct SetupScreen {
     draft: Option<SetupDraft>,
     immutable: Vec<String>,
     editing: bool,
+    component: bool,
     context: Option<SetupReport>,
     field: usize,
     pending: bool,
@@ -37,7 +38,17 @@ pub struct SetupScreen {
 impl SetupScreen {
     /// Keep focus on the edited source after the shared save action.
     pub fn is_source_edit(&self) -> bool {
+        self.context.is_some() && !self.component
+    }
+    /// Retain the current signal selection when any owner-bound policy closes.
+    pub fn preserves_selection(&self) -> bool {
         self.context.is_some()
+    }
+    /// Existing component policy picker, separate from ingress installation/setup.
+    pub fn for_components(adapters: Vec<SetupAdapter>) -> Self {
+        let mut form = Self::new(adapters);
+        form.component = true;
+        form
     }
     /// Reuse the form for an owner-bound source; identity is not editable input.
     pub fn for_source(
@@ -96,6 +107,7 @@ impl SetupScreen {
             draft: None,
             immutable: Vec::new(),
             editing: false,
+            component: false,
             context: None,
             field: 0,
             pending: false,
@@ -283,6 +295,19 @@ impl SetupScreen {
                         .min(self.adapters.len().saturating_sub(1))
                 }
                 KeyCode::Enter => {
+                    if self.component {
+                        match io
+                            .edit_component_settings(&adapter.id)
+                            .and_then(Self::for_source)
+                        {
+                            Ok(mut form) => {
+                                form.component = true;
+                                *self = form;
+                            }
+                            Err(error) => self.result = Some(Err(error)),
+                        }
+                        return false;
+                    }
                     match adapter.initial_draft() {
                         Ok(draft) => self.draft = Some(draft),
                         Err(error) => self.result = Some(Err(error.into())),
@@ -329,9 +354,13 @@ impl SetupScreen {
                 self.action_report = true;
             }
             KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                self.actions_open = true;
-                self.action_cursor = 0;
-                self.result = None;
+                if adapter.actions.is_empty() {
+                    self.result = Some(Err("This configuration owner has no preparation actions. Edit values, Enter checks them, Ctrl+R reviews changes.".into()));
+                } else {
+                    self.actions_open = true;
+                    self.action_cursor = 0;
+                    self.result = None;
+                }
             }
             KeyCode::Tab | KeyCode::Down => self.field = (self.field + 1) % adapter.fields.len(),
             KeyCode::BackTab | KeyCode::Up => {
@@ -431,13 +460,17 @@ impl SetupScreen {
             "Details"
         } else if self.draft.is_some() {
             "Settings"
+        } else if self.component {
+            "Choose owner"
         } else {
             "Choose adapter"
         };
         frame.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(
-                    if self.context.is_some() {
+                    if self.component {
+                        "Component settings  "
+                    } else if self.context.is_some() {
                         "Edit source  "
                     } else if self.editing {
                         "Edit connection  "
@@ -539,7 +572,14 @@ impl SetupScreen {
                     rows,
                     [Constraint::Percentage(25), Constraint::Percentage(75)],
                 )
-                .block(panel(" Installed adapters ", t)),
+                .block(panel(
+                    if self.component {
+                        " Configuration owners "
+                    } else {
+                        " Installed adapters "
+                    },
+                    t,
+                )),
                 sections[1],
                 &mut TableState::default().with_selected(Some(self.selected)),
             );
@@ -547,7 +587,7 @@ impl SetupScreen {
         let mut lines = Vec::new();
         if self.pending {
             lines.push(Line::styled(
-                    if self.working_action {"Applying the approved local action… Esc leaves it running in the background."} else {"Testing connection… Esc leaves the form; the bounded test finishes in the background."},
+                    if self.working_action {"Applying the approved local action… Esc leaves it running in the background."} else if self.component {"Checking settings… Esc leaves the form; the bounded check finishes in the background."} else {"Testing connection… Esc leaves the form; the bounded test finishes in the background."},
                 t.warning(),
             ));
         } else if let Some(result) = &self.result {
@@ -588,7 +628,11 @@ impl SetupScreen {
             } else if self.draft.is_some() {
                 "Tab Field | ←→ Choice | Ctrl+P Prepare | Enter Test | Ctrl+R Review | Esc Back"
             } else {
-                "↑↓ Select adapter | Enter Configure | Esc Back"
+                if self.component {
+                    "↑↓ Select owner | Enter Edit settings | Esc Back"
+                } else {
+                    "↑↓ Select adapter | Enter Configure | Esc Back"
+                }
             },
             t.accent(),
         );

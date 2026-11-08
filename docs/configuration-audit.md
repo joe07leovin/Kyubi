@@ -2,6 +2,175 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### MQTT debug redaction prerequisite
+
+Private main 485f782/status/origin and rules rechecked during publishing review.
+Evidence: TlsOptions derives Debug over client_auth_pem, including its private
+key vector; MqttWeftTransportBuilder also derives Debug. No observed external
+exposure is asserted. Adapter owns diagnostic formatting; shared code, settings,
+certificate material, handshake and data formats need no changes. Acceptance:
+formatted TLS options and enclosing builder must never contain the key/certificate
+byte vectors, while accessors retain exact input. Add a targeted regression,
+native fmt/MQTT Clippy/test and commit this bug separately. No new tunable,
+dependency, TUI flow or additional trust/approval operation applies.
+
+### Active publishing configuration closure
+
+Before editing: main 485f782, private Kyubi origin and user-owned settings.rs /
+local-demo.ps1 reverified; rules, Windows guide and ADR 0018 reread. The complete
+carried-forward configuration and plug-and-play contracts below remain the
+acceptance checklist. This work closes publishing paths, not the whole milestone
+until every remaining owner is verified. No openMAINT write-back work is included.
+
+Evidence: [weft] file overrides exist but F1 has no publishing-settings action.
+Builder defaults, transport retry/flush/request/measurement capacities and
+PublisherConfig defaults/admission are scattered. The pinned MQTT client's
+packet, network, in-flight and session defaults also affect actual operation.
+Ack/session channels are unbounded; topic clearing publishes the entire set
+before consuming acknowledgements. Merely replacing their channel constructor
+would introduce overflow/deadlock and is not an acceptable resource fix.
+
+Acceptance: native MQTT owns a declared captured settings snapshot with meaning,
+unit, default, validation and activation for every affected operating value.
+Preserve legacy [weft] values and public callers; retain protocol QoS/packet IDs,
+face-specific retention and WAL/position formats. Add no new store/service or
+vendor controls to shared UI/core. A generic owner port supplies declared form,
+read/overlay/labelled review; composition registers the concrete owner. The
+existing immutable collection revision, config binding, lock, audit/CAS and
+retained-draft protections carry credential-free component requests. Historical
+empty revisions serialize unchanged; reject unknown/duplicate owners/fields,
+stale/forged edits and invalid/corrupt inputs without activation. Raw config stays
+unchanged and credentials/trust/connection/selection remain separately owned.
+
+Normal operator path: F1 publishing settings -> declared owner -> edit -> bounded
+read-only test (explicitly distinguish disabled-policy validation from broker
+connectivity) -> labelled exact review -> confirm -> close/reopen. The file path
+uses the same schema/update action and exact settings-review digest. Non-default
+values must reach real JSON and Sparkplug publishing, with independent broker
+readback and persisted position/WAL evidence. Exercise failed activation,
+disconnect/recovery, constrained queues, cancellation and no silent loss. Keep
+broker-ack position advancement contiguous. Reuse existing publisher/transport and
+supervision, fixing their queue interaction rather than introducing another loop.
+Run pinned scoped native fmt/Clippy/tests and appropriate portable gate; only then
+commit coherent changes. Installed-package hosting and remaining Python/native/
+theme groups remain explicitly unfinished; they are not waived or renamed.
+
+### Publishing evidence and remaining qualification
+
+- VERIFIED scope/boundaries: private main, authorized origin, existing settings.rs
+  and local-demo.ps1 excluded. MQTT owns metadata, typed validation, wire options
+  and production transport construction. Core owns an opaque settings-owner port;
+  TUI renders declared fields without MQTT keys. Composition registers an owner
+  separately from source/package registrations. No new dependency package,
+  revision store, delivery engine or command authority was introduced.
+- VERIFIED file/authority: current values export as a complete schema/revision-bound
+  candidate; exact-byte review/confirm shares the TUI planner and existing immutable
+  collection transaction. Numeric no-ops canonicalize, restoring base values removes
+  an override, and old empty component vectors are omitted from serialized revisions.
+  Legacy scalars resolve unchanged; competing legacy/table policy is rejected.
+  Unknown/duplicate fields/owners, invalid budgets and stale bindings fail closed.
+  The supported legacy active-store lookup is retained instead of assuming its
+  configured future migration destination. Original files/mappings/selection stay put.
+- VERIFIED operator/controller: normal Shell F1 P -> owner -> edit poll 200 to 73 ->
+  disabled-policy check -> Ctrl+R -> y -> reopen retains 73. It neither connects to
+  a broker nor claims that disabled-policy validation is connectivity. Native file
+  tests preview labelled changes, reject edited bytes with an old confirmation,
+  confirm exact bytes, reject a stale repeat and reopen the stored value. This is
+  operating-policy configuration, not broker/credential setup or package installation.
+- VERIFIED resources/reuse: admitted tokens include queued, in-flight and unconsumed
+  acknowledgements; cancelled/failed handoffs release reservations. Administrative
+  birth/clear uses bounded chunks and the existing deadline/ACK waiter. JSON and
+  Sparkplug share it; a one-token fixture births and clears seven topics without
+  advancing data position. Broker-session notifications are a bounded latched
+  resynchronization obligation, retaining any lost-session flag until consumed;
+  they are no longer an unbounded event counter. Observers still see transitions.
+  A second live connect retains its existing driver/session. No WAL/position/bdSeq
+  format, QoS, independent command approval or trust behavior changed.
+- VERIFIED native real runtime so far: disposable loopback simulator 64385 and
+  Mosquitto 59655, explicit simulator-only None acknowledgement, separate WAL/state.
+  Both faces used window=1 / ack_capacity=1 / request_capacity=2, poll=73 then an
+  audited revision to 89. Runtime selected bundle 0002, active digest
+  ba001c002bec44451ae7a87fbea3d7a0492cd9c93ca4d30df665801450a1887e at raw#153.
+  Invalid window=0 was rejected at raw#196 with that active digest retained;
+  restoring the original file reactivated the valid snapshot. Independent broker
+  readback decoded matching JSON/Sparkplug counter values, not just socket success.
+- VERIFIED recovery rehearsal: the initial Docker ephemeral-port restart changed
+  59655 to 54646, so it was invalid as a reconnect test. Only that disposable broker
+  was replaced with a fixed loopback binding. During its corrected outage, WAL
+  advanced from 371 to 404 while delivery positions stopped at 365. After restart,
+  both positions caught up beyond 436; an independent subscriber decoded matching
+  values 31214 through 31218 in both faces. After stopping only our rehearsal
+  process, verify found 796 records with matching sealed/acknowledged head
+  c68420435f2f87b22f5e4989feba64a55396fc5ff84b7271309fbea3ae3346e7.
+- VERIFIED security prerequisite: d6b5110 separately redacts TLS private/certificate
+  vectors from debug output; old behavior reproduced, new regression passed.
+  No external leak is asserted. Private keys and credentials were not exported.
+- VERIFIED native checks so far: pinned fmt, affected all-target Clippy with
+  warnings denied; 25 MQTT unit, 7 birth, 8 position, 3 gap, 6 Sparkplug cases;
+  2 core value cases, 7 file codec cases, 14 shared form and 4 screen cases;
+  49 workspace/backend cases. Four snapshots changed only settings guidance at
+  80x24/160x50; cell styles remain unchanged. Earlier optional-field test incorrectly
+  omitted a required machine key; it now verifies explicit optional blank values
+  and missing-key rejection. Earlier outdated snapshots were reviewed and updated;
+  failed runs are not counted as qualification.
+- VERIFIED native terminal: actual 80x24 F1 P -> owner -> poll 73 to 91 ->
+  Enter check -> Ctrl+R exact labelled review -> y -> reopen -> Ctrl+D retained
+  91 with full help; separate CLI export independently confirmed 91. Esc/Esc/q
+  exited normally. Captions then changed to Choose owner / Checking settings /
+  Checks; native form/screens/backend and affected Clippy reruns passed.
+- VERIFIED cancellation correction: a targeted pinned-SDK double-drain test
+  reproduced acceptance of a blocked async send before its caller resumed, leaving
+  an untracked request after cancellation. Handoff now uses atomic nonblocking
+  acceptance; retries wait only when nothing was accepted, bounded by declared
+  acknowledgement timeout and poll interval. That regression and a real-socket
+  request_capacity=1/window=3 test pass, without rejecting that supported setup.
+  Final native fmt, MQTT/bin all-target Clippy, 25 MQTT unit + birth/position/gap/
+  Sparkplug suites and exact file CLI regression passed. No per-reading schema I/O.
+- VERIFIED buffered-event correction: the pinned SDK can retain valid outgoing /
+  PUBACK events after a flush/read error sets network=None. A targeted old-epoch
+  test reproduced delayed handling until a new CONNACK; the driver now drains
+  those buffered events through its existing handlers before reconnecting. This
+  avoids assigning old events to new-session tokens. Native MQTT/bin all-target
+  Clippy, 25 MQTT unit plus birth/position/gap/Sparkplug tests and rebuild passed.
+- VERIFIED Linux: full Publishing deb54417b4e64a758fa79ba2ad70d532 includes the
+  cancellation correction and all controller/file/host checks. Configuration
+  bbdfdfc3c49c44669aa2261d5a79a198 covers final caption changes. The final SDK-event
+  delta passed PublishingTransport dbe9282640584b97ad268448550fc287. Earlier stopped
+  Docker and startup API 502/EOF runs are environment failures, not passing checks;
+  Docker was restored through its supported restart command without reset/deletion.
+- VERIFIED final native cancellation-safe binary: resumed the same 800-record WAL
+  after the interrupted Docker start, then delivered both faces. During a corrected
+  fixed-port broker outage, WAL advanced from 870 to 906 while both positions held
+  at 866. After restart both passed 946; independent readback decoded raw#939–944
+  as values 161–166 alongside Sparkplug DDATA. Final stopped-process verification
+  checked 961 records and matching sealed/ACKED head
+  b4b07e80bd59225fee675351c611814bfdd2209e9c7f0e8a76f90cef0433dc1d.
+  Original configuration bytes equal their saved original. A final normal runtime
+  recheck also covers the buffered-event correction before staging. That final
+  binary sealed through a broker outage from 1010 to 1067 while positions held
+  at 1013, then both delivery positions passed 1101. Independent JSON/Sparkplug
+  readback resumed; after stopping only our process, verify checked 1202 records
+  with matching sealed/ACKED head
+  08952a82bc205340989512e4d9ffe502f81904a9b3d1e2759c3d5e4f2f1f18a0.
+- Verification logs: native TEMP/kyubi-mqtt-{handoff-final,buffered-ack}-*.log;
+  Linux drivers TEMP/kyubi-mqtt-{handoff-linux-recovered,buffered-ack-linux}-driver.log.
+  No ignored/full-workspace tests ran. Full configuration/adapter acceptance
+  remains open below; these gates qualify the native publishing operating group.
+- Literal classification: settings defaults/ranges are adapter-owned declared policy;
+  packet IDs, remaining-length space, keepalive wire width, QoS and protocol flags
+  remain fixed definitions. Token increments/indexing/window subtraction and zero
+  OS-default sentinels are structural. Fixture values are test-only. The one-entry
+  session obligation is a structural latch, not a hidden queue-size tunable.
+- UNFINISHED complete configuration/plug-and-play contracts: remaining native SDK/
+  security-profile inventory, transitional Python profile/default parity, broader
+  theme editing, and installed native/external package/operator lifecycle proofs.
+  Publishing broker/credential/trust and face/selection input in the TUI also
+  remains open; the current owner exposes operating policy, not connection setup.
+  This native publishing owner does not close those items or prove a second
+  independent installed adapter. macOS/ARM/hardware/production/soak remain unqualified.
+- BLOCKED delivery: GitHub push of d6b5110 still returns Permission denied (publickey).
+  Local commits remain authorized; no successful push is claimed.
+
 ### First-connection empty-array prerequisite
 
 Before editing: private main e8d4abb/status/origin reverified and rules reread.
