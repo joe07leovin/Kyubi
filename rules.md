@@ -26,12 +26,24 @@ explicit user-visible outcome; it is not automatically a completed milestone.
   declared capabilities/ports, not name checks or vendor conditionals.
 - Identify compatibility, data/audit, security, resource and concurrency risks;
   choose the focused regression/workflow checks before implementing.
-- Record one acceptance checklist for the complete requested outcome in the
-  existing relevant task/roadmap document. Carry unfinished items across passes;
-  do not replace it with a smaller checklist after implementing only a component.
-  For a small fix, a concise task/commit record is sufficient. Do not create a
-  parallel tracking system. Link the applicable configuration/adapter contracts
-  below and identify which acceptance items this pass actually satisfies.
+- Read [the per-pass checklist](docs/development-checklist.md) and create or
+  resume a story in [docs/stories](docs/stories/README.md) from its template
+  before implementation edits. This applies to every pass, including small fixes,
+  tooling and documentation. Record observable numbered acceptance criteria,
+  scope/non-goals, ownership/reuse/variation, risks and the smallest sufficient
+  verification gate; set Ready before implementation. Existing authorization
+  permits proceeding without a new routine approval step.
+- The story is the canonical execution/evidence record for that pass, linked to
+  the existing task/roadmap's complete acceptance contract. It is not another
+  milestone backlog or permission to narrow the user's outcome. Carry unfinished
+  parent criteria across passes and identify the exact criteria satisfied here.
+  A small story may be concise; a supporting commit cannot close a missing
+  operator workflow. Follow the configuration/adapter contracts below.
+- Record necessary scope/acceptance/gate changes and their evidence before
+  dependent edits; do not silently weaken criteria. Unrelated findings stay in
+  their existing backlog. Close the story only with criterion-level evidence,
+  actual gate results and scoped delivery; name any delivery/qualification gaps.
+  These Markdown instructions are review gates, not automated enforcement.
 
 ### During implementation: enforce boundaries and usability
 
@@ -55,8 +67,8 @@ explicit user-visible outcome; it is not automatically a completed milestone.
 
 Review every item below against the final diff. Record PASS with concrete
 evidence, NOT APPLICABLE with a reason, or BLOCKED with the remaining work in
-the change's review/validation notes. Keep this proportionate; a short commit
-body or task report is sufficient, and no new reporting service is required.
+the pass story's closure notes. Keep this proportionate and link existing logs
+rather than copying them. No new reporting service is required.
 
 | Gate | Required evidence |
 |---|---|
@@ -296,8 +308,12 @@ enforcement or prove the implementation now complies.
   tests would miss the issue. Use disposable fixtures for writes and failure tests.
 - Use the pinned Rust toolchain in PowerShell. Reuse one Cargo target directory:
   CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2, KYUBI_SKIP_DOCKER_TESTS=1.
-- For code changes, run cargo fmt --check, Clippy with -D warnings for affected
-  crates, and focused tests. Run tests in the background with output to a log.
+- For code changes, run cargo fmt --check, affected all-target Clippy with
+  -D warnings, and the story's focused regression/workflow tests. Widen crate,
+  consumer or platform scope only for a recorded interaction, failure or coverage
+  reason. A scoped Linux suite is not a full-workspace gate; a milestone does not
+  itself authorize full-workspace/ignored tests. Do not repeat passed checks
+  without a new change or unresolved concern. Run tests in the background with output to a log.
   Diagnose failures before claiming completion. Documentation-only changes need
   appropriate document/link/whitespace checks rather than unnecessary code gates.
 - Do not run ignored tests or a full-workspace gate unless the user asks. An

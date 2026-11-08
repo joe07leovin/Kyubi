@@ -19,3 +19,12 @@ flows, or substitute a trait, database, fixture or document for a working featur
 Earlier implementations and ADRs are evidence of current behavior, not permission
 to bypass a newer user requirement. These instructions are mandatory review gates;
 do not imply automated enforcement exists unless its actual checks are present.
+
+**Every pass must use the [development checklist](docs/development-checklist.md)
+and create or resume a [pass story](docs/stories/README.md) before implementation
+edits.** Use [the template](docs/stories/TEMPLATE.md), link the full parent
+acceptance contract, and write strict observable criteria and the smallest
+sufficient gate before setting Ready. Record scope changes before dependent edits
+and attach evidence to each applicable criterion/gate before closure. A Ready
+story does not require routine user approval for already-authorized work. These
+are review instructions, not a claim of automated enforcement.
