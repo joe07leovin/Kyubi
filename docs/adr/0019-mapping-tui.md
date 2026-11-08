@@ -1,5 +1,10 @@
 # ADR 0019: Mapping review TUI
 
+> **Current reading (2026-11-08):** Legacy CSV review retained; connection-first workspace is
+> 0020 and unified shell is 0027. Historical screen/key plans and workspace open are read with
+> current kyubi open shortcuts.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-11-02
 - **Milestone:** Before M6b Parquet. The first slice is the 7-step plan in the

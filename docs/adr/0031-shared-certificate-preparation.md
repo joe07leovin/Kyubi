@@ -1,5 +1,10 @@
 # ADR 0031: Shared certificate preparation
 
+> **Current reading (2026-11-08):** Shared security mechanism used by OPC UA profile and HTTPS
+> CA-root profile. Protocol trust rules stay separate; generic HTTPS TUI setup is not implied.
+> No automatic trust or encryption-at-rest qualification.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 Status: accepted
 
 Certificate preparation was implemented in OPC UA setup composition even though

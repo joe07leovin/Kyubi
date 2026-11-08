@@ -1,5 +1,11 @@
 # ADR 0020: Connection workspace, collection intent and shared review
 
+> **Current reading (2026-11-08):** Combined collection/mapping revision and native connection
+> editing implemented. Discovery, collection, meaning and runtime activation are distinct.
+> Generic installed-package wizard is unfinished; current rules replace historical stop-for-
+> review-after-each-step wording.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed; steps 1–4 implemented; batch rehearsal/capacity evidence is recorded separately.
 - **Date:** 2026-11-03
 - **Related:** ADR 0008, 0009, 0018, 0019.
@@ -171,9 +177,10 @@ legacy import. Old workbooks must retain current behaviour.
 
 ## Implementation and review milestones
 
-Per the repository's stop-after-each-milestone instruction, each step is committed,
-verified and reviewed before the next. Implementing the domain does not mean the
-current TUI already supports these interactions.
+Each step is scoped, verified and committed under the current [engineering rules](../../rules.md).
+Continue already-authorized work without routine approval; the former stop-after-each-step
+instruction is historical. Implementing domain support alone does not establish the
+complete operator workflow.
 
 | Step | Deliverable | Completion criterion |
 |---|---|---|

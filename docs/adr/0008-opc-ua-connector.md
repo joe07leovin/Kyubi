@@ -1,5 +1,11 @@
 # ADR 0008: OPC UA connector
 
+> **Current reading (2026-11-08):** Native Source implemented with pinned SDK, read-only
+> session, history and reviewed declaration settings. Shared certificate mechanism is 0031;
+> concrete SDK/trust rules remain adapter-owned. Security advisory discussion is historical
+> assessment, not a fresh vulnerability clearance.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 ## Captured delivery sizing policy (2026-11-06)
 
 The historical four-publish margin and 32-value floor below remain the shipped

@@ -1,5 +1,11 @@
 # ADR 0011: Sources and Sinks, one package per system
 
+> **Current reading (2026-11-08):** Terms implemented. Package matrix includes future protocols;
+> only native OPC UA Source is currently registered for new connections. Separate gateway write
+> adapters (0022) do not turn read Sources or Kokonoe into write paths. 0031/0033 refine
+> infrastructure dependencies.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Accepted
 - **Date:** 2026-10-30
 - **Amends:** ADR 0001 (the `Connector` port is renamed `Source`)

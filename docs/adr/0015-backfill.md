@@ -1,5 +1,10 @@
 # ADR 0015: Backfill (M2c)
 
+> **Current reading (2026-11-08):** Native historical recovery, gap linkage and bounded pending-
+> key confirmation implemented; later admission amendment refines original eviction assumptions.
+> Source history capability and secure-history/hardware qualification are not universal.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-10-31
 - **Milestone:** M2c (after M3a, before M6)

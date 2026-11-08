@@ -1,5 +1,10 @@
 # ADR 0026: Operate consumes the read-only status port
 
+> **Current reading (2026-11-08):** Implemented inside kyubi open, F2; standalone kyubi operate
+> was removed by 0027. Historical chart limits are refined by owned presentation policy (0033);
+> sample freshness is not a compliance or health certificate.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Operate implemented; unified entry in ADR 0027 and WAL Inspect in ADR 0028.
 - **Date:** 2026-11-03
 

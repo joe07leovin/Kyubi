@@ -1,5 +1,11 @@
 # ADR 0004: Edge seals, cloud stores
 
+> **Current reading (2026-11-08):** Sealing/import engine and fork rejection exist. Outbound
+> fleet transport, Nexo registration/authentication, residency and recovery are planned.
+> Original two-log/no-listener topology is refined by mapping/write log kinds and local business
+> ingress.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Accepted (end of M1, 2026-10-29)
 - **Date:** 2026-10-29
 - **Amends:** ADR 0001 (ports), ADR 0002 (genesis), ADR 0003 (WAL modes)

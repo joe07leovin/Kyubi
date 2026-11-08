@@ -1,5 +1,10 @@
 # ADR 0021: Native Windows storage
 
+> **Current reading (2026-11-08):** Native implementation exists; filesystem and namespace
+> publication limits remain explicit. CI definitions are not proof of current successful runs or
+> physical power-loss durability; Pi/macOS/full release gates remain separate.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Implemented; native CI validation required before release.
 - **Date:** 2026-11-03
 

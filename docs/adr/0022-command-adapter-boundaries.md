@@ -1,5 +1,10 @@
 # ADR 0022: Shared command application and isolated write adapters
 
+> **Current reading (2026-11-08):** Shared coordinator and separate gateway/transport/native
+> write adapters implemented for the simulator profile. Resource ownership, uncertain
+> reconciliation and no blind retry remain mandatory; production distributed fencing is absent.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Shared coordinator, isolated adapters and loopback network execution implemented.
 - **Date:** 2026-11-03
 

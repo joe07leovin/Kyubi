@@ -1,5 +1,10 @@
 # ADR 0001: Hexagonal architecture (ports and adapters)
 
+> **Current reading (2026-11-08):** Core remains runtime/I/O-neutral. Read with 0011, 0021,
+> 0022, 0031 and 0033: two composition roots and explicit leaf/security/config dependencies
+> refine the original rule.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Accepted
 - **Date:** 2026-10-29
 - **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.

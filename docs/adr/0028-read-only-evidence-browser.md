@@ -1,5 +1,10 @@
 # ADR 0028: Paged immutable WAL evidence inside the terminal
 
+> **Current reading (2026-11-08):** Paged original evidence and session-local business-ID index
+> implemented. Index is not persistent database search or a complete B+ tree WAL query engine.
+> Detached reads do not repair data or establish whole-chain qualification.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Implemented; native CI/release qualification remains required.
 - **Date:** 2026-11-04
 

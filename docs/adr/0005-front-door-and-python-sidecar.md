@@ -1,5 +1,11 @@
 # ADR 0005: Front door and Python sidecar
 
+> **Current reading (2026-11-08):** Historical generic telemetry sidecar wire proposal is not
+> the shipped business wire contract. Implemented loopback business ingress is defined by 0029
+> and its strict submission/receipt contract; do not assume the proposed dedupe window or
+> Modbus/MQTT Sources exist.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-10-29
 - **Milestone:** M5 (after M4 and M4b)

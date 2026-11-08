@@ -1,5 +1,10 @@
 # ADR 0006: Kyubi Host publisher (the MQTT face)
 
+> **Current reading (2026-11-08):** Kokonoe is the current product name. MQTT JSON and Sparkplug
+> B exist; 0018 refines early payload/topic/broker proposals. Named downstream applications and
+> live/validated cloud branches are historical/planned context, not runtime dependencies.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-10-29
 - **Milestone:** M6

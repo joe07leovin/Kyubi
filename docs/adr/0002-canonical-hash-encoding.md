@@ -1,5 +1,10 @@
 # ADR 0002: Canonical hash encoding (v1)
 
+> **Current reading (2026-11-08):** Applied record vocabulary extends through BusinessExecution
+> (15). Two historical headings say Amendment 9; distinguish mapping approval (2026-11-02) from
+> command audit (2026-11-03). Do not renumber records or rewrite frozen identifiers.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Accepted
 - **Date:** 2026-10-29
 - **Amended:** 2026-10-29, amendments 1 to 5 (below), before any real data existed; 2026-11-01, amendments 6 to 8, additive only

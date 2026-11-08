@@ -1,5 +1,10 @@
 # ADR 0016: Terminal source failures and the degraded run
 
+> **Current reading (2026-11-08):** Terminal configuration failures are isolated per source and
+> surfaced after drain; source supervision/epochs are extended by 0024. No claim that every
+> future adapter already satisfies the contract.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Accepted
 - **Date:** 2026-11-01
 - **Milestone:** M4 (the `kyubi run` pipeline)

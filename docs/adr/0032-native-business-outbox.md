@@ -1,5 +1,10 @@
 # ADR 0032: Native business page recovery
 
+> **Current reading (2026-11-08):** Compatible native SQLite outbox, ownership and retained-page
+> authenticated delivery implemented. Read with native-page-delivery guide; no automatic active-
+> runner switch, scheduled host or generic wizard.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 Status: implemented storage adapter; runtime composition remains open.
 
 ADR 0029 assigns shared delivery/checkpoints to the Rust host. The existing

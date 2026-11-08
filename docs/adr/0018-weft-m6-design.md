@@ -1,5 +1,10 @@
 # ADR 0018: Kyubi Host M6 design (the MQTT face, decided)
 
+> **Current reading (2026-11-08):** JSON/Sparkplug projections, persisted contiguous positions
+> and broker handling implemented. Kokonoe retains weft identifiers for compatibility. Reserved
+> command topics are not a write capability; gateway uses separate transport/policy.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-11-01
 - **Milestone:** M6 (Kyubi Host), before M3b and M6c

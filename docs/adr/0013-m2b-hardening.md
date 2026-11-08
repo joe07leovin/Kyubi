@@ -1,5 +1,10 @@
 # ADR 0013: M2b Hardening
 
+> **Current reading (2026-11-08):** As-built fault/soak history exists with bounded-stop
+> refinement. Past runs do not qualify current HEAD or every platform/hardware combination;
+> scoped regression and release evidence remain separate.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-10-30
 - **Milestone:** M2b (after M2, before M3)

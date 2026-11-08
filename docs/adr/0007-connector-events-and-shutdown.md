@@ -1,5 +1,10 @@
 # ADR 0007: Connector events and shutdown
 
+> **Current reading (2026-11-08):** Implemented as Source/SourceEvent (0011), with drain/gap
+> semantics. 0013/0016 refine shutdown and terminal failures; current business receipt admission
+> is a separate port, not an implemented generic telemetry sidecar ack variant.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-10-29
 - **Milestone:** M2 (changes the `Connector` port of ADR 0001)

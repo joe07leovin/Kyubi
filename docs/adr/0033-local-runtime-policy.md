@@ -1,5 +1,11 @@
 # ADR 0033: Revisioned local numeric policy
 
+> **Current reading (2026-11-08):** Embedded revision authority and reviewed TOML file/F1 CAS
+> implemented, current policy document v5 with frozen historical decoding. Component/adapter
+> declarations retain their owners. This is not closure of full configuration inventory/file-
+> TUI-consumer acceptance.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 Status: implemented. Date: 2026-11-05.
 
 Runtime queue/timing/byte budgets, duplicated status freshness, catalogue limits

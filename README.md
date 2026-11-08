@@ -1,173 +1,229 @@
 # Kyubi
 
-Kyubi is an **Industrial Evidence and Execution Platform**. It connects plant
-and business systems, seals observations into a local append-only write-ahead
-log (WAL), and provides replayable evidence and audited execution. The Kyubi
-runtime can run on a plant floor, at a site, or on a cloud network that can
-reach its sources.
+Kyubi connects plant and business systems, seals their observations into a local
+append-only write-ahead log (WAL), and makes that evidence available for replay,
+contextual publishing and separately approved execution. It is an **Industrial
+Evidence and Execution Platform**, with protocol-neutral ingress and egress.
 
-- **Kyubi** owns source adapters, local evidence, and audited execution.
-- **Kokonoe** publishes sealed Kyubi data through MQTT JSON and Sparkplug B.
-- **Nexo** is the planned central hub for collector registration, site
-  visibility, user access, configuration rollout, and command oversight.
+- **Kyubi** is the collector and local execution runtime. It owns source adapters,
+  the local WAL and audited execution. It can run on a floor, at a site, or in a
+  cloud network that can reach its sources.
+- **Kokonoe** is the publishing layer. It projects sealed data into MQTT JSON and
+  Sparkplug B. Existing `[weft]`, topic and module identifiers remain compatible.
+- **Nexo** is the planned central hub for collector registration, site visibility,
+  user access, configuration rollout and command oversight across sites.
 
-The architecture uses protocol-neutral ingress and egress contracts. A PLC,
-CRM, CMMS, or ERP adapter handles its own system's protocol. Destination
-adapters can rebuild their outputs from the WAL. Adapters at a wire boundary
-can use any language that implements the contract.
+A PLC, CMMS, CRM or ERP is a source-system category, not the platform boundary.
+An adapter owns its protocol/vendor behavior; a connection is a configured
+instance of that adapter. Native implementations use Rust ports. External plugins
+can use a versioned process/wire contract; full installed-package, language-neutral
+hosting remains unfinished. Merely changing a URL does not adapt a new business API.
 
-Today, Kyubi ships a native OPC UA adapter, a documented business ingress
-protocol with a Python SDK and read-only openMAINT adapter, and MQTT,
-Sparkplug B, and Parquet egress. The current native adapter interfaces are
-Rust. An external egress adapter can consume the documented wire outputs
-in its own language.
+## Architecture
 
-Numeric runtime, recovery, WAL, ingress, publishing, command-host, presentation
-and certificate-preparation settings have a local revisioned
-[settings database](docs/runtime-settings.md). Open **F1 Configure → Ctrl+G** to
-load, edit, review and save with stale-edit protection. Reviewed TOML export/import
-uses the same schema and history. Runtime changes require collector restart; the command gateway can explicitly
-select that same settings database and requires its own restart.
-Existing connection and mapping files remain supported; remaining tuning migrations
-are tracked in the [configuration audit](docs/configuration-audit.md).
+The solid paths below describe implemented compositions. Business collection still
+uses the transitional Python runner; native Rust replacement primitives exist but
+are not yet composed as scheduled business instances. Dashed paths explicitly show
+planned work. Neither a broker nor a UI owns the evidence journal.
 
-Existing component limits open with **F1 Configure → Shift+P**. Choose
-**Native JSON ingress limits** for approved-source, HTTP header/body and
-secret-reference budgets, **Kokonoe MQTT operating settings** for publishing, or
-**Native OPC UA command driver** for the separate simulator gateway's operating
-limits. The command driver requires an explicit reviewed workspace selection and
-gateway restart; changing limits does not grant writes or approve a command. See
-[command-driver settings](docs/command-gateway.md#reviewed-native-driver-operating-settings).
-All three use reviewed settings files and the same revision action as the form.
-Ingress limits activate on collector restart; publishing uses validated worker
-replacement. Local business submission still uses an explicit ingress profile.
+```mermaid
+flowchart LR
+    PLC["PLC / OPC UA server"]
+    API["Business API / openMAINT"]
+    PY["Current Python read runner and durable outbox"]
+    UI["kyubi open: F1-F6 / CLI"]
+    CFG["Reviewed connection / collection / mapping revisions and settings"]
+    subgraph Collector["Kyubi collector process: kyubi run"]
+        SRC["Native read-only Source adapter"]
+        ING["Optional authenticated loopback business ingress"]
+        WR["Sole raw WAL writer"]
+        RAW[("Raw WAL: sealed observations / gaps / runtime decisions")]
+        PUB["Kokonoe: JSON / Sparkplug projection"]
+        OPS["Measured operational snapshot cache"]
+        SRC --> WR
+        ING --> WR
+        WR --> RAW
+        RAW --> PUB
+        WR --> OPS
+    end
+    PLC --> SRC
+    API --> PY
+    PY -->|"durable receipt after WAL sync"| ING
+    UI -->|"review and save"| CFG
+    CFG -->|"startup / supported audited activation"| Collector
+    RAW -->|"read-only evidence"| UI
+    OPS -->|"F2 / status; freshness labelled"| UI
+    PUB --> MQ["External MQTT broker: telemetry"]
+    RAW --> PQ["Sealed-segment Parquet CLI export"]
+    CFG -->|"mapping / collection apply audit"| MAP[("Separate mapping audit WAL")]
+    RAW -.->|"planned outbound replication"| NEXO["Nexo: planned fleet / sites / users"]
+    RAW -.-> VALID["Planned fast / slow validation and fact ledger"]
+    classDef evidence fill:#153e4a,color:#ffffff,stroke:#48b8ba
+    classDef planned fill:#35313f,color:#ffffff,stroke:#c8a2d5,stroke-dasharray:5 5
+    class RAW,MAP evidence
+    class NEXO,VALID planned
+```
 
-New native connections use the [shared connection form](docs/adapter-connection-setup.md).
-Adapter settings files can preload F1 for testing and reviewed activation; OPC UA
-declares discovery scope, timings, retries, queue/history budgets and public client
-certificate subject settings there. Existing connection settings open
-with Shift+E; a focused signal's read settings open with Ctrl+E. The native source
-form declares sampling/queue requests, immutable context, test/review and activation
-behavior; file apply binds those changes to its exact review digest. History
-availability still depends on the source. Full installed-package
-adapter hosting and generic business setup remain in development.
+Audited device writes have a separate process, identity, policy and write WAL.
+Kokonoe publishing does not grant writes. The current executable driver is an
+explicitly opted-in **loopback OPC UA simulator** profile; secured production
+writes and CMMS end-to-end mutation are not qualified.
 
-The integration roadmap keeps both configurable JSON endpoints and vendor
-plugins on a shared Rust host. A bounded Rust [JSON projection](docs/json-flows.md)
-and a read-only [plugin process exchange](docs/plugin-process.md) are implemented.
-A bounded [native HTTP GET transport](docs/native-http-read.md) preserves source
-bytes through the pure openMAINT plugin in compatibility fixtures.
-Generic endpoint hosting and full vendor runtime composition remain in development.
-Shared [certificate preparation](docs/shared-certificate-preparation.md) supports
-OPC UA identity/leaf trust and reviewed HTTPS CA roots without sharing their
-protocol rules. Generic HTTPS connection setup in the TUI remains planned.
-The existing Python read runner remains supported during migration of its shared
-runtime responsibilities into Rust.
-Native [page storage/recovery](docs/native-delivery-recovery.md) preserves the
-existing Python outbox format and has an authenticated delivery-to-WAL rehearsal;
-scheduled native business instances and generic TUI setup remain unfinished.
+```mermaid
+flowchart LR
+    CLIENT["Requester and separate approver"]
+    MQTT["Separate command MQTT transport"]
+    subgraph Gateway["kyubi-gateway: separate opt-in process"]
+        COORD["Shared command coordinator: policy / expiry / ownership"]
+        AUDIT[("Write WAL: intent / review / attempt / outcome / confirmation")]
+        DRIVER["Isolated single-attempt OPC UA write driver"]
+        COORD -->|"seal before dispatch"| AUDIT
+        COORD --> DRIVER
+        DRIVER -->|"accepted / rejected / uncertain"| COORD
+    end
+    CLIENT --> MQTT --> COORD
+    DRIVER --> SIM["Allowlisted loopback simulator target"]
+    SIM --> READ["Normal read Source -> raw WAL"]
+    READ -->|"independent sealed readback"| COORD
+    classDef audit fill:#4a3315,color:#ffffff,stroke:#e3ac55
+    class AUDIT audit
+```
 
-## Kyubi data path
+Native acceptance is not confirmation. A possibly dispatched write retains its
+uncertain outcome and ownership until reconciled; it is never blindly retried.
+Readback confirms an observed value, not physical actuation or sole causation.
+See the [gateway guide](docs/command-gateway.md) and [concurrency limits](docs/concurrency.md).
 
-Kyubi’s data path separates durable evidence, validation, identity, and
-egress.
+The [ADR reading guide](docs/adr/README.md) covers all 33 decisions and their
+amendments, source evidence and remaining limits. Original proposals and milestone
+names are historical; they are not a current feature/support matrix.
 
-1. **Ingress and evidence.** Adapters acquire observations. Kyubi durably seals
-   them in the local WAL before downstream processing. Gaps and recovery
-   references preserve what happened when a source was interrupted.
-2. **Fast path.** The design calls for bounded, deterministic checks such as
-   source quality, units, rate, range, and spikes. A reading can be provisionally
-   accepted against a commissioned identity while windowed validation is
-   pending. The full fast-path validation workflow is planned.
-3. **Slow path.** The design calls for per-signal windowed checks selected by
-   measurement class and sampling characteristics. Goertzel tracks expected
-   frequencies, FFT surveys the spectrum, and AR pole estimation with a
-   Laplace-domain mapping characterises fitted dynamics where applicable.
-   Conservation checks compare related measurements. Verdicts should reference
-   the original WAL range. The classifier may propose instrument bindings for
-   human commissioning. This workflow is deferred while the model design is
-   being decided.
-4. **Egress.** Destination adapters project from sealed evidence. Kokonoe serves
-   live MQTT JSON and Sparkplug B. Parquet provides portable historical
-   extracts. The planned fact ledger will link observations, validation
-   verdicts, and commissioned identities so historians, databases, and business
-   systems can consume a governed view. Site policy will control what Nexo can
-   replicate. Audited commands have a separate approval and readback path.
+## Implementation boundaries
+
+| Layer | Current owner and boundary |
+|---|---|
+| Domain and application contracts | [kyubi-core](crates/kyubi-core/src/lib.rs): identities, records, hashing, ports, mapping/ontology, configuration and evidence contracts; no runtime, SQL or protocol I/O. |
+| Audited command application | [kyubi-command](crates/kyubi-command/src/lib.rs): scalar/business coordination, review, durable ownership and reconciliation behind ports; no native network driver. |
+| Infrastructure and adapters | WAL, filesystem publication, security preparation, configuration SQLite, JSON ingress, native OPC UA, MQTT and Parquet crates implement their owned boundaries. |
+| Composition | [kyubi-bin](crates/kyubi-bin/src/main.rs) composes collection/CLI/TUI; [kyubi-gateway](crates/kyubi-gateway/src/main.rs) composes isolated writes. Existing bin modules also contain orchestration/I/O; documentation does not certify that all reusable logic is already extracted. |
+| Presentation | [kyubi-tui](crates/kyubi-tui/src/shell.rs) consumes core ports, preserving separate Configure, Operate, Inspect, Business, Model and Ontology workspaces. |
+| External plugins | [Business process contract](docs/plugin-process.md): bounded read planning/page decoding with a Rust host and Python interoperability fixture; not a complete arbitrary PLC-streaming or egress-plugin installation contract. |
+
+The [architecture dependency test](crates/kyubi-bin/tests/architecture.rs) specifies
+actual crate allowlists, including shared filesystem/security/configuration and
+OPC UA type utilities. It checks dependencies; it does not prove full SOLID,
+operator workflow or security compliance by itself.
+
+## What works today, and what remains
+
+| Capability | Implemented scope / remaining work |
+|---|---|
+| Local evidence | Sealing, hash verification, replay/import, acknowledged-head protection, explicit gaps and supported historical recovery. [WAL design](docs/adr/0003-wal-storage-format.md). Retention/compression and physical power-loss qualification remain open. |
+| Native connections | Reviewed OPC UA setup, collection/mapping, existing connection/source settings and supported audited source handover. [Setup guide](docs/adapter-connection-setup.md). Registry currently wires the native OPC UA implementation; installed-package discovery, second OPC UA implementation and generic business wizard are unfinished. |
+| Kokonoe | MQTT JSON and Sparkplug B from sealed data, with persisted contiguous delivery positions. [Broker guide](docs/weft/README.md). It is a client of an external broker, not an embedded broker or device-command subscriber. |
+| Parquet | CLI export of one acknowledged sealed segment, typed scalar/gap fields and original record hashes. [Current export slice](docs/adr/0010-parquet-export.md#first-cli-slice). Mapping enrichment, automatic partitioning/export and cloud delivery remain open. |
+| Business reads | Authenticated durable ingress, Python SDK and read-only openMAINT preview/reviewed snapshot traversal with durable outbox. [SDK](connectors/python/README.md), [openMAINT](connectors/python-openmaint/README.md). Polling snapshots do not establish complete change/deletion history. |
+| Native business host preparation | [HTTP GET](docs/native-http-read.md), [process exchange](docs/plugin-process.md), [generic JSON/traversal](docs/generic-json-snapshots.md), [compatible outbox](docs/native-delivery-recovery.md) and [retained-page delivery](docs/native-page-delivery.md). Active TUI runner migration, recurring instance composition and generic setup remain unfinished. |
+| Business actions | Typed request/review/execution coordinator, resource ownership, WAL evidence resolution and readback contracts exist. [Action scope](docs/adr/0030-business-workspace-and-actions.md). Business-tab action input, authenticated vendor dispatch and disposable-order independent readback remain unfinished. |
+| Model and ontology | F5 shows applied model bindings; F6 shows ontology classes/measures/rules. Reviewed meaning is separate from collection and source identity. Company-schema import, richer business relationships/documents and classifier workflows remain planned. |
+| Business search | Bounded session-local WAL record-ID index; rebuilt when TUI reopens. Persistent indexed business queries are planned. |
+| API and validation | Core ports and canonical check record types exist, but [kyubi-api](crates/kyubi-api/src/lib.rs) and [kyubi-checks](crates/kyubi-checks/src/lib.rs) are placeholders. A served rows API and complete fast/slow validation engine are not implemented there. |
+| Nexo / cloud | Import-mode WAL verifies existing envelopes and rejects forks. Fleet identities, site-scoped users, network sync, audited remote rollout and cloud recovery remain planned. [Nexo roadmap](docs/delivery-roadmap.md). |
+
+## Evidence, fast path and slow path
+
+Source observations are durably sealed before downstream projections. Gaps and
+recovery references describe detected loss and recovery; they do not guarantee a
+source disclosed every change or explain unobservable upstream loss.
+
+The planned **fast path** performs bounded deterministic quality, unit, rate,
+range and spike checks against commissioned identities. The planned **slow path**
+adds measurement-specific windows: Goertzel for expected frequencies, FFT for
+spectral surveys, fitted AR poles with Laplace-domain mapping where applicable,
+and conservation checks across related measurements. Verdicts reference original
+WAL ranges. Classification proposes bindings for human review; it never grants
+write permissions or silently edits ontology. These analytics/ML decisions remain
+deferred. A planned fact ledger would link evidence, verdicts and reviewed meaning.
+
+Egress adapters consume sealed evidence: live MQTT/Sparkplug and historical Parquet
+are current paths. Arbitrary database/historian/cloud outputs require their own
+adapters and acceptance evidence; they are not implied by the neutral Sink port.
 
 ## Install and open a workspace
 
-Start with the [release package guide](docs/install.md). The candidate workflow
-targets Windows x64, Linux x64, Linux ARM64, and Apple Silicon. The optimized
-Windows package passed a local install and upgrade rehearsal. The
-[verification roadmap](docs/verification-roadmap.md) records the outstanding
-private CI and physical Raspberry Pi checks.
+Start with the [release package guide](docs/install.md). Candidate targets are
+Windows x64, Linux x64, Linux ARM64 and Apple Silicon. A local optimized Windows
+install/upgrade rehearsal is recorded; release downloads, Pi hardware and broader
+platform/soak evidence remain tracked in the [verification roadmap](docs/verification-roadmap.md).
+Linux container checks are scoped tests, not proof of ARM hardware support.
 
-Run `kyubi open` in an interactive terminal. With no selected workspace or
-default configuration, Kyubi offers to create a workspace using an existing
-empty WAL directory on a supported filesystem. To select an existing workspace,
-run `kyubi workspace use <directory>`.
+Run `kyubi open` in an interactive terminal. With no workspace/default configuration,
+it offers workspace creation using an existing empty WAL directory on a supported
+filesystem. Select an existing workspace with `kyubi workspace use <directory>`.
 
-| TUI key | Workspace |
+| Key | Workspace |
 |---|---|
-| F1 | Configure connections, collection, and mappings |
-| F2 | Operate and inspect source freshness and publication backlog |
-| F3 | Inspect WAL evidence |
-| F4 | Browse business observations by source and resource |
-| F5 | View the applied plant model |
-| F6 | View the ontology |
+| F1 | Configure connections, collection, mappings and reviewed settings |
+| F2 | Operate: measured source freshness, traffic and publication backlog |
+| F3 | Inspect: original WAL evidence and links |
+| F4 | Business: observations grouped by source/resource |
+| F5 | Model: applied plant bindings |
+| F6 | Ontology: configured classes, measures and rules |
 
-In **Configure**, **Shift+S** shows storage paths and checks the WAL filesystem.
-**Shift+A** opens the secured OPC UA preview. Enter an endpoint and an existing
-PKI directory, press **Enter** to test, **Ctrl+S** to save an inactive proposal,
-then **Ctrl+R** and **y** to review and configure the first connection in a fresh
-workspace. Browse that connection, select signals, and review and apply the
-collection before running `kyubi run`.
+Use the [connection walkthrough](docs/adapter-connection-setup.md) for the supported
+OPC UA path: add/test, discover, select collection, review/apply, then `kyubi run`.
+Saving a proposal or browsing a server does not start collection. Shift+B in F1
+uses the configured [openMAINT compatibility preview](connectors/python-openmaint/README.md);
+it is not a generic business connection wizard. `kyubi open` does not replace the
+collector process. `kyubi status`, `kyubi read` and `kyubi verify` provide separate
+noninteractive inspection. There is no standalone `kyubi operate` command.
 
-**Shift+B** previews an openMAINT dataset using the workspace's
-[business preview settings](connectors/python-openmaint/README.md).
+See [getting started](docs/getting-started.md), [Windows/PowerShell](docs/windows.md),
+[local demo](docs/workspace-demo.md) and [shortcuts](docs/workspace-shortcuts.md).
 
-Use `kyubi status` for runtime status and `kyubi verify` to check the WAL. See
-the [setup walkthrough](docs/getting-started.md), [Windows setup](docs/windows.md),
-[the local demo](docs/workspace-demo.md), and [terminal shortcuts](docs/workspace-shortcuts.md).
+## Configuration, security and storage
 
-## Evidence and integrations
+Numeric host policy uses a local revisioned [settings database](docs/runtime-settings.md).
+F1 Ctrl+G and reviewed TOML export/import share schema, revision history and stale-edit
+protection; the file is a reviewed candidate, not a silent live override. Runtime
+policy requires restart; the separate gateway must explicitly select that repository
+and restart too. Connection/mapping bundles retain their own authority.
 
-| Capability | Current state |
-|---|---|
-| Local WAL | Durable acknowledgements, hash-chain verification, explicit gaps, replay, and supported backfill. |
-| Kokonoe | MQTT JSON and Sparkplug B publishing with persisted delivery positions. Existing installations configure it under `[weft]`; topic names remain compatible. [Mosquitto guide](docs/weft/README.md) |
-| Parquet | `kyubi export-parquet` exports one acknowledged sealed segment, including typed scalar values, gaps, and original record hashes. DuckDB verified the output independently. Mapping enrichment and automatic partitioning remain open. [Export guide](docs/adr/0010-parquet-export.md#first-cli-slice) |
-| Business sources | Authenticated durable ingress with a Python connector SDK. Configure can preview one openMAINT page and run a reviewed snapshot traversal through the durable outbox. Recurring scheduling and business write-back remain open. [SDK](connectors/python/README.md) · [openMAINT adapter](connectors/python-openmaint/README.md) |
-| Audited commands | The separate opt-in gateway supports a loopback OPC UA simulator write with independent approval, WAL evidence, and confirmation from the normal read path. [Gateway guide](docs/command-gateway.md) |
-| Nexo and cloud sync | Fleet registration, site-scoped access, and network replication are planned. WAL import already verifies sealed envelopes and rejects forks. [Cloud WAL design](docs/adr/0004-edge-seals-cloud-stores.md) |
+F1 Shift+P exposes component-owned ingress, publishing and native command-driver
+settings. Existing connection settings use Shift+E; focused source settings use
+Ctrl+E. File/F1 review shares validation and precise activation wording. See the
+[configuration audit](docs/configuration-audit.md) for remaining inventory and
+file/TUI/actual-consumer acceptance. Full configuration closure is not claimed.
 
-The [regulated WAL matrix](docs/regulated-wal.md) maps existing controls and
-remaining evidence to GAMP 5, EU GMP Annex 11, and FDA 21 CFR Part 11. Each
-deployment requires validation for its intended use.
+[Shared certificate preparation](docs/shared-certificate-preparation.md) supplies
+bounded inspection, review and protected storage to OPC UA and HTTPS profiles;
+their protocol trust rules remain separate. HTTPS TUI setup remains planned.
+Credentials are references; explicit trust and separate command approval remain
+mandatory. Protected files and TLS support do not establish encrypted-at-rest WAL,
+complete identity management or production security qualification.
 
-## Development
+WAL, outbox, settings and delivery positions have different authorities. Outbox
+SQLite recovers transport delivery; it is not business truth. Operations snapshots
+are expendable measurements, not audit. Storage location and filesystem must be
+reviewed for the target host/VM/cloud; an external disk is not automatically safe.
+The [regulated WAL matrix](docs/regulated-wal.md) maps controls and missing evidence
+to GAMP/GMP/CFR requirements; each deployment requires intended-use validation.
 
-Every developer and agent must read [rules.md](rules.md) before each development
-pass and follow its before-editing, implementation and pre-commit gates.
+## Development and current priorities
 
-The repository pins the Rust toolchain in [rust-toolchain.toml](rust-toolchain.toml).
-The domain and ports live in `crates/kyubi-core`. Protocol, storage, publishing,
-and export adapters live in their own crates. `crates/kyubi-bin` wires them
-together and `crates/kyubi-tui` owns terminal presentation.
+Read [rules.md](rules.md), the [AI contributor playbook](AI_PLAYBOOK.md) and
+[per-pass checklist](docs/development-checklist.md) before each pass. Create/resume
+an observable [story](docs/stories/README.md) and separate
+[ADR-aligned design](docs/designs/README.md) before implementation.
 
-For changes, use formatting, Clippy with warnings denied for the affected
-crates, and focused tests with disposable state. The [Linux runner](docs/platform-checks.md)
-has named Certificates, Configuration and
-Recovery suites, including the history-capable CLI/WAL regression.
-The [architecture decisions](docs/adr/) retain the design history. Track delivery and
-release evidence separately in the [delivery roadmap](docs/delivery-roadmap.md)
-and [verification roadmap](docs/verification-roadmap.md).
+The [delivery roadmap](docs/delivery-roadmap.md#accepted-correction-order-2026-11-05)
+retains the accepted order: configuration closure, installed adapters, native
+scheduled business connections, audited CMMS TUI actions, relationships/indexing,
+packaging/storage lifecycle, then Nexo. ML remains deferred. Cross-platform,
+security, regulated deployment and hardware qualification stay in the separate
+[verification roadmap](docs/verification-roadmap.md).
 
-## Contributing with AI tools
-
-Every AI-assisted contributor starts with the [AI playbook](AI_PLAYBOOK.md),
-[engineering rules](rules.md) and [per-pass checklist](docs/development-checklist.md).
-Create or resume a [story](docs/stories/README.md) and separate
-[ADR-aligned technical design](docs/designs/README.md) before implementation.
-The playbook covers cross-tool handoffs and links current roadmap/qualification
-records; it does not assume every client automatically loads repository instructions.
+Use the [pinned toolchain](rust-toolchain.toml), scoped formatting/Clippy/tests and
+disposable fixtures under the checklist. [Named Linux checks](docs/platform-checks.md)
+do not imply a full workspace/release gate. This README/ADR review is documentation
+inspection, not a new runtime, security, hardware or compliance certification.

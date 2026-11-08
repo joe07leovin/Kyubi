@@ -1,5 +1,10 @@
 # ADR 0023: Stored revisions and runtime activation are different events
 
+> **Current reading (2026-11-08):** Stored desired revision differs from active runtime.
+> Mapping-only original scope is extended by 0024 source handover; not all settings hot-
+> activate. Settings policies in 0033 require restart.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Implemented; extended by ADR 0024 for source handover.
 - **Date:** 2026-11-03
 

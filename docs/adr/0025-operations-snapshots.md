@@ -1,5 +1,10 @@
 # ADR 0025: Operational snapshots are bounded observations, not audit records
 
+> **Current reading (2026-11-08):** Measured read-only cache/status contract implemented. Next-
+> UI notes are historical: Operate/Inspect now exist under 0026–0028. Freshness is evidence age,
+> not authorization, readiness or process liveness.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Snapshot contract, measured observations and CLI implemented. Operate added by ADR 0026; WAL Inspect added by ADR 0028.
 - **Date:** 2026-11-03
 

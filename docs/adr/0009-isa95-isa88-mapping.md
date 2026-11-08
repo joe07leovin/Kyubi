@@ -1,5 +1,11 @@
 # ADR 0009: ISA-95 and ISA-88 mapping
 
+> **Current reading (2026-11-08):** CSV/XLSX, mapping provenance, optional standard layers and
+> shared review implemented; 0017/0019/0020 refine ontology and connection workspace. Original
+> API/design-page promises are not shipped HTTP/web features. Arbitrary company-schema
+> import/mapping remains roadmap work.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-10-30
 - **Milestone:** M3 (spreadsheet export and import, context in the API);

@@ -1,5 +1,11 @@
 # ADR 0003: WAL storage format and durability
 
+> **Current reading (2026-11-08):** Engine implemented; Windows amendment 0021 and
+> RecoveryBudget amendment refine the original Unix/recovery text. Defaults are current owned
+> settings, not permission to hardcode historical numbers. Compression/automatic retention
+> remain future work.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Accepted (end of M1, 2026-10-29)
 - **Date:** 2026-10-29
 - **Renamed:** 2026-10-29, the project was renamed from Rosetta to Kyubi; names in this ADR are updated, its number and history are kept.

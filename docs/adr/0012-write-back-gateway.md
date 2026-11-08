@@ -1,5 +1,10 @@
 # ADR 0012: Write-back through a separate gateway
 
+> **Current reading (2026-11-08):** Explicit loopback simulator profile implemented, with
+> separate approval and normal-source confirmation. Historical remote kill/production identity
+> proposals are not supported by that profile; 0022 and executable guide define limits.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Loopback simulator gateway and normal-source confirmation implemented and rehearsed
 - **Date:** 2026-10-30
 - **Milestone:** simulator integration 1–3, 2026-11-03; production identities/fencing remain planned

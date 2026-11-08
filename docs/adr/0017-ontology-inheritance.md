@@ -1,5 +1,10 @@
 # ADR 0017: Ontology inheritance ("is a")
 
+> **Current reading (2026-11-08):** Pure inheritance/effective rules and checking exist; planned
+> evidence weights, learned classification and complete workflow should not be inferred from the
+> Proposed record. Model bindings and ontology rules remain distinct.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Proposed
 - **Date:** 2026-11-01
 - **Milestone:** Ontology rules (after M2c, M6 Kyubi Host and the minimal M3b, before M6c; part 1 of inheritance done)

@@ -1,5 +1,11 @@
 # ADR 0029: Shared business connector platform, isolated vendor plugins
 
+> **Current reading (2026-11-08):** Rust owns target shared host; Python remains current
+> preview/traversal runner. Native GET, process decoding, generic snapshots and page
+> delivery/storage exist as supporting slices (0032); scheduled instances/shared business wizard
+> and qualified vendor workflows remain unfinished.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Gates 1–3 implemented for local durable business delivery; real vendor integration and release qualification remain pending.
 - **Date:** 2026-11-04
 - **Extends:** ADR 0005; preserves ADR 0011 adapter boundaries.

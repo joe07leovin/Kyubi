@@ -1,5 +1,10 @@
 # ADR 0024: Isolated source-worker handover with durable epochs
 
+> **Current reading (2026-11-08):** Bounded supervision, readiness, epochs and restoration
+> implemented. Current policy capture is extended by 0033. Cross-process rollout, secret-content
+> watching and hardware qualification remain outside this implementation.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Implemented; native CI and hardware qualification remain release gates.
 - **Date:** 2026-11-03
 

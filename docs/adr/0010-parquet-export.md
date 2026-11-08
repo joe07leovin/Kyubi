@@ -1,5 +1,10 @@
 # ADR 0010: Parquet export
 
+> **Current reading (2026-11-08):** Single acknowledged sealed-segment CLI export implemented.
+> Later column/mapping/partition/automation proposal is not the exact shipped schema. Export
+> does not authorize WAL deletion or prove cloud sync.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Sealed-segment CLI export implemented. Mapping and automatic export remain proposed.
 - **Date:** 2026-10-30
 - **Milestone:** M6b (after Kyubi Host, M6)

@@ -1,5 +1,11 @@
 # ADR 0030: Business systems in the unified terminal and audited return path
 
+> **Current reading (2026-11-08):** F4 catalog plus typed request/review/execution/readback
+> coordinator foundation implemented. Earlier pending statements are chronological; Business TUI
+> action input, authenticated vendor dispatch and disposable-order end-to-end confirmation
+> remain unfinished. Nexo is deferred.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Read-only Business catalog implemented; outbound business actions pending.
 - **Date:** 2026-11-04
 - **Extends:** ADRs 0022, 0027, 0029.

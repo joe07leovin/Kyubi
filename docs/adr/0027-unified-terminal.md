@@ -1,5 +1,10 @@
 # ADR 0027: One terminal application
 
+> **Current reading (2026-11-08):** Current shell has F1 Configure, F2 Operate, F3 Inspect, F4
+> Business, F5 Model and F6 Ontology. 0028/0030 extend the original three-tab record; controls
+> do not imply completed business mutations.
+> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+
 - **Status:** Unified Configure/Operate shell implemented; Inspect implemented in ADR 0028.
 - **Date:** 2026-11-04
 
