@@ -45,6 +45,16 @@ This complete loop is not implemented today. Documents and home/IoT sources,
 classifier, validation/fact ledger and financial estimation remain proposed work.
 “Nothing hallucinates” and “any source/platform works today” are not supported claims.
 
+Framing from the 2026-11-08 architecture review: SaaS delivers software, PaaS
+delivers platform; CaaS delivers governed meaning. The design principle is
+“Legos everywhere”: a domain is an adapter pack plus an ontology plus standard
+assets; a destination platform is an outbound translation adapter; the shared
+core changes for neither. Pillar self-assessment from that review: source
+neutrality designed but single-adapter proven (T01/T02/T11), offline-first
+delivery built (C01/C06), egress ports exist with two publishers (C07),
+ontology vocabulary swappable with the meta-shape fixed (C04/T05/T06),
+classifier deferred pending the ML decision (T07).
+
 ## Implemented foundations — preserve and reuse
 
 - [x] **C01 — WAL evidence:** hash-chained sealed records, sole-writer ownership,
@@ -198,23 +208,108 @@ repository-wide configuration closure or complete plug-and-play hosting.
   loss estimates tied to sealed prior state, ticket and outcome evidence. Version
   assumptions/rates/models and report uncertainty separately from measured facts.
 
-## Milestone checklist — dependency map, not a second task backlog
+## Combined roadmap — execution order and task index
 
-Retain the original seven milestone IDs. Detailed development/acceptance remains
-in T01–T18 and existing project roadmaps. This ordering is a proposal, not permission
-to resume deferred ML or skip configuration closure; record an agreed ordering change.
+This combines T01–T18 and E01–E17 without dropping either layer. **D01–D07 are
+execution stages from the accepted delivery order. M1–M7 are invention/vision
+references, not delivery dates or prerequisites.** A shared M-number must not
+postpone required local engineering until Nexo or the complete context loop.
+Detailed T acceptance remains above; source engineering and qualification gates
+remain authoritative in the linked roadmaps. Completed subscopes stay completed.
 
-- [ ] **M1 — Adapter proof and operations:** T01/T02; T03 already exists; T14/T15
-  alongside the agreed scope. Close only after the installed-package/operator proofs.
-- [ ] **M2 — Company standards and ontology mapping:** T05/T06.
-- [ ] **M3 — Classifier:** T07; **deferred pending the ML decision**. This is not an
-  automatic prerequisite for unrelated approved platform work.
-- [ ] **M4 — Validation and fact ledger:** T09/T13; keep model-dependent analytics
-  conditional and do not describe the current design as a shipped workflow.
-- [ ] **M5 — Human-commissioned discovery:** T10.
-- [ ] **M6 — Central context and outbound translation:** T04/T08/T11/T12, following
-  Nexo's agreed site/user/read-only/rollout/cloud milestones and actual deployment need.
-- [ ] **M7 — Closed loop:** T16/T17/T18 plus independently confirmed commands/tickets.
+### Execution order
+
+| Stage | Work and linked IDs | Exit evidence |
+|---|---|---|
+| D01 — current | Remaining configuration contract: E01, T14. | Remaining inventory classified/closed; file/F1 parity, captured non-default consumers, compatibility and failure evidence. Do not repeat the seven completed scopes listed above. |
+| D02 | Installed-package adapter lifecycle and setup: T01/T02, E10; relevant E02 connection/security requirements. | Install/select/test/resources/review/activate/reopen/collect through the shared UI; independent same-protocol, different-protocol and external-process proofs; sealed evidence and bounded failure/recovery. |
+| D03 | Native scheduled business connections: T15, E02/E03; relevant E05 schema discovery. | Generic JSON and vendor-plugin instances share the Rust host; credentials/trust, scheduling, durable delivery, profiles/outbox/checkpoint migration and runner switch work through normal setup. |
+| D04 | Audited CMMS TUI write-back: E04, required operational part of T16; protected-field parts of E05. | Operator input → separate approval → guarded dispatch → audited result → independent readback, including openMAINT qualification, Reschedule semantics, duplicates and uncertain outcomes. This is required before the full M7 context loop. |
+| D05 | Business relationships, company meaning, documents and indexing: E05/E06/E09; relevant T05/T06. | Connection-scoped schema/drift review, asset/event/ontology/manual evidence links and persistent queries work locally without requiring Nexo. Broader cross-ontology translation remains separately qualified. |
+| D06 | Storage lifecycle and deployment/update/rollback: E08. | Installation/update/rollback, storage selection, retention, backup/restore and compression benchmarks preserve WAL/audit identity, pending delivery and user state. Local export improvements E07 can ship independently. |
+| D07 | Nexo coordination and provider-neutral sync/recovery: foundation of T12. | Stable organisation/site/collector/asset IDs with optional location levels and separate assignments; site-scoped access/stale-edit protection/separate command approval; two collectors with separate WALs and outbound connections; TUI site selector showing freshness/revision/head/lag; audited rollout and locally rechecked commands/readback; reconnect, catch-up, backup and residency evidence. |
+
+- [ ] **D01:** close the remaining configuration contract.
+- [ ] **D02:** close the installed-adapter/setup workflow.
+- [ ] **D03:** close native scheduled business setup and migration.
+- [ ] **D04:** close usable audited CMMS write-back.
+- [ ] **D05:** close local business context/schema/index workflows.
+- [ ] **D06:** close storage lifecycle and deployment/update/rollback.
+- [ ] **D07:** close the phased Nexo/cloud coordination workflow.
+
+**Parallel gates:** installation/release preparation, cybersecurity review and
+applicable scoped checks accompany every stage. E12–E16 are separate qualification
+tracks; they do not block unrelated authorized local development. D06's broader
+lifecycle milestone is not permission to postpone DevOps/release readiness until
+then. E17's Git delivery outage is resolved for current pushes; CI/Releases access
+is a separate question. ML/classifier/analytics and REPL remain deferred.
+
+### Combined task table
+
+“Future” means not assigned an implementation slot by the accepted execution
+order. It is neither completed nor permission to start it. M references retain the
+original vision map: M1 adapters/operations; M2 ontology; M3 classifier; M4
+validation/ledger; M5 commissioned discovery; M6 central context/translation;
+M7 the complete detection→ticket→actuation→enrichment→estimation loop.
+
+| ID | Item | Layer | Current status | Execution stage / dependency | Vision reference |
+|---|---|---|---|---|---|
+| T01 | Protocol/encoding identity extension | Architecture | Design decision; closed wire enums today, existing codes/hashes must survive | D02 | M1 |
+| T02 | Installed-package plug-and-play hosting | Architecture | Incomplete; native and bounded business-process foundations exist, full package/streaming workflow missing | D02 | M1 |
+| T03 | Generic egress port | Foundation | Done for the stated port: Sink with MQTT JSON/Sparkplug consumers | Reuse; no rebuild | M1 |
+| T04 | Outbound semantic translation | Product extension | Proposed; versioned destination schema/mapping and evidence needed | Future; use existing egress ports | M6 |
+| T05 | Company standards and ontology meta-shapes | Architecture | Partly supported vocabulary; arbitrary meta-shapes/compiled assumptions unfinished | D05; required connection/schema pieces may precede it | M2 |
+| T06 | Cross-ontology mappings | Product extension | Proposed; human-reviewed versioned artifact missing | D05 foundation; broader translation future | M2 |
+| T07 | Context classifier | ML | Deferred; model size/location/approach undecided | Deferred user decision | M3 |
+| T08 | Evidence-linked serving contract | Product extension | Proposed; provenance is not a truth guarantee | Future; T13/context serving | M6 |
+| T09 | Fast/slow validation | Analytics | Designed, not built; model-dependent analytics deferred | Deferred decision; no implicit restart | M4 |
+| T10 | Network-assisted commissioned onboarding | Product extension | Proposed; bounded findings/proposals and explicit trust/review required | Future after adapter foundation; not required for manual setup | M5 |
+| T11 | Second-domain proof | Qualification/extension | Unfinished; an enum entry is not a working domain | After adapter foundation; no Nexo dependency | M6 |
+| T12 | Nexo coordination plus later context builder | Platform/extension | Planned; fleet/site/user/rollout/cloud foundation precedes fusion, graph and documents | D07 foundation; context builder future | M6 |
+| T13 | Fact ledger | Product extension | Planned; observations/verdicts/identities with evidence and uncertainty | Future; related local context foundations | M4 |
+| T14 | Operations/configuration hardening | Engineering | Partly complete; 503 exists; exact remaining inventory/breaker/overload/header-range review open | D01 plus recurring cross-stage gates | M1 |
+| T15 | Native business runtime migration | Engineering | Foundations exist; scheduled instance composition/migration/runner switch unfinished | D03 | M1 |
+| T16 | Break → evidenced ticket | Engineering/extension | CMMS write-back required; automated detection-linked loop proposed | D04 CMMS; full loop future | M7 |
+| T17 | Outcome-driven ontology/context enrichment | Product extension | Proposed; reviewed derivations, including failures/uncertainty | Future after audited action foundations | M7 |
+| T18 | Grounded financial estimates | Product extension | Proposed; replayable versioned assumptions and uncertainty needed | Future after evidence/outcome foundations | M7 |
+| E01 | Remaining configuration contract | Engineering | Current, partly complete; do not reopen completed planner/dedupe/channel/SDK/MQTT scopes wholesale | D01; exact remainder in configuration audit | M1 / T14 |
+| E02 | Generic business connection setup, HTTPS UI and mTLS | Engineering | Open; shared certificate primitives do not close setup or mTLS | D02/D03 | M1 / T02/T15 |
+| E03 | Scheduled native business instances and runner switch | Engineering | Open; active compatibility runner not yet migrated | D03 | M1 / T15 |
+| E04 | CMMS intake/admission/guards, Business-tab input, openMAINT and Reschedule qualification | Engineering | Open; approval/readback/duplicate/uncertainty acceptance required | D04, not postponed to M7 | T16; contributes to M7 |
+| E05 | Custom business fields, schema drift and protected actions | Engineering | Open; connection/resource scoped, vendor-neutral shared mechanisms | D03–D05 as required by each flow | T05/T06/T12/T16 |
+| E06 | Asset/event/ontology/manual/document relationships | Engineering | Open; local evidence workflow | D05; no Nexo dependency | T12; contributes to M6 |
+| E07 | Parquet mapping enrichment and auto-partitioning | Engineering | Open extensions; sealed export already exists | Independent local export track | T04/T13; related M6 |
+| E08 | Storage retention, backup/recovery, compression, packaging/update/rollback | Engineering | Open, phased; release preparation starts alongside earlier work | D06 plus early delivery gates | Cross-cutting operations |
+| E09 | Persistent business query indexing | Engineering | Open persistent-query work; avoid rescanning WAL as the routine query path | D05; no Nexo dependency | T12/T13; related M6 |
+| E10 | Established-workspace profile editing and native-terminal/live-handover qualification | Engineering/qualification | Open; existing secured OPC UA setup is not absent | D02/D03; qualify corresponding flows | T02 / M1 |
+| E11 | REPL | Product extension | Deferred | Deferred; outside current execution | No assigned M |
+| E12 | v0.1.0-rc.2 Actions/Releases and downloaded-artifact upgrade rehearsal | Qualification | Pending authenticated CI/Releases verification; Git push success is not CI evidence | Parallel release gate | Cross-cutting |
+| E13 | Raspberry Pi qualification | Qualification | Device exists; hands-on access/platform/storage qualification pending | Parallel device gate when available | Cross-cutting |
+| E14 | Cross-platform memory/WAL/lag/catch-up soak | Qualification | Pending; scoped functional tests are not soak | Parallel sustained-run gate | Cross-cutting |
+| E15 | Regulated WAL export/restore, access/signature/encryption qualification | Qualification | Pending target-environment evidence; no automatic compliance claim | Parallel release/regulated gate | Cross-cutting |
+| E16 | macOS/ARM, power-loss and production history-server qualification | Qualification | Unverified for the stated deployment claims | Parallel platform/hardware gates | Cross-cutting |
+| E17 | GitHub delivery and outage fallback | Operations | Current delivery restored: implementation/tag and documentation pushes succeeded; local-commit fallback remains authorized | Resolved current outage; monitor per delivery | Cross-cutting |
+
+### Source and closure rules
+
+- E01/T14: [configuration audit](../configuration-audit.md), including the complete
+  carried-forward acceptance contract. A completed supporting commit does not
+  close the whole configuration milestone.
+- D01–D07/E02–E11: [accepted delivery order](../delivery-roadmap.md),
+  [integration roadmap](../integration-roadmap.md), [CMMS roadmap](../cmms-roadmap.md),
+  [business schema](../business-schema-workflow.md),
+  [relationships/documents](../business-relationships-and-documents.md), and
+  [Parquet design](../adr/0010-parquet-export.md).
+- E12–E16: [verification roadmap](../verification-roadmap.md),
+  [regulated WAL](../regulated-wal.md), and the corresponding platform/audit evidence.
+  “Pending access” must not be copied forward as “blocked” without current evidence.
+- E17: successful private pushes of `46c49dc` and `5f8d9ed` resolve the prior Git
+  outage for this snapshot. Actions/Releases and real-device access remain separate.
+- Keep T/M/P IDs stable for historical references. D-stage mapping organizes current
+  delivery; it does not declare all linked invention items prerequisites or shipped.
+- Each closure records its exact operator outcome, evidence, commit and remaining
+  qualification. Preserve original WAL/data, shared ports, file/TUI parity, stale
+  edit/approval protections and the existing rules in every implementation pass.
 
 ## Patent-candidate checklist — not granted or verified claims
 
@@ -281,3 +376,24 @@ Reference guidance (not a prior-art search):
   Runtime gates are not applicable: no runtime code, settings or behavior changed.
 - Delivery is one documentation commit to the verified private origin; this is not
   a public disclosure or a development-milestone completion claim.
+
+## 2026-11-08 amendment
+
+- [x] Add the SaaS/PaaS/CaaS framing, "Legos everywhere" principle and pillar
+  self-assessment to the product-direction section; no claims strengthened.
+- [x] Add E01–E17 standing engineering obligations mapped to T-items, sourced
+  from the delivery/verification roadmaps and configuration audit; the source
+  checklists remain authoritative and unchanged.
+- Documentation-only change: no runtime code, settings or behavior modified;
+  local links rechecked against existing files.
+
+## Combined table/roadmap amendment (2026-11-08)
+
+- [x] Preserve all T01–T18 and E01–E17 rows, completed foundations and patent candidates.
+- [x] Combine status, execution-stage and vision references without making M6/M7
+  a dependency for local indexing, storage or required CMMS write-back.
+- [x] Correct stale Git/access/device statuses and preserve deferred ML/REPL decisions.
+- [x] Retain the staged product-framing/engineering additions that preceded this edit.
+- [x] Validate all 35 combined task rows, seven execution stages, retained M/P
+  references, local links and whitespace. Delivery is one private documentation
+  commit; no runtime code, settings or behavior changed.
