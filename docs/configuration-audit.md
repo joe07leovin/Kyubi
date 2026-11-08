@@ -2,6 +2,138 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Active native JSON ingress operating-owner closure (2026-11-08)
+
+Before editing: private main5c1e38e/origin/status, rules/AGENTS, Windows guide,
+ADRs0011/0032/0033, server/profile/common component editor and activation watch
+read. Existing user files preserved. Entire configuration/plug-and-play checklist
+below remains binding; no new connection/package/write capability is claimed.
+
+Evidence: native HTTP ingress still hardcodes64 allowed sources and8192 header
+bytes; profile env-reference cap128 is undeclared. Body wire ceiling2.1M remains
+v1 format-owned, but operators also need a lower request allocation budget.
+These belong to the native JSON ingress adapter, not protocol-named core fields.
+Reuse SetupAdapter/SetupDraft and ConfigurationSettingsOwner, existing exact-byte
+file review, F1 component editor, collection CAS/provenance and activation watch.
+
+Requested scoped outcome: second existing-component owner, with max_sources,
+header_max_bytes, body_max_bytes and secret_ref_max_bytes declared in owned
+metadata/default asset, explicit units/ranges and captured validation. Preserve
+64/8192/2100000/128 historical behavior when absent; no competing authority or
+new store. Existing locked workspace TOML/serde_json dependencies may be reused
+for adapter-local configuration parsing/build defaults; no new external library
+version or configuration framework. Old profiles, component overrides, sealed
+WAL/outbox/receipts and loopback-only service/explicit launch remain valid.
+
+Agnostic lifecycle correction: owners declare whether policy is captured until
+collector restart (safe default); MQTT retains its reviewed worker replacement.
+Shared host captures and compares restart-bound owner drafts through the owner
+port, without adapter identity checks/native types in shared UI or core. A saved
+new ingress limit must not receive a misleading activation-success marker while
+the existing listener retains old limits. TUI/file notices must name the actual
+activation requirement, not assume every owner is a publisher. Registry is only
+composition wiring; a future owner needs no new shared editor/restart switch.
+
+Acceptance: non-default complete file and F1 test/review/confirm/reopen through
+real backend/event loop; select each owner by identity, preserve existing MQTT
+flow; reject invalid/missing/unknown, stale/exact-byte and corrupt-store cases.
+Prove actual HTTP header/body/source admission and profile-reference consumer,
+including old default callers. Preserve auth/HTTP framing, cancellation, bounded
+concurrency, sole writer, seal-before-receipt and duplicate/retry/readback tests.
+Prove restart-bound change refusal retains active snapshot and MQTT settings
+remain worker-replaceable; resume new limits on restart. Native pinned scoped
+fmt/affected all-target Clippy/focused tests and normal CLI/server workflow;
+Linux scoped follow-up. Report unqualified platforms/manual terminals/hardware
+separately and retain all broader unfinished owner/operator checklist items.
+
+Native JSON ingress owner review evidence (2026-11-08):
+
+- VERIFIED scope and ownership: private main5c1e38e, current origin, instructions,
+  relevant ADRs and user edits checked. Native JSON adapter owns its four numeric
+  fields and compiled declaration/defaults; core owns only lifecycle/validation
+  ports. Host registry composes existing implementations. Shared UI/workspace/
+  restart guard contain no adapter-name branch or native JSON settings type.
+  Existing locked workspace TOML reused for adapter-local configuration parsing;
+  Cargo.lock adds only that existing dependency edge, no external version update.
+- VERIFIED configuration/literals: max_sources64, header_max_bytes8192,
+  body_max_bytes2100000 and secret_ref_max_bytes128 reside in owned
+  server-settings.json with units/ranges/help. Positive count/byte values use the
+  declared v1 portable range and checked native allocation representation; body
+  cannot exceed the existing v1 wire envelope. HTTP status/method/route/framing,
+  credential grammar32..256 and core identity/hash geometry remain wire rules;
+  sequence/count arithmetic is structural. Host concurrency/deadline and runtime
+  input/index admission keep existing captured authorities. No settings DB/file
+  lookup per observation/render. Base [json_ingress] defaults are captured unless
+  a reviewed, bound collection override supplies the requested policy.
+- VERIFIED reuse/agnosticism: JSON ingress and MQTT publishing implement the same
+  owner/schema/form/file/commit ports. Owners declare CollectorRestart (safe
+  default) or existing ReviewedWorkerReplacement; shared host compares captured
+  restart-bound drafts through the port. MQTT retains live worker validation.
+  This does not establish installed-package or universal runtime hosting.
+- VERIFIED operator flow: production Shell plus real Backend for both owner
+  selections, check/review/confirm/reopen of all four ingress fields; existing
+  MQTT poll and history batch paths remain. File CLI covers both owners,
+  non-default values, exact-byte tampering, stale revision and invalid values.
+  Original base/mapping/selected PLC channels preserved. Structured owner-specific
+  activation notices and Enter Check/Checking states reuse existing design.
+  Representative render/monochrome/loading tests at80x24 and160x50 pass; this is
+  render/controller/backend evidence, not a fresh manually observed terminal.
+- VERIFIED real native HTTP: registered-source over-admission rejected; configured
+  header431/body413 refusals happen before the WAL queue. Profile-reference
+  allowance is consumed before secret resolution. The same source validation
+  serves profile admission and listener construction. Existing seal-before-receipt,
+  retained delivery/retry/reopen/independent WAL readback and wire/receipt tests pass.
+- VERIFIED normal native CLI/process: ignored ingress-owner-check-20261108 fixture,
+  real kyubi workspace settings export/review/apply/reopen, then business-only
+  kyubi run. Reviewed1 source/header512/body547/reference64 rejects the548-byte
+  observation with413. Saving548 retains the running547 policy and seals Rejected
+  at raw#2; after restart the same exact observation returns201 then200, both
+  receipt refs raw#4 with identical hashes. Saving547 while548 remains active
+  again returns200 for that same sealed receipt; status retains active digest,
+  distinct candidate digest, and an explicit restart-the-collector reason.
+  Metadata snapshots and three receipts are retained under the disposable fixture.
+  Independent CLI read locates business raw#4; CLI verify finds five valid records,
+  head=ACKED#5 hash1ed16a858a135518ddbf04c81b9a9de66d9fdfb0734283178e7ba37d10767647,
+  unchanged after owned-process cleanup. Native PATH resolves to the rebuilt
+  private checkout target/debug/kyubi.exe, so no separate stale install remains.
+- VERIFIED diagnostic safety: rehearsal exposed generic rejection copy hiding the
+  known restart cause. A private typed condition now supplies its fixed safe
+  reason; unrelated parser errors keep redacted generic diagnostics. Native unit
+  checks both cases; actual runtime-status.json demonstrates the restart reason.
+  Initial test assumption called the outcome Refused; actual existing enum is
+  Rejected. No audit-format or outcome-enum change was made.
+- VERIFIED native gate: core/ingest-json/MQTT/TUI/bin all-target Clippy -D warnings;
+  ingest lib/contract/delivery/receipt, business server, both owner F1/component/
+  restart/file paths, screen render tests and MQTT compatibility pass. Final
+  diagnostic change additionally passes bin all-target Clippy, component/restart
+  tests and secret-redaction test. Native binary rebuild/fmt pass. Logs TEMP/
+  kyubi-ingress-owner-reviewed-{clippy,contract,server,components,f1,file,screens,
+  mqtt}.log, reason-{clippy,components,redaction,build-retry}.log and final-fmt.log.
+  Initial test referenced a private wire constant and a too-short public fixture
+  token; corrected before passing gates. Earlier Clippy failures were not waived.
+- VERIFIED Linux x86_64: full scoped IngressOwner gate passed initially (TEMP/
+  kyubi-certificate-check-f4ed28eea80e47609a749dd852f3586f.log); final diagnostic
+  and all owner tests also pass in TEMP/
+  kyubi-certificate-check-6c6bff3f74924a7a9a184209914a8752.log. Automatic approval
+  review initially timed out before starting the first run; its one retry ran.
+- Qualification gap/cleanup: automated ConPTY Ctrl+C and a console-event helper
+  did not stop the owned first collector. Stop-Process also failed; exact PID,
+  executable and fixture command were verified before WMI terminated only our
+  collectors22348/18520. A premature rebuild hit that first owned executable lock;
+  cleanup then build-retry passed. Graceful whole-CLI console shutdown is NOT
+  qualified here; real server CancellationToken/task cleanup tests pass. Sealed
+  fixture WAL survived forced process cleanup. No user process/container stopped.
+- Resource review: a snapshot showed about1.6GiB system memory free during heavy
+  builds; owned Linux compiler container used about240MiB. Later heavy gates were
+  serialized. This is not heap-growth/soak or leak-free qualification. Kernel/
+  listener SDK operating defaults still need explicit classification in the full
+  inventory; these four settings do not claim control of every OS TCP option.
+- UNFINISHED full acceptance: other operating owners, literal/SDK inventory,
+  generic business profile/connection setup, adapter package installation,
+  physical Pi/ARM/macOS, soak, power-loss and every remaining checklist item below.
+  No new service, store, credential authority, device/business command permission,
+  WAL/outbox format, automatic trust or regulatory-compliance claim was introduced.
+
 ### Active business launch-profile admission correction (2026-11-08)
 
 Before editing: rules/AGENTS, Windows guide, ADRs0032/0033, private main3e0dcd4,

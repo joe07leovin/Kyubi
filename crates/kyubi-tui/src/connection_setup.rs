@@ -452,7 +452,11 @@ impl SetupScreen {
             if self.working_action {
                 "Preparing…"
             } else {
-                "Testing…"
+                if self.component {
+                    "Checking…"
+                } else {
+                    "Testing…"
+                }
             }
         } else if self.actions_open {
             "Adapter preparation"
@@ -623,6 +627,8 @@ impl SetupScreen {
                 "↑↓ Select action | Enter Review | Esc Back"
             } else if self.review.is_some() {
                 "↑↓/PgDn Details | y Confirm reviewed action | Esc Back"
+            } else if self.component && self.draft.is_some() {
+                "Tab Field | Ctrl+D Details | Enter Check | Ctrl+R Review | Esc Back"
             } else if self.editing {
                 "Tab Field | Ctrl+D Details | Enter Test | Ctrl+R Review | Esc Back"
             } else if self.draft.is_some() {

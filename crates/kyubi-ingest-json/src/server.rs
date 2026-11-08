@@ -19,24 +19,32 @@ pub struct Policy {
     token: String,
     sources: Vec<(String, String)>,
     limits: kyubi_core::configuration::IngressPolicy,
+    settings: crate::server_settings::JsonIngressSettings,
 }
 impl Policy {
-    /// A local bearer credential and 1–64 approved dataset/instance pairs.
+    /// A local bearer credential and approved dataset/instance pairs under owned defaults.
     pub fn new(token: String, sources: Vec<(String, String)>) -> Result<Self, &'static str> {
-        if !crate::ingress_protocol::valid_token(&token) || sources.is_empty() || sources.len() > 64
-        {
+        Self::new_with_settings(token, sources, Default::default())
+    }
+    /// Capture the validated adapter-owned admission snapshot once.
+    pub fn new_with_settings(
+        token: String,
+        sources: Vec<(String, String)>,
+        settings: crate::server_settings::JsonIngressSettings,
+    ) -> Result<Self, &'static str> {
+        if !crate::ingress_protocol::valid_token(&token) {
             return Err("invalid business ingress policy");
         }
-        for (scope, instance) in &sources {
-            kyubi_core::business::IdentityPart::new(scope.clone())
-                .map_err(|_| "invalid business source")?;
-            kyubi_core::business::IdentityPart::new(instance.clone())
-                .map_err(|_| "invalid business source")?;
-        }
+        settings.validate_sources(
+            sources
+                .iter()
+                .map(|(scope, instance)| (scope.as_str(), instance.as_str())),
+        )?;
         Ok(Self {
             token,
             sources,
             limits: Default::default(),
+            settings,
         })
     }
     /// Capture host concurrency and whole-request deadline; credentials remain private.
@@ -58,7 +66,7 @@ impl Policy {
             == 0
     }
 }
-/// Serve at most four active requests with a 5-second whole-request deadline.
+/// Serve under the captured concurrency and whole-request deadline.
 /// Submitted requests can outlive a lost HTTP reply in the writer queue; retry
 /// with the same identity/content, never invent a replacement source revision.
 pub async fn serve(
@@ -113,7 +121,7 @@ async fn handle(
 ) -> std::io::Result<()> {
     let mut header = Vec::new();
     while !header.ends_with(b"\r\n\r\n") {
-        if header.len() == 8192 {
+        if header.len() >= policy.settings.header_max_bytes as usize {
             return reply(&mut socket, 431, b"{}").await;
         }
         header.push(socket.read_u8().await?);
@@ -163,7 +171,7 @@ async fn handle(
     if !policy.authenticated(auth.unwrap_or_default()) {
         return reply(&mut socket, 401, b"{}").await;
     }
-    let Some(length) = length.filter(|n| *n <= crate::MAX_BODY_BYTES) else {
+    let Some(length) = length.filter(|n| *n <= policy.settings.body_max_bytes as usize) else {
         return reply(&mut socket, 413, b"{}").await;
     };
     if !host || !content_type {

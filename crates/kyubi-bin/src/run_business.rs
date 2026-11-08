@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Profile {
+struct ProfileFile {
     bind: std::net::SocketAddr,
     token_env: String,
     sources: Vec<Source>,
@@ -25,13 +25,19 @@ struct Source {
     scope: String,
     instance: String,
 }
+pub(crate) struct Profile {
+    profile: ProfileFile,
+    settings: kyubi_ingest_json::server_settings::JsonIngressSettings,
+}
 impl Profile {
     pub fn read(
         path: &Path,
         settings: &kyubi_core::configuration::ConfigurationPolicy,
+        adapter_settings: kyubi_ingest_json::server_settings::JsonIngressSettings,
     ) -> Result<Self> {
         let bytes = crate::adapter_settings::read(path, settings.runtime.runtime_input_max_bytes)?;
-        let value: Self = serde_json::from_slice(&bytes)
+        adapter_settings.validate().map_err(anyhow::Error::msg)?;
+        let value: ProfileFile = serde_json::from_slice(&bytes)
             .map_err(|_| anyhow!("invalid business ingress policy"))?;
         ensure!(
             value.bind.ip().is_loopback(),
@@ -43,35 +49,55 @@ impl Profile {
         );
         ensure!(
             !value.token_env.is_empty()
-                && value.token_env.len() <= 128
+                && value.token_env.len() <= adapter_settings.secret_ref_max_bytes as usize
                 && value
                     .token_env
                     .bytes()
                     .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'),
             "invalid ingress secret reference"
         );
-        Ok(value)
+        adapter_settings
+            .validate_sources(
+                value
+                    .sources
+                    .iter()
+                    .map(|source| (source.scope.as_str(), source.instance.as_str())),
+            )
+            .map_err(anyhow::Error::msg)?;
+        Ok(Self {
+            profile: value,
+            settings: adapter_settings,
+        })
     }
     pub fn capacity(&self) -> usize {
-        self.capacity
+        self.profile.capacity
     }
     pub async fn bind_with_limits(
         self,
         limits: kyubi_core::configuration::IngressPolicy,
     ) -> Result<(tokio::net::TcpListener, kyubi_ingest_json::server::Policy)> {
-        let token = std::env::var(&self.token_env)
+        let token = std::env::var(&self.profile.token_env)
             .map_err(|_| anyhow!("missing business ingress secret"))?;
-        let policy = kyubi_ingest_json::server::Policy::new(
+        let policy = kyubi_ingest_json::server::Policy::new_with_settings(
             token,
-            self.sources
+            self.profile
+                .sources
                 .into_iter()
                 .map(|s| (s.scope, s.instance))
                 .collect(),
+            self.settings,
         )
         .map_err(|e| anyhow!(e))?;
-        let listener = kyubi_ingest_json::server::bind(self.bind).await?;
+        let listener = kyubi_ingest_json::server::bind(self.profile.bind).await?;
         Ok((listener, policy.with_limits(limits)))
     }
+}
+/// Requested policy validation is completed by the owner before this probe.
+pub(crate) fn probe_settings(
+    _config: &Path,
+    _channels: &crate::channels::Channels,
+) -> Result<String> {
+    Ok("Declared ingress limits validated. No listener was opened, credential resolved or connection tested. Start the collector with an explicit local ingress profile after restart.".into())
 }
 pub(crate) struct Request {
     pub observation: BusinessObservation,
@@ -192,19 +218,106 @@ mod tests {
         let body = br#"{"bind":"127.0.0.1:0","token_env":"KYUBI_DISPOSABLE_NOT_RESOLVED","sources":[{"scope":"cmms","instance":"test"}],"capacity":1000001}"#;
         std::fs::write(&path, body).unwrap();
         let mut policy = crate::settings::bootstrap();
-        assert!(Profile::read(&path, &policy).is_err());
+        assert!(Profile::read(&path, &policy, Default::default()).is_err());
         policy.admission.max_capacity = NonZeroUsize::new(1_000_001).unwrap();
         policy.validate().unwrap();
-        assert_eq!(Profile::read(&path, &policy).unwrap().capacity(), 1_000_001);
+        assert_eq!(
+            Profile::read(&path, &policy, Default::default())
+                .unwrap()
+                .capacity(),
+            1_000_001
+        );
         policy.runtime.runtime_input_max_bytes = NonZeroUsize::new(body.len() - 1).unwrap();
-        assert!(Profile::read(&path, &policy).is_err());
+        assert!(Profile::read(&path, &policy, Default::default()).is_err());
         policy.runtime.runtime_input_max_bytes = NonZeroUsize::new(body.len()).unwrap();
-        assert!(Profile::read(&path, &policy).is_ok());
-        assert!(Profile::read(dir.path(), &policy).is_err());
+        assert!(Profile::read(&path, &policy, Default::default()).is_ok());
+        let ref_limit = kyubi_ingest_json::server_settings::JsonIngressSettings {
+            secret_ref_max_bytes: 1,
+            ..Default::default()
+        };
+        assert!(
+            Profile::read(&path, &policy, ref_limit)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("secret reference")
+        );
+
+        assert!(Profile::read(dir.path(), &policy, Default::default()).is_err());
         std::fs::write(&path, br#"{"token_env":"PRIVATE_SUBMITTED_VALUE",broken}"#).unwrap();
-        let error = Profile::read(&path, &policy).err().unwrap().to_string();
+        let error = Profile::read(&path, &policy, Default::default())
+            .err()
+            .unwrap()
+            .to_string();
         assert!(!error.contains("PRIVATE_SUBMITTED_VALUE"));
         assert!(!dir.path().join("raw").exists());
+    }
+    #[tokio::test]
+    async fn native_http_uses_captured_source_header_and_body_admission() {
+        use kyubi_ingest_json::{server, server_settings::JsonIngressSettings};
+        use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
+        let token = "disposable-admission-token".repeat(2);
+        let sources = vec![("test".into(), "one".into())];
+        let one_source = JsonIngressSettings {
+            max_sources: 1,
+            ..Default::default()
+        };
+        assert!(
+            server::Policy::new_with_settings(
+                token.clone(),
+                vec![("test".into(), "one".into()), ("test".into(), "two".into())],
+                one_source
+            )
+            .is_err()
+        );
+        let header = format!(
+            "POST {} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n",
+            "/business/v1/observations"
+        );
+        for (settings, status) in [
+            (
+                JsonIngressSettings {
+                    header_max_bytes: (header.len() - 1) as u64,
+                    ..one_source
+                },
+                431,
+            ),
+            (
+                JsonIngressSettings {
+                    body_max_bytes: 1,
+                    ..one_source
+                },
+                413,
+            ),
+        ] {
+            let listener = server::bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let stop = CancellationToken::new();
+            let (port, mut pending) = channel(stop.clone());
+            let policy =
+                server::Policy::new_with_settings(token.clone(), sources.clone(), settings)
+                    .unwrap();
+            let serve_stop = stop.clone();
+            let task = tokio::spawn(server::serve(listener, policy, port, serve_stop));
+            let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
+            client.write_all(header.as_bytes()).await.unwrap();
+            let mut reader = tokio::io::BufReader::new(client);
+            let mut line = String::new();
+            tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                reader.read_line(&mut line),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert!(line.starts_with(&format!("HTTP/1.1 {status} ")), "{line}");
+            assert!(
+                pending.try_recv().is_err(),
+                "refused HTTP input reached the WAL writer queue"
+            );
+            stop.cancel();
+            task.await.unwrap().unwrap();
+        }
     }
     #[tokio::test]
     async fn business_receipt_waits_for_sync_and_retry_survives_reopen() {

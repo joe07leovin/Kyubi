@@ -1019,6 +1019,36 @@ mod tests;
 #[path = "workspace_ui.rs"]
 pub(crate) mod ui;
 
+/// Capture restart-bound owner policies through their declared port, not identity switches.
+pub(crate) fn restart_component_settings(
+    config: &Path,
+) -> anyhow::Result<std::collections::BTreeMap<String, kyubi_core::connection_setup::SetupDraft>> {
+    let store = crate::state::store(config);
+    let collection = capture(config, &store)?;
+    let document = toml::to_string(&connection_document(&config_text(config)?, &collection)?)?;
+    crate::adapter_settings::component_settings()?
+        .into_iter()
+        .filter(|(_, registration)| {
+            registration.owner.activation()
+                == kyubi_core::connection_setup::SettingsActivation::CollectorRestart
+        })
+        .map(|(id, registration)| {
+            Ok((
+                id,
+                registration
+                    .owner
+                    .read(&document)
+                    .map_err(anyhow::Error::msg)?,
+            ))
+        })
+        .collect()
+}
+pub(crate) fn component_activation_notice(id: &str) -> anyhow::Result<&'static str> {
+    Ok(crate::adapter_settings::component_owner(id)?
+        .owner
+        .activation()
+        .notice())
+}
 fn component_edit(
     config: &Path,
     id: &str,
@@ -1051,7 +1081,7 @@ fn component_edit(
     let context=kyubi_core::connection_setup::SetupReport {summary:"Edit adapter operating settings".into(),details:vec![
         ("Owner".into(),adapter.label.clone()),
         ("Scope".into(),"Requested policy only; endpoints, credentials, trust, sources and mappings stay fixed".into()),
-        ("Activation".into(),"Test, review and confirm. Runtime validates the saved revision before replacing publishing workers; inspect activation status. Saving is not activation proof.".into())
+        ("Activation".into(),registration.owner.activation().notice().into())
     ]};
     Ok((
         EditingSettings {
@@ -1163,10 +1193,9 @@ pub(crate) fn component_settings_command(
                     "Settings file or workspace changed; preview these exact bytes again"
                 );
                 let digest = candidate.digest.clone();
+                let activation = component_activation_notice(&file.draft.adapter)?;
                 commit_connection_change(config, candidate, &digest, by.as_deref())?;
-                println!(
-                    "Component policy stored. A running collector validates it before replacing publishing workers; inspect activation status. Saving alone is not activation proof."
-                );
+                println!("Component policy stored. {activation}");
             } else {
                 println!(
                     "Preview only. Pass --confirm with the settings-review digest to store these exact requested bytes."

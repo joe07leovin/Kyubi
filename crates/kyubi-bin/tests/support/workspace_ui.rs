@@ -249,13 +249,13 @@ fn component_settings_preserve_the_supported_legacy_store_location() {
 
 #[test]
 fn component_policy_uses_normal_f1_form_and_reopens_without_changing_base_or_selection() {
-    check_component_f1_field("poll_ms", "73");
+    check_component_f1_field("kyubi-mqtt-native", "poll_ms", "73");
 }
 #[test]
 fn history_rebuild_batch_uses_normal_f1_form_and_reopens() {
-    check_component_f1_field("view_rebuild_records", "2");
+    check_component_f1_field("kyubi-mqtt-native", "view_rebuild_records", "2");
 }
-fn check_component_f1_field(field_id: &str, value: &str) {
+fn check_component_f1_field(owner_id: &str, field_id: &str, value: &str) {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let (_dir, config) = fixture();
     let base = std::fs::read(&config).unwrap();
@@ -266,7 +266,12 @@ fn check_component_f1_field(field_id: &str, value: &str) {
     backend.apply(&original).unwrap();
     let store = crate::state::store(&config);
     let mapping = std::fs::read(mapping_bundle::current(&store).unwrap().mapping).unwrap();
-    let owner = backend.component_settings().unwrap().remove(0);
+    let owners = backend.component_settings().unwrap();
+    let owner_index = owners
+        .iter()
+        .position(|owner| owner.id == owner_id)
+        .unwrap();
+    let owner = owners[owner_index].clone();
     let editor = backend.edit_component_settings(&owner.id).unwrap();
     let index = owner
         .fields
@@ -277,6 +282,9 @@ fn check_component_f1_field(field_id: &str, value: &str) {
         kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
     let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
     shell.key(key(KeyCode::Char('P')));
+    for _ in 0..owner_index {
+        shell.key(key(KeyCode::Down));
+    }
     shell.key(key(KeyCode::Enter));
     for _ in 0..index {
         shell.key(key(KeyCode::Tab));
@@ -2893,4 +2901,12 @@ fn retained_pre_batch_component_override_reopens_without_rewriting_it() {
         serde_json::to_vec(&collection.component_settings[0]).unwrap(),
         old_bytes
     );
+}
+
+#[test]
+fn ingress_limits_use_the_same_f1_component_editor_and_reopen() {
+    check_component_f1_field("kyubi-json-ingress-native", "header_max_bytes", "256");
+    check_component_f1_field("kyubi-json-ingress-native", "max_sources", "1");
+    check_component_f1_field("kyubi-json-ingress-native", "body_max_bytes", "1024");
+    check_component_f1_field("kyubi-json-ingress-native", "secret_ref_max_bytes", "64");
 }

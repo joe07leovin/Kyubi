@@ -84,6 +84,36 @@ fn short_commands_expose_existing_save_and_apply_semantics() {
 
 #[test]
 fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid_updates() {
+    check_component_file(
+        "kyubi-mqtt-native",
+        &[
+            ("poll_ms", "200", "73"),
+            ("view_rebuild_records", "1024", "2"),
+        ],
+        ("ack_capacity", "256", "1"),
+        "200 → 73 ms",
+    );
+}
+#[test]
+fn ingress_component_file_uses_shared_review_reopen_and_stale_protection() {
+    check_component_file(
+        "kyubi-json-ingress-native",
+        &[
+            ("max_sources", "64", "1"),
+            ("header_max_bytes", "8192", "256"),
+            ("body_max_bytes", "2100000", "1024"),
+            ("secret_ref_max_bytes", "128", "64"),
+        ],
+        ("max_sources", "1", "0"),
+        "8192 → 256 bytes",
+    );
+}
+fn check_component_file(
+    owner: &str,
+    updates: &[(&str, &str, &str)],
+    invalid: (&str, &str, &str),
+    expected_change: &str,
+) {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("channels.toml");
     std::fs::write(
@@ -110,7 +140,7 @@ fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid
     let out = run(&[
         "export",
         "--owner",
-        "kyubi-mqtt-native",
+        owner,
         "--out",
         candidate.to_str().unwrap(),
     ]);
@@ -119,13 +149,13 @@ fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let text = std::fs::read_to_string(&candidate)
-        .unwrap()
-        .replace("poll_ms = \"200\"", "poll_ms = \"73\"")
-        .replace(
-            "view_rebuild_records = \"1024\"",
-            "view_rebuild_records = \"2\"",
+    let mut text = std::fs::read_to_string(&candidate).unwrap();
+    for (key, before, after) in updates {
+        text = text.replace(
+            &format!("{key} = \"{before}\""),
+            &format!("{key} = \"{after}\""),
         );
+    }
     std::fs::write(&candidate, &text).unwrap();
     let out = run(&["apply", candidate.to_str().unwrap()]);
     assert!(
@@ -138,7 +168,7 @@ fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid
         .lines()
         .find_map(|line| line.strip_prefix("Settings review: "))
         .unwrap();
-    assert!(output.contains("200 → 73 ms"));
+    assert!(output.contains(expected_change));
     std::fs::write(&candidate, format!("{text}\n# exact bytes matter\n")).unwrap();
     let rejected = run(&["apply", candidate.to_str().unwrap(), "--confirm", digest]);
     assert!(!rejected.status.success());
@@ -158,7 +188,7 @@ fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid
         run(&[
             "export",
             "--owner",
-            "kyubi-mqtt-native",
+            owner,
             "--out",
             reopened.to_str().unwrap()
         ])
@@ -166,11 +196,15 @@ fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid
         .success()
     );
     let saved = std::fs::read_to_string(&reopened).unwrap();
-    assert!(saved.contains("poll_ms = \"73\""));
-    assert!(saved.contains("view_rebuild_records = \"2\""));
+    for (key, _, after) in updates {
+        assert!(saved.contains(&format!("{key} = \"{after}\"")));
+    }
     std::fs::write(
         &reopened,
-        saved.replace("ack_capacity = \"256\"", "ack_capacity = \"1\""),
+        saved.replace(
+            &format!("{} = \"{}\"", invalid.0, invalid.1),
+            &format!("{} = \"{}\"", invalid.0, invalid.2),
+        ),
     )
     .unwrap();
     assert!(!run(&["apply", reopened.to_str().unwrap()]).status.success());

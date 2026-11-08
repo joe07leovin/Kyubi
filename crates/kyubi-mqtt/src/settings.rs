@@ -277,6 +277,9 @@ impl MqttSettings {
 /// Owner of the existing publisher's scalar policy, not a new adapter runtime.
 pub struct MqttSettingsOwner;
 impl ConfigurationSettingsOwner for MqttSettingsOwner {
+    fn activation(&self) -> kyubi_core::connection_setup::SettingsActivation {
+        kyubi_core::connection_setup::SettingsActivation::ReviewedWorkerReplacement
+    }
     fn declaration(&self) -> Result<SetupAdapter, String> {
         schema().cloned()
     }

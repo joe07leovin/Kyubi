@@ -149,10 +149,16 @@ pub(crate) struct RegisteredSettings {
 /// Configuration owners are separate from ingress setup/package registrations.
 pub(crate) fn component_settings() -> Result<std::collections::BTreeMap<String, RegisteredSettings>>
 {
-    let registrations = [RegisteredSettings {
-        owner: Box::new(kyubi_mqtt::MqttSettingsOwner),
-        probe: crate::run_weft::probe_settings,
-    }];
+    let registrations = [
+        RegisteredSettings {
+            owner: Box::new(kyubi_mqtt::MqttSettingsOwner),
+            probe: crate::run_weft::probe_settings,
+        },
+        RegisteredSettings {
+            owner: Box::new(kyubi_ingest_json::server_settings::JsonIngressSettingsOwner),
+            probe: crate::run_business::probe_settings,
+        },
+    ];
     let mut owners = std::collections::BTreeMap::new();
     for registration in registrations {
         let declaration = registration

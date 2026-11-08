@@ -388,9 +388,34 @@ pub struct SettingsEditor {
     pub context: SetupReport,
 }
 
+/// Activation boundary declared by an existing settings owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsActivation {
+    /// Retain the current runtime snapshot until a collector restart.
+    CollectorRestart,
+    /// The host already provides reviewed, audited worker replacement.
+    ReviewedWorkerReplacement,
+}
+impl SettingsActivation {
+    /// Honest shared file/form guidance; saving is never activation evidence.
+    pub fn notice(self) -> &'static str {
+        match self {
+            Self::CollectorRestart => {
+                "Save the reviewed revision, then restart the collector to activate these limits. The running collector retains its previous snapshot; saving is not activation proof."
+            }
+            Self::ReviewedWorkerReplacement => {
+                "Runtime validates the saved revision before replacing affected workers; inspect activation status. Saving alone is not activation proof."
+            }
+        }
+    }
+}
 /// Owner of component settings. It transforms captured documents, never performs
 /// storage or network I/O. The host owns revision, audit, budgets and supervision.
 pub trait ConfigurationSettingsOwner: Send + Sync {
+    /// Safe default for new owners: a running collector keeps its captured policy.
+    fn activation(&self) -> SettingsActivation {
+        SettingsActivation::CollectorRestart
+    }
     /// Declared requirements for this independently identified implementation.
     fn declaration(&self) -> Result<SetupAdapter, String>;
     /// Read requested values from the captured effective configuration.

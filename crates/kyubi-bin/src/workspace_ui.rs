@@ -1140,8 +1140,27 @@ impl WorkspaceIo for Backend {
             return Ok(kyubi_core::connection_setup::SetupReview {
                 digest: candidate.digest,
                 report: kyubi_core::connection_setup::SetupReport {
-                    summary: if editing.owner.is_some() { "Review component settings" } else if editing.source.is_some() { "Review source settings" } else { "Review existing connection settings" }.into(),
-                    details: vec![("Settings".into(), summary), ("Activation".into(), "Identity, trust, mappings and collection intent preserved. Runtime validates the revision before handing over affected workers; saving is not activation proof.".into())],
+                    summary: if editing.owner.is_some() {
+                        "Review component settings"
+                    } else if editing.source.is_some() {
+                        "Review source settings"
+                    } else {
+                        "Review existing connection settings"
+                    }
+                    .into(),
+                    details: vec![
+                        ("Settings".into(), summary),
+                        (
+                            "Activation".into(),
+                            if let Some(owner) = &editing.owner {
+                                component_activation_notice(owner)
+                                    .map_err(|e| format!("{e:#}"))?
+                                    .into()
+                            } else {
+                                "Identity, trust, mappings and collection intent preserved. Runtime validates the revision before handing over affected workers; saving is not activation proof.".into()
+                            },
+                        ),
+                    ],
                 },
             });
         }
@@ -1174,6 +1193,15 @@ impl WorkspaceIo for Backend {
             // Backend owns the workspace draft lock for its entire lifetime.
             let (candidate, _, _) = settings_candidate(&self.config, editing, draft)
                 .map_err(|error| format!("{error:#}"))?;
+            let activation = editing
+                .owner
+                .as_deref()
+                .map(component_activation_notice)
+                .transpose()
+                .map_err(|e| format!("{e:#}"))?
+                .unwrap_or(
+                    "Check activation status; the next collector start also loads this revision.",
+                );
             let store = candidate.store.clone();
             let result =
                 commit_connection_change(&self.config, candidate, digest, self.by.as_deref())
@@ -1181,9 +1209,7 @@ impl WorkspaceIo for Backend {
             self.collection = capture(&self.config, &store)
                 .map_err(|error| format!("Settings saved; reopen to refresh: {error:#}"))?;
             self.editing_settings = None;
-            return Ok(format!(
-                "Settings saved for runtime validation. Check activation status; the next collector start also loads this revision.\n{result}"
-            ));
+            return Ok(format!("Settings saved. {activation}\n{result}"));
         }
         let legacy = opcua_setup_draft(&self.config, draft)?;
         self.confirm_first_connection(&legacy, digest)

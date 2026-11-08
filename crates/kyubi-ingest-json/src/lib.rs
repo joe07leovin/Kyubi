@@ -241,3 +241,6 @@ impl Submission {
 pub mod server;
 pub mod snapshot;
 pub mod traversal;
+
+/// Native JSON ingress operating settings and common editor owner.
+pub mod server_settings;

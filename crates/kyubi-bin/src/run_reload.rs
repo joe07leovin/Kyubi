@@ -234,6 +234,24 @@ fn import_ref(
     }
     Err(anyhow!("candidate import provenance is unavailable"))
 }
+#[derive(Debug)]
+struct StartupComponentPolicyChanged;
+impl StartupComponentPolicyChanged {
+    const REASON: &'static str = "startup component policy changed; restart the collector to activate the saved revision; active snapshot retained";
+}
+impl std::fmt::Display for StartupComponentPolicyChanged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(Self::REASON)
+    }
+}
+impl std::error::Error for StartupComponentPolicyChanged {}
+fn rejection_reason(error: &anyhow::Error) -> &'static str {
+    if error.is::<StartupComponentPolicyChanged>() {
+        StartupComponentPolicyChanged::REASON
+    } else {
+        "candidate validation failed or fixed runtime settings changed; active snapshot kept"
+    }
+}
 struct Candidate {
     channels: crate::channels::Channels,
     publication: Option<crate::run_weft::Pinned>,
@@ -282,6 +300,7 @@ pub(crate) struct Watch {
     pub configured: Vec<SourceChannel>,
     active: crate::channels::Channels,
     fixed: toml::Value,
+    restart_settings: std::collections::BTreeMap<String, kyubi_core::connection_setup::SetupDraft>,
     pub readiness_timeout: Duration,
     publication: Option<crate::run_weft::Pinned>,
     publishing: kyubi_core::configuration::PublishingPolicy,
@@ -308,6 +327,7 @@ impl Watch {
             configured,
             active: crate::workspace::load(config)?,
             fixed: fixed_config(config)?,
+            restart_settings: crate::workspace::restart_component_settings(config)?,
             readiness_timeout: Duration::from_millis(
                 crate::settings::existing(config)?.map_or_else(
                     || {
@@ -347,6 +367,9 @@ impl Watch {
         })
     }
     fn prepare(&self, candidate: &Snapshot) -> Result<Candidate> {
+        if crate::workspace::restart_component_settings(&self.config)? != self.restart_settings {
+            return Err(StartupComponentPolicyChanged.into());
+        }
         ensure!(
             candidate.policy == self.snapshot.policy,
             "runtime policy changed or is unavailable; restart is required and the active snapshot is retained"
@@ -480,7 +503,7 @@ pub(crate) async fn serve(
             let candidate=watch.prepare(&snapshot);drop(lock);
             let candidate=match candidate {
                 Ok(candidate)=>candidate,
-                Err(_)=>{watch.audit(&snapshot,ActivationOutcome::Rejected,"candidate validation failed or fixed runtime settings changed; active snapshot kept",Some(watch.snapshot.digest),&sender,&stop).await?;continue;}
+                Err(error)=>{watch.audit(&snapshot,ActivationOutcome::Rejected,rejection_reason(&error),Some(watch.snapshot.digest),&sender,&stop).await?;continue;}
             };
             // Construct/check transports before disturbing an active face. Position files are
             // opened again after the drain, using the frozen mapping and current checkpoints.
@@ -560,6 +583,62 @@ mod tests {
     use kyubi_core::mapping_rules::RawMappingRow;
     use kyubi_core::{LogId, LogReplay, LogStore};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+    #[test]
+    fn activation_diagnostic_names_the_owned_restart_condition_without_echoing_parser_input() {
+        let restart = anyhow::Error::new(StartupComponentPolicyChanged);
+        assert!(rejection_reason(&restart).contains("restart the collector"));
+        let untrusted = anyhow::anyhow!("PRIVATE_SUBMITTED_CONFIGURATION");
+        assert!(!rejection_reason(&untrusted).contains("PRIVATE_SUBMITTED_CONFIGURATION"));
+    }
+    #[test]
+    fn mqtt_component_policy_still_uses_live_worker_validation() {
+        use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
+        let (_dir, watch) = fixture();
+        mapping(&watch, "level");
+        let original = std::fs::read_to_string(&watch.config).unwrap();
+        let owner = kyubi_mqtt::MqttSettingsOwner;
+        let mut draft = owner.read(&original).unwrap();
+        draft.values.insert("poll_ms".into(), "73".into());
+        std::fs::write(&watch.config, owner.overlay(&original, &draft).unwrap()).unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        assert!(watch.prepare(&candidate).is_ok());
+        assert!(!watch.restart_settings.contains_key("kyubi-mqtt-native"));
+    }
+    #[test]
+    fn restart_bound_component_policy_refuses_activation_and_preserves_the_old_snapshot() {
+        use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
+        let (_dir, watch) = fixture();
+        let old_snapshot = watch.snapshot.clone();
+        let old_settings = watch.restart_settings.clone();
+        let original = std::fs::read_to_string(&watch.config).unwrap();
+        let owner = kyubi_ingest_json::server_settings::JsonIngressSettingsOwner;
+        let mut draft = owner.read(&original).unwrap();
+        draft.values.insert("header_max_bytes".into(), "256".into());
+        std::fs::write(&watch.config, owner.overlay(&original, &draft).unwrap()).unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        assert!(
+            watch
+                .prepare(&candidate)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("startup component policy changed")
+        );
+        assert_eq!(watch.snapshot, old_snapshot);
+        assert_eq!(watch.restart_settings, old_settings);
+        let restarted =
+            Watch::new(&watch.config, watch.edge.clone(), watch.configured.clone()).unwrap();
+        assert_eq!(
+            restarted.restart_settings[kyubi_ingest_json::server_settings::OWNER_ID].values["header_max_bytes"],
+            "256"
+        );
+        let mqtt = kyubi_mqtt::MqttSettingsOwner;
+        assert_eq!(
+            mqtt.activation(),
+            kyubi_core::connection_setup::SettingsActivation::ReviewedWorkerReplacement
+        );
+        assert!(!restarted.restart_settings.contains_key("kyubi-mqtt-native"));
+    }
     #[test]
     fn desired_runtime_policy_requires_restart_but_ui_edits_do_not_change_active_identity() {
         for supervision in [false, true] {

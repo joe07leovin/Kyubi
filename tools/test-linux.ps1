@@ -2,7 +2,7 @@
 param(
     [ValidateSet('linux/amd64', 'linux/arm64')]
     [string]$Platform = 'linux/amd64',
-    [ValidateSet('Certificates', 'Configuration', 'Connections', 'Recovery', 'Publishing', 'PublishingTransport', 'BusinessInputs', 'Supervision', 'WalReads', 'PublishingBatch', 'IngressProfile')]
+    [ValidateSet('Certificates', 'Configuration', 'Connections', 'Recovery', 'Publishing', 'PublishingTransport', 'BusinessInputs', 'Supervision', 'WalReads', 'PublishingBatch', 'IngressProfile', 'IngressOwner')]
     [string]$Suite = 'Certificates'
 )
 
@@ -43,6 +43,8 @@ try {
     $checks = 'mkdir -p /build/test-tmp; export TMPDIR=/build/test-tmp; id; uname -sm; rustc --version; cargo fmt --all --check; '
     if ($Suite -eq 'Connections') {
         $checks += 'cargo clippy --locked -p kyubi-core -p kyubi-connectors -p kyubi-tui -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-bin --bin kyubi cert::tests; cargo test --locked -p kyubi-bin --bin kyubi cli::tests::cert_create_takes_a_device_days_and_replace; cargo test --locked -p kyubi-bin --bin kyubi workspace::ui::tests; cargo test --locked -p kyubi-bin --bin kyubi workspace::tests; cargo test --locked -p kyubi-tui --test connection_setup --test workspace_screens; cargo test --locked -p kyubi-connectors --test setup_browse --test opcua_config --test certificate_subject --test sdk_limits; cargo test --locked -p kyubi-connectors --lib captured_sdk_policy; cargo test --locked -p kyubi-bin --test backfill_history read_limits_reach_native_source_and_multiple_tag_wire_requests'
+    } elseif ($Suite -eq 'IngressOwner') {
+        $checks += 'cargo clippy --locked -p kyubi-core -p kyubi-ingest-json -p kyubi-mqtt -p kyubi-tui -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-ingest-json --lib --test contract --test delivery --test receipt; cargo test --locked -p kyubi-bin --bin kyubi run_business::tests; cargo test --locked -p kyubi-bin --bin kyubi component_; cargo test --locked -p kyubi-bin --bin kyubi activation_diagnostic_names_the_owned_restart_condition_without_echoing_parser_input; cargo test --locked -p kyubi-bin --bin kyubi ingress_limits_use_the_same_f1_component_editor_and_reopen; cargo test --locked -p kyubi-bin --test workspace_cli component_; cargo test --locked -p kyubi-tui --test workspace_screens --test connection_setup; cargo test --locked -p kyubi-mqtt --lib settings::tests'
     } elseif ($Suite -eq 'IngressProfile') {
         $checks += 'cargo clippy --locked -p kyubi-bin --all-targets -- -D warnings; cargo test --locked -p kyubi-bin --bin kyubi run_business::tests; cargo test --locked -p kyubi-bin --bin kyubi settings::tests'
     } elseif ($Suite -eq 'PublishingBatch') {

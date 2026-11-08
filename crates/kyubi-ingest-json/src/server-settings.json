@@ -1,0 +1,67 @@
+{
+  "format_version": 1,
+  "adapter": {
+    "id": "kyubi-json-ingress-native",
+    "label": "Native JSON ingress limits",
+    "description": "Local read-only submission admission limits; does not configure a connection, grant writes, open a listener or provision credentials",
+    "fields": [
+      {
+        "id": "max_sources",
+        "label": "Registered source limit",
+        "help": "Most approved dataset/instance pairs in one local ingress profile. Captured at collector startup; review, save and restart to activate.",
+        "required": true,
+        "max_bytes": 10,
+        "default": "64",
+        "kind": {
+          "type": "unsigned",
+          "min": 1,
+          "max": 4294967295,
+          "unit": "sources"
+        }
+      },
+      {
+        "id": "header_max_bytes",
+        "label": "HTTP header budget",
+        "help": "Maximum complete HTTP request header before rejecting it; whole-request deadline still applies. Captured at collector startup; review, save and restart to activate.",
+        "required": true,
+        "max_bytes": 10,
+        "default": "8192",
+        "kind": {
+          "type": "unsigned",
+          "min": 1,
+          "max": 4294967295,
+          "unit": "bytes"
+        }
+      },
+      {
+        "id": "body_max_bytes",
+        "label": "Request body budget",
+        "help": "Maximum body allocation; cannot exceed the existing version-one wire envelope. Captured at collector startup; review, save and restart to activate.",
+        "required": true,
+        "max_bytes": 10,
+        "default": "2100000",
+        "kind": {
+          "type": "unsigned",
+          "min": 1,
+          "max": 2100000,
+          "unit": "bytes"
+        }
+      },
+      {
+        "id": "secret_ref_max_bytes",
+        "label": "Secret reference budget",
+        "help": "Maximum environment-variable reference length in the local launch profile; credential contents are never entered here. Captured at collector startup; review, save and restart to activate.",
+        "required": true,
+        "max_bytes": 10,
+        "default": "128",
+        "kind": {
+          "type": "unsigned",
+          "min": 1,
+          "max": 4294967295,
+          "unit": "bytes"
+        }
+      }
+    ],
+    "actions": []
+  }
+}

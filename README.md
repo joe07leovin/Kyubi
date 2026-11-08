@@ -31,6 +31,13 @@ select that same settings database and requires its own restart.
 Existing connection and mapping files remain supported; remaining tuning migrations
 are tracked in the [configuration audit](docs/configuration-audit.md).
 
+Existing component limits open with **F1 Configure → Shift+P**. Choose
+**Native JSON ingress limits** for approved-source, HTTP header/body and
+secret-reference budgets, or **Kokonoe MQTT operating settings** for publishing.
+Both use reviewed settings files and the same revision action as the form.
+Ingress limits activate on collector restart; publishing uses validated worker
+replacement. Local business submission still uses an explicit ingress profile.
+
 New native connections use the [shared connection form](docs/adapter-connection-setup.md).
 Adapter settings files can preload F1 for testing and reviewed activation; OPC UA
 declares discovery scope, timings, retries, queue/history budgets and public client

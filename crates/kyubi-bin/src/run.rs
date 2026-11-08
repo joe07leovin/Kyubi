@@ -127,7 +127,16 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
     let business = args
         .business_ingress
         .as_deref()
-        .map(|path| crate::run_business::Profile::read(path, &settings))
+        .map(|path| {
+            let captured = crate::workspace::restart_component_settings(config)?;
+            let draft = captured
+                .get(kyubi_ingest_json::server_settings::OWNER_ID)
+                .context("Native ingress settings owner is unavailable")?;
+            let ingress =
+                kyubi_ingest_json::server_settings::JsonIngressSettings::from_draft(draft)
+                    .map_err(anyhow::Error::msg)?;
+            crate::run_business::Profile::read(path, &settings, ingress)
+        })
         .transpose()?;
     let setup = Setup {
         settings,
