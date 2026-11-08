@@ -250,6 +250,7 @@ pub struct WeftPublisher<T, E> {
     config: PublisherConfig,
     idle_ack: Duration,
     birth_ack_allowance: usize,
+    view_rebuild_records: usize,
     tracker: AckTracker,
     tokens: HashMap<PublishToken, SeqId>,
     persisted: Option<SeqId>,
@@ -299,6 +300,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
             file,
             log,
             birth_ack_allowance: (settings.ack_capacity as usize).saturating_sub(config.window),
+            view_rebuild_records: settings.view_rebuild_records as usize,
             config,
             idle_ack: Duration::from_millis(
                 kyubi_core::configuration::PublishingPolicy::default()
@@ -433,7 +435,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         let mut view = CompactedView::new();
         let mut from = SeqId::FIRST;
         loop {
-            let batch = match read_batch(log, from, 1024).await {
+            let batch = match read_batch(log, from, self.view_rebuild_records).await {
                 Ok(batch) => batch,
                 Err(err) => {
                     tracing::warn!(error = %err, "weft could not rebuild its view; retrying");

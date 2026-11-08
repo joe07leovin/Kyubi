@@ -397,6 +397,11 @@ pub trait ConfigurationSettingsOwner: Send + Sync {
     fn read(&self, configuration: &str) -> Result<SetupDraft, String>;
     /// Overlay only owned settings in memory; the original file stays unchanged.
     fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, String>;
+    /// Restore a previously retained override. Owners may explicitly migrate old
+    /// shapes in memory; fresh operator requests must still use strict overlay.
+    fn restore_saved(&self, configuration: &str, retained: &SetupDraft) -> Result<String, String> {
+        self.overlay(configuration, retained)
+    }
     /// Labelled before/after review, using the same declared field validation.
     fn changes(&self, before: &SetupDraft, after: &SetupDraft) -> Result<String, String> {
         let schema = self.declaration()?;

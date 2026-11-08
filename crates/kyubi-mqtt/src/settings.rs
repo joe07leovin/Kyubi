@@ -14,6 +14,9 @@ include!(concat!(env!("OUT_DIR"), "/mqtt_defaults.rs"));
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct MqttSettings {
+    /// Sealed records read per compacted-view rebuild batch (records).
+    #[serde(default = "legacy_view_rebuild_records")]
+    pub view_rebuild_records: u64,
     /// Most sealed-data publishes awaiting acknowledgement (messages).
     pub window: u64,
     /// Admission ceiling, also bounded by transport in-flight and acknowledgement capacity (messages).
@@ -64,6 +67,9 @@ pub struct MqttSettings {
     pub clean_session: bool,
     /// Disable Nagle buffering on the network socket.
     pub tcp_nodelay: bool,
+}
+fn legacy_view_rebuild_records() -> u64 {
+    LEGACY_VIEW_REBUILD_RECORDS
 }
 /// Existing file fields retained as a compatibility input, never a second authority.
 #[derive(Default, Deserialize)]
@@ -162,6 +168,7 @@ impl MqttSettings {
         }
         for count in [
             self.window,
+            self.view_rebuild_records,
             self.request_capacity,
             self.incoming_packet_bytes,
             self.outgoing_packet_bytes,
@@ -280,6 +287,15 @@ impl ConfigurationSettingsOwner for MqttSettingsOwner {
         value.validate()?;
         value.draft()
     }
+    fn restore_saved(&self, configuration: &str, retained: &SetupDraft) -> Result<String, String> {
+        let mut migrated = retained.clone();
+        migrated
+            .values
+            .entry("view_rebuild_records".into())
+            .or_insert_with(|| LEGACY_VIEW_REBUILD_RECORDS.to_string());
+        // Strict overlay still rejects every other missing/unknown/invalid field.
+        self.overlay(configuration, &migrated)
+    }
     fn overlay(&self, configuration: &str, requested: &SetupDraft) -> Result<String, String> {
         let policy = MqttSettings::from_draft(requested)?;
         let mut document: toml::Value =
@@ -347,6 +363,39 @@ mod tests {
         assert_eq!(draft.values["clean_session"], "false");
     }
 
+    #[test]
+    fn historical_tuning_retains_custom_values_and_new_batch_has_strict_form_validation() {
+        let owner = MqttSettingsOwner;
+        let mut saved = toml::Value::try_from(MqttSettings {
+            window: 7,
+            poll_ms: 13,
+            ..Default::default()
+        })
+        .unwrap();
+        saved.as_table_mut().unwrap().remove("view_rebuild_records");
+        let original = format!("[weft.tuning]\n{}", toml::to_string(&saved).unwrap());
+        let mut draft = owner.read(&original).unwrap();
+        assert_eq!(draft.values["view_rebuild_records"], "1024");
+        assert_eq!(draft.values["window"], "7");
+        assert_eq!(draft.values["poll_ms"], "13");
+        draft
+            .values
+            .insert("view_rebuild_records".into(), "2".into());
+        let reviewed = owner.overlay(&original, &draft).unwrap();
+        assert_eq!(owner.read(&reviewed).unwrap(), draft);
+        draft
+            .values
+            .insert("view_rebuild_records".into(), "0".into());
+        assert!(owner.overlay(&original, &draft).is_err());
+        draft.values.remove("view_rebuild_records");
+        assert!(owner.overlay(&original, &draft).is_err());
+        let restored = owner.restore_saved(&original, &draft).unwrap();
+        let restored = owner.read(&restored).unwrap();
+        assert_eq!(restored.values["view_rebuild_records"], "1024");
+        assert_eq!(restored.values["window"], "7");
+        draft.values.remove("window");
+        assert!(owner.restore_saved(&original, &draft).is_err());
+    }
     #[test]
     fn legacy_values_migrate_only_in_memory_and_competing_authorities_fail() {
         let owner = MqttSettingsOwner;

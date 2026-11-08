@@ -1,0 +1,2 @@
+# Frozen pre-field behavior for retained overrides; never use as a live default.
+view_rebuild_records = 1024

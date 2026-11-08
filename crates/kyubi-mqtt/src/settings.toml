@@ -230,3 +230,12 @@ required = true
 max_bytes = 5
 default = "false"
 kind = { type = "boolean" }
+
+[[adapter.fields]]
+id = "view_rebuild_records"
+label = "History rebuild batch"
+help = "Sealed records per batch while rebuilding latest state before birth publication. Smaller batches reduce temporary memory and increase replay calls. Captured on reviewed publishing worker replacement; saving alone does not activate it. Old tuning files retain the previous 1024-record behavior."
+required = true
+max_bytes = 10
+default = "1024"
+kind = { type = "unsigned", min = 1, max = 4294967295, unit = "records" }

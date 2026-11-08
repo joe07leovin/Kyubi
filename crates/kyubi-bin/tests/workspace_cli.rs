@@ -121,7 +121,11 @@ fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid
     );
     let text = std::fs::read_to_string(&candidate)
         .unwrap()
-        .replace("poll_ms = \"200\"", "poll_ms = \"73\"");
+        .replace("poll_ms = \"200\"", "poll_ms = \"73\"")
+        .replace(
+            "view_rebuild_records = \"1024\"",
+            "view_rebuild_records = \"2\"",
+        );
     std::fs::write(&candidate, &text).unwrap();
     let out = run(&["apply", candidate.to_str().unwrap()]);
     assert!(
@@ -163,6 +167,7 @@ fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid
     );
     let saved = std::fs::read_to_string(&reopened).unwrap();
     assert!(saved.contains("poll_ms = \"73\""));
+    assert!(saved.contains("view_rebuild_records = \"2\""));
     std::fs::write(
         &reopened,
         saved.replace("ack_capacity = \"256\"", "ack_capacity = \"1\""),

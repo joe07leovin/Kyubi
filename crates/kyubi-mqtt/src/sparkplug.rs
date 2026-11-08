@@ -121,6 +121,7 @@ pub struct SparkplugPublisher<T> {
     config: PublisherConfig,
     idle_ack: Duration,
     birth_ack_allowance: usize,
+    view_rebuild_records: usize,
     tracker: AckTracker,
     tokens: HashMap<PublishToken, SeqId>,
     persisted: Option<SeqId>,
@@ -174,6 +175,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
             bd_file,
             log,
             birth_ack_allowance: (settings.ack_capacity as usize).saturating_sub(config.window),
+            view_rebuild_records: settings.view_rebuild_records as usize,
             config,
             idle_ack: Duration::from_millis(
                 kyubi_core::configuration::PublishingPolicy::default()
@@ -235,7 +237,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
     async fn rebuild_view(&mut self, log: &mut dyn LogReplay) -> bool {
         let mut from = SeqId::FIRST;
         loop {
-            let batch = match read_batch(log, from, 1024).await {
+            let batch = match read_batch(log, from, self.view_rebuild_records).await {
                 Ok(b) => b,
                 Err(err) => {
                     tracing::warn!(error = %err, "weft sparkplug could not rebuild its view; retrying");

@@ -480,7 +480,7 @@ fn connection_document(text: &str, collection: &Collection) -> anyhow::Result<to
         let registration = crate::adapter_settings::component_owner(&requested.adapter)?;
         let serialized = registration
             .owner
-            .overlay(&toml::to_string(&document)?, requested)
+            .restore_saved(&toml::to_string(&document)?, requested)
             .map_err(anyhow::Error::msg)?;
         document = toml::from_str(&serialized)
             .map_err(|_| anyhow!("Component settings owner returned an invalid configuration"))?;

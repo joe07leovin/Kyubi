@@ -2,6 +2,74 @@
 
 ## Requested configuration closure pass (2026-11-07)
 
+### Active publishing view-rebuild batch closure (2026-11-08)
+
+Before editing: rules/AGENTS, Windows guide, ADRs0011/0018/0033 and private
+main cfdc229/origin/status verified. The complete configuration and plug-and-play
+acceptance checklist below remains binding; this closes one existing operating
+owner, not all configuration or connection setup.
+
+Evidence: JSON and Sparkplug rebuild_view each request literal1024 records.
+Use the existing native MQTT owner/declaration, revision authority, file/F1 form,
+validation/action and worker replacement. Declare view_rebuild_records in records,
+positive and portable, owned default1024 preserving historical behavior; capture
+once per publisher. No new store, dependency, service or generic protocol branch.
+Persisted old tuning tables must retain all previous custom fields and read with
+the identical old1024 behavior. Missing explicit form fields stay errors, unknown
+settings fail. Activation follows existing reviewed configuration replacement;
+no per-record metadata/SQL reads. Existing callers preserve defaults.
+
+Acceptance: non-default file and F1 edit/review/save/reopen using the same backend,
+invalid/missing/stale request rejection; JSON and Sparkplug actual history replay
+starts prove the captured batch; latest-value/birth delivery/position/hash safety
+unchanged. Run pinned scoped fmt, affected all-target Clippy, focused settings/
+publisher/workspace tests and portable checks. Record actual terminal evidence
+separately from controller/fixture checks; retain every unfinished checklist item.
+
+Publishing batch review notes (2026-11-08):
+
+- VERIFIED ownership/configuration: native MQTT declaration owns
+  view_rebuild_records (records, positive, portable u32-count range). Its owned
+  asset supplies1024; constructors capture the validated value once. Both JSON
+  and Sparkplug use it for rebuild batches; neither reads settings per record.
+  Existing configuration revision/override authority and worker-replacement
+  activation stay unchanged; legacy [weft] spelling is compatibility, not a rename.
+- VERIFIED compatibility: old tuning tables and retained complete pre-field drafts
+  restore1024 from a frozen adapter compatibility asset. The settings-owner port
+  supplies restore_saved with strict-overlay default; composition invokes that
+  port without adapter-name branches. MQTT alone supplies its historical migration.
+  Fresh file/form requests remain strict; missing/unknown/invalid values are not
+  silently repaired. Saved raw collection/draft bytes are not rewritten on read;
+  old custom window7/poll13 and current base/mappings remain intact.
+- VERIFIED native consumers: actual LogReplay starts [1,3,5,6] with batch2 in
+  JSON and Sparkplug; birth/latest-state, fixed protobuf, gap delivery and persisted
+  position tests pass. Initial Sparkplug test assumed birth after one turn;
+  diagnosed the existing connect/birth stages and exercised three normal turns.
+  No retry/approval/ownership/command/WAL-write semantics changed.
+- VERIFIED native F1: production Shell + real Backend enter Shift+P, select owner,
+  Tab to the declared batch field, edit2, test/tick, Ctrl+R review, y confirm,
+  reopen and recover2. Original poll73 path remains tested; base configuration,
+  mapping bytes and selected PLC channel preserved. This establishes keyboard/
+  backend/event-loop behavior, not a new manual terminal or hardware qualification.
+- VERIFIED native gates so far: core/MQTT/bin all-target Clippy -D warnings,
+  MQTT lib + birth/position/gaps/Sparkplug, legacy-override restore and both F1
+  field flows pass. Logs TEMP/kyubi-publishing-batch-final-{clippy,tests}.log
+  and kyubi-publishing-batch-{component,f1}.log. Final fmt check passes.
+- VERIFIED file CLI: non-default batch2 export/edit/review/apply/reopen, exact-byte
+  tampering and stale revision refusal, invalid-policy rejection and unchanged base
+  pass; log TEMP/kyubi-publishing-batch-file.log.
+- VERIFIED Linux x86_64 PublishingBatch: identical scoped Clippy, publisher suites,
+  production F1/backend and file CLI regressions pass; log
+  TEMP/kyubi-certificate-check-216be9f0c6f34835b9333e77f31682ed.log.
+  ARM/Pi/macOS, real broker/hardware replay, soak and a fresh physical-terminal
+  session were not qualified in this pass. Existing live broker evidence remains
+  earlier evidence, not a claim of a new live test.
+- UNFINISHED full acceptance: connection/broker/credential/trust/face/selection
+  editing, remaining operating owners, full inventory classification and every
+  outstanding checklist item below. Adapter package hosting is not changed or
+  claimed by this existing-owner extension. Compacted-view total cardinality is
+  not bounded by this temporary batch setting; retention remains separate.
+
 ### Active WAL allocation-path closure (2026-11-08)
 
 Before editing: main f0cb5e1/private origin/status, rules/AGENTS, Windows guide,
@@ -1744,7 +1812,7 @@ production claims. These unresolved groups remain on the checklist above:
 | `kyubi-core/src/backfill.rs` | Planner age/skew/chunk/budget implemented in 32937df. Dedupe compatibility default now generated from the owned collector asset; explicit connection-file overrides retain precedence. |
 | `kyubi-connectors/src/opcua/config.rs` | Device timing, reconnect, timeout, delivery floor/margin, top-level browse, history policy and read-path limits capture adapter-declared defaults with file/new and existing-connection F1 access, including public subject metadata and the captured SDK group. Keepalive, automatic channel cap and session probe policy now capture declared values. Per-channel sampling/queue now has shared declared file/F1 review and native terminal/collection evidence above. Remaining internals below still prevent complete configuration coverage. |
 | `kyubi-connectors/src/opcua/{source,backfill,subscription,history_support,browse,certificate}.rs` | Read handoff/request grouping and emitted-history admission now use captured settings. Certificate check/warning, low-level browse grouping/type depth, namespace filters, history retries, probes and stall policies now capture declared values. The legacy certificate CLI lifetime now reuses security.validity_days and its owned default. Client subject defaults now have declared file/F1 access and explicit-creation evidence above. UNFINISHED: remaining library transport/security-profile defaults must be reconciled/classified. Keep actual node IDs, epoch conversion, attribute bit masks and policy codes fixed. |
-| `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. Native MQTT scalar transport/publisher policy now has declared file/F1 review and consumer evidence above. UNFINISHED: view rebuild batch 1024 and connection/broker/credential/trust/face/selection editing; the previous scalar group did not close these paths. Assigned ports and binary discriminants are protocol definitions. |
+| `kyubi-bin/src/{run_weft,weft_config}.rs`, `kyubi-mqtt/src/{builder,publisher,transport}.rs` | Host retry, no-ack polling and shutdown slack implemented in publishing.* with captured reload/rollback policy. Native MQTT scalar transport/publisher policy now has declared file/F1 review and consumer evidence above. View rebuild batch now closes through the declared native owner above. UNFINISHED: connection/broker/credential/trust/face/selection editing; the previous scalar group did not close these paths. Assigned ports and binary discriminants are protocol definitions. |
 | `kyubi-wal/src/{config,read}.rs` | Implemented storage.* policy for segment/batch/index/acknowledgement/read-allocation/replay handoff; byte-batch budgets remain runtime.*. Native and Linux old-log regressions preserve full frame verification with buffer floor/queue 1. UNFINISHED: initial row reservation and ACKED read-envelope classification identified above. |
 | `kyubi-gateway/src/runtime.rs` | Implemented gateway.* input/ledger/result/reconnect/health/readback/scan budgets. Explicit --settings-database selects the existing workspace store; legacy launchers retain defaults. Per-target approval/expiry/write/confirmation policies retain their separate authority. Queue 1 is the single pending operation contract; one-second rate arithmetic is a fixed rate unit. |
 | `kyubi-ingest-json/src/server.rs`, Python `kyubi_connector/{http,ingress}.py` | Native server deadline/concurrency implemented in ingress.*. Transitional Python profile/default timing remains adapter-owned for the next declaration pass. Zero SQLite busy timeout is deliberate fail-fast ownership, not retry tuning. |

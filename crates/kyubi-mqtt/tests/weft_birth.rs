@@ -386,3 +386,35 @@ async fn birth_and_clearing_many_topics_fit_a_single_unconsumed_acknowledgement(
         "administrative PUBACKs are not data acknowledgements"
     );
 }
+
+mod common;
+#[tokio::test]
+async fn json_rebuild_uses_the_captured_history_batch() {
+    let mut log = common::ObservedReplay {
+        store: log_with(5).await,
+        starts: Mutex::default(),
+    };
+    let fake = Fake::default();
+    let dir = tempfile::tempdir().unwrap();
+    let file = PositionFile::new(dir.path().join("batch.pos"));
+    let settings = kyubi_mqtt::MqttSettings {
+        view_rebuild_records: 2,
+        ..Default::default()
+    };
+    let mut publisher = WeftPublisher::open_with_settings(
+        fake.clone(),
+        encoder as Enc,
+        file,
+        sample_log(),
+        config(),
+        settings,
+    )
+    .unwrap();
+    publisher.turn(&mut log).await;
+    assert!(log.starts.lock().unwrap().starts_with(&[1, 3, 5, 6]));
+    assert!(
+        fake.retained()
+            .iter()
+            .any(|(topic, value)| topic == STATE && value == "5")
+    );
+}

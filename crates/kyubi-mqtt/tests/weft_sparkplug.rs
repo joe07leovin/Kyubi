@@ -489,3 +489,38 @@ async fn bdseq_survives_a_restart() {
     std::fs::write(file.path(), b"junk").unwrap();
     assert_eq!(file.load(), None);
 }
+
+mod common;
+#[tokio::test]
+async fn sparkplug_rebuild_uses_the_captured_history_batch() {
+    let (store, _) = sealed_log(records()).await;
+    let mut log = common::ObservedReplay {
+        store,
+        starts: Mutex::default(),
+    };
+    let fake = Fake::default();
+    let dir = tempfile::tempdir().unwrap();
+    let file = PositionFile::new(dir.path().join("batch.pos"));
+    let settings = kyubi_mqtt::MqttSettings {
+        view_rebuild_records: 2,
+        ..Default::default()
+    };
+    let mut publisher = SparkplugPublisher::open_with_settings(
+        fake.clone(),
+        face(),
+        file,
+        sample_log(),
+        config(),
+        settings,
+    )
+    .unwrap();
+    for _ in 0..3 {
+        publisher.turn(&mut log).await;
+    }
+    assert!(log.starts.lock().unwrap().starts_with(&[1, 3, 5, 6]));
+    assert!(
+        fake.sent()
+            .iter()
+            .any(|(topic, _, _)| topic.contains("NBIRTH"))
+    );
+}

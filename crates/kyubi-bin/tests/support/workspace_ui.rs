@@ -249,6 +249,13 @@ fn component_settings_preserve_the_supported_legacy_store_location() {
 
 #[test]
 fn component_policy_uses_normal_f1_form_and_reopens_without_changing_base_or_selection() {
+    check_component_f1_field("poll_ms", "73");
+}
+#[test]
+fn history_rebuild_batch_uses_normal_f1_form_and_reopens() {
+    check_component_f1_field("view_rebuild_records", "2");
+}
+fn check_component_f1_field(field_id: &str, value: &str) {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let (_dir, config) = fixture();
     let base = std::fs::read(&config).unwrap();
@@ -264,7 +271,7 @@ fn component_policy_uses_normal_f1_form_and_reopens_without_changing_base_or_sel
     let index = owner
         .fields
         .iter()
-        .position(|field| field.id == "poll_ms")
+        .position(|field| field.id == field_id)
         .unwrap();
     let mut shell =
         kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
@@ -274,10 +281,10 @@ fn component_policy_uses_normal_f1_form_and_reopens_without_changing_base_or_sel
     for _ in 0..index {
         shell.key(key(KeyCode::Tab));
     }
-    for _ in editor.draft.values["poll_ms"].chars() {
+    for _ in editor.draft.values[field_id].chars() {
         shell.key(key(KeyCode::Backspace));
     }
-    for ch in "73".chars() {
+    for ch in value.chars() {
         shell.key(key(KeyCode::Char(ch)));
     }
     shell.key(key(KeyCode::Enter));
@@ -306,7 +313,7 @@ fn component_policy_uses_normal_f1_form_and_reopens_without_changing_base_or_sel
     drop(shell);
     let mut reopened = Backend::new(&config, None).unwrap();
     let editor = reopened.edit_component_settings(&owner.id).unwrap();
-    assert_eq!(editor.draft.values["poll_ms"], "73");
+    assert_eq!(editor.draft.values[field_id], value);
     let requested = capture(&config, &store).unwrap();
     assert_eq!(requested.component_settings.len(), 1);
     assert_eq!(std::fs::read(&config).unwrap(), base);
@@ -2865,4 +2872,25 @@ fn live_source_settings_use_normal_f1_review_then_collect_and_seal() {
     assert_eq!(editor.draft.values["queue_size"], "7");
     drop(reopened);
     collect_settings_device(device, edge);
+}
+
+#[test]
+fn retained_pre_batch_component_override_reopens_without_rewriting_it() {
+    let (_dir, config) = fixture();
+    let owner = kyubi_mqtt::MqttSettingsOwner;
+    use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
+    let mut old = owner.read("[weft.tuning]\nwindow=7\npoll_ms=13\n").unwrap();
+    old.values.remove("view_rebuild_records");
+    let old_bytes = serde_json::to_vec(&old).unwrap();
+    let mut collection = capture(&config, &crate::state::store(&config)).unwrap();
+    collection.component_settings.push(old);
+    let document = connection_document(&config_text(&config).unwrap(), &collection).unwrap();
+    let restored = kyubi_mqtt::MqttSettings::from_document(&document).unwrap();
+    assert_eq!(restored.view_rebuild_records, 1024);
+    assert_eq!(restored.window, 7);
+    assert_eq!(restored.poll_ms, 13);
+    assert_eq!(
+        serde_json::to_vec(&collection.component_settings[0]).unwrap(),
+        old_bytes
+    );
 }
