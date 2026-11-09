@@ -90,7 +90,7 @@ export default function AdapterPicker({
             className="onboarding-list adapter-grid"
           >
             {visible.map(({ adapter, package: p }) => (
-              <article className="adapter-entry" key={p?.digest || adapter.id}>
+              <article className="browse-entry" key={p?.digest || adapter.id}>
                 <Icon name="adapter" />
                 <div>
                   <h3>{adapter.label}</h3>

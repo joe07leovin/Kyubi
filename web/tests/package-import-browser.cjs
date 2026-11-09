@@ -65,7 +65,7 @@ async function pair(browser, server) {
   await page.getByRole("button", { name: "Pair browser" }).click();
   const proof = (await (await paired).json()).proof;
   await page
-    .getByRole("heading", { name: "Installed adapters", exact: true })
+    .getByRole("heading", { name: /^(Installed adapters|Connections)$/ })
     .waitFor();
   return { page, proof };
 }
@@ -178,6 +178,18 @@ bytes = ${artifact.length}
       .getByRole("button", { name: "Import package", exact: true })
       .click();
     await page.getByLabel("Package directory").fill(source);
+    await page.screenshot({
+      path: path.join(root, "package-form.png"),
+      caret: "initial",
+    });
+    assert.ok(
+      (
+        await page
+          .getByRole("button", { name: "Review package", exact: true })
+          .boundingBox()
+      ).width <
+        (await page.getByLabel("Package directory").boundingBox()).width,
+    );
     await page
       .getByRole("button", { name: "Review package", exact: true })
       .click();
@@ -225,14 +237,12 @@ bytes = ${artifact.length}
       );
     }
     assert.deepEqual(
-      await page
-        .locator("[style]")
-        .evaluateAll((elements) =>
-          elements.map((element) => ({
-            tag: element.tagName,
-            css: element.getAttribute("style"),
-          })),
-        ),
+      await page.locator("[style]").evaluateAll((elements) =>
+        elements.map((element) => ({
+          tag: element.tagName,
+          css: element.getAttribute("style"),
+        })),
+      ),
       [],
     );
     await page.close();
@@ -243,6 +253,78 @@ bytes = ${artifact.length}
       (await call(page, server, proof, "package_list")).packages[0].digest,
       registered[0].digest,
     );
+    await page.close();
+    await stop(server);
+    const connectionsConfig = path.join(root, "connections.toml");
+    await fs.writeFile(
+      connectionsConfig,
+      `[edge]\nid="density-connections"\nstate_dir='${path.join(root, "connections-state")}'\nlog_dir='${path.join(root, "connections-raw")}'\n` +
+        ["machine-a", "machine-b"]
+          .map(
+            (id) =>
+              `\n[[opcua.device]]\nid="${id}"\nendpoint="opc.tcp://127.0.0.1:9"\nsecurity={mode="none",acknowledge_insecure=true}\n`,
+          )
+          .join(""),
+    );
+    server = await launch(connectionsConfig);
+    ({ page, proof } = await pair(browser, server));
+    assert.equal(
+      await page.locator(".connection-overview .browse-entry").count(),
+      2,
+    );
+    await page.getByLabel("Search connections").fill("machine-a");
+    assert.equal(
+      await page.locator(".connection-overview .browse-entry").count(),
+      1,
+    );
+    await page.getByLabel("Search connections").fill("");
+    for (const [width, height] of [
+      [1440, 960],
+      [1024, 900],
+      [390, 844],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({
+        path: path.join(root, `connections-${width}.png`),
+        caret: "initial",
+      });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+    }
+    assert.equal(await page.locator(".onboarding-item").count(), 0);
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page
+      .locator(".onboarding-shell:visible")
+      .screenshot({
+        path: path.join(root, "connections-content.png"),
+        caret: "initial",
+      });
+    await page
+      .getByRole("button", { name: "Add connection", exact: true })
+      .click();
+    await page
+      .getByRole("heading", { name: "Installed adapters", exact: true })
+      .waitFor();
+    await page
+      .locator(".wizard.onboarding-shell:visible")
+      .screenshot({
+        path: path.join(root, "adapters-content.png"),
+        caret: "initial",
+      });
+    await page
+      .getByRole("button", { name: "Import package", exact: true })
+      .click();
+    await page.getByLabel("Package directory").waitFor();
+    await page
+      .locator(".wizard.onboarding-shell:visible")
+      .screenshot({
+        path: path.join(root, "package-content.png"),
+        caret: "initial",
+      });
     await fs.writeFile(
       path.join(root, "result.json"),
       JSON.stringify(

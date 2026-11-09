@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Workspace } from "./types";
 import { Chip, Empty } from "./components";
+import { Icon } from "./icons";
 
 export default function ConnectionOverview({
   workspace,
@@ -18,10 +19,7 @@ export default function ConnectionOverview({
       .includes(query.trim().toLowerCase()),
   );
   return (
-    <section className="onboarding" aria-label="Your connections">
-      <p className="secondary">
-        Choose a connection to discover or manage its data.
-      </p>
+    <section className="connection-overview" aria-label="Your connections">
       <label>
         Search connections
         <input
@@ -33,15 +31,16 @@ export default function ConnectionOverview({
           }}
         />
       </label>
-      <div className="onboarding-list">
+      <div className="onboarding-list adapter-grid">
         {matching.slice(page * limit, (page + 1) * limit).map((connection) => (
-          <article key={connection.id} className="onboarding-item">
+          <article key={connection.id} className="browse-entry">
+            <Icon name="configure" />
             <div>
-              <h2>{connection.id}</h2>
+              <h3>{connection.id}</h3>
               {connection.description && (
                 <p className="secondary">{connection.description}</p>
               )}
-              <Chip>Configured · live status in Operate</Chip>
+              <Chip>Configured</Chip>
             </div>
             <button
               onClick={() => browse(connection.id)}

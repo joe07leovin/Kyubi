@@ -432,3 +432,46 @@ UNFINISHED; UX NAV01–NAV03 PASS; safety/data PASS (no backend changes); scoped
 verification PASS; docs/diagram source consistency PASS, Mermaid rendering not
 inspected. Broader FULL01–FULL09 and PLC4X remain unfinished under approved r2.
 Private commit/push follows this evidence; no overall milestone tag is warranted.
+
+### Density correction from the three supplied screenshots — 2026-11-09
+
+Continue approved r2 presentation with the user's specific rejection of the
+Connections, adapter and package-import sizes. Previous NAV completion did not
+establish their density acceptance. Root causes: ConnectionOverview still uses
+legacy cards, adapter rows expand across the global data-workspace maximum, and
+package form flex children stretch. Scope is those three normal Configure routes;
+no driver/runtime/model logic, no operational-policy changes, no fake catalog.
+DENSE01: Connections and adapters share compact icon/name/detail/action entries
+inside one theme-owned bounded browsing region; connection search/paging/browse
+and adapter search/selection remain functional. DENSE02: package input/review has
+its own compact reading width and content-sized actions, with original consent,
+errors and back behavior. DENSE03: native browser snapshots cover established
+connections, adapters and package form at desktop/tablet/phone, retain draft
+navigation, no horizontal overflow/inline styles. Inspect all three before closure.
+Existing full parent acceptance and PLC4X remain open. Gate: focused onboarding/
+navigation Jest, TS/style guards, native bundle/browser on disposable state only.
+
+### Density correction evidence / scoped closure
+
+DENSE01 PASS: inspected native `connections-content.png` and
+`adapters-content.png`; both use the shared bounded entry layout. Two disposable
+connections, search narrowing and clearing, existing browse/adapter actions and
+navigation draft retention passed. DENSE02 PASS: inspected `package-content.png`;
+review is content-sized beside the input. Actual package review, explicit consent,
+install, independent registry readback and restart passed. DENSE03 PASS: native
+screenshots at 1440/1024/390, no document horizontal overflow or inline styles;
+all three exact established-workspace routes inspected before delivery.
+Evidence: `data/onboarding-density-browser.log` and
+`data/onboarding-density-proof/fixture-teecBE/`. Fixture endpoints were metadata
+only: no device connection, certificate grant or PLC/business write. Owned test
+processes exited. User workspace and unrelated edits preserved.
+
+Scoped gates PASS: TypeScript, central-style guard, 7 focused Jest tests
+(`data/onboarding-density-tests.log`), production bundle and native asset build
+(`data/onboarding-density-build.log`). Rust source unchanged; Cargo tests/Clippy
+are NOT APPLICABLE to this presentation-only correction. No full workspace or
+ignored tests. Scope/boundaries/reuse PASS; configuration PASS (static central
+theme tokens only); safety/data PASS; original three-route workflow PASS;
+documentation and diagram/source consistency PASS. Mermaid rendering remains
+unverified. FULL01–FULL09, external runtime/PLC4X and company-schema workflows
+remain unfinished; this closes only DENSE01–DENSE03. No milestone tag.

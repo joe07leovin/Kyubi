@@ -183,7 +183,7 @@ export default function Setup({
     </label>
   );
   return (
-    <section className="wizard">
+    <section className="wizard onboarding-shell">
       <PageTitle
         eyebrow="CONFIGURE / ADD CONNECTION"
         title={

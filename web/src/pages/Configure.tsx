@@ -223,7 +223,10 @@ export default function Configure({ workspace, update, operate }: Props) {
           }}
         />
       )}
-      <section hidden={showingSetup || !!editor}>
+      <section
+        hidden={showingSetup || !!editor}
+        className={browsing ? undefined : "onboarding-shell"}
+      >
         <PageTitle
           eyebrow="CONFIGURE · F1"
           title={browsing ? "Connection data" : "Connections"}

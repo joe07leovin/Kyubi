@@ -1020,7 +1020,42 @@ button > .icon {
   gap: v(space-3);
   margin-block: v(space-4);
 }
-.adapter-entry {
+.onboarding-shell {
+  width: v(full);
+  max-width: v(onboarding-max);
+  margin-inline: auto;
+}
+.onboarding-shell .page-title {
+  margin-bottom: v(space-4);
+}
+.onboarding-shell h1 {
+  font-size: v(onboarding-title);
+}
+.onboarding-shell button,
+.onboarding-shell input:not([type="checkbox"]),
+.onboarding-shell select {
+  min-height: v(onboarding-control);
+  font-size: v(text-sm);
+  line-height: v(line-label);
+}
+.connection-overview {
+  display: grid;
+  gap: v(space-3);
+}
+.connection-overview > label {
+  max-width: v(package-form-max);
+}
+.onboarding-shell .page-title .connection-picker {
+  min-width: v(zero);
+}
+.onboarding-shell .onboarding-schema {
+  max-width: v(package-form-max);
+  margin-block: v(space-4);
+}
+.browse-entry h3 {
+  font-size: v(text-sm);
+}
+.browse-entry {
   display: grid;
   grid-template-columns: v(grid-adapter-entry);
   align-items: start;
@@ -1028,15 +1063,15 @@ button > .icon {
   padding: v(space-3);
   border-bottom: v(border-width) solid var(--line);
 }
-.adapter-entry > .icon {
+.browse-entry > .icon {
   color: var(--secondary);
   margin-top: v(space-1);
 }
-.adapter-entry > div {
+.browse-entry > div {
   min-width: v(zero);
   overflow-wrap: anywhere;
 }
-.adapter-entry button {
+.browse-entry button {
   align-self: center;
 }
 .adapter-toolbar {
@@ -1071,7 +1106,7 @@ button > .icon {
 }
 .adapter-search,
 .package-import {
-  max-width: v(form-max);
+  max-width: v(package-form-max);
 }
 .package-import,
 .package-import form,
@@ -1089,6 +1124,19 @@ button > .icon {
 }
 .package-digest {
   overflow-wrap: anywhere;
+}
+.package-import form {
+  display: grid;
+  grid-template-columns: v(grid-package-form);
+  align-items: end;
+  gap: v(space-3);
+}
+.package-import button {
+  justify-self: start;
+  align-self: end;
+}
+.package-review > button {
+  align-self: flex-start;
 }
 .onboarding-item {
   display: flex;
@@ -1219,10 +1267,18 @@ button > .icon {
   display: block;
 }
 @media (max-width: t.token(mobile)) {
-  .adapter-entry {
+  .browse-entry {
     grid-template-columns: v(grid-adapter-mobile);
   }
-  .adapter-entry button {
+  .package-import form {
+    grid-template-columns: v(grid-page);
+  }
+  .onboarding-shell button,
+  .onboarding-shell input:not([type="checkbox"]),
+  .onboarding-shell select {
+    min-height: v(control-height);
+  }
+  .browse-entry button {
     grid-column: v(adapter-content-column);
     justify-self: start;
   }

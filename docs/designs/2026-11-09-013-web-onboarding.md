@@ -617,3 +617,34 @@ state. Compact adapter entries reuse existing Connect/import handlers; toolbar a
 mobile row geometry use central theme tokens. Native verification/screenshot paths
 and NAV evidence are in the story. Diagram structure matches code; rendered Mermaid
 not inspected. No claim of finished external-driver onboarding follows this UX fix.
+
+### Correct browsing density across the three rejected routes
+
+Within the approved r2 reference-led layout, apply one bounded onboarding shell to
+connection overview and setup; data catalogues retain their existing wider shell.
+Use one browse-entry presentation for native/installed adapters and connections,
+with theme-owned row geometry and a bounded two-column browsing grid. Limit package
+forms separately and stop flex actions stretching. Reuse all existing actions,
+query limits, revisions and approval controls. No ADR change from ADR0036:
+presentation only, static central theme per the user's explicit allowance.
+
+```mermaid
+flowchart LR
+    THEME["Central browsing/form tokens"] --> SHELL["Bounded onboarding shell"]
+    SHELL --> CONNECTION["Compact connection entries / existing browse action"]
+    SHELL --> ADAPTER["Compact adapter entries / existing connect action"]
+    SHELL --> IMPORT["Compact package form / existing trust review"]
+    CONNECTION --> DATA["Existing wider signal catalogue"]
+```
+
+These are density corrections to the previously approved UI, not a new backend
+scope or a claim that the unfinished FULL contract is complete. Evidence is tracked
+as DENSE01–DENSE03 in the existing story; no additional tracker. Diagram structure
+will be checked against source; rendered preview qualification recorded at delivery.
+
+As built: ConnectionOverview and AdapterPicker share browse-entry styling;
+Configure applies the bounded shell only outside the signal catalogue; Setup
+uses the same shell. The theme owns width, typography, control height and package
+form grid tokens. Package actions retain existing trust/consent handlers.
+DENSE01–DENSE03 native screenshot and scoped verification evidence is linked in
+the story. Diagram/source structure checked; Mermaid rendering unverified.
