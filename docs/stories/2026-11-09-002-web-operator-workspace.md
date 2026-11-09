@@ -227,3 +227,33 @@ The original locked TUI executable was never replaced or terminated. Screenshots
 were inspected for Configure and Operate; this remains developer review, not user
 visual acceptance. Final formatting and affected-crate Clippy passed. No release
 or full-parent-completion tag is warranted for this partial review checkpoint.
+
+## Launch refinement within approved r1 — 2026-11-09
+
+User: “This .\target\debug\kyubi-web.exe --config data/local-run/channels.toml should be a kyubi command and launch a browser”. Resume this approved story/design; this is routine completion of WEB01 launch usability, not a new architecture or migration of kyubi open. Baseline main 2f5eb2a, verified private origin unchanged; preserve settings.rs and user local-demo.ps1.
+
+Strict acceptance before edits:
+- LAUNCH01: `kyubi web` from outside the checkout resolves the existing selected workspace, serves the bundled UI and opens the default browser once at the bound loopback URL. No secret in the URL.
+- LAUNCH02: `kyubi web --no-browser` serves normally without invoking a browser; existing kyubi open and explicit --config still work.
+- LAUNCH03: failure to open a browser keeps the server available and reports the manual URL. No shell interpolation, device changes or workspace changes from launching. Server startup failure never opens a browser.
+- LAUNCH04: CLI parser/default checks, opener success/failure through injected execution boundary where useful, native named command/browser workflow, fmt and affected bin Clippy. Only scoped tests; no repeat of unchanged React suites.
+
+The linked design records the platform launcher and headless alternative. Existing r1 approval and this explicit launch instruction authorize this refinement without reopening unrelated child decisions. Running old TUI PID20952 must close normally before replacing the PATH executable; no forced termination.
+
+Launch refinement evidence: focused CLI regression passed (one selected test,
+272 unrelated tests filtered), data/web-launch-tests.log. Affected bin all-target
+Clippy passed, data/web-launch-clippy.log; fmt and explicit entry.rs check passed.
+Companion launched from C:/Users/User, resolved the selected workspace and served
+its loopback pairing page; automatic opener reported no failure. Direct native
+browser inspection was unavailable because UI approval timed out, so visible
+browser opening is UNVERIFIED. The owned rehearsal server was stopped; the user's
+TUI PID20952 was preserved. LAUNCH01 final installed-command workflow is BLOCKED
+until that old executable closes normally and can be rebuilt. No completion claim.
+LAUNCH02 parser default/headless behavior VERIFIED; actual headless service behavior
+uses the previously verified server path. LAUNCH03 error fallback reviewed in code,
+not independently forced in this checkpoint. LAUNCH04 focused gates PASS, native
+installed-command verification pending. Old broader child gaps remain unchanged.
+Scope/coupling/reuse/safety gates PASS for this refinement; no policy/adapter/WAL
+change, so new configuration/adapter installation qualification N/A. Documentation
+structure reviewed; rendered Mermaid unverified. Delivery is a supporting commit;
+this does not mark the launch workflow or parent complete.

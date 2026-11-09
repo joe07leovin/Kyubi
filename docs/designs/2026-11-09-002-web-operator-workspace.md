@@ -288,3 +288,32 @@ full equivalent child workflows remain unqualified rather than implicitly waived
 Diagram source/relationships were checked against these code paths. Rendered
 Mermaid preview has not been inspected; actual browser screenshots are different
 visual evidence. Parent evidence records exact scoped checks and remaining gates.
+
+## Launch refinement — r1 implementation detail
+
+`kyubi web` reuses the existing active-workspace resolver; no new path registration,
+workspace store, service or launcher shim. After policy/application validation and
+loopback bind, the platform default-browser launcher receives only the generated
+loopback URL. Pairing remains owner-console only. CLI `--no-browser` is an explicit
+invocation choice for headless use, not a second persisted authority. Failed opener
+reports manual URL and keeps the server alive; no automatic browser retry.
+
+```mermaid
+flowchart LR
+    CLI["kyubi web on existing PATH"] --> R["Existing selected workspace resolver"]
+    R --> L["Validate and bind loopback server"]
+    L --> S["Serve existing application"]
+    L --> O["Default browser, unless --no-browser"]
+    O -->|"Failure"| M["Manual URL; server stays available"]
+```
+
+Ownership is OS presentation infrastructure composed by kyubi-bin, independent of
+protocol/vendor adapters. Windows uses its installed PowerShell URL launcher with
+argument-safe generated URL; macOS uses open and Linux uses xdg-open. These OS tool
+identifiers are fixed integration names, not deployment timing/budget literals.
+The child is reaped asynchronously and never blocks HTTP serving. No new dependency
+is needed. Alternatives: manual URL alone fails requested usability; a native webview
+adds packaging/runtime scope; a new launcher dependency is unnecessary here.
+ADR0036 permits the named local web command; ADR0027 preserves kyubi open and
+workspace ownership; ADR0001 dependency direction remains unchanged. No new ADR.
+Platform execution other than Windows is implemented but unverified in this slice.

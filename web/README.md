@@ -23,11 +23,13 @@ permissions. The existing command gateway is not exposed for web dispatch yet.
 From the repository root in PowerShell:
 
 ```powershell
-.\target\debug\kyubi-web.exe --config data/local-run/channels.toml
+kyubi web
 ```
 
-Open the printed `http://127.0.0.1:...` address and enter the one-use code from
-that terminal. Keep the terminal open. Pairing rotates the next code; a page
+The default browser opens at the bound `http://127.0.0.1:...` address. Enter the one-use code from
+that terminal. Keep the terminal open. `kyubi web --no-browser` suppresses automatic opening
+for headless use; if browser launch fails, the manual URL remains available.
+`--config <path>` still explicitly overrides the remembered workspace. Pairing rotates the next code; a page
 refresh requires that latest code. Codes never belong in URLs, screenshots or
 shared logs. The browser holds its additional request proof only in memory.
 

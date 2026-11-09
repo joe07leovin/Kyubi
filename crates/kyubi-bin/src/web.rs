@@ -3,7 +3,12 @@ use anyhow::Result;
 use kyubi_core::{operations::StatusRead, ports::WorkspaceReferenceKind};
 use std::{path::Path, time::Duration};
 
-pub(crate) fn open(config: &Path, policy_file: Option<&Path>, by: Option<String>) -> Result<()> {
+pub(crate) fn open(
+    config: &Path,
+    policy_file: Option<&Path>,
+    by: Option<String>,
+    browser: bool,
+) -> Result<()> {
     let captured = crate::settings::effective(config)?;
     let file = policy_file
         .map(Path::to_path_buf)
@@ -82,6 +87,74 @@ pub(crate) fn open(config: &Path, policy_file: Option<&Path>, by: Option<String>
         println!("One-use browser pairing code: {}",launch.bootstrap);
         launch.pairing_handoff=Some(std::sync::Arc::new(|code|println!("Next one-use browser pairing code: {code}")));
         println!("Local HTTP loopback only. Keep the pairing code private. Ctrl+C closes web; collection continues.");
+        if browser {
+            let url = format!("http://{}", launch.address().map_err(anyhow::Error::msg)?);
+            tokio::spawn(async move {
+                if let Err(error) = open_browser(&url).await {
+                    eprintln!("Could not open the default browser: {error}. Open {url} manually; web remains available.");
+                }
+            });
+        }
         kyubi_web::serve(launch,policy,services).await.map_err(anyhow::Error::msg)
     })
+}
+
+async fn open_browser(url: &str) -> Result<()> {
+    let mut command = browser_command(url);
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let status = command.status().await?;
+    anyhow::ensure!(
+        status.success(),
+        "system URL launcher exited unsuccessfully"
+    );
+    Ok(())
+}
+
+fn browser_command(url: &str) -> tokio::process::Command {
+    #[cfg(windows)]
+    {
+        let mut command = tokio::process::Command::new("powershell.exe");
+        command.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$ErrorActionPreference='Stop'; Start-Process -FilePath $env:KYUBI_BROWSER_URL",
+        ]);
+        command.env("KYUBI_BROWSER_URL", url);
+        command
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut command = tokio::process::Command::new("open");
+        command.arg(url);
+        command
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let mut command = tokio::process::Command::new("xdg-open");
+        command.arg(url);
+        command
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::cli::{Cli, Command};
+    use clap::Parser as _;
+
+    #[test]
+    fn web_launch_defaults_to_browser_with_explicit_headless_option() {
+        for (arguments, headless) in [
+            (vec!["kyubi", "web"], false),
+            (vec!["kyubi", "web", "--no-browser"], true),
+        ] {
+            let parsed = Cli::try_parse_from(arguments);
+            assert!(
+                matches!(parsed, Ok(Cli { command: Some(Command::Web { no_browser, .. }), .. }) if no_browser == headless)
+            );
+        }
+    }
 }

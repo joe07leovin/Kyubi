@@ -5,13 +5,14 @@ The first native review copy provides Configure, Operate, Inspect, Business,
 Model and Ontology through existing Rust ports. Run it from this checkout:
 
 ```powershell
-.\target\debug\kyubi-web.exe --config data/local-run/channels.toml
+kyubi web
 ```
 
-Open the loopback URL printed in the terminal and enter its one-use pairing code.
+The command opens your default browser. Enter its one-use pairing code from the terminal.
+For a headless session, use `kyubi web --no-browser` and open the printed URL yourself.
 Keep codes private. A running TUI retains its draft lease: web then opens read-only;
-close the other editor normally and restart web to edit. This companion executable
-avoids replacing an open `kyubi.exe`; a rebuilt main binary also accepts `kyubi web`.
+close the other editor normally and restart web to edit. The installed executable must be rebuilt for this command; close any running TUI
+normally before upgrading it. The companion executable remains available for developers.
 See [web setup, development and limits](web/README.md). This is a review build,
 not completion of all setup, business-action or context-editing workflows.
 Existing CLI/TUI remain available; the previous TUI visual pass was not accepted.

@@ -30,7 +30,7 @@ const proofs = new WeakMap();
 async function launch(policy) {
   const arguments_ = ["--config", path.resolve(values.config)];
   if (values.state) arguments_.push("--state", path.resolve(values.state));
-  arguments_.push("web", "--policy", policy);
+  arguments_.push("web", "--no-browser", "--policy", policy);
   const child = spawn(path.resolve(values.binary), arguments_, {
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,

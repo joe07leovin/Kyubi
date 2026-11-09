@@ -81,6 +81,7 @@ fn run() -> anyhow::Result<()> {
     let mut cli = Cli::from_arg_matches(&matches)?;
     if env!("CARGO_BIN_NAME") == "kyubi-web" && cli.command.is_none() {
         cli.command = Some(Command::Web {
+            no_browser: false,
             policy: None,
             by: None,
         });
@@ -127,7 +128,11 @@ fn run() -> anyhow::Result<()> {
         remove_stale_insecure_folders(Duration::from_millis(policy.stale_temp_ms.get()));
     }
     match &cli.command {
-        Some(Command::Web { policy, by }) => web::open(&cli.config, policy.as_deref(), by.clone()),
+        Some(Command::Web {
+            policy,
+            by,
+            no_browser,
+        }) => web::open(&cli.config, policy.as_deref(), by.clone(), !no_browser),
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
         Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
         Some(Command::Status { json }) => operations::status(&cli.config, *json),

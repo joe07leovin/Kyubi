@@ -46,6 +46,9 @@ pub struct Cli {
 pub enum Command {
     /// Serve the bundled local web interface; pair the browser with a one-use code.
     Web {
+        /// Serve without opening the default browser (for headless use).
+        #[arg(long)]
+        no_browser: bool,
         /// File-owned web policy; defaults to web.toml beside channels.toml.
         #[arg(long)]
         policy: Option<PathBuf>,
