@@ -1,6 +1,6 @@
 # PASS-2026-11-09-014 — Remove web and deliver usable installed adapters
 
-Status: A01 web removal verified; adapter A02–A08 unfinished. Delivery is identified by the containing commit and private Git history.
+Status: Web removal and installed-source startup/restart slice delivered; r4 credential design awaiting explicit approval. Complete adapter A02–A08 remain unfinished. Delivery is identified by the containing commit and private Git history.
 
 ## Story and parent acceptance
 
@@ -415,3 +415,105 @@ this coherent startup/restart source-configuration slice; verified private push
 follows checks. No milestone tag: parent credentials/preparation, external live
 handover, additional production adapters, cross-platform/hardware/soak gates and
 full original onboarding/model/business requirements remain unfinished.
+
+<a id="r4-credentials"></a>
+## r4 — Credential-reference design preparation, 2026-11-09
+
+Status: Awaiting explicit approval of [design 014 r4](../designs/2026-11-09-014-adapter-runtime.md#r4-credentials)
+and [ADR0039 proposal](../adr/0039-installed-source-credential-delivery.md).
+No production code changed, no secret resolved and no runtime started for r4.
+The user's “ok lets continue” resumes the roadmap; it is not approval of this
+newly proposed security/wire revision. The existing r3 approval remains intact.
+
+As an operator, I need a declared credential reference to work through connections
+review/test/apply and kyubi run, without persisting or exposing its value. This
+is a supporting step for A02/A05/A06/A07/A08, not closure of the complete parent
+A02–A08 or FULL01–FULL09 (linked at the beginning of this story). Certificate
+preparation, external live handover, production adapter and platform qualification,
+and original model/business requirements remain required unfinished parent work.
+
+Baseline verified main a59ae467cb05202464dde92ba4a36cec533c1071 and private origin
+ssh://git@ssh.github.com:443/joe07leovin/Kyubi.git. Preserve settings.rs local edit,
+untracked state-machine story/design 012 and tools/local-demo.ps1, plus all user
+state/packages/WAL. Root AGENTS/CLAUDE/playbook/checklist/rules and applicable ADRs
+read; .claude/INDEX.md absent. No deeper AGENTS found in affected paths.
+
+Evidence: integration sources::validate explicitly rejects Reference/action
+requirements; Session::open validates the reference-only SetupDraft and source-v1
+has no separate credential channel. Shared CertificateProfile already exists with
+OPC UA/HTTPS-specific implementations. Reusing it does not make a password provider
+or universal trust profile. Native JSON ingress's token_env is an existing actual
+second resolver consumer, not a reason to hardcode business/system names in core.
+
+Ownership/reuse/variation: core reference/provider/transient-value contracts;
+kyubi-security bounded env lookup; existing process/source infrastructure handles
+versioned delivery/admission/cancellation; integration plans eligibility; composition
+injects dependencies; CLI presents reference-only details. No protocol/vendor
+switches, new durability/configuration store or service. Source-v1 Java PLC4X stays
+usable unchanged; authenticating PLC4X drivers are not claimed by fixture evidence.
+
+Scope proposed: manifest-v2/source-v2 explicit credential declarations/delivery,
+initial env provider, native token_env compatibility consumer, existing CLI/file
+review/test/apply/restart/WAL workflow. No web/TUI work, arbitrary file/vault providers,
+certificate generation/trust actions, mTLS/private-key export, live handover or new
+production driver. The design records those limits before dependent implementation;
+it does not waive the remaining parent acceptance.
+
+### Acceptance fixed before implementation
+
+| ID | Given / when / then | Required observable evidence | Result |
+|---|---|---|---|
+| R401 | Given an installed credential-aware package and env:NAME setting, review shows only the reference/purpose/bounds; test/apply resolves only declared fields | Normal CLI reference-only review plus missing/empty/unsupported/oversized/undeclared input refusals; stored revision unchanged on failure | Pending |
+| R402 | Given wrong running identity/version/declarations, host sends no credential and reaps; correct source-v2 receives credentials separately from unchanged reference settings | Real child conformance, bounded frame/timeout/cancellation/admission checks, no fallback to source-v1 | Pending |
+| R403 | Given an exact reviewed candidate, apply uses existing CAS/audit; stale/changed candidate/package/runtime fails; reopen retains references only | Actual CLI apply/export/reopen and stale concurrent-edit regression; no value or public password hash in bundle/history | Pending |
+| R404 | Existing native token_env consumer uses shared resolver without configuration/authorization/durability changes | Real local authenticated native ingress acceptance/rejection and focused existing compatibility tests, not just a provider trait | Pending |
+| R405 | Collector captures credentials once and reuses them across reconnect; restart recaptures changed provider value | Normal run/disconnect/reconnect/restart with controlled credential-requiring package/endpoint; stale captured value rejected after endpoint rotation until explicit recapture | Pending |
+| R406 | Canary credentials are absent from host stdout/stderr/debug/errors, saved candidates/bundles/audit/raw metadata and process args/environment | Focused redaction/failure tests and explicit local evidence inspection; child is trusted and not a sandbox/exfiltration qualification | Pending |
+| R407 | Existing v1 package/registry/bundle and business-v1 remain compatible; new unsupported versions fail explicitly | Frozen serialization/known-answer vectors, retained source-v1 PLC4X install/collect/restart check, affected shared reader checks only | Pending |
+| R408 | Normal CLI test/apply/run/read/verify works with a credential-requiring package and disposable source; stop leaves no children and original user state intact | Independent values/WAL hash verification, correct authorization and clean stop/restart evidence; clearly label fixture/hardware/platform limits | Pending |
+
+New field purpose/value-byte bounds come from required manifest declarations,
+within existing global/frame admission. No credential-count alias to channel count,
+new live defaults, secret file store or per-observation lookup. Existing numeric
+policy/database and bundle authority remain unchanged. No secret in argv/child
+environment or plaintext settings. Provider values are transient snapshots; review
+binds the reference, not a password hash/version. Capture/rotation, risks and unsafe
+alternatives are detailed in the linked design. Existing certificate trust and
+command approvals/readback remain unaffected and must not be bypassed.
+
+### Smallest sufficient gate after approval
+
+Pinned toolchain/PowerShell, same Cargo target, incremental off, two jobs,
+KYUBI_SKIP_DOCKER_TESTS=1. Focused core/provider/wire/session tests, existing native
+ingress authentication tests and new credential-aware CLI/collector workflow.
+Because the wire/manifest contract changes, add v1 compatibility and relevant
+package/config/gateway-reader consumers, not a workspace sweep. fmt plus affected
+all-target Clippy -D warnings; logged tracked background tests. Reuse existing
+simulator/JRE/TLS fixtures only after recording their exact baseline and ownership.
+No ignored/full-workspace tests; platform/soak/TLS/PLC authentication claims require
+their own evidence. Fixture protocols do not stand in for production drivers.
+
+```mermaid
+flowchart LR
+    PREP[Read-only evidence and r4 design] --> DISCUSS[Explicit r4 and ADR0039 approval]
+    DISCUSS --> IMPLEMENT[Reference provider / opt-in source-v2 / native consumer]
+    IMPLEMENT --> CHECK[R401-R408 scoped native evidence]
+    CHECK --> SHIP[Scoped commit and verified private push]
+    REMAIN[Certificates / live handover / production and platform qualification] --> PARENT[Still-open parent adapter contract]
+```
+
+Preparation gates: scope/ownership PASS; actual code/ADR investigation PASS;
+proposed ownership/configuration/security/compatibility/alternatives and complete
+parent traceability documented. Design/ADR diagrams source-checked, rendering
+unverified. Implementation/consumer/extensibility/qualification gates remain PENDING
+approval and evidence. Cargo/Docker/runtime gates N/A for this documentation-only
+preparation, not waived for implementation. Local links/fences/diff checks apply.
+No new code, automatic enforcement or runtime completion claim.
+
+r4 documentation preparation verification: relative file links, explicit r4 anchors,
+Markdown fences, diagram presence and git diff --check PASS. Diagram source was
+reviewed against the proposed ownership/flow; no rendered-preview claim. Only the
+story, its separate design, ADR0039 proposal and ADR index are in this documentation
+commit. User edits remain excluded. Runtime/Cargo/Docker gates were not run because
+no implementation changed. This records the reviewable proposal, not implementation
+approval, R401–R408 completion or credential capability delivery.

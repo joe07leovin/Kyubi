@@ -1,6 +1,6 @@
 # DESIGN-PASS-2026-11-09-014 — Adapter runtime and web removal
 
-Status: r2 web removal delivered; r3 explicitly approved and under implementation. Startup/restart collection evidence is below; full parent adapter acceptance remains open. 2026-11-09.
+Status: r2 web removal and r3 startup/restart slice delivered; r4 credentials proposal awaiting explicit approval. Full parent adapter acceptance remains open. 2026-11-09.
 Story: [014](../stories/2026-11-09-014-adapter-runtime.md).
 Parent: [013 r2](2026-11-09-013-web-onboarding.md), complete acceptance linked
 from the story. Baseline main 02286e0, verified private origin.
@@ -506,3 +506,163 @@ arithmetic and test fixtures. No repository-wide configuration closure is claime
 
 Evidence and qualification limits are in the linked story. Diagram source/links
 reviewed against the implementation; no rendered Mermaid preview inspected.
+
+<a id="r4-credentials"></a>
+## r4 — Credential references (awaiting approval)
+
+Status: Ready for discussion; Awaiting explicit approval. Prepared 2026-11-09
+against private main a59ae467cb05202464dde92ba4a36cec533c1071. This revision is
+not covered by r3's explicit refusal of unsupported authentication. No r4
+implementation or runtime changes have been made.
+Story/backlink: [014, r4 acceptance](../stories/2026-11-09-014-adapter-runtime.md#r4-credentials).
+Decision proposal: [ADR0039](../adr/0039-installed-source-credential-delivery.md).
+Complete parent A02–A08 and FULL01–FULL09 remain linked in the story, with missing
+trust preparation, live handover and production adapter qualification retained.
+
+### Evidence and outcome
+
+Current integration::sources::validate refuses every Reference field. Source-v1
+Open has settings/channels only; Session::open validates settings against their
+reference schema, so substituting resolved passwords into SetupDraft is invalid.
+SourceOperation currently derives Debug and Serialize. Adding secrets there without
+an explicit redacted transient type would create a disclosure path. Existing child
+environment is cleared; argv and installed settings are persisted/reviewable.
+Native JSON ingress already resolves a token_env at bind; it has no neutral resolver.
+kyubi-security has a reusable certificate coordinator, but its CertificateProfile
+encodes adapter trust semantics. It is not a credential resolver or permission to
+apply HTTPS CA trust to arbitrary drivers.
+
+Outcome of r4: declared password/token references work through the normal installed
+source CLI and collector, with no inline credential storage. Proposed support is
+explicit env:NAME only, not arbitrary file reads, vault services or OS-keychain
+integration. Existing native token_env syntax and behavior stay compatible through
+an adapter into the same resolver. References identify authorized values, not frozen
+secret contents. Rotation is picked up by a new explicit test/apply operation or
+collector restart; reconnect reuses its captured snapshot. No secret value or
+unkeyed password hash enters configuration, review digest, source origin or WAL.
+
+### ADR mapping and scope
+
+| Decision | r4 treatment |
+|---|---|
+| ADR0001/0011 | Core owns reference/value/provider contracts; kyubi-security implements bounded environment resolution; process infrastructure delivers; adapters own authentication semantics. No vendor-name dispatch. |
+| ADR0037 | Propose opt-in manifest-v2 / source-v2 in ADR0039. Preserve source-v1 and business-v1 shapes/behavior and package hashes; no automatic package upgrade. |
+| ADR0031 | Reuse its security ownership and redaction/protected-material boundaries. Do not introduce another certificate engine; trust preparation remains required follow-on work. |
+| ADR0022 | Credentials authorize only the installed read capability. No command operation, write adapter or approval bypass is added. |
+| ADR0023/0033 | Keep captured startup settings, existing bundle CAS/audit and restart activation. Reuse existing byte/time/admission settings. |
+| ADR0002/0038 | No WAL/raw identity encoding rewrite; no web or new UI; existing CLI/file workflow only. |
+
+This is a material security/wire extension, so ADR0039 and r4 require explicit
+approval before code changes. The decision being requested is opt-in source-v2,
+environment references first, captured-per-operation rotation behavior, and sharing
+the resolver with native JSON ingress while preserving its existing configuration.
+
+### Contracts, ownership and trust boundary
+
+```mermaid
+sequenceDiagram
+    participant CLI as Existing CLI or collector startup
+    participant Config as Existing reviewed bundle and package verifier
+    participant Secrets as Rust security resolver
+    participant Child as Explicitly trusted installed adapter
+    participant Source as Adapter-owned source authentication
+    CLI->>Config: Capture package/runtime pins and reference-only settings
+    CLI->>Secrets: Resolve declared env references within admitted bounds
+    Note over CLI,Secrets: Transient parent memory; no value persistence or value digest
+    CLI->>Child: Versioned describe (no credentials)
+    Child-->>CLI: Exact source-v2 identity and credential declarations
+    CLI->>Child: Bounded open with settings references and separate credential map
+    Child->>Source: Apply its own protocol authentication and transport policy
+    Child-->>CLI: Fixed opened or failure class; never echo a credential
+    Note over CLI,Child: Existing supervised pipes, cancellation and reaping
+```
+
+The diagram is proposed. Packages remain explicitly trusted local code running
+with the Kyubi account's privileges; delivery is not a sandbox or exfiltration
+prevention. Host package/runtime admission precedes resolution. Exact running
+identity and compatible declarations must be verified before sending any secret.
+No secret is supplied to describe, browse/read frames, process arguments or child
+environment. No network authentication is moved into core or the host.
+
+- Add versioned secret declarations to manifest-v2: each names an existing
+  Reference setup field, password/token purpose and required nonzero value-byte
+  bound. Reject undeclared, duplicate, unknown-provider, missing, empty, invalid
+  text or oversized credentials. Required/optional behavior follows the declaration.
+- source-v2 retains bounded correlated describe/open/browse/read/close semantics.
+  Its open has a separate transient credentials map keyed by declared field ID.
+  References remain in settings. Exact typed wire schemas/version selection are
+  shared in core; do not duplicate supervision/framing/retry engines.
+- Old manifests/registries/collection bundles deserialize and reserialize without
+  added empty fields or altered hashes. New host accepts v1 and v2. A v1 package
+  never receives the new open shape; version/declaration mismatch closes and reaps
+  before credential delivery. Old readers explicitly refuse newly unsupported v2
+  manifests; no downgrade fallback or rewriting of old artifacts.
+- Pure provider port and redacted transient value types belong in core. Environment
+  lookup belongs in kyubi-security, injected by composition. Reuse the already
+  locked zeroize primitive for owned Rust secret and serialized-frame buffers;
+  declare the direct use explicitly rather than introducing a new package/service.
+  No Debug/Display/serialization of secrets outside the bounded private wire encoder.
+  Best-effort Rust buffer clearing does not guarantee erasure of OS/runtime copies.
+- Existing native JSON ingress is the second real consumer: preserve token_env and
+  its existing limits, use an explicit environment-reference adapter at bind, and
+  preserve HTTP authorization/durable delivery behavior. No business vendor changes.
+- Test/apply and run use the same resolver and eligibility policy. Resolution is
+  once per operation/startup snapshot, not per observation or every reconnect.
+  Reconnect retains captured values; restart/new explicit operation captures rotation.
+- Apply keeps existing stale candidate/package/runtime checks and bundle CAS. A
+  failed credential resolution/test stores nothing. Successful configuration
+  review binds references, not secret values; audit cannot claim exact credential
+  version or value rotation history from an environment-only provider.
+
+### Configuration and limits
+
+| Item | Authority / owner / bounds / activation |
+|---|---|
+| env:NAME | Operator reference in existing reviewed SetupDraft; provider grammar is a format constant, not a deployment default. NAME is nonempty portable environment-name syntax; invalid names/providers refused. Restart for collector changes. |
+| Credential purpose and value_max_bytes | Required manifest-v2 declarations; package-owned intent, bounded by existing host/global admission and total request-frame budget. No live default. |
+| Aggregate map/frame/time/process bounds | Reuse required SourcePolicy request_bytes, existing package document/file limits and Host deadlines/admission; reject before allocating an unbounded encoded frame. Do not alias channel counts to credential counts. |
+| Native token_env | Same existing input and secret-reference/value limits; compatibility adapter only, no competing authority or file migration. |
+| Secret value | Environment provider owns it; snapshot in transient memory only. Never exported, logged, audited or hashed into public evidence. No provider fallback. |
+
+All new literals are contract versions, provider/wire grammar or fixtures; there
+are no new operating defaults. No global SQL/file lookup per reading. Secret
+resolution failure, unavailable variable and incompatible package have fixed,
+actionable diagnostics naming the reference/field when safe, never its value or
+child exception. CLI review shows references and declared purpose/constraints.
+
+### Alternatives and retained work
+
+Replacing references with plaintext settings breaks validation and persists values:
+rejected. Child environment/argv delivery broadens visibility and breaks isolation:
+rejected. Silently modifying source-v1 risks disclosure to incompatible code:
+rejected. A new vault service/platform keychain is premature for this first provider:
+deferred behind the same provider port. Public trust pins and adapter CertificateProfile
+preparation are distinct from passwords; do not overload env references to pretend
+certificate setup is done. Existing source-v1 PLC4X Modbus remains unchanged; this
+revision does not claim those drivers implement password authentication.
+
+### Implementation sequence and acceptance
+
+1. Specify/test manifest-v2/source-v2 compatibility, transient types and redaction.
+2. Add bounded env provider and native ingress compatibility adapter; inject it.
+3. Connect eligible installed source-v2 test/apply/startup/reconnect behavior.
+4. Verify actual normal CLI-to-WAL operation using a clearly labelled credential-
+   requiring source package and disposable endpoint; independently verify values,
+   authorization failure, WAL integrity and cleanup. Preserve the existing v1
+   PLC4X rehearsal as a compatibility consumer, without modifying its package.
+5. Run only the focused checks in story R401–R408; update as-built evidence and
+   commit/private push after gates pass. No full-workspace or ignored tests.
+
+R401–R408 map respectively to the core/provider contracts; host handshake/wire
+encoder; existing bundle review; native ingress; Source lifecycle; redaction;
+compatibility; and original CLI/WAL workflow. Fixtures do not qualify production
+PLC credentials, TLS, all runtimes or platforms. Certificate generation/import,
+mTLS, private-key handoff, external live handover and new production drivers remain
+explicit parent work. No relaxed certificate verification or automatic trust.
+
+### Review record
+
+Prepared by the current contributor, not implemented. Presented in the associated
+chat for explicit discussion/approval on 2026-11-09. Diagram source, flow/ownership,
+relative links and Markdown fences checked; rendered Mermaid unverified. No new
+runtime/build/Docker tests are warranted for this design-only preparation.

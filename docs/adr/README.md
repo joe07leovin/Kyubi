@@ -7,6 +7,12 @@ adapters are the active integration direction; the installed runtime workflow
 remains unfinished. Earlier web stories/decisions are retained as history, not
 instructions to restart web development.
 
+Current proposal (2026-11-09): [0039 — Explicit credential delivery](0039-installed-source-credential-delivery.md)
+and [design 014 r4](../designs/2026-11-09-014-adapter-runtime.md#r4-credentials)
+are awaiting explicit approval. Startup/restart installed collection was delivered
+at a59ae46; credential/trust preparation and full adapter acceptance remain open.
+The proposal does not authorize code changes or silently amend source-v1.
+
 Reviewed 2026-11-08 against private main cfb275a (source baseline). This is the
 navigation/reconciliation of the 33 baseline records, plus subsequent explicitly labelled
 decisions/proposals; it is not a new acceptance backlog.
