@@ -88,6 +88,7 @@ crc32c = "0.6"
 csv = "1"
 nix = { version = "0.31", default-features = false, features = ["fs"] }
 futures-core = { version = "0.3", default-features = false, features = ["alloc"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 proptest = "1"
 # Tests only: certificates with validity to the second, which async-opcua's
 # own builder cannot make. The versions async-opcua already uses.

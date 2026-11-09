@@ -225,3 +225,68 @@ A02/A05 only; runtime profiles, collection and real PLC4X are still unfinished.
 Rules scope/coupling/config/reuse/safety/scoped-verification PASS for this slice;
 full host extensibility and A02–A08 remain open, not waived. Existing explanatory
 diagrams remain source-consistent; rendered preview unverified.
+
+Build prerequisite resolved before execution: Maven image linux/amd64 digest
+`maven@sha256:463a1849665463254b2dd56e3a5b316f1596bc93d0571065c06ea05bb48ab8f4`
+from docker manifest inspect. Maven Central confirms PLC4X API 1.0.0 artifact.
+Use only this pinned build image, a disposable Maven cache and the bridge source
+mount; no user credentials or production connection files mounted.
+
+
+Source-port implementation detail within r3: reuse Host/Session and adapt to
+existing core Source with a lazy pulled unfold stream. No new process/worker/WAL
+engine or detached task. Add direct futures-util (already in the lock graph) and
+async-trait dependencies for the existing port and standard stream adapter.
+Polling/reconnect durations are required injected nonzero snapshots, with no
+library defaults; configuration authority wiring remains in step 2. Pending
+events are bounded by existing channel/batch capacities and drained before close.
+Per-channel last-seen, host wall/monotonic receive time, explicit disconnected
+gaps, terminal/transient classification and cancellation belong to this host
+source wrapper; driver behavior remains in the installed child. Discovery refuses
+partial single-page results and points callers to paged setup discovery.
+
+
+### PLC4X / Source-port supporting slice — verified, operator integration unfinished
+
+Built pinned PLC4X 1.0.0 Java bridge. Four JUnit tests PASS, including actual
+PLC4X simulated-driver read, strict framing, scalar bit preservation and redacted
+refusal. Jackson aligned to 2.22.2 after inspecting actual PLC4X published POMs;
+no mixed JSON ABI. Executable classpath jar merges driver services/notices and
+removes obsolete module descriptors/signatures from shaded dependencies; publisher
+authentication is never claimed. Generated jar and Maven cache remain ignored.
+
+`data/plc4x-java-build.log` and `data/plc4x-rehearsal.log` PASS: actual built jar
+describe/close, normal CLI review/install/reopen, exact installed jar admission
+through Rust Host, three Modbus TCP reads of independent register 42, clean close,
+fresh process and Source-port reading/drained shutdown. Final fixture:
+`data/plc4x-r3-6zrblxvl`. Server is a disposable read-only fixture on a dedicated
+Docker network with no published ports. Owned containers/networks independently
+confirmed absent after cleanup. No production endpoint or write request.
+
+ProcessSource now implements the existing Source port: lazy bounded batch
+stream, required injected pacing (no defaults), host receive clocks, preserved
+source timestamp/quality, disconnected gap spans, typed terminal/transient
+errors, graceful drain and cancellation. Uses existing Host/Session/admission/
+reaping; no detached source task or new durability engine. Four targeted Python
+child tests PASS: admitted batch drains, bad correlation fails with gap evidence,
+stalled read cancellation reaps without spurious error, actual child exit
+reconnects and preserves gap spans. Logs: data/process-source-tests.log.
+
+Scoped fmt and affected source-crate all-target Clippy -D warnings PASS; one
+relevant architecture boundary test PASS (data/process-source-architecture.log).
+Tests use explicitly configured fixtures; no ignored/full workspace tests or
+platform/hardware qualification. Existing source-session tests were not rerun
+without cause. An initial browse-call arity mismatch and Clippy import/if style
+failures were corrected before these successful results; no failed gate waived.
+Python package/rehearsal scripts compile, local links/diff/diagram source checked;
+rendered Mermaid unverified. All production durations/capacities are injected or
+in the adapter-owned declaration asset; remaining literals are format/type
+constants, structural arithmetic or test fixtures. No global configuration
+closure or regulatory/security certification claimed.
+
+Rules scope/ownership/boundaries/reuse/safety/resource/scoped-verification gates
+PASS for this slice. A02–A08 remain UNFINISHED as complete operator criteria:
+reviewed runtime profiles, generic connection bundle/CAS and factory wiring into
+normal kyubi run/WAL are next under approved r3. This supporting commit is not
+completion of installed collection, model/schema, business actions or write-back.
+No milestone tag. Private delivery identified by containing commit/history.

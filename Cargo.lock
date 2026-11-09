@@ -2274,9 +2274,12 @@ dependencies = [
 name = "kyubi-source-process"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "futures-util",
  "kyubi-core",
  "kyubi-process",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
 ]

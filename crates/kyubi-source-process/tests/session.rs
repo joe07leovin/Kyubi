@@ -17,6 +17,12 @@ use std::{
 };
 
 fn fixture(mode: &str) -> Option<(Host, Arc<Admission>)> {
+    fixture_environment(mode, BTreeMap::new())
+}
+fn fixture_environment(
+    mode: &str,
+    environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
+) -> Option<(Host, Arc<Admission>)> {
     let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
     let nz = |n| NonZeroUsize::new(n).unwrap();
     let limits = Limits {
@@ -51,7 +57,7 @@ fn fixture(mode: &str) -> Option<(Host, Arc<Admission>)> {
                     .into_os_string(),
                 mode.into(),
             ],
-            environment: BTreeMap::new(),
+            environment,
         },
         package,
         limits,
@@ -205,5 +211,178 @@ async fn cancelling_an_exchange_terminates_and_reaps_before_readmission() {
     drop(session);
     let replacement = host.start().await.unwrap();
     drop(replacement);
+    reaped(&pool).await;
+}
+
+#[tokio::test]
+async fn source_port_drains_admitted_batch_before_shutdown_and_preserves_times() {
+    use futures_util::StreamExt;
+    use kyubi_core::{RunId, Source, SourceEvent};
+    use kyubi_source_process::{Polling, ProcessSource};
+    let Some((host, pool)) = fixture("repeat") else {
+        return;
+    };
+    let mut source = ProcessSource::new(
+        host,
+        DeviceId::new("device-1").unwrap(),
+        settings(),
+        vec![selected()],
+        RunId::new(7),
+        Polling {
+            interval_ms: NonZeroU64::new(10).unwrap(),
+            reconnect_ms: NonZeroU64::new(10).unwrap(),
+        },
+    )
+    .unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let first = events.next().await.unwrap().unwrap();
+    let SourceEvent::Reading(first) = first else {
+        panic!("expected admitted reading");
+    };
+    assert_eq!(first.payload.as_bytes(), &[255; 8]);
+    assert_eq!(first.run, RunId::new(7));
+    assert_eq!(first.t_origin.unwrap().get(), 123);
+    stop.send(()).unwrap();
+    let second = events.next().await.unwrap().unwrap();
+    let SourceEvent::Reading(second) = second else {
+        panic!("expected drained reading");
+    };
+    assert_eq!(second.payload.as_bytes(), &[0; 8]);
+    assert_eq!(second.t_origin.unwrap().get(), 124);
+    assert!(events.next().await.is_none());
+    drop(events);
+    reaped(&pool).await;
+}
+
+#[tokio::test]
+async fn source_port_rejects_bad_correlation_with_gap_and_terminal_error() {
+    use futures_util::StreamExt;
+    use kyubi_core::{GapCause, RunId, Source, SourceEvent};
+    use kyubi_source_process::{Polling, ProcessSource};
+    let Some((host, pool)) = fixture("correlation") else {
+        return;
+    };
+    let mut source = ProcessSource::new(
+        host,
+        DeviceId::new("device-1").unwrap(),
+        settings(),
+        vec![selected()],
+        RunId::new(7),
+        Polling {
+            interval_ms: NonZeroU64::new(10).unwrap(),
+            reconnect_ms: NonZeroU64::new(10).unwrap(),
+        },
+    )
+    .unwrap();
+    source.connect().await.unwrap();
+    let mut events = source.run(Box::pin(std::future::pending()));
+    assert!(
+        matches!(events.next().await.unwrap().unwrap(),SourceEvent::Gap(gap) if gap.cause==GapCause::Disconnected)
+    );
+    assert!(events.next().await.unwrap().unwrap_err().is_terminal());
+    assert!(events.next().await.is_none());
+    drop(events);
+    reaped(&pool).await;
+}
+
+#[tokio::test]
+async fn source_port_cancels_stalled_read_without_a_spurious_configuration_error() {
+    use futures_util::StreamExt;
+    use kyubi_core::{RunId, Source};
+    use kyubi_source_process::{Polling, ProcessSource};
+    let Some((host, pool)) = fixture("stall") else {
+        return;
+    };
+    let mut source = ProcessSource::new(
+        host,
+        DeviceId::new("device-1").unwrap(),
+        settings(),
+        vec![selected()],
+        RunId::new(7),
+        Polling {
+            interval_ms: NonZeroU64::new(10).unwrap(),
+            reconnect_ms: NonZeroU64::new(10).unwrap(),
+        },
+    )
+    .unwrap();
+    source.connect().await.unwrap();
+    let mut events = source.run(Box::pin(tokio::time::sleep(Duration::from_millis(20))));
+    assert!(
+        tokio::time::timeout(Duration::from_secs(2), events.next())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    drop(events);
+    reaped(&pool).await;
+}
+
+#[tokio::test]
+async fn source_port_reconnects_after_real_child_exit_and_keeps_gap_evidence() {
+    use futures_util::StreamExt;
+    use kyubi_core::{GapCause, RunId, Source, SourceEvent};
+    use kyubi_source_process::{Polling, ProcessSource};
+    let dir = tempfile::tempdir().unwrap();
+    let Some((host, pool)) = fixture_environment(
+        "disconnect-once",
+        BTreeMap::from([(
+            "KYUBI_TEST_DISCONNECT_MARKER".into(),
+            dir.path().join("marker").into_os_string(),
+        )]),
+    ) else {
+        return;
+    };
+    let mut source = ProcessSource::new(
+        host,
+        DeviceId::new("device-1").unwrap(),
+        settings(),
+        vec![selected()],
+        RunId::new(7),
+        Polling {
+            interval_ms: NonZeroU64::new(10).unwrap(),
+            reconnect_ms: NonZeroU64::new(10).unwrap(),
+        },
+    )
+    .unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let mut gaps = 0;
+    let mut errors = 0;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match events.next().await.unwrap() {
+                Ok(SourceEvent::Gap(gap)) => {
+                    assert_eq!(gap.cause, GapCause::Disconnected);
+                    gaps += 1;
+                }
+                Err(error) => {
+                    assert!(!error.is_terminal());
+                    errors += 1;
+                }
+                Ok(SourceEvent::Reading(reading)) => {
+                    assert_eq!(reading.payload.as_bytes(), &[255; 8]);
+                    break;
+                }
+                Ok(_) => panic!("unexpected event"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(
+        gaps >= 2,
+        "disconnect and recovered span must both be visible"
+    );
+    assert!(errors >= 1);
+    stop.send(()).unwrap();
+    assert!(events.next().await.is_none());
+    drop(events);
     reaped(&pool).await;
 }

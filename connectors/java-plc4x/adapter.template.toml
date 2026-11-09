@@ -1,0 +1,49 @@
+# Package-owned declaration. Build tooling supplies the exact artifact inventory.
+format_version = 1
+id = "kyubi-plc4x-java"
+version = "0.1.0"
+publisher = "Kyubi (local build; unverified publisher claim)"
+contract = "source-v1"
+protocols = @PROTOCOLS@
+platforms = ["portable"]
+resources = "signals"
+capabilities = ["read"]
+
+[setup]
+id = "kyubi-plc4x-java"
+label = "Apache PLC4X drivers"
+description = "Read-only declared-address collection; driver capabilities vary."
+actions = []
+
+[[setup.fields]]
+id = "endpoint"
+label = "PLC4X connection URL"
+help = "Driver-owned URL/options. Do not embed credentials. No network request during package review."
+required = true
+max_bytes = 2048
+[setup.fields.kind]
+type = "text"
+
+[[setup.fields]]
+id = "request_timeout_ms"
+label = "Read request timeout"
+help = "Milliseconds; capture at open. Keep within the Rust host exchange deadline."
+required = true
+max_bytes = 20
+default = "5000"
+[setup.fields.kind]
+type = "unsigned"
+min = 1
+max = 300000
+unit = "ms"
+
+[entry]
+kind = "runtime"
+runtime = "java-21"
+artifact = "bridge.jar"
+arguments = []
+
+[[files]]
+path = "bridge.jar"
+sha256 = "@SHA256@"
+bytes = @BYTES@

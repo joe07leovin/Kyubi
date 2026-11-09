@@ -1,4 +1,5 @@
 //! Bounded read-only source-v1 sessions. Driver behavior and value conversion stay outside.
+mod source;
 use kyubi_core::{
     DeviceId, PayloadEncoding, SourceChannel,
     adapter::{InstalledAdapter, ReadCapability, ResourceKind},
@@ -6,6 +7,7 @@ use kyubi_core::{
     connection_setup::SetupDraft,
 };
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
+pub use source::{Polling, ProcessSource};
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::{NonZeroU64, NonZeroUsize},

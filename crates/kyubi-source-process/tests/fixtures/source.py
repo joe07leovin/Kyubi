@@ -25,6 +25,12 @@ for line in sys.stdin:
     elif kind == "browse":
         result = {"kind": "browsed", "channels": channels, "next": None}
     elif kind == "read":
+        if mode == "disconnect-once":
+            marker = os.environ["KYUBI_TEST_DISCONNECT_MARKER"]
+            if not os.path.exists(marker):
+                with open(marker, "x", encoding="utf-8") as output:
+                    output.write("disposable disconnect")
+                sys.exit(0)
         if mode == "stall":
             time.sleep(60)
         channel = dict(channels[0])
