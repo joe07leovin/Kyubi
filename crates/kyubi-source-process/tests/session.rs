@@ -1,0 +1,209 @@
+//! Real child-process conformance. Python is a disposable fixture, not a PLC4X qualification.
+#![allow(clippy::unwrap_used)]
+use kyubi_core::{
+    DeviceId,
+    adapter::InstalledAdapter,
+    adapter_source::{WireChannel, WireProtocol},
+    connection_setup::SetupDraft,
+};
+use kyubi_process::{Admission, ProcessSpec};
+use kyubi_source_process::{Error, Host, Limits};
+use std::{
+    collections::BTreeMap,
+    num::{NonZeroU64, NonZeroUsize},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
+
+fn fixture(mode: &str) -> Option<(Host, Arc<Admission>)> {
+    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
+    let nz = |n| NonZeroUsize::new(n).unwrap();
+    let limits = Limits {
+        request_timeout_ms: NonZeroU64::new(3000).unwrap(),
+        close_timeout_ms: NonZeroU64::new(1000).unwrap(),
+        request_bytes: nz(4096),
+        response_bytes: nz(4096),
+        io_buffer_bytes: nz(17),
+        channels: nz(8),
+        values: nz(8),
+        payload_bytes: nz(64),
+        cursor_bytes: nz(128),
+    };
+    let package: InstalledAdapter=serde_json::from_value(serde_json::json!({
+        "digest":"11".repeat(32),"bytes":1,"manifest":{
+            "format_version":1,"id":"source-fixture","version":"1.0.0","publisher":"Fixture only",
+            "contract":"source-v1","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read","browse"],
+            "setup":{"id":"source-fixture","label":"Fixture","description":"Not a network adapter",
+                "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
+            "entry":{"kind":"runtime","runtime":"fixture-python","artifact":"source.py","arguments":[]},
+            "files":[{"path":"source.py","sha256":"22".repeat(32),"bytes":1}]
+        }
+    })).unwrap();
+    let pool = Arc::new(Admission::new(nz(1)).unwrap());
+    let host = Host::new(
+        ProcessSpec {
+            executable: PathBuf::from(executable),
+            arguments: vec![
+                "-I".into(),
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/source.py")
+                    .into_os_string(),
+                mode.into(),
+            ],
+            environment: BTreeMap::new(),
+        },
+        package,
+        limits,
+        pool.clone(),
+    )
+    .unwrap();
+    Some((host, pool))
+}
+fn selected() -> WireChannel {
+    WireChannel {
+        protocol: WireProtocol {
+            namespace: "fixture".into(),
+            code: 4,
+        },
+        address: "channel:é".into(),
+        encoding: "u64be".into(),
+    }
+}
+fn settings() -> SetupDraft {
+    SetupDraft {
+        adapter: "source-fixture".into(),
+        values: BTreeMap::from([("endpoint".into(), "fixture://local".into())]),
+    }
+}
+async fn reaped(pool: &Admission) {
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while pool.available() != 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+#[tokio::test]
+async fn real_source_process_has_bounded_lifecycle_exact_values_and_no_ambient_environment() {
+    let Some((host, pool)) = fixture("valid") else {
+        eprintln!("Set KYUBI_TEST_PLUGIN_PYTHON for real process conformance");
+        return;
+    };
+    let mut session = host.start().await.unwrap();
+    assert!(matches!(host.start().await, Err(Error::Admission(_))));
+    session
+        .open(
+            DeviceId::new("device-1").unwrap(),
+            settings(),
+            vec![selected()],
+        )
+        .await
+        .unwrap();
+    let (channels, next) = session.browse(None).await.unwrap();
+    assert_eq!(channels, vec![selected()]);
+    assert_eq!(next, None);
+    let values = session.read().await.unwrap();
+    assert_eq!(values.len(), 1);
+    assert_eq!(values[0].payload, vec![255; 8]);
+    assert_eq!(values[0].source_time_ms, Some(123));
+    session.close().await.unwrap();
+    assert_eq!(pool.available(), 1);
+    assert!(matches!(session.read().await, Err(Error::Phase)));
+}
+#[tokio::test]
+async fn bad_correlation_unknown_selection_encoding_and_oversize_frames_close_the_session() {
+    for mode in [
+        "correlation",
+        "version",
+        "unselected",
+        "encoding",
+        "payload",
+        "oversize",
+    ] {
+        let Some((host, pool)) = fixture(mode) else {
+            return;
+        };
+        let mut session = host.start().await.unwrap();
+        session
+            .open(
+                DeviceId::new("device-1").unwrap(),
+                settings(),
+                vec![selected()],
+            )
+            .await
+            .unwrap();
+        assert!(session.read().await.is_err(), "{mode}");
+        assert!(matches!(session.read().await, Err(Error::Phase)), "{mode}");
+        reaped(&pool).await;
+    }
+}
+
+#[tokio::test]
+async fn repeated_updates_for_one_selected_channel_are_preserved_without_coalescing() {
+    let Some((host, pool)) = fixture("repeat") else {
+        return;
+    };
+    let mut session = host.start().await.unwrap();
+    session
+        .open(
+            DeviceId::new("device-1").unwrap(),
+            settings(),
+            vec![selected()],
+        )
+        .await
+        .unwrap();
+    let values = session.read().await.unwrap();
+    assert_eq!(values.len(), 2);
+    assert_eq!(values[0].payload, vec![255; 8]);
+    assert_eq!(values[1].payload, vec![0; 8]);
+    assert_eq!(values[1].source_time_ms, Some(124));
+    session.close().await.unwrap();
+    reaped(&pool).await;
+}
+
+#[tokio::test]
+async fn close_reply_does_not_hide_an_unsuccessful_child_exit() {
+    let Some((host, pool)) = fixture("exit") else {
+        return;
+    };
+    let mut session = host.start().await.unwrap();
+    session
+        .open(
+            DeviceId::new("device-1").unwrap(),
+            settings(),
+            vec![selected()],
+        )
+        .await
+        .unwrap();
+    assert!(matches!(session.close().await, Err(Error::Io)));
+    assert!(matches!(session.read().await, Err(Error::Phase)));
+    reaped(&pool).await;
+}
+#[tokio::test]
+async fn cancelling_an_exchange_terminates_and_reaps_before_readmission() {
+    let Some((host, pool)) = fixture("stall") else {
+        return;
+    };
+    let mut session = host.start().await.unwrap();
+    session
+        .open(
+            DeviceId::new("device-1").unwrap(),
+            settings(),
+            vec![selected()],
+        )
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_millis(30), session.read())
+            .await
+            .is_err()
+    );
+    assert!(matches!(session.read().await, Err(Error::Phase)));
+    reaped(&pool).await;
+    drop(session);
+    let replacement = host.start().await.unwrap();
+    drop(replacement);
+    reaped(&pool).await;
+}

@@ -16,6 +16,8 @@ pub enum Protocol {
     Modbus = 2,
     /// MQTT / Sparkplug B subscription.
     Mqtt = 3,
+    /// Adapter-owned protocol namespace, with a canonical external address envelope.
+    External = 4,
 }
 
 impl Protocol {
@@ -30,6 +32,7 @@ impl Protocol {
             1 => Some(Self::OpcUa),
             2 => Some(Self::Modbus),
             3 => Some(Self::Mqtt),
+            4 => Some(Self::External),
             _ => None,
         }
     }
@@ -247,6 +250,13 @@ pub struct SourceChannel {
 }
 
 impl SourceChannel {
+    /// Validate the additive external identity envelope; native address rules stay adapter-owned.
+    pub fn validate(&self) -> Result<(), crate::ValueError> {
+        if self.protocol == Protocol::External {
+            crate::adapter_source::split_external_address(self.address.as_str())?;
+        }
+        Ok(())
+    }
     /// Computes this channel's stable identity from device, protocol and address.
     pub fn id(&self) -> ChannelId {
         let mut enc = Encoder::new(CHANNEL_TAG);
@@ -264,12 +274,14 @@ impl SourceChannel {
     }
 
     pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
-        Ok(Self {
+        let channel = Self {
             device: DeviceId::new(dec.text()?)?,
             protocol: dec.code("protocol", Protocol::from_code)?,
             address: ChannelAddress::new(dec.text()?)?,
             encoding: dec.code("payload encoding", PayloadEncoding::from_code)?,
-        })
+        };
+        channel.validate()?;
+        Ok(channel)
     }
 }
 

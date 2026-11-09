@@ -1,36 +1,7 @@
 //! Shared strict JSON decoding and bounded serialization for wire adapters.
+pub(crate) use kyubi_process::encode_bounded;
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use std::io::Write;
-
-pub(crate) fn encode_bounded<T: serde::Serialize>(
-    value: &T,
-    limit: usize,
-) -> Result<Vec<u8>, serde_json::Error> {
-    let mut writer = BoundedOutput {
-        bytes: Vec::new(),
-        limit,
-    };
-    serde_json::to_writer(&mut writer, value)?;
-    Ok(writer.bytes)
-}
-
-struct BoundedOutput {
-    bytes: Vec<u8>,
-    limit: usize,
-}
-impl Write for BoundedOutput {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if bytes.len() > self.limit.saturating_sub(self.bytes.len()) {
-            return Err(std::io::Error::other("mapping budget"));
-        }
-        self.bytes.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
 
 // Value's usual decoder accepts duplicate object keys. Reject ambiguity in
 // mapping inputs, including nested objects, while retaining exact JSON types.

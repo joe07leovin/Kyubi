@@ -6,6 +6,12 @@ use crate::log::LogId;
 /// A value rejected when constructing a domain newtype.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValueError {
+    /// External protocol/address boundary is malformed or noncanonical.
+    #[error("invalid external protocol address")]
+    InvalidExternalAddress,
+    /// Source declaration uses an unknown representation or malformed namespace.
+    #[error("invalid installed source declaration")]
+    InvalidAdapterSource,
     /// Invalid canonical business observation.
     #[error("invalid business observation")]
     InvalidBusiness,

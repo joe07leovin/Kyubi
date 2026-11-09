@@ -1,0 +1,16 @@
+[package]
+name = "kyubi-process"
+description = "Bounded child admission, isolated launch and reaping shared by adapter hosts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["process", "sync", "rt"] }
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

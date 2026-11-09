@@ -16,6 +16,7 @@ const FS: &str = "kyubi-fs";
 const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
 const INTEGRATION: &str = "kyubi-integration";
+const PROCESS: &str = "kyubi-process";
 const COMMAND: &str = "kyubi-command";
 const NEW: [&str; 4] = [
     "kyubi-opcua-common",
@@ -31,6 +32,7 @@ const ADAPTERS: &[&str] = &[
     "kyubi-api",
     "kyubi-web",
     "kyubi-ingest-json",
+    "kyubi-source-process",
     "kyubi-mapping-csv",
     "kyubi-mapping-xlsx",
     "kyubi-mqtt",
@@ -128,7 +130,16 @@ fn workspace_has_the_expected_crates() {
     let names: BTreeSet<String> = workspace_packages(&meta).into_keys().collect();
     let expected: BTreeSet<String> = ADAPTERS
         .iter()
-        .chain([&CORE, &BIN, &FS, &COMMAND, &SECURITY, &CONFIG, &INTEGRATION])
+        .chain([
+            &CORE,
+            &BIN,
+            &FS,
+            &COMMAND,
+            &SECURITY,
+            &CONFIG,
+            &INTEGRATION,
+            &PROCESS,
+        ])
         .chain(NEW.iter())
         .map(|s| s.to_string())
         .collect();
@@ -162,6 +173,13 @@ fn onboarding_application_depends_only_on_core() {
 }
 
 #[test]
+fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
+    let meta = metadata();
+    let workspace = workspace_packages(&meta);
+    assert!(normal_workspace_deps(workspace[PROCESS], &workspace).is_empty());
+}
+
+#[test]
 fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
@@ -182,6 +200,10 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         if adapter == "kyubi-ingest-json" {
             allowed.insert(SECURITY.into());
             allowed.insert(FS.into());
+            allowed.insert(PROCESS.into());
+        }
+        if adapter == "kyubi-source-process" {
+            allowed.insert(PROCESS.into());
         }
         assert!(
             deps.is_subset(&allowed),

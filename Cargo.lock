@@ -2199,6 +2199,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-process",
  "kyubi-security",
  "reqwest",
  "rusqlite",
@@ -2302,6 +2303,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-process"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-security"
 version = "0.1.0"
 dependencies = [
@@ -2313,6 +2324,17 @@ dependencies = [
  "tempfile",
  "thiserror",
  "x509-cert",
+]
+
+[[package]]
+name = "kyubi-source-process"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-process",
+ "serde_json",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

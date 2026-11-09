@@ -3,32 +3,15 @@ use crate::plugin::read::{
     DecodedPage, PageBinding, PageLimits, PlanLimits, ReadPlan, ResultError,
 };
 use crate::plugin::{self, Manifest, Operation, ProtocolError};
+pub use kyubi_process::ProcessSpec;
+use kyubi_process::{Admission, ManagedChild};
 use serde_json::Value;
 use std::{
-    collections::BTreeMap,
-    ffi::OsString,
     num::{NonZeroU64, NonZeroUsize},
-    path::PathBuf,
-    process::Stdio,
-    sync::Arc,
     time::Duration,
 };
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    sync::{OwnedSemaphorePermit, Semaphore},
-};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-/// Installed launch specification, supplied by trusted deployment composition.
-/// Arguments never come from an inbound message and are not shell-expanded.
-pub struct ProcessSpec {
-    /// Absolute executable/interpreter path.
-    pub executable: PathBuf,
-    /// Fixed installed entry point and arguments.
-    pub arguments: Vec<OsString>,
-    /// Explicit child environment only. Ambient credentials/proxies are cleared.
-    /// Windows SystemRoot is retained when not explicitly supplied.
-    pub environment: BTreeMap<OsString, OsString>,
-}
 /// Per-instance runtime budgets from deployment settings.
 #[derive(Clone, Copy)]
 pub struct ProcessLimits {
@@ -75,7 +58,7 @@ pub enum HostError {
 pub struct PluginHost {
     spec: ProcessSpec,
     limits: ProcessLimits,
-    capacity: Arc<Semaphore>,
+    capacity: Admission,
 }
 impl PluginHost {
     /// Retrieves a typed relative read plan, without executing HTTP.
@@ -107,7 +90,6 @@ impl PluginHost {
     /// Constructs an isolated instance without launching it or changing data.
     pub fn new(spec: ProcessSpec, limits: ProcessLimits) -> Result<Self, HostError> {
         if !spec.executable.is_absolute()
-            || limits.max_in_flight.get() > Semaphore::MAX_PERMITS
             || tokio::time::Instant::now()
                 .checked_add(Duration::from_millis(limits.timeout_ms.get()))
                 .is_none()
@@ -117,12 +99,12 @@ impl PluginHost {
         Ok(Self {
             spec,
             limits,
-            capacity: Arc::new(Semaphore::new(limits.max_in_flight.get())),
+            capacity: Admission::new(limits.max_in_flight).map_err(|_| HostError::Configuration)?,
         })
     }
     /// Free invocation slots. A terminating child retains its slot until reaped.
     pub fn available_capacity(&self) -> usize {
-        self.capacity.available_permits()
+        self.capacity.available()
     }
     /// Discovers declared read capabilities through the same bounded exchange.
     pub async fn describe(&self, request_id: &str) -> Result<Manifest, HostError> {
@@ -139,49 +121,29 @@ impl PluginHost {
         operation: Operation,
         params: &Value,
     ) -> Result<Value, HostError> {
-        let permit = self
-            .capacity
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| HostError::Busy)?;
+        let permit = self.capacity.acquire().map_err(|_| HostError::Busy)?;
         let request = plugin::encode_request(
             request_id,
             operation,
             params,
             self.limits.request_bytes.get(),
         )?;
-        let mut command = tokio::process::Command::new(&self.spec.executable);
-        command
-            .args(&self.spec.arguments)
-            .env_clear()
-            .envs(&self.spec.environment)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true);
-        #[cfg(windows)]
-        {
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-            if !self
-                .spec
-                .environment
-                .keys()
-                .any(|key| key.to_string_lossy().eq_ignore_ascii_case("SystemRoot"))
-                && let Some(root) = std::env::var_os("SystemRoot")
-            {
-                command.env("SystemRoot", root);
-            }
-        }
         let output =
             tokio::time::timeout(Duration::from_millis(self.limits.timeout_ms.get()), async {
-                let child = command.spawn().map_err(|_| HostError::Launch)?;
-                let mut child = ReapingChild {
-                    child: Some(child),
-                    permit: Some(permit),
-                };
-                let mut stdin = child.get()?.stdin.take().ok_or(HostError::Io)?;
-                let stdout = child.get()?.stdout.take().ok_or(HostError::Io)?;
+                let mut child =
+                    ManagedChild::spawn(&self.spec, permit).map_err(|_| HostError::Launch)?;
+                let mut stdin = child
+                    .get()
+                    .map_err(|_| HostError::Io)?
+                    .stdin
+                    .take()
+                    .ok_or(HostError::Io)?;
+                let stdout = child
+                    .get()
+                    .map_err(|_| HostError::Io)?
+                    .stdout
+                    .take()
+                    .ok_or(HostError::Io)?;
                 let limit = self.limits.response_bytes.get().min(crate::MAX_BODY_BYTES);
                 let write = async {
                     stdin.write_all(&request).await.map_err(|_| HostError::Io)?;
@@ -201,7 +163,14 @@ impl PluginHost {
                     }
                     Ok::<_, HostError>(output)
                 };
-                let wait = async { child.get()?.wait().await.map_err(|_| HostError::Io) };
+                let wait = async {
+                    child
+                        .get()
+                        .map_err(|_| HostError::Io)?
+                        .wait()
+                        .await
+                        .map_err(|_| HostError::Io)
+                };
                 let (_, output, status) = tokio::try_join!(write, read, wait)?;
                 if !status.success() {
                     return Err(HostError::Exit);
@@ -216,35 +185,5 @@ impl PluginHost {
             operation,
             self.limits.response_bytes.get(),
         )?)
-    }
-}
-// Cancellation/timeout starts termination, but admission remains occupied until
-// the immediate child exits. Reapers are bounded by the same instance semaphore.
-struct ReapingChild {
-    child: Option<tokio::process::Child>,
-    permit: Option<OwnedSemaphorePermit>,
-}
-impl ReapingChild {
-    fn get(&mut self) -> Result<&mut tokio::process::Child, HostError> {
-        self.child.as_mut().ok_or(HostError::Io)
-    }
-}
-impl Drop for ReapingChild {
-    fn drop(&mut self) {
-        let Some(mut child) = self.child.take() else {
-            return;
-        };
-        if child.try_wait().is_ok_and(|status| status.is_some()) {
-            return;
-        }
-        let _ = child.start_kill();
-        let permit = self.permit.take();
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
-                let _ = child.wait().await;
-                drop(permit);
-            });
-        }
-        // Outside a running runtime, kill_on_drop remains the final safeguard.
     }
 }

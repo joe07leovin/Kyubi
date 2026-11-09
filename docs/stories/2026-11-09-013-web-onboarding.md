@@ -304,3 +304,73 @@ or full onboarding completion is claimed. Private supporting delivery is pending
 commit/push verification. Next authorized work remains the real source-process
 host/PLC4X package, then the model and complete browser collection journey under
 this same approved r2; no new approval is required for those routine steps.
+
+### Continued r2: source-host boundary
+
+Supporting commit e9b42c9 was pushed to the verified private origin/main; both
+references were checked equal. No milestone tag. Existing local/user files remain
+unstaged. Continue the approved source-v1 host/PLC4X step without a new approval.
+Before source-host edits, preserve business-v1 process behavior and extract its
+shared child admission/environment/reaping only when the new source host consumes
+it too. Source-v1 uses typed correlated describe/open/browse/read/close messages,
+exact payload bytes/encoding and no write verb. Host timestamps/epochs and selected
+channel checks remain authoritative. Read/browse limits and process timers come
+from owned settings, not bridge literals. External protocol code 4 and the
+length-delimited external address namespace follow accepted ADR0037; freeze all
+old known answers and bind installed origins to package/config digests so native
+command readback cannot silently accept a different implementation.
+
+### Source-process supporting evidence — parent acceptance remains open
+
+Actual Windows process conformance uses the explicitly supplied Python313 runtime,
+not skipped process tests: data/source-process-tests.log (4 tests) and
+business-process-regression.log (5 tests). The source tests exercise bounded
+read/browse/close, exact u64 bytes and Unicode, ambient-environment isolation,
+admission, unknown channel/encoding, wrong correlation/version, oversized frames,
+cancel/kill/reap and repeated updates preserved separately. Business-v1's public
+launch specification and frozen request/reply behavior remain compatible.
+
+Independent JS identity vectors and storage/frame regressions:
+data/external-source-identities.log (11 tests across new and frozen vector suites).
+Old channel/source/envelope known answers passed without fixture changes. New
+external readings roundtrip storage, malformed addresses fail decoding, and source
+requests reject mutation verbs, duplicate fields and unknown fields. The latter
+found serde unit-variant extra-field acceptance; empty struct variants preserve
+wire bytes while enforcing rejection. UTF-8 is explicit in the source fixture,
+rather than changing the host's environment for one plugin language.
+
+Affected core/process/source-process/ingest-json/bin all-target Clippy with
+-D warnings passed (data/source-process-clippy.log); fmt passed. Architecture test
+for the added utility/source boundaries is running in its scoped log. No new
+web/TUI workflow is claimed from this library. No source settings defaults,
+collector factory integration, PLC4X deployment/runtime, model import or production
+write/security qualification has been substituted by these fixtures. All FULL IDs
+remain unfinished; the next concrete integration must connect this boundary to
+owned file/web policy and the collector path, not merely display its declaration.
+
+Final scoped source-boundary gate: 11 identity/storage/wire tests, 1 payload-shape
+unit test, 5 real source-process tests and 5 existing business-process regressions
+passed. The final source-only Clippy rerun addresses test-module placement after
+adding the payload-shape test; the broader affected all-target Clippy had passed.
+Architecture: 14 tests passed, including exact workspace and inward/leaf boundaries.
+Source close is not reported successful merely from an acknowledgment: a failed
+child exit remains an error, and the session cannot resume. Bad primitive/text/
+JSON payload shapes are refused without coercion; opaque protocol-specific bytes
+remain the adapter's responsibility. No full-workspace, ignored, hardware or
+Docker suite was run. Owned fixture children were closed/reaped by the tests.
+
+The collector/native browser integration gate for source-v1 remains UNFINISHED,
+not N/A. Likewise file/web source-Limits policy, audited runtime selection,
+real PLC4X OPC UA/Modbus, generic business onboarding, company-model import/mapping
+and final all-FULL acceptance remain open under the approved r2. This supporting
+commit must not be reported as finished onboarding or installed-driver collection.
+
+Final source-only Clippy rerun passed after the test module was moved below the
+implementation. This supporting scope's review gates: ownership/private origin
+PASS; pure core and inward adapter/leaf boundaries PASS; shared process reuse
+PASS with both real child consumers; existing business/public-wire compatibility
+and frozen identity/storage vectors PASS; bounded frames/admission/cancel/reap
+PASS for immediate children; source settings-file/web and collector/operator
+acceptance UNFINISHED; wider deployment/security/descendant containment unqualified.
+Docs/diagram structure PASS, rendering unverified. Delivery is a supporting private
+commit only; no FULL item or overall onboarding closure and no milestone tag.

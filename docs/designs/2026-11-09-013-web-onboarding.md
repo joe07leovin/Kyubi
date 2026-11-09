@@ -543,3 +543,46 @@ source host exists. Installed native implementations retain their existing setup
 The browsing grid uses the available width; its geometry is owned by the central
 theme. Import forms retain a separate reading width. Native browser verification
 and remaining FULL01–FULL09 evidence are tracked in the story, not presumed here.
+
+### r2 as-built progress — source-process boundary (unfinished collector integration)
+
+The source-v1 DTOs now live in core/adapter_source.rs. Frames are bounded UTF-8
+JSON plus LF, with typed operations/results, exact bytes and explicit namespace/
+frozen-code metadata. Shared code translates representation codes; it never chooses
+a driver by a protocol/vendor name. External code 4 uses the accepted canonical
+namespace/address envelope. Storage decoding rejects malformed external envelopes;
+existing code 1/2/3 identities and known answers remain unchanged. Installed-origin
+hashes bind protocol, endpoint, package and configuration independently of channel ID.
+
+kyubi-process extracts existing child environment/admission/reaping and bounded
+serialization. Business-v1 retains its public ProcessSpec path by re-export and
+its one-shot framing/deadline behavior. The second actual consumer,
+kyubi-source-process, owns a long-lived typed Session with Starting/Ready/Open/
+Closed/Failed states. It checks the running identity/capabilities before settings,
+selected channel/encoding, reply correlation/version, frame/value/payload/cursor
+bounds and explicit close. Moving the owned pipes/child into each exchange means
+cancellation immediately drops/terminates that child; its slot remains held until
+reaping. Repeated accepted channel updates remain separate observations.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Starting: shared child admission
+    Starting --> Ready: verified describe
+    Ready --> Open: reviewed settings / exact selection
+    Open --> Open: bounded browse or read
+    Ready --> Closed: confirmed close / observed exit
+    Open --> Closed: confirmed close / observed exit
+    Starting --> Failed: malformed / rejected / timed out / cancelled
+    Ready --> Failed: malformed / rejected / timed out / cancelled
+    Open --> Failed: malformed / rejected / timed out / cancelled
+    Failed --> [*]: shared kill / reap / release admission
+    Closed --> [*]: release admission
+```
+
+This describes the implemented library boundary, not a registered collector or
+working PLC4X driver. Diagram structure/source consistency checked; rendered
+preview unverified. Source Limits are explicit captured inputs with no defaults;
+the settings-file/web binding, source factory/reconnect/WAL integration, Java package
+and operator setup path remain unfinished and block FULL02/FULL03/FULL06/FULL09.
+The fixture process proves lifecycle/bytes and isolation only, with no network,
+PLC/business write, production certificate grant or OS-sandbox claim.

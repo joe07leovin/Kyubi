@@ -21,8 +21,9 @@ to web over the existing Rust services, without building a second interface.
 Configure starts with installed adapters in an empty workspace, or your searchable
 connection list in an existing workspace. Choose **Browse data** to discover or
 manage a connection's catalogue; returning to connections preserves draft edits
-and selection. **Add an adapter** explains current integration limits; package
-installation and company-schema import/selection are not implemented yet.
+and selection. **Import package** reviews and registers exact local package files
+after explicit code-trust consent. Registration does not activate a driver:
+external connection hosting and company-schema import/selection remain unfinished.
 Use **Connection settings** inside the data view, **Settings → Operational settings**
 for component/runtime policy, and **Read settings** inside signal details.
 **Settings → Interface settings** controls web presentation separately.
@@ -188,7 +189,7 @@ names are historical; they are not a current feature/support matrix.
 | Infrastructure and adapters | WAL, filesystem publication, security preparation, configuration SQLite, JSON ingress, native OPC UA, MQTT and Parquet crates implement their owned boundaries. |
 | Composition | [kyubi-bin](crates/kyubi-bin/src/main.rs) composes collection, CLI, bundled web and the retained TUI; [kyubi-gateway](crates/kyubi-gateway/src/main.rs) composes isolated writes. Existing bin modules also contain orchestration/I/O; documentation does not certify that all reusable logic is already extracted. |
 | Presentation | [Bundled web](web/README.md) is the primary six-workspace interface over [kyubi-web](crates/kyubi-web/src/lib.rs). The existing [TUI](crates/kyubi-tui/src/shell.rs) is preserved with new feature development frozen. |
-| External plugins | [Business process contract](docs/plugin-process.md): bounded read planning/page decoding with a Rust host and Python interoperability fixture; not a complete arbitrary PLC-streaming or egress-plugin installation contract. |
+| External plugins | [Business process contract](docs/plugin-process.md): bounded read planning/page decoding with a Rust host and Python interoperability fixture. Local package review/install/reopen is verified. [Source-v1 preparation](docs/designs/2026-11-09-013-web-onboarding.md#r2-as-built-progress--source-process-boundary-unfinished-collector-integration) adds bounded long-lived read sessions and shared child lifecycle; it is not yet a registered collector or a working PLC4X/egress-plugin installation workflow. |
 
 The [architecture dependency test](crates/kyubi-bin/tests/architecture.rs) specifies
 actual crate allowlists, including shared filesystem/security/configuration and
