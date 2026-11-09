@@ -336,6 +336,45 @@ enforcement or prove the implementation now complies.
 
 ## 4. Consistent TUI in every pass
 
+### Current web direction and shared presentation requirements (2026-11-09)
+
+The user selected React/TypeScript web as the primary-interface direction.
+Read the [web parent and child contracts](docs/stories/2026-11-09-002-web-operator-workspace.md)
+and [architecture r1](docs/designs/2026-11-09-002-web-operator-workspace.md).
+Production migration remains subject to explicit approval of that design and
+[ADR 0036 proposal](docs/adr/0036-web-primary-operator-interface.md). Preparing
+documents is not permission to implement. Preserve current CLI/TUI and data;
+do not use the legacy terminal guidance below to justify another broad visual pass.
+
+- Combine Bauhaus functional order/type hierarchy with Material interaction and
+  accessibility. Keep all six named workspaces; setup is inside Configure.
+- Minimal means useful content and explicit actions, not missing labels or hidden
+  risk. No marketing hero, ornamental metric-card wall, decorative gradients,
+  AI badges or pipeline canvas. Apply UX laws through actual operator acceptance.
+- Central versioned theme owns concrete styling defaults, including typography
+  family, size, weight, line height and letter spacing; colours, spacing, geometry,
+  density, motion and breakpoints. Component SCSS references semantic tokens only.
+- No inline style attributes, React style props, JavaScript style mutations or
+  runtime CSS-in-JS injection. Libraries must comply too; reject incompatible
+  virtualizers/positioning rather than silently exempt them. Static compiled
+  theme stylesheets/classes are allowed. Automated enforcement must be implemented
+  and evidenced before claiming it exists.
+- Reuse Rust application validation/queries/authority across transports. UI is not
+  another policy, credential, command or WAL engine. Runtime settings keep their
+  appropriate declared owners; theme tokens do not replace operational policy.
+- Eliminate unnecessary async waterfalls; parallelize only independent bounded
+  reads, split workspace bundles, deduplicate/cancel reads and render bounded tag
+  windows. Memoization needs measured benefit. Never parallelize required command
+  ordering or automatically retry ambiguous writes. Next.js-specific advice does
+  not mandate a Node service. Apply focused verification, not full suites by default.
+- Do not turn an observed tag count into a fixed product limit or performance
+  claim. Vary catalogue cardinality, sources, event/poll rates and payload sizes;
+  bound pages, subscriptions, queues and rendering independently. Coalescing UI
+  paints must not discard durable observations/audit. Declare configured and tested
+  capacities and show overload/catch-up honestly.
+
+### Existing terminal behaviour to preserve
+
 - Apply a Material-inspired design adapted to terminals in every operator-facing
   change. UX is part of completion, not a separate cleanup milestone.
 - Reuse layouts, spacing, typography emphasis, semantic colours, focus treatment,

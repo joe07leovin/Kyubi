@@ -1,5 +1,11 @@
 # Architecture decisions — current reading guide
 
+New proposal (2026-11-09): [0036 — Web-primary operator interface](0036-web-primary-operator-interface.md)
+amends the primary presentation direction, subject to explicit r1 approval.
+The [parent story and seven child designs](../stories/2026-11-09-002-web-operator-workspace.md)
+are review documents, not shipped web functionality. Earlier terminal decisions
+remain implemented history; their safety and data contracts remain binding.
+
 Reviewed 2026-11-08 against private main cfb275a (source baseline). This is the
 navigation/reconciliation of the 33 baseline records, plus subsequent explicitly labelled
 decisions/proposals; it is not a new acceptance backlog.

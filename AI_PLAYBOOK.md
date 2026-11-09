@@ -39,6 +39,7 @@ If a required file cannot be read, report the limitation before affected work.
 | [ADRs](docs/adr/) | Applicable accepted decisions and amendments; read actual records, not just titles. |
 | [Product overview](README.md) | Kyubi collector/local runtime, Kokonoe publishing, Nexo coordination; implemented versus planned boundaries. |
 | [Delivery roadmap](docs/delivery-roadmap.md) | Accepted implementation order and continuity. |
+| [Web parent and seven children](docs/stories/2026-11-09-002-web-operator-workspace.md) / [architecture r1](docs/designs/2026-11-09-002-web-operator-workspace.md) | Web-primary review scope, named workspaces, Bauhaus/Material, central theme and strict no-inline-style contract. No development until explicit design approval. |
 | [Integration roadmap](docs/integration-roadmap.md) | Shared host, generic endpoints/vendor plugins and composition boundaries. |
 | [Configuration audit](docs/configuration-audit.md) | Complete carried-forward acceptance, exact completed scopes and remaining tunables. |
 | [Verification roadmap](docs/verification-roadmap.md) / [platform checks](docs/platform-checks.md) | Separate release/hardware/soak qualification and named scoped platform suites. |

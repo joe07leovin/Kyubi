@@ -3,17 +3,21 @@
 Current operator checkpoint (2026-11-09): the connection-setup repair was delivered;
 the user rejected the subsequent S1–S8 visual outcome as crowded and unclear.
 Functional checks in [PASS-009](stories/2026-11-08-009-tui-visual-contract.md)
-do not establish accepted UX. Product implementation is paused for
-[operator journey groundwork](stories/2026-11-09-001-operator-ux-groundwork.md):
-source-backed inventory and an isolated clickable design. No production browser
-migration is approved. Configuration, installed adapters and generic business
-setup remain unfinished.
+do not establish accepted UX. The user selected web as the primary-interface
+direction and requested implementation planning rather than more prototypes.
+[Web parent and seven children](stories/2026-11-09-002-web-operator-workspace.md)
+and [architecture r1](designs/2026-11-09-002-web-operator-workspace.md) are Awaiting
+approval under [ADR 0036 proposal](adr/0036-web-primary-operator-interface.md).
+No production browser implementation is approved yet. Configuration, installed
+adapters and generic business setup remain unfinished. Preserve CLI/TUI/data while
+the web shell and complete operator flows are built under approved designs.
 
 ```mermaid
 flowchart LR
-    DEMO["Current checkpoint: S1–S8 visual acceptance rejected"] --> RECHECK["Judge operator journey prototype before implementation"]
-    RECHECK --> CONFIG["1 Configuration closure: unfinished"]
+    DEMO["Current checkpoint: web-primary story/design review"] --> RECHECK["Approve architecture, secure packaged shell and shared theme"]
+    RECHECK --> CONFIG["1 Setup / approved Model schema / Configure / TQL"]
     CONFIG --> ADAPTER["2 Installed adapter lifecycle: unfinished"]
+    CONFIG --> VIEWS["Operate / Inspect / Business / Model / Ontology child flows"]
     ADAPTER --> BUSINESS["3 Native business connections"]
     BUSINESS --> WRITE["4 Audited CMMS actions"]
     WRITE --> CONTEXT["5 Relationships / documents / indexing"]
