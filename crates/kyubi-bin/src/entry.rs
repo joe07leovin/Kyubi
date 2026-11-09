@@ -1,6 +1,7 @@
 // CLI composition entry; shared application services remain in their modules.
 
 mod adapter_settings;
+mod adapters;
 mod browse;
 mod business_preview;
 mod cert;
@@ -119,6 +120,7 @@ fn run() -> anyhow::Result<()> {
         remove_stale_insecure_folders(Duration::from_millis(policy.stale_temp_ms.get()));
     }
     match &cli.command {
+        Some(Command::Adapters(args)) => adapters::command(&cli.config, args),
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
         Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
         Some(Command::Status { json }) => operations::status(&cli.config, *json),

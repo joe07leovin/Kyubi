@@ -7,6 +7,19 @@ The immediate development priority is PLC4X driver integration alongside
 Kyubi-owned adapters through the same host boundary. Installed external adapters
 are not yet wired into collection; this remains implementation work.
 
+Adapter package commands:
+
+```powershell
+kyubi adapters list
+kyubi adapters review 'C:\path\to\adapter-package'
+kyubi adapters install 'C:\path\to\adapter-package' --confirm <review-digest> --trust-code
+```
+
+Use the digest printed by review. Changed files or registry invalidate it. Packages
+are trusted local code, not sandboxed data; installing grants no connection or write
+permission. Runtime prerequisites and collector integration remain unfinished.
+Use `--json` only when machine-readable output is needed.
+
 Kyubi provides **traceable operational context across plant and business systems,
 with governed two-way execution**. It seals observations into a local append-only
 write-ahead log (WAL), connects them to reviewed meaning and evidence, and supports
@@ -166,7 +179,7 @@ names are historical; they are not a current feature/support matrix.
 | Infrastructure and adapters | WAL, filesystem publication, security preparation, configuration SQLite, JSON ingress, native OPC UA, MQTT and Parquet crates implement their owned boundaries. |
 | Composition | [kyubi-bin](crates/kyubi-bin/src/main.rs) composes collection, CLI and the retained terminal interface; [kyubi-gateway](crates/kyubi-gateway/src/main.rs) composes isolated writes. Existing bin modules also contain orchestration/I/O; documentation does not certify that all reusable logic is already extracted. |
 | Presentation | Web implementation removed. Existing CLI and terminal callers remain; replacement UX is not selected. |
-| External plugins | [Business process contract](docs/plugin-process.md): bounded read planning/page decoding with a Rust host and Python interoperability fixture. Package registry/install backend remains; its former web entry is removed and CLI installation is pending. [Source-v1 preparation](docs/designs/2026-11-09-013-web-onboarding.md#r2-as-built-progress--source-process-boundary-unfinished-collector-integration) adds bounded long-lived read sessions and shared child lifecycle; it is not yet a registered collector or a working PLC4X/egress-plugin installation workflow. |
+| External plugins | [Business process contract](docs/plugin-process.md): bounded read planning/page decoding with a Rust host and Python interoperability fixture. Local package CLI review/install/list is available with exact digest confirmation and explicit code trust; installation never starts the adapter. [Source-v1 preparation](docs/designs/2026-11-09-013-web-onboarding.md#r2-as-built-progress--source-process-boundary-unfinished-collector-integration) adds bounded long-lived read sessions and shared child lifecycle; it is not yet a registered collector or a working PLC4X/egress-plugin installation workflow. |
 
 The [architecture dependency test](crates/kyubi-bin/tests/architecture.rs) specifies
 actual crate allowlists, including shared filesystem/security/configuration and

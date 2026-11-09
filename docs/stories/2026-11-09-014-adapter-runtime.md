@@ -164,3 +164,64 @@ escalated cleanup succeeded and both web directories are absent.
 
 This is web removal only, not completed adapter integration. A02–A08 and parent
 model/business/runtime work remain unfinished. No milestone tag warranted.
+
+
+## Adapter preparation — r3 awaiting approval, 2026-11-09
+
+Resume A02–A08 at main f0c021a, same private origin and preserved local edits.
+See the [concrete r3 design](../designs/2026-11-09-014-adapter-runtime.md#r3--concrete-adapter-implementation-proposal-awaiting-approval)
+for proposed CLI names, ownership, settings authority, versioned bundle handling,
+source worker integration, PLC4X bridge and exact commit/gate sequence. Complete
+A02–A08 and FULL parent requirements remain, not replaced by that sequence.
+
+Read-only findings: SourceFactory still builds native devices; Session supports
+bounded lifecycle but does not yet implement Source; generic connections/runtime
+profiles and CLI package management are missing. Java/Maven absent from PATH;
+Docker server 28.1.1 available. No containers started or source code edited.
+Apache documentation checked; pinned PLC4X 1.0.0 proposed; exact toolchain/artifact
+checksums and current-driver behavior must be recorded during implementation.
+
+r3 is presented for discussion, not approved by the generic start request.
+A01 remains VERIFIED. A02–A08 UNFINISHED. Preparation checks: new link targets,
+Mermaid source presence/structure and diff whitespace; rendering unverified.
+No Cargo/Docker/Java test run warranted for documentation-only preparation.
+
+
+## r3 approval and step 1 execution — 2026-11-09
+
+Joe Leovin replied “continue” directly to “Approve r3 for implementation?”
+The response approves the specifically presented r3, not a new generic roadmap.
+Approved scope: the r3 adapter commit sequence and A02–A08; no replacement UI.
+Baseline f0c021a, main, verified private SSH origin unchanged. Preserve settings.rs,
+story/design012 and user local-demo.ps1. Step 1 starts with CLI package actions
+over the existing PackageManager and DirectoryPackages, without launching code.
+
+Step-1 acceptance: list verifies registry integrity; review prints exact candidate
+and review digest; install requires matching digest and explicit code trust;
+changed source/registry or corrupt store refuses without a success claim; reopen
+returns the independent stored receipt. Native CLI integration tests use disposable
+files, then fmt, affected-bin Clippy and the targeted test. This supports A02/A05;
+it does not complete A02 or the runtime/PLC4X milestone. Runtime profile work follows
+in the same approved sequence. No new tunables/format/dependency in package CLI.
+
+
+### Step 1a — package CLI evidence
+
+Implemented `kyubi adapters list/review/install` over existing PackageManager and
+DirectoryPackages. No new store, tunable, dependency or code execution. Explicit
+configuration validation prevents State's legacy diagnostic fallback selecting
+another package store. Normal output is labelled; JSON requires --json. Runtime
+prerequisites are labelled unvalidated, installation is not activation.
+
+PASS: two native CLI integration tests cover empty list without writes, exact
+review/consent/install, separate-process registry readback, changed artifact,
+stale registry, corrupt registry and invalid configuration without fallback.
+Logs: data/adapter-cli-tests.log, adapter-cli-clippy.log, adapter-cli-fmt.log.
+All-target affected-bin Clippy -D warnings passed; fmt passed. Initial test-only
+LowerHex formatting did not match the pinned digest crate; replaced with existing
+Hash32 conversion before the successful gate. No full/ignored tests or devices.
+README matches delivered scope. Existing user edits preserved. This supports
+A02/A05 only; runtime profiles, collection and real PLC4X are still unfinished.
+Rules scope/coupling/config/reuse/safety/scoped-verification PASS for this slice;
+full host extensibility and A02–A08 remain open, not waived. Existing explanatory
+diagrams remain source-consistent; rendered preview unverified.

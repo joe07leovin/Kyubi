@@ -44,6 +44,9 @@ pub struct Cli {
 /// A one-off task.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Review and install local adapter packages without executing their code.
+    #[command(subcommand)]
+    Adapters(AdaptersCommand),
     /// Show or revise validated local runtime settings with stale-edit protection.
     #[command(subcommand)]
     Settings(SettingsCommand),
@@ -892,6 +895,34 @@ pub enum AdapterSettingsCommand {
         #[command(flatten)]
         source: AdapterMetadataArgs,
         file: PathBuf,
+    },
+}
+
+/// Package trust and installation are separate from connection activation.
+#[derive(Debug, Subcommand)]
+pub enum AdaptersCommand {
+    /// List integrity-checked installed packages; built-in setup uses adapter-settings list.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Review exact local package bytes and capture the registry revision.
+    Review {
+        directory: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Install only the reviewed bytes with explicit local-code trust; never starts a driver.
+    Install {
+        directory: PathBuf,
+        /// Exact review digest printed by adapters review.
+        #[arg(long)]
+        confirm: String,
+        /// Trust this package as local executable code, not as sandboxed data.
+        #[arg(long)]
+        trust_code: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 

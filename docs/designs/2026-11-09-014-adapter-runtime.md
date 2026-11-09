@@ -145,3 +145,214 @@ active rules/guides and parent records identify historical web scope.
 A01 native gate/smoke evidence is recorded in the story; A02–A08 pending.
 Diagram describes remaining and proposed ownership; rendered preview unverified.
 No driver runtime capability is claimed from this removal.
+
+
+## r3 — concrete adapter implementation proposal (awaiting approval)
+
+Baseline: private main f0c021a, 2026-11-09. A01 removal is delivered. This section
+supersedes the provisional adapter implementation detail in r2, not its safety
+or complete A02–A08 acceptance. User request: “please start with the adapters”.
+Implementation approval of this presented r3 has not yet been recorded.
+
+### Target operator path and ownership
+
+Proposed CLI: `kyubi adapters list`, `review <directory>`, and
+`install <directory> --confirm <review-digest> --trust-code`; runtime profile
+registration/review; `kyubi connections template`, `test`, `discover`, `review`
+and `apply --confirm <digest>`; then existing `kyubi run`, `read` and `verify`.
+Keep human-readable labelled output; machine JSON is an explicit option.
+Names describe proposed commands, not commands that currently exist.
+A read test never activates; a stored desired revision never implies collection.
+
+- kyubi-core: existing adapter/source-v1 identity and DTOs, plus pure installed
+  connection/runtime-profile declarations and validation. No PLC4X/Java imports.
+- kyubi-integration: shared package/configuration application actions and ports;
+  CLI and future presentation reuse them. No process or filesystem implementation.
+- kyubi-config: existing DirectoryPackages and revision-bundle persistence. Do
+  not create a second connection database or independent live configuration file.
+- kyubi-process: existing child admission, environment isolation and reaping.
+- kyubi-source-process: adapt existing Session into the Source port. Rust owns
+  poll scheduling/reconnect/cancellation; package owns a single protocol session.
+- kyubi-bin: compose registry/runtime resolution, existing workers and sole WAL
+  writer. Preserve legacy configuration through a compatibility resolver.
+- connectors/java-plc4x: proposed Java source-v1 bridge. PLC4X chooses its driver
+  from the configured URL/classpath. No protocol-name dispatch in shared Rust.
+
+### PLC4X package and first real test
+
+Pin PLC4X 1.0.0 for the initial build, the version currently identified by Apache's
+latest guide; do not follow mutable latest coordinates at build time. Use a
+reviewed Java runtime profile and an executable jar with explicit driver inventory,
+artifact hashes and license notices. Driver additions produce a new reviewed
+package digest; a settings edit cannot download/execute arbitrary jars.
+The bridge uses PlcDriverManager's connection factory, checks actual connection
+read capability and issues bounded read requests. It never exposes writes in
+source-v1. Initially advertise Read only: declared addresses are the honest path
+where browse/history/subscription are not implemented. Do not equate a PLC4X
+feature with an implemented Kyubi bridge feature.
+
+First network qualification is Modbus TCP against a disposable simulator, with
+explicit addresses, types and expected independent register values. Also exercise
+the real PLC4X simulated driver to establish selectable driver coexistence without
+shared-host edits; label it a simulator, not hardware. An independent Kyubi-owned
+source implementation is required for the A04 host proof. The existing native
+adapter may serve as that consumer; no new native protocol implementation is
+required and no current native configuration is removed.
+
+Java and Maven were not found on PATH. Docker daemon 28.1.1 is available (read-only
+version check; no containers started). Build/test tooling may use pinned containers
+and a checksum-verified portable Java toolchain under ignored development data.
+Production uses an explicitly registered runtime; Docker is not a product
+prerequisite and no system PATH/JAVA_HOME change or silent installation occurs.
+Select and record exact toolchain/image digests before downloading/executing them.
+
+Sources checked on 2026-11-09:
+[Apache Java API guide](https://plc4x.apache.org/plc4x/latest/users/getting-started/plc4j.html),
+[build prerequisites](https://plc4x.apache.org/plc4x/latest/developers/preparing/index.html),
+[versioned Modbus address/options reference](https://plc4x.apache.org/plc4x/0.13.1/users/protocols/modbus.html).
+The older address reference is background only; verify 1.0.0 artifact behavior
+before using it as acceptance evidence. No pre-release-only metadata API assumed.
+
+### Configuration authority and compatible activation
+
+Extend the existing immutable collection bundle with installed connections.
+Each entry binds connection ID, adapter ID/version/digest, declared settings,
+runtime-profile reference, exact selected WireChannels and polling policy.
+Connection IDs must be unique across native/external entries; protocol namespace
+is not adapter implementation identity. Reuse the existing additive External
+channel address encoding, installed_origin binding and old native channel bytes.
+
+Use a versioned digest framing for extended bundles as required by ADR0037;
+old bundles and hashes remain readable and unchanged. Read every consumer of the
+bundle, including gateway provenance selection: external-source readback must
+fail closed until its origin binding is qualified, never masquerade as native.
+Review uses captured exact candidate/package/runtime bytes and expected revision;
+apply rechecks their digests and CAS. Failed validation changes no active revision.
+Reuse existing staged activation, readiness, rollback and sealed runtime evidence;
+no parallel lifecycle or WAL writer. Initially activating a changed runtime profile
+requires restart; do not present profile storage as a hot runtime replacement.
+
+| Setting / declaration | Owner, units and validation | Authority and activation |
+|---|---|---|
+| Runtime profile ID / absolute executable / fixed invocation | Host; no shell; validate platform, artifact placeholder, explicit environment; no secret arguments | Reviewed revision-bound configuration; explicit file/CLI review; restart |
+| Adapter identity/version/digest and settings | Package declaration and existing type validation; exact registered package and compatible source-v1 required | Immutable collection bundle / existing CAS |
+| Connection ID and selected addresses/types | Core identity plus adapter address validation; bounded by captured channel/payload policy | Same bundle; readiness-gated source activation |
+| Poll interval (ms), exchange/close timeout (ms) | Host scheduling; nonzero, representable timers; bounded by owned admission limits | Existing runtime policy owner/default asset extension, export/review/CAS; captured snapshot |
+| Request/reply/buffer/payload/cursor bytes, batch/channel/process counts | Existing package/process/source policy; nonzero, checked relationships, no per-read lookup | Same policy authority; file/CLI parity; runtime restart |
+| PLC4X URL/options and driver request timeout (ms) | Bridge declaration; validate driver-specific settings; no shared Rust protocol parsing | Reviewed settings captured at open; no value-bearing errors |
+
+Prefer already-owned policy fields where their meanings match; do not alias
+unrelated budgets merely to avoid a declaration. Add only missing source policy
+fields to its versioned owned defaults asset. Historical policy migration must
+preserve stored values and provenance; no runtime default fallback for corruption.
+Credential/trust requirements must be declared and resolved through host-owned
+ports. Reject unsupported preparation/authentication explicitly; never embed
+credentials in URLs/arguments or fabricate support from a connected socket.
+
+### Runtime data/failure semantics
+
+```mermaid
+sequenceDiagram
+    participant CLI as Proposed CLI / shared actions
+    participant Config as Existing registry and reviewed bundle
+    participant Host as Rust source host and worker
+    participant Bridge as Installed Java PLC4X bridge
+    participant PLC as Disposable Modbus simulator
+    participant WAL as Existing sole WAL writer
+    CLI->>Config: Review package, runtime, settings and selected channels
+    CLI->>Bridge: Host-mediated bounded connection test (no activation)
+    CLI->>Config: Explicit digest confirmation and CAS
+    Host->>Config: Capture verified package/runtime/revision snapshot
+    Host->>Bridge: describe / open selected channels
+    Bridge->>PLC: Driver-owned read request
+    PLC-->>Bridge: Register values / per-address errors
+    Bridge-->>Host: Bounded typed samples / fixed failure class
+    Host->>WAL: Existing Source events and sealed activation/evidence
+    Host->>Bridge: close on cancellation; reap on failure
+```
+
+The diagram is proposed integration; current Session/worker/WAL components already
+exist separately. Source time remains absent when the driver has none; host receive
+time is not relabelled as PLC time. Preserve integer width, signedness, endianness,
+quality and status; reject unsupported arrays/types instead of silently coercing.
+Do not silently drop failed addresses and return a fully successful batch: a
+transport failure disconnects the session; per-point failures need explicit bad
+quality/status with a valid representation, or a visible batch refusal until that
+representation is implemented. Reconnect remains Rust-owned. Empty reads are not
+proof of failure; no unbounded busy loop. Stdout is framed protocol only; child
+stderr and exceptions are not copied into operator logs or audit payloads.
+
+### Commit sequence and smallest gate
+
+Within the approved adapter scope proceed without new routine approvals:
+1. Package/runtime CLI over existing application actions; actual install/reopen
+   and exact digest refusals. This alone does not close A02.
+2. Versioned generic connection bundle, validation and resolver; old-bundle/CAS/
+   failed-activation tests, affected gateway reader compatibility.
+3. Source-session/worker wiring, bounded polling/reconnect and sealed WAL evidence;
+   independent native/external consumers, cancellation/restart tests.
+4. PLC4X Java bridge/package; Java unit tests for framing, typed conversion and
+   failure redaction; real simulator install-to-collection/restart rehearsal.
+
+Run fmt and affected-crate all-target Clippy, focused named Rust tests in the
+changed package/config/process/worker paths and Java tests for the bridge. Widen
+consumer tests only for actual bundle/encoding contract impact. Native Windows
+with existing target, incremental off, two jobs, Docker suites skipped; simulator
+rehearsal is explicit disposable work, not an ignored/full suite. No claim of all
+drivers, languages, operating systems, hardware, device writes or regulated
+qualification. Attach evidence to A02–A08; do not close at step 1 or a trait test.
+
+ADR conformance: [0001](../adr/0001-hexagonal-architecture.md)/
+[0011](../adr/0011-sources-and-sinks.md) inward/read-only boundaries;
+[0022](../adr/0022-command-adapter-boundaries.md) isolated writes;
+[0023](../adr/0023-runtime-mapping-activation.md)/
+[0024](../adr/0024-source-handover.md) desired/active and rollback;
+[0033](../adr/0033-local-runtime-policy.md) captured policy/CAS;
+[0037](../adr/0037-installed-adapters-and-context-models.md) packages/bundles/source-v1;
+[0038](../adr/0038-web-removal-and-driver-priority.md) PLC4X priority and no web.
+No new service or port-signature change proposed; any necessary wire-contract
+change is a material decision to present before dependent edits.
+
+Approval: Awaiting explicit r3 approval. No implementation edits, container starts,
+Java installation or code gates in this preparation. Diagram structure/source links
+checked; actual Mermaid rendering unverified. A01 evidence remains valid at f0c021a.
+
+
+## r3 approval and step 1 execution — 2026-11-09
+
+Joe Leovin replied “continue” directly to “Approve r3 for implementation?”
+The response approves the specifically presented r3, not a new generic roadmap.
+Approved scope: the r3 adapter commit sequence and A02–A08; no replacement UI.
+Baseline f0c021a, main, verified private SSH origin unchanged. Preserve settings.rs,
+story/design012 and user local-demo.ps1. Step 1 starts with CLI package actions
+over the existing PackageManager and DirectoryPackages, without launching code.
+
+Step-1 acceptance: list verifies registry integrity; review prints exact candidate
+and review digest; install requires matching digest and explicit code trust;
+changed source/registry or corrupt store refuses without a success claim; reopen
+returns the independent stored receipt. Native CLI integration tests use disposable
+files, then fmt, affected-bin Clippy and the targeted test. This supports A02/A05;
+it does not complete A02 or the runtime/PLC4X milestone. Runtime profile work follows
+in the same approved sequence. No new tunables/format/dependency in package CLI.
+
+
+### Step 1a — package CLI evidence
+
+Implemented `kyubi adapters list/review/install` over existing PackageManager and
+DirectoryPackages. No new store, tunable, dependency or code execution. Explicit
+configuration validation prevents State's legacy diagnostic fallback selecting
+another package store. Normal output is labelled; JSON requires --json. Runtime
+prerequisites are labelled unvalidated, installation is not activation.
+
+PASS: two native CLI integration tests cover empty list without writes, exact
+review/consent/install, separate-process registry readback, changed artifact,
+stale registry, corrupt registry and invalid configuration without fallback.
+Logs: data/adapter-cli-tests.log, adapter-cli-clippy.log, adapter-cli-fmt.log.
+All-target affected-bin Clippy -D warnings passed; fmt passed. Initial test-only
+LowerHex formatting did not match the pinned digest crate; replaced with existing
+Hash32 conversion before the successful gate. No full/ignored tests or devices.
+README matches delivered scope. Existing user edits preserved. This supports
+A02/A05 only; runtime profiles, collection and real PLC4X are still unfinished.
+Rules scope/coupling/config/reuse/safety/scoped-verification PASS for this slice;
+full host extensibility and A02–A08 remain open, not waived. Existing explanatory
+diagrams remain source-consistent; rendered preview unverified.
