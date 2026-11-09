@@ -7,6 +7,7 @@ mod business_preview;
 mod cert;
 mod channels;
 mod cli;
+mod connections;
 mod demo_plant;
 mod demo_reset;
 mod equipment_templates;
@@ -120,6 +121,7 @@ fn run() -> anyhow::Result<()> {
         remove_stale_insecure_folders(Duration::from_millis(policy.stale_temp_ms.get()));
     }
     match &cli.command {
+        Some(Command::Connections(args)) => connections::command(&cli.config, args),
         Some(Command::Adapters(args)) => adapters::command(&cli.config, args),
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
         Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),

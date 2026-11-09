@@ -191,18 +191,19 @@ fn declared_setup_schema(
 }
 
 // Shared revision actions: UI and file workflows reuse the existing transaction.
-struct AdditionalConnection {
+pub(crate) struct AdditionalConnection {
     evidence_name: &'static str,
     store: PathBuf,
-    digest: String,
-    collection_base: String,
+    pub(crate) digest: String,
+    pub(crate) collection_base: String,
     mapping_base: String,
     collection: Vec<u8>,
     mapping: Vec<u8>,
+    rules: Option<Vec<u8>>,
     description: String,
 }
 
-fn connection_change(
+pub(crate) fn connection_change(
     config: &Path,
     store: &Path,
     collection: Collection,
@@ -210,6 +211,14 @@ fn connection_change(
     description: String,
 ) -> anyhow::Result<AdditionalConnection> {
     let collection = serde_json::to_vec_pretty(&collection)?;
+    anyhow::ensure!(
+        collection.len()
+            <= crate::settings::effective(config)?
+                .runtime
+                .runtime_input_max_bytes
+                .get(),
+        "Reviewed collection plus submitted evidence exceeds the configured input budget; split the selection or raise its reviewed budget"
+    );
     validate_collection(config, &collection)?;
     let mapping_base = mapping_commit::head_digest(store)?;
     let mapping = if mapping_base == "none" {
@@ -217,11 +226,17 @@ fn connection_change(
     } else {
         std::fs::read(mapping_bundle::current(store)?.mapping)?
     };
+    let rules = match std::fs::read(mapping_bundle::current(store)?.rules) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
     let collection_base = collection_head(config, store)?;
     let digest = mapping_commit::digest_of(&serde_json::to_vec(&(
         &mapping_base,
         &collection_base,
         &collection,
+        &rules,
         &retained,
     ))?);
     Ok(AdditionalConnection {
@@ -231,11 +246,12 @@ fn connection_change(
         mapping_base,
         collection_base,
         mapping,
+        rules,
         collection,
         description,
     })
 }
-fn commit_connection_change(
+pub(crate) fn commit_connection_change(
     config: &Path,
     candidate: AdditionalConnection,
     expected: &str,
@@ -259,7 +275,7 @@ fn commit_connection_change(
     mapping_commit::commit_inner(
         store,
         &candidate.mapping,
-        None,
+        candidate.rules.as_deref(),
         &active.edge_id(None)?,
         change,
         &candidate.mapping_base,
@@ -276,6 +292,9 @@ fn commit_connection_change(
 #[serde(deny_unknown_fields)]
 pub(crate) struct Collection {
     pub version: u32,
+    /// Version-two installed sources; absent preserves version-one bytes and meaning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<kyubi_core::installed_sources::InstalledSources>,
     /// Binds non-channel adapter settings without copying credentials to a draft.
     pub config_digest: String,
     /// Credential-free requests supplied by registered configuration owners.
@@ -358,7 +377,10 @@ pub(crate) fn collection_head(config: &Path, store: &Path) -> anyhow::Result<Str
 fn decode(bytes: &[u8]) -> anyhow::Result<Collection> {
     let collection: Collection =
         serde_json::from_slice(bytes).context("invalid collection JSON")?;
-    if collection.version != 1 {
+    if !matches!(collection.version, 1 | 2)
+        || (collection.version == 1 && collection.installed.is_some())
+        || (collection.version == 2 && collection.installed.is_none())
+    {
         return Err(anyhow!(
             "unsupported collection version {}; refresh the workspace",
             collection.version
@@ -506,7 +528,7 @@ fn overlay_channels(
             collection.devices.is_empty(),
             "Collection references unconfigured sources; reopen and review"
         );
-        return parse_collection_document(config, document, collection);
+        return parse_collection_document(config, document, collection, enabled_only);
     };
     let mut requested = BTreeMap::new();
     for device in &collection.devices {
@@ -575,14 +597,39 @@ fn overlay_channels(
     if let Some((id, _)) = requested.first_key_value() {
         return Err(anyhow!("unknown collection connection {id}"));
     }
-    parse_collection_document(config, document, collection)
+    parse_collection_document(config, document, collection, enabled_only)
 }
 fn parse_collection_document(
     config: &Path,
     document: &toml::Value,
     collection: &Collection,
+    enabled_only: bool,
 ) -> anyhow::Result<Channels> {
     let mut channels = Channels::parse(&toml::to_string(document)?)?;
+    if let Some(installed) = &collection.installed {
+        let policy = crate::settings::effective(config)?;
+        installed
+            .validate(policy.admission)
+            .map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(
+            !installed.connections.iter().any(|s| channels
+                .opcua
+                .devices
+                .iter()
+                .any(|n| n.id.as_str() == s.id)),
+            "Installed and native connection IDs must be distinct"
+        );
+        channels.installed = installed.clone();
+        for source in &installed.connections {
+            if !enabled_only || source.enabled {
+                channels.installed_channels.extend(
+                    source
+                        .validate(policy.admission)
+                        .map_err(anyhow::Error::msg)?,
+                );
+            }
+        }
+    }
     // Keep established native diagnostics first, then enforce the same declared
     // source-field schema as the editor, including disabled catalog entries.
     for device in &collection.devices {
@@ -725,12 +772,13 @@ fn settings_review_digest(base: &str, collection: &[u8], mapping: &[u8]) -> anyh
     ))?))
 }
 
-fn sources(channels: &Channels) -> Vec<SourceChannel> {
+pub(crate) fn sources(channels: &Channels) -> Vec<SourceChannel> {
     channels
         .opcua
         .devices
         .iter()
         .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
+        .chain(channels.installed_channels.iter().cloned())
         .collect()
 }
 
@@ -785,6 +833,7 @@ pub(crate) fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection>
     let channels = Channels::load(config)?;
     Ok(Collection {
         version: 1,
+        installed: None,
         opcua_connections: Vec::new(),
         opcua_settings: Vec::new(),
         component_settings: Vec::new(),

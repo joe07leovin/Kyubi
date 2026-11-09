@@ -1,0 +1,117 @@
+//! Protocol-neutral source-configuration planning. No store, process or driver dependency.
+use kyubi_core::{
+    Hash32,
+    adapter::{InstalledAdapter, ReadCapability, ResourceKind},
+    configuration::AdmissionPolicy,
+    installed_sources::{InstalledSources, SourceCandidate},
+};
+use sha2::{Digest, Sha256};
+
+/// Exact proposed installed-source snapshot and revision-bound confirmation.
+pub struct Review {
+    /// Collection head the operator reviewed; retained through the final store CAS.
+    pub expected: String,
+    /// Immutable stored source section with exact original text.
+    pub desired: InstalledSources,
+    /// Confirmation digest binding desired data and the opening collection head.
+    pub digest: String,
+}
+
+/// Installed execution ownership binds exact settings, selection and selected runtime.
+/// The ingress domain is external; each raw channel retains its own wire protocol code.
+pub fn origin(
+    connection: &kyubi_core::installed_sources::InstalledConnection,
+    runtime: Option<&kyubi_core::installed_sources::RuntimeProfile>,
+) -> Result<Hash32, String> {
+    let bytes = serde_json::to_vec(&(connection, runtime))
+        .map_err(|_| "Cannot encode installed source ownership")?;
+    let configuration = Hash32::from_bytes(Sha256::digest(bytes).into());
+    let package = connection
+        .digest
+        .parse::<Hash32>()
+        .map_err(|_| "Invalid installed package pin")?;
+    Ok(kyubi_core::adapter_source::installed_origin(
+        kyubi_core::Protocol::External,
+        &connection.id,
+        package,
+        configuration,
+    ))
+}
+
+/// Validate all package capabilities and settings; no successful connection is implied.
+pub fn review(
+    candidate: &SourceCandidate,
+    submitted: &str,
+    current: &str,
+    packages: &[InstalledAdapter],
+    admission: AdmissionPolicy,
+) -> Result<Review, String> {
+    if candidate.version != 1 || candidate.expected != current {
+        return Err(
+            "Unsupported or stale source candidate; export the current revision and review again"
+                .into(),
+        );
+    }
+    let desired = candidate.sources(submitted.to_owned());
+    validate(&desired, packages, admission)?;
+    let bytes = serde_json::to_vec(&(candidate.version, &candidate.expected, &desired))
+        .map_err(|_| "Cannot encode source review")?;
+    let mut hash = Sha256::new();
+    hash.update(b"kyubi/source-configuration-review/v1\0");
+    hash.update(bytes);
+    Ok(Review {
+        expected: candidate.expected.clone(),
+        desired,
+        digest: Hash32::from_bytes(hash.finalize().into()).to_string(),
+    })
+}
+
+/// Recheck the same eligibility contract at collector startup, without execution or mutation.
+pub fn validate(
+    desired: &InstalledSources,
+    packages: &[InstalledAdapter],
+    admission: AdmissionPolicy,
+) -> Result<(), String> {
+    desired.validate(admission)?;
+    for connection in &desired.connections {
+        let package = packages
+            .iter()
+            .find(|p| {
+                p.manifest.id == connection.adapter
+                    && p.manifest.version == connection.version
+                    && p.digest == connection.digest
+            })
+            .ok_or("Pinned adapter package is not installed")?;
+        if package.manifest.contract != "source-v1"
+            || package.manifest.resources != ResourceKind::Signals
+            || !package
+                .manifest
+                .capabilities
+                .contains(&ReadCapability::Read)
+        {
+            return Err("Adapter does not support the read-only signal source contract".into());
+        }
+        package
+            .manifest
+            .setup
+            .validate_draft_details(&connection.settings)?;
+        if !package.manifest.setup.actions.is_empty()
+            || package.manifest.setup.fields.iter().any(|field| {
+                matches!(
+                    field.kind,
+                    kyubi_core::connection_setup::SetupValueKind::Reference
+                )
+            })
+        {
+            return Err("This source requires credential resolution or preparation actions not supported by this host yet; do not substitute inline secrets".into());
+        }
+        if connection
+            .channels
+            .iter()
+            .any(|c| !package.manifest.protocols.contains(&c.protocol.namespace))
+        {
+            return Err("Selected protocol is not declared by this installed adapter".into());
+        }
+    }
+    Ok(())
+}

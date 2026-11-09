@@ -10,6 +10,8 @@ use std::{
 
 const REGISTRY: &str = "installed.toml";
 const OBJECTS: &str = "objects";
+/// Stable namespace inside operator-selected workspace state, not a deployment path.
+pub const DIRECTORY: &str = "adapter-packages";
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,6 +56,31 @@ fn ensure_directory(path: &Path) -> Result<(), String> {
 }
 
 impl DirectoryPackages {
+    /// Capture managed package storage relative to the existing workspace authority.
+    pub fn in_state(state: &Path, limits: PackageLimits) -> Result<Self, String> {
+        Self::new(
+            std::path::absolute(state)
+                .map_err(|_| "Cannot resolve package state")?
+                .join(DIRECTORY),
+            limits,
+        )
+    }
+
+    /// Verify one bounded registry snapshot, returning immutable artifact locations.
+    pub fn artifacts(&self) -> Result<Vec<(InstalledAdapter, PathBuf)>, String> {
+        let (registry, _) = self.registry()?;
+        registry
+            .packages
+            .into_iter()
+            .map(|package| {
+                let path = self.regular(
+                    &self.root.join(OBJECTS).join(&package.digest),
+                    package.manifest.entry.artifact(),
+                )?;
+                Ok((package, path))
+            })
+            .collect()
+    }
     /// Open managed storage at an absolute operator-selected location.
     pub fn new(root: PathBuf, limits: PackageLimits) -> Result<Self, String> {
         if !root.is_absolute() {

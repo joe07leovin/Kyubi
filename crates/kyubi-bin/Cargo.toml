@@ -22,6 +22,8 @@ futures-core.workspace = true
 kyubi-core.workspace = true
 kyubi-config.workspace = true
 kyubi-integration.workspace = true
+kyubi-process.workspace = true
+kyubi-source-process.workspace = true
 kyubi-opcua-common = { workspace = true, features = ["native-sdk"] }
 kyubi-ingest-json.workspace = true
 async-trait.workspace = true

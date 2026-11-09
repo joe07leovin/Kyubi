@@ -35,6 +35,8 @@ pub struct ProcessSource {
     session: Option<Session>,
     mono: Instant,
     started: TimestampMs,
+    prior: BTreeMap<ChannelId, TimestampMs>,
+    observer: Option<std::sync::Arc<dyn kyubi_core::operations::LinkObserver>>,
 }
 
 fn wall() -> Result<TimestampMs, SourceError> {
@@ -121,7 +123,36 @@ impl ProcessSource {
             session: None,
             mono: Instant::now(),
             started: wall()?,
+            prior: BTreeMap::new(),
+            observer: None,
         })
+    }
+
+    /// Resume only exact selected channels from the caller's verified source-origin boundary.
+    pub fn with_last_seen(
+        mut self,
+        prior: BTreeMap<ChannelId, TimestampMs>,
+    ) -> Result<Self, SourceError> {
+        let selected: std::collections::BTreeSet<_> =
+            self.channels.iter().map(SourceChannel::id).collect();
+        if prior.len() > self.channels.len() || prior.keys().any(|id| !selected.contains(id)) {
+            return Err(failure(Error::Configuration));
+        }
+        self.prior = prior;
+        Ok(self)
+    }
+    /// Observe actual session health independently of changing values or historical gaps.
+    pub fn with_link_observer(
+        mut self,
+        observer: std::sync::Arc<dyn kyubi_core::operations::LinkObserver>,
+    ) -> Self {
+        self.observer = Some(observer);
+        self
+    }
+    fn link(&self, state: kyubi_core::operations::LinkState) {
+        if let Some(observer) = &self.observer {
+            observer.link(state);
+        }
     }
 }
 
@@ -137,11 +168,14 @@ struct Running<'a> {
 }
 impl Running<'_> {
     fn gaps(&mut self) -> Result<(), SourceError> {
+        self.gaps_for(GapCause::Disconnected)
+    }
+    fn gaps_for(&mut self, cause: GapCause) -> Result<(), SourceError> {
         let detected_at = wall()?;
         for channel in &self.source.channels {
             self.pending.push_back(Ok(SourceEvent::Gap(DataGap {
                 channel: channel.id(),
-                cause: GapCause::Disconnected,
+                cause,
                 last_seen: self
                     .last_seen
                     .get(&channel.id())
@@ -153,6 +187,11 @@ impl Running<'_> {
         Ok(())
     }
     fn failed(&mut self, error: SourceError) {
+        self.source.link(if error.is_terminal() {
+            kyubi_core::operations::LinkState::Failed
+        } else {
+            kyubi_core::operations::LinkState::Down
+        });
         self.source.session = None;
         if !self.disconnected
             && let Err(clock) = self.gaps()
@@ -176,18 +215,36 @@ impl Running<'_> {
 #[async_trait]
 impl Source for ProcessSource {
     async fn connect(&mut self) -> Result<(), SourceError> {
+        self.link(kyubi_core::operations::LinkState::Connecting);
         self.session = None;
-        let mut session = self.host.start().await.map_err(failure)?;
-        session
-            .open(
-                self.device.clone(),
-                self.settings.clone(),
-                self.wires.clone(),
-            )
-            .await
-            .map_err(failure)?;
-        self.session = Some(session);
-        Ok(())
+        let connected = async {
+            let mut session = self.host.start().await.map_err(failure)?;
+            session
+                .open(
+                    self.device.clone(),
+                    self.settings.clone(),
+                    self.wires.clone(),
+                )
+                .await
+                .map_err(failure)?;
+            Ok::<_, SourceError>(session)
+        }
+        .await;
+        match connected {
+            Ok(session) => {
+                self.session = Some(session);
+                self.link(kyubi_core::operations::LinkState::Up);
+                Ok(())
+            }
+            Err(error) => {
+                self.link(if error.is_terminal() {
+                    kyubi_core::operations::LinkState::Failed
+                } else {
+                    kyubi_core::operations::LinkState::Down
+                });
+                Err(error)
+            }
+        }
     }
 
     async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
@@ -218,16 +275,23 @@ impl Source for ProcessSource {
         shutdown: BoxFuture<'static, ()>,
     ) -> BoxStream<'_, Result<SourceEvent, SourceError>> {
         let disconnected = self.session.is_none();
+        let prior = self.prior.clone();
         let mut state = Running {
             source: self,
             shutdown,
             pending: VecDeque::new(),
-            last_seen: BTreeMap::new(),
+            last_seen: prior,
             next: Instant::now(),
             disconnected,
             stopping: false,
             finished: false,
         };
+        if !state.last_seen.is_empty()
+            && let Err(error) = state.gaps_for(GapCause::Downtime)
+        {
+            state.pending.push_back(Err(error));
+            state.stopping = true;
+        }
         if disconnected && let Err(error) = state.gaps() {
             state.pending.push_back(Err(error));
             state.stopping = true;
@@ -248,8 +312,10 @@ impl Source for ProcessSource {
                             && matches!(session.phase, super::Phase::Ready | super::Phase::Open)
                             && let Err(error) = session.close().await
                         {
+                            state.source.link(kyubi_core::operations::LinkState::Failed);
                             return Some((Err(failure(error)), state));
                         }
+                        state.source.link(kyubi_core::operations::LinkState::Closed);
                         return None;
                     }
                     tokio::select! {biased;

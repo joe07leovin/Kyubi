@@ -182,3 +182,169 @@ fn cli_rejects_stale_registry_and_invalid_configuration_without_fallback() {
     fs::write(root.join("channels.toml"), "broken = [").unwrap();
     assert!(!invoke(root, &["list"], false).is_empty());
 }
+
+#[test]
+fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_changed_runtime() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    workspace(root);
+    fs::create_dir(root.join("state")).unwrap();
+    let original_rules = b"retained legacy rule bytes";
+    fs::write(root.join("state/site-rules.csv"), original_rules).unwrap();
+    let package = candidate(root, "source-config-fixture");
+    let reviewed: serde_json::Value = serde_json::from_str(&invoke(
+        root,
+        &["review", package.to_str().unwrap(), "--json"],
+        true,
+    ))
+    .unwrap();
+    invoke(
+        root,
+        &[
+            "install",
+            package.to_str().unwrap(),
+            "--confirm",
+            reviewed["review"].as_str().unwrap(),
+            "--trust-code",
+        ],
+        true,
+    );
+    let runtime = root.join("inert-runtime");
+    fs::write(&runtime, b"inert; disabled connection never executes").unwrap();
+    let file = root.join("sources.toml");
+    let connection = |args: &[&str], success: bool| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kyubi"))
+            .env("XDG_CONFIG_HOME", root.join("isolated-profile"))
+            .arg("--config")
+            .arg(root.join("channels.toml"))
+            .arg("connections")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.success(), success, "{output:?}");
+        String::from_utf8(if success {
+            output.stdout
+        } else {
+            output.stderr
+        })
+        .unwrap()
+    };
+    connection(
+        &[
+            "template",
+            file.to_str().unwrap(),
+            "--adapter",
+            "source-config-fixture",
+            "--version",
+            "1.0.0",
+            "--id",
+            "external-device",
+            "--program",
+            runtime.to_str().unwrap(),
+        ],
+        true,
+    );
+    let mut document: kyubi_core::installed_sources::SourceCandidate =
+        toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    document.connections[0].enabled = false;
+    document.connections[0]
+        .settings
+        .values
+        .insert("endpoint".into(), "fixture://offline".into());
+    document.connections[0].policy.interval_ms = std::num::NonZeroU64::new(321).unwrap();
+    fs::write(&file, toml::to_string_pretty(&document).unwrap()).unwrap();
+    let review = connection(&["review", file.to_str().unwrap()], true);
+    let digest = review
+        .lines()
+        .find_map(|l| l.strip_prefix("Review digest: "))
+        .unwrap();
+    connection(
+        &[
+            "apply",
+            file.to_str().unwrap(),
+            "--confirm",
+            digest,
+            "--trust-runtime",
+            "--by",
+            "fixture-operator",
+        ],
+        true,
+    );
+    assert!(connection(&["list"], true).contains("external-device"));
+    let pointer = fs::read_to_string(root.join("state/mapping.csv.bundles/current")).unwrap();
+    assert_eq!(
+        fs::read(
+            root.join("state/mapping.csv.bundles")
+                .join(pointer.trim())
+                .join("site-rules.csv")
+        )
+        .unwrap(),
+        original_rules
+    );
+    assert!(
+        connection(
+            &[
+                "apply",
+                file.to_str().unwrap(),
+                "--confirm",
+                digest,
+                "--trust-runtime"
+            ],
+            false
+        )
+        .contains("stale")
+    );
+    let exported = root.join("reopened.toml");
+    connection(&["export", exported.to_str().unwrap()], true);
+    let retained: kyubi_core::installed_sources::SourceCandidate =
+        toml::from_str(&fs::read_to_string(&exported).unwrap()).unwrap();
+    assert_eq!(retained.connections, document.connections);
+    assert_eq!(retained.runtimes, document.runtimes);
+    assert_ne!(retained.expected, document.expected);
+    let policy = kyubi_config::bootstrap_policy().unwrap();
+    let snapshot = kyubi_config::workspace_snapshot::read_verified(
+        &root.join("state/mapping.csv"),
+        &fs::read(root.join("channels.toml")).unwrap(),
+        &kyubi_core::EdgeId::new("package-cli-test").unwrap(),
+        &policy,
+        || {
+            kyubi_wal::mapping_audit::last_audit(
+                &root.join("state/mapping-history"),
+                policy.storage,
+            )
+            .map(|value| {
+                value.map(
+                    |(log, change)| kyubi_config::workspace_snapshot::MappingAudit { log, change },
+                )
+            })
+        },
+    )
+    .unwrap();
+    assert!(
+        !snapshot.revision.is_empty(),
+        "shared gateway reader accepts the sealed v2 bundle"
+    );
+    fs::write(&runtime, b"changed runtime").unwrap();
+    assert!(
+        connection(&["review", exported.to_str().unwrap()], false)
+            .contains("Runtime executable changed")
+    );
+    let before = fs::read(root.join("state/adapter-packages/installed.toml")).unwrap();
+    assert!(
+        connection(
+            &[
+                "apply",
+                exported.to_str().unwrap(),
+                "--confirm",
+                digest,
+                "--trust-runtime"
+            ],
+            false
+        )
+        .contains("Runtime executable changed")
+    );
+    assert_eq!(
+        before,
+        fs::read(root.join("state/adapter-packages/installed.toml")).unwrap()
+    );
+}

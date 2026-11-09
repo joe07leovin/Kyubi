@@ -10,6 +10,7 @@ const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
 pub mod appearance;
 pub mod document;
 pub mod input;
+pub mod installed_sources;
 pub mod packages;
 pub mod setup;
 pub mod workspace_snapshot;

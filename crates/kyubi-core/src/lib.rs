@@ -147,3 +147,4 @@ pub mod operations;
 
 pub mod appearance;
 pub mod inspect;
+pub mod installed_sources;

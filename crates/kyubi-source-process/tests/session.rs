@@ -386,3 +386,38 @@ async fn source_port_reconnects_after_real_child_exit_and_keeps_gap_evidence() {
     drop(events);
     reaped(&pool).await;
 }
+
+#[tokio::test]
+async fn source_port_restart_emits_prior_reading_downtime_before_new_values() {
+    use futures_util::StreamExt;
+    use kyubi_core::{GapCause, RunId, Source, SourceEvent, TimestampMs};
+    use kyubi_source_process::{Polling, ProcessSource};
+    let Some((host, pool)) = fixture("normal") else {
+        return;
+    };
+    let device = DeviceId::new("device-1").unwrap();
+    let channel = selected().source_channel(&device).unwrap().id();
+    let prior = TimestampMs::new(123);
+    let mut source = ProcessSource::new(
+        host,
+        device,
+        settings(),
+        vec![selected()],
+        RunId::new(8),
+        Polling {
+            interval_ms: NonZeroU64::new(10).unwrap(),
+            reconnect_ms: NonZeroU64::new(10).unwrap(),
+        },
+    )
+    .unwrap()
+    .with_last_seen(BTreeMap::from([(channel, prior)]))
+    .unwrap();
+    source.connect().await.unwrap();
+    let mut events = source.run(Box::pin(std::future::ready(())));
+    assert!(
+        matches!(events.next().await.unwrap().unwrap(), SourceEvent::Gap(gap) if gap.cause == GapCause::Downtime && gap.last_seen == prior)
+    );
+    assert!(events.next().await.is_none());
+    drop(events);
+    reaped(&pool).await;
+}

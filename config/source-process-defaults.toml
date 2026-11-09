@@ -1,0 +1,14 @@
+# Candidate-generation seed only. Applied connection policy is the revision authority.
+# Times: milliseconds; sizes: bytes; channels/values: item counts; depth: nesting levels.
+interval_ms = 1000
+reconnect_ms = 1000
+request_timeout_ms = 10000
+close_timeout_ms = 5000
+request_bytes = 262144
+response_bytes = 262144
+io_buffer_bytes = 8192
+channels = 10000
+values = 1000
+payload_bytes = 65536
+cursor_bytes = 4096
+json_depth = 32

@@ -3,15 +3,12 @@ use anyhow::{Context as _, Result};
 use kyubi_core::adapter::{EntryPoint, InstalledAdapter};
 use std::path::Path;
 
-/// Stored namespace within the configured workspace state; not an operating default.
-const PACKAGES: &str = "adapter-packages";
-
 pub(crate) fn command(config: &Path, args: &crate::cli::AdaptersCommand) -> Result<()> {
     // State's legacy fallback is for diagnostic readers, never package selection.
     crate::channels::Channels::load(config)?;
     let policy = crate::settings::effective(config)?;
-    let repository = kyubi_config::packages::DirectoryPackages::new(
-        std::path::absolute(crate::state::dir(config))?.join(PACKAGES),
+    let repository = kyubi_config::packages::DirectoryPackages::in_state(
+        &crate::state::dir(config),
         policy.packages,
     )
     .map_err(anyhow::Error::msg)?;

@@ -44,6 +44,9 @@ pub struct Cli {
 /// A one-off task.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Review installed-source connections and runtime profiles in the existing workspace revision.
+    #[command(subcommand)]
+    Connections(ConnectionsCommand),
     /// Review and install local adapter packages without executing their code.
     #[command(subcommand)]
     Adapters(AdaptersCommand),
@@ -923,6 +926,57 @@ pub enum AdaptersCommand {
         trust_code: bool,
         #[arg(long)]
         json: bool,
+    },
+}
+
+/// Installed source candidates use TOML files and the existing revision/CAS authority.
+#[derive(Debug, Subcommand)]
+pub enum ConnectionsCommand {
+    /// List installed-source collection intent; configuration is not evidence of a live connection.
+    List,
+    /// Export the current installed-source snapshot with its exact opening revision.
+    Export { file: PathBuf },
+    /// Add an inactive template to the current snapshot; edit settings, runtime argv and addresses.
+    Template {
+        file: PathBuf,
+        #[arg(long)]
+        adapter: String,
+        #[arg(long)]
+        version: String,
+        #[arg(long)]
+        id: String,
+        /// Absolute runtime executable for a new runtime profile; no PATH search or execution.
+        #[arg(long)]
+        program: Option<PathBuf>,
+    },
+    /// Validate and show revision-bound changes without launching code or storing anything.
+    Review { file: PathBuf },
+    /// Explicitly test enabled sources without storing or activating their candidate.
+    Test {
+        file: PathBuf,
+        /// Trust the exact fingerprinted runtime and its reviewed invocation.
+        #[arg(long)]
+        trust_runtime: bool,
+    },
+    /// Discover one bounded page where supported; otherwise declare addresses in the candidate.
+    Discover {
+        file: PathBuf,
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        cursor: Option<String>,
+        #[arg(long)]
+        trust_runtime: bool,
+    },
+    /// Recheck exact bytes/runtime/package, test readiness, and store desired configuration.
+    Apply {
+        file: PathBuf,
+        #[arg(long)]
+        confirm: String,
+        #[arg(long)]
+        trust_runtime: bool,
+        #[arg(long)]
+        by: Option<String>,
     },
 }
 

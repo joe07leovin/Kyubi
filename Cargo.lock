@@ -1992,7 +1992,9 @@ dependencies = [
  "kyubi-mqtt",
  "kyubi-opcua-common",
  "kyubi-parquet",
+ "kyubi-process",
  "kyubi-security",
+ "kyubi-source-process",
  "kyubi-tui",
  "kyubi-wal",
  "proptest",
@@ -2161,6 +2163,8 @@ name = "kyubi-integration"
 version = "0.1.0"
 dependencies = [
  "kyubi-core",
+ "serde_json",
+ "sha2 0.11.0",
 ]
 
 [[package]]

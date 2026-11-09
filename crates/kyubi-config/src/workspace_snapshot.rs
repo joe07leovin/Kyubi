@@ -14,6 +14,7 @@ use std::{
 
 /// Existing version-one digest domain. Changing it would invalidate retained audit evidence.
 const WORKSPACE_DOMAIN: &[u8] = b"\x73elvedge-workspace-revision-v1\0";
+const INSTALLED_WORKSPACE_DOMAIN: &[u8] = b"kyubi-workspace-revision-v2\0";
 fn invalid(message: &'static str) -> io::Error {
     io::Error::other(message)
 }
@@ -24,7 +25,17 @@ pub fn digest(bytes: &[u8]) -> String {
 /// Existing workspace digest framing, shared with the original bundle writer.
 pub fn revision_digest(mapping: &[u8], rules: Option<&[u8]>, collection: &[u8]) -> String {
     let mut hash = Sha256::new();
-    hash.update(WORKSPACE_DOMAIN);
+    #[derive(serde::Deserialize)]
+    struct Version {
+        version: u32,
+    }
+    let installed = serde_json::from_slice::<Version>(collection).is_ok_and(|v| v.version == 2);
+    // Frozen v1 hashing accepts arbitrary bytes; actual loaders reject unknown envelopes.
+    hash.update(if installed {
+        INSTALLED_WORKSPACE_DOMAIN
+    } else {
+        WORKSPACE_DOMAIN
+    });
     for part in [Some(mapping), rules, Some(collection)] {
         hash.update([u8::from(part.is_some())]);
         let bytes = part.unwrap_or_default();
@@ -93,6 +104,8 @@ struct CollectionEnvelope {
     config_digest: String,
     #[serde(default)]
     component_settings: Vec<SetupDraft>,
+    #[serde(default)]
+    installed: Option<kyubi_core::installed_sources::InstalledSources>,
 }
 /// Pinned, audited component requests; not evidence that any external runtime activated them.
 pub struct VerifiedWorkspace {
@@ -146,10 +159,19 @@ pub fn read_verified(
     )?;
     let envelope: CollectionEnvelope = serde_json::from_slice(&collection)
         .map_err(|_| invalid("Reviewed collection envelope is invalid"))?;
-    if envelope.version != 1 || envelope.config_digest != digest(base_configuration) {
+    if !matches!(envelope.version, 1 | 2)
+        || envelope.config_digest != digest(base_configuration)
+        || (envelope.version == 1 && envelope.installed.is_some())
+        || (envelope.version == 2 && envelope.installed.is_none())
+    {
         return Err(invalid(
             "Reviewed workspace configuration changed; review and apply it again in Kyubi",
         ));
+    }
+    if let Some(installed) = &envelope.installed {
+        installed
+            .validate(policy.admission)
+            .map_err(|_| invalid("Reviewed installed-source section is invalid"))?;
     }
     let mut owners = BTreeSet::new();
     if !envelope

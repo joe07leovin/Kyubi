@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 kyubi-core.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

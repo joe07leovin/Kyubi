@@ -1,6 +1,6 @@
 # DESIGN-PASS-2026-11-09-014 — Adapter runtime and web removal
 
-Status: r2 web removal approved and in progress; adapter integration pending. Revision r2, 2026-11-09.
+Status: r2 web removal delivered; r3 explicitly approved and under implementation. Startup/restart collection evidence is below; full parent adapter acceptance remains open. 2026-11-09.
 Story: [014](../stories/2026-11-09-014-adapter-runtime.md).
 Parent: [013 r2](2026-11-09-013-web-onboarding.md), complete acceptance linked
 from the story. Baseline main 02286e0, verified private origin.
@@ -421,3 +421,88 @@ reviewed runtime profiles, generic connection bundle/CAS and factory wiring into
 normal kyubi run/WAL are next under approved r3. This supporting commit is not
 completion of installed collection, model/schema, business actions or write-back.
 No milestone tag. Private delivery identified by containing commit/history.
+
+
+## r3 runtime/connection continuation — 2026-11-09
+
+Baseline 07015f3, verified private main/origin, original local edits preserved.
+Resume approved r3 A02–A08. Concrete file workflow: connections template/export,
+review, test/discover, apply with exact digest and explicit runtime trust. Runtime
+profiles and installed connections share a version-two collection envelope, not
+a new store. Existing mapping bundle/marker/CAS/audit commits remain the sole
+authority; preserve original version-one bytes/digest. Runtime program hashes,
+package pins and exact submitted candidate text join reviewed evidence. Core owns
+typed models/bounds; integration owns review planning; config resolves verified
+artifacts/executables; CLI presents and composition wires Source workers.
+
+Source policy fields are required captured settings in the reviewed connection,
+seeded only when generating a candidate from a single source-owned defaults asset;
+no runtime fallback, DB migration or duplicated old setting. Use existing global
+admission max_capacity/max_timer/max_input_poll bounds with their declared byte/
+item/time meaning. Existing policy/database authority remains unchanged. Native
+profiles and source identity encodings remain unchanged. Initial installed-source
+configuration/profile changes require collector restart and keep an already-running
+snapshot; no false hot-activation claim. Native handover remains supported. This
+qualifies startup/restart first; external live handover remains explicit remaining
+parent work. Selected source readiness is probed before storing a candidate.
+
+Scoped gate: pure schema/default tests; config resolution/digest compatibility;
+CLI stale/bad-runtime/config tests; normal native kyubi run/read/verify/restart
+against the disposable Modbus server, plus retained legacy consumer cases where
+the envelope version affects them. No full-workspace or ignored tests. Runtime
+21.0.13+9 portable asset resolved via official Adoptium metadata before download:
+SHA256 2332c0b4cff6bed722da3567c91d5e47568bcba863fa4945d0a8d6fc76158628.
+No global installation or PATH change.
+
+## r3 as-built runtime/connection slice — 2026-11-09
+
+No new architecture decision or wire operation. Conforms to ADR0001/0011 inward
+ports, ADR0037 source-v1/package identity, ADR0038 existing CLI/no web, ADR0023/0024
+stored-vs-active evidence and ADR0033 captured policy. This extends the existing
+collection envelope to version 2, with a separate hash domain; absence of the
+installed section keeps version-one serialization and digest framing unchanged.
+The shared gateway reader verifies both versions against sealed mapping history.
+No change to raw-record encodings, native origins or write authorization.
+
+```mermaid
+flowchart LR
+    FILE[Complete candidate TOML / expected head] --> CLI[Existing CLI presentation]
+    CLI --> APP[Integration: pure review and source eligibility]
+    APP --> CONFIG[Config: exact package and runtime resolution]
+    CLI --> STORE[Existing bundle lock / CAS / marker / sealed audit]
+    STORE -->|restart| RUN[Composition: existing supervisor and Source port]
+    CONFIG --> HOST[Existing process admission / reaping]
+    RUN --> SOURCE[ProcessSource: bounded pull / injected pacing / gaps]
+    SOURCE --> HOST
+    HOST --> JAVA[Java PLC4X bridge]
+    HOST --> OTHER[Independent source-v1 package]
+    RUN --> WAL[Existing sole WAL writer / lifecycle evidence]
+```
+
+One bounded registry capture verifies package artifacts; runtime executable hashes
+are checked once per profile at the snapshot boundary, never per reading. Captured
+fixed argv uses exact standalone artifact/budget tokens without shell evaluation.
+The executable hash is not a transitive attestation of an externally managed JRE.
+Trusted local adapters run with the collector account's privileges, not in a sandbox.
+Credential references/preparation are explicitly refused until their host resolution
+exists. No Java/protocol-name switch enters Rust review, core or source scheduling.
+
+The complete installed catalogue and exact submitted text live in the existing
+immutable bundle. Native connections, mappings and site-rule bytes are preserved.
+Readiness testing is bounded by the existing handover deadline. Re-read candidate,
+package pins, executable and head before commit; the common commit then performs
+its own locked CAS/recovery/audit. Do not nest its lock. Preflight serialized
+collection/evidence size against the shared reader's input budget before storage.
+Failed testing/validation preserves the stored revision. Restart/profile changes
+retain a currently running snapshot with an explicit restart diagnostic. Native
+handover continues using all configured channels for validation/publication.
+
+Required source-process settings, seed ownership, ranges and activation are in the
+[adapter guide](../../connectors/java-plc4x/README.md#configure-a-reviewed-installed-source).
+Defaults seed candidates only; no missing live field is substituted. Existing global
+admission/policy authority remains unchanged. Fixed remaining literals are representation
+versions, hash domains, argv token grammar, platform API identities, structural
+arithmetic and test fixtures. No repository-wide configuration closure is claimed.
+
+Evidence and qualification limits are in the linked story. Diagram source/links
+reviewed against the implementation; no rendered Mermaid preview inspected.

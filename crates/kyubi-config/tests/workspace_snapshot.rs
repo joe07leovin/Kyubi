@@ -7,6 +7,29 @@ use kyubi_core::{
 };
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use std::{path::Path, sync::Arc};
+
+#[test]
+fn source_configuration_keeps_legacy_revision_framing_and_separates_v2() {
+    use sha2::{Digest, Sha256};
+    let mapping = b"mapping";
+    let legacy = br#"{"version":1,"devices":[]}"#;
+    let mut hash = Sha256::new();
+    hash.update(b"\x73elvedge-workspace-revision-v1\0");
+    for part in [Some(mapping.as_slice()), None, Some(legacy.as_slice())] {
+        hash.update([u8::from(part.is_some())]);
+        let bytes = part.unwrap_or_default();
+        hash.update((bytes.len() as u64).to_be_bytes());
+        hash.update(bytes);
+    }
+    let expected = kyubi_core::Hash32::from_bytes(hash.finalize().into()).to_string();
+    assert_eq!(revision_digest(mapping, None, legacy), expected);
+    let modern = br#"{"version":2,"installed":{"runtimes":[],"connections":[],"submitted":""}}"#;
+    assert_ne!(revision_digest(mapping, None, modern), expected);
+    assert_ne!(
+        revision_digest(mapping, None, modern),
+        revision_digest(mapping, Some(b""), modern)
+    );
+}
 fn read_verified(
     store: &Path,
     base: &[u8],

@@ -290,3 +290,128 @@ reviewed runtime profiles, generic connection bundle/CAS and factory wiring into
 normal kyubi run/WAL are next under approved r3. This supporting commit is not
 completion of installed collection, model/schema, business actions or write-back.
 No milestone tag. Private delivery identified by containing commit/history.
+
+
+## r3 runtime/connection continuation — 2026-11-09
+
+Baseline 07015f3, verified private main/origin, original local edits preserved.
+Resume approved r3 A02–A08. Concrete file workflow: connections template/export,
+review, test/discover, apply with exact digest and explicit runtime trust. Runtime
+profiles and installed connections share a version-two collection envelope, not
+a new store. Existing mapping bundle/marker/CAS/audit commits remain the sole
+authority; preserve original version-one bytes/digest. Runtime program hashes,
+package pins and exact submitted candidate text join reviewed evidence. Core owns
+typed models/bounds; integration owns review planning; config resolves verified
+artifacts/executables; CLI presents and composition wires Source workers.
+
+Source policy fields are required captured settings in the reviewed connection,
+seeded only when generating a candidate from a single source-owned defaults asset;
+no runtime fallback, DB migration or duplicated old setting. Use existing global
+admission max_capacity/max_timer/max_input_poll bounds with their declared byte/
+item/time meaning. Existing policy/database authority remains unchanged. Native
+profiles and source identity encodings remain unchanged. Initial installed-source
+configuration/profile changes require collector restart and keep an already-running
+snapshot; no false hot-activation claim. Native handover remains supported. This
+qualifies startup/restart first; external live handover remains explicit remaining
+parent work. Selected source readiness is probed before storing a candidate.
+
+Scoped gate: pure schema/default tests; config resolution/digest compatibility;
+CLI stale/bad-runtime/config tests; normal native kyubi run/read/verify/restart
+against the disposable Modbus server, plus retained legacy consumer cases where
+the envelope version affects them. No full-workspace or ignored tests. Runtime
+21.0.13+9 portable asset resolved via official Adoptium metadata before download:
+SHA256 2332c0b4cff6bed722da3567c91d5e47568bcba863fa4945d0a8d6fc76158628.
+No global installation or PATH change.
+
+## r3 runtime/connection evidence — 2026-11-09
+
+Normal operator path now includes `connections template/export/review/test/discover/
+apply/list` and `kyubi run`. No web rebuilt. Pure core models, integration review,
+config artifact/runtime resolution and Source/process infrastructure retain their
+boundaries. Existing mapping transaction/recovery/audit is reused. Review and
+store are separate from live collection; installed configuration changes explicitly
+require restart. Native hot handover remains supported. Updated operator recipe:
+[PLC4X guide](../../connectors/java-plc4x/README.md#configure-a-reviewed-installed-source).
+
+| Criterion | Evidence delivered by this slice | Remaining qualification |
+|---|---|---|
+| A02 | Native CLI exact package install, runtime fingerprint, complete candidate, declared resources, review, readiness test, exact apply and reopen; fixture `data/native-source-r3` | Credential references/preparation refused, not implemented; browsing only for advertised packages |
+| A03 | Normal native `kyubi run`, independent `read` of Modbus value 42, `verify`; restart resumes stable channel and emits downtime; desired and active records distinct | External live handover remains open; startup/restart qualified here |
+| A04 | Java PLC4X/Modbus and separately installed Kyubi Python conformance fixture collect together in one WAL; distinct source epochs; exact unsigned value 18446744073709551615 preserved | Python consumer is explicitly a disposable fixture, not a production driver; full native/external platform matrix open |
+| A05 | CLI regression: apply/reopen, stale approval, changed runtime refusal, unchanged prior package registry and retained site-rule bytes; schema tests: required budgets, duplicate source, unsupported contract/reference; previous package tamper tests retained | No hardware/vendor security qualification |
+| A06 | Five real-child source tests: batch drain, stalled cancellation, correlation failure/gaps, child-exit reconnect, prior-value downtime. Native restart after abrupt disposable stop; controlled console Ctrl+C then clean source close/no alarms/no children | Not a soak/backpressure/platform release qualification |
+| A07 | Non-default 321 ms policy used by actual collector; export/reopen retains exact policy; executable/package/config origin binding; defaults only seed candidates | Credential resolution/preparation and full configuration-parent closure remain open |
+| A08 | No write operation introduced in source-v1; shared gateway reader accepts actual audited v2 bundle in CLI test; unchanged legacy domain/native origin bytes | Existing command/business end-to-end qualifications are not rerun or newly claimed |
+
+Native fixture evidence: `review.log`, `test.log`, `apply.log`, `read-first.jsonl`,
+`verify-first.log`, `restart.out/.result`, `restart-gaps.jsonl`,
+`verify-restarted.log`, `combined-review.log`, `combined-apply.log`,
+`combined-run.out/.result`, `combined-read.jsonl`, `combined-verify.log` under
+`data/native-source-r3`. Combined run sealed 12 values and 1 downtime gap with
+zero alarms, clean console stop, no residual collector/Java process. Independent
+verification at that point: 443 records, acknowledged/sealed heads equal, chain OK.
+No source writes. Docker only hosts the loopback disposable simulator; collector
+and Java/Python children run natively. The portable JRE is workspace-local.
+
+Initial apply exposed a nested import lock in the new CLI path; corrected to let
+the existing commit own the lock, with final head CAS retained. An initial focused
+test used the wrong helper name; corrected before the passing CLI test. Clippy
+found one redundant borrow and one print-literal style issue; corrected, no waiver.
+The automation PTY did not deliver Ctrl+C; only the owned first fixture was stopped
+abruptly. A hidden disposable console harness then delivered real Windows Ctrl+C,
+observed the normal stopped summary and reaping. This is not a changed product
+signal handler or termination of a user process.
+
+Scoped logs: `data/source-configuration-unit-final.log` (3 schema/review/runtime
+unit tests), `data/source-configuration-process-tests.log` (5 child Source tests),
+`data/source-configuration-cli-tests.log` (3 actual package/connection CLI tests,
+including sealed v2 consumer compatibility), `data/source-configuration-snapshot-tests.log`
+(5 shared reader/legacy integrity tests), `data/source-configuration-architecture.log`
+(one relevant dependency-boundary test), `data/source-configuration-reload-tests.log`
+(11 directly affected runtime-selection tests). Final CLI/fmt/Clippy results and
+cleanup/delivery recorded below. No ignored tests or full-workspace gate.
+
+Rules gates: scope/ownership, inward dependencies, preserved formats/data, reuse,
+covered file/config consumer behavior and honest CLI activation PASS for this
+supporting slice. Adapter/configuration parent gates remain OPEN for the explicitly
+listed missing flows; no full A02–A08 or FULL01–FULL09 closure, no release tag or
+regulatory claim. New tunables are in the captured source schema/seed asset;
+remaining affected literals are format/grammar constants, structural operations
+or disposable fixtures. Documentation/diagram source and links reviewed; rendered
+Mermaid unverified. Existing settings.rs edit, both state-machine documents and
+tools/local-demo.ps1 stay outside this commit. Runtime/verification results are
+scoped to Windows and the named simulators/fixtures; Pi/Linux/macOS remain open.
+
+### Final gate and delivery record for this supporting slice
+
+Final native build PASS (`data/source-configuration-final-build.log`). Scoped
+all-affected-crate Clippy -D warnings PASS (`source-configuration-clippy.log`);
+last presentation-only change also PASS (`source-configuration-presentation-clippy.log`).
+Final focused CLI regression PASS (`source-configuration-cli-final.log`); runtime
+selection 11/11, source child 5/5, schema/review/runtime 3/3, shared reader 5/5,
+package/connection CLI 3/3 and one architecture check passed as scoped above.
+Final workspace fmt check plus explicit included entry-module rustfmt check PASS;
+`git diff --check`, Markdown fences and local document links PASS. No broad or
+ignored test run. The 11-test selection module gate is justified by extending
+its common source catalogue, worker count and restart-selection boundary while
+preserving native handover; it is not a workspace test sweep.
+
+Final original-workflow recheck: two configured adapters, clean console stop,
+7 values and 2 downtime gaps, zero alarms (`final-run.*`). Independently verified
+457-record WAL with equal acknowledged/sealed head:
+`7baab23f7c0492f3a5d9d2a30fcc4ab0a680d9eaab616bf2da7e5272b278defd`.
+Deliberate one-byte corruption of the owned installed bridge was refused before
+startup; independent before/after WAL verification was byte-identical. Original
+artifact restored and registry integrity rechecked (`tamper-refusal.log`,
+`final-before-tamper.log`, `final-after-tamper.log`, `restored-package-check.log`).
+Final exported candidate review uses labelled invocation/budget output, not a
+raw structure dump (`final-export.toml`, `final-review.log`).
+
+Owned container kyubi-native-modbus-r3 removed and independently absent; no
+Kyubi/Java children remain. Workspace fixtures/logs retained for evidence. The
+PATH-resolved `kyubi` is the rebuilt target/debug executable; no global install
+or user workspace selection modified. Delivery: the containing commit records
+this coherent startup/restart source-configuration slice; verified private push
+follows checks. No milestone tag: parent credentials/preparation, external live
+handover, additional production adapters, cross-platform/hardware/soak gates and
+full original onboarding/model/business requirements remain unfinished.

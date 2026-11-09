@@ -11,6 +11,10 @@ use serde::Deserialize;
 /// The file, validated.
 #[derive(Debug, Clone)]
 pub struct Channels {
+    /// Installed source configuration captured from the reviewed collection bundle.
+    pub installed: kyubi_core::installed_sources::InstalledSources,
+    /// Validated source channels selected by the current overlay.
+    pub installed_channels: Vec<kyubi_core::SourceChannel>,
     /// Workspace catalog includes disabled mappings; None for legacy configuration.
     pub mapping_catalog: Option<Vec<kyubi_core::SourceChannel>>,
     /// `[edge] id`, if the file sets it.
@@ -152,6 +156,8 @@ impl Channels {
             .map(|edge| EdgeId::new(edge.id.as_str()).map_err(|e| anyhow!("[edge] id: {e}")))
             .transpose()?;
         Ok(Self {
+            installed: Default::default(),
+            installed_channels: Vec::new(),
             mapping_catalog: None,
             edge,
             site,

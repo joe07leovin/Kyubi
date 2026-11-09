@@ -341,12 +341,7 @@ impl Watch {
             ),
             publication: {
                 let channels = crate::workspace::load(config)?;
-                let configured: Vec<_> = channels
-                    .opcua
-                    .devices
-                    .iter()
-                    .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-                    .collect();
+                let configured: Vec<_> = crate::workspace::sources(&channels);
                 channels
                     .weft
                     .as_ref()
@@ -383,16 +378,24 @@ impl Watch {
             "edge, state, standards or backfill settings require restart"
         );
         let channels = crate::workspace::load(&self.config)?;
+        if !channels
+            .installed
+            .same_configuration(&self.active.installed)
+        {
+            return Err(StartupComponentPolicyChanged.into());
+        }
         ensure!(
-            channels.opcua.devices.len() <= runtime.max_source_workers.get(),
+            channels.opcua.devices.len()
+                + channels
+                    .installed
+                    .connections
+                    .iter()
+                    .filter(|s| s.enabled && !s.channels.is_empty())
+                    .count()
+                <= runtime.max_source_workers.get(),
             "configured sources exceed the runtime worker budget"
         );
-        let configured: Vec<_> = channels
-            .opcua
-            .devices
-            .iter()
-            .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-            .collect();
+        let configured: Vec<_> = crate::workspace::sources(&channels);
         let held = crate::mapping_bundle::current(&self.store)?;
         crate::log_view::mappings_at(&held.mapping, &channels, &configured)?;
         let publication = channels
@@ -554,7 +557,7 @@ pub(crate) async fn serve(
             // Seal after readiness; the writer drains the already-enqueued first readings.
             let reference=watch.audit(&snapshot,ActivationOutcome::Activated,"workers ready; runtime selected; broker acknowledgement is separate",Some(watch.snapshot.digest),&sender,&stop).await?;
             weft=replacement_faces.map(|p|crate::run_weft::WeftTasks::spawn(p,&reader));
-            watch.configured=candidate.channels.opcua.devices.iter().flat_map(|d|d.channels.iter().map(|c|c.source_channel(&d.id))).collect();
+            watch.configured=crate::workspace::sources(&candidate.channels);
             watch.active=candidate.channels;watch.publication=candidate.publication;watch.snapshot=snapshot;
             drop(selection_lock);
             tracing::info!(raw_record=%reference,affected_devices=changed.len(),"runtime handover activated");
@@ -603,6 +606,45 @@ mod tests {
         let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
         assert!(watch.prepare(&candidate).is_ok());
         assert!(!watch.restart_settings.contains_key("kyubi-mqtt-native"));
+    }
+    #[test]
+    fn installed_source_profile_change_requires_restart_and_keeps_active_snapshot() {
+        let (dir, watch) = fixture();
+        mapping(&watch, "level");
+        let previous = watch.snapshot.clone();
+        let mut collection = crate::workspace::capture(&watch.config, &watch.store).unwrap();
+        collection.version = 2;
+        collection.installed = Some(kyubi_core::installed_sources::InstalledSources {
+            runtimes: vec![kyubi_core::installed_sources::RuntimeProfile {
+                id: "fixture-runtime".into(),
+                executable: dir.path().join("runtime").to_str().unwrap().into(),
+                sha256: "11".repeat(32),
+                arguments: vec!["{artifact}".into()],
+            }],
+            ..Default::default()
+        });
+        let planned = crate::workspace::connection_change(
+            &watch.config,
+            &watch.store,
+            collection,
+            None,
+            "fixture".into(),
+        )
+        .unwrap();
+        let digest = planned.digest.clone();
+        crate::workspace::commit_connection_change(
+            &watch.config,
+            planned,
+            &digest,
+            Some("fixture-engineer"),
+        )
+        .unwrap();
+        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
+        let failure = watch.prepare(&candidate).err().unwrap();
+        assert!(failure.is::<StartupComponentPolicyChanged>());
+        assert!(rejection_reason(&failure).contains("restart the collector"));
+        assert_eq!(watch.snapshot, previous);
+        assert!(watch.active.installed.runtimes.is_empty());
     }
     #[test]
     fn restart_bound_component_policy_refuses_activation_and_preserves_the_old_snapshot() {
@@ -722,12 +764,7 @@ encoding="f64be"
         .unwrap();
         std::fs::create_dir_all(dir.path().join("state")).unwrap();
         let channels = crate::workspace::load(&config).unwrap();
-        let configured = channels
-            .opcua
-            .devices
-            .iter()
-            .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-            .collect();
+        let configured = crate::workspace::sources(&channels);
         let watch = Watch::new(&config, EdgeId::new("test-edge").unwrap(), configured).unwrap();
         (dir, watch)
     }
@@ -833,6 +870,7 @@ encoding="f64be"
         let held = crate::mapping_bundle::current(&watch.store).unwrap();
         let bytes = std::fs::read(held.mapping).unwrap();
         let collection = crate::workspace::Collection {
+            installed: None,
             component_settings: Vec::new(),
             version: 1,
             opcua_connections: Vec::new(),

@@ -64,7 +64,14 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
     let mut channels = crate::workspace::load(config)?;
     let settings = crate::settings::load(config)?.policy;
     anyhow::ensure!(
-        channels.opcua.devices.len() <= settings.runtime.max_source_workers.get(),
+        channels.opcua.devices.len()
+            + channels
+                .installed
+                .connections
+                .iter()
+                .filter(|s| s.enabled && !s.channels.is_empty())
+                .count()
+            <= settings.runtime.max_source_workers.get(),
         "configured sources exceed the runtime worker budget"
     );
     if channels.mapping_catalog.is_some() {
@@ -74,11 +81,16 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
         tracing::warn!("{warning}");
     }
     if channels.opcua.devices.is_empty()
+        && channels
+            .installed
+            .connections
+            .iter()
+            .all(|s| !s.enabled || s.channels.is_empty())
         && channels.mapping_catalog.is_none()
         && args.business_ingress.is_none()
     {
         return Err(anyhow!(
-            "no devices to read: add an [[opcua.device]] to {}",
+            "no selected sources to read: configure an installed source with connections template/apply, or select data in the existing workspace at {}",
             config.display()
         ));
     }
@@ -87,12 +99,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
     // commands; `run` itself needs no term of it.
     let _ = crate::ontology::load_or_shipped(channels.ontology.as_deref());
     let names = Names::from_channels(config, &channels);
-    let configured = channels
-        .opcua
-        .devices
-        .iter()
-        .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-        .collect();
+    let configured = crate::workspace::sources(&channels);
     let mut reload = crate::run_reload::Watch::new(config, edge.clone(), configured)?;
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
@@ -103,12 +110,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
     let weft = match &channels.weft {
         None => None,
         Some(weft) => {
-            let configured: Vec<SourceChannel> = channels
-                .opcua
-                .devices
-                .iter()
-                .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-                .collect();
+            let configured = crate::workspace::sources(&channels);
             Some(
                 crate::run_weft::Pinned::capture_startup(
                     weft,
@@ -138,6 +140,22 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
             crate::run_business::Profile::read(path, &settings, ingress)
         })
         .transpose()?;
+    let installed = kyubi_config::installed_sources::resolve_all(
+        &crate::state::dir(config),
+        &channels.installed,
+        settings.packages,
+        settings.admission.max_capacity,
+    )
+    .map_err(anyhow::Error::msg)?;
+    kyubi_integration::sources::validate(
+        &channels.installed,
+        &installed
+            .iter()
+            .map(|l| l.package.clone())
+            .collect::<Vec<_>>(),
+        settings.admission,
+    )
+    .map_err(anyhow::Error::msg)?;
     let setup = Setup {
         settings,
         business,
@@ -145,6 +163,8 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
         log_dir: channels.log_dir(),
         edge,
         devices: channels.opcua.devices,
+        installed,
+        installed_channels: channels.installed_channels,
         names,
         dedupe_skew: if channels.dedupe_override {
             channels.dedupe_skew
@@ -166,6 +186,8 @@ pub(crate) struct Setup {
     log_dir: PathBuf,
     edge: EdgeId,
     pub(crate) devices: Vec<OpcUaDevice>,
+    installed: Vec<kyubi_config::installed_sources::Launch>,
+    installed_channels: Vec<SourceChannel>,
     names: Names,
     /// `[backfill] dedupe_skew_ms`.
     dedupe_skew: std::time::Duration,
@@ -313,6 +335,7 @@ async fn pipeline(
         .devices
         .iter()
         .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
+        .chain(setup.installed_channels.iter().cloned())
         .collect();
     let wanted: HashSet<ChannelId> = configured.iter().map(SourceChannel::id).collect();
     let earlier = tokio::select! {biased;()=stop.cancelled()=>HashMap::new(),result=last_times_since(&wal,&wanted,None,setup.settings.collector)=>result?};
@@ -413,7 +436,15 @@ async fn pipeline(
         states.clone(),
         setup.reload.metrics.clone(),
     );
-    let initial = factory.build(&setup.devices, setup.reload.snapshot.digest);
+    let mut initial = factory.build(&setup.devices, setup.reload.snapshot.digest);
+    let admission = Arc::new(kyubi_process::Admission::new(
+        setup.settings.runtime.max_source_workers,
+    )?);
+    initial.extend(factory.build_installed(
+        std::mem::take(&mut setup.installed),
+        setup.reload.snapshot.digest,
+        admission,
+    )?);
     let sources = tokio::spawn(source_supervisor.run(
         initial,
         runtime_audit.clone(),
@@ -522,6 +553,53 @@ pub(crate) struct SourceFactory {
     planning: kyubi_core::configuration::PlanningPolicy,
 }
 impl SourceFactory {
+    pub(crate) fn build_installed(
+        &self,
+        launches: Vec<kyubi_config::installed_sources::Launch>,
+        selected: kyubi_core::Hash32,
+        admission: Arc<kyubi_process::Admission>,
+    ) -> anyhow::Result<Vec<crate::run_sources::Worker>> {
+        let mut workers = Vec::new();
+        for launch in launches {
+            if !launch.connection.enabled || launch.connection.channels.is_empty() {
+                continue;
+            }
+            let id = kyubi_core::DeviceId::new(&launch.connection.id)?;
+            let channels = launch
+                .connection
+                .channels
+                .iter()
+                .map(|w| w.source_channel(&id))
+                .collect::<Result<Vec<_>, _>>()?;
+            let origin =
+                kyubi_integration::sources::origin(&launch.connection, launch.runtime.as_ref())
+                    .map_err(anyhow::Error::msg)?;
+            let state = Arc::new(DeviceState::with_channels(
+                id.clone(),
+                channels.iter().map(SourceChannel::id),
+            ));
+            let context = self.clone();
+            let observed = state.clone();
+            let pool = admission.clone();
+            workers.push(crate::run_sources::Worker {id,origin,selected,state,launch:Box::new(move |stop,run,floor|Box::pin(async move {
+                let Some(live)=context.raw.upgrade() else {return FeedOutcome::Done;};
+                let wanted=channels.iter().map(SourceChannel::id).collect();
+                let earlier=tokio::select! {biased;()=stop.cancelled()=>return FeedOutcome::Done,
+                    result=last_times_since(&context.reader,&wanted,floor,context.stats.counters.collector)=>result};
+                let earlier=match earlier {Ok(earlier)=>earlier,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Installed source resume boundary could not be verified".into());}};
+                let prepared=(||->anyhow::Result<_>{
+                    let (host,connection)=crate::connections::host(launch,pool)?;
+                    Ok(kyubi_source_process::ProcessSource::new(host,kyubi_core::DeviceId::new(connection.id)?,
+                        connection.settings,connection.channels,run,kyubi_source_process::Polling {
+                            interval_ms:connection.policy.interval_ms,reconnect_ms:connection.policy.reconnect_ms,
+                        })?.with_last_seen(earlier.into_iter().collect())?.with_link_observer(observed.clone()))
+                })();
+                let source=match prepared {Ok(source)=>source,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Installed source preparation failed; inspect reviewed runtime/package/settings".into());}};
+                feed(source,observed,live,stop,LogId::raw(context.edge),context.sink).await
+            }))});
+        }
+        Ok(workers)
+    }
     pub(crate) fn build(
         &self,
         devices: &[OpcUaDevice],
@@ -1056,6 +1134,19 @@ fn summary(
         .devices
         .iter()
         .map(|d| format!("{} ({} channels)", d.id, d.channels.len()))
+        .chain(
+            setup
+                .installed
+                .iter()
+                .filter(|s| s.connection.enabled && !s.connection.channels.is_empty())
+                .map(|s| {
+                    format!(
+                        "{} ({} installed channels)",
+                        s.connection.id,
+                        s.connection.channels.len()
+                    )
+                }),
+        )
         .collect();
     let log = match records {
         Some(n) => format!("{n} records, {resumed} channels resume after a downtime gap"),
