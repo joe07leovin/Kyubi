@@ -34,7 +34,7 @@ and reuse the pinned toolchain, unprivileged snapshot and architecture cache.
 
 A passing container gate is Linux software evidence. Independent broker readback
 and a collector/WAL rehearsal are separate evidence; optional fixtures without an
-explicit endpoint are not live tests. See the [configuration audit](configuration-audit.md)
+explicit endpoint are not live tests. See the configuration audit
 for native Windows field/file/reopen, constrained queues, cancellation, reconnect
 and independent publication evidence. Neither scope qualifies ARM, macOS,
 hardware, production power loss or sustained resource growth.
@@ -84,7 +84,7 @@ architecture caches, logs and checked temporary cleanup. Reuse the current runne
 no product settings, adapter, TUI, WAL or dependencies change. Rust crate gates
 are inapplicable to this script-only fix; parse the PowerShell and run the focused
 cache regression. Full configuration/plug-and-play acceptance remains on the
-[carried-forward checklist](configuration-audit.md), not closed by this tool fix.
+carried-forward checklist, not closed by this tool fix.
 
 Verified manually on 2026-11-06 with the cached Rust 1.99.1 amd64 image, network
 disabled and an unprivileged user: a dependency-free fixture built snapshot-a;
@@ -144,7 +144,7 @@ not proof of a successful ARM64 run or Raspberry Pi hardware qualification.
 
 Linux containers share a Linux kernel. They cannot validate native macOS,
 Windows ACLs, real Pi hardware, external disks, abrupt power loss or a physical
-PLC. Those retain their separate [verification gates](verification-roadmap.md).
+PLC. Those retain their separate verification gates.
 
 ## Recovery suite acceptance
 
@@ -184,4 +184,4 @@ reap consumers, worker admission with sealed lifecycle records, epoch recovery,
 two-worker handover, file/backend settings updates and the common settings screen.
 It uses disposable state, existing caches and the pinned toolchain, without
 ignored tests or a full-workspace gate. Native CLI/TUI/collector rehearsal and
-remaining full configuration inventory are recorded in configuration-audit.md.
+remaining full configuration inventory are recorded in historical configuration inventory (git aa90bf2).

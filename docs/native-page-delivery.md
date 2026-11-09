@@ -52,7 +52,7 @@ Review gates: private main/origin and user-owned script preservation; inward
 adapter dependencies; reuse of existing HTTP/receipt/store/WAL mechanisms;
 fixed protocol vocabulary separated from injected budgets; no independent WAL
 writer, implicit retry, cursor advance on failure or secret logging. See the
-[verification roadmap](verification-roadmap.md) for platform, hardware, soak and
+verification roadmap for platform, hardware, soak and
 regulated deployment limits.
 
 Validation on 2026-11-05: Windows scoped formatting/Clippy, all ingress-adapter

@@ -4,8 +4,8 @@ Status: Accepted for implementation by Joe Leovin, 2026-11-09: “approved” in
 Amends [0037](0037-installed-adapters-and-context-models.md) only for opt-in
 manifest/source contract versions and [0031](0031-shared-certificate-preparation.md)
 for shared credential-provider ownership; does not replace certificate semantics.
-Story: [014 r4](../stories/2026-11-09-014-adapter-runtime.md#r4-credentials).
-Technical design: [014 r4](../designs/2026-11-09-014-adapter-runtime.md#r4-credentials).
+Story: 014 r4.
+Technical design: 014 r4.
 This proposal authorizes no implementation by itself.
 
 ## Context

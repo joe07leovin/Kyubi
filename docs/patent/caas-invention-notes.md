@@ -13,8 +13,8 @@ This is the combined tracking view of the original capabilities, all 18 gap
 items, seven milestones, seven patent candidates and verification corrections.
 Original gap numbers are retained as T01–T18. Evidence and detailed acceptance
 remain in the linked project documents; this checklist does not replace them.
-Related execution plans: [integration](../integration-roadmap.md),
-[delivery](../delivery-roadmap.md) and [verification](../verification-roadmap.md).
+Related execution plans: integration (git aa90bf2),
+delivery (git aa90bf2) and verification (git aa90bf2).
 
 ## How to track progress
 
@@ -88,7 +88,7 @@ classifier deferred pending the ML decision (T07).
 - [x] **C09 — Business-action domain foundations:** vendor-neutral intent, review,
   execution and evidence types exist. Do not equate these with completed CMMS
   write-back/operator flows. Evidence: `business_action*.rs`,
-  `business_execution.rs`, [CMMS roadmap](../cmms-roadmap.md).
+  `business_execution.rs`, CMMS roadmap (git aa90bf2).
 - [x] **C10 — Read-only process exchange:** Rust supervises a bounded, versioned
   external-process business read contract. A Python fixture provides cross-language
   evidence; this is not installed-package PLC streaming or Java/C# qualification.
@@ -96,7 +96,7 @@ classifier deferred pending the ML decision (T07).
 - [x] **C11 — Common operating-settings workflow:** MQTT, JSON ingress and native
   command-driver owners share file/F1 validation, review and revision actions.
   Collector restart, worker replacement and external-process restart are distinct.
-  Evidence: [configuration audit](../configuration-audit.md), commit `46c49dc`.
+  Evidence: configuration audit (git aa90bf2), commit `46c49dc`.
 - [x] **C12 — Reviewed gateway operating policy:** verified workspace capture,
   selected SDK/cleanup settings, policy digest/archive binding and separate gateway
   activation. Windows authenticated failure rehearsal and scoped Windows/Linux
@@ -182,7 +182,7 @@ repository-wide configuration closure or complete plug-and-play hosting.
   observations, verdicts, commissioned identities and derivation versions; retain
   audit references, access rules, freshness and explicit pending/conflict states.
 - [ ] **T14 — Operational/configuration closure (partly implemented).** Continue the
-  full [configuration acceptance inventory](../configuration-audit.md); do not
+  full configuration acceptance inventory (git aa90bf2); do not
   restart completed scopes above. Remaining confirmed areas include command
   transport, gateway admission, other SDK/kernel defaults and Inspect/Python tuning.
   Assess breaker state, overload classification and bounds with evidence. HTTP 503
@@ -199,7 +199,7 @@ repository-wide configuration closure or complete plug-and-play hosting.
   detection and sealed pre-failure WAL ranges to reviewed business-action intent,
   source-specific workflow/field constraints, execution and independent readback.
   General action types are not a completed operator workflow for openMAINT or any
-  other CMMS/ERP/CRM. See [CMMS roadmap](../cmms-roadmap.md) and
+  other CMMS/ERP/CRM. See CMMS roadmap (git aa90bf2) and
   [business relationships/documents](../business-relationships-and-documents.md).
 - [ ] **T17 — Outcome-driven enrichment (proposed).** Project command/ticket outcomes
   into known-issue relationships and ontology/context as versioned, reviewed
@@ -292,15 +292,15 @@ M7 the complete detection→ticket→actuation→enrichment→estimation loop.
 
 ### Source and closure rules
 
-- E01/T14: [configuration audit](../configuration-audit.md), including the complete
+- E01/T14: configuration audit (git aa90bf2), including the complete
   carried-forward acceptance contract. A completed supporting commit does not
   close the whole configuration milestone.
-- D01–D07/E02–E11: [accepted delivery order](../delivery-roadmap.md),
-  [integration roadmap](../integration-roadmap.md), [CMMS roadmap](../cmms-roadmap.md),
+- D01–D07/E02–E11: accepted delivery order (git aa90bf2),
+  integration roadmap (git aa90bf2), CMMS roadmap (git aa90bf2),
   [business schema](../business-schema-workflow.md),
   [relationships/documents](../business-relationships-and-documents.md), and
   [Parquet design](../adr/0010-parquet-export.md).
-- E12–E16: [verification roadmap](../verification-roadmap.md),
+- E12–E16: verification roadmap (git aa90bf2),
   [regulated WAL](../regulated-wal.md), and the corresponding platform/audit evidence.
   “Pending access” must not be copied forward as “blocked” without current evidence.
 - E17: successful private pushes of `46c49dc` and `5f8d9ed` resolve the prior Git

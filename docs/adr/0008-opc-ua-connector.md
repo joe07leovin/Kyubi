@@ -18,7 +18,7 @@ unchanged. Legacy constants/helper APIs describe the declared default policy,
 while runtime consumers use their captured connection policy. Historical
 configuration and revision bytes are not rewritten. See the
 [setup guide](../adapter-connection-setup.md) and
-[configuration audit](../configuration-audit.md) for evidence and remaining work.
+configuration audit for evidence and remaining work.
 
 - **Status:** Accepted (end of M2, 2026-10-30)
 - **Date:** 2026-10-29

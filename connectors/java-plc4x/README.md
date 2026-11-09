@@ -1,7 +1,7 @@
 # PLC4X source-v1 bridge
 
 Read-only Java bridge over Apache PLC4X drivers. This is adapter implementation
-work under [design 014 r3](../../docs/designs/2026-11-09-014-adapter-runtime.md).
+work under design 014 r3.
 Reviewed installed-source connections now collect through `kyubi run` and the
 existing sealed WAL. Installed-source changes require a collector restart.
 

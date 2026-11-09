@@ -114,7 +114,7 @@ now.
 ## Priority update (2026-11-03)
 
 The user prioritised the audited consumer → MQTT → OPC UA return path before
-CMMS and Modbus. Follow [integration milestones 1–3](../integration-roadmap.md):
+CMMS and Modbus. Follow integration milestones 1–3:
 use the existing Docker OPC UA simulator and existing read-only Rust Source,
 inspect writable access first, then add the separate opt-in gateway, sealed
 command audit and normal-source read-back confirmation. The historical M9

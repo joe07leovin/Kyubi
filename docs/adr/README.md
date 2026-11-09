@@ -8,7 +8,7 @@ remains unfinished. Earlier web stories/decisions are retained as history, not
 instructions to restart web development.
 
 Accepted credential decision (2026-11-09): [0039 — Explicit credential delivery](0039-installed-source-credential-delivery.md)
-and [design 014 r4](../designs/2026-11-09-014-adapter-runtime.md#r4-credentials)
+and design 014 r4
 were explicitly approved by Joe Leovin. Environment references and opt-in source-v2
 delivery are implemented with native workflow evidence. Source-v1 remains unchanged;
 certificate preparation and full adapter acceptance remain open.
@@ -17,7 +17,7 @@ Reviewed 2026-11-08 against private main cfb275a (source baseline). This is the
 navigation/reconciliation of the 33 baseline records, plus subsequent explicitly labelled
 decisions/proposals; it is not a new acceptance backlog.
 See the [root architecture diagrams](../../README.md#architecture) and the
-[review story](../stories/2026-11-08-004-architecture-review.md) for scope/evidence.
+review story for scope/evidence.
 
 ## How to read the records
 
@@ -37,9 +37,9 @@ New material architecture decisions still require their own ADR relationship.
   read collector has no device-write capability; audited writes are isolated in
   the separate gateway (0012/0022), with separate raw/mapping/write chain ownership.
 - Portability is a design boundary, not proof of every platform. Follow
-  [verification](../verification-roadmap.md) and [platform checks](../platform-checks.md).
-- Use [delivery roadmap accepted order](../delivery-roadmap.md#accepted-correction-order-2026-11-05),
-  [configuration audit](../configuration-audit.md) and [connection status](../adapter-connection-setup.md)
+  verification and [platform checks](../platform-checks.md).
+- Use delivery roadmap accepted order,
+  configuration audit and [connection status](../adapter-connection-setup.md)
   for remaining work. Older milestone order/next-step paragraphs are historical.
 
 ## All-record review

@@ -3,8 +3,8 @@
 Status: Accepted for implementation by Joe Leovin, 2026-11-09: “ok proceed” in
 response to the explicit r2 + ADR0037 approval question. Implementation in progress;
 acceptance is not claimed. Date: 2026-11-09.
-Story: [013 FULL01–FULL09](../stories/2026-11-09-013-web-onboarding.md).
-Technical design: [013 r2](../designs/2026-11-09-013-web-onboarding.md#r2--functional-onboarding-and-an-aligned-adapter-browser).
+Story: 013 FULL01–FULL09.
+Technical design: 013 r2.
 
 Current amendment: [ADR 0038](0038-web-removal-and-driver-priority.md) removes
 the web presentation and changes the active driver priority to PLC4X plus

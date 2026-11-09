@@ -76,7 +76,7 @@ flowchart LR
 
 This is navigation around the existing configuration/security ports. It does not
 install packages, grant writes, start collection or implement endpoint discovery.
-See [story 008](stories/2026-11-08-008-connection-setup-ux.md) for verification and
+See story 008 for verification and
 qualification boundaries. Generic business connection setup remains unfinished.
 
 ### Editing an existing connection
@@ -129,7 +129,7 @@ already running session. Verify activation status or restart the collector.
 These controls cannot enable automatic trust or replace private identity material.
 
 This is existing native connection editing, not installed-package adapter hosting.
-Verification evidence is tracked in configuration-audit.md.
+Verification evidence is tracked in historical configuration inventory (git aa90bf2).
 
 In F1 Configure, Shift+A opens Installed adapters in the production backend.
 Select an adapter with arrows and Enter; use Tab between its declared settings.

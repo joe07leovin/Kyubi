@@ -95,7 +95,7 @@ change. Ignored/Docker tests and full-workspace local gates are not run.
 Windows/macOS/Linux runtime behavior continues to rely on their existing native
 storage implementation; native CI validates compilation/tests, not hardware
 power-loss durability. Capacity/free-space sampling and richer per-device charts
-remain future work. CMMS integration is the next integration-roadmap milestone.
+remain future work. CMMS integration is the next integration planning (git aa90bf2) milestone.
 
 ## Captured inspection settings extension (2026-11-08)
 
@@ -117,4 +117,4 @@ Settings documents export v6; v1-v5 revisions retain exact bytes/hashes and froz
 pre-extension behavior. Legacy public entry points retain owned default behavior.
 This refines operating budgets, not immutable record formats or the read-only/
 sole-writer boundary. See [inspection setting units, bounds and activation](../runtime-settings.md#inspect-and-cli-read-settings)
-and [story acceptance/evidence](../stories/2026-11-08-007-inspection-settings.md).
+and story acceptance/evidence.

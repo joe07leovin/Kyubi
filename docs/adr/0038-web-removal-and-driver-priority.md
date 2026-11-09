@@ -1,8 +1,8 @@
 # ADR 0038 — Remove web and prioritize driver integration
 
 Status: Accepted for web removal, 2026-11-09. Joe Leovin: “go ahead and implelemnt
-delete the web”, following [design 014 r2](../designs/2026-11-09-014-adapter-runtime.md).
-Story: [014](../stories/2026-11-09-014-adapter-runtime.md).
+delete the web”, following design 014 r2.
+Story: 014.
 
 Supersedes ADR 0036 web-primary presentation and amends ADR 0037's browser-specific
 acceptance entry point. Preserve historical evidence and all shared application,

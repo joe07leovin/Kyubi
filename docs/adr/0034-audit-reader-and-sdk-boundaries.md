@@ -1,7 +1,7 @@
 # ADR 0034: Audit-reader injection and feature-scoped OPC UA infrastructure
 
 Status: Accepted — Joe Leovin approved design r2 and this decision with "ok approved", 2026-11-08.
-Story/design: [007 r2](../designs/2026-11-08-007-inspection-settings.md).
+Story/design: 007 r2.
 Amends: [0001](0001-hexagonal-architecture.md), [0011](0011-sources-and-sinks.md)
 and [0022](0022-command-adapter-boundaries.md) only as described below; no existing
 format, authorization or core-purity contract is weakened.

@@ -5,8 +5,8 @@ Status: Accepted; implemented with scoped evidence in PASS-009. Date: 2026-11-08
 Approval: user “makes sense continue”, responding to explicit design r2 / ADR
 0035 approval question on 2026-11-08. Implementation/evidence remain in PASS-009.
 
-Story: [PASS-009](../stories/2026-11-08-009-tui-visual-contract.md).
-Specification: [design r2](../designs/2026-11-08-009-tui-visual-contract.md).
+Story: PASS-009.
+Specification: design r2.
 Amends appearance/observability boundaries of [0025](0025-operations-snapshots.md),
 [0026](0026-operate-tui.md), [0027](0027-unified-terminal.md) and clarifies the
 separate file authority retained by [0033](0033-local-runtime-policy.md).

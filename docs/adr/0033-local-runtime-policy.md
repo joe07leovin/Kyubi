@@ -112,4 +112,4 @@ Settings documents export v6; v1-v5 revisions retain exact bytes/hashes and froz
 pre-extension behavior. Legacy public entry points retain owned default behavior.
 This refines operating budgets, not immutable record formats or the read-only/
 sole-writer boundary. See [inspection setting units, bounds and activation](../runtime-settings.md#inspect-and-cli-read-settings)
-and [story acceptance/evidence](../stories/2026-11-08-007-inspection-settings.md).
+and story acceptance/evidence.

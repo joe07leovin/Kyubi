@@ -4,7 +4,7 @@ Credential-aware installed packages use opt-in manifest-v2/source-v2. Existing
 source-v1 PLC4X packages and business-v1 remain unchanged. This provides bounded
 password/token delivery, not certificate preparation, a vault, a sandbox or new
 device-write permission. See [ADR0039](adr/0039-installed-source-credential-delivery.md)
-and [story 014 r4](stories/2026-11-09-014-adapter-runtime.md#r4-credentials).
+and story 014 r4.
 
 ## Operator workflow
 

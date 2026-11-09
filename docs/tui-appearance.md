@@ -76,5 +76,5 @@ acknowledgement timing, not end-to-end delivery lag. Unmeasured read/command rat
 stay unavailable; chart gaps are missing evidence, never fabricated zero traffic.
 
 Implementation and qualification evidence belongs to
-[PASS-009](stories/2026-11-08-009-tui-visual-contract.md) and
+PASS-009 and
 [ADR 0035](adr/0035-tui-appearance-and-storage-observations.md).

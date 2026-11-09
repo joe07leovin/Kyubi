@@ -83,4 +83,4 @@ The Windows real-WAL regression covers both restarts and the live-state guard.
 - `crates/kyubi-wal/tests/reader.rs`: durable publication while writes are active.
 - `crates/kyubi-bin/src/mapping_import.rs`: CSV/XLSX two-engineer stale-base tests.
 
-[Command boundaries](command-gateway.md) · [Roadmap](integration-roadmap.md)
+[Command boundaries](command-gateway.md) · Roadmap

@@ -24,7 +24,7 @@ Use pinned rusqlite with bundled SQLite to avoid a separately installed database
 server/library. This dependency is justified by native access to existing SQLite
 recovery files; it is not a new configuration authority or general ORM. See
 [the binding's maintained documentation](https://docs.rs/rusqlite/0.41.1/rusqlite/)
-and [configuration migration boundaries](../configuration-audit.md).
+and configuration migration boundaries.
 
 The host supplies validated item/body/receipt/main-file budgets and absolute,
 host-owned local paths. Existing state over a lowered budget is refused, never
