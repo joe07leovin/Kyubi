@@ -133,6 +133,47 @@ bytes = ${artifact.length}
       headless: true,
     });
     let { page, proof } = await pair(browser, server);
+    const rail = page.getByRole("complementary", { name: "Kyubi navigation" });
+    const collapsedWidth = (await rail.boundingBox()).width;
+    await page.getByRole("button", { name: "Configure", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await page
+      .getByRole("tooltip", { name: "Configure", exact: true })
+      .waitFor();
+    await page.screenshot({
+      path: path.join(root, "navigation-collapsed.png"),
+      caret: "initial",
+    });
+    await page
+      .getByRole("button", { name: "Expand navigation", exact: true })
+      .click();
+    assert.ok((await rail.boundingBox()).width > collapsedWidth);
+    await page.screenshot({
+      path: path.join(root, "navigation-expanded.png"),
+      caret: "initial",
+    });
+    await page
+      .getByRole("button", { name: "Connect with OPC UA", exact: true })
+      .click();
+    const input = page
+      .locator(".form-stack input:not([type=checkbox])")
+      .first();
+    await input.fill("navigation-draft");
+    await page
+      .getByRole("button", { name: "Collapse navigation", exact: true })
+      .click();
+    assert.equal((await rail.boundingBox()).width, collapsedWidth);
+    await page.getByRole("button", { name: "Operate", exact: true }).click();
+    await page.getByRole("button", { name: "Configure", exact: true }).click();
+    assert.equal(await input.inputValue(), "navigation-draft");
+    await page.screenshot({
+      path: path.join(root, "connection-retained.png"),
+      caret: "initial",
+    });
+    await page
+      .getByRole("button", { name: "Choose another adapter", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "Import package", exact: true })
       .click();
@@ -183,7 +224,17 @@ bytes = ${artifact.length}
         true,
       );
     }
-    assert.deepEqual(await page.locator("[style]").evaluateAll(elements => elements.map(element => ({tag:element.tagName,css:element.getAttribute("style")}))), []);
+    assert.deepEqual(
+      await page
+        .locator("[style]")
+        .evaluateAll((elements) =>
+          elements.map((element) => ({
+            tag: element.tagName,
+            css: element.getAttribute("style"),
+          })),
+        ),
+      [],
+    );
     await page.close();
     await stop(server);
     server = await launch(config);

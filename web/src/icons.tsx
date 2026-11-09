@@ -1,5 +1,7 @@
 // Fixed SVG artwork; all paint, stroke and dimensions inherit the central theme.
 const paths = {
+  sidebar: "M3 4h18v16H3zM9 4v16M5 8h2M5 12h2",
+  adapter: "M8 3v5H3v5h5v8h5v-5h8V8h-8V3z",
   configure: "M4 7h16M4 17h16M8 4v6M16 14v6",
   operate: "M3 12h4l3-7 4 14 3-7h4",
   inspect: "m16 16 5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",

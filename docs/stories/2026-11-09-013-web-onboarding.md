@@ -374,3 +374,61 @@ PASS for immediate children; source settings-file/web and collector/operator
 acceptance UNFINISHED; wider deployment/security/descendant containment unqualified.
 Docs/diagram structure PASS, rendering unverified. Delivery is a supporting private
 commit only; no FULL item or overall onboarding closure and no milestone tag.
+
+### Approved navigation correction — 2026-11-09
+
+User supplied the compact Codex rail/contextual-sidebar screenshot, discussed
+compact collapsible navigation, and explicitly instructed “ok start”. This approves
+that presented visual behavior within r2; it does not close or defer the full parent
+contract. Scope now: compact collapsible global workspace rail, names on expansion,
+accessible labels/tooltips, selected/focus cues, bottom help, and contextual existing
+Configure content only (no permanent empty second sidebar). No backend/driver work
+in this presentation change. PLC4X and every unfinished FULL item remain open.
+
+NAV01: all six workspaces remain reachable in collapsed/expanded modes; toggle
+has clear name/aria-expanded, keyboard access and no form remount/loss of input.
+NAV02: icon rows, typography/geometry/spacing all use central theme; no inline styles,
+no mobile horizontal navigation clipping; main content receives reclaimed width.
+NAV03: native browser proves toggle, route/back preserved draft, package listing and
+connection form, with wide/medium/narrow screenshots inspected before delivery.
+Scoped gate: TS/style guard, Navigation and existing onboarding Jest tests; bundled
+asset build and native browser rehearsal on disposable state. Rust source is
+unchanged: no unrelated Cargo tests/Clippy; native build only to embed new assets.
+The same approved reference also covers compact installed-adapter entries: icon,
+name, short capability text and existing action aligned on one row; remove card
+walls/excess padding and redundant introduction. Preserve real package states and
+all existing Connect/import behavior; do not invent Available catalog entries.
+
+### Compact navigation evidence / exact delivery scope
+
+Baseline main de8a6e1, verified private origin unchanged; preserved settings.rs,
+user local-demo.ps1 and unapproved story/design 012. NAV01 VERIFIED: native rail
+expansion/collapse and keyboard tooltip, all six named buttons, actual Operate /
+Configure return with typed connection field retained. NAV02 VERIFIED: central
+SCSS tokens, no inline styling, compact icon/name/capability/action entries and
+aligned search/import toolbar; narrow-screen buttons move below descriptions and
+rail touch rows remain reachable. NAV03 VERIFIED: actual rebuilt kyubi web on
+disposable state, package consent/install/readback/restart, screenshots visually
+inspected at 1440/1024/390; no document horizontal overflow or inline styles.
+Evidence: data/compact-navigation-browser.log and
+`data/compact-navigation-proof/fixture-fPYO4L/` (plus desktop comparison from
+fixture-mci3wb). Initial keyboard-tooltip harness used programmatic mouse-modality
+focus; corrected it to actual Tab/Shift+Tab. The first phone screenshot exposed
+cramped description text; corrected responsive grid and reran the native flow.
+
+TypeScript/style guards PASS; 7 focused navigation/onboarding Jest tests PASS
+(data/compact-navigation-jest.log). Native asset build PASS. Rust source unchanged:
+no Cargo tests/Clippy/full-workspace/ignored suite run for this presentation pass;
+only the native binary was rebuilt to embed changed assets. Early rebuild preceded
+final toolbar/phone refinements; final binary and browser results above supersede it.
+No device connection, PLC write, real PLC4X runtime or company-schema flow is claimed.
+Owned browser/server processes exited; user workspace data was not changed.
+
+Rules gates: scope/ownership PASS; presentation-only inward boundaries PASS;
+configuration PASS for permitted static central-theme tokens and transient view
+state, no operational settings migration; reuse PASS (existing icons, controls,
+application routes and package action); extensibility unchanged / FULL parent
+UNFINISHED; UX NAV01–NAV03 PASS; safety/data PASS (no backend changes); scoped
+verification PASS; docs/diagram source consistency PASS, Mermaid rendering not
+inspected. Broader FULL01–FULL09 and PLC4X remain unfinished under approved r2.
+Private commit/push follows this evidence; no overall milestone tag is warranted.

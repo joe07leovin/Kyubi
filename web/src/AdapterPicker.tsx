@@ -52,27 +52,25 @@ export default function AdapterPicker({
         />
       ) : (
         <>
-          <header className="section-title">
+          <header className="adapter-toolbar">
             <h2>Installed adapters</h2>
+            <label className="adapter-search">
+              <Icon name="search" />
+              <input
+                type="search"
+                aria-label="Search adapters"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(0);
+                }}
+                placeholder="Search by name or capability"
+              />
+            </label>
             <button disabled={disabled} onClick={() => setHelp(true)}>
               Import package
             </button>
           </header>
-          <p className="secondary">
-            Choose an installed adapter to get started.
-          </p>
-          <label className="adapter-search">
-            Search adapters
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setPage(0);
-              }}
-              placeholder="Search by name or capability"
-            />
-          </label>
           {packages.loading && <Loading>Checking installed packages…</Loading>}
           {packages.error && (
             <Message error>
@@ -92,12 +90,10 @@ export default function AdapterPicker({
             className="onboarding-list adapter-grid"
           >
             {visible.map(({ adapter, package: p }) => (
-              <article
-                className="onboarding-item"
-                key={p?.digest || adapter.id}
-              >
+              <article className="adapter-entry" key={p?.digest || adapter.id}>
+                <Icon name="adapter" />
                 <div>
-                  <h2>{adapter.label}</h2>
+                  <h3>{adapter.label}</h3>
                   <p className="secondary">{adapter.description}</p>
                   {p && (
                     <>

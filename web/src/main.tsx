@@ -4,45 +4,12 @@ import type { Workspace } from "./types";
 import { request, setSessionProof } from "./api";
 import { Loading, Message } from "./components";
 import Configure from "./pages/Configure";
-import { Icon } from "./icons";
+import Navigation, { workspaces as navigation, type Route } from "./Navigation";
 const Operate = lazy(() => import("./pages/Operate"));
 const Inspect = lazy(() => import("./pages/Inspect"));
 const Business = lazy(() => import("./pages/Business"));
 const Model = lazy(() => import("./pages/Model"));
 const Ontology = lazy(() => import("./pages/Ontology"));
-const navigation = [
-  {
-    id: "configure",
-    name: "Configure",
-    description: "Connections and data",
-  },
-  {
-    id: "operate",
-    name: "Operate",
-    description: "Runtime and delivery",
-  },
-  {
-    id: "inspect",
-    name: "Inspect",
-    description: "Original evidence",
-  },
-  {
-    id: "business",
-    name: "Business",
-    description: "Resources and actions",
-  },
-  {
-    id: "model",
-    name: "Model",
-    description: "Entities and schemas",
-  },
-  {
-    id: "ontology",
-    name: "Ontology",
-    description: "Meaning and relationships",
-  },
-] as const;
-type Route = (typeof navigation)[number]["id"];
 function App() {
   const [paired, setPaired] = useState<boolean>();
   const [code, setCode] = useState("");
@@ -115,36 +82,11 @@ function App() {
       <a href="#main" className="skip-link">
         Skip to workspace
       </a>
-      <aside className="navigation">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <strong>Kyubi</strong>
-          <span className="brand-caption">Local execution runtime</span>
-        </div>
-        <nav aria-label="Workspaces">
-          {navigation.map((item) => (
-            <button
-              key={item.id}
-              className="nav-item"
-              data-workspace={item.id}
-              aria-current={route === item.id ? "page" : undefined}
-              onClick={() => setRoute(item.id)}
-            >
-              <Icon name={item.id} />
-              <span>
-                <span className="nav-name">{item.name}</span>
-                <span className="nav-description">{item.description}</span>
-              </span>
-            </button>
-          ))}
-        </nav>
-        <div className="nav-bottom">
-          <span className="local-indicator">Local workspace</span>
-          <button className="text-button" onClick={() => setHelp(!help)}>
-            Keyboard and help
-          </button>
-        </div>
-      </aside>
+      <Navigation
+        route={route}
+        navigate={setRoute}
+        help={() => setHelp(!help)}
+      />
       <div className="main-shell">
         <header className="app-bar">
           <span>{navigation.find((item) => item.id === route)?.name}</span>

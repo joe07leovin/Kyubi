@@ -1017,8 +1017,52 @@ button > .icon {
 .adapter-browser {
   display: flex;
   flex-direction: column;
-  gap: v(space-4);
-  margin-block: v(space-5);
+  gap: v(space-3);
+  margin-block: v(space-4);
+}
+.adapter-entry {
+  display: grid;
+  grid-template-columns: v(grid-adapter-entry);
+  align-items: start;
+  gap: v(space-3);
+  padding: v(space-3);
+  border-bottom: v(border-width) solid var(--line);
+}
+.adapter-entry > .icon {
+  color: var(--secondary);
+  margin-top: v(space-1);
+}
+.adapter-entry > div {
+  min-width: v(zero);
+  overflow-wrap: anywhere;
+}
+.adapter-entry button {
+  align-self: center;
+}
+.adapter-toolbar {
+  display: flex;
+  align-items: center;
+  gap: v(space-3);
+  flex-wrap: wrap;
+}
+.adapter-toolbar h2 {
+  margin-inline-end: auto;
+}
+.adapter-toolbar .adapter-search {
+  width: v(adapter-search-width);
+  max-width: v(full);
+  display: flex;
+  align-items: center;
+  gap: v(space-2);
+}
+.adapter-toolbar .adapter-search input {
+  margin-top: v(zero);
+  min-width: v(zero);
+}
+@media (max-width: t.token(mobile)) {
+  .adapter-toolbar .adapter-search {
+    order: v(order-last);
+  }
 }
 .adapter-grid {
   display: grid;
@@ -1095,5 +1139,98 @@ button > .icon {
     align-items: flex-start;
     flex-direction: column;
     gap: v(space-3);
+  }
+}
+
+// Compact global navigation. Context lives in the selected workspace, not a spare lane.
+.application {
+  grid-template-columns: v(grid-navigation-shell);
+}
+.workspace-navigation {
+  width: v(navigation-rail);
+  min-height: v(zero);
+  display: flex;
+  flex-direction: column;
+  gap: v(space-4);
+  padding: v(space-2);
+  border-right: v(border-width) solid var(--line);
+  background: var(--surface);
+}
+.workspace-navigation[data-expanded="true"] {
+  width: v(navigation-expanded);
+}
+.workspace-navigation nav {
+  display: flex;
+  flex-direction: column;
+  gap: v(space-1);
+  overflow: visible;
+}
+.workspace-link,
+.navigation-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: v(space-3);
+  width: v(full);
+  min-height: v(navigation-row);
+  padding: v(space-2);
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+  font-size: v(text-sm);
+  line-height: v(line-label);
+  font-weight: v(weight-label);
+}
+.workspace-link .icon,
+.navigation-toggle .icon {
+  width: v(navigation-icon);
+  height: v(navigation-icon);
+  flex-shrink: v(zero);
+}
+.navigation-toggle {
+  font-weight: v(weight-heading);
+}
+.workspace-link[aria-current="page"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.workspace-navigation[data-expanded="false"] .rail-label {
+  display: none;
+}
+.navigation-help {
+  margin-top: auto;
+}
+.rail-tooltip {
+  display: none;
+  position: absolute;
+  inset-inline-start: v(full);
+  z-index: v(layer-popup);
+  margin-inline-start: v(space-3);
+  padding: v(space-1) v(space-2);
+  color: var(--foreground);
+  background: var(--surface);
+  border: v(border-width) solid var(--line);
+  border-radius: v(radius);
+  white-space: nowrap;
+}
+.workspace-link:hover .rail-tooltip,
+.workspace-link:focus-visible .rail-tooltip {
+  display: block;
+}
+@media (max-width: t.token(mobile)) {
+  .adapter-entry {
+    grid-template-columns: v(grid-adapter-mobile);
+  }
+  .adapter-entry button {
+    grid-column: v(adapter-content-column);
+    justify-self: start;
+  }
+  .workspace-navigation[data-expanded="false"] {
+    width: v(sidebar-small);
+  }
+  .workspace-link,
+  .navigation-toggle {
+    min-height: v(control-height);
   }
 }

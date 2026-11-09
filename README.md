@@ -19,7 +19,10 @@ CLI supports administration, automation and recovery. Existing TUI behavior rema
 available, but new TUI feature development is frozen; new operator flows are ported
 to web over the existing Rust services, without building a second interface.
 Configure starts with installed adapters in an empty workspace, or your searchable
-connection list in an existing workspace. Choose **Browse data** to discover or
+connection list in an existing workspace. Navigation starts as a compact icon rail;
+use its top button to expand workspace names. Keyboard labels/tooltips and the six
+workspaces remain available in either mode. Adapter browsing uses compact aligned
+entries with search and import actions in the toolbar. Choose **Browse data** to discover or
 manage a connection's catalogue; returning to connections preserves draft edits
 and selection. **Import package** reviews and registers exact local package files
 after explicit code-trust consent. Registration does not activate a driver:

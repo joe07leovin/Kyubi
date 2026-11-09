@@ -586,3 +586,34 @@ the settings-file/web binding, source factory/reconnect/WAL integration, Java pa
 and operator setup path remain unfinished and block FULL02/FULL03/FULL06/FULL09.
 The fixture process proves lifecycle/bytes and isolation only, with no network,
 PLC/business write, production certificate grant or OS-sandbox claim.
+
+### Approved compact navigation implementation
+
+Approval: user “ok start”, 2026-11-09, after the screenshot-led compact rail /
+contextual-panel discussion. This implements r2 presentation under ADR0036; no
+ADR change or driver/policy migration. Reuse the existing SVG icon system and
+central SCSS theme. Extract navigation presentation into one component; keep route
+and Configure/form state in App so rail toggling cannot remount a form. Expansion
+is transient view state, not a new operational setting or storage authority.
+Default is the slim rail; expanding reveals names. Existing Configure lists are
+contextual content, not an additional permanent empty pane. Six workspaces and
+keyboard shortcuts remain. Tooltips/accessible names work without icon fonts.
+New geometry tokens belong solely to _theme.scss; no style props or JS layout.
+
+```mermaid
+flowchart LR
+    RAIL["Compact global rail / expand control"] --> ROUTE["Existing App route state"]
+    ROUTE --> CONTEXT["Existing selected workspace / connection context"]
+    CONTEXT --> FORM["Retained Configure draft / form"]
+    THEME["Central theme geometry and typography"] --> RAIL
+```
+
+NAV01–NAV03 evidence is recorded in the story. This change does not implement or
+claim Available catalog, PLC4X collection, company-schema import or FULL closure.
+Diagram/source consistency and rendering qualification are recorded at delivery.
+
+As built: Navigation owns only transient expansion. App retains route and Configure
+state. Compact adapter entries reuse existing Connect/import handlers; toolbar and
+mobile row geometry use central theme tokens. Native verification/screenshot paths
+and NAV evidence are in the story. Diagram structure matches code; rendered Mermaid
+not inspected. No claim of finished external-driver onboarding follows this UX fix.
