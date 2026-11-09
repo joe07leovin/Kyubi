@@ -1,4 +1,5 @@
-//! Shared local certificate lifecycle. No protocol, network client or UI logic.
+//! Shared local certificate lifecycle and credential resolution. No protocol, network or UI logic.
+pub mod credentials;
 use kyubi_core::connection_setup::{SetupReport, SetupReview};
 use serde::Serialize;
 use sha2::{Digest, Sha256};

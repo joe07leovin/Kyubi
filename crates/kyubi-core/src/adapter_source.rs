@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 
 /// Immutable source-exchange representation version, independent of package versions.
 pub const SOURCE_VERSION: u32 = 1;
+/// Opt-in credential-aware source exchange; v1 bytes and meaning remain unchanged.
+pub const CREDENTIAL_SOURCE_VERSION: u32 = 2;
 const ADDRESS_VERSION: &str = "v1:";
 
 fn namespace(value: &str) -> bool {
@@ -197,6 +199,9 @@ pub enum SourceResult {
         capabilities: Vec<crate::adapter::ReadCapability>,
         /// Namespace/code bindings returned by the installed implementation, never driver dispatch.
         protocols: Vec<WireProtocol>,
+        /// V2 running requirements must exactly match the reviewed manifest.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        credentials: Vec<crate::credentials::CredentialDeclaration>,
     },
     /// Connection established; no successful data collection is implied.
     Opened {},

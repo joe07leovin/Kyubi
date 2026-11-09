@@ -87,7 +87,10 @@ fn review(
     .map_err(anyhow::Error::msg)?;
     Ok((review, launches, text))
 }
-fn show(review: &kyubi_integration::sources::Review) {
+fn show(
+    review: &kyubi_integration::sources::Review,
+    launches: &[kyubi_config::installed_sources::Launch],
+) {
     println!(
         "Desired installed connections: {}",
         review.desired.connections.len()
@@ -102,6 +105,22 @@ fn show(review: &kyubi_integration::sources::Review) {
         }
     }
     for source in &review.desired.connections {
+        if let Some(launch) = launches.iter().find(|l| l.connection.id == source.id) {
+            for credential in &launch.package.manifest.credentials {
+                println!(
+                    "Credential field {}: {} · {:?} · at most {} value bytes (value hidden)",
+                    credential.field,
+                    source
+                        .settings
+                        .values
+                        .get(&credential.field)
+                        .map(String::as_str)
+                        .unwrap_or("not configured"),
+                    credential.purpose,
+                    credential.value_max_bytes
+                );
+            }
+        }
         println!(
             "Source {}: {} / {} · {} selected · collection {} · poll {} ms",
             source.id,
@@ -153,6 +172,12 @@ pub(crate) fn host(
 ) -> Result<(kyubi_source_process::Host, InstalledConnection)> {
     let connection = launch.connection;
     let p = &connection.policy;
+    let credentials = kyubi_security::credentials::capture(
+        &launch.package.manifest.credentials,
+        &connection.settings,
+        &kyubi_security::credentials::EnvironmentCredentials,
+        p.request_bytes,
+    )?;
     let host = kyubi_source_process::Host::new(
         kyubi_process::ProcessSpec {
             executable: launch.executable,
@@ -172,7 +197,8 @@ pub(crate) fn host(
             cursor_bytes: p.cursor_bytes,
         },
         admission,
-    )?;
+    )?
+    .with_credentials(credentials);
     Ok((host, connection))
 }
 
@@ -376,8 +402,8 @@ pub(crate) fn command(config: &Path, args: &crate::cli::ConnectionsCommand) -> R
             );
         }
         ConnectionsCommand::Review { file } => {
-            let (review, _, _) = review(config, file)?;
-            show(&review);
+            let (review, launches, _) = review(config, file)?;
+            show(&review, &launches);
         }
         ConnectionsCommand::Test {
             file,

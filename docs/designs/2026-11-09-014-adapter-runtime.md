@@ -1,6 +1,6 @@
 # DESIGN-PASS-2026-11-09-014 — Adapter runtime and web removal
 
-Status: r2 web removal and r3 startup/restart slice delivered; r4 credentials proposal awaiting explicit approval. Full parent adapter acceptance remains open. 2026-11-09.
+Status: r2/r3 slices and approved r4 environment credentials implemented and verified within the scope below. Full parent adapter acceptance remains open. 2026-11-09.
 Story: [014](../stories/2026-11-09-014-adapter-runtime.md).
 Parent: [013 r2](2026-11-09-013-web-onboarding.md), complete acceptance linked
 from the story. Baseline main 02286e0, verified private origin.
@@ -508,12 +508,11 @@ Evidence and qualification limits are in the linked story. Diagram source/links
 reviewed against the implementation; no rendered Mermaid preview inspected.
 
 <a id="r4-credentials"></a>
-## r4 — Credential references (awaiting approval)
+## r4 — Credential references (approved; as-built evidence below)
 
-Status: Ready for discussion; Awaiting explicit approval. Prepared 2026-11-09
+Historical proposal status: Ready for discussion, awaiting approval at preparation on 2026-11-09
 against private main a59ae467cb05202464dde92ba4a36cec533c1071. This revision is
-not covered by r3's explicit refusal of unsupported authentication. No r4
-implementation or runtime changes have been made.
+not covered by r3's explicit refusal of unsupported authentication. At proposal time, no r4 implementation or runtime changes had been made.
 Story/backlink: [014, r4 acceptance](../stories/2026-11-09-014-adapter-runtime.md#r4-credentials).
 Decision proposal: [ADR0039](../adr/0039-installed-source-credential-delivery.md).
 Complete parent A02–A08 and FULL01–FULL09 remain linked in the story, with missing
@@ -666,3 +665,42 @@ Prepared by the current contributor, not implemented. Presented in the associate
 chat for explicit discussion/approval on 2026-11-09. Diagram source, flow/ownership,
 relative links and Markdown fences checked; rendered Mermaid unverified. No new
 runtime/build/Docker tests are warranted for this design-only preparation.
+
+r4 approval: Joe Leovin, 2026-11-09, “approved” directly to the explicit r4 +
+ADR0039 implementation question for proposal commit 74d9feb. Approved scope and
+R401–R408 remain as written above. Status: Approved; implementation in progress.
+
+## r4 as-built conformance and evidence — 2026-11-09
+
+Approved r4 and ADR0039 implemented as designed: core credentials/provider types;
+security EnvironmentCredentials/capture; opt-in manifest-v2/source-v2; existing
+Host/Session admission, correlation, framing, cancellation and reaping; reference-
+only CLI review and existing collection CAS/audit; native token_env compatibility
+through the same resolver. No Source port, collection/WAL encoding, source-v1
+payload, business-v1 or native origin change. V1 empty declarations omit on
+serialization; old packages are not rewritten. No new package version downloaded:
+zeroize 1.9.1 was already locked; serde was already a workspace dependency.
+
+The private open encoder borrows transient values only after running describe
+matches exact identity/version/capabilities/protocols/credential declarations.
+No secret-bearing persistent DTO or Debug serialization was introduced. Bounded
+output uses zeroizing buffers and clears replaced growth allocations. Successful,
+failed and cancelled private frames clear on drop. The factor-two allocation
+growth is structural arithmetic, not an operating default. Other new literals
+are immutable package/wire/provider grammar; resolved-value caps are required
+manifest settings within captured request budgets. The old native ingress v1
+256-byte token ceiling is preserved and shared, not a new deployment default.
+
+Actual consumer proofs: external credential-aware Python conformance source and
+native Rust JSON ingress. Source-v1 Java PLC4X/Modbus plus Python v1 collection
+rehearsed unchanged as compatibility consumers. New credential fixture is not a
+production driver or TLS/PLC authentication qualification. Env capture occurs at
+operation/startup; reconnection reuses Host's Arc snapshot. Rotation is visible
+as authentication failure until recapture/restart; no silent alternate credentials.
+
+Normal CLI and independent WAL evidence, scoped gates, failures/diagnoses and
+remaining parent scope are recorded in story R401–R408. [Operator/package guide](../credential-references.md)
+contains the as-built flow diagram, bounds and exact rotation/security limits.
+ADR0001/0011/0022/0023/0031/0033/0037/0038 and accepted0039 boundaries retained.
+No material deviation, new service, store, trust bypass or command capability.
+Diagram source/links checked against code; rendered preview remains unverified.

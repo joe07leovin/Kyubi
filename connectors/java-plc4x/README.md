@@ -90,9 +90,11 @@ channels = [{ protocol = { namespace = "modbus-tcp", code = 4 }, address = "4x00
 This example is fixture-specific, not a universal Modbus address prescription.
 `connections discover <candidate> --id <source> --trust-runtime` only works when
 the package advertises browsing. This bridge explicitly requires declared addresses.
-It does not discover the network or grant writes. Credential-reference resolution
-and preparation actions are not implemented for installed sources; packages that
-require them are refused. Never replace those references with inline secrets.
+It does not discover the network or grant writes. This source-v1 bridge does not
+declare credential authentication. Opt-in source-v2 packages can use
+[host-resolved environment references](../../docs/credential-references.md).
+Certificate/preparation actions remain unsupported for installed packages; never
+substitute inline secrets or disable validation to bypass those requirements.
 
 ```mermaid
 flowchart LR

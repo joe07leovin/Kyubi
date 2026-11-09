@@ -12,6 +12,7 @@ test-support = ["dep:proptest"]
 
 [dependencies]
 serde.workspace = true
+zeroize.workspace = true
 async-trait.workspace = true
 crc32c.workspace = true
 futures-core.workspace = true

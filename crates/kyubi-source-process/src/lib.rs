@@ -1,4 +1,4 @@
-//! Bounded read-only source-v1 sessions. Driver behavior and value conversion stay outside.
+//! Bounded read-only source-v1/v2 sessions. Driver behavior and value conversion stay outside.
 mod source;
 use kyubi_core::{
     DeviceId, PayloadEncoding, SourceChannel,
@@ -15,6 +15,54 @@ use std::{
     time::Duration,
 };
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+/// Explicit transient wire serializer. No persistence or Debug implementation for this view.
+fn encode_open(
+    request: &SourceRequest,
+    settings: &SetupDraft,
+    channels: &[WireChannel],
+    values: &kyubi_core::credentials::CredentialValues,
+    limit: usize,
+) -> Result<zeroize::Zeroizing<Vec<u8>>, Error> {
+    use serde::ser::SerializeMap as _;
+    struct Secrets<'a>(&'a kyubi_core::credentials::CredentialValues);
+    impl serde::Serialize for Secrets<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            let mut map = serializer.serialize_map(Some(self.0.len()))?;
+            for (key, value) in self.0 {
+                map.serialize_entry(key, value.expose())?;
+            }
+            map.end()
+        }
+    }
+    #[derive(serde::Serialize)]
+    struct Open<'a> {
+        kind: &'static str,
+        settings: &'a SetupDraft,
+        channels: &'a [WireChannel],
+        credentials: Secrets<'a>,
+    }
+    #[derive(serde::Serialize)]
+    struct Request<'a> {
+        version: u32,
+        request_id: u64,
+        operation: Open<'a>,
+    }
+    kyubi_process::encode_private(
+        &Request {
+            version: request.version,
+            request_id: request.request_id,
+            operation: Open {
+                kind: "open",
+                settings,
+                channels,
+                credentials: Secrets(values),
+            },
+        },
+        limit,
+    )
+    .map_err(|_| Error::Budget)
+}
 
 /// Captured source-process limits; no runtime/driver operating defaults live here.
 #[derive(Clone, Copy)]
@@ -77,6 +125,7 @@ pub struct Host {
     package: InstalledAdapter,
     limits: Limits,
     admission: Arc<Admission>,
+    credentials: Arc<kyubi_core::credentials::CredentialValues>,
 }
 impl Host {
     /// Wire an admitted installed package and explicit process settings without spawning.
@@ -88,7 +137,11 @@ impl Host {
     ) -> Result<Self, Error> {
         if !spec.executable.is_absolute()
             || package.manifest.resources != ResourceKind::Signals
-            || package.manifest.contract != "source-v1"
+            || !matches!(
+                package.manifest.contract.as_str(),
+                "source-v1" | "source-v2"
+            )
+            || package.manifest.validate_credentials().is_err()
             || !package
                 .manifest
                 .capabilities
@@ -109,7 +162,13 @@ impl Host {
             package,
             limits,
             admission,
+            credentials: Arc::new(BTreeMap::new()),
         })
+    }
+    /// Inject an admitted startup snapshot; no lookup during reads or reconnect.
+    pub fn with_credentials(mut self, values: kyubi_core::credentials::CredentialValues) -> Self {
+        self.credentials = Arc::new(values);
+        self
     }
     /// Spawn and verify running identity/capabilities before sending connection settings.
     pub async fn start(&self) -> Result<Session, Error> {
@@ -140,6 +199,7 @@ impl Host {
             protocols: vec![],
             device: None,
             selected: BTreeMap::new(),
+            credentials: self.credentials.clone(),
         };
         match session.exchange(SourceOperation::Describe {}).await? {
             SourceResult::Described {
@@ -147,12 +207,14 @@ impl Host {
                 version,
                 capabilities,
                 protocols,
+                credentials,
             } => {
                 let manifest = &session.package.manifest;
                 let expected: BTreeSet<_> = manifest.capabilities.iter().copied().collect();
                 let actual: BTreeSet<_> = capabilities.iter().copied().collect();
                 let names: BTreeSet<_> = protocols.iter().map(|p| &p.namespace).collect();
                 if id != manifest.id
+                    || credentials != manifest.credentials
                     || version != manifest.version
                     || actual != expected
                     || actual.len() != capabilities.len()
@@ -196,6 +258,7 @@ pub struct Session {
     protocols: Vec<WireProtocol>,
     device: Option<DeviceId>,
     selected: BTreeMap<kyubi_core::ChannelId, SourceChannel>,
+    credentials: Arc<kyubi_core::credentials::CredentialValues>,
 }
 impl Session {
     fn channel(&self, wire: &WireChannel, device: &DeviceId) -> Result<SourceChannel, Error> {
@@ -206,17 +269,31 @@ impl Session {
     }
     async fn exchange(&mut self, operation: SourceOperation) -> Result<SourceResult, Error> {
         self.counter = self.counter.checked_add(1).ok_or(Error::Protocol)?;
+        let wire_version = if self.package.manifest.contract == "source-v2" {
+            CREDENTIAL_SOURCE_VERSION
+        } else {
+            SOURCE_VERSION
+        };
         let request = SourceRequest {
-            version: SOURCE_VERSION,
+            version: wire_version,
             request_id: self.counter,
             operation,
         };
-        let mut encoded = kyubi_process::encode_bounded(
-            &request,
-            self.limits.request_bytes.get().saturating_sub(1),
-        )
-        .map_err(|_| Error::Budget)?;
-        encoded.push(b'\n');
+        // Only the v2 open encoder can expose transient values. Request Debug remains credential-free.
+        let encoded = if wire_version == CREDENTIAL_SOURCE_VERSION
+            && let SourceOperation::Open { settings, channels } = &request.operation
+        {
+            encode_open(
+                &request,
+                settings,
+                channels,
+                &self.credentials,
+                self.limits.request_bytes.get(),
+            )?
+        } else {
+            kyubi_process::encode_private(&request, self.limits.request_bytes.get())
+                .map_err(|_| Error::Budget)?
+        };
         let mut pipes = self.io.take().ok_or(Error::Phase)?;
         let previous = self.phase;
         self.phase = Phase::Failed;
@@ -239,7 +316,7 @@ impl Session {
         )
         .await
         .map_err(|_| Error::Timeout)??;
-        if reply.version != SOURCE_VERSION
+        if reply.version != wire_version
             || reply.request_id != request.request_id
             || !matches!(
                 (&request.operation, &reply.result),
@@ -276,6 +353,36 @@ impl Session {
             .setup
             .validate_draft(&settings)
             .map_err(|_| Error::Configuration)?;
+        let manifest = &self.package.manifest;
+        if self
+            .credentials
+            .keys()
+            .any(|key| !manifest.credentials.iter().any(|d| &d.field == key))
+        {
+            return Err(Error::Configuration);
+        }
+        for requirement in &manifest.credentials {
+            let field = manifest
+                .setup
+                .fields
+                .iter()
+                .find(|f| f.id == requirement.field)
+                .ok_or(Error::Configuration)?;
+            match self.credentials.get(&requirement.field) {
+                Some(value)
+                    if value.expose().len() <= requirement.value_max_bytes.get()
+                        && settings
+                            .values
+                            .get(&requirement.field)
+                            .is_some_and(|reference| !reference.is_empty()) => {}
+                None if !field.required
+                    && settings
+                        .values
+                        .get(&requirement.field)
+                        .is_none_or(String::is_empty) => {}
+                _ => return Err(Error::Configuration),
+            }
+        }
         if channels.len() > self.limits.channels.get() {
             return Err(Error::Budget);
         }

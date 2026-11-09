@@ -13,14 +13,33 @@ pub fn encode_bounded<T: serde::Serialize>(
     value: &T,
     limit: usize,
 ) -> Result<Vec<u8>, serde_json::Error> {
+    let mut output = encoded(value, limit, false)?;
+    Ok(std::mem::take(&mut *output))
+}
+
+fn encoded<T: serde::Serialize>(
+    value: &T,
+    limit: usize,
+    newline: bool,
+) -> Result<zeroize::Zeroizing<Vec<u8>>, serde_json::Error> {
     struct BoundedOutput {
-        bytes: Vec<u8>,
+        bytes: zeroize::Zeroizing<Vec<u8>>,
         limit: usize,
     }
     impl Write for BoundedOutput {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
             if bytes.len() > self.limit.saturating_sub(self.bytes.len()) {
                 return Err(io::Error::other("protocol byte budget"));
+            }
+            let needed = self.bytes.len() + bytes.len();
+            if needed > self.bytes.capacity() {
+                // Clear the old allocation on growth rather than freeing a secret-bearing realloc.
+                let capacity = needed
+                    .max(self.bytes.capacity().saturating_mul(2))
+                    .min(self.limit);
+                let mut grown = zeroize::Zeroizing::new(Vec::with_capacity(capacity));
+                grown.extend_from_slice(&self.bytes);
+                self.bytes = grown;
             }
             self.bytes.extend_from_slice(bytes);
             Ok(bytes.len())
@@ -30,11 +49,23 @@ pub fn encode_bounded<T: serde::Serialize>(
         }
     }
     let mut writer = BoundedOutput {
-        bytes: Vec::new(),
-        limit,
+        bytes: zeroize::Zeroizing::new(Vec::new()),
+        limit: limit.saturating_sub(usize::from(newline)),
     };
     serde_json::to_writer(&mut writer, value)?;
+    if newline {
+        writer.limit = limit;
+        writer.write_all(b"\n").map_err(serde_json::Error::io)?;
+    }
     Ok(writer.bytes)
+}
+
+/// Private-frame counterpart including LF: clears partial, successful, and cancelled buffers.
+pub fn encode_private<T: serde::Serialize>(
+    value: &T,
+    limit: usize,
+) -> Result<zeroize::Zeroizing<Vec<u8>>, serde_json::Error> {
+    encoded(value, limit, true)
 }
 
 /// Reviewed launch specification; inbound data never supplies a shell command.

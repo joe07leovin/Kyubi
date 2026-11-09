@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-security"
-description = "Protocol-neutral certificate preparation, inspection and reviewed trust lifecycle"
+description = "Protocol-neutral certificate preparation and bounded credential resolution"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

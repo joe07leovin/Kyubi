@@ -421,3 +421,157 @@ async fn source_port_restart_emits_prior_reading_downtime_before_new_values() {
     drop(events);
     reaped(&pool).await;
 }
+
+const CREDENTIAL_CANARY: &str = "fixture-r4-token-value-for-conformance";
+fn credential_fixture(
+    mode: &str,
+    secret: &str,
+    marker: Option<&std::path::Path>,
+    request_bytes: usize,
+) -> Option<(Host, Arc<Admission>)> {
+    use kyubi_core::credentials::SecretValue;
+    let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
+    let nz = |n| NonZeroUsize::new(n).unwrap();
+    let package: InstalledAdapter=serde_json::from_value(serde_json::json!({
+        "digest":"11".repeat(32), "bytes":1, "manifest": {
+            "format_version":2,"id":"credential-source-fixture","version":"2.0.0","publisher":"fixture only",
+            "contract":"source-v2","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read"],
+            "credentials":[{"field":"token","purpose":"token","value_max_bytes":512}],
+            "setup":{"id":"credential-source-fixture","label":"Credential fixture","description":"Not a production driver",
+                "fields":[{"id":"token","label":"Token","help":"Reference","required":true,"max_bytes":128,"kind":{"type":"reference"}}],"actions":[]},
+            "entry":{"kind":"runtime","runtime":"fixture-python","artifact":"credential_source.py","arguments":[]},
+            "files":[{"path":"credential_source.py","sha256":"22".repeat(32),"bytes":1}]
+        }
+    })).unwrap();
+    let pool = Arc::new(Admission::new(nz(1)).unwrap());
+    let host = Host::new(
+        ProcessSpec {
+            executable: executable.into(),
+            arguments: vec![
+                "-I".into(),
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/credential_source.py")
+                    .into_os_string(),
+                mode.into(),
+            ],
+            environment: marker
+                .map(|p| {
+                    BTreeMap::from([("KYUBI_TEST_OPEN_MARKER".into(), p.as_os_str().to_owned())])
+                })
+                .unwrap_or_default(),
+        },
+        package,
+        Limits {
+            request_timeout_ms: NonZeroU64::new(3000).unwrap(),
+            close_timeout_ms: NonZeroU64::new(1000).unwrap(),
+            request_bytes: nz(request_bytes),
+            response_bytes: nz(4096),
+            io_buffer_bytes: nz(17),
+            channels: nz(8),
+            values: nz(8),
+            payload_bytes: nz(64),
+            cursor_bytes: nz(128),
+        },
+        pool.clone(),
+    )
+    .unwrap()
+    .with_credentials(BTreeMap::from([(
+        "token".into(),
+        SecretValue::new(secret.into(), nz(512)).unwrap(),
+    )]));
+    Some((host, pool))
+}
+fn credential_settings() -> SetupDraft {
+    SetupDraft {
+        adapter: "credential-source-fixture".into(),
+        values: BTreeMap::from([("token".into(), "env:KYUBI_CREDENTIAL_FIXTURE".into())]),
+    }
+}
+
+#[tokio::test]
+async fn credentials_v2_delivers_private_open_and_reuses_captured_snapshot_after_reconnect() {
+    let Some((host, pool)) = credential_fixture("valid", CREDENTIAL_CANARY, None, 4096) else {
+        return;
+    };
+    for _ in 0..2 {
+        let mut session = host.start().await.unwrap();
+        assert!(matches!(host.start().await, Err(Error::Admission(_))));
+        session
+            .open(
+                DeviceId::new("credential-device").unwrap(),
+                credential_settings(),
+                vec![selected()],
+            )
+            .await
+            .unwrap();
+        let samples = session.read().await.unwrap();
+        assert_eq!(samples[0].payload, 42u64.to_be_bytes());
+        session.close().await.unwrap();
+        drop(session);
+        reaped(&pool).await;
+    }
+}
+
+#[tokio::test]
+async fn credentials_v2_wrong_identity_or_declaration_never_receives_open() {
+    for mode in ["identity", "declarations"] {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("unexpected-open");
+        let Some((host, pool)) = credential_fixture(mode, CREDENTIAL_CANARY, Some(&marker), 4096)
+        else {
+            return;
+        };
+        assert!(matches!(host.start().await, Err(Error::Protocol)));
+        reaped(&pool).await;
+        assert!(!marker.exists());
+    }
+}
+
+#[tokio::test]
+async fn credentials_v2_failed_authentication_and_frame_budget_are_redacted_and_reaped() {
+    for (secret, budget) in [("wrong-fixture-canary", 4096), (CREDENTIAL_CANARY, 128)] {
+        let Some((host, pool)) = credential_fixture("valid", secret, None, budget) else {
+            return;
+        };
+        let mut session = host.start().await.unwrap();
+        let failure = session
+            .open(
+                DeviceId::new("credential-device").unwrap(),
+                credential_settings(),
+                vec![selected()],
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            failure,
+            Error::Budget
+                | Error::Rejected(kyubi_core::adapter_source::SourceFailure::Authentication)
+        ));
+        assert!(!format!("{failure:?} {failure}").contains(secret));
+        drop(session);
+        reaped(&pool).await;
+    }
+}
+
+#[tokio::test]
+async fn credentials_v2_cancelled_private_open_reaps_and_cannot_reuse_session() {
+    let Some((host, pool)) = credential_fixture("stall", CREDENTIAL_CANARY, None, 4096) else {
+        return;
+    };
+    let mut session = host.start().await.unwrap();
+    assert!(
+        tokio::time::timeout(
+            Duration::from_millis(30),
+            session.open(
+                DeviceId::new("credential-device").unwrap(),
+                credential_settings(),
+                vec![selected()]
+            )
+        )
+        .await
+        .is_err()
+    );
+    assert!(matches!(session.read().await, Err(Error::Phase)));
+    drop(session);
+    reaped(&pool).await;
+}

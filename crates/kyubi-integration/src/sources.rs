@@ -82,8 +82,11 @@ pub fn validate(
                     && p.digest == connection.digest
             })
             .ok_or("Pinned adapter package is not installed")?;
-        if package.manifest.contract != "source-v1"
-            || package.manifest.resources != ResourceKind::Signals
+        package.manifest.validate_credentials()?;
+        if !matches!(
+            package.manifest.contract.as_str(),
+            "source-v1" | "source-v2"
+        ) || package.manifest.resources != ResourceKind::Signals
             || !package
                 .manifest
                 .capabilities
@@ -97,13 +100,29 @@ pub fn validate(
             .validate_draft_details(&connection.settings)?;
         if !package.manifest.setup.actions.is_empty()
             || package.manifest.setup.fields.iter().any(|field| {
-                matches!(
-                    field.kind,
-                    kyubi_core::connection_setup::SetupValueKind::Reference
-                )
+                package.manifest.contract == "source-v1"
+                    && matches!(
+                        field.kind,
+                        kyubi_core::connection_setup::SetupValueKind::Reference
+                    )
             })
         {
-            return Err("This source requires credential resolution or preparation actions not supported by this host yet; do not substitute inline secrets".into());
+            return Err("This source requires unsupported preparation or a credential-aware source-v2 package; do not substitute inline secrets".into());
+        }
+        for requirement in &package.manifest.credentials {
+            if requirement.value_max_bytes > connection.policy.request_bytes {
+                return Err(
+                    "Credential value allowance exceeds the source request-frame budget".into(),
+                );
+            }
+            if let Some(reference) = connection
+                .settings
+                .values
+                .get(&requirement.field)
+                .filter(|r| !r.is_empty())
+            {
+                kyubi_core::credentials::environment_name(reference).map_err(|e| e.to_string())?;
+            }
         }
         if connection
             .channels

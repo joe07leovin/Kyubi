@@ -95,6 +95,8 @@ proptest = "1"
 rand = "0.8"
 rsa = { version = "0.9", features = ["sha2", "pem"] }
 serde = { version = "1", features = ["derive"] }
+# Already locked cryptographic memory-clearing primitive; no new package resolution.
+zeroize = "=1.9.1"
 # Reads and validates ONT-001 (JSON and its JSON Schema).
 jsonschema = { version = "0.60", default-features = false }
 serde_json = { version = "1", features = ["raw_value"] }

@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 /// Explicit per-service admission policy; credentials never appear in Debug.
 pub struct Policy {
-    token: String,
+    token: kyubi_core::credentials::SecretValue,
     sources: Vec<(String, String)>,
     limits: kyubi_core::configuration::IngressPolicy,
     settings: crate::server_settings::JsonIngressSettings,
@@ -32,7 +32,19 @@ impl Policy {
         sources: Vec<(String, String)>,
         settings: crate::server_settings::JsonIngressSettings,
     ) -> Result<Self, &'static str> {
-        if !crate::ingress_protocol::valid_token(&token) {
+        let limit = std::num::NonZeroUsize::new(maximum_token_bytes())
+            .ok_or("invalid ingress token representation")?;
+        let token = kyubi_core::credentials::SecretValue::new(token, limit)
+            .map_err(|_| "invalid business ingress policy")?;
+        Self::new_with_credential(token, sources, settings)
+    }
+    /// Consume the shared resolver's transient value without a plaintext persistence copy.
+    pub fn new_with_credential(
+        token: kyubi_core::credentials::SecretValue,
+        sources: Vec<(String, String)>,
+        settings: crate::server_settings::JsonIngressSettings,
+    ) -> Result<Self, &'static str> {
+        if !crate::ingress_protocol::valid_token(token.expose()) {
             return Err("invalid business ingress policy");
         }
         settings.validate_sources(
@@ -56,15 +68,19 @@ impl Policy {
         let Some(value) = header.strip_prefix("Bearer ") else {
             return false;
         };
-        if value.len() != self.token.len() {
+        if value.len() != self.token.expose().len() {
             return false;
         }
         value
             .bytes()
-            .zip(self.token.bytes())
+            .zip(self.token.expose().bytes())
             .fold(0u8, |diff, (a, b)| diff | (a ^ b))
             == 0
     }
+}
+/// Existing immutable ingress-v1 token ceiling, shared with reference admission.
+pub fn maximum_token_bytes() -> usize {
+    crate::ingress_protocol::TOKEN_MAX_BYTES
 }
 /// Serve under the captured concurrency and whole-request deadline.
 /// Submitted requests can outlive a lost HTTP reply in the writer queue; retry

@@ -1,6 +1,6 @@
 # ADR 0039 — Explicit credential delivery for installed read sources
 
-Status: Proposed; awaiting explicit approval. Date: 2026-11-09.
+Status: Accepted for implementation by Joe Leovin, 2026-11-09: “approved” in response to the explicit r4 + ADR0039 question at 74d9feb. Approved r4 scope implemented and verified; evidence and qualification limits are in story R401–R408.
 Amends [0037](0037-installed-adapters-and-context-models.md) only for opt-in
 manifest/source contract versions and [0031](0031-shared-certificate-preparation.md)
 for shared credential-provider ownership; does not replace certificate semantics.
@@ -17,7 +17,7 @@ breaks schema validation and risks persistent disclosure. Existing child argv is
 reviewable and its environment deliberately cleared. Environment secret lookup
 exists in native adapters but is not a shared installed-source provider.
 
-## Proposed decision
+## Decision
 
 1. Keep source-v1/business-v1 and existing package identities/bytes unchanged.
    Add opt-in manifest-v2/source-v2 for credential-aware read sources. The new

@@ -5,6 +5,8 @@ use std::{collections::BTreeSet, num::NonZeroUsize};
 
 /// Manifest and installation receipt representation version, not an operating limit.
 pub const PACKAGE_VERSION: u32 = 1;
+/// Explicit credential-aware manifest version; legacy bytes remain version one.
+pub const CREDENTIAL_PACKAGE_VERSION: u32 = 2;
 /// Manifest filename inside a package; it is not an executable entry point.
 pub const MANIFEST_FILE: &str = "adapter.toml";
 
@@ -100,6 +102,9 @@ pub struct AdapterManifest {
     pub capabilities: Vec<ReadCapability>,
     /// Fields and explicit preparation actions supplied to the common wizard.
     pub setup: SetupAdapter,
+    /// Opt-in v2 credential requirements; absent legacy field stays absent on serialization.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub credentials: Vec<crate::credentials::CredentialDeclaration>,
     /// Reviewed executable or interpreter artifact.
     pub entry: EntryPoint,
     /// Exact package inventory; the manifest itself is separately hashed.
@@ -158,8 +163,10 @@ impl AdapterManifest {
     pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
         let text = |value: &str| !value.trim().is_empty() && !value.chars().any(char::is_control);
         self.setup.validate().map_err(str::to_owned)?;
-        if self.format_version != PACKAGE_VERSION
-            || self.id != self.setup.id
+        if !matches!(
+            self.format_version,
+            PACKAGE_VERSION | CREDENTIAL_PACKAGE_VERSION
+        ) || self.id != self.setup.id
             || !text(&self.version)
             || !text(&self.publisher)
             || self.protocols.is_empty()
@@ -176,7 +183,11 @@ impl AdapterManifest {
         {
             return Err("Invalid or unsupported adapter manifest".into());
         }
+        self.validate_credentials()?;
         let expected_contract = match self.resources {
+            ResourceKind::Signals if self.format_version == CREDENTIAL_PACKAGE_VERSION => {
+                "source-v2"
+            }
             ResourceKind::Signals => "source-v1",
             ResourceKind::Business => "business-v1",
         };
@@ -233,6 +244,41 @@ impl AdapterManifest {
                 .any(|file| file.path == self.entry.artifact())
         {
             return Err("Package exceeds its budget or lacks the selected artifact".into());
+        }
+        Ok(())
+    }
+
+    /// Validate the opt-in security contract without I/O or deployment default substitution.
+    pub fn validate_credentials(&self) -> Result<(), String> {
+        use crate::connection_setup::SetupValueKind;
+        let v2 = self.format_version == CREDENTIAL_PACKAGE_VERSION;
+        if (!v2
+            && (self.format_version != PACKAGE_VERSION
+                || !self.credentials.is_empty()
+                || (self.resources == ResourceKind::Signals && self.contract != "source-v1")))
+            || (v2
+                && (self.resources != ResourceKind::Signals
+                    || self.contract != "source-v2"
+                    || self.credentials.is_empty()))
+        {
+            return Err("Unsupported credential manifest or contract".into());
+        }
+        let mut declared = BTreeSet::new();
+        for credential in &self.credentials {
+            if !declared.insert(&credential.field)
+                || !self.setup.fields.iter().any(|field| {
+                    field.id == credential.field && matches!(field.kind, SetupValueKind::Reference)
+                })
+            {
+                return Err("Credential requirements must name distinct Reference fields".into());
+            }
+        }
+        if v2
+            && self.setup.fields.iter().any(|field| {
+                matches!(field.kind, SetupValueKind::Reference) && !declared.contains(&field.id)
+            })
+        {
+            return Err("Every Reference field needs an explicit credential requirement".into());
         }
         Ok(())
     }

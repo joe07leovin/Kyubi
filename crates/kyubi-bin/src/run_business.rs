@@ -76,9 +76,14 @@ impl Profile {
         self,
         limits: kyubi_core::configuration::IngressPolicy,
     ) -> Result<(tokio::net::TcpListener, kyubi_ingest_json::server::Policy)> {
-        let token = std::env::var(&self.profile.token_env)
-            .map_err(|_| anyhow!("missing business ingress secret"))?;
-        let policy = kyubi_ingest_json::server::Policy::new_with_settings(
+        let limit = std::num::NonZeroUsize::new(kyubi_ingest_json::server::maximum_token_bytes())
+            .ok_or_else(|| anyhow!("invalid ingress credential byte allowance"))?;
+        let token = kyubi_core::credentials::CredentialProvider::resolve(
+            &kyubi_security::credentials::EnvironmentCredentials,
+            &format!("env:{}", self.profile.token_env),
+            limit,
+        )?;
+        let policy = kyubi_ingest_json::server::Policy::new_with_credential(
             token,
             self.profile
                 .sources

@@ -146,5 +146,6 @@ pub mod source_lifecycle;
 pub mod operations;
 
 pub mod appearance;
+pub mod credentials;
 pub mod inspect;
 pub mod installed_sources;

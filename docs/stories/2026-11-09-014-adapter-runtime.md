@@ -1,6 +1,6 @@
 # PASS-2026-11-09-014 — Remove web and deliver usable installed adapters
 
-Status: Web removal and installed-source startup/restart slice delivered; r4 credential design awaiting explicit approval. Complete adapter A02–A08 remain unfinished. Delivery is identified by the containing commit and private Git history.
+Status: Web removal, installed-source startup/restart and approved r4 environment-credential slice delivered. Complete adapter A02–A08 remain unfinished; certificate preparation and other parent work remain open. Delivery is identified by the containing commit and private Git history.
 
 ## Story and parent acceptance
 
@@ -463,14 +463,14 @@ it does not waive the remaining parent acceptance.
 
 | ID | Given / when / then | Required observable evidence | Result |
 |---|---|---|---|
-| R401 | Given an installed credential-aware package and env:NAME setting, review shows only the reference/purpose/bounds; test/apply resolves only declared fields | Normal CLI reference-only review plus missing/empty/unsupported/oversized/undeclared input refusals; stored revision unchanged on failure | Pending |
-| R402 | Given wrong running identity/version/declarations, host sends no credential and reaps; correct source-v2 receives credentials separately from unchanged reference settings | Real child conformance, bounded frame/timeout/cancellation/admission checks, no fallback to source-v1 | Pending |
-| R403 | Given an exact reviewed candidate, apply uses existing CAS/audit; stale/changed candidate/package/runtime fails; reopen retains references only | Actual CLI apply/export/reopen and stale concurrent-edit regression; no value or public password hash in bundle/history | Pending |
-| R404 | Existing native token_env consumer uses shared resolver without configuration/authorization/durability changes | Real local authenticated native ingress acceptance/rejection and focused existing compatibility tests, not just a provider trait | Pending |
-| R405 | Collector captures credentials once and reuses them across reconnect; restart recaptures changed provider value | Normal run/disconnect/reconnect/restart with controlled credential-requiring package/endpoint; stale captured value rejected after endpoint rotation until explicit recapture | Pending |
-| R406 | Canary credentials are absent from host stdout/stderr/debug/errors, saved candidates/bundles/audit/raw metadata and process args/environment | Focused redaction/failure tests and explicit local evidence inspection; child is trusted and not a sandbox/exfiltration qualification | Pending |
-| R407 | Existing v1 package/registry/bundle and business-v1 remain compatible; new unsupported versions fail explicitly | Frozen serialization/known-answer vectors, retained source-v1 PLC4X install/collect/restart check, affected shared reader checks only | Pending |
-| R408 | Normal CLI test/apply/run/read/verify works with a credential-requiring package and disposable source; stop leaves no children and original user state intact | Independent values/WAL hash verification, correct authorization and clean stop/restart evidence; clearly label fixture/hardware/platform limits | Pending |
+| R401 | Given an installed credential-aware package and env:NAME setting, review shows only the reference/purpose/bounds; test/apply resolves only declared fields | Normal CLI reference-only review plus missing/empty/unsupported/oversized/undeclared input refusals; stored revision unchanged on failure | VERIFIED below |
+| R402 | Given wrong running identity/version/declarations, host sends no credential and reaps; correct source-v2 receives credentials separately from unchanged reference settings | Real child conformance, bounded frame/timeout/cancellation/admission checks, no fallback to source-v1 | VERIFIED below |
+| R403 | Given an exact reviewed candidate, apply uses existing CAS/audit; stale/changed candidate/package/runtime fails; reopen retains references only | Actual CLI apply/export/reopen and stale concurrent-edit regression; no value or public password hash in bundle/history | VERIFIED below |
+| R404 | Existing native token_env consumer uses shared resolver without configuration/authorization/durability changes | Real local authenticated native ingress acceptance/rejection and focused existing compatibility tests, not just a provider trait | VERIFIED below |
+| R405 | Collector captures credentials once and reuses them across reconnect; restart recaptures changed provider value | Normal run/disconnect/reconnect/restart with controlled credential-requiring package/endpoint; stale captured value rejected after endpoint rotation until explicit recapture | VERIFIED below |
+| R406 | Canary credentials are absent from host stdout/stderr/debug/errors, saved candidates/bundles/audit/raw metadata and process args/environment | Focused redaction/failure tests and explicit local evidence inspection; child is trusted and not a sandbox/exfiltration qualification | VERIFIED below |
+| R407 | Existing v1 package/registry/bundle and business-v1 remain compatible; new unsupported versions fail explicitly | Frozen serialization/known-answer vectors, retained source-v1 PLC4X install/collect/restart check, affected shared reader checks only | VERIFIED below |
+| R408 | Normal CLI test/apply/run/read/verify works with a credential-requiring package and disposable source; stop leaves no children and original user state intact | Independent values/WAL hash verification, correct authorization and clean stop/restart evidence; clearly label fixture/hardware/platform limits | VERIFIED below |
 
 New field purpose/value-byte bounds come from required manifest declarations,
 within existing global/frame admission. No credential-count alias to channel count,
@@ -517,3 +517,99 @@ story, its separate design, ADR0039 proposal and ADR index are in this documenta
 commit. User edits remain excluded. Runtime/Cargo/Docker gates were not run because
 no implementation changed. This records the reviewable proposal, not implementation
 approval, R401–R408 completion or credential capability delivery.
+
+r4 approval recorded 2026-11-09: Joe Leovin replied “approved” directly to
+“Approve r4 and ADR0039 for implementation?” at proposal commit 74d9feb.
+Approved scope is the r4 design and R401–R408, including opt-in manifest/source-v2,
+initial bounded env provider and native token_env compatibility consumer. No
+renewed approval is needed for routine implementation/check/delivery within r4.
+Baseline private main/origin and original user edits reverified before edits.
+Status: Approved; implementation and scoped verification in progress.
+
+## r4 closure evidence — 2026-11-09
+
+R401–R408 VERIFIED within the approved environment-reference/fixture scope below.
+This closes r4, not the full parent adapter/model/business contract. Certificate
+preparation, mTLS/private-key handling, live external handover, production driver
+and platform/soak qualification remain unfinished. No new UI or command writes.
+
+| Criterion | Concrete evidence |
+|---|---|
+| R401 | Reference-only review shows purpose/512-byte bound and hidden value. Actual CLI apply rejects missing, empty, oversized and wrong credentials before storage; the original digest still applies afterward. Provider unit test rejects unsupported provider/name, duplicate requirements, empty and oversized values. |
+| R402 | 14 real-child session tests pass, including v2 private open, source-v1 lifecycle, wrong identity/declaration with no open marker, byte refusal, admission, stalled cancellation/reaping, correlation and reconnect. |
+| R403 | CLI apply/export/reopen and stale apply pass; export retains env reference and non-default 251 ms polling / 8192-byte request budget. Three package/connection CLI tests and ten registry tests preserve stale/interleaved registration, exact pins, site-rule bytes and existing revision CAS. No secret value/hash is stored. |
+| R404 | Real collector's native token_env consumer: wrong token rejected, correct token returns 201 with durable receipt, restart with rotated env gives 200 for the exact same submission. Four focused native-ingress tests pass, including wait-for-sync, retry/reopen and independent retained WAL readback. |
+| R405 | Disposable source outage produces a disconnect; reconnect using captured old credential is visibly refused after endpoint rotation (expected terminal Authentication/exit 1). Same config/ref after restart with the replacement env value collects 43 instead of prior 42. Host snapshot reused across two fresh child sessions; provider capture unit test counts one lookup per declared field. |
+| R406 | Canary values absent from host output, reviewed/exported files, complete fixture state/package files and raw WAL. Child fixture asserts the parent credential variable is absent from its environment. Injection uses only private open; no secret argv expansion. SecretValue Debug redacted, no persistent Serialize implementation; private encoded buffers clear on success/error/cancellation/growth. This is not hostile-plugin or memory-forensics qualification. |
+| R407 | Core credential-contract test preserves v1 serialized representation; five external/source known-answer checks preserve raw/origin bytes. Existing source-v1 PLC4X Java + Python packages collect/restart unchanged; 472-record legacy WAL verifies with equal acknowledged/sealed head. One business-v1 known-wire/encoded-budget test passes for the shared serializer. |
+| R408 | Normal adapters review/install, connections template/review/test/apply/export, kyubi run/read/verify against the disposable credential-requiring endpoint. Real Windows console Ctrl+C; healthy second run exits 0, hash chain OK, all owned children absent. Existing unrelated Python PID left untouched. |
+
+Final native fixture: `data/credential-r4-c3cev6br`, logged in
+`data/credential-r4-workflow-final.log`. Readback contains 42 and 43 and gap/source
+lifecycle evidence. Verified 31 records with acknowledged and sealed head equal:
+`116695ac4f3666008c83f8f13b0d26ec5db455bec050de25e63aa4ca1b940030`.
+First intentional authentication failure is exit 1; the fresh healthy collector
+is exit 0. Test endpoint and source package are loopback conformance fixtures,
+not production HTTP/TLS/PLC drivers. No company credentials or endpoints used.
+
+Legacy simulator proof: unchanged `data/native-source-r3/channels.toml` and exact
+installed source-v1 artifacts; `credential-r4-v1.out/.result`,
+`credential-r4-v1-read.jsonl`, `credential-r4-v1-verify.log` in that fixture.
+Eight new values/two downtime gaps, zero alarms, clean console stop. Verified
+legacy head: `8045a98b77906649a1812c6c5996e0a6c974c800ee0a12f450b9104d1de11400`.
+Pinned already-local image maven@sha256:463a1849665463254b2dd56e3a5b316f1596bc93d0571065c06ea05bb48ab8f4;
+owned container kyubi-credential-r4-v1-proof removed and independently absent.
+No runtime installation, global PATH/workspace selection or user-state replacement.
+Final process ownership check found no owned credential or legacy fixture processes.
+
+Scoped gate logs under data/: credential-r4-core-tests.log (1),
+credential-r4-provider-tests.log (1), credential-r4-session-tests.log (14),
+credential-r4-encoding-tests.log (5), credential-r4-package-tests.log (10),
+credential-r4-cli-tests.log (3), credential-r4-native-ingress-tests.log (4),
+credential-r4-architecture.log (1), credential-r4-business-wire-tests.log (1).
+The shared serializer change justifies the one preserved business-wire consumer
+check; native token storage/resolution justifies its four durability/auth checks.
+No broader workspace or ignored tests. Pinned toolchain, same target, two jobs,
+incremental off, Docker-test-skip maintained; logs tracked through actual sessions.
+All-affected all-target Clippy -D warnings PASS (credential-r4-clippy.log);
+comment/description-only security change also checked (credential-r4-security-final-clippy.log).
+Fmt plus explicit included entry-module check PASS (credential-r4-fmt.log,
+credential-r4-entry-fmt.log). Native build PASS (credential-r4-build.log).
+
+Failures diagnosed before repeating: new private serializer needed an explicit
+existing-workspace serde dependency; corrected before successful build. The first
+rehearsal used Python str.removeprefix unavailable in the explicitly selected
+Python 3.8 fixture runtime; replaced with portable prefix slicing. The rotation
+fixture initially expected exit 0 for terminal authentication failure; corrected
+to require exit 1 with Authentication evidence, not weaken product policy.
+During final test routing hardening, an unauthorized full-body HTTP probe on
+Windows observed the existing listener's early-close/reset behavior instead of
+an observable 401. Authorization-only probes now send no body; authorized
+submission/duplicate tests still send the full independent fixture. No server
+transport behavior was changed to make this pass. That pre-existing transport
+polish concern remains separate from r4. Fixture HTTP clients explicitly bypass
+ambient/system proxies so disposable credentials stay on loopback. Only the
+changed workflow fixture was repeated; Rust gates were not rerun without cause.
+
+Rules gates: scope/ownership PASS (private main/origin; user edits excluded);
+inward dependencies/agnosticism PASS (core/provider/security/process boundaries
+and architecture check); configuration PASS for required declaration bounds and
+captured consumers, no new live defaults/store; extensibility/reuse PASS for r4
+(two actual consumers, v1 compatibility, no vendor dispatch), full parent still
+OPEN; operator flow PASS for existing CLI; safety/compatibility/resource/redaction
+PASS within tests and stated limits; scoped verification PASS; documentation and
+source diagrams/links reviewed, rendered-preview unverified. No automatic
+regulatory/compliance/security certification or all-platform/soak claim.
+
+Current operator/package contract and diagram: [credential references](../credential-references.md).
+Story/design/accepted ADR updated as-built. Delivery is the containing coherent
+commit and verified private push; no release/milestone tag for unfinished parent
+capabilities. Original settings.rs local edit, both untracked state-machine 012
+documents and user tools/local-demo.ps1 remain excluded and intact.
+
+Final document/link/fence/Python-syntax/diff checks PASS
+(data/credential-r4-doc-check.log). Source package wording-only final change also
+passes focused all-target Clippy (credential-r4-source-final-clippy.log); no runtime
+behavior changed after the final native rehearsal. New untracked WANT.md and tasks/
+appeared during final review, outside this pass; preserved and excluded alongside
+the original local work. No source/secret/config files from those paths were used.

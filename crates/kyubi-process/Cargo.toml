@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+zeroize.workspace = true
 tokio = { workspace = true, features = ["process", "sync", "rt"] }
 thiserror.workspace = true
 serde.workspace = true

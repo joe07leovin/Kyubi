@@ -2105,6 +2105,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "toml",
+ "zeroize",
 ]
 
 [[package]]
@@ -2258,6 +2259,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -2282,10 +2284,12 @@ dependencies = [
  "futures-util",
  "kyubi-core",
  "kyubi-process",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
