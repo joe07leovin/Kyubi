@@ -1086,7 +1086,7 @@ impl WorkspaceIo for Backend {
             adapter.validate_draft_details(&draft).map_err(anyhow::Error::msg)?;
             self.editing_settings = Some(EditingSettings { file: None, owner:None, source: Some(source.clone()), store: store.clone(), opening: draft.clone(), base: collection_head(&self.config, &store)?, pending: None, tested: None });
             Ok(kyubi_core::connection_setup::SettingsEditor { adapter, draft, context: kyubi_core::connection_setup::SetupReport {
-                summary: "Edit source read settings".into(), details: vec![("Connection".into(), source.device.to_string()), ("Source (fixed)".into(), source.address.to_string()), ("Collection".into(), if enabled { "Enabled; this edit preserves selection" } else { "Disabled; this edit does not enable collection" }.into()), ("Activation".into(), "Test, review and confirm. Saving submits a revision for runtime validation and possible worker handover. Ctrl+D shows full setting and source details.".into())],
+                summary: "Edit source read settings".into(), details: vec![("Connection".into(), source.device.to_string()), ("Source (fixed)".into(), source.address.to_string()), ("Collection".into(), if enabled { "Enabled; this edit preserves selection" } else { "Disabled; this edit does not enable collection" }.into()), ("Activation".into(), "Test, review and confirm. Saving submits a revision for runtime validation and possible worker handover.".into())],
             } })
         })().map_err(|error| format!("{error:#}"))
     }

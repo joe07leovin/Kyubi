@@ -31,7 +31,7 @@ max_bytes = 4096
 [[adapter.fields]]
 id = "trust_directory"
 label = "PKI directory (optional)"
-help = "Leave blank for a workspace-managed identity; Ctrl+P opens certificate preparation"
+help = "Leave blank for a workspace-managed identity; use the declared certificate preparation action"
 required = false
 max_bytes = 32768
 

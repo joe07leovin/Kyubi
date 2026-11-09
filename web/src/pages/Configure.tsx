@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { Catalogue, Signal, Workspace } from "../types";
+import type {
+  Adapter,
+  Catalogue,
+  SettingsEditor,
+  Signal,
+  Workspace,
+} from "../types";
 import { identity, request, useDebounced, useResource } from "../api";
 import {
   Chip,
@@ -12,6 +18,7 @@ import {
 } from "../components";
 import Setup from "./Setup";
 import WebSettings from "./WebSettings";
+import RuntimeSettings from "./RuntimeSettings";
 import ConnectionPicker from "../ConnectionPicker";
 import { Icon } from "../icons";
 type Props = {
@@ -27,8 +34,12 @@ export default function Configure({ workspace, update, operate }: Props) {
   const [savedConnection, setSavedConnection] = useState<{
     message: string;
     source: string | null;
+    title?: string;
   }>();
   const [settings, setSettings] = useState(false);
+  const [owners, setOwners] = useState<Adapter[]>();
+  const [editor, setEditor] = useState<SettingsEditor>();
+  const [runtimeSettings, setRuntimeSettings] = useState(false);
   const [selected, setSelected] = useState<Map<string, Signal>>(new Map());
   const [detail, setDetail] = useState<Signal>();
   const [edit, setEdit] = useState(false);
@@ -148,11 +159,18 @@ export default function Configure({ workspace, update, operate }: Props) {
       </details>
     </Message>
   ) : null;
+  const openEditor = (operation: string, args: Record<string, string>) =>
+    act("Opening settings", async () => {
+      setEditor(await request<SettingsEditor>(operation, args));
+      setDetail(undefined);
+      setOwners(undefined);
+    });
   return (
     <>
       <section hidden={!adding}>
         <Setup
           workspace={workspace}
+          active={adding}
           close={() => setAdding(false)}
           update={(value) => {
             update(value);
@@ -166,7 +184,33 @@ export default function Configure({ workspace, update, operate }: Props) {
           }}
         />
       </section>
-      <section hidden={adding}>
+      {editor && (
+        <Setup
+          workspace={workspace}
+          editor={editor}
+          pending={!!busy}
+          failure={error}
+          close={() =>
+            void act("Closing settings", async () => {
+              if (editor.session)
+                await request("setup_begin", { context: editor.session });
+              else await request("setup_begin");
+              setEditor(undefined);
+            })
+          }
+          update={update}
+          saved={(value, message) => {
+            update(value);
+            setSavedConnection({
+              message,
+              source: null,
+              title: "Settings saved",
+            });
+            setEditor(undefined);
+          }}
+        />
+      )}
+      <section hidden={adding || !!editor}>
         <PageTitle
           eyebrow="CONFIGURE · F1"
           title="Connections and data"
@@ -175,6 +219,18 @@ export default function Configure({ workspace, update, operate }: Props) {
             <>
               <button onClick={() => setSettings(!settings)}>
                 Interface settings
+              </button>
+              <button
+                disabled={
+                  !!busy || workspace.readOnly || !!workspace.workspaceError
+                }
+                onClick={() =>
+                  void act("Loading operational settings", async () => {
+                    setOwners(await request<Adapter[]>("component_settings"));
+                  })
+                }
+              >
+                Operational settings
               </button>
               <button
                 className="primary"
@@ -189,6 +245,49 @@ export default function Configure({ workspace, update, operate }: Props) {
           }
         />
         {settings && <WebSettings close={() => setSettings(false)} />}
+        {owners && (
+          <DetailDialog
+            title="Operational settings"
+            close={() => setOwners(undefined)}
+          >
+            <p className="secondary">
+              Choose the component that owns these settings. Testing, saving and
+              activation remain separate.
+            </p>
+            <button
+              onClick={() => {
+                setOwners(undefined);
+                setRuntimeSettings(true);
+              }}
+            >
+              Runtime settings
+            </button>
+            {!owners.length && (
+              <p>No operational settings owners are available.</p>
+            )}
+            <div className="form-stack">
+              {owners.map((owner) => (
+                <button
+                  key={owner.id}
+                  disabled={!!busy}
+                  onClick={() =>
+                    void openEditor("setup_edit_component", { owner: owner.id })
+                  }
+                >
+                  <strong>{owner.label}</strong>
+                  <p className="secondary">{owner.description}</p>
+                </button>
+              ))}
+            </div>
+            {feedback}
+          </DetailDialog>
+        )}
+        {runtimeSettings && (
+          <RuntimeSettings
+            policy={workspace.policy}
+            close={() => setRuntimeSettings(false)}
+          />
+        )}
         {workspace.readOnly && (
           <Message
             expanded
@@ -212,13 +311,19 @@ export default function Configure({ workspace, update, operate }: Props) {
         )}
         {!workspace.connections.length && feedback}
         {savedConnection && (
-          <Message expanded summary="Connection configuration saved">
+          <Message
+            expanded
+            summary={savedConnection.title || "Connection configuration saved"}
+          >
             <p>{savedConnection.message}</p>
             <p>
-              {savedConnection.source
-                ? `Next: discover data from ${savedConnection.source}.`
-                : "Choose the saved connection, then discover its data."}{" "}
-              Saving a connection does not start collection.
+              {savedConnection.title
+                ? "Follow the owning component's activation guidance above. Saving is not runtime activation."
+                : savedConnection.source
+                  ? `Next: discover data from ${savedConnection.source}.`
+                  : "Choose the saved connection, then discover its data."}{" "}
+              {!savedConnection.title &&
+                "Saving a connection does not start collection."}
             </p>
           </Message>
         )}
@@ -237,6 +342,19 @@ export default function Configure({ workspace, update, operate }: Props) {
                 disabled={!source || !!busy || workspace.readOnly}
               >
                 <Icon name="refresh" /> Discover data
+              </button>
+              <button
+                disabled={
+                  !source ||
+                  !!busy ||
+                  workspace.readOnly ||
+                  !!workspace.workspaceError
+                }
+                onClick={() =>
+                  void openEditor("setup_edit_connection", { source })
+                }
+              >
+                Connection settings
               </button>
               {!source && (
                 <span className="secondary">
@@ -527,6 +645,22 @@ export default function Configure({ workspace, update, operate }: Props) {
                         value,
                       ])}
                     />
+                    <button
+                      disabled={
+                        !!busy ||
+                        workspace.readOnly ||
+                        !!workspace.workspaceError
+                      }
+                      onClick={() =>
+                        void openEditor("setup_edit_source", {
+                          source: detail.source,
+                          address: detail.address,
+                        })
+                      }
+                    >
+                      Read settings
+                    </button>
+                    {feedback}
                   </DetailDialog>
                 )}
               </div>

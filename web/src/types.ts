@@ -70,6 +70,13 @@ export type Catalogue = {
 export type Report = { summary: string; details: [string, string][] };
 export type Review = { digest: string; report: Report };
 export type Draft = { adapter: string; values: Record<string, string> };
+export type SettingsEditor = {
+  session?: string;
+  adapter: Adapter;
+  draft: Draft;
+  immutable: string[];
+  context: Report;
+};
 export type Entry = {
   reference: string;
   kind: string;

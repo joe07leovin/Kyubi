@@ -1,5 +1,13 @@
 # Kyubi delivery roadmap
 
+Current interface decision (2026-11-09): web is primary; CLI supports administration
+and recovery; new TUI feature development is frozen. Older TUI references below
+record implementation history; pending operator deliverables are web deliverables,
+not a requirement to build both. The current settings port exposes existing connection, signal-read, component
+and runtime-policy settings through their existing Rust actions. Then continue the approved
+web child workflows; unavailable adapter/schema/business flows remain open.
+
+
 Current operator checkpoint (2026-11-09): the connection-setup repair was delivered;
 the user rejected the subsequent S1–S8 visual outcome as crowded and unclear.
 Functional checks in [PASS-009](stories/2026-11-08-009-tui-visual-contract.md)
@@ -65,19 +73,19 @@ The configuration backend/editor is implemented but **milestone 1 is unfinished*
 Use the [carried-forward acceptance checklist](configuration-audit.md#carried-forward-acceptance-checklist-complete-configuration-requirement),
 not a replacement checklist scoped to whichever component was last changed.
 
-1. Complete configuration: classify production tunables, file/TUI parity,
+1. Complete configuration: classify production tunables, file/web parity,
    central owned defaults, effective-consumer evidence and safe compatibility.
 2. Complete installed-package adapter setup/lifecycle, including independent
    same-protocol OPC UA and external-process proofs. Shared setting declarations
    needed by item 1 are a dependency, not permission for vendor-specific host fields.
 3. Complete native scheduled business connections for generic JSON and vendor plugins.
-4. Audited CMMS TUI write-back with separate approval and independent readback.
+4. Audited CMMS web write-back with separate approval and independent readback.
 5. Business relationships, ontology/document evidence and persistent query indexing.
 6. Packaging/update/rollback and storage retention/backup/recovery; benchmark compression.
 7. Nexo IDs, site-scoped users, separate collectors/WALs, outbound synchronisation,
    then audited rollout/command oversight and cloud recovery.
 
-Every applicable pass includes consistent TUI, security/resource review, scoped
+Every applicable pass includes consistent web UX, security/resource review, scoped
 regressions, documentation and verified private delivery. Platform/hardware and
 GMP/GAMP/CFR qualification remain a separate evidence track. ML is deferred.
 Supporting commits do not close these outcomes or waive unfinished acceptance.
@@ -122,7 +130,7 @@ features. Supporting transport/receipt code does not count as working setup.
 6. Storage lifecycle and portable installation/releases, followed by read-only
    Nexo, remote operations and cloud recovery as detailed below.
 
-Every operator-facing pass includes consistent TUI layout/spacing, semantic
+Every operator-facing pass includes consistent web layout/spacing, semantic
 colours and text cues, keyboard behavior, loading/empty/error states, structured
 tables/details/relationships instead of raw JSON, and workflow verification.
 Reusable presentation components evolve with each slice; there is no separate
@@ -133,7 +141,7 @@ The rows below retain technical baseline and long-term acceptance details.
 The accepted [business schema workflow](business-schema-workflow.md) adds
 connection-scoped standard/custom-field discovery, reviewed model/ontology
 mapping, schema drift review and protected actions. Build discovery after native
-delivery migration; integrate mapping into TUI setup and protected actions into
+delivery migration; integrate mapping into web setup and protected actions into
 audited CMMS write-back. The linked slices include concrete acceptance tests.
 
 | Order | Build | Complete when |
@@ -142,13 +150,12 @@ audited CMMS write-back. The linked slices include concrete acceptance tests.
 | Parquet export | The sealed-segment CLI export shipped and passed independent DuckDB readback. Mapping enrichment and automatic partitioning remain open in [ADR 0010](adr/0010-parquet-export.md). | DuckDB reads typed values, quality, gaps, and WAL references. Re-exporting the same sealed range with the same inputs produces the same logical rows. |
 | TUI setup | Workspace bootstrap, storage checks, and the first secured OPC UA connection workflow shipped. Configure can preview a preconfigured openMAINT profile and run a reviewed snapshot traversal. Profile editing and reviewed setup in established workspaces remain open. | An operator can test OPC UA and read-only openMAINT connections, select data, and see the first sealed record. |
 | Audited CMMS write-back | Business ledger, per-instance worker supervision and exact raw-WAL evidence resolution are implemented with native fixtures. Next: compose authenticated intake, bounded admission and dispatch guards; qualify the openMAINT workflow adapter; add Business-tab input. Live metadata identifies Reschedule as a workflow action, with mutation semantics still unqualified. | A disposable work order goes through separate approval, durable audit, and independent readback. Duplicate and ambiguous outcomes are covered. |
-| Read-only Nexo | Add stable organisation, site, collector, and asset IDs. Keep collector assignment separate from location. Add site-scoped access and a TUI site selector. | Two Kyubi collectors report outbound with separate WALs. Nexo shows freshness, active revision, WAL head, and Kokonoe delivery lag to authorised users. |
+| Read-only Nexo | Add stable organisation, site, collector, and asset IDs. Keep collector assignment separate from location. Add site-scoped access and a web site selector. | Two Kyubi collectors report outbound with separate WALs. Nexo shows freshness, active revision, WAL head, and Kokonoe delivery lag to authorised users. |
 | Cloud sync and remote operations | Add verified catch-up, backups, residency controls, reviewed configuration rollout, and command routing. | Restore and catch-up preserve chain identity. Kyubi enforces ownership, expiry, and policy locally and independently confirms write outcomes. |
 
 Kyubi owns source adapters, evidence, and local execution. Kokonoe publishes
 sealed data through MQTT and Sparkplug B. Nexo coordinates sites. Keep these
-boundaries vendor-neutral and expose application actions that the TUI, CLI, and
-future web interface can share.
+boundaries vendor-neutral and expose application actions shared by web and CLI, preserving existing TUI callers.
 
 Generic endpoint connections use configuration for HTTP polling/webhooks and
 inbound/outbound JSON mappings. Vendor-plugin connections add system-specific

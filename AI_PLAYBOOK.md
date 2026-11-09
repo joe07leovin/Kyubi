@@ -88,13 +88,13 @@ actual structure/render verification. A missing diagram cannot be waived as N/A.
   implementations belong in infrastructure; protocol/vendor differences belong in
   adapters; composition wires; UI presents. Do not add vendor/identity switches,
   speculative frameworks or another durability/retry/security/lifecycle engine.
-- Keep affected tunables in declared owned settings with file/TUI parity, one
+- Keep affected tunables in declared owned settings with file/web parity, one
   authority, validation, captured consumers and honest activation. Classify fixed
   format/math/protocol and structural literals; do not hoist policy into constants.
 - Preserve WAL integrity, exact identities/bytes, audit, separate approval,
   expiry, ownership, independent readback and uncertainty. Do not retry ambiguous
   writes, auto-trust certificates or replace existing credentials to pass a check.
-- Include consistent structured TUI states in operator-facing changes. Keep
+- Include consistent structured web states in operator-facing changes. Keep
   model/ontology distinct. A trait, decoder, stored setting or successful socket
   connection is supporting evidence, not the whole operator acceptance workflow.
 - Follow the checklist's pinned toolchain, PowerShell, one Cargo target directory,
@@ -166,3 +166,17 @@ Included entry pointers: [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md),
 [GEMINI.md](GEMINI.md), and [Copilot instructions](.github/copilot-instructions.md).
 These are repository files, not a verified autoload matrix for client versions.
 For any other tool, explicitly provide this playbook and its required references.
+
+Current interface authority: rules.md and ADR 0036. Web is primary; CLI is for
+administration/recovery; legacy TUI feature development is frozen. Do not build
+new web functionality twice or require new TUI screens for completion.
+
+```mermaid
+flowchart LR
+    RULES["Current rules and approved story/design"] --> BUILD["Port web UI over existing Rust actions"]
+    BUILD --> CHECK["Scoped tests and real operator workflow"]
+    CHECK --> DELIVER["Evidence, commit and private delivery"]
+```
+
+The arrows describe contributor work; they do not introduce a runtime pipeline.
+Diagram structure checked; rendered preview not inspected.

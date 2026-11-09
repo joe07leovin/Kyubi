@@ -1,6 +1,6 @@
 # Kyubi
 
-The primary operator interface is moving to a bundled React/TypeScript web app.
+The primary operator interface is the bundled React/TypeScript web app.
 The first native review copy provides Configure, Operate, Inspect, Business,
 Model and Ontology through existing Rust ports. Run it from this checkout:
 
@@ -15,7 +15,13 @@ close the other editor normally and restart web to edit. The installed executabl
 normally before upgrading it. The companion executable remains available for developers.
 See [web setup, development and limits](web/README.md). This is a review build,
 not completion of all setup, business-action or context-editing workflows.
-Existing CLI/TUI remain available; the previous TUI visual pass was not accepted.
+CLI supports administration, automation and recovery. Existing TUI behavior remains
+available, but new TUI feature development is frozen; new operator flows are ported
+to web over the existing Rust services, without building a second interface.
+In Configure, use **Connection settings** for the selected connection,
+**Operational settings** for component and runtime policy, and **Read settings**
+inside signal details. **Interface settings** controls web presentation separately.
+Testing, review, saving and observed activation remain distinct.
 The [web usability repair](docs/stories/2026-11-09-010-web-usability-and-context.md) adds compact alerts, a single connection picker, Business filters/history and a directed Ontology view; wider child workflows remain open.
 
 Kyubi provides **traceable operational context across plant and business systems,
@@ -175,8 +181,8 @@ names are historical; they are not a current feature/support matrix.
 | Domain and application contracts | [kyubi-core](crates/kyubi-core/src/lib.rs): identities, records, hashing, ports, mapping/ontology, configuration and evidence contracts; no runtime, SQL or protocol I/O. |
 | Audited command application | [kyubi-command](crates/kyubi-command/src/lib.rs): scalar/business coordination, review, durable ownership and reconciliation behind ports; no native network driver. |
 | Infrastructure and adapters | WAL, filesystem publication, security preparation, configuration SQLite, JSON ingress, native OPC UA, MQTT and Parquet crates implement their owned boundaries. |
-| Composition | [kyubi-bin](crates/kyubi-bin/src/main.rs) composes collection/CLI/TUI; [kyubi-gateway](crates/kyubi-gateway/src/main.rs) composes isolated writes. Existing bin modules also contain orchestration/I/O; documentation does not certify that all reusable logic is already extracted. |
-| Presentation | [kyubi-tui](crates/kyubi-tui/src/shell.rs) consumes core ports, preserving separate Configure, Operate, Inspect, Business, Model and Ontology workspaces. |
+| Composition | [kyubi-bin](crates/kyubi-bin/src/main.rs) composes collection, CLI, bundled web and the retained TUI; [kyubi-gateway](crates/kyubi-gateway/src/main.rs) composes isolated writes. Existing bin modules also contain orchestration/I/O; documentation does not certify that all reusable logic is already extracted. |
+| Presentation | [Bundled web](web/README.md) is the primary six-workspace interface over [kyubi-web](crates/kyubi-web/src/lib.rs). The existing [TUI](crates/kyubi-tui/src/shell.rs) is preserved with new feature development frozen. |
 | External plugins | [Business process contract](docs/plugin-process.md): bounded read planning/page decoding with a Rust host and Python interoperability fixture; not a complete arbitrary PLC-streaming or egress-plugin installation contract. |
 
 The [architecture dependency test](crates/kyubi-bin/tests/architecture.rs) specifies
@@ -193,10 +199,10 @@ operator workflow or security compliance by itself.
 | Kokonoe | MQTT JSON and Sparkplug B from sealed data, with persisted contiguous delivery positions. [Broker guide](docs/weft/README.md). It is a client of an external broker, not an embedded broker or device-command subscriber. |
 | Parquet | CLI export of one acknowledged sealed segment, typed scalar/gap fields and original record hashes. [Current export slice](docs/adr/0010-parquet-export.md#first-cli-slice). Mapping enrichment, automatic partitioning/export and cloud delivery remain open. |
 | Business reads | Authenticated durable ingress, Python SDK and read-only openMAINT preview/reviewed snapshot traversal with durable outbox. [SDK](connectors/python/README.md), [openMAINT](connectors/python-openmaint/README.md). Polling snapshots do not establish complete change/deletion history. |
-| Native business host preparation | [HTTP GET](docs/native-http-read.md), [process exchange](docs/plugin-process.md), [generic JSON/traversal](docs/generic-json-snapshots.md), [compatible outbox](docs/native-delivery-recovery.md) and [retained-page delivery](docs/native-page-delivery.md). Active TUI runner migration, recurring instance composition and generic setup remain unfinished. |
+| Native business host preparation | [HTTP GET](docs/native-http-read.md), [process exchange](docs/plugin-process.md), [generic JSON/traversal](docs/generic-json-snapshots.md), [compatible outbox](docs/native-delivery-recovery.md) and [retained-page delivery](docs/native-page-delivery.md). Active business runner migration, recurring instance composition and generic setup remain unfinished. |
 | Business actions | Typed request/review/execution coordinator, resource ownership, WAL evidence resolution and readback contracts exist. [Action scope](docs/adr/0030-business-workspace-and-actions.md). Business-tab action input, authenticated vendor dispatch and disposable-order independent readback remain unfinished. |
 | Model and ontology | F5 shows applied model bindings; F6 shows ontology classes/measures/rules. Reviewed meaning is separate from collection and source identity. Company-schema import, richer business relationships/documents and classifier workflows remain planned. |
-| Business search | Bounded session-local WAL record-ID index; rebuilt when TUI reopens. Persistent indexed business queries are planned. |
+| Business search | Bounded session-local WAL record-ID index; rebuilt for each reader session. Persistent indexed business queries are planned. |
 | API and validation | Core ports and canonical check record types exist, but [kyubi-api](crates/kyubi-api/src/lib.rs) and [kyubi-checks](crates/kyubi-checks/src/lib.rs) are placeholders. A served rows API and complete fast/slow validation engine are not implemented there. |
 | Nexo / cloud | Import-mode WAL verifies existing envelopes and rejects forks. Fleet identities, site-scoped users, network sync, audited remote rollout and cloud recovery remain planned. [Nexo roadmap](docs/delivery-roadmap.md). |
 
@@ -227,7 +233,7 @@ install/upgrade rehearsal is recorded; release downloads, Pi hardware and broade
 platform/soak evidence remain tracked in the [verification roadmap](docs/verification-roadmap.md).
 Linux container checks are scoped tests, not proof of ARM hardware support.
 
-Run `kyubi open` in an interactive terminal. With no workspace/default configuration,
+Legacy terminal entry: run `kyubi open` in an interactive terminal. With no workspace/default configuration,
 it offers workspace creation using an existing empty WAL directory on a supported
 filesystem. Select an existing workspace with `kyubi workspace use <directory>`.
 
@@ -269,14 +275,14 @@ F1 Shift+P exposes component-owned ingress, publishing and native command-driver
 settings. Existing connection settings use Shift+E; focused source settings use
 Ctrl+E. File/F1 review shares validation and precise activation wording. See the
 [configuration audit](docs/configuration-audit.md) for remaining inventory and
-file/TUI/actual-consumer acceptance. Full configuration closure is not claimed.
+file/web/actual-consumer acceptance. Full configuration closure is not claimed.
 Inspect/read page, scan, filter and preview controls are available as
 `inspection.*` in that same F1/file workflow. Reopen the terminal to activate them;
 the next CLI read captures the new values without restarting collection.
 
 [Shared certificate preparation](docs/shared-certificate-preparation.md) supplies
 bounded inspection, review and protected storage to OPC UA and HTTPS profiles;
-their protocol trust rules remain separate. HTTPS TUI setup remains planned.
+their protocol trust rules remain separate. HTTPS business setup remains planned.
 Credentials are references; explicit trust and separate command approval remain
 mandatory. Protected files and TLS support do not establish encrypted-at-rest WAL,
 complete identity management or production security qualification.
@@ -301,7 +307,7 @@ revision/scope before development under the [design approval gate](rules.md#tech
 
 The [delivery roadmap](docs/delivery-roadmap.md#accepted-correction-order-2026-11-05)
 retains the accepted order: configuration closure, installed adapters, native
-scheduled business connections, audited CMMS TUI actions, relationships/indexing,
+scheduled business connections, audited CMMS web actions, relationships/indexing,
 packaging/storage lifecycle, then Nexo. ML remains deferred. Cross-platform,
 security, regulated deployment and hardware qualification stay in the separate
 [verification roadmap](docs/verification-roadmap.md).

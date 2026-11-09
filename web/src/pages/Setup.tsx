@@ -1,28 +1,76 @@
-import { useRef, useState } from "react";
-import type { Adapter, Draft, Report, Review, Workspace } from "../types";
+import { useEffect, useId, useRef, useState } from "react";
+import type {
+  Adapter,
+  Draft,
+  Report,
+  Review,
+  Workspace,
+  SettingsEditor,
+} from "../types";
 import { request } from "../api";
-import { Empty, Loading, Message, PageTitle, ReportView } from "../components";
+import {
+  DetailDialog,
+  Empty,
+  Loading,
+  Message,
+  PageTitle,
+  ReportView,
+} from "../components";
 export default function Setup({
   workspace,
   close,
   update,
   saved,
+  editor,
+  active = true,
+  pending = false,
+  failure,
 }: {
   workspace: Workspace;
   close: () => void;
   update: (value: Workspace) => void;
   saved?: (value: Workspace, message: string, source: string | null) => void;
+  editor?: SettingsEditor;
+  active?: boolean;
+  pending?: boolean;
+  failure?: string;
 }) {
-  const [adapter, setAdapter] = useState<Adapter>();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [adapter, setAdapter] = useState<Adapter | undefined>(editor?.adapter);
+  const [values, setValues] = useState<Record<string, string>>(
+    editor?.draft.values || {},
+  );
   const [busy, setBusy] = useState("");
+  const blocked = !!busy || pending;
   const [error, setError] = useState("");
   const [report, setReport] = useState<Report>();
   const [review, setReview] = useState<Review>();
   const [action, setAction] = useState<string>();
   const [confirmed, setConfirmed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const generation = useRef(0);
+  const formId = useId();
+  useEffect(() => {
+    setReview(undefined);
+    setReport(undefined);
+    setConfirmed(false);
+    generation.current += 1;
+  }, [active]);
+  const fixed = (id: string) => editor?.immutable.includes(id) || false;
+  const primaryField = (field: Adapter["fields"][number]) =>
+    fixed(field.id) ||
+    field.default === undefined ||
+    (field.required && field.default === "");
   const draft: Draft = { adapter: adapter?.id || "", values };
+  const setupRequest = <T,>(
+    operation: string,
+    args: Record<string, unknown> = {},
+  ) =>
+    request<T>(
+      operation,
+      editor?.session
+        ? { ...args, context: editor.session }
+        : { ...args, new: true },
+    );
   const select = (adapter: Adapter) => {
     setAdapter(adapter);
     setValues(
@@ -60,7 +108,7 @@ export default function Setup({
       await new Promise((resolve) =>
         setTimeout(resolve, workspace.policy.poll_interval_ms),
       );
-      const result = await request<{ pending: boolean; report?: Report }>(
+      const result = await setupRequest<{ pending: boolean; report?: Report }>(
         operation,
       );
       pending = result.pending;
@@ -75,8 +123,10 @@ export default function Setup({
       {field.required ? " *" : ""}
       {field.kind.type === "choice" ? (
         <select
+          aria-label={field.label}
+          aria-describedby={`${formId}-${field.id}-help`}
           value={values[field.id] || ""}
-          disabled={!!busy}
+          disabled={blocked || fixed(field.id)}
           onChange={(event) => change(field.id, event.target.value)}
         >
           <option value="">Choose an option</option>
@@ -88,8 +138,10 @@ export default function Setup({
         </select>
       ) : field.kind.type === "boolean" ? (
         <select
+          aria-label={field.label}
+          aria-describedby={`${formId}-${field.id}-help`}
           value={values[field.id] || ""}
-          disabled={!!busy}
+          disabled={blocked || fixed(field.id)}
           onChange={(event) => change(field.id, event.target.value)}
         >
           <option value="">Choose</option>
@@ -98,16 +150,23 @@ export default function Setup({
         </select>
       ) : (
         <input
+          aria-label={field.label}
+          aria-describedby={`${formId}-${field.id}-help`}
           value={values[field.id] || ""}
           required={field.required}
-          disabled={!!busy}
+          disabled={blocked || fixed(field.id)}
           maxLength={field.max_bytes}
           autoComplete="off"
           spellCheck={false}
           onChange={(event) => change(field.id, event.target.value)}
         />
       )}
-      <span className="field-help">{field.help}</span>
+      <span id={`${formId}-${field.id}-help`} className="field-help">
+        {field.help}
+      </span>
+      {fixed(field.id) && (
+        <span className="field-help">Identity is fixed for this edit.</span>
+      )}
     </label>
   );
   return (
@@ -115,16 +174,61 @@ export default function Setup({
       <PageTitle
         eyebrow="CONFIGURE / ADD CONNECTION"
         title={
-          adapter ? "Set up your connection" : "Choose an installed adapter"
+          editor
+            ? editor.context.summary
+            : adapter
+              ? "Set up your connection"
+              : "Choose an installed adapter"
         }
         description="Preparation, testing and configuration are separate steps. No device write access is granted."
         actions={
-          <button disabled={!!busy} onClick={close}>
+          <button
+            disabled={blocked}
+            onClick={() => {
+              if (
+                editor &&
+                Object.entries(values).some(
+                  ([id, value]) => value !== editor.draft.values[id],
+                )
+              )
+                setLeaving(true);
+              else close();
+            }}
+          >
             Back to Configure
           </button>
         }
       />
       {error && <Message error>{error}</Message>}
+      {failure && (
+        <Message error expanded>
+          {failure}
+        </Message>
+      )}
+      {editor && <ReportView report={editor.context} />}
+      {leaving && (
+        <DetailDialog
+          title="Unsaved settings edits"
+          close={() => setLeaving(false)}
+        >
+          <p>
+            These field edits have not been saved. Keep editing or explicitly
+            discard them before returning.
+          </p>
+          <div className="form-actions">
+            <button onClick={() => setLeaving(false)}>Keep editing</button>
+            <button
+              disabled={blocked}
+              onClick={() => {
+                setLeaving(false);
+                close();
+              }}
+            >
+              Discard these settings edits
+            </button>
+          </div>
+        </DetailDialog>
+      )}
       {!adapter ? (
         <div className="form-stack">
           {workspace.adapters.map((adapter) => (
@@ -149,74 +253,68 @@ export default function Setup({
           <div className="wizard-layout">
             <div className="form-stack">
               <h2>{adapter.label}</h2>
-              {adapter.fields
-                .filter(
-                  (field) =>
-                    field.required ||
-                    field.default === undefined ||
-                    field.default === "",
-                )
-                .map(field)}
-              <details>
+              {adapter.fields.filter(primaryField).map(field)}
+              <details open={editor ? true : undefined}>
                 <summary>Advanced settings · supplied by this adapter</summary>
                 <div className="form-grid">
                   {adapter.fields
-                    .filter(
-                      (field) =>
-                        !field.required &&
-                        field.default !== undefined &&
-                        field.default !== "",
-                    )
+                    .filter((field) => !primaryField(field))
                     .map(field)}
                 </div>
               </details>
             </div>
-            <details className="wizard-notes">
-              <summary>Connection guidance</summary>
-              <h2>Before you connect</h2>
-              <p>{adapter.description}</p>
-              <details>
-                <summary>Certificates and another owner’s approval</summary>
-                <p>
-                  Where mutual certificate trust is required, Kyubi verifies the
-                  server and the server administrator separately approves
-                  Kyubi’s public client certificate. Review the full fingerprint
-                  with that owner. Testing does not grant either approval.
-                </p>
+            {!editor && (
+              <details className="wizard-notes">
+                <summary>Connection guidance</summary>
+                <h2>Before you connect</h2>
+                <p>{adapter.description}</p>
+                <details>
+                  <summary>Certificates and another owner’s approval</summary>
+                  <p>
+                    Where mutual certificate trust is required, Kyubi verifies
+                    the server and the server administrator separately approves
+                    Kyubi’s public client certificate. Review the full
+                    fingerprint with that owner. Testing does not grant either
+                    approval.
+                  </p>
+                </details>
+                <details>
+                  <summary>What happens next?</summary>
+                  <p>
+                    Test these exact settings. Review and confirm the connection
+                    configuration. Return to Configure to discover and choose
+                    data, review meaning and separately activate collection.
+                  </p>
+                </details>
               </details>
-              <details>
-                <summary>What happens next?</summary>
-                <p>
-                  Test these exact settings. Review and confirm the connection
-                  configuration. Return to Configure to discover and choose
-                  data, review meaning and separately activate collection.
-                </p>
-              </details>
-            </details>
+            )}
           </div>
           <div className="form-actions">
             <button
-              disabled={!!busy}
+              disabled={blocked}
               onClick={() =>
-                void run("Testing connection", async () => {
-                  setReview(undefined);
-                  await request("setup_test", { draft });
-                  await poll("setup_poll");
-                })
+                void run(
+                  editor ? "Testing settings" : "Testing connection",
+                  async () => {
+                    setReview(undefined);
+                    await setupRequest("setup_test", { draft });
+                    await poll("setup_poll");
+                  },
+                )
               }
             >
-              Test connection
+              {editor ? "Test settings" : "Test connection"}
             </button>
             {adapter.actions.map((item) => (
               <button
                 key={item.id}
-                disabled={!!busy}
+                disabled={blocked}
                 onClick={() =>
                   void run("Preparing review", async () => {
                     setAction(item.id);
                     setConfirmed(false);
                     setReview(
-                      await request<Review>("setup_action_review", {
+                      await setupRequest<Review>("setup_action_review", {
                         draft,
                         action: item.id,
                       }),
@@ -228,17 +326,22 @@ export default function Setup({
               </button>
             ))}
             <button
-              disabled={!!busy}
+              disabled={blocked}
               className="primary"
               onClick={() =>
-                void run("Reviewing connection", async () => {
-                  setAction(undefined);
-                  setConfirmed(false);
-                  setReview(await request<Review>("setup_review", { draft }));
-                })
+                void run(
+                  editor ? "Reviewing settings" : "Reviewing connection",
+                  async () => {
+                    setAction(undefined);
+                    setConfirmed(false);
+                    setReview(
+                      await setupRequest<Review>("setup_review", { draft }),
+                    );
+                  },
+                )
               }
             >
-              Review connection
+              {editor ? "Review settings" : "Review connection"}
             </button>
           </div>
           {busy && <Loading>{busy}…</Loading>}
@@ -256,12 +359,12 @@ export default function Setup({
                 required trust evidence.
               </label>
               <div className="form-actions">
-                <button disabled={!!busy} onClick={() => setReview(undefined)}>
+                <button disabled={blocked} onClick={() => setReview(undefined)}>
                   Keep editing
                 </button>
                 <button
                   className="primary"
-                  disabled={!confirmed || !!busy}
+                  disabled={!confirmed || blocked}
                   onClick={() =>
                     void run(
                       action
@@ -269,7 +372,7 @@ export default function Setup({
                         : "Saving reviewed connection",
                       async () => {
                         if (action) {
-                          await request("setup_action_confirm", {
+                          await setupRequest("setup_action_confirm", {
                             draft,
                             action,
                             digest: review.digest,
@@ -277,7 +380,7 @@ export default function Setup({
                           await poll("setup_action_poll");
                           setReview(undefined);
                         } else {
-                          const result = await request<{
+                          const result = await setupRequest<{
                             message: string;
                             source: string | null;
                             workspace: Workspace;

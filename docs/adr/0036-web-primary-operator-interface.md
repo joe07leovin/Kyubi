@@ -30,9 +30,9 @@ presentation scope, not removal of file interfaces, validation or revision evide
 
 ```mermaid
 flowchart LR
-    WEB["Proposed bundled web UI"] --> LOCAL["Proposed secured loopback transport"]
+    WEB["Primary bundled web UI"] --> LOCAL["Authenticated loopback transport"]
     LOCAL --> APP["Rust application services"]
-    OLD["Existing CLI/TUI"] --> APP
+    OLD["CLI / retained TUI callers"] --> APP
     APP --> PORTS["Existing configuration / read / command boundaries"]
     PORTS --> ADAPTERS["Infrastructure and protocol/vendor adapters"]
 ```
@@ -61,3 +61,13 @@ Diagram structure reviewed; rendered Mermaid not inspected. Implementation and
 acceptance remain pending, with specific security/dependency/budget decisions in r1.
 
 Approval evidence: User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+## Confirmed migration direction — 2026-11-09
+
+User explicitly confirmed web primary, CLI administration/recovery and frozen
+legacy TUI development, then requested “proceed to port to web”. Existing TUI
+behavior remains supported; new operator features are built once in web over the
+same Rust services. This takes effect now, rather than waiting for full migration
+acceptance. It changes presentation obligations, not file interfaces, safety,
+review or actual end-to-end acceptance. The existing diagram's OLD node denotes
+preserved callers, not a parallel feature implementation requirement.

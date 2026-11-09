@@ -9,6 +9,18 @@ For tool-neutral onboarding, navigation and contributor/agent handoffs, follow
 [AI_PLAYBOOK.md](AI_PLAYBOOK.md). This file remains engineering-policy authority;
 the playbook and thin tool entry points do not replace its complete contracts.
 
+## Current interface decision — 2026-11-09
+
+The user explicitly confirmed web as the operator interface and requested porting
+remaining workflows to it. Web owns new connection/settings/mapping/operations/
+business/model/ontology UI. CLI remains administration, automation and recovery.
+Existing TUI behavior/data are preserved but new TUI feature development is frozen.
+New web features do not require matching terminal screens. File/common-UI parity
+below means file/web for new work; retain existing file and TUI callers. This
+supersedes older TUI-delivery wording, not safety, approval or verification gates.
+See ADR 0036 and the approved web parent/child designs. No LLM rendering engine,
+new framework, pipeline canvas or broad runtime rewrite is authorised by this decision.
+
 ## Mandatory workflow for every development pass
 
 This applies to every developer, human or agent, and every bug fix, feature,
@@ -77,7 +89,7 @@ explicit user-visible outcome; it is not automatically a completed milestone.
   and deployment-tuning literals. Use validated settings and injected ports.
 - Check SOLID, cohesion, coupling and dependency direction in the actual diff.
   Calling a class generic or exposing a trait does not establish loose coupling.
-- Include the shared TUI design, all relevant states, actionable errors and
+- Include the shared web design, all relevant states, actionable errors and
   structured presentation in the same pass. Reuse the application action across
   interfaces; do not implement separate policy in a screen or transport handler.
 - Preserve existing data/callers and safety guarantees. Exercise failure,
@@ -96,10 +108,10 @@ rather than copying them. No new reporting service is required.
 |---|---|
 | Scope and ownership | Correct private checkout; only this pass's files; existing edits preserved. |
 | Agnosticism and coupling | Shared capability/adapter/composition boundaries identified; dependencies point inward; another adapter does not require shared UI/domain/runtime edits. |
-| Configuration | Every affected tunable has a declared setting, unit, validation, authority, file/TUI access and activation behavior; remaining literals are classified under the contract below. |
+| Configuration | Every affected tunable has a declared setting, unit, validation, authority, file/web access and activation behavior; remaining literals are classified under the contract below. |
 | Adapter extensibility | For adapter-host/setup changes, installed-package discovery, shared wizard and lifecycle evidence meet the plug-and-play contract below; a trait alone is insufficient. |
 | Reuse | Existing mechanisms reused; no parallel implementation of durability, certificates, retries, policy or lifecycle. Claimed shared features work with two materially different consumers. |
-| Operator outcome and TUI | Acceptance path works through its normal entry point; consistent design/states; no raw JSON in ordinary flows; reopen/activation/collection evidence where relevant. |
+| Operator outcome and web | Acceptance path works through its normal entry point; consistent design/states; no raw JSON in ordinary flows; reopen/activation/collection evidence where relevant. |
 | Safety and compatibility | Existing formats/data/callers preserved; WAL, approvals, independent readback, ownership and ambiguous outcomes protected where affected. |
 | Security and resource bounds | Secret handling, trust/encryption, memory/queue/disk growth, timeouts, concurrency and cancellation reviewed where affected. |
 | Verification | Required scoped gates passed; regression and original-workflow evidence recorded; failures diagnosed and qualification gaps named. |
@@ -190,7 +202,7 @@ flowchart LR
   settings, limits, capacities, retries, timeouts, refresh/poll intervals, paths,
   endpoints and tunable presentation. This applies to every affected language,
   adapter and platform, not just the Rust host or currently used demo.
-- Provide a settings-file interface and the common TUI interface over the same
+- Provide a settings-file interface and the common web interface over the same
   validated schema and update action. Declare the single revision authority for
   each setting and its precedence explicitly. A database or a bootstrap-only
   asset is not a substitute for the requested operator settings-file workflow.
@@ -212,7 +224,7 @@ flowchart LR
   test fixture; or unresolved. Fixed definitions must be named/owned where that
   clarifies their meaning. A safety ceiling must have a documented invariant;
   do not relabel an arbitrary operating default as a ceiling to avoid configuring it.
-- Acceptance includes a non-default value through file and TUI, shared validation
+- Acceptance includes a non-default value through file and web, shared validation
   and stale-edit rejection, reopen/restart, actual consumer behavior and visible
   invalid/missing/corrupt-store handling on disposable state. Merely storing a
   value does not prove its consumer uses it. Test precedence and migration when
@@ -334,7 +346,7 @@ enforcement or prove the implementation now complies.
   semantic mappings are reviewed, versioned derivations. Custom fields and schema
   drift must be connection/resource scoped, not hardcoded around one CMMS.
 
-## 4. Consistent TUI in every pass
+## 4. Consistent operator UX in every pass
 
 ### Current web direction and shared presentation requirements (2026-11-09)
 
@@ -374,6 +386,9 @@ do not use the legacy terminal guidance below to justify another broad visual pa
   capacities and show overload/catch-up honestly.
 
 ### Existing terminal behaviour to preserve
+
+The following describes retained terminal behavior only. It does not require
+terminal changes in web passes or authorize new TUI feature development.
 
 - Apply a Material-inspired design adapted to terminals in every operator-facing
   change. UX is part of completion, not a separate cleanup milestone.

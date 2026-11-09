@@ -40,7 +40,7 @@ These are review instructions, not claims of an automated hook or CI gate.
   consumers and evidence; existing proven consumers count. A narrow adapter fix
   need not build a new protocol. Do not claim sharing from a trait or fixture alone.
 - [ ] Declare affected tunables: name, meaning/unit, default asset, range, owner,
-  secret treatment, revision authority, file/TUI paths and activation. Capture a
+  secret treatment, revision authority, file/web paths and activation. Capture a
   validated snapshot; no hot-path SQL/file lookup or silent fallback.
 - [ ] Classify remaining literals as policy, immutable protocol/format/math,
   structural arithmetic or test-only fixtures. Renaming a tunable to a constant
@@ -70,7 +70,7 @@ These are review instructions, not claims of an automated hook or CI gate.
 - [ ] Review memory/queue/disk growth, limits, credentials, concurrency, failure,
   cancellation, stale/duplicate requests and restart/recovery where affected.
   Use disposable fixtures for writes and failure tests; keep secrets out of logs.
-- [ ] Include consistent TUI states and structured presentation in the same pass:
+- [ ] Include consistent web states and structured presentation in the same pass:
   loading, empty, success, validation, failure, clear focus/actions and honest
   activation. No raw JSON in normal operator flows; explicit diagnostics/export
   are separate. State which keyboard/backend/render/manual checks were performed.
@@ -94,7 +94,7 @@ These are review instructions, not claims of an automated hook or CI gate.
   contention warrants it; do not leave competing unnecessary Cargo runs queued.
 - [ ] Diagnose a failed check before retrying. After a pass, repeat/widen checks only
   for a new change, failure or unresolved concern, and record that reason.
-- [ ] Recheck the original normal CLI/TUI workflow and actual consumer, not only
+- [ ] Recheck the original normal web/CLI workflow and actual consumer, not only
   isolated controllers, stored values or a new fixture. Unselected optional/live
   tests are not qualification; functional checks do not establish soak/hardware.
 - [ ] Documentation-only pass: validate content, local links, coverage, whitespace
@@ -120,3 +120,17 @@ These are review instructions, not claims of an automated hook or CI gate.
   Do not call a supporting slice the completed parent workflow. Continue the next
   already-authorized item by preparing/presenting its design; wait for explicit
   design approval before development. No fictional background work.
+
+Current interface authority: rules.md and ADR 0036. Web is primary; CLI is for
+administration/recovery; legacy TUI feature development is frozen. Do not build
+new web functionality twice or require new TUI screens for completion.
+
+```mermaid
+flowchart LR
+    RULES["Current rules and approved story/design"] --> BUILD["Port web UI over existing Rust actions"]
+    BUILD --> CHECK["Scoped tests and real operator workflow"]
+    CHECK --> DELIVER["Evidence, commit and private delivery"]
+```
+
+The arrows describe contributor work; they do not introduce a runtime pipeline.
+Diagram structure checked; rendered preview not inspected.

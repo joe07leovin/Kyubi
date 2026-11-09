@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 mod catalogue;
+#[cfg(test)]
+mod runtime_tests;
 use catalogue::Catalogue;
 
 /// Composition-injected ports. Slow calls run only on the management worker.
@@ -45,6 +47,11 @@ pub struct Services {
     saved: bool,
     preview: Option<String>,
     catalogue_error: Option<String>,
+    runtime_job: u64,
+    runtime_pending: bool,
+    runtime_result: Option<Result<Value, String>>,
+    setup_generation: u64,
+    setup_context: Option<String>,
 }
 impl Services {
     /// Resume existing retained state without saving or changing active collection.
@@ -69,10 +76,38 @@ impl Services {
             saved,
             preview: None,
             catalogue_error: None,
+            runtime_job: 0,
+            runtime_pending: false,
+            runtime_result: None,
+            setup_generation: 0,
+            setup_context: None,
         })
     }
     fn workspace(&mut self) -> Result<&mut Box<dyn WorkspaceIo>, String> {
         self.ports.workspace.as_mut().map_err(|e| e.clone())
+    }
+    fn start_runtime(
+        &mut self,
+        edit: Option<kyubi_core::configuration::SettingsEdit>,
+    ) -> Result<Value, String> {
+        if self.runtime_pending {
+            if edit.is_some() {
+                return Err(
+                    "Runtime settings operation in progress; read its result before retrying"
+                        .into(),
+                );
+            }
+        } else {
+            let next = self
+                .runtime_job
+                .checked_add(1)
+                .ok_or("Runtime job identity exhausted; reopen web")?;
+            self.workspace()?.start_settings(edit)?;
+            self.runtime_job = next;
+            self.runtime_pending = true;
+            self.runtime_result = None;
+        }
+        Ok(json!({"pending":true,"job":self.runtime_job.to_string()}))
     }
     fn changed(&mut self) -> Result<(), String> {
         self.revision = self
@@ -81,6 +116,15 @@ impl Services {
             .ok_or("Session revision exhausted; reopen web")?;
         self.preview = None;
         Ok(())
+    }
+    fn bind_setup_context(&mut self) -> Result<String, String> {
+        self.setup_generation = self
+            .setup_generation
+            .checked_add(1)
+            .ok_or("Setup identity exhausted; reopen web")?;
+        let context = self.setup_generation.to_string();
+        self.setup_context = Some(context.clone());
+        Ok(context)
     }
     fn check_revision(&self, args: &Value) -> Result<(), String> {
         if args["revision"].as_u64() != Some(self.revision) {
@@ -254,6 +298,32 @@ impl Application for Services {
             return Err("Read-only catalogue: another editor owns the draft. Close that editor normally and restart web before editing.".into());
         }
         let args = request.arguments;
+        if args["new"].as_bool() == Some(true)
+            && self.setup_context.is_some()
+            && matches!(
+                request.operation.as_str(),
+                "setup_test" | "setup_review" | "setup_action_review"
+            )
+        {
+            self.workspace()?.reset_setup()?;
+            self.setup_context = None;
+        }
+        if matches!(
+            request.operation.as_str(),
+            "setup_test"
+                | "setup_poll"
+                | "setup_review"
+                | "setup_confirm"
+                | "setup_action_review"
+                | "setup_action_confirm"
+                | "setup_action_poll"
+        ) && args["context"].as_str() != self.setup_context.as_deref()
+        {
+            return Err(
+                "Setup target changed; reopen its settings before continuing. No action was taken."
+                    .into(),
+            );
+        }
         match request.operation.as_str() {
             "web_settings" => self.ports.web_settings.view(),
             "web_settings_review" => self.ports.web_settings.review(
@@ -270,6 +340,101 @@ impl Application for Services {
                 args["digest"].as_str().ok_or("Review settings first")?,
             ),
             "workspace" => Ok(self.metadata()),
+            "component_settings" => Ok(json!(self.workspace()?.component_settings()?)),
+            "setup_begin" => {
+                if args["context"].as_str() != self.setup_context.as_deref() {
+                    return Ok(json!({"reset":false}));
+                }
+                self.workspace()?.reset_setup()?;
+                self.setup_context = None;
+                Ok(json!({"reset":true}))
+            }
+            "setup_runtime_load" => self.start_runtime(None),
+            "setup_runtime_poll" => {
+                let job = self.runtime_job.to_string();
+                if args["job"].as_str() != Some(job.as_str()) || self.runtime_job == 0 {
+                    return Err(
+                        "Runtime settings job changed; reload desired settings before retrying"
+                            .into(),
+                    );
+                }
+                if let Some(result) = &self.runtime_result {
+                    return result.clone();
+                }
+                if let Some(result) = self.workspace()?.poll_settings() {
+                    self.runtime_pending = false;
+                    let encoded = result.map(|view| json!({"pending":false,"job":job,"view":{"revision":view.revision.to_string(),
+                        "fields":view.fields.into_iter().map(|f| json!({"name":f.name,"value":f.value.to_string(),"zeroAllowed":f.zero_allowed})).collect::<Vec<_>>()}}));
+                    self.runtime_result = Some(encoded.clone());
+                    encoded
+                } else {
+                    Ok(json!({"pending":true,"job":job}))
+                }
+            }
+            "setup_runtime_save" => {
+                if args["confirmed"].as_bool() != Some(true) {
+                    return Err("Review and explicitly confirm this runtime setting first".into());
+                }
+                let edit = kyubi_core::configuration::SettingsEdit {
+                    expected: args["expected"]
+                        .as_str()
+                        .ok_or("Load the desired revision first")?
+                        .parse()
+                        .map_err(|_| "Invalid expected revision")?,
+                    name: args["name"]
+                        .as_str()
+                        .ok_or("Choose a declared field")?
+                        .to_owned(),
+                    value: args["value"]
+                        .as_str()
+                        .ok_or("Use an unsigned decimal string")?
+                        .parse()
+                        .map_err(
+                            |_| "Enter a whole unsigned value within the supported integer range",
+                        )?,
+                };
+                self.start_runtime(Some(edit))
+            }
+            "setup_edit_connection" => {
+                let id = DeviceId::new(args["source"].as_str().ok_or("Choose a connection")?)
+                    .map_err(|e| e.to_string())?;
+                let (draft, immutable) = self.workspace()?.edit_connection_settings(&id)?;
+                let adapter = self
+                    .workspace()?
+                    .setup_adapters()?
+                    .into_iter()
+                    .find(|a| a.id == draft.adapter)
+                    .ok_or("Settings declaration unavailable")?;
+                let session = self.bind_setup_context()?;
+                Ok(
+                    json!({"adapter":adapter,"draft":draft,"immutable":immutable,"session":session,
+                    "context":{"summary":"Edit connection settings","details":[["Connection",id.as_str()],["Activation","Test, review and save. Check runtime activation separately."]]}}),
+                )
+            }
+            "setup_edit_component" => {
+                let editor = self.workspace()?.edit_component_settings(
+                    args["owner"].as_str().ok_or("Choose a settings owner")?,
+                )?;
+                let session = self.bind_setup_context()?;
+                Ok(
+                    json!({"adapter":editor.adapter,"draft":editor.draft,"immutable":[],"session":session,"context":Self::report(editor.context)}),
+                )
+            }
+            "setup_edit_source" => {
+                let key = SignalKey {
+                    device: DeviceId::new(args["source"].as_str().ok_or("Missing connection")?)
+                        .map_err(|e| e.to_string())?,
+                    address: ChannelAddress::new(
+                        args["address"].as_str().ok_or("Missing source address")?,
+                    )
+                    .map_err(|e| e.to_string())?,
+                };
+                let editor = self.workspace()?.edit_source_settings(&key)?;
+                let session = self.bind_setup_context()?;
+                Ok(
+                    json!({"adapter":editor.adapter,"draft":editor.draft,"immutable":[],"session":session,"context":Self::report(editor.context)}),
+                )
+            }
             "status" => (self.ports.status)(),
             "catalogue" => {
                 if let Some(error) = &self.catalogue_error {
@@ -435,6 +600,7 @@ impl Application for Services {
                     .filter(|c| !before.contains(&c.id));
                 let source = added.next().map(|c| c.id);
                 let source = if added.next().is_none() { source } else { None };
+                self.setup_context = None;
                 self.changed()?;
                 Ok(
                     json!({"message":message,"source":source.map(|id| id.to_string()),"workspace":self.metadata()}),

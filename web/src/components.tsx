@@ -127,10 +127,12 @@ export function DetailDialog({
   title,
   children,
   close,
+  canClose = true,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
+  canClose?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -146,12 +148,12 @@ export function DetailDialog({
       aria-label={title}
       onCancel={(event) => {
         event.preventDefault();
-        close();
+        if (canClose) close();
       }}
     >
       <header className="section-title">
         <h2>{title}</h2>
-        <button onClick={close}>
+        <button onClick={close} disabled={!canClose}>
           <Icon name="close" />
           Close
         </button>
