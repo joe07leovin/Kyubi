@@ -1,6 +1,13 @@
 # DESIGN-005 — Operate and truthful status, r1
 
-Status: Awaiting approval. Story: [005](../stories/2026-11-09-005-runtime-operations.md).
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Story: [005](../stories/2026-11-09-005-runtime-operations.md).
 Inherits [002 architecture/contracts](2026-11-09-002-web-operator-workspace.md).
 No code or approval evidence; proposed extension only.
 
@@ -43,3 +50,11 @@ active-revision or delivery instrumentation is backend work, not guessed UI data
 Before implementation-ready: fix transport DTO/redaction and per-metric evidence
 availability; declare snapshot/cache/poll budgets from owners. Story defines the
 focused gate. Diagram structure reviewed; rendering and actual flows Pending.
+
+## As-built review checkpoint
+
+This workspace now has an executable first review projection in the common web
+shell. The [parent as-built design](2026-11-09-002-web-operator-workspace.md#as-built-first-executable-review-slice)
+records actual ownership, security, policy, native ports and limitations. The
+child-specific proposed diagram and acceptance still describe the complete
+required outcome; a rendered page is not completion of those remaining flows.

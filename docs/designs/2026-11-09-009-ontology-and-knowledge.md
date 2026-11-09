@@ -1,6 +1,13 @@
 # DESIGN-009 — Ontology and documentary context, r1
 
-Status: Awaiting approval. Story: [009](../stories/2026-11-09-009-ontology-and-knowledge.md).
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Story: [009](../stories/2026-11-09-009-ontology-and-knowledge.md).
 Inherits [002 architecture/ADR/security/theme](2026-11-09-002-web-operator-workspace.md).
 Depends on [008 Model](2026-11-09-008-context-model.md). No approval or implementation.
 
@@ -64,3 +71,11 @@ ONT01 → bounded explorer/table; ONT02 → typed review/provenance; ONT03 → a
 document refs; ONT04 → impact/history and immutable originals. Use story's narrow
 gate. No new settings values or live data read now. Diagram structure reviewed;
 rendered/browser, data migration and security qualification remain Pending.
+
+## As-built review checkpoint
+
+This workspace now has an executable first review projection in the common web
+shell. The [parent as-built design](2026-11-09-002-web-operator-workspace.md#as-built-first-executable-review-slice)
+records actual ownership, security, policy, native ports and limitations. The
+child-specific proposed diagram and acceptance still describe the complete
+required outcome; a rendered page is not completion of those remaining flows.

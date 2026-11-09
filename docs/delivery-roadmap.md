@@ -6,15 +6,16 @@ Functional checks in [PASS-009](stories/2026-11-08-009-tui-visual-contract.md)
 do not establish accepted UX. The user selected web as the primary-interface
 direction and requested implementation planning rather than more prototypes.
 [Web parent and seven children](stories/2026-11-09-002-web-operator-workspace.md)
-and [architecture r1](designs/2026-11-09-002-web-operator-workspace.md) are Awaiting
-approval under [ADR 0036 proposal](adr/0036-web-primary-operator-interface.md).
-No production browser implementation is approved yet. Configuration, installed
+and [architecture r1](designs/2026-11-09-002-web-operator-workspace.md) were explicitly
+approved for implementation under [ADR 0036](adr/0036-web-primary-operator-interface.md).
+The first bundled native web review slice is being verified; full child workflows
+remain open in the parent evidence record. Configuration, installed
 adapters and generic business setup remain unfinished. Preserve CLI/TUI/data while
 the web shell and complete operator flows are built under approved designs.
 
 ```mermaid
 flowchart LR
-    DEMO["Current checkpoint: web-primary story/design review"] --> RECHECK["Approve architecture, secure packaged shell and shared theme"]
+    DEMO["Current checkpoint: approved native web review slice"] --> RECHECK["Secure bundled shell and shared theme; full acceptance open"]
     RECHECK --> CONFIG["1 Setup / approved Model schema / Configure / TQL"]
     CONFIG --> ADAPTER["2 Installed adapter lifecycle: unfinished"]
     CONFIG --> VIEWS["Operate / Inspect / Business / Model / Ontology child flows"]

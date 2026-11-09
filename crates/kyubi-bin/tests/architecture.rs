@@ -28,6 +28,7 @@ const ADAPTERS: &[&str] = &[
     "kyubi-connectors",
     "kyubi-checks",
     "kyubi-api",
+    "kyubi-web",
     "kyubi-ingest-json",
     "kyubi-mapping-csv",
     "kyubi-mapping-xlsx",
@@ -151,7 +152,7 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     for &adapter in ADAPTERS {
         let deps = normal_workspace_deps(ws[adapter], &ws);
         let mut allowed = BTreeSet::from([CORE.to_string()]);
-        if matches!(adapter, "kyubi-wal" | "kyubi-mqtt") {
+        if matches!(adapter, "kyubi-wal" | "kyubi-mqtt" | "kyubi-web") {
             allowed.insert(FS.to_string());
         }
         if adapter == "kyubi-connectors" {

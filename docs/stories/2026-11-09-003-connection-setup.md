@@ -1,6 +1,13 @@
 # PASS-2026-11-09-003 — Connection setup
 
-Status: Awaiting approval; r1 proposed, no implementation or approval evidence.
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Full acceptance remains open.
 Parent: [002 web workspace](2026-11-09-002-web-operator-workspace.md), complete
 WEB01–WEB12 and configuration/plug-and-play contracts apply without reduction.
 Design: [connection setup r1](../designs/2026-11-09-003-connection-setup.md).
@@ -46,3 +53,10 @@ normal browser flow; second-consumer proof only for corresponding shared claim.
 Pinned scoped Rust fmt/Clippy/tests if Rust changes; focused frontend tests only.
 No default full suites. All evidence Pending; no completion claim. Diagram structure
 and links checked for design preparation; rendering not inspected.
+
+## First executable review slice — current status
+
+The approved implementation now exposes this workspace through the native local
+web shell. See the [parent evidence record](2026-11-09-002-web-operator-workspace.md#first-executable-review-slice)
+for exact implemented paths, tests and qualification gaps. This child is **not Done**;
+its numbered criteria above retain the complete required workflow.

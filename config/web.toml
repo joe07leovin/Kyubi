@@ -1,0 +1,18 @@
+# Local web policy. File-owned; save/restart to activate. No remote binding.
+version = 1
+port = 0
+request_max_bytes = 262144
+response_max_bytes = 4194304
+queue_capacity = 8
+request_timeout_ms = 30000
+session_lifetime_seconds = 28800
+bootstrap_attempts = 12
+page_records = 80
+selection_records = 2000
+query_max_bytes = 1024
+catalogue_max_bytes = 67108864
+poll_interval_ms = 1000
+refresh_interval_ms = 5000
+debounce_ms = 250
+theme = "paper"
+density = "comfortable"

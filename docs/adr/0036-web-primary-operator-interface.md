@@ -1,6 +1,6 @@
 # ADR 0036 — Web as the primary Kyubi operator interface
 
-Status: Proposed, awaiting explicit design approval. Date: 2026-11-09.
+Status: Accepted direction/design r1 by explicit user approval on 2026-11-09; implementation in progress.
 Story: [002](../stories/2026-11-09-002-web-operator-workspace.md).
 Design: [r1 architecture](../designs/2026-11-09-002-web-operator-workspace.md).
 
@@ -59,3 +59,5 @@ full-scale catalogue, failed activation, stale edits, command uncertainty and
 independent readback. No declaration of completed migration before that evidence.
 Diagram structure reviewed; rendered Mermaid not inspected. Implementation and
 acceptance remain pending, with specific security/dependency/budget decisions in r1.
+
+Approval evidence: User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.

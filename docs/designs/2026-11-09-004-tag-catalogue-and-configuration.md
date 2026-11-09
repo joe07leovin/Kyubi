@@ -1,9 +1,16 @@
 # DESIGN-004 — Configure and indexed tag queries, r1
 
-Status: Awaiting approval. Story: [004](../stories/2026-11-09-004-tag-catalogue-and-configuration.md).
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Story: [004](../stories/2026-11-09-004-tag-catalogue-and-configuration.md).
 Inherits [002 architecture/ADR/theme/security](2026-11-09-002-web-operator-workspace.md).
 Dependencies: [setup](2026-11-09-003-connection-setup.md), [Model schema](2026-11-09-008-context-model.md).
-No implementation approval or code changes.
+Approved r1; see the parent as-built record for current implementation and remaining acceptance.
 
 ## Current evidence and designed boundary
 
@@ -79,3 +86,11 @@ Index catch-up and overload remain visible. Vary source count, tag count, event
 rate, payload size, selection size and churn in focused acceptance workloads.
 Declare tested capacity and configurable resource budgets per deployment profile;
 no fixed product tag-count assumption or unlimited-scale claim.
+
+## As-built review checkpoint
+
+This workspace now has an executable first review projection in the common web
+shell. The [parent as-built design](2026-11-09-002-web-operator-workspace.md#as-built-first-executable-review-slice)
+records actual ownership, security, policy, native ports and limitations. The
+child-specific proposed diagram and acceptance still describe the complete
+required outcome; a rendered page is not completion of those remaining flows.

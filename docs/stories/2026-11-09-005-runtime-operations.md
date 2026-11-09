@@ -1,6 +1,13 @@
 # PASS-2026-11-09-005 — Operate: runtime operations
 
-Status: Awaiting approval; r1 proposed. No approval/implementation evidence.
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Full acceptance remains open.
 Parent: [002](2026-11-09-002-web-operator-workspace.md); full WEB01–WEB12 applies.
 Design: [005 r1](../designs/2026-11-09-005-runtime-operations.md).
 Baseline/protected work and full parent contracts are recorded in 002.
@@ -30,3 +37,10 @@ gauge/typography tokens. No production changes in this pass. Scoped gate: affect
 StatusRead compatibility/freshness calculation + one populated and one stale
 browser workflow; no broad suite. OPS01–04 Pending. No liveness/soak/regulatory
 claim. Structure/link checks only for documentation; rendering uninspected.
+
+## First executable review slice — current status
+
+The approved implementation now exposes this workspace through the native local
+web shell. See the [parent evidence record](2026-11-09-002-web-operator-workspace.md#first-executable-review-slice)
+for exact implemented paths, tests and qualification gaps. This child is **not Done**;
+its numbered criteria above retain the complete required workflow.

@@ -1,8 +1,15 @@
 # DESIGN-007 — Business resources and governed actions, r1
 
-Status: Awaiting approval. Story: [007](../stories/2026-11-09-007-business-resources-and-actions.md).
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Story: [007](../stories/2026-11-09-007-business-resources-and-actions.md).
 Inherits [002 architecture, security, theme and ADR matrix](2026-11-09-002-web-operator-workspace.md).
-Parent references full CMMS roadmap; no approval or implementation evidence.
+Parent retains the full CMMS roadmap; r1 is approved, command workflow evidence remains pending.
 
 ## Existing evidence and proposed reuse
 
@@ -61,3 +68,11 @@ approve actual vendor transition/preconditions, least-privilege service profile,
 transport/intake DTOs and readback matcher; implement missing native composition
 inside approved scoped work. Full BUS acceptance remains open until those flows pass.
 Use story's focused gate. Diagram structurally checked; rendered/runtime Pending.
+
+## As-built review checkpoint
+
+This workspace now has an executable first review projection in the common web
+shell. The [parent as-built design](2026-11-09-002-web-operator-workspace.md#as-built-first-executable-review-slice)
+records actual ownership, security, policy, native ports and limitations. The
+child-specific proposed diagram and acceptance still describe the complete
+required outcome; a rendered page is not completion of those remaining flows.

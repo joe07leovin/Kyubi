@@ -1,6 +1,13 @@
 # PASS-2026-11-09-009 — Ontology: meaning, relationships and knowledge
 
-Status: Awaiting approval; r1 proposal, no implementation approval evidence.
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Full acceptance remains open.
 Parent: [002](2026-11-09-002-web-operator-workspace.md), complete WEB01–WEB12 applies.
 Design: [009 r1](../designs/2026-11-09-009-ontology-and-knowledge.md).
 Depends on stable Model IDs and original evidence links. Baseline/state in parent.
@@ -33,3 +40,10 @@ are settings, not hardcoded local folders. Gate: bounded relation review and lin
 authorization plus one document and cross-view evidence workflow, not full graph/ML
 suite. ONT01–04 Pending. No runtime change or document ingestion in this pass.
 Diagram structure reviewed, rendered evidence not claimed.
+
+## First executable review slice — current status
+
+The approved implementation now exposes this workspace through the native local
+web shell. See the [parent evidence record](2026-11-09-002-web-operator-workspace.md#first-executable-review-slice)
+for exact implemented paths, tests and qualification gaps. This child is **not Done**;
+its numbered criteria above retain the complete required workflow.

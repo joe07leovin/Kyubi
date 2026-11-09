@@ -1,6 +1,13 @@
 # PASS-2026-11-09-002 — Kyubi web operator workspace
 
-Status: Awaiting approval. Design r1; documentation prepared, implementation not started.
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first executable review slice in progress. Full acceptance remains open.
 
 ## Story, scope and approval
 
@@ -20,9 +27,9 @@ used only sample tags. No additional prototype is requested.
 Baseline verified: main, 90cb2d815c126af80d3a8e64a4ab6f91aab4890d,
 private origin ssh://git@ssh.github.com:443/joe07leovin/Kyubi.git.
 Preserve the existing settings.rs edit, user tools/local-demo.ps1, all runtime
-state, credentials and WALs. Scope now is stories/design/ADR for review only.
-The user's request authorizes preparing these documents, not developing r1.
-Approval record: none; present this revision in chat and await explicit approval.
+state, credentials and WALs. The preparation baseline was documentation-only; the approved implementation baseline is c820be3.
+The user explicitly approved development of the presented r1 package, as recorded above.
+Approval record: explicit r1 approval above; material changes still require discussion.
 Material architecture, safety, scope or acceptance changes require renewed review.
 
 ## Child stories and implementation dependency order
@@ -41,7 +48,7 @@ The common shell/theme/security is owned here, not duplicated in seven children.
 Build that foundation first. Configure depends on setup and the Model's approved
 schema contract; deliver that narrow Model capability before declaring Configure
 complete. Business actions depend on real command transport/readback qualification,
-not just Inspect navigation. Children remain individually unimplemented/unapproved.
+not just Inspect navigation. Children are approved for implementation; their full acceptance remains open.
 
 ```mermaid
 flowchart TD
@@ -127,7 +134,96 @@ document structure, not accepted UX, browser security or executable enforcement.
 Only rules/playbook navigation, roadmap/ADR reading guide and this review package
 are changed. No prototype, dependencies, services, Cargo/Docker tests, trust changes
 or device writes. Pre-existing settings.rs/local-demo.ps1 remain excluded.
-Story/designs remain Awaiting approval; runtime ACs remain UNIMPLEMENTED/Pending.
+Historical preparation status: Awaiting approval at that checkpoint; superseded by the explicit approval above. Runtime acceptance remains open until evidence below.
 The containing documentation commit/private push identifies this preparation;
 no implementation milestone tag. Next action is discussion of r1 and its named
 preimplementation security/contract/dependency decisions, not automatic coding.
+
+## First executable review slice
+
+Approved implementation baseline: main c820be36f6e7dd99945e01d698a86d6ded97a3ab,
+private origin `ssh://git@ssh.github.com:443/joe07leovin/Kyubi.git`.
+The user's subsequent request for Jest or Cypress is implemented with exact-pinned
+Jest and Testing Library; no second unit-test runner is needed. This is a working
+review checkpoint, not closure of WEB01–WEB12 or the seven child stories.
+
+| Parent criteria | Implemented evidence scope | Remaining acceptance |
+|---|---|---|
+| WEB01 | Native `target/debug/kyubi-web.exe` serves committed static assets without a Node service; main `kyubi web` entry shares composition. Existing original config/draft/settings hashes protected during rehearsal. | Clean-machine release packaging and other-platform qualification. |
+| WEB02 | Persistent six-workspace navigation, Configure kept mounted, setup back retains fields; meaning editor preserves original identity scope. | Other workspace local filter persistence and all child editing workflows. |
+| WEB03 | New semantic central theme, readable type/line-height/weight, compact review areas, real populated screenshots. | User visual acceptance; no automated visual test can provide it. |
+| WEB04 | Central SCSS defaults; AST/SCSS source checks, deliberate violation regression and actual DOM style/style-tag checks; paper/ink and comfortable/compact settings. | Broader future component/dependency coverage; no universal enforcement claim. |
+| WEB05 | SQLite FTS metadata index; bounded server pages and explicit selected-ID budget; varied 128/4096/20000-entry fixtures; existing real retained catalogue displayed. | Full TQL, query-bound cursors, virtualized scrolling and independently varied rate/payload/source resource traces. |
+| WEB06 | Existing legacy fields explicitly labelled; original names remain in projection; retained field edits bound to original selection/revision. | Approved company schema import, inline required-field validation, schema choice/review and drift workflow. |
+| WEB07 | UI renders existing adapter declarations and calls native setup/test/action review ports without vendor switches. | Full installed native/external package lifecycle, generic business connection flow and second materially different live consumer proof. |
+| WEB08 | Loading/empty/failure/retained forms, read-only edit ownership, stale/unknown observations; stale data never presented as current liveness. | Cancellation/recovery/device-failure qualification for every child path. |
+| WEB09 | Existing draft review/apply ports and backend revision checks retained; no automatic command retry or new device-write permission. | Actual configuration activation and all governed business command/independent-readback browser workflows. |
+| WEB10 | Exact loopback Host/Origin checks, cookie plus memory proof, one-use pairing/replay refusal, body/result/error/queue budgets, single worker. | Extended overload/expiry/cancellation traces and threat-model qualification; no remote/multi-user claim. |
+| WEB11 | Lazy route chunks, independent port reads through bounded transport, stale read cancellation, periodic refresh rather than per-event React updates. | High-rate workload/recovery measurements, broader caching and interaction traces. |
+| WEB12 | Explicit labels/focus/keyboard, token typography, responsive shell; settings labels corrected through actual browser evidence. | Full accessibility/contrast/zoom/touch review. |
+
+### Focused gate and failure diagnoses
+
+Use the pinned Rust toolchain, one existing target directory,
+CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2 and KYUBI_SKIP_DOCKER_TESTS=1.
+Only focused tests and affected-crate Clippy were selected; no ignored,
+whole-workspace, Docker or hardware test was run in this slice.
+
+- `web`: TypeScript noEmit, source styling guard and Jest runInBand.
+  `data/web-jest.log`: eight tests passed in three files. Tests cover selection
+  clearing, retained setup/meaning edits, failure/loading/empty states, explicit
+  review confirmation, freshness aging and deliberate styling violations.
+- `cargo test --locked -p kyubi-web --lib workspace::catalogue::tests`:
+  two passed, `data/web-catalogue-tests.log`; varied cardinality, bounded pages,
+  invalid/injected queries and failed index replacement retaining prior projection.
+- `cargo test --locked -p kyubi-web --test local_security`: two passed,
+  `data/web-security-tests.log`; Host/Origin/auth/CSRF/replay/cookie-only refusal,
+  response budget including oversized errors, and stale/invalid/corrupt policy.
+- `cargo build --locked -p kyubi-bin --bin kyubi-web`: native companion build,
+  `data/web-build.log`. Affected `kyubi-web` and `kyubi-bin` all-target Clippy
+  with -D warnings, `data/web-clippy.log`; final transport-only follow-up is in
+  `data/web-clippy-final.log`. cargo fmt --all --check and explicit entry.rs
+  rustfmt are the formatting gate (include-file composition needs the explicit check).
+- Actual Edge rehearsal invokes the companion with marked disposable state,
+  checks real catalogue and six pages, saves a fixture draft, rejects stale edits,
+  reviews non-default web settings and restarts to check actual theme consumers.
+  `data/web-browser-smoke.log` / fixture browser result record the final outcome;
+  no device writes, certificate grants, collection apply or production-state edits.
+
+Failures were diagnosed before reruns: malformed bundled TOML was corrected;
+SHA-256 formatting uses the existing Hash32 type; SQLite integer conversions are
+checked; TypeScript was pinned to the compiler API used by the AST guard; browser
+screenshot caret manipulation was disabled to avoid test-injected inline attributes;
+settings labels gained explicit htmlFor/id associations. The real browser also
+identified `/favicon.ico` returning 404; the local transport now explicitly returns
+204 for that browser request. Clean-console checks remain enabled.
+
+### Rules review and carried-forward gates
+
+| Gate | Review result |
+|---|---|
+| Scope/ownership | PASS for this checkpoint: private main/origin verified; original settings.rs and user local-demo.ps1 excluded; state/credentials/WAL untouched by implementation. |
+| Agnosticism/coupling | PASS for presentation/transport: no vendor-name dispatch; existing ports injected; adapters retain protocol behavior. Full plug-and-play proof remains OPEN. |
+| Configuration | PASS for declared web policy file/UI/review/restart paths; old policy authority preserved. TUI parity/new policy migration and full parent configuration closure remain OPEN, not waived. |
+| Adapter extensibility | OPEN: installed external lifecycle and second live implementation are not established by rendering declarations. |
+| Reuse | PASS within slice: existing workspace, status, evidence, filesystem leases and core revision actions reused. No claim that a new common live adapter capability is qualified. |
+| Operator outcome/UX | Executable review slice only; full child acceptance and user visual review OPEN. |
+| Safety/compatibility | PASS for no new device writes/WAL formats and preserved existing authorities; action/readback qualification OPEN. |
+| Security/resources | Focused boundary checks pass; broad load/soak/remote qualification OPEN. |
+| Verification | Scoped checks as above; browser final outcome must pass before delivery of this checkpoint. Full parent gates remain OPEN. |
+| Documentation/delivery | As-built design, setting declarations and README updated; Mermaid structure/link checks, no rendered Mermaid claim. Checkpoint commit/private delivery recorded by Git. |
+
+No child is Done. The next development work remains inside the approved child
+contracts, starting with reviewed company-schema configuration and completing the
+actual setup/activation path. A diagram, port or successful page is not substituted
+for those operator outcomes. This checkpoint may be committed for review without
+claiming configuration, adapter hosting, business actions or the parent complete.
+
+Final native browser result: PASS, `data/web-browser-fixture/browser-final/result.json`.
+Actual retained catalogue: 5,444 entries (observed fixture baseline, not a cap),
+readOnly=false on disposable state; draft save and stale-edit refusal verified.
+Original channels.toml, workspace-draft.json and settings.db hashes were unchanged.
+The original locked TUI executable was never replaced or terminated. Screenshots
+were inspected for Configure and Operate; this remains developer review, not user
+visual acceptance. Final formatting and affected-crate Clippy passed. No release
+or full-parent-completion tag is warranted for this partial review checkpoint.

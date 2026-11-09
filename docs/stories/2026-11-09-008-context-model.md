@@ -1,6 +1,13 @@
 # PASS-2026-11-09-008 — Model: company schemas and mapping contracts
 
-Status: Awaiting approval; r1 proposed. No development approval evidence.
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Full acceptance remains open.
 Parent: [002](2026-11-09-002-web-operator-workspace.md), complete WEB01–WEB12 and
 configuration acceptance. Design: [008 r1](../designs/2026-11-09-008-context-model.md).
 Parent records verified baseline and preserved state. No schema migration now.
@@ -33,3 +40,10 @@ budgets and operator choices are declared settings. No credentials in imports.
 Gate: schema validation/diff/CAS plus file/UI import→approve→Configure map→reopen;
 affected consumer tests only. All MOD evidence Pending. Documentation checks only
 this pass; diagram structure reviewed, rendering not inspected. ML deferred.
+
+## First executable review slice — current status
+
+The approved implementation now exposes this workspace through the native local
+web shell. See the [parent evidence record](2026-11-09-002-web-operator-workspace.md#first-executable-review-slice)
+for exact implemented paths, tests and qualification gaps. This child is **not Done**;
+its numbered criteria above retain the complete required workflow.

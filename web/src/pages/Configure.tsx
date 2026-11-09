@@ -1,0 +1,595 @@
+import { useEffect, useRef, useState } from "react";
+import type { Catalogue, Signal, Workspace } from "../types";
+import { identity, request, useDebounced, useResource } from "../api";
+import {
+  Chip,
+  Details,
+  Empty,
+  Loading,
+  Message,
+  PageTitle,
+} from "../components";
+import Setup from "./Setup";
+import WebSettings from "./WebSettings";
+type Props = { workspace: Workspace; update: (value: Workspace) => void };
+export default function Configure({ workspace, update }: Props) {
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [source, setSource] = useState("");
+  const [settings, setSettings] = useState(false);
+  const [selected, setSelected] = useState<Map<string, Signal>>(new Map());
+  const [detail, setDetail] = useState<Signal>();
+  const [edit, setEdit] = useState(false);
+  const [editScope, setEditScope] = useState<{
+    ids: { source: string; address: string }[];
+    revision: number;
+  }>();
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [review, setReview] = useState<{ summary: string; revision: number }>();
+  const [confirmed, setConfirmed] = useState(false);
+  const running = useRef(true);
+  useEffect(
+    () => () => {
+      running.current = false;
+    },
+    [],
+  );
+  const debounced = useDebounced(query, workspace.policy.debounce_ms);
+  const result = useResource<Catalogue>("catalogue", {
+    query: debounced,
+    offset,
+    revision: workspace.revision,
+  });
+  useEffect(() => {
+    setOffset(0);
+  }, [debounced, workspace.revision]);
+  const rows = result.data?.records || [];
+  const visible = new Set(rows.map(identity));
+  const hidden = [...selected.keys()].filter((key) => !visible.has(key)).length;
+  const act = async (label: string, action: () => Promise<void>) => {
+    setError("");
+    setBusy(label);
+    try {
+      await action();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Operation failed");
+    } finally {
+      if (running.current) setBusy("");
+    }
+  };
+  const discover = () =>
+    act("Discovering data", async () => {
+      await request("discover", { source, revision: workspace.revision });
+      let done = false;
+      while (!done && running.current) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, workspace.policy.poll_interval_ms),
+        );
+        const state = await request<{
+          pending: boolean;
+          workspace?: Workspace;
+        }>("poll_discovery");
+        done = !state.pending;
+        if (state.workspace) update(state.workspace);
+      }
+    });
+  const chooseMany = (signals: Signal[], on: boolean) => {
+    setError("");
+    const next = new Map(selected);
+    for (const signal of signals) {
+      if (on) next.set(identity(signal), signal);
+      else next.delete(identity(signal));
+    }
+    if (next.size > workspace.policy.selection_records) {
+      setError(
+        "This edit session has reached its configured selection budget. Apply or clear this selection before selecting another group.",
+      );
+      return;
+    }
+    setSelected(next);
+  };
+  const choose = (signal: Signal, on: boolean) => chooseMany([signal], on);
+  const modify = (extra: Record<string, unknown>) =>
+    act("Updating draft", async () => {
+      const next = await request<Workspace>("edit", {
+        ids: [...selected.values()].map(({ source, address }) => ({
+          source,
+          address,
+        })),
+        revision: workspace.revision,
+        ...extra,
+      });
+      update(next);
+      if (extra.fields) {
+        setEdit(false);
+        setEditScope(undefined);
+        setFields({});
+      }
+      setReview(undefined);
+    });
+  return (
+    <>
+      <section hidden={!adding}>
+        <Setup
+          workspace={workspace}
+          close={() => setAdding(false)}
+          update={(value) => {
+            update(value);
+            setAdding(false);
+          }}
+        />
+      </section>
+      <section hidden={adding}>
+        <PageTitle
+          eyebrow="CONFIGURE · F1"
+          title="Connections and data"
+          description="Choose what Kyubi collects, review its meaning and activate an exact revision."
+          actions={
+            <>
+              <button onClick={() => setSettings(!settings)}>
+                Interface settings
+              </button>
+              <button
+                className="primary"
+                onClick={() => setAdding(true)}
+                disabled={!!busy}
+              >
+                Add connection
+              </button>
+            </>
+          }
+        />
+        {settings && <WebSettings close={() => setSettings(false)} />}
+        {workspace.readOnly && (
+          <Message>
+            Read-only retained catalogue: another editor owns the workspace
+            draft. You can search and inspect here. Close that editor normally
+            and restart web before saving or activating changes.
+          </Message>
+        )}
+        {workspace.workspaceError && (
+          <Message error>
+            {workspace.workspaceError} Close the other workspace editor
+            normally, then restart the web interface. Your data has not been
+            changed.
+          </Message>
+        )}
+        {error && <Message error>{error}</Message>}
+        {workspace.connections.length > 0 && (
+          <>
+            <div className="section-title">
+              <h2>Your connections</h2>
+              <span className="secondary">
+                Configured does not mean connected
+              </span>
+            </div>
+            <div className="connection-list">
+              {workspace.connections.map((connection) => (
+                <button
+                  className="connection-button"
+                  key={connection.id}
+                  onClick={() => setSource(connection.id)}
+                  aria-pressed={source === connection.id}
+                >
+                  <span>{connection.id}</span>
+                  <Chip>Configured</Chip>
+                </button>
+              ))}
+            </div>
+            <div className="actions">
+              <label>
+                Discover from
+                <select
+                  value={source}
+                  onChange={(event) => setSource(event.target.value)}
+                >
+                  <option value="">Choose a connection</option>
+                  {workspace.connections.map((connection) => (
+                    <option key={connection.id}>{connection.id}</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                onClick={() => void discover()}
+                disabled={!source || !!busy || workspace.readOnly}
+              >
+                Discover data
+              </button>
+              {busy && (
+                <button
+                  onClick={() =>
+                    void request("cancel")
+                      .then(() => setBusy(""))
+                      .catch((error) => setError(error.message))
+                  }
+                >
+                  Cancel discovery
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        {busy && <Loading>{busy}…</Loading>}
+        {!workspace.hasDraft ? (
+          <Empty
+            title="Choose a connection to discover data"
+            action={
+              !workspace.connections.length ? (
+                <button onClick={() => setAdding(true)}>
+                  Add your first connection
+                </button>
+              ) : undefined
+            }
+          >
+            Discovery reads source metadata. It does not enable collection,
+            approve mappings or grant write access.
+          </Empty>
+        ) : (
+          <>
+            <div className="section-title">
+              <h2>Signal catalogue</h2>
+              <span className="secondary">
+                {workspace.total.toLocaleString()} retained entries ·{" "}
+                {workspace.saved ? "Draft saved" : "Unsaved draft"}
+              </span>
+            </div>
+            <div className="toolbar">
+              <label className="grow">
+                Search catalogue
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={
+                    'Find a name, or source:"connection name" collect:on'
+                  }
+                />
+              </label>
+              <button onClick={result.reload} disabled={!!busy}>
+                Refresh view
+              </button>
+            </div>
+            <details>
+              <summary>Query help and catalogue scope</summary>
+              <p className="secondary">
+                Text uses the catalogue full-text index. Exact field filters:
+                source, name, equipment, site, area, unit, collect and mapping.
+                Combine with AND; quote values containing spaces. This first
+                query version does not support OR, NOT or groups. It searches
+                metadata, not live values or the WAL.
+              </p>
+            </details>
+            <div className="selection-bar">
+              <span>
+                {selected.size} selected
+                {hidden ? ` · ${hidden} outside this page` : ""}
+              </span>
+              <button
+                onClick={() => setSelected(new Map())}
+                disabled={!selected.size}
+              >
+                Clear selection
+              </button>
+              <button
+                disabled={!selected.size || !!busy || workspace.readOnly}
+                onClick={() => void modify({ collect: true })}
+              >
+                Enable collection
+              </button>
+              <button
+                disabled={!selected.size || !!busy || workspace.readOnly}
+                onClick={() => void modify({ collect: false })}
+              >
+                Disable collection
+              </button>
+              <button
+                disabled={
+                  (!selected.size && !editScope) || !!busy || workspace.readOnly
+                }
+                onClick={() => {
+                  if (!editScope)
+                    setEditScope({
+                      ids: [...selected.values()].map(
+                        ({ source, address }) => ({ source, address }),
+                      ),
+                      revision: workspace.revision,
+                    });
+                  setEdit(true);
+                }}
+              >
+                Edit meaning
+              </button>
+            </div>
+            {result.error && <Message error>{result.error}</Message>}
+            {result.loading ? (
+              <Loading>Searching indexed catalogue…</Loading>
+            ) : (
+              <div className={detail ? "content-grid" : ""}>
+                <div>
+                  <div className="table-wrap">
+                    <table className="tag-table">
+                      <thead>
+                        <tr>
+                          <th>
+                            <input
+                              type="checkbox"
+                              aria-label="Select this page"
+                              checked={
+                                rows.length > 0 &&
+                                rows.every((row) => selected.has(identity(row)))
+                              }
+                              onChange={(event) => {
+                                const on = event.target.checked;
+                                chooseMany(rows, on);
+                              }}
+                            />
+                          </th>
+                          <th>Signal / source</th>
+                          <th>Equipment</th>
+                          <th>Collect</th>
+                          <th>Mapping</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr
+                            key={identity(row)}
+                            aria-selected={selected.has(identity(row))}
+                          >
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${row.name}`}
+                                checked={selected.has(identity(row))}
+                                onChange={(event) =>
+                                  choose(row, event.target.checked)
+                                }
+                              />
+                            </td>
+                            <td>
+                              <button
+                                className="link-button tag-name"
+                                onClick={() => setDetail(row)}
+                              >
+                                {row.name}
+                              </button>
+                              <div className="tag-source">{row.source}</div>
+                            </td>
+                            <td>{row.equipment || "Unassigned"}</td>
+                            <td>
+                              <Chip
+                                tone={row.collect === "on" ? "good" : "neutral"}
+                              >
+                                {row.collect === "on" ? "Enabled" : "Off"}
+                              </Chip>
+                            </td>
+                            <td>
+                              {row.mapping === "Confirmed"
+                                ? "Reviewed"
+                                : row.mapping === "Ignore"
+                                  ? "Excluded"
+                                  : "Needs review"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!rows.length && (
+                    <Empty title="No catalogue entries match">
+                      Change the search or discover metadata from another
+                      connection. Existing selections are retained until you
+                      clear them.
+                    </Empty>
+                  )}
+                  <div className="pagination">
+                    <span>
+                      {result.data?.total.toLocaleString()} matches · page{" "}
+                      {Math.floor(offset / workspace.policy.page_records) + 1}
+                    </span>
+                    <div className="actions">
+                      <button
+                        disabled={!offset}
+                        onClick={() =>
+                          setOffset(
+                            Math.max(0, offset - workspace.policy.page_records),
+                          )
+                        }
+                      >
+                        Previous
+                      </button>
+                      <button
+                        disabled={
+                          offset + workspace.policy.page_records >=
+                          (result.data?.total || 0)
+                        }
+                        onClick={() =>
+                          setOffset(offset + workspace.policy.page_records)
+                        }
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                {detail && (
+                  <aside className="detail-panel">
+                    <div className="section-title">
+                      <h2>Signal details</h2>
+                      <button onClick={() => setDetail(undefined)}>
+                        Close
+                      </button>
+                    </div>
+                    <Details
+                      rows={Object.entries(detail).map(([name, value]) => [
+                        name,
+                        value,
+                      ])}
+                    />
+                  </aside>
+                )}
+              </div>
+            )}
+            {edit && (
+              <section className="edit-panel">
+                <h2>
+                  Edit meaning for {editScope?.ids.length} selected signals
+                </h2>
+                <p className="secondary">
+                  Blank untouched fields stay unchanged. These are the existing
+                  workspace mapping fields; importing a company-owned schema is
+                  still being implemented.
+                </p>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void modify({
+                      fields,
+                      ids: editScope?.ids,
+                      revision: editScope?.revision,
+                    });
+                  }}
+                >
+                  <div className="form-grid">
+                    {[
+                      "site",
+                      "area",
+                      "unit",
+                      "equipment",
+                      "signal",
+                      "uom",
+                      "class",
+                      "measure",
+                      "batch_role",
+                    ].map((field) => (
+                      <label key={field}>
+                        {(
+                          {
+                            unit: "Process unit",
+                            uom: "Unit of measure",
+                            class: "Equipment class",
+                            batch_role: "Batch role",
+                          } as Record<string, string>
+                        )[field] || field}
+                        <input
+                          value={fields[field] || ""}
+                          onChange={(event) =>
+                            setFields((previous) => ({
+                              ...previous,
+                              [field]: event.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="form-actions">
+                    <button type="button" onClick={() => setEdit(false)}>
+                      Keep editing later
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFields({});
+                        setEditScope(undefined);
+                        setEdit(false);
+                      }}
+                    >
+                      Discard these field edits
+                    </button>
+                    <button className="primary" disabled={!!busy}>
+                      Update draft
+                    </button>
+                  </div>
+                </form>
+              </section>
+            )}
+            <div className="form-actions">
+              <button
+                disabled={!!busy || !!editScope || workspace.readOnly}
+                onClick={() =>
+                  void act("Saving draft", async () =>
+                    update(
+                      await request<Workspace>("save", {
+                        revision: workspace.revision,
+                      }),
+                    ),
+                  )
+                }
+              >
+                Save draft
+              </button>
+              <button
+                className="primary"
+                disabled={!!busy || !!editScope || workspace.readOnly}
+                onClick={() =>
+                  void act("Validating revision", async () => {
+                    setReview(
+                      await request("review", { revision: workspace.revision }),
+                    );
+                    setConfirmed(false);
+                  })
+                }
+              >
+                Review changes
+              </button>
+            </div>
+            {review && (
+              <section className="review-panel">
+                <h2>Review configuration changes</h2>
+                <p className="review-lines">{review.summary}</p>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={confirmed}
+                    onChange={(event) => setConfirmed(event.target.checked)}
+                  />
+                  I reviewed this exact revision and its activation
+                  requirements.
+                </label>
+                <div className="form-actions">
+                  <button onClick={() => setReview(undefined)}>
+                    Keep editing
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={
+                      !confirmed ||
+                      !!busy ||
+                      review.revision !== workspace.revision
+                    }
+                    onClick={() =>
+                      void act("Applying reviewed revision", async () => {
+                        update(
+                          await request<Workspace>("apply", {
+                            revision: review.revision,
+                            confirmed: true,
+                          }),
+                        );
+                        setReview(undefined);
+                      })
+                    }
+                  >
+                    Apply reviewed revision
+                  </button>
+                </div>
+              </section>
+            )}
+            <details>
+              <summary>Workspace provenance and limits</summary>
+              <p className="secondary">{workspace.notice}</p>
+              <p className="secondary">
+                Catalogue metadata is not a live reading. Desired collection and
+                the collector’s active revision must be checked separately in
+                Operate.
+              </p>
+            </details>
+          </>
+        )}
+      </section>
+    </>
+  );
+}

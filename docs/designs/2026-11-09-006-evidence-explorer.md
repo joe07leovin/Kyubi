@@ -1,8 +1,15 @@
 # DESIGN-006 — Inspect and indexed evidence, r1
 
-Status: Awaiting approval. Story: [006](../stories/2026-11-09-006-evidence-explorer.md).
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; first review implementation in progress. Story: [006](../stories/2026-11-09-006-evidence-explorer.md).
 Inherits [002 architecture/ADR/security/theme](2026-11-09-002-web-operator-workspace.md).
-No implementation approval or source change.
+Approved r1; current evidence-view implementation and limits are recorded in the parent.
 
 Reuse [EvidenceRead](../../crates/kyubi-core/src/inspect.rs) and
 [inspection adapter](../../crates/kyubi-bin/src/inspect.rs). ADR 0028 already bounds
@@ -44,3 +51,11 @@ an index cryptographic verification. Before implementation-ready: approve index
 schema/version/migration, cost/disk budgets, retention watermark and transport DTOs.
 Story fixes narrow tests; code/format/platform qualification Pending. Diagram
 structure reviewed against ownership; Mermaid rendering not inspected.
+
+## As-built review checkpoint
+
+This workspace now has an executable first review projection in the common web
+shell. The [parent as-built design](2026-11-09-002-web-operator-workspace.md#as-built-first-executable-review-slice)
+records actual ownership, security, policy, native ports and limitations. The
+child-specific proposed diagram and acceptance still describe the complete
+required outcome; a rendered page is not completion of those remaining flows.

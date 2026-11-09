@@ -1,0 +1,210 @@
+const React = require("react");
+const {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  cleanup,
+} = require("@testing-library/react");
+jest.mock("../src/api", () => ({
+  request: jest.fn(),
+  useResource: jest.fn(),
+  useDebounced: (value) => value,
+  identity: (value) => JSON.stringify([value.source, value.address]),
+}));
+const api = require("../src/api");
+const Configure = require("../src/pages/Configure").default;
+const rows = [
+  {
+    source: "plc-a",
+    address: "tag-a",
+    name: "Temperature",
+    equipment: "Boiler A",
+    collect: "off",
+    mapping: "Suggested",
+    site: "",
+    area: "",
+    unit: "",
+    uom: "",
+    class: "",
+    measure: "",
+    batch_role: "",
+  },
+  {
+    source: "plc-b",
+    address: "tag-b",
+    name: "Pressure",
+    equipment: "Boiler B",
+    collect: "on",
+    mapping: "Confirmed",
+    site: "",
+    area: "",
+    unit: "",
+    uom: "",
+    class: "",
+    measure: "",
+    batch_role: "",
+  },
+];
+const adapter = {
+  id: "independent-test-adapter",
+  label: "Test read adapter",
+  description: "Fixture only",
+  fields: [
+    {
+      id: "connection",
+      label: "Connection name",
+      required: true,
+      max_bytes: 128,
+      kind: { type: "text" },
+      help: "Stable source identity",
+    },
+    {
+      id: "location",
+      label: "Endpoint",
+      required: true,
+      max_bytes: 256,
+      kind: { type: "endpoint" },
+      help: "Adapter-owned endpoint",
+    },
+  ],
+  actions: [],
+};
+const workspace = {
+  connections: [],
+  adapters: [adapter],
+  notice: "Retained fixture, not live readings",
+  saved: true,
+  revision: 2,
+  hasDraft: true,
+  total: 1000000,
+  capabilities: {},
+  policy: {
+    page_records: 80,
+    selection_records: 2000,
+    debounce_ms: 250,
+    poll_interval_ms: 1000,
+    theme: "paper",
+    density: "comfortable",
+  },
+};
+beforeEach(() => {
+  api.request.mockReset();
+  api.useResource.mockReturnValue({
+    data: { records: rows, total: 2, offset: 0, pageSize: 80, revision: 2 },
+    error: "",
+    loading: false,
+    reload: jest.fn(),
+  });
+});
+test("hidden meaning edits retain values and their original selection", async () => {
+  api.request.mockResolvedValueOnce(workspace);
+  render(React.createElement(Configure, { workspace, update: jest.fn() }));
+  fireEvent.click(screen.getByLabelText("Select Temperature"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit meaning" }));
+  fireEvent.change(screen.getByLabelText("site"), {
+    target: { value: "My site" },
+  });
+  fireEvent.change(screen.getByLabelText("area"), {
+    target: { value: "My area" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Keep editing later" }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+  fireEvent.click(screen.getByLabelText("Select Pressure"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit meaning" }));
+  expect(screen.getByLabelText("site")).toHaveValue("My site");
+  expect(screen.getByLabelText("area")).toHaveValue("My area");
+  fireEvent.click(screen.getByRole("button", { name: "Update draft" }));
+  await waitFor(() =>
+    expect(api.request).toHaveBeenCalledWith("edit", {
+      ids: [{ source: "plc-a", address: "tag-a" }],
+      revision: 2,
+      fields: { site: "My site", area: "My area" },
+    }),
+  );
+});
+afterEach(cleanup);
+test("explicit page selection can be cleared without changing collection", () => {
+  render(React.createElement(Configure, { workspace, update: jest.fn() }));
+  fireEvent.click(screen.getByLabelText("Select this page"));
+  expect(screen.getByText("2 selected")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+  expect(screen.getByText("0 selected")).toBeInTheDocument();
+  expect(api.request).not.toHaveBeenCalled();
+});
+test("back from setup retains entered adapter values when reopened", () => {
+  render(React.createElement(Configure, { workspace, update: jest.fn() }));
+  fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+  fireEvent.click(screen.getByRole("button", { name: /Test read adapter/ }));
+  fireEvent.change(screen.getByLabelText(/Connection name/), {
+    target: { value: "My source" },
+  });
+  fireEvent.change(screen.getByLabelText(/Endpoint/), {
+    target: { value: "https://fixture.invalid" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Back to Configure" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+  expect(screen.getByLabelText(/Connection name/)).toHaveValue("My source");
+  expect(screen.getByLabelText(/Endpoint/)).toHaveValue(
+    "https://fixture.invalid",
+  );
+});
+test("failed connection test is actionable and preserves the form", async () => {
+  api.request.mockRejectedValueOnce(
+    new Error("Certificate requires source owner approval"),
+  );
+  render(React.createElement(Configure, { workspace, update: jest.fn() }));
+  fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+  fireEvent.click(screen.getByRole("button", { name: /Test read adapter/ }));
+  fireEvent.change(screen.getByLabelText(/Connection name/), {
+    target: { value: "My source" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "source owner approval",
+    ),
+  );
+  expect(screen.getByLabelText(/Connection name/)).toHaveValue("My source");
+});
+test("loading and empty results have honest states and no styling attributes", () => {
+  api.useResource.mockReturnValue({
+    data: undefined,
+    error: "",
+    loading: true,
+    reload: jest.fn(),
+  });
+  const view = render(
+    React.createElement(Configure, { workspace, update: jest.fn() }),
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Searching indexed catalogue",
+  );
+  expect(view.container.querySelector("[style]")).toBeNull();
+  view.unmount();
+  api.useResource.mockReturnValue({
+    data: { records: [], total: 0 },
+    error: "",
+    loading: false,
+    reload: jest.fn(),
+  });
+  render(React.createElement(Configure, { workspace, update: jest.fn() }));
+  expect(screen.getByText("No catalogue entries match")).toBeInTheDocument();
+});
+test("configuration apply remains disabled until explicit review confirmation", async () => {
+  api.request.mockResolvedValueOnce({
+    summary: "One collection selection changes",
+    revision: 2,
+  });
+  render(React.createElement(Configure, { workspace, update: jest.fn() }));
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  const apply = await screen.findByRole("button", {
+    name: "Apply reviewed revision",
+  });
+  expect(apply).toBeDisabled();
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /reviewed this exact revision/ }),
+  );
+  expect(apply).toBeEnabled();
+  expect(api.request).toHaveBeenCalledWith("review", { revision: 2 });
+});

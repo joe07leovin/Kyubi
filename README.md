@@ -1,9 +1,20 @@
 # Kyubi
 
-Terminal appearance, semantic colors, contextual help and the settings workflow
-are described in [the TUI guide](docs/tui-appearance.md). The
-[S1–S8 redesign](docs/stories/2026-11-08-009-tui-visual-contract.md) is implemented with scoped verification; this does not imply configuration or
-business workflow closure.
+The primary operator interface is moving to a bundled React/TypeScript web app.
+The first native review copy provides Configure, Operate, Inspect, Business,
+Model and Ontology through existing Rust ports. Run it from this checkout:
+
+```powershell
+.\target\debug\kyubi-web.exe --config data/local-run/channels.toml
+```
+
+Open the loopback URL printed in the terminal and enter its one-use pairing code.
+Keep codes private. A running TUI retains its draft lease: web then opens read-only;
+close the other editor normally and restart web to edit. This companion executable
+avoids replacing an open `kyubi.exe`; a rebuilt main binary also accepts `kyubi web`.
+See [web setup, development and limits](web/README.md). This is a review build,
+not completion of all setup, business-action or context-editing workflows.
+Existing CLI/TUI remain available; the previous TUI visual pass was not accepted.
 
 Kyubi provides **traceable operational context across plant and business systems,
 with governed two-way execution**. It seals observations into a local append-only

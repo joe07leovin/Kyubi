@@ -1,9 +1,16 @@
 # PASS-2026-11-09-004 — Configure: tag catalogue and configuration
 
-Status: Awaiting approval; r1, not implemented.
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; partial implementation, full child acceptance pending.
 Parent: [002](2026-11-09-002-web-operator-workspace.md), full WEB01–WEB12 and rules
 configuration/plug-and-play contracts. Design: [004 r1](../designs/2026-11-09-004-tag-catalogue-and-configuration.md).
-Approval evidence: none. Baseline/protected work recorded by parent.
+Approval evidence: the explicit parent/child r1 approval recorded above. Baseline/protected work recorded by parent.
 
 ## Outcome and scope
 
@@ -41,3 +48,10 @@ Scoped gate: parser/index selection/CAS regression, non-default settings, origin
 connection→selection→mapping→activation browser flow across declared workloads. Measure
 affected tasks, not the entire frontend or Rust workspace. No tests run in this
 design pass. CFG01–05 Pending; parent and configuration closure remain unfinished.
+
+## First executable review slice — current status
+
+The approved implementation now exposes this workspace through the native local
+web shell. See the [parent evidence record](2026-11-09-002-web-operator-workspace.md#first-executable-review-slice)
+for exact implemented paths, tests and qualification gaps. This child is **not Done**;
+its numbered criteria above retain the complete required workflow.

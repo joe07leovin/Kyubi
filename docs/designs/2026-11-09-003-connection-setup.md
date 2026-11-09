@@ -1,6 +1,13 @@
 # DESIGN-003 — Connection setup, r1
 
-Status: Awaiting approval; no implementation approval recorded.
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; implementation and qualification in progress.
 Story: [003](../stories/2026-11-09-003-connection-setup.md).
 Inherits [parent architecture, ADR matrix, theme/security/state contracts](2026-11-09-002-web-operator-workspace.md)
 and [0036 proposed amendment](../adr/0036-web-primary-operator-interface.md).
@@ -58,3 +65,11 @@ and generation invalidation; SET04 → handoff/real activation/readback; SET05 �
 structured failure and preserved active revision. Use story's narrow gate.
 No transport/code/data changes yet. Diagrams reviewed structurally, not rendered.
 Backend gaps and proposed flows remain unqualified; user design approval pending.
+
+## As-built review checkpoint
+
+This workspace now has an executable first review projection in the common web
+shell. The [parent as-built design](2026-11-09-002-web-operator-workspace.md#as-built-first-executable-review-slice)
+records actual ownership, security, policy, native ports and limitations. The
+child-specific proposed diagram and acceptance still describe the complete
+required outcome; a rendered page is not completion of those remaining flows.

@@ -1,6 +1,6 @@
 # Architecture decisions — current reading guide
 
-New proposal (2026-11-09): [0036 — Web-primary operator interface](0036-web-primary-operator-interface.md)
+Accepted direction, implementation in progress (2026-11-09): [0036 — Web-primary operator interface](0036-web-primary-operator-interface.md)
 amends the primary presentation direction, subject to explicit r1 approval.
 The [parent story and seven child designs](../stories/2026-11-09-002-web-operator-workspace.md)
 are review documents, not shipped web functionality. Earlier terminal decisions

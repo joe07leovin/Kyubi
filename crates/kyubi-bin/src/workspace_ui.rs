@@ -66,7 +66,70 @@ struct Backend {
     worker: Option<Receiver<Result<Discovery, String>>>,
     cancel: CancellationToken,
     running: Arc<AtomicBool>,
-    _lock: crate::mapping_export::DestinationLock,
+    _lock: Option<crate::mapping_export::DestinationLock>,
+}
+
+/// Build the same application-port owner for another presentation adapter.
+pub(crate) fn application(
+    config: &Path,
+    by: Option<String>,
+) -> anyhow::Result<(Box<dyn WorkspaceIo>, bool)> {
+    match Backend::new(config, by) {
+        Ok(backend) => Ok((Box::new(backend), true)),
+        Err(error) => Ok((
+            Box::new(ReadOnly(
+                Backend::construct(config, None, false)?,
+                format!("{error:#}"),
+            )),
+            false,
+        )),
+    }
+}
+
+// A separate port wrapper cannot save, probe, approve or activate. It never owns
+// the draft lease, so the existing editor remains the sole mutation owner.
+struct ReadOnly(Backend, String);
+impl WorkspaceIo for ReadOnly {
+    fn connections(&self) -> Vec<WorkspaceConnection> {
+        self.0.connections()
+    }
+    fn setup_adapters(&self) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
+        self.0.setup_adapters()
+    }
+    fn reference(
+        &self,
+        kind: kyubi_core::ports::WorkspaceReferenceKind,
+    ) -> Result<kyubi_core::ports::WorkspaceReference, String> {
+        self.0.reference(kind)
+    }
+    fn resume(&mut self) -> Result<Option<WorkspaceLoad>, String> {
+        self.0.resume().map(|load| {
+            load.map(|mut load| {
+                load.notice = format!("{} Read-only edit ownership: {}", load.notice, self.1);
+                load
+            })
+        })
+    }
+    fn browse(
+        &mut self,
+        _device: &DeviceId,
+        _draft: Option<MappingWorkspace>,
+    ) -> Result<(), String> {
+        Err("Workspace is read-only while another editor owns the draft".into())
+    }
+    fn poll(&mut self) -> Option<Result<WorkspaceLoad, String>> {
+        None
+    }
+    fn cancel(&mut self) {}
+    fn save(&mut self, _draft: &MappingWorkspace) -> Result<(), String> {
+        Err("Read-only workspace cannot save".into())
+    }
+    fn preview(&self, _draft: &MappingWorkspace) -> Result<String, String> {
+        Err("Read-only workspace cannot prepare activation".into())
+    }
+    fn apply(&mut self, _draft: &MappingWorkspace) -> Result<WorkspaceLoad, String> {
+        Err("Read-only workspace cannot apply".into())
+    }
 }
 
 /// Open configured connections directly, resuming a retained draft if present.
@@ -148,24 +211,37 @@ impl Backend {
     }
 
     fn new(config: &Path, by: Option<String>) -> anyhow::Result<Self> {
+        Self::construct(config, by, true)
+    }
+    fn construct(config: &Path, by: Option<String>, editable: bool) -> anyhow::Result<Self> {
         let channels = load_for_edit(config)?;
         let policy = crate::settings::load(config)?.policy;
         let store = crate::state::store(config);
         let folder = crate::state::dir(config);
-        std::fs::create_dir_all(&folder)?;
+        if editable {
+            std::fs::create_dir_all(&folder)?;
+        }
         let path = folder.join(DRAFT);
-        let lock = crate::mapping_export::lock_destination(&path)?;
+        let lock = if editable {
+            Some(crate::mapping_export::lock_destination(&path)?)
+        } else {
+            None
+        };
         let fingerprint = file_digest(&path)?;
-        let log = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(folder.join("workspace.log"))?;
-        let diagnostics = tracing::Dispatch::new(
-            tracing_subscriber::fmt()
-                .with_ansi(false)
-                .with_writer(std::sync::Mutex::new(log))
-                .finish(),
-        );
+        let diagnostics = if editable {
+            let log = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(folder.join("workspace.log"))?;
+            tracing::Dispatch::new(
+                tracing_subscriber::fmt()
+                    .with_ansi(false)
+                    .with_writer(std::sync::Mutex::new(log))
+                    .finish(),
+            )
+        } else {
+            tracing::dispatcher::get_default(Clone::clone)
+        };
         // Invalid metadata/budgets disable setup visibly, not the settings editor
         // needed to repair a reduced admission budget.
         let setup_declarations =

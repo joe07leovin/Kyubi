@@ -44,6 +44,15 @@ pub struct Cli {
 /// A one-off task.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Serve the bundled local web interface; pair the browser with a one-use code.
+    Web {
+        /// File-owned web policy; defaults to web.toml beside channels.toml.
+        #[arg(long)]
+        policy: Option<PathBuf>,
+        /// Audit actor for explicitly reviewed configuration changes.
+        #[arg(long)]
+        by: Option<String>,
+    },
     /// Show or revise validated local runtime settings with stale-edit protection.
     #[command(subcommand)]
     Settings(SettingsCommand),

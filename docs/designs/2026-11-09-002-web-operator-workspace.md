@@ -1,11 +1,17 @@
 # DESIGN-PASS-2026-11-09-002 — Web operator architecture, r1
 
-Status: Awaiting approval; proposed architecture, not as-built.
+## Implementation approval
+
+User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.
+
+Status for execution: Approved r1; implementation in progress. Earlier preparation notes below are historical.
+
+
+Status: Approved r1; see the as-built review slice below. Proposed capabilities remain labelled separately.
 Story: [002 parent](../stories/2026-11-09-002-web-operator-workspace.md).
 Decision: [ADR 0036 proposal](../adr/0036-web-primary-operator-interface.md).
-Baseline main 90cb2d8, 2026-11-09. User requested review documents only.
-Approval: none. All linked child designs are r1 proposals under the same parent
-acceptance; approving one child does not silently approve every other child.
+Preparation baseline main 90cb2d8; approved implementation baseline c820be3, 2026-11-09.
+Approval: the explicit parent/child r1 package approval above. Full child acceptance remains open.
 
 ## Architecture, existing evidence and ownership
 
@@ -202,3 +208,83 @@ until their concrete unresolved contracts are resolved and approved.
 As-prepared: documentation only. Diagram structure/source consistency and links
 are checked in this pass; rendered Mermaid previews are not claimed. No code,
 packaging, security, accessibility or platform qualification has been performed.
+
+## As-built first executable review slice
+
+The approved direction now has a bundled native review implementation, not full
+parent closure. `kyubi-web` is the transport/presentation crate; `kyubi-bin` injects
+existing WorkspaceIo, StatusRead and EvidenceRead implementations. Both native
+entry points include the same composition source; the companion avoids replacing
+a running TUI executable. No source protocol, certificate lifecycle, collector or
+command engine was reimplemented in React or HTTP handlers.
+
+```mermaid
+flowchart TD
+    B["Implemented: React static six-workspace shell"] -->|"Exact loopback origin; paired cookie plus memory-only proof"| H["Implemented: Axum admission / body and queue budgets"]
+    H --> W["Implemented: serialized application worker"]
+    W --> P["Existing WorkspaceIo / StatusRead / EvidenceRead ports"]
+    W --> I["Implemented: derived session SQLite FTS catalogue"]
+    W --> F["Implemented: web.toml exact-base review / file lease / restart"]
+    P --> A["Existing adapters and collector authorities"]
+    P --> E["Read-only original WAL evidence"]
+    B -.-> C["Pending: company-schema import and reviewed context editing"]
+    B -.-> X["Pending: business command entry / gateway / independent readback"]
+```
+
+Axum is pinned to 0.8.9 and React to 19.3.1; TypeScript, Sass, esbuild, Jest and
+Testing Library are exact-pinned build/test dependencies. No server-side Node,
+SSR, UI component/CSS-in-JS framework or remote CDN is introduced. Hash-named
+route assets are split and embedded in Rust; dist is committed for native builds.
+The central SCSS theme owns concrete typography, geometry and palette values.
+Source AST checks reject common inline styling paths; browser checks inspect the
+actual DOM. These checks cover this implementation, not arbitrary future tools.
+
+The HTTP listener binds IPv4 loopback only and rejects wrong Host, Origin and
+cross-site fetches. Pairing requires an owner-console random one-use code. Cookie
+and additional proof rotate together; proof stays only in module memory. Refresh
+needs the next code printed to the original terminal. Cookie alone cannot
+establish an authenticated session on another loopback port. This is single-owner
+local transport, not TLS, multi-user roles or Nexo remote authentication.
+No pairing/session secrets are placed in URLs, browser storage or normal logs.
+
+Admission bounds request/response/error bytes, pending jobs and wait duration.
+Unstarted abandoned work is skipped. An admitted mutation that outlives its HTTP
+wait is reported as ambiguous; the client does not retry automatically. One worker
+serializes draft operations, expected revisions reject stale requests, and core
+preview/apply still checks exact original bases. A TUI-held edit lease produces a
+read-only web projection, never a stolen lock. Paired read-only UI also disables
+normal edit actions and the server independently rejects mutations.
+
+The search index is derived in-memory SQLite/FTS, rebuilt from retained metadata;
+it is not another WAL writer or persistent evidence index. Database pages and
+serialized input admission have budgets, but total process RSS is not asserted
+equal to the configured index budget. Server pages and explicit selection IDs are
+bounded independently; the browser never loads the entire catalogue. The current
+query grammar is text/AND/exact fields, not the full proposed TQL. Opaque cursors,
+virtualized scrolling, high-rate workload qualification and full TQL remain open.
+
+Web settings have one file authority, not a competing settings DB. Missing file
+explicitly selects the bundled asset; malformed existing files fail. Review binds
+before/after values, exact bytes and digest; confirm uses the existing filesystem
+lease, rechecks the base, atomically replaces and syncs. Failure preserves old data
+or reports replacement/sync uncertainty for readback. Active server policy is a
+captured snapshot until restart. See [setting declarations](../../web/README.md#configuration-and-appearance).
+The old TUI policy is preserved; new web policy is not silently migrated into it.
+
+Setup uses installed adapter declarations and native preparation/test/review ports.
+Legacy mapping edit/save/review/apply paths are reused, with exact identity scopes
+and retained field edits. This does not establish company-schema approval or full
+installed external-plugin lifecycle. Model/Ontology are current reference views;
+Business/Inspect present typed original evidence and explicitly pending actions.
+Measured history/trend aggregation and evidence-link navigation remain unfinished.
+
+ADR conformance: 0001/0011 ports retain inward dependencies; 0002/0003 WAL formats
+and ownership are untouched; 0012/0022 command governance is not bypassed; 0028
+read-only readers are reused; 0033 file/revision mechanics are reused without a
+new database authority. ADR0036 adds the approved web-primary direction. New web
+transport/presentation is separate from the old TUI, which remains supported;
+full equivalent child workflows remain unqualified rather than implicitly waived.
+
+Diagram source/relationships were checked against these code paths. Rendered
+Mermaid preview has not been inspected; actual browser screenshots are different
+visual evidence. Parent evidence records exact scoped checks and remaining gates.
