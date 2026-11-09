@@ -123,10 +123,29 @@ claim follows from varying fixture sizes or displaying the current workspace.
 
 Setup renders existing installed declarations and calls their existing Rust
 actions. Full external adapter installation and generic business setup are still
-unfinished. Model and Ontology currently present existing reference projections;
+unfinished. Model currently presents an existing reference projection; Ontology now presents
+a strict typed directed neighbourhood graph and an accessible relationship list.
 company schema import/approval and relationship editing remain pending. Inspect
-and Business show original evidence through existing bounded readers, not a new
+and Business show original evidence through existing bounded readers. Business
+separates resources from recorded request history, supports exact connection/kind/
+status/scope filters and advances sparse searches with bounded cancellable progress.
+Those read views are not a new
 persistent WAL index or a claim of current remote-system state. Business command
 entry, approval/dispatch, independent readback, measured trend history and linked
 evidence navigation remain unfinished. Missing measurements are shown as unknown.
 The original TUI is preserved rather than silently migrated to this new policy.
+
+
+## Workspace usability
+
+Navigation uses names and local SVG icons; the six workspace roles are unchanged.
+Configure uses one searchable connection selector. Alerts are compact disclosures
+with full diagnostics on demand. The main workspace scrolls; details use an explicit
+accessible dialog and restore focus on close. Layout, typography and semantic paint
+remain token-owned. [Graph geometry](src/design/graph-geometry.json) is the central
+visual layout asset: node dimensions, gaps, zoom bounds and visible neighbour rows.
+These are presentation defaults; server page/query/file/response budgets still
+bound graph admission independently. Graph pages are neighbourhoods, never a claim
+that all ontology relationships fit on screen. Missing configured ontology input
+fails visibly; no fallback graph is substituted for invalid configured definitions.
+No graph link grants write access. See [repair story and evidence](../docs/stories/2026-11-09-010-web-usability-and-context.md).

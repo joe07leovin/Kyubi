@@ -32,9 +32,19 @@ pub(crate) fn open(
         max_bytes: captured.runtime.operations_max_bytes.get(),
     };
     let reference_config = config.to_path_buf();
+    let graph_config = config.to_path_buf();
     let workspace = crate::workspace::ui::application(config, by);
     let editable = workspace.as_ref().is_ok_and(|(_, editable)| *editable);
     let ports = kyubi_web::workspace::Ports {
+        ontology: Box::new(move || {
+            let channels =
+                crate::channels::Channels::load(&graph_config).map_err(|e| e.to_string())?;
+            crate::ontology::graph(
+                channels.ontology.as_deref(),
+                captured.runtime.runtime_input_max_bytes,
+            )
+            .map_err(|e| format!("{e:#}"))
+        }),
         editable,
         web_settings: kyubi_web::policy::FilePolicy::new(
             &file,

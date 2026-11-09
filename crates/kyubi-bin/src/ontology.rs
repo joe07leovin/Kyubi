@@ -640,3 +640,111 @@ mod tests {
         assert_eq!(load_or_shipped(None), shipped());
     }
 }
+
+/// Strict typed web read projection: configured invalid data never silently falls back.
+pub(crate) fn graph(
+    path: Option<&Path>,
+    limit: std::num::NonZeroUsize,
+) -> anyhow::Result<kyubi_web::graph::Graph> {
+    use kyubi_web::graph::{Edge, Graph, Node};
+    let bytes = path
+        .map(|path| kyubi_fs::read_bounded(path, limit))
+        .transpose()?;
+    let text = bytes
+        .as_deref()
+        .map(std::str::from_utf8)
+        .transpose()?
+        .unwrap_or(SHIPPED);
+    let file = checked(text)?;
+    let ontology = parse(text)?;
+    let provenance = format!(
+        "{} v{} / {}",
+        file.id,
+        file.version,
+        if path.is_some() {
+            "configured definition"
+        } else {
+            "bundled definition"
+        }
+    );
+    let id = |kind: &str, name: &str| format!("{}/{}/{kind}/{name}", file.id, file.version);
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    for (kind, terms) in [
+        ("class", &file.equipment_classes),
+        ("measure", &file.signal_properties),
+    ] {
+        for term in terms {
+            nodes.push(Node {
+                id: id(kind, &term.name),
+                label: term.name.clone(),
+                kind: kind.into(),
+                description: term.description.clone(),
+            });
+            if let Some(parent) = &term.parent {
+                edges.push(Edge {
+                    source: id(kind, &term.name),
+                    target: id(kind, parent),
+                    relation: "is a".into(),
+                    origin: term.name.clone(),
+                });
+            }
+            if kind == "class" {
+                let rules = ontology.effective_rules(&term.name);
+                for (relation, rules) in [
+                    ("requires", rules.must_have),
+                    ("allows", rules.can_have),
+                    ("prohibits", rules.cannot_have),
+                    ("has part", rules.parts),
+                ] {
+                    for rule in rules {
+                        let target_kind = if relation == "has part" {
+                            "class"
+                        } else {
+                            "measure"
+                        };
+                        edges.push(Edge {
+                            source: id(kind, &term.name),
+                            target: id(target_kind, &rule.measure),
+                            relation: relation.into(),
+                            origin: rule.origin,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    anyhow::ensure!(
+        edges
+            .iter()
+            .all(|e| nodes.iter().any(|n| n.id == e.source)
+                && nodes.iter().any(|n| n.id == e.target)),
+        "Ontology relation references an undefined term"
+    );
+    Ok(Graph {
+        provenance,
+        nodes,
+        edges,
+    })
+}
+
+#[cfg(test)]
+mod graph_tests {
+    #[test]
+    fn graph_is_typed_and_configured_corruption_does_not_fall_back() {
+        let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;
+        let result = super::graph(None, limit);
+        assert!(
+            result
+                .as_ref()
+                .is_ok_and(|g| !g.nodes.is_empty() && !g.edges.is_empty())
+        );
+        let temp = tempfile::tempdir();
+        assert!(temp.is_ok());
+        if let Ok(temp) = temp {
+            let path = temp.path().join("ontology.json");
+            assert!(std::fs::write(&path, "invalid").is_ok());
+            assert!(super::graph(Some(&path), limit).is_err());
+        }
+    }
+}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Policy, ReferencePage } from "../types";
 import { useResource } from "../api";
-import { Details, Empty, Loading, Message } from "../components";
+import { Details, DetailDialog, Empty, Loading, Message } from "../components";
 export default function Reference({
   kind,
   policy,
@@ -79,10 +79,12 @@ export default function Reference({
                   </div>
                 </div>
               </div>
-              <aside className="detail-panel">
+              <>
                 {selected ? (
-                  <>
-                    <h2>{selected.label}</h2>
+                  <DetailDialog
+                    title={selected.label}
+                    close={() => setSelected(undefined)}
+                  >
                     <Details
                       rows={selected.details.map((line, index) => {
                         const split = line.indexOf(":");
@@ -91,14 +93,9 @@ export default function Reference({
                           : [`Detail ${index + 1}`, line];
                       })}
                     />
-                  </>
-                ) : (
-                  <Empty title="Choose an entry">
-                    Its fields, meaning and existing references appear here.
-                    This is a reference view of the current configuration.
-                  </Empty>
-                )}
-              </aside>
+                  </DetailDialog>
+                ) : null}
+              </>
             </div>
           </>
         )

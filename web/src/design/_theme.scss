@@ -2,6 +2,14 @@
 @use "sass:map";
 @use "sass:string";
 $tokens: (
+  shadow: 0 0.5rem 1.5rem #00000020,
+  icon-stroke: 1.7,
+  dialog-width: 52rem,
+  dialog-height: 85dvh,
+  overlay: #00000066,
+  picker-height: 18rem,
+  layer-popup: 10,
+  graph-height: 32rem,
   font: (
     "Segoe UI Variable",
     "Segoe UI",
@@ -18,7 +26,7 @@ $tokens: (
   text-md: 1rem,
   text-lg: 1.25rem,
   text-xl: 1.75rem,
-  text-display: 2.25rem,
+  text-display: 1.75rem,
   weight-body: 400,
   weight-label: 500,
   weight-heading: 650,
@@ -37,11 +45,11 @@ $tokens: (
   space-4: 1rem,
   space-5: 1.5rem,
   space-6: 2rem,
-  space-7: 3rem,
+  space-7: 2rem,
   radius: 0.25rem,
   round: 50%,
   control-height: 2.75rem,
-  sidebar: 14rem,
+  sidebar: 11.5rem,
   sidebar-small: 4rem,
   content-max: 100rem,
   detail-width: 23rem,
@@ -62,7 +70,7 @@ $tokens: (
     minmax(0, 1fr) 23rem,
   ),
   grid-shell: (
-    14rem minmax(0, 1fr),
+    11.5rem minmax(0, 1fr),
   ),
   grid-form: repeat(2, minmax(0, 1fr)),
   grid-metrics: repeat(4, minmax(0, 1fr)),

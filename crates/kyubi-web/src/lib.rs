@@ -1,4 +1,5 @@
 //! Local authenticated management adapter. Domain policy stays behind injected ports.
+pub mod graph;
 pub mod policy;
 mod server;
 pub mod workspace;

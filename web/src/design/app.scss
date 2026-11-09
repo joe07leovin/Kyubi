@@ -300,8 +300,8 @@ main {
   align-items: center;
 }
 .table-wrap {
-  overflow: auto;
-  max-height: v(scroll-max);
+  overflow-x: auto;
+  max-height: none;
   background: var(--surface);
   border-block: v(border-width) solid var(--line);
 }
@@ -671,4 +671,332 @@ progress {
   .loading-mark {
     animation: none;
   }
+}
+
+// One workspace scroller; lists never reserve an empty inspector lane.
+.application {
+  height: v(viewport-height);
+  min-height: v(zero);
+  overflow: hidden;
+}
+.navigation {
+  gap: v(space-5);
+  padding: v(space-5) v(space-3);
+}
+.nav-description,
+.brand-caption {
+  display: none;
+}
+.nav-item {
+  justify-content: flex-start;
+  flex-direction: row-reverse;
+  gap: v(space-3);
+  padding: v(space-3);
+}
+.main-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: v(zero);
+}
+.app-bar {
+  padding: v(space-2) v(space-5);
+  flex-shrink: v(zero);
+}
+main {
+  width: v(full);
+  padding: v(space-4) v(space-5);
+  overflow: auto;
+  flex: auto;
+  min-height: v(zero);
+}
+.page-title {
+  margin-bottom: v(space-3);
+  align-items: center;
+}
+.page-help {
+  font-size: v(text-xs);
+  color: var(--secondary);
+  margin-top: v(space-2);
+}
+.page-help summary {
+  display: flex;
+  align-items: center;
+  gap: v(space-2);
+  cursor: pointer;
+}
+.page-help p {
+  margin-top: v(space-2);
+  max-width: v(form-max);
+}
+.content-grid,
+.wizard-layout {
+  display: block;
+}
+.wizard-notes {
+  margin-block: v(space-3);
+  border: none;
+  padding: v(zero);
+}
+.section-title {
+  margin-block: v(space-4) v(space-2);
+}
+.toolbar {
+  padding-block: v(space-3);
+  gap: v(space-3);
+}
+.connection-toolbar {
+  align-items: center;
+}
+.connection-picker {
+  position: relative;
+  min-width: v(sidebar);
+  font-size: v(text-sm);
+}
+.connection-picker > summary {
+  display: flex;
+  align-items: center;
+  gap: v(space-3);
+  padding: v(space-2) v(space-3);
+  border: v(border-width) solid var(--line);
+  background: var(--surface);
+  border-radius: v(radius);
+  cursor: pointer;
+  min-height: v(control-height);
+}
+.picker-popup {
+  position: absolute;
+  top: v(full);
+  left: v(zero);
+  z-index: v(layer-popup);
+  width: max-content;
+  max-width: v(form-max);
+  min-width: v(full);
+  max-height: v(picker-height);
+  overflow: auto;
+  padding: v(space-3);
+  background: var(--surface);
+  border: v(border-width) solid var(--line);
+  box-shadow: v(shadow);
+}
+.picker-popup button {
+  display: block;
+  border: none;
+  width: v(full);
+  text-align: left;
+}
+.icon {
+  width: v(icon);
+  height: v(icon);
+  stroke: currentColor;
+  stroke-width: v(icon-stroke);
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: v(zero);
+  vertical-align: middle;
+}
+button > .icon {
+  margin-inline-end: v(space-2);
+}
+.message {
+  display: inline-block;
+  max-width: v(full);
+  padding: v(zero);
+  border: none;
+  background: transparent;
+  margin-block: v(space-2);
+  font-size: v(text-sm);
+}
+.message > summary {
+  display: flex;
+  align-items: center;
+  gap: v(space-2);
+  cursor: pointer;
+  border: v(border-width) solid currentColor;
+  border-radius: v(radius);
+  padding: v(space-1) v(space-3);
+  width: fit-content;
+}
+.alert-details {
+  padding: v(space-3);
+  margin-top: v(space-2);
+  background: var(--surface);
+  max-width: v(form-max);
+  overflow-wrap: anywhere;
+  border: v(border-width) solid var(--line);
+}
+.alert-details p + p {
+  margin-top: v(space-2);
+}
+.detail-dialog {
+  color: var(--foreground);
+  background: var(--surface);
+  border: v(border-width) solid var(--line);
+  border-radius: v(radius);
+  width: v(dialog-width);
+  max-width: calc(v(full) - v(space-5));
+  max-height: v(dialog-height);
+  padding: v(space-5);
+  overflow: auto;
+}
+.detail-dialog::backdrop {
+  background: v(overlay);
+}
+.detail-dialog .section-title {
+  margin-top: v(zero);
+}
+.visually-hidden {
+  position: absolute;
+  width: v(border-width);
+  height: v(border-width);
+  overflow: hidden;
+  clip-path: inset(v(full));
+  white-space: nowrap;
+}
+.detail-list > div {
+  display: grid;
+  grid-template-columns: v(grid-form);
+  gap: v(space-3);
+  padding-block: v(space-2);
+}
+.segmented {
+  display: flex;
+  gap: v(space-2);
+  margin-block: v(space-3);
+}
+.segmented button[aria-pressed="true"] {
+  background: var(--selected);
+  border-color: var(--accent);
+}
+.graph-viewport {
+  height: v(graph-height);
+  width: v(full);
+  border: v(border-width) solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+.graph-viewport svg {
+  width: v(full);
+  height: v(full);
+}
+.graph-edge {
+  stroke: var(--secondary);
+  stroke-width: v(icon-stroke);
+  fill: none;
+}
+.graph-label {
+  font-family: v(font);
+  font-size: v(text-xs);
+  fill: var(--secondary);
+}
+.graph-node rect {
+  fill: var(--surface);
+  stroke: var(--ontology);
+  stroke-width: v(icon-stroke);
+  rx: v(radius);
+}
+.graph-node text {
+  font-family: v(font);
+  font-size: v(text-sm);
+  fill: var(--foreground);
+}
+.graph-node[data-kind="measure"] rect {
+  stroke: var(--reads);
+}
+.graph-node[aria-pressed="true"] rect {
+  fill: var(--selected);
+  stroke: var(--accent);
+}
+.graph-node:focus-visible rect {
+  stroke: var(--focus);
+  stroke-width: v(focus-gap);
+}
+.graph-node {
+  cursor: pointer;
+}
+@media (max-width: t.token(responsive)) {
+  main {
+    padding: v(space-3);
+  }
+  .nav-description {
+    display: none;
+  }
+  .detail-list > div {
+    display: block;
+  }
+}
+
+.graph-arrow {
+  fill: var(--secondary);
+}
+@media (max-width: t.token(mobile)) {
+  .graph-viewport {
+    overflow: auto;
+  }
+  .graph-viewport svg {
+    min-width: v(form-max);
+  }
+}
+
+.nav-item {
+  flex-direction: row;
+}
+.page-title > div {
+  display: flex;
+  align-items: center;
+  gap: v(space-3);
+  min-width: v(zero);
+}
+.page-help {
+  margin-top: v(zero);
+}
+.page-help p {
+  background: var(--surface);
+  padding: v(space-3);
+}
+.nav-item .icon {
+  color: var(--ingress);
+}
+.nav-item[data-workspace="ontology"] .icon {
+  color: var(--ontology);
+}
+.nav-item[data-workspace="model"] .icon {
+  color: var(--reads);
+}
+.nav-item[data-workspace="business"] .icon {
+  color: var(--writes);
+}
+
+.message.error > summary {
+  color: var(--danger);
+}
+
+.connection-picker {
+  max-width: v(full);
+}
+.connection-picker > summary span {
+  min-width: v(zero);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-popup {
+  width: v(full);
+  max-width: v(full);
+}
+.picker-popup button {
+  overflow-wrap: anywhere;
+}
+@media (max-width: t.token(mobile)) {
+  .page-title {
+    align-items: stretch;
+  }
+}
+
+.draft-actions {
+  margin-inline-start: auto;
+}
+.selection-bar .actions {
+  padding-block: v(zero);
+  border: none;
 }

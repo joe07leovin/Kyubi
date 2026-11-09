@@ -9,7 +9,7 @@ export default function Model({ policy }: { policy: Policy }) {
         title="Context model"
         description="Explore the currently configured entities, source mappings and schema context. Model instances remain distinct from ontology definitions."
       />
-      <Message>
+      <Message summary="Schema editing is not available yet">
         Current reference view. Importing, reviewing and activating a
         company-owned schema is not implemented in this copy; no new standard is
         selected here.

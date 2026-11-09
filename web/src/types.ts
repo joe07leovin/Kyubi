@@ -93,6 +93,10 @@ export type Entry = {
   } | null;
 };
 export type EvidencePage = {
+  scopes?: string[];
+  sources?: string[];
+  entities?: string[];
+  statuses?: string[];
   log: string;
   head: number | null;
   through: number | null;

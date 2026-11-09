@@ -3,6 +3,7 @@ import type { Catalogue, Signal, Workspace } from "../types";
 import { identity, request, useDebounced, useResource } from "../api";
 import {
   Chip,
+  DetailDialog,
   Details,
   Empty,
   Loading,
@@ -11,6 +12,8 @@ import {
 } from "../components";
 import Setup from "./Setup";
 import WebSettings from "./WebSettings";
+import ConnectionPicker from "../ConnectionPicker";
+import { Icon } from "../icons";
 type Props = { workspace: Workspace; update: (value: Workspace) => void };
 export default function Configure({ workspace, update }: Props) {
   const [adding, setAdding] = useState(false);
@@ -28,6 +31,7 @@ export default function Configure({ workspace, update }: Props) {
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [errorAction, setErrorAction] = useState("");
   const [review, setReview] = useState<{ summary: string; revision: number }>();
   const [confirmed, setConfirmed] = useState(false);
   const running = useRef(true);
@@ -55,6 +59,7 @@ export default function Configure({ workspace, update }: Props) {
     try {
       await action();
     } catch (error) {
+      setErrorAction(label);
       setError(error instanceof Error ? error.message : "Operation failed");
     } finally {
       if (running.current) setBusy("");
@@ -110,6 +115,23 @@ export default function Configure({ workspace, update }: Props) {
       }
       setReview(undefined);
     });
+  const feedback = error ? (
+    <Message error>
+      <h3>
+        {errorAction || "Workspace action"}
+        {source && errorAction === "Discovering data" ? ` / ${source}` : ""}
+      </h3>
+      <p>
+        {errorAction === "Discovering data"
+          ? "Check the saved endpoint and whether the source is listening. Discovery does not change collection or grant trust. Retry after resolving the source."
+          : "Review the reported result and recorded state before retrying. Your field edits remain available."}
+      </p>
+      <details>
+        <summary>Original diagnostic</summary>
+        <p>{error}</p>
+      </details>
+    </Message>
+  ) : null;
   return (
     <>
       <section hidden={!adding}>
@@ -157,47 +179,24 @@ export default function Configure({ workspace, update }: Props) {
             changed.
           </Message>
         )}
-        {error && <Message error>{error}</Message>}
+        {!workspace.connections.length && feedback}
         {workspace.connections.length > 0 && (
           <>
-            <div className="section-title">
-              <h2>Your connections</h2>
-              <span className="secondary">
-                Configured does not mean connected
-              </span>
-            </div>
-            <div className="connection-list">
-              {workspace.connections.map((connection) => (
-                <button
-                  className="connection-button"
-                  key={connection.id}
-                  onClick={() => setSource(connection.id)}
-                  aria-pressed={source === connection.id}
-                >
-                  <span>{connection.id}</span>
-                  <Chip>Configured</Chip>
-                </button>
-              ))}
-            </div>
-            <div className="actions">
-              <label>
-                Discover from
-                <select
-                  value={source}
-                  onChange={(event) => setSource(event.target.value)}
-                >
-                  <option value="">Choose a connection</option>
-                  {workspace.connections.map((connection) => (
-                    <option key={connection.id}>{connection.id}</option>
-                  ))}
-                </select>
-              </label>
+            <div className="toolbar connection-toolbar">
+              <ConnectionPicker
+                label="Connection"
+                value={source}
+                change={setSource}
+                items={workspace.connections.map((c) => c.id)}
+                limit={workspace.policy.page_records}
+              />
               <button
                 onClick={() => void discover()}
                 disabled={!source || !!busy || workspace.readOnly}
               >
-                Discover data
+                <Icon name="refresh" /> Discover data
               </button>
+              {feedback}
               {busy && (
                 <button
                   onClick={() =>
@@ -268,24 +267,28 @@ export default function Configure({ workspace, update }: Props) {
                 {hidden ? ` · ${hidden} outside this page` : ""}
               </span>
               <button
+                hidden={!selected.size}
                 onClick={() => setSelected(new Map())}
                 disabled={!selected.size}
               >
                 Clear selection
               </button>
               <button
+                hidden={!selected.size}
                 disabled={!selected.size || !!busy || workspace.readOnly}
                 onClick={() => void modify({ collect: true })}
               >
                 Enable collection
               </button>
               <button
+                hidden={!selected.size}
                 disabled={!selected.size || !!busy || workspace.readOnly}
                 onClick={() => void modify({ collect: false })}
               >
                 Disable collection
               </button>
               <button
+                hidden={!selected.size && !editScope}
                 disabled={
                   (!selected.size && !editScope) || !!busy || workspace.readOnly
                 }
@@ -302,12 +305,44 @@ export default function Configure({ workspace, update }: Props) {
               >
                 Edit meaning
               </button>
+              <div className="actions draft-actions">
+                <button
+                  disabled={!!busy || !!editScope || workspace.readOnly}
+                  onClick={() =>
+                    void act("Saving draft", async () =>
+                      update(
+                        await request<Workspace>("save", {
+                          revision: workspace.revision,
+                        }),
+                      ),
+                    )
+                  }
+                >
+                  Save draft
+                </button>
+                <button
+                  className="primary"
+                  disabled={!!busy || !!editScope || workspace.readOnly}
+                  onClick={() =>
+                    void act("Validating revision", async () => {
+                      setReview(
+                        await request("review", {
+                          revision: workspace.revision,
+                        }),
+                      );
+                      setConfirmed(false);
+                    })
+                  }
+                >
+                  Review changes
+                </button>
+              </div>
             </div>
             {result.error && <Message error>{result.error}</Message>}
             {result.loading ? (
               <Loading>Searching indexed catalogue…</Loading>
             ) : (
-              <div className={detail ? "content-grid" : ""}>
+              <div>
                 <div>
                   <div className="table-wrap">
                     <table className="tag-table">
@@ -416,28 +451,26 @@ export default function Configure({ workspace, update }: Props) {
                   </div>
                 </div>
                 {detail && (
-                  <aside className="detail-panel">
-                    <div className="section-title">
-                      <h2>Signal details</h2>
-                      <button onClick={() => setDetail(undefined)}>
-                        Close
-                      </button>
-                    </div>
+                  <DetailDialog
+                    title="Signal details"
+                    close={() => setDetail(undefined)}
+                  >
                     <Details
                       rows={Object.entries(detail).map(([name, value]) => [
                         name,
                         value,
                       ])}
                     />
-                  </aside>
+                  </DetailDialog>
                 )}
               </div>
             )}
             {edit && (
-              <section className="edit-panel">
-                <h2>
-                  Edit meaning for {editScope?.ids.length} selected signals
-                </h2>
+              <DetailDialog
+                title={`Edit meaning for ${editScope?.ids.length} selected signals`}
+                close={() => setEdit(false)}
+              >
+                {feedback}
                 <p className="secondary">
                   Blank untouched fields stay unchanged. These are the existing
                   workspace mapping fields; importing a company-owned schema is
@@ -505,41 +538,13 @@ export default function Configure({ workspace, update }: Props) {
                     </button>
                   </div>
                 </form>
-              </section>
+              </DetailDialog>
             )}
-            <div className="form-actions">
-              <button
-                disabled={!!busy || !!editScope || workspace.readOnly}
-                onClick={() =>
-                  void act("Saving draft", async () =>
-                    update(
-                      await request<Workspace>("save", {
-                        revision: workspace.revision,
-                      }),
-                    ),
-                  )
-                }
-              >
-                Save draft
-              </button>
-              <button
-                className="primary"
-                disabled={!!busy || !!editScope || workspace.readOnly}
-                onClick={() =>
-                  void act("Validating revision", async () => {
-                    setReview(
-                      await request("review", { revision: workspace.revision }),
-                    );
-                    setConfirmed(false);
-                  })
-                }
-              >
-                Review changes
-              </button>
-            </div>
             {review && (
-              <section className="review-panel">
-                <h2>Review configuration changes</h2>
+              <DetailDialog
+                title="Review configuration changes"
+                close={() => setReview(undefined)}
+              >
                 <p className="review-lines">{review.summary}</p>
                 <label className="check">
                   <input
@@ -576,7 +581,7 @@ export default function Configure({ workspace, update }: Props) {
                     Apply reviewed revision
                   </button>
                 </div>
-              </section>
+              </DetailDialog>
             )}
             <details>
               <summary>Workspace provenance and limits</summary>

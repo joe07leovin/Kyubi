@@ -8,7 +8,7 @@ direction and requested implementation planning rather than more prototypes.
 [Web parent and seven children](stories/2026-11-09-002-web-operator-workspace.md)
 and [architecture r1](designs/2026-11-09-002-web-operator-workspace.md) were explicitly
 approved for implementation under [ADR 0036](adr/0036-web-primary-operator-interface.md).
-The first bundled native web review slice is being verified; full child workflows
+The native web review copy and [010 usability repair](stories/2026-11-09-010-web-usability-and-context.md) have scoped verification; full child workflows
 remain open in the parent evidence record. Configuration, installed
 adapters and generic business setup remain unfinished. Preserve CLI/TUI/data while
 the web shell and complete operator flows are built under approved designs.

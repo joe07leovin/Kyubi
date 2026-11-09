@@ -9,7 +9,7 @@ export default function Business({ policy }: { policy: Policy }) {
         title="Business resources"
         description="Original business observations retain their source, resource kind and status. A past observation is not a current vendor state."
       />
-      <Message>
+      <Message summary="Business actions are not enabled">
         Read-only evidence in this copy. Native business setup, complete
         resource projections and governed action input are not enabled yet. No
         vendor mutation can be sent from this page.

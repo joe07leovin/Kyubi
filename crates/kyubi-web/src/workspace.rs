@@ -15,6 +15,8 @@ use catalogue::Catalogue;
 
 /// Composition-injected ports. Slow calls run only on the management worker.
 pub struct Ports {
+    /// Typed ontology definitions; separate from formatted reference strings.
+    pub ontology: Box<dyn FnMut() -> Result<crate::graph::Graph, String> + Send>,
     /// Whether this presentation owns the existing workspace draft lease.
     pub editable: bool,
     /// File-owned web preferences and budgets over the same validated policy model.
@@ -184,7 +186,18 @@ impl Services {
             .map(SeqId::new)
             .transpose()
             .map_err(|e| e.to_string())?;
-        let query = args["query"].as_str().unwrap_or("").to_owned();
+        let mut query = args["query"].as_str().unwrap_or("").to_owned();
+        if business && kind == LogKind::Raw {
+            query = format!("kind:BusinessObservation {query}");
+        }
+        for field in ["source", "scope", "entity", "status"] {
+            if args[field].as_str().is_some_and(|v| {
+                v.len() > self.policy.query_max_bytes.get() || v.chars().any(char::is_control)
+            }) {
+                return Err("Invalid bounded business filter".into());
+            }
+        }
+
         if query.len() > self.policy.query_max_bytes.get() {
             return Err("Evidence query exceeds configured budget".into());
         }
@@ -193,7 +206,7 @@ impl Services {
         } else {
             &mut self.ports.evidence
         };
-        let page = reader
+        let mut page = reader
             .page(&PageRequest {
                 kind,
                 expected: None,
@@ -201,8 +214,31 @@ impl Services {
                 query,
             })
             .map_err(|e| e.to_string())?;
+        let scopes = page
+            .records
+            .iter()
+            .filter_map(|e| e.business.as_ref().map(|b| b.group.scope.clone()))
+            .collect::<BTreeSet<_>>();
+        let sources = page
+            .records
+            .iter()
+            .filter_map(|e| e.business.as_ref().map(|b| b.group.instance.clone()))
+            .collect::<BTreeSet<_>>();
+        let entities = page
+            .records
+            .iter()
+            .filter_map(|e| e.business.as_ref().map(|b| b.group.entity.clone()))
+            .collect::<BTreeSet<_>>();
+        let statuses = page
+            .records
+            .iter()
+            .filter_map(|e| e.business.as_ref().and_then(|b| b.status.clone()))
+            .collect::<BTreeSet<_>>();
+        if business {
+            page.records.retain(|e| matches_business(e, kind, args));
+        }
         Ok(
-            json!({"log":page.log.to_string(),"head":page.head.map(SeqId::get),"through":page.through.map(SeqId::get),"more":page.more,"records":page.records.iter().map(|r|json!({"reference":r.reference.to_string(),"kind":format!("{:?}",r.kind),"at":r.at.map(|t|t.get()),"source":r.device,"channel":r.channel,"command":r.command,"summary":r.summary,"details":r.details,"links":r.links.iter().map(ToString::to_string).collect::<Vec<_>>(),"hash":r.hash.to_string(),"business":r.business.as_ref().map(|b|json!({"scope":b.group.scope,"instance":b.group.instance,"entity":b.group.entity,"id":b.external_id,"label":b.label,"resource":b.resource,"status":b.status,"deleted":b.deleted}))})).collect::<Vec<_>>(),"qualification":"Bounded original evidence. Full-chain verification was not requested.","index":"Session-local reader; persistent evidence indexing is not implemented."}),
+            json!({"scopes":scopes.into_iter().take(self.policy.page_records.get()).collect::<Vec<_>>(),"sources":sources.into_iter().take(self.policy.page_records.get()).collect::<Vec<_>>(),"entities":entities.into_iter().take(self.policy.page_records.get()).collect::<Vec<_>>(),"statuses":statuses.into_iter().take(self.policy.page_records.get()).collect::<Vec<_>>(),"log":page.log.to_string(),"head":page.head.map(SeqId::get),"through":page.through.map(SeqId::get),"more":page.more,"records":page.records.iter().map(|r|json!({"reference":r.reference.to_string(),"kind":format!("{:?}",r.kind),"at":r.at.map(|t|t.get()),"source":r.device,"channel":r.channel,"command":r.command,"summary":r.summary,"details":r.details,"links":r.links.iter().map(ToString::to_string).collect::<Vec<_>>(),"hash":r.hash.to_string(),"business":r.business.as_ref().map(|b|json!({"scope":b.group.scope,"instance":b.group.instance,"entity":b.group.entity,"id":b.external_id,"label":b.label,"resource":b.resource,"status":b.status,"deleted":b.deleted}))})).collect::<Vec<_>>(),"qualification":"Bounded original evidence. Full-chain verification was not requested.","index":"Session-local reader; persistent evidence indexing is not implemented."}),
         )
     }
 }
@@ -264,6 +300,17 @@ impl Application for Services {
                     .map_err(|_| "Reference offset exceeds this platform's address range")?;
                 Ok(
                     json!({"summary":reference.summary,"total":reference.entries.len(),"entries":reference.entries.iter().skip(offset).take(self.policy.page_records.get()).map(|e|json!({"label":e.label,"class":e.class,"details":e.details})).collect::<Vec<_>>(),"editable":false}),
+                )
+            }
+            "ontology_graph" => {
+                let query = args["query"].as_str().unwrap_or("");
+                if query.len() > self.policy.query_max_bytes.get() {
+                    return Err("Ontology query exceeds configured budget".into());
+                }
+                (self.ports.ontology)()?.view(
+                    query,
+                    args["focus"].as_str(),
+                    self.policy.page_records.get(),
                 )
             }
             "evidence" => self.evidence(&args, false),
@@ -370,5 +417,86 @@ impl Application for Services {
             }
             _ => Err("Unsupported management operation; no action was taken".into()),
         }
+    }
+}
+
+fn matches_business(e: &kyubi_core::inspect::Evidence, kind: LogKind, args: &Value) -> bool {
+    if kind == LogKind::Write
+        && !matches!(
+            e.kind,
+            kyubi_core::RecordType::BusinessActionAudit | kyubi_core::RecordType::BusinessExecution
+        )
+    {
+        return false;
+    }
+    ["source", "scope", "entity", "status"].iter().all(|field| {
+        args[*field]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .is_none_or(|value| match *field {
+                "source" => {
+                    e.business
+                        .as_ref()
+                        .is_some_and(|b| b.group.instance == value)
+                        || e.details
+                            .iter()
+                            .any(|(name, v)| name == "Source" && v == value)
+                }
+                "entity" => e.business.as_ref().is_some_and(|b| b.group.entity == value),
+                "status" => e
+                    .business
+                    .as_ref()
+                    .and_then(|b| b.status.as_ref())
+                    .is_some_and(|s| s == value),
+                _ => false,
+            })
+    })
+}
+
+#[cfg(test)]
+mod filter_tests {
+    #![allow(clippy::expect_used)]
+    use super::*;
+    #[test]
+    fn connection_filter_is_exact_and_never_a_prefix_match() {
+        use kyubi_core::inspect::*;
+        let evidence = Evidence {
+            reference: kyubi_core::RecordRef {
+                log: kyubi_core::LogId::raw(kyubi_core::EdgeId::new("test").expect("fixture")),
+                seq: SeqId::new(1).expect("fixture"),
+            },
+            hash: kyubi_core::Hash32::from_bytes([0; 32]),
+            previous: kyubi_core::Hash32::from_bytes([0; 32]),
+            kind: kyubi_core::RecordType::BusinessObservation,
+            at: None,
+            device: None,
+            channel: None,
+            command: None,
+            business: Some(BusinessPreview {
+                group: BusinessGroup {
+                    scope: "site".into(),
+                    instance: "plant-ab".into(),
+                    entity: "vendor.work-order".into(),
+                },
+                external_id: "same-id".into(),
+                resource: "Work order".into(),
+                label: "WO-1".into(),
+                status: Some("Open".into()),
+                deleted: false,
+            }),
+            summary: String::new(),
+            details: Vec::new(),
+            links: Vec::new(),
+        };
+        assert!(!matches_business(
+            &evidence,
+            LogKind::Raw,
+            &json!({"source":"plant-a"})
+        ));
+        assert!(matches_business(
+            &evidence,
+            LogKind::Raw,
+            &json!({"source":"plant-ab","entity":"vendor.work-order","status":"Open"})
+        ));
     }
 }

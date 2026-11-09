@@ -82,7 +82,9 @@ export default function WebSettings({ close }: { close: () => void }) {
       </div>
       {error && <Message error>{error}</Message>}
       {failure && <Message error>{failure}</Message>}
-      {saved && <Message>{saved}</Message>}
+      {saved && (
+        <Message summary="Settings saved - restart web">{saved}</Message>
+      )}
       {loading ? (
         <Loading />
       ) : (

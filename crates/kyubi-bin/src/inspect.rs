@@ -331,6 +331,65 @@ fn clipped(
         out
     }
 }
+// Bounded structural presentation for any JSON business adapter; no vendor field assumptions.
+fn structured_fields(
+    value: &serde_json::Value,
+    policy: kyubi_core::configuration::InspectionPolicy,
+    fields: &mut Vec<(String, String)>,
+) {
+    use std::collections::VecDeque;
+    let mut pending = VecDeque::from([(String::new(), value)]);
+    let budget = policy.page_records.get();
+    let mut visited = 0usize;
+    while let Some((path, value)) = pending.pop_front() {
+        if visited >= budget {
+            fields.push((
+                "Structured preview".into(),
+                "Field preview budget reached; original evidence is retained".into(),
+            ));
+            break;
+        }
+        visited += 1;
+        let remaining = budget.saturating_sub(visited + pending.len());
+        match value {
+            serde_json::Value::Object(object) => {
+                for (key, value) in object.iter().take(remaining) {
+                    pending.push_back((
+                        if path.is_empty() {
+                            key.clone()
+                        } else {
+                            format!("{path} / {key}")
+                        },
+                        value,
+                    ));
+                }
+                if object.len() > remaining {
+                    fields.push((
+                        "Structured preview".into(),
+                        "Additional fields omitted by configured preview budget".into(),
+                    ));
+                }
+            }
+            serde_json::Value::Array(array) => {
+                for (index, value) in array.iter().take(remaining).enumerate() {
+                    pending.push_back((format!("{path} / {index}"), value));
+                }
+                if array.len() > remaining {
+                    fields.push((
+                        clipped(&path, policy),
+                        format!("{} array entries; preview bounded", array.len()),
+                    ));
+                }
+            }
+            serde_json::Value::String(text) => {
+                fields.push((clipped(&path, policy), clipped(text, policy)))
+            }
+            serde_json::Value::Null => fields.push((clipped(&path, policy), "Not supplied".into())),
+            other => fields.push((clipped(&path, policy), other.to_string())),
+        }
+    }
+}
+
 #[cfg(test)]
 fn preview(log: &LogId, row: &Envelope) -> Evidence {
     preview_with_policy(
@@ -366,6 +425,7 @@ fn preview_with_policy(
         policy.payload_hex_preview_bytes
     );
     let mut fields = Vec::new();
+    let mut structured = Vec::new();
     match row.record() {
         Record::RawPayload(r) => {
             e.at = Some(r.t_wall);
@@ -456,6 +516,7 @@ fn preview_with_policy(
             e.links.extend(r.request_ref().cloned());
             e.links.extend(r.observation_ref().cloned());
             if let Some(request) = r.request() {
+                e.command = Some(request.id().as_str().to_owned());
                 fields.extend([
                     ("Command", request.id().as_str().into()),
                     ("Source", request.target().instance.as_str().into()),
@@ -518,6 +579,11 @@ fn preview_with_policy(
                     ("Status", status),
                     ("Subject", subject),
                 ]);
+            }
+            if r.payload_kind == kyubi_core::business::PayloadKind::Json
+                && let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&r.payload)
+            {
+                structured_fields(&payload, policy, &mut structured);
             }
             e.business = Some(business);
             fields.extend([
@@ -645,6 +711,7 @@ fn preview_with_policy(
     e.details = fields
         .into_iter()
         .map(|(k, v)| (k.into(), clipped(v, policy)))
+        .chain(structured)
         .collect();
     e
 }
@@ -948,6 +1015,115 @@ mod tests {
         assert_eq!(clipped("ééé", short), "éé");
         assert_eq!(first.records[0].reference.seq.get(), 1);
         writer.close().await.unwrap();
+    }
+    #[tokio::test]
+    async fn generic_business_fields_and_two_source_fixture() {
+        let (dir, mut backend, mut writer) = fixture().await;
+        backend.business = true;
+        writer
+            .append((1..=600).map(|n| reading(n, 8)).collect())
+            .await
+            .unwrap();
+        for instance in ["cmms-a", "crm-ab"] {
+            let mut submission: serde_json::Value = serde_json::from_slice(include_bytes!(
+                "../../../fixtures/business/submission-v1.json"
+            ))
+            .unwrap();
+            submission["instance"] = serde_json::json!(instance);
+            let observation = kyubi_ingest_json::decode(&serde_json::to_vec(&submission).unwrap())
+                .unwrap()
+                .observation(TimestampMs::new(1000));
+            writer
+                .append(vec![Record::BusinessObservation(observation)])
+                .await
+                .unwrap();
+        }
+        writer.record_acked_head().await.unwrap();
+        let mut query = request();
+        query.query = "kind:BusinessObservation".into();
+        let mut found = Vec::new();
+        loop {
+            let page = backend.page(&query).unwrap();
+            found.extend(page.records);
+            query.after = page.through;
+            if !page.more {
+                break;
+            }
+        }
+        assert_eq!(found.len(), 2);
+        assert_ne!(
+            found[0].business.as_ref().unwrap().group.instance,
+            found[1].business.as_ref().unwrap().group.instance
+        );
+        assert!(
+            found[0]
+                .details
+                .iter()
+                .any(|(k, v)| k == "status" && v == "Open")
+        );
+        writer.close().await.unwrap();
+        let write_config = WalConfig::builder(
+            dir.path().join("state/write"),
+            LogId::write(EdgeId::new("test-edge").unwrap()),
+            LogMode::Sealing,
+            Arc::new(crate::log_view::NoAlarms),
+        )
+        .build()
+        .unwrap();
+        let mut action_writer = WalWriter::<Sealing>::open(write_config).await.unwrap();
+        let action_fixture = include_str!("../../kyubi-core/tests/fixtures/business-action-v1.txt");
+        for key in ["action_stored1 ", "action_stored2 "] {
+            let hex = action_fixture
+                .lines()
+                .find_map(|line| line.strip_prefix(key))
+                .unwrap();
+            let bytes = hex
+                .as_bytes()
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|part| u8::from_str_radix(std::str::from_utf8(part).unwrap(), 16).unwrap())
+                .collect::<Vec<_>>();
+            let envelope = Envelope::decode(&bytes).unwrap();
+            action_writer
+                .append(vec![envelope.record().clone()])
+                .await
+                .unwrap();
+        }
+        action_writer.close().await.unwrap();
+        if let Some(destination) = std::env::var_os("KYUBI_UX_FIXTURE_DIR") {
+            let destination = std::path::absolute(destination).unwrap();
+            let allowed = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../data")
+                .canonicalize()
+                .unwrap();
+            assert!(
+                destination
+                    .parent()
+                    .and_then(|p| p.canonicalize().ok())
+                    .as_ref()
+                    == Some(&allowed)
+                    && !destination.exists(),
+                "Fixture must be a new directory in workspace data"
+            );
+            for chain in ["raw", "write"] {
+                std::fs::create_dir_all(destination.join(chain)).unwrap();
+                for entry in std::fs::read_dir(dir.path().join("state").join(chain)).unwrap() {
+                    let entry = entry.unwrap();
+                    assert!(entry.file_type().unwrap().is_file());
+                    std::fs::copy(
+                        entry.path(),
+                        destination.join(chain).join(entry.file_name()),
+                    )
+                    .unwrap();
+                }
+            }
+            std::fs::write(
+                destination.join(".kyubi-ux-fixture"),
+                "disposable business evidence",
+            )
+            .unwrap();
+        }
     }
     #[tokio::test]
     async fn inspection_policy_controls_warm_business_index_pages() {

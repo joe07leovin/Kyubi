@@ -169,7 +169,8 @@ export default function Setup({
                 </div>
               </details>
             </div>
-            <aside className="wizard-notes">
+            <details className="wizard-notes">
+              <summary>Connection guidance</summary>
               <h2>Before you connect</h2>
               <p>{adapter.description}</p>
               <details>
@@ -189,7 +190,7 @@ export default function Setup({
                   data, review meaning and separately activate collection.
                 </p>
               </details>
-            </aside>
+            </details>
           </div>
           <div className="form-actions">
             <button

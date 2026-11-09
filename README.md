@@ -16,6 +16,7 @@ normally before upgrading it. The companion executable remains available for dev
 See [web setup, development and limits](web/README.md). This is a review build,
 not completion of all setup, business-action or context-editing workflows.
 Existing CLI/TUI remain available; the previous TUI visual pass was not accepted.
+The [web usability repair](docs/stories/2026-11-09-010-web-usability-and-context.md) adds compact alerts, a single connection picker, Business filters/history and a directed Ontology view; wider child workflows remain open.
 
 Kyubi provides **traceable operational context across plant and business systems,
 with governed two-way execution**. It seals observations into a local append-only

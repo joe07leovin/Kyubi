@@ -1,19 +1,29 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Icon } from "./icons";
 import type { Report } from "./types";
 export function Message({
   children,
   error = false,
+  summary,
 }: {
   children: ReactNode;
   error?: boolean;
+  summary?: string;
 }) {
   return (
-    <div
+    <details
       className={error ? "message error" : "message"}
       role={error ? "alert" : "status"}
     >
-      {children}
-    </div>
+      <summary>
+        <Icon name={error ? "alert" : "info"} />
+        {summary ||
+          (error ? "Action needs attention" : "Workspace information")}
+        {error && <span aria-label="Failed actions">{Number(error)}</span>}
+        <span className="secondary">Details</span>
+      </summary>
+      <div className="alert-details">{children}</div>
+    </details>
   );
 }
 export function Loading({
@@ -29,7 +39,6 @@ export function Loading({
   );
 }
 export function PageTitle({
-  eyebrow,
   title,
   description,
   actions,
@@ -42,9 +51,13 @@ export function PageTitle({
   return (
     <header className="page-title">
       <div>
-        <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
-        <p className="description">{description}</p>
+        <details className="page-help">
+          <summary aria-label={`About ${title}`} title={`About ${title}`}>
+            <Icon name="info" />
+          </summary>
+          <p>{description}</p>
+        </details>
       </div>
       {actions && <div className="actions">{actions}</div>}
     </header>
@@ -106,3 +119,41 @@ export const formatTime = (value: number | null | undefined) =>
 const numberFormat = new Intl.NumberFormat();
 export const formatNumber = (value: number | null | undefined) =>
   value == null ? "Not measured" : numberFormat.format(value);
+
+export function DetailDialog({
+  title,
+  children,
+  close,
+}: {
+  title: string;
+  children: ReactNode;
+  close: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog?.showModal) dialog.showModal();
+    else dialog?.setAttribute("open", "");
+    return () => dialog?.close?.();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="detail-dialog"
+      aria-label={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <header className="section-title">
+        <h2>{title}</h2>
+        <button onClick={close}>
+          <Icon name="close" />
+          Close
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}

@@ -287,3 +287,6 @@ This closes only the named local launch refinement. User browser pairing, six-pa
 child completion, other OS launchers, full product migration and the larger parent
 acceptance remain separately scoped. The earlier installed-command blocker above
 is historical and now resolved. No release qualification tag.
+
+
+Latest approved UI repair: [010 usability and context](2026-11-09-010-web-usability-and-context.md), with per-criterion native/Jest/Rust evidence. This corrects the first review copy; wider WEB/child acceptance and user visual acceptance remain open.

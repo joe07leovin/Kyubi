@@ -13,6 +13,7 @@ const { values } = parseArgs({
     output: { type: "string" },
     state: { type: "string" },
     "exercise-draft": { type: "boolean", default: false },
+    "ux-repair": { type: "boolean", default: false },
     protected: { type: "string", multiple: true, default: [] },
   },
 });
@@ -219,6 +220,58 @@ async function stop(server) {
     await page.getByLabel("Select this page").check();
     await page.getByRole("button", { name: "Clear selection" }).click();
     await page.getByText("0 selected", { exact: true }).waitFor();
+    if (values["ux-repair"]) {
+      assert(!/\bF[1-6]\b/.test(await page.locator("body").innerText()));
+      await page.setViewportSize({ width: 1280, height: 720 });
+      const first = await page
+        .locator(".tag-table tbody tr")
+        .first()
+        .boundingBox();
+      assert(
+        first && first.y < 600,
+        "Catalogue must be visible without scrolling past setup controls",
+      );
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight <= innerHeight,
+        ),
+        "Only the workspace should scroll",
+      );
+      await page.setViewportSize({ width: 1440, height: 900 });
+      if (workspace.connections.some((c) => c.id === "demo-plc-2")) {
+        const priorErrors = failures.length;
+        await page.getByLabel("Connection", { exact: true }).click();
+        await page
+          .getByRole("button", { name: "demo-plc-2", exact: true })
+          .click();
+        await page
+          .getByRole("button", { name: "Discover data", exact: true })
+          .click();
+        const alert = page.locator('details[role="alert"]:visible').first();
+        await alert.waitFor();
+        assert.equal(
+          await alert.getAttribute("open"),
+          null,
+          "Connection error must start as a compact token",
+        );
+        await alert.locator("summary").first().click();
+        assert(
+          (await alert.innerText()).includes("Discovering data / demo-plc-2"),
+        );
+        assert(
+          (await alert.textContent()).includes("55166"),
+          "Expected the reported refused endpoint diagnostic",
+        );
+        // This step deliberately elicits an application refusal; retain checks for every other console error.
+        assert(
+          failures
+            .slice(priorErrors)
+            .every((message) => message.includes("422")),
+        );
+        failures.splice(priorErrors);
+        await alert.locator("summary").first().click();
+      }
+    }
     await page.screenshot({
       path: path.join(output, "configure.png"),
       fullPage: true,
@@ -261,6 +314,80 @@ async function stop(server) {
       await page.waitForFunction(
         () => !document.querySelector("main .loading"),
       );
+      if (values["ux-repair"] && name === "Business") {
+        const table = page.locator("table:visible");
+        await table.getByRole("cell", { name: /^cmms-a/ }).waitFor();
+        await table.getByRole("cell", { name: /^crm-ab/ }).waitFor();
+        await page.screenshot({
+          path: path.join(output, "business-resources.png"),
+          fullPage: true,
+          caret: "initial",
+        });
+        await page.getByLabel("Business connection", { exact: true }).click();
+        await page.getByRole("button", { name: "cmms-a", exact: true }).click();
+        await page.waitForFunction(() => {
+          const rows = [...document.querySelectorAll("main table")]
+            .filter((t) => t.checkVisibility())
+            .flatMap((t) => [...t.querySelectorAll("tbody tr")]);
+          return rows.length === 1 && rows[0].textContent.includes("cmms-a");
+        });
+        await page
+          .getByRole("button", { name: "Open details", exact: true })
+          .click();
+        await page
+          .getByRole("dialog")
+          .getByText("Open", { exact: true })
+          .waitFor();
+        await page.screenshot({
+          path: path.join(output, "business-details.png"),
+          fullPage: true,
+          caret: "initial",
+        });
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
+        await page.getByLabel("Business connection", { exact: true }).click();
+        await page
+          .getByRole("button", { name: "All connections", exact: true })
+          .click();
+        await page
+          .getByRole("button", {
+            name: "Requests / command history",
+            exact: true,
+          })
+          .click();
+        await page
+          .locator("table:visible")
+          .getByText("one-command", { exact: true })
+          .first()
+          .waitFor();
+      }
+      if (values["ux-repair"] && name === "Ontology") {
+        await page
+          .getByRole("group", { name: "Ontology relationship graph" })
+          .waitFor();
+        assert(
+          (await page.locator(".graph-node").count()) <= 5,
+          "Readable graph neighbourhood must be bounded",
+        );
+        assert(
+          (await page.locator(".graph-edge").count()) > 0,
+          "Graph must contain actual directed edges",
+        );
+        const graph = page.getByRole("group", {
+          name: "Ontology relationship graph",
+        });
+        const viewBox = await graph.getAttribute("viewBox");
+        await page
+          .getByRole("button", { name: "Zoom in", exact: true })
+          .click();
+        assert.notEqual(await graph.getAttribute("viewBox"), viewBox);
+        await page
+          .getByRole("button", { name: "Fit graph", exact: true })
+          .click();
+        assert.equal(await graph.getAttribute("viewBox"), viewBox);
+      }
       const inline = await page.locator("[style]").evaluateAll((nodes) =>
         nodes.map((node) => ({
           tag: node.tagName,
@@ -292,6 +419,7 @@ async function stop(server) {
       .getByRole("button", { name: "Review settings", exact: true })
       .click();
     await page.getByRole("button", { name: "Save reviewed settings" }).click();
+    await page.locator('details[role="status"]').filter({hasText:"Desired web settings saved"}).locator("summary").click();
     await page.getByText(/Desired web settings saved/).waitFor();
     assert.equal(await page.locator("[style]").count(), 0);
     assert.deepEqual(failures, []);

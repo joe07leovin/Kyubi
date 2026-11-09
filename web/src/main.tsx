@@ -4,6 +4,7 @@ import type { Workspace } from "./types";
 import { request, setSessionProof } from "./api";
 import { Loading, Message } from "./components";
 import Configure from "./pages/Configure";
+import { Icon } from "./icons";
 const Operate = lazy(() => import("./pages/Operate"));
 const Inspect = lazy(() => import("./pages/Inspect"));
 const Business = lazy(() => import("./pages/Business"));
@@ -13,37 +14,31 @@ const navigation = [
   {
     id: "configure",
     name: "Configure",
-    key: "F1",
     description: "Connections and data",
   },
   {
     id: "operate",
     name: "Operate",
-    key: "F2",
     description: "Runtime and delivery",
   },
   {
     id: "inspect",
     name: "Inspect",
-    key: "F3",
     description: "Original evidence",
   },
   {
     id: "business",
     name: "Business",
-    key: "F4",
     description: "Resources and actions",
   },
   {
     id: "model",
     name: "Model",
-    key: "F5",
     description: "Entities and schemas",
   },
   {
     id: "ontology",
     name: "Ontology",
-    key: "F6",
     description: "Meaning and relationships",
   },
 ] as const;
@@ -131,14 +126,15 @@ function App() {
             <button
               key={item.id}
               className="nav-item"
+              data-workspace={item.id}
               aria-current={route === item.id ? "page" : undefined}
               onClick={() => setRoute(item.id)}
             >
+              <Icon name={item.id} />
               <span>
                 <span className="nav-name">{item.name}</span>
                 <span className="nav-description">{item.description}</span>
               </span>
-              <kbd>{item.key}</kbd>
             </button>
           ))}
         </nav>
@@ -160,11 +156,7 @@ function App() {
           {help && (
             <section className="help-panel">
               <h2>Move between workspaces</h2>
-              <p>
-                Use the navigation buttons or Alt + Shift + 1–6. F1–F6 identify
-                the familiar Kyubi workspaces; browser function-key behaviours
-                remain available.
-              </p>
+              <p>Use the navigation buttons or Alt + Shift + 1-6.</p>
               <p>
                 Tab moves through controls. Back inside a form preserves your
                 work. Saving and activation are separate actions.
