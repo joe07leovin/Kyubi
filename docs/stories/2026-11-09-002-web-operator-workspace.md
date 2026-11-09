@@ -257,3 +257,33 @@ Scope/coupling/reuse/safety gates PASS for this refinement; no policy/adapter/WA
 change, so new configuration/adapter installation qualification N/A. Documentation
 structure reviewed; rendered Mermaid unverified. Delivery is a supporting commit;
 this does not mark the launch workflow or parent complete.
+
+
+### Launch verification after user closed the TUI
+
+2026-11-09: user replied “closed”. Verified no old kyubi process remained before
+rebuilding the actual PATH binary: cargo +1.99.1 build --locked -p kyubi-bin
+--bin kyubi, exit 0, data/web-command-build.log. No implementation change or
+repeated broad gate; prior focused test/Clippy/fmt evidence still applies.
+
+LAUNCH01 VERIFIED on native Windows: spawned the installed `kyubi web` by name
+from C:/Users/User, without --config; remembered workspace resolved, bundled
+operator page returned HTTP200, and native browser inventory changed from Edge's
+Kyubi window with three other pages to four other pages after automatic opening.
+One new tab was observed. Pairing code remained in private process output and was
+not logged or embedded in URL. Native UI window inspection sufficed here; no
+additional page controls, device access or trust action was exercised.
+
+LAUNCH02 VERIFIED: installed command headless mode returned the bundled app,
+data/web-command-headless.log; command help exposes --no-browser. LAUNCH03 VERIFIED
+for actual missing launcher: only that child's PATH was overridden to a disposable
+empty launcher directory; browser launch failed with the manual-URL notice while
+HTTP200 remained available, data/web-command-failure.log. Startup still validates
+and binds before requesting a browser; no automatic retry. LAUNCH04 VERIFIED by
+these installed-command workflows plus the prior focused gates. Owned rehearsal
+servers were stopped; no unrelated processes or workspace state were changed.
+
+This closes only the named local launch refinement. User browser pairing, six-page
+child completion, other OS launchers, full product migration and the larger parent
+acceptance remain separately scoped. The earlier installed-command blocker above
+is historical and now resolved. No release qualification tag.

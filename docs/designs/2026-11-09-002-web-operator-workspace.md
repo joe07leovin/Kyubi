@@ -317,3 +317,10 @@ adds packaging/runtime scope; a new launcher dependency is unnecessary here.
 ADR0036 permits the named local web command; ADR0027 preserves kyubi open and
 workspace ownership; ADR0001 dependency direction remains unchanged. No new ADR.
 Platform execution other than Windows is implemented but unverified in this slice.
+
+
+Launch as-built evidence: actual PATH `kyubi web` was rebuilt after normal TUI
+closure and verified from the user home directory. Native Edge inventory showed
+one additional Kyubi tab. Actual headless and missing-launcher/manual-URL fallback
+both served the bundled page. See the story's launch verification section. Windows
+is verified for this refinement; macOS/Linux execution remains unverified.
