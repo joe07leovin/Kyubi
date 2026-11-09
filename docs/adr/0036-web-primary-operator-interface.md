@@ -1,6 +1,6 @@
 # ADR 0036 — Web as the primary Kyubi operator interface
 
-Status: Accepted direction/design r1 by explicit user approval on 2026-11-09; implementation in progress.
+Status: Superseded for presentation direction by [ADR 0038](0038-web-removal-and-driver-priority.md), 2026-11-09. Historical decisions/evidence below retained.
 Story: [002](../stories/2026-11-09-002-web-operator-workspace.md).
 Design: [r1 architecture](../designs/2026-11-09-002-web-operator-workspace.md).
 

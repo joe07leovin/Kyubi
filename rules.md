@@ -9,17 +9,23 @@ For tool-neutral onboarding, navigation and contributor/agent handoffs, follow
 [AI_PLAYBOOK.md](AI_PLAYBOOK.md). This file remains engineering-policy authority;
 the playbook and thin tool entry points do not replace its complete contracts.
 
-## Current interface decision — 2026-11-09
+## Current interface decision — 2026-11-09 (supersedes web-primary direction)
 
-The user explicitly confirmed web as the operator interface and requested porting
-remaining workflows to it. Web owns new connection/settings/mapping/operations/
-business/model/ontology UI. CLI remains administration, automation and recovery.
-Existing TUI behavior/data are preserved but new TUI feature development is frozen.
-New web features do not require matching terminal screens. File/common-UI parity
-below means file/web for new work; retain existing file and TUI callers. This
-supersedes older TUI-delivery wording, not safety, approval or verification gates.
-See ADR 0036 and the approved web parent/child designs. No LLM rendering engine,
-new framework, pipeline canvas or broad runtime rewrite is authorised by this decision.
+The user explicitly requested web deletion and approved design 014 r2 removal:
+“go ahead and implelemnt delete the web”. Remove web presentation/transport and
+launchers; preserve shared application services, existing non-web callers and
+saved data. Do not build a replacement UI; the user will provide its UX.
+PLC4X drivers are the primary driver integration; Kyubi-owned adapters coexist
+through the same host contract. No new OPC UA implementation is prerequisite
+for this pass. See ADR 0038 and story/design 014.
+
+Older web-specific obligations below describe the withdrawn presentation
+contract. For this removal and adapter repair, file/CLI workflows use the same
+validated application actions; do not claim missing flows complete or recreate
+the web to satisfy obsolete wording. Safety, configuration authority, approval,
+agnostic boundaries and real runtime verification requirements remain mandatory.
+The second-OPC-UA proof is replaced for this pass by real PLC4X integration plus
+an independent Kyubi-owned adapter, following the user's explicit correction.
 
 ## Mandatory workflow for every development pass
 

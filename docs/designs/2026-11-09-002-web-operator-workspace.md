@@ -1,5 +1,11 @@
 # DESIGN-PASS-2026-11-09-002 — Web operator architecture, r1
 
+> Withdrawn as active web implementation work, 2026-11-09, by explicit owner
+> request to delete web. Historical scope, approvals and evidence below are
+> retained. Follow [ADR 0038](../adr/0038-web-removal-and-driver-priority.md)
+> and story/design 014; missing adapter/model capabilities remain unfinished.
+
+
 ## Implementation approval
 
 User approval, 2026-11-09: “approved start, i am hitting bed have a working copy by morning to review”. Approves the presented parent/child r1 package; implementation proceeds within that scope. No completed capability is inferred.

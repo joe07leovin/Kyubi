@@ -48,8 +48,8 @@ OPC UA endpoint as usual, then:
 
 ```powershell
 kyubi workspace use "$HOME\kyubi-demo"
-kyubi web
-# Pair the browser, discover data, choose collection and review/apply in Configure.
+kyubi open
+# Existing connection workspace; web has been removed.
 kyubi run
 # Ctrl+C stops gracefully. In another PowerShell window:
 kyubi read --last 20
@@ -72,12 +72,7 @@ No ignored tests are enabled by these commands.
 
 ## Publishing operating settings
 
-In web, use **Configure → Settings → Operational settings → Kokonoe MQTT operating settings**.
-Test the exact values, review and explicitly confirm; check the returned activation
-guidance. Runtime policy is separately available as **Runtime settings** in the same
-menu. Connection settings belong to the selected connection; signal **Read settings**
-are inside its details. The existing terminal path is retained: in `kyubi open`, F1
-**Shift+P** opens declared component settings. Select
+In `kyubi open`, F1 **Shift+P** opens declared component settings. Select
 **Kokonoe MQTT operating settings**, edit values, press Enter to check, then
 Ctrl+R to review and `y` to confirm. Ctrl+D shows full field help. Disabled
 publishing reports validation only; an enabled publisher tests a temporary clean
@@ -154,12 +149,11 @@ to require the exact settings/profile review, as before.
 
 ```mermaid
 flowchart LR
-    WEB["kyubi web: paired local browser"] --> APP["Existing Rust configuration and read actions"]
-    CLI["CLI: administration, file candidates, recovery"] --> APP
+    CLI["CLI: administration, file candidates, recovery"] --> APP["Existing Rust configuration and read actions"]
     APP --> STATE["Existing settings, revision bundles and WAL"]
     OLD["Retained TUI; new feature development frozen"] --> APP
 ```
 
-Both paths preserve the existing state directory and review/activation separation.
+These paths preserve the existing state directory and review/activation separation.
 This is not a claim that every planned workflow is already implemented. Diagram
 structure checked; rendered preview not inspected.

@@ -1,5 +1,11 @@
 # PASS-2026-11-09-013 — Understandable first-time web onboarding
 
+> Withdrawn as active web implementation work, 2026-11-09, by explicit owner
+> request to delete web. Historical scope, approvals and evidence below are
+> retained. Follow [ADR 0038](../adr/0038-web-removal-and-driver-priority.md)
+> and story/design 014; missing adapter/model capabilities remain unfinished.
+
+
 Status: r1 delivered as dc5ef48; full onboarding r2 approved, implementation in progress.
 
 ## r2 — Full operator outcome, replacing the page-only completion scope

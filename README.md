@@ -1,37 +1,11 @@
 # Kyubi
 
-The primary operator interface is the bundled React/TypeScript web app.
-The first native review copy provides Configure, Operate, Inspect, Business,
-Model and Ontology through existing Rust ports. Run it from this checkout:
-
-```powershell
-kyubi web
-```
-
-The command opens your default browser. Enter its one-use pairing code from the terminal.
-For a headless session, use `kyubi web --no-browser` and open the printed URL yourself.
-Keep codes private. A running TUI retains its draft lease: web then opens read-only;
-close the other editor normally and restart web to edit. The installed executable must be rebuilt for this command; close any running TUI
-normally before upgrading it. The companion executable remains available for developers.
-See [web setup, development and limits](web/README.md). This is a review build,
-not completion of all setup, business-action or context-editing workflows.
-CLI supports administration, automation and recovery. Existing TUI behavior remains
-available, but new TUI feature development is frozen; new operator flows are ported
-to web over the existing Rust services, without building a second interface.
-Configure starts with installed adapters in an empty workspace, or your searchable
-connection list in an existing workspace. Navigation starts as a compact icon rail;
-use its top button to expand workspace names. Keyboard labels/tooltips and the six
-workspaces remain available in either mode. Adapter browsing uses compact aligned
-entries with search and import actions in the toolbar. Choose **Browse data** to discover or
-manage a connection's catalogue; returning to connections preserves draft edits
-and selection. **Import package** reviews and registers exact local package files
-after explicit code-trust consent. Registration does not activate a driver:
-external connection hosting and company-schema import/selection remain unfinished.
-Use **Connection settings** inside the data view, **Settings → Operational settings**
-for component/runtime policy, and **Read settings** inside signal details.
-**Settings → Interface settings** controls web presentation separately.
-Testing, review, saving and observed activation remain distinct.
-The [web usability repair](docs/stories/2026-11-09-010-web-usability-and-context.md) adds compact alerts, a single connection picker, Business filters/history and a directed Ontology view; wider child workflows remain open.
+The web review implementation has been removed at the owner's request. Existing
+CLI commands and shared Rust runtime services remain. Saved workspaces,
+configuration revisions, installed packages, credentials and WAL data are retained.
+The immediate development priority is PLC4X driver integration alongside
+Kyubi-owned adapters through the same host boundary. Installed external adapters
+are not yet wired into collection; this remains implementation work.
 
 Kyubi provides **traceable operational context across plant and business systems,
 with governed two-way execution**. It seals observations into a local append-only
@@ -190,9 +164,9 @@ names are historical; they are not a current feature/support matrix.
 | Domain and application contracts | [kyubi-core](crates/kyubi-core/src/lib.rs): identities, records, hashing, ports, mapping/ontology, configuration and evidence contracts; no runtime, SQL or protocol I/O. |
 | Audited command application | [kyubi-command](crates/kyubi-command/src/lib.rs): scalar/business coordination, review, durable ownership and reconciliation behind ports; no native network driver. |
 | Infrastructure and adapters | WAL, filesystem publication, security preparation, configuration SQLite, JSON ingress, native OPC UA, MQTT and Parquet crates implement their owned boundaries. |
-| Composition | [kyubi-bin](crates/kyubi-bin/src/main.rs) composes collection, CLI, bundled web and the retained TUI; [kyubi-gateway](crates/kyubi-gateway/src/main.rs) composes isolated writes. Existing bin modules also contain orchestration/I/O; documentation does not certify that all reusable logic is already extracted. |
-| Presentation | [Bundled web](web/README.md) is the primary six-workspace interface over [kyubi-web](crates/kyubi-web/src/lib.rs). The existing [TUI](crates/kyubi-tui/src/shell.rs) is preserved with new feature development frozen. |
-| External plugins | [Business process contract](docs/plugin-process.md): bounded read planning/page decoding with a Rust host and Python interoperability fixture. Local package review/install/reopen is verified. [Source-v1 preparation](docs/designs/2026-11-09-013-web-onboarding.md#r2-as-built-progress--source-process-boundary-unfinished-collector-integration) adds bounded long-lived read sessions and shared child lifecycle; it is not yet a registered collector or a working PLC4X/egress-plugin installation workflow. |
+| Composition | [kyubi-bin](crates/kyubi-bin/src/main.rs) composes collection, CLI and the retained terminal interface; [kyubi-gateway](crates/kyubi-gateway/src/main.rs) composes isolated writes. Existing bin modules also contain orchestration/I/O; documentation does not certify that all reusable logic is already extracted. |
+| Presentation | Web implementation removed. Existing CLI and terminal callers remain; replacement UX is not selected. |
+| External plugins | [Business process contract](docs/plugin-process.md): bounded read planning/page decoding with a Rust host and Python interoperability fixture. Package registry/install backend remains; its former web entry is removed and CLI installation is pending. [Source-v1 preparation](docs/designs/2026-11-09-013-web-onboarding.md#r2-as-built-progress--source-process-boundary-unfinished-collector-integration) adds bounded long-lived read sessions and shared child lifecycle; it is not yet a registered collector or a working PLC4X/egress-plugin installation workflow. |
 
 The [architecture dependency test](crates/kyubi-bin/tests/architecture.rs) specifies
 actual crate allowlists, including shared filesystem/security/configuration and
@@ -204,7 +178,7 @@ operator workflow or security compliance by itself.
 | Capability | Implemented scope / remaining work |
 |---|---|
 | Local evidence | Sealing, hash verification, replay/import, acknowledged-head protection, explicit gaps and supported historical recovery. [WAL design](docs/adr/0003-wal-storage-format.md). Retention/compression and physical power-loss qualification remain open. |
-| Native connections | Reviewed OPC UA setup, collection/mapping, existing connection/source settings and supported audited source handover. [Setup guide](docs/adapter-connection-setup.md). Registry currently wires the native OPC UA implementation; installed-package discovery, second OPC UA implementation and generic business wizard are unfinished. |
+| Native connections | Reviewed OPC UA setup, collection/mapping, existing connection/source settings and supported audited source handover. [Setup guide](docs/adapter-connection-setup.md). Registry currently wires the native OPC UA implementation; PLC4X integration, external-package collection and generic business setup are unfinished. |
 | Kokonoe | MQTT JSON and Sparkplug B from sealed data, with persisted contiguous delivery positions. [Broker guide](docs/weft/README.md). It is a client of an external broker, not an embedded broker or device-command subscriber. |
 | Parquet | CLI export of one acknowledged sealed segment, typed scalar/gap fields and original record hashes. [Current export slice](docs/adr/0010-parquet-export.md#first-cli-slice). Mapping enrichment, automatic partitioning/export and cloud delivery remain open. |
 | Business reads | Authenticated durable ingress, Python SDK and read-only openMAINT preview/reviewed snapshot traversal with durable outbox. [SDK](connectors/python/README.md), [openMAINT](connectors/python-openmaint/README.md). Polling snapshots do not establish complete change/deletion history. |
@@ -284,7 +258,7 @@ F1 Shift+P exposes component-owned ingress, publishing and native command-driver
 settings. Existing connection settings use Shift+E; focused source settings use
 Ctrl+E. File/F1 review shares validation and precise activation wording. See the
 [configuration audit](docs/configuration-audit.md) for remaining inventory and
-file/web/actual-consumer acceptance. Full configuration closure is not claimed.
+file/CLI/actual-consumer acceptance. Full configuration closure is not claimed.
 Inspect/read page, scan, filter and preview controls are available as
 `inspection.*` in that same F1/file workflow. Reopen the terminal to activate them;
 the next CLI read captures the new values without restarting collection.
@@ -316,7 +290,7 @@ revision/scope before development under the [design approval gate](rules.md#tech
 
 The [delivery roadmap](docs/delivery-roadmap.md#accepted-correction-order-2026-11-05)
 retains the accepted order: configuration closure, installed adapters, native
-scheduled business connections, audited CMMS web actions, relationships/indexing,
+scheduled business connections, audited CMMS actions, relationships/indexing,
 packaging/storage lifecycle, then Nexo. ML remains deferred. Cross-platform,
 security, regulated deployment and hardware qualification stay in the separate
 [verification roadmap](docs/verification-roadmap.md).

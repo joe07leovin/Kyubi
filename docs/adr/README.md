@@ -1,10 +1,11 @@
 # Architecture decisions — current reading guide
 
-Accepted direction, implementation in progress (2026-11-09): [0036 — Web-primary operator interface](0036-web-primary-operator-interface.md)
-amends the primary presentation direction, subject to explicit r1 approval.
-The [parent story and seven child designs](../stories/2026-11-09-002-web-operator-workspace.md)
-are review documents, not shipped web functionality. Earlier terminal decisions
-remain implemented history; their safety and data contracts remain binding.
+Current decision (2026-11-09): [0038 — Web removal and driver priority](0038-web-removal-and-driver-priority.md)
+supersedes ADR0036 presentation direction by explicit owner request. Preserve
+shared Rust services, non-web commands and user data. PLC4X and Kyubi-owned
+adapters are the active integration direction; the installed runtime workflow
+remains unfinished. Earlier web stories/decisions are retained as history, not
+instructions to restart web development.
 
 Reviewed 2026-11-08 against private main cfb275a (source baseline). This is the
 navigation/reconciliation of the 33 baseline records, plus subsequent explicitly labelled

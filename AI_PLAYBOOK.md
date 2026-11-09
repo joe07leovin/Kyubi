@@ -167,16 +167,16 @@ Included entry pointers: [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md),
 These are repository files, not a verified autoload matrix for client versions.
 For any other tool, explicitly provide this playbook and its required references.
 
-Current interface authority: rules.md and ADR 0036. Web is primary; CLI is for
-administration/recovery; legacy TUI feature development is frozen. Do not build
-new web functionality twice or require new TUI screens for completion.
+Current interface authority: rules.md and ADR 0038. Web removal is explicitly
+approved in story/design 014 r2. Preserve shared services and saved data; use
+existing file/CLI paths while adapter runtime work proceeds. Future UX is owned
+by the user; do not resume withdrawn web stories as active implementation.
 
 ```mermaid
 flowchart LR
-    RULES["Current rules and approved story/design"] --> BUILD["Port web UI over existing Rust actions"]
-    BUILD --> CHECK["Scoped tests and real operator workflow"]
-    CHECK --> DELIVER["Evidence, commit and private delivery"]
+    RULES[Current rules and approved design] --> CLI[Existing CLI / shared actions]
+    CLI --> HOST[PLC4X and Kyubi adapter runtime work]
+    HOST --> CHECK[Scoped checks and sealed evidence]
 ```
 
-The arrows describe contributor work; they do not introduce a runtime pipeline.
 Diagram structure checked; rendered preview not inspected.

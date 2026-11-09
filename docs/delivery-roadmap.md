@@ -1,12 +1,11 @@
 # Kyubi delivery roadmap
 
-Current interface decision (2026-11-09): web is primary; CLI supports administration
-and recovery; new TUI feature development is frozen. Older TUI references below
-record implementation history; pending operator deliverables are web deliverables,
-not a requirement to build both. The current settings port exposes existing connection, signal-read, component
-and runtime-policy settings through their existing Rust actions. Then continue the approved
-web child workflows; unavailable adapter/schema/business flows remain open.
-
+Current decision (2026-11-09): web implementation is removed by explicit user
+request; earlier web checkpoints below are historical and withdrawn as active
+work. Follow [story 014](stories/2026-11-09-014-adapter-runtime.md) and
+[ADR 0038](adr/0038-web-removal-and-driver-priority.md). Next priority is real
+PLC4X integration and Kyubi-owned adapters behind the same host. Existing
+configuration, command and WAL obligations remain; replacement UX is not selected.
 
 Current operator checkpoint (2026-11-09): the connection-setup repair was delivered;
 the user rejected the subsequent S1–S8 visual outcome as crowded and unclear.

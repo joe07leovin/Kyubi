@@ -11,10 +11,6 @@ default-run = "kyubi"
 name = "kyubi"
 path = "src/main.rs"
 
-[[bin]]
-name = "kyubi-web"
-path = "src/web_main.rs"
-
 [dependencies]
 kyubi-fs.workspace = true
 kyubi-security.workspace = true
@@ -33,7 +29,6 @@ kyubi-wal.workspace = true
 kyubi-connectors.workspace = true
 kyubi-checks.workspace = true
 kyubi-api.workspace = true
-kyubi-web.workspace = true
 kyubi-mapping-csv.workspace = true
 kyubi-mapping-xlsx.workspace = true
 kyubi-mqtt.workspace = true

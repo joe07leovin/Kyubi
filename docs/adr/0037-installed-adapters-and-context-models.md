@@ -6,6 +6,12 @@ acceptance is not claimed. Date: 2026-11-09.
 Story: [013 FULL01–FULL09](../stories/2026-11-09-013-web-onboarding.md).
 Technical design: [013 r2](../designs/2026-11-09-013-web-onboarding.md#r2--functional-onboarding-and-an-aligned-adapter-browser).
 
+Current amendment: [ADR 0038](0038-web-removal-and-driver-priority.md) removes
+the web presentation and changes the active driver priority to PLC4X plus
+Kyubi-owned adapters. Preserve the neutral registry/source/runtime boundaries;
+browser-only acceptance below is historical. Adapter runtime acceptance remains
+unfinished and moves through the shared actions and CLI under story 014.
+
 ## Problem and relationship to existing decisions
 
 Onboarding cannot be completed by rendering a declaration while Source construction

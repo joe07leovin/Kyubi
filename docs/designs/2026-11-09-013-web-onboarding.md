@@ -1,5 +1,11 @@
 # DESIGN-013 r1 — Start with connections, not internal machinery
 
+> Withdrawn as active web implementation work, 2026-11-09, by explicit owner
+> request to delete web. Historical scope, approvals and evidence below are
+> retained. Follow [ADR 0038](../adr/0038-web-removal-and-driver-priority.md)
+> and story/design 014; missing adapter/model capabilities remain unfinished.
+
+
 Status: r1 delivered as dc5ef48; r2 approved, implementation in progress. Date: 2026-11-09.
 Story: [013](../stories/2026-11-09-013-web-onboarding.md).
 Parents: [web architecture](2026-11-09-002-web-operator-workspace.md),

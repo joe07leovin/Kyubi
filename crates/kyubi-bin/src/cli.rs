@@ -44,18 +44,6 @@ pub struct Cli {
 /// A one-off task.
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Serve the bundled local web interface; pair the browser with a one-use code.
-    Web {
-        /// Serve without opening the default browser (for headless use).
-        #[arg(long)]
-        no_browser: bool,
-        /// File-owned web policy; defaults to web.toml beside channels.toml.
-        #[arg(long)]
-        policy: Option<PathBuf>,
-        /// Audit actor for explicitly reviewed configuration changes.
-        #[arg(long)]
-        by: Option<String>,
-    },
     /// Show or revise validated local runtime settings with stale-edit protection.
     #[command(subcommand)]
     Settings(SettingsCommand),
@@ -905,4 +893,23 @@ pub enum AdapterSettingsCommand {
         source: AdapterMetadataArgs,
         file: PathBuf,
     },
+}
+
+#[cfg(test)]
+mod interface_removal_tests {
+    use super::Cli;
+    use clap::Parser;
+
+    #[test]
+    fn removed_web_command_is_rejected_and_administration_remains_available() {
+        assert!(Cli::try_parse_from(["kyubi", "web"]).is_err());
+        for command in [
+            vec!["kyubi", "status"],
+            vec!["kyubi", "read", "--last", "1"],
+            vec!["kyubi", "verify"],
+            vec!["kyubi", "adapter-settings", "list"],
+        ] {
+            assert!(Cli::try_parse_from(command).is_ok());
+        }
+    }
 }
