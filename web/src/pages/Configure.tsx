@@ -21,6 +21,7 @@ import WebSettings from "./WebSettings";
 import RuntimeSettings from "./RuntimeSettings";
 import ConnectionPicker from "../ConnectionPicker";
 import { Icon } from "../icons";
+import ConnectionOverview from "../ConnectionOverview";
 type Props = {
   workspace: Workspace;
   update: (value: Workspace) => void;
@@ -28,6 +29,7 @@ type Props = {
 };
 export default function Configure({ workspace, update, operate }: Props) {
   const [adding, setAdding] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [source, setSource] = useState("");
@@ -80,6 +82,12 @@ export default function Configure({ workspace, update, operate }: Props) {
     setSource(value);
     setOffset(0);
   };
+  const browse = (value: string) => {
+    changeSource(value);
+    setBrowsing(true);
+  };
+  const firstConnection = !workspace.connections.length && !browsing;
+  const showingSetup = adding || firstConnection;
   const act = async (label: string, action: () => Promise<void>) => {
     setError("");
     setBusy(label);
@@ -167,11 +175,16 @@ export default function Configure({ workspace, update, operate }: Props) {
     });
   return (
     <>
-      <section hidden={!adding}>
+      <section hidden={!showingSetup || !!editor}>
         <Setup
           workspace={workspace}
-          active={adding}
-          close={() => setAdding(false)}
+          active={showingSetup && !editor}
+          pending={!!busy}
+          close={() => {
+            setAdding(false);
+            if (!workspace.connections.length && workspace.hasDraft)
+              setBrowsing(true);
+          }}
           update={(value) => {
             update(value);
             setAdding(false);
@@ -210,28 +223,40 @@ export default function Configure({ workspace, update, operate }: Props) {
           }}
         />
       )}
-      <section hidden={adding || !!editor}>
+      <section hidden={showingSetup || !!editor}>
         <PageTitle
           eyebrow="CONFIGURE · F1"
-          title="Connections and data"
+          title={browsing ? "Connection data" : "Connections"}
           description="Choose what Kyubi collects, review its meaning and activate an exact revision."
           actions={
             <>
-              <button onClick={() => setSettings(!settings)}>
-                Interface settings
-              </button>
-              <button
-                disabled={
-                  !!busy || workspace.readOnly || !!workspace.workspaceError
-                }
-                onClick={() =>
-                  void act("Loading operational settings", async () => {
-                    setOwners(await request<Adapter[]>("component_settings"));
-                  })
-                }
-              >
-                Operational settings
-              </button>
+              {browsing && (
+                <button disabled={!!busy} onClick={() => setBrowsing(false)}>
+                  Back to connections
+                </button>
+              )}
+              <details className="connection-picker">
+                <summary>Settings</summary>
+                <div className="picker-popup">
+                  <button onClick={() => setSettings(!settings)}>
+                    Interface settings
+                  </button>
+                  <button
+                    disabled={
+                      !!busy || workspace.readOnly || !!workspace.workspaceError
+                    }
+                    onClick={() =>
+                      void act("Loading operational settings", async () =>
+                        setOwners(
+                          await request<Adapter[]>("component_settings"),
+                        ),
+                      )
+                    }
+                  >
+                    Operational settings
+                  </button>
+                </div>
+              </details>
               <button
                 className="primary"
                 onClick={() => setAdding(true)}
@@ -327,477 +352,491 @@ export default function Configure({ workspace, update, operate }: Props) {
             </p>
           </Message>
         )}
-        {workspace.connections.length > 0 && (
-          <>
-            <div className="toolbar connection-toolbar">
-              <ConnectionPicker
-                label="Connection"
-                value={source}
-                change={changeSource}
-                items={workspace.connections.map((c) => c.id)}
-                limit={workspace.policy.page_records}
-              />
-              <button
-                onClick={() => void discover()}
-                disabled={!source || !!busy || workspace.readOnly}
-              >
-                <Icon name="refresh" /> Discover data
-              </button>
-              <button
-                disabled={
-                  !source ||
-                  !!busy ||
-                  workspace.readOnly ||
-                  !!workspace.workspaceError
-                }
-                onClick={() =>
-                  void openEditor("setup_edit_connection", { source })
-                }
-              >
-                Connection settings
-              </button>
-              {!source && (
-                <span className="secondary">
-                  Choose one connection to enable discovery. The catalogue
-                  currently includes all connections.
-                </span>
-              )}
-              {feedback}
-              {busy && (
-                <button
-                  onClick={() =>
-                    void request("cancel")
-                      .then(() => setBusy(""))
-                      .catch((error) => setError(error.message))
-                  }
-                >
-                  Cancel discovery
-                </button>
-              )}
-            </div>
-          </>
+        {!browsing && workspace.connections.length > 0 && (
+          <ConnectionOverview workspace={workspace} browse={browse} />
         )}
-        {busy && <Loading>{busy}…</Loading>}
-        {!workspace.hasDraft ? (
-          <Empty
-            title="Choose a connection to discover data"
-            action={
-              !workspace.connections.length ? (
-                <button onClick={() => setAdding(true)}>
-                  Add your first connection
-                </button>
-              ) : undefined
-            }
-          >
-            Discovery reads source metadata. It does not enable collection,
-            approve mappings or grant write access.
-          </Empty>
-        ) : (
-          <>
-            <div className="section-title">
-              <h2>Signal catalogue</h2>
-              <span className="secondary">
-                {workspace.total.toLocaleString()} retained entries ·{" "}
-                {workspace.saved ? "Draft saved" : "Unsaved draft"}
-              </span>
-            </div>
-            <p className="secondary">
-              Catalogue scope: {source || "All connections"}. Retained metadata
-              is not live data. Collection flags below describe desired
-              configuration.
-            </p>
-            <div className="actions">
-              <span className="secondary">
-                {workspace.saved
-                  ? "Draft saved; runtime activation is not confirmed here."
-                  : "Draft changes are not saved or activated."}
-              </span>
-              {operate && (
-                <button onClick={operate}>Check runtime in Operate</button>
-              )}
-            </div>
-            <div className="toolbar">
-              <label className="grow">
-                Search catalogue
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={
-                    'Find a name, or source:"connection name" collect:on'
-                  }
+        <section hidden={!browsing}>
+          {workspace.connections.length > 0 && (
+            <>
+              <div className="toolbar connection-toolbar">
+                <ConnectionPicker
+                  label="Connection"
+                  value={source}
+                  change={changeSource}
+                  items={workspace.connections.map((c) => c.id)}
+                  limit={workspace.policy.page_records}
                 />
-              </label>
-              <button onClick={result.reload} disabled={!!busy}>
-                Refresh view
-              </button>
-            </div>
-            <details>
-              <summary>Query help and catalogue scope</summary>
-              <p className="secondary">
-                Text uses the catalogue full-text index. Exact field filters:
-                source, name, equipment, site, area, unit, collect and mapping.
-                Combine with AND; quote values containing spaces. This first
-                query version does not support OR, NOT or groups. It searches
-                metadata, not live values or the WAL.
-              </p>
-            </details>
-            <div className="selection-bar">
-              <span>
-                {selected.size} selected
-                {hidden ? ` · ${hidden} outside this page` : ""}
-                {outsideScope
-                  ? ` · ${outsideScope} outside this connection scope`
-                  : ""}
-              </span>
-              <button
-                hidden={!selected.size}
-                onClick={() => setSelected(new Map())}
-                disabled={!selected.size}
-              >
-                Clear selection
-              </button>
-              <button
-                hidden={!selected.size}
-                disabled={!selected.size || !!busy || workspace.readOnly}
-                onClick={() => void modify({ collect: true })}
-              >
-                Enable collection
-              </button>
-              <button
-                hidden={!selected.size}
-                disabled={!selected.size || !!busy || workspace.readOnly}
-                onClick={() => void modify({ collect: false })}
-              >
-                Disable collection
-              </button>
-              <button
-                hidden={!selected.size && !editScope}
-                disabled={
-                  (!selected.size && !editScope) || !!busy || workspace.readOnly
-                }
-                onClick={() => {
-                  if (!editScope)
-                    setEditScope({
-                      ids: [...selected.values()].map(
-                        ({ source, address }) => ({ source, address }),
-                      ),
-                      revision: workspace.revision,
-                    });
-                  setEdit(true);
-                }}
-              >
-                Edit meaning
-              </button>
-              <div className="actions draft-actions">
                 <button
-                  disabled={!!busy || !!editScope || workspace.readOnly}
-                  onClick={() =>
-                    void act("Saving draft", async () =>
-                      update(
-                        await request<Workspace>("save", {
-                          revision: workspace.revision,
-                        }),
-                      ),
-                    )
-                  }
+                  onClick={() => void discover()}
+                  disabled={!source || !!busy || workspace.readOnly}
                 >
-                  Save draft
+                  <Icon name="refresh" /> Discover data
                 </button>
                 <button
-                  className="primary"
-                  disabled={!!busy || !!editScope || workspace.readOnly}
+                  disabled={
+                    !source ||
+                    !!busy ||
+                    workspace.readOnly ||
+                    !!workspace.workspaceError
+                  }
                   onClick={() =>
-                    void act("Validating revision", async () => {
-                      setReview(
-                        await request("review", {
-                          revision: workspace.revision,
-                        }),
-                      );
-                      setConfirmed(false);
-                    })
+                    void openEditor("setup_edit_connection", { source })
                   }
                 >
-                  Review changes
+                  Connection settings
                 </button>
-              </div>
-            </div>
-            {result.error && <Message error>{result.error}</Message>}
-            {result.loading ? (
-              <Loading>Searching indexed catalogue…</Loading>
-            ) : (
-              <div>
-                <div>
-                  <div className="table-wrap">
-                    <table className="tag-table">
-                      <thead>
-                        <tr>
-                          <th>
-                            <input
-                              type="checkbox"
-                              aria-label="Select this page"
-                              checked={
-                                rows.length > 0 &&
-                                rows.every((row) => selected.has(identity(row)))
-                              }
-                              onChange={(event) => {
-                                const on = event.target.checked;
-                                chooseMany(rows, on);
-                              }}
-                            />
-                          </th>
-                          <th>Signal / source</th>
-                          <th>Equipment</th>
-                          <th>Collect</th>
-                          <th>Mapping</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map((row) => (
-                          <tr
-                            key={identity(row)}
-                            aria-selected={selected.has(identity(row))}
-                          >
-                            <td>
-                              <input
-                                type="checkbox"
-                                aria-label={`Select ${row.name}`}
-                                checked={selected.has(identity(row))}
-                                onChange={(event) =>
-                                  choose(row, event.target.checked)
-                                }
-                              />
-                            </td>
-                            <td>
-                              <button
-                                className="link-button tag-name"
-                                onClick={() => setDetail(row)}
-                              >
-                                {row.name}
-                              </button>
-                              <div className="tag-source">{row.source}</div>
-                            </td>
-                            <td>{row.equipment || "Unassigned"}</td>
-                            <td>
-                              <Chip
-                                tone={row.collect === "on" ? "good" : "neutral"}
-                              >
-                                {row.collect === "on" ? "Enabled" : "Off"}
-                              </Chip>
-                            </td>
-                            <td>
-                              {row.mapping === "Confirmed"
-                                ? "Reviewed"
-                                : row.mapping === "Ignore"
-                                  ? "Excluded"
-                                  : "Needs review"}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  {!rows.length && (
-                    <Empty title="No catalogue entries match">
-                      Change the search or discover metadata from another
-                      connection. Existing selections are retained until you
-                      clear them.
-                    </Empty>
-                  )}
-                  <div className="pagination">
-                    <span>
-                      {result.data?.total.toLocaleString()} matches · page{" "}
-                      {Math.floor(offset / workspace.policy.page_records) + 1}
-                    </span>
-                    <div className="actions">
-                      <button
-                        disabled={!offset}
-                        onClick={() =>
-                          setOffset(
-                            Math.max(0, offset - workspace.policy.page_records),
-                          )
-                        }
-                      >
-                        Previous
-                      </button>
-                      <button
-                        disabled={
-                          offset + workspace.policy.page_records >=
-                          (result.data?.total || 0)
-                        }
-                        onClick={() =>
-                          setOffset(offset + workspace.policy.page_records)
-                        }
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                {detail && (
-                  <DetailDialog
-                    title="Signal details"
-                    close={() => setDetail(undefined)}
+                {!source && (
+                  <span className="secondary">
+                    Choose one connection to enable discovery. The catalogue
+                    currently includes all connections.
+                  </span>
+                )}
+                {feedback}
+                {busy && (
+                  <button
+                    onClick={() =>
+                      void request("cancel")
+                        .then(() => setBusy(""))
+                        .catch((error) => setError(error.message))
+                    }
                   >
-                    <Details
-                      rows={Object.entries(detail).map(([name, value]) => [
-                        name,
-                        value,
-                      ])}
-                    />
-                    <button
-                      disabled={
-                        !!busy ||
-                        workspace.readOnly ||
-                        !!workspace.workspaceError
-                      }
-                      onClick={() =>
-                        void openEditor("setup_edit_source", {
-                          source: detail.source,
-                          address: detail.address,
-                        })
-                      }
-                    >
-                      Read settings
-                    </button>
-                    {feedback}
-                  </DetailDialog>
+                    Cancel discovery
+                  </button>
                 )}
               </div>
-            )}
-            {edit && (
-              <DetailDialog
-                title={`Edit meaning for ${editScope?.ids.length} selected signals`}
-                close={() => setEdit(false)}
-              >
-                {feedback}
+            </>
+          )}
+          {busy && <Loading>{busy}…</Loading>}
+          {!workspace.hasDraft ? (
+            <Empty
+              title="Choose a connection to discover data"
+              action={
+                !workspace.connections.length ? (
+                  <button onClick={() => setAdding(true)}>
+                    Add your first connection
+                  </button>
+                ) : undefined
+              }
+            >
+              Discovery reads source metadata. It does not enable collection,
+              approve mappings or grant write access.
+            </Empty>
+          ) : (
+            <>
+              <div className="section-title">
+                <h2>Signal catalogue</h2>
+                <span className="secondary">
+                  {workspace.total.toLocaleString()} retained entries ·{" "}
+                  {workspace.saved ? "Draft saved" : "Unsaved draft"}
+                </span>
+              </div>
+              <p className="secondary">
+                Catalogue scope: {source || "All connections"}. Retained
+                metadata is not live data. Collection flags below describe
+                desired configuration.
+              </p>
+              <div className="actions">
+                <span className="secondary">
+                  {workspace.saved
+                    ? "Draft saved; runtime activation is not confirmed here."
+                    : "Draft changes are not saved or activated."}
+                </span>
+                {operate && (
+                  <button onClick={operate}>Check runtime in Operate</button>
+                )}
+              </div>
+              <div className="toolbar">
+                <label className="grow">
+                  Search catalogue
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={
+                      'Find a name, or source:"connection name" collect:on'
+                    }
+                  />
+                </label>
+                <button onClick={result.reload} disabled={!!busy}>
+                  Refresh view
+                </button>
+              </div>
+              <details>
+                <summary>Query help and catalogue scope</summary>
                 <p className="secondary">
-                  Blank untouched fields stay unchanged. These are the existing
-                  workspace mapping fields; importing a company-owned schema is
-                  still being implemented.
+                  Text uses the catalogue full-text index. Exact field filters:
+                  source, name, equipment, site, area, unit, collect and
+                  mapping. Combine with AND; quote values containing spaces.
+                  This first query version does not support OR, NOT or groups.
+                  It searches metadata, not live values or the WAL.
                 </p>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void modify({
-                      fields,
-                      ids: editScope?.ids,
-                      revision: editScope?.revision,
-                    });
+              </details>
+              <div className="selection-bar">
+                <span>
+                  {selected.size} selected
+                  {hidden ? ` · ${hidden} outside this page` : ""}
+                  {outsideScope
+                    ? ` · ${outsideScope} outside this connection scope`
+                    : ""}
+                </span>
+                <button
+                  hidden={!selected.size}
+                  onClick={() => setSelected(new Map())}
+                  disabled={!selected.size}
+                >
+                  Clear selection
+                </button>
+                <button
+                  hidden={!selected.size}
+                  disabled={!selected.size || !!busy || workspace.readOnly}
+                  onClick={() => void modify({ collect: true })}
+                >
+                  Enable collection
+                </button>
+                <button
+                  hidden={!selected.size}
+                  disabled={!selected.size || !!busy || workspace.readOnly}
+                  onClick={() => void modify({ collect: false })}
+                >
+                  Disable collection
+                </button>
+                <button
+                  hidden={!selected.size && !editScope}
+                  disabled={
+                    (!selected.size && !editScope) ||
+                    !!busy ||
+                    workspace.readOnly
+                  }
+                  onClick={() => {
+                    if (!editScope)
+                      setEditScope({
+                        ids: [...selected.values()].map(
+                          ({ source, address }) => ({ source, address }),
+                        ),
+                        revision: workspace.revision,
+                      });
+                    setEdit(true);
                   }}
                 >
-                  <div className="form-grid">
-                    {[
-                      "site",
-                      "area",
-                      "unit",
-                      "equipment",
-                      "signal",
-                      "uom",
-                      "class",
-                      "measure",
-                      "batch_role",
-                    ].map((field) => (
-                      <label key={field}>
-                        {(
-                          {
-                            unit: "Process unit",
-                            uom: "Unit of measure",
-                            class: "Equipment class",
-                            batch_role: "Batch role",
-                          } as Record<string, string>
-                        )[field] || field}
-                        <input
-                          value={fields[field] || ""}
-                          onChange={(event) =>
-                            setFields((previous) => ({
-                              ...previous,
-                              [field]: event.target.value,
-                            }))
-                          }
-                        />
-                      </label>
-                    ))}
-                  </div>
-                  <div className="form-actions">
-                    <button type="button" onClick={() => setEdit(false)}>
-                      Keep editing later
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFields({});
-                        setEditScope(undefined);
-                        setEdit(false);
-                      }}
-                    >
-                      Discard these field edits
-                    </button>
-                    <button className="primary" disabled={!!busy}>
-                      Update draft
-                    </button>
-                  </div>
-                </form>
-              </DetailDialog>
-            )}
-            {review && (
-              <DetailDialog
-                title="Review configuration changes"
-                close={() => setReview(undefined)}
-              >
-                <p className="review-lines">{review.summary}</p>
-                <p className="secondary">
-                  This review covers the whole workspace revision, including
-                  changes outside the current connection filter.
-                </p>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={confirmed}
-                    onChange={(event) => setConfirmed(event.target.checked)}
-                  />
-                  I reviewed this exact revision and its activation
-                  requirements.
-                </label>
-                <div className="form-actions">
-                  <button onClick={() => setReview(undefined)}>
-                    Keep editing
+                  Edit meaning
+                </button>
+                <div className="actions draft-actions">
+                  <button
+                    disabled={!!busy || !!editScope || workspace.readOnly}
+                    onClick={() =>
+                      void act("Saving draft", async () =>
+                        update(
+                          await request<Workspace>("save", {
+                            revision: workspace.revision,
+                          }),
+                        ),
+                      )
+                    }
+                  >
+                    Save draft
                   </button>
                   <button
                     className="primary"
-                    disabled={
-                      !confirmed ||
-                      !!busy ||
-                      review.revision !== workspace.revision
-                    }
+                    disabled={!!busy || !!editScope || workspace.readOnly}
                     onClick={() =>
-                      void act("Applying reviewed revision", async () => {
-                        update(
-                          await request<Workspace>("apply", {
-                            revision: review.revision,
-                            confirmed: true,
+                      void act("Validating revision", async () => {
+                        setReview(
+                          await request("review", {
+                            revision: workspace.revision,
                           }),
                         );
-                        setReview(undefined);
+                        setConfirmed(false);
                       })
                     }
                   >
-                    Apply reviewed revision
+                    Review changes
                   </button>
                 </div>
-              </DetailDialog>
-            )}
-            <details>
-              <summary>Workspace provenance and limits</summary>
-              <p className="secondary">{workspace.notice}</p>
-              <p className="secondary">
-                Catalogue metadata is not a live reading. Desired collection and
-                the collector’s active revision must be checked separately in
-                Operate.
-              </p>
-            </details>
-          </>
-        )}
+              </div>
+              {result.error && <Message error>{result.error}</Message>}
+              {result.loading ? (
+                <Loading>Searching indexed catalogue…</Loading>
+              ) : (
+                <div>
+                  <div>
+                    <div className="table-wrap">
+                      <table className="tag-table">
+                        <thead>
+                          <tr>
+                            <th>
+                              <input
+                                type="checkbox"
+                                aria-label="Select this page"
+                                checked={
+                                  rows.length > 0 &&
+                                  rows.every((row) =>
+                                    selected.has(identity(row)),
+                                  )
+                                }
+                                onChange={(event) => {
+                                  const on = event.target.checked;
+                                  chooseMany(rows, on);
+                                }}
+                              />
+                            </th>
+                            <th>Signal / source</th>
+                            <th>Equipment</th>
+                            <th>Collect</th>
+                            <th>Mapping</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((row) => (
+                            <tr
+                              key={identity(row)}
+                              aria-selected={selected.has(identity(row))}
+                            >
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select ${row.name}`}
+                                  checked={selected.has(identity(row))}
+                                  onChange={(event) =>
+                                    choose(row, event.target.checked)
+                                  }
+                                />
+                              </td>
+                              <td>
+                                <button
+                                  className="link-button tag-name"
+                                  onClick={() => setDetail(row)}
+                                >
+                                  {row.name}
+                                </button>
+                                <div className="tag-source">{row.source}</div>
+                              </td>
+                              <td>{row.equipment || "Unassigned"}</td>
+                              <td>
+                                <Chip
+                                  tone={
+                                    row.collect === "on" ? "good" : "neutral"
+                                  }
+                                >
+                                  {row.collect === "on" ? "Enabled" : "Off"}
+                                </Chip>
+                              </td>
+                              <td>
+                                {row.mapping === "Confirmed"
+                                  ? "Reviewed"
+                                  : row.mapping === "Ignore"
+                                    ? "Excluded"
+                                    : "Needs review"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    {!rows.length && (
+                      <Empty title="No catalogue entries match">
+                        Change the search or discover metadata from another
+                        connection. Existing selections are retained until you
+                        clear them.
+                      </Empty>
+                    )}
+                    <div className="pagination">
+                      <span>
+                        {result.data?.total.toLocaleString()} matches · page{" "}
+                        {Math.floor(offset / workspace.policy.page_records) + 1}
+                      </span>
+                      <div className="actions">
+                        <button
+                          disabled={!offset}
+                          onClick={() =>
+                            setOffset(
+                              Math.max(
+                                0,
+                                offset - workspace.policy.page_records,
+                              ),
+                            )
+                          }
+                        >
+                          Previous
+                        </button>
+                        <button
+                          disabled={
+                            offset + workspace.policy.page_records >=
+                            (result.data?.total || 0)
+                          }
+                          onClick={() =>
+                            setOffset(offset + workspace.policy.page_records)
+                          }
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  {detail && (
+                    <DetailDialog
+                      title="Signal details"
+                      close={() => setDetail(undefined)}
+                    >
+                      <Details
+                        rows={Object.entries(detail).map(([name, value]) => [
+                          name,
+                          value,
+                        ])}
+                      />
+                      <button
+                        disabled={
+                          !!busy ||
+                          workspace.readOnly ||
+                          !!workspace.workspaceError
+                        }
+                        onClick={() =>
+                          void openEditor("setup_edit_source", {
+                            source: detail.source,
+                            address: detail.address,
+                          })
+                        }
+                      >
+                        Read settings
+                      </button>
+                      {feedback}
+                    </DetailDialog>
+                  )}
+                </div>
+              )}
+              {edit && (
+                <DetailDialog
+                  title={`Edit meaning for ${editScope?.ids.length} selected signals`}
+                  close={() => setEdit(false)}
+                >
+                  {feedback}
+                  <p className="secondary">
+                    Blank untouched fields stay unchanged. These are the
+                    existing workspace mapping fields; importing a company-owned
+                    schema is still being implemented.
+                  </p>
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void modify({
+                        fields,
+                        ids: editScope?.ids,
+                        revision: editScope?.revision,
+                      });
+                    }}
+                  >
+                    <div className="form-grid">
+                      {[
+                        "site",
+                        "area",
+                        "unit",
+                        "equipment",
+                        "signal",
+                        "uom",
+                        "class",
+                        "measure",
+                        "batch_role",
+                      ].map((field) => (
+                        <label key={field}>
+                          {(
+                            {
+                              unit: "Process unit",
+                              uom: "Unit of measure",
+                              class: "Equipment class",
+                              batch_role: "Batch role",
+                            } as Record<string, string>
+                          )[field] || field}
+                          <input
+                            value={fields[field] || ""}
+                            onChange={(event) =>
+                              setFields((previous) => ({
+                                ...previous,
+                                [field]: event.target.value,
+                              }))
+                            }
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <div className="form-actions">
+                      <button type="button" onClick={() => setEdit(false)}>
+                        Keep editing later
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFields({});
+                          setEditScope(undefined);
+                          setEdit(false);
+                        }}
+                      >
+                        Discard these field edits
+                      </button>
+                      <button className="primary" disabled={!!busy}>
+                        Update draft
+                      </button>
+                    </div>
+                  </form>
+                </DetailDialog>
+              )}
+              {review && (
+                <DetailDialog
+                  title="Review configuration changes"
+                  close={() => setReview(undefined)}
+                >
+                  <p className="review-lines">{review.summary}</p>
+                  <p className="secondary">
+                    This review covers the whole workspace revision, including
+                    changes outside the current connection filter.
+                  </p>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      onChange={(event) => setConfirmed(event.target.checked)}
+                    />
+                    I reviewed this exact revision and its activation
+                    requirements.
+                  </label>
+                  <div className="form-actions">
+                    <button onClick={() => setReview(undefined)}>
+                      Keep editing
+                    </button>
+                    <button
+                      className="primary"
+                      disabled={
+                        !confirmed ||
+                        !!busy ||
+                        review.revision !== workspace.revision
+                      }
+                      onClick={() =>
+                        void act("Applying reviewed revision", async () => {
+                          update(
+                            await request<Workspace>("apply", {
+                              revision: review.revision,
+                              confirmed: true,
+                            }),
+                          );
+                          setReview(undefined);
+                        })
+                      }
+                    >
+                      Apply reviewed revision
+                    </button>
+                  </div>
+                </DetailDialog>
+              )}
+              <details>
+                <summary>Workspace provenance and limits</summary>
+                <p className="secondary">{workspace.notice}</p>
+                <p className="secondary">
+                  Catalogue metadata is not a live reading. Desired collection
+                  and the collector’s active revision must be checked separately
+                  in Operate.
+                </p>
+              </details>
+            </>
+          )}
+        </section>
       </section>
     </>
   );

@@ -101,7 +101,14 @@ async function pair(browser, server) {
   );
   await page.getByRole("button", { name: "Pair browser" }).click();
   proofs.set(page, (await (await pairing).json()).proof);
-  await page.getByRole("heading", { name: "Connections and data" }).waitFor();
+  await page
+    .getByRole("heading", { name: /^(Connections|Connect your first source)$/ })
+    .waitFor();
+  const retained = page.getByRole("button", {
+    name: "View all retained data",
+    exact: true,
+  });
+  if (await retained.isVisible()) await retained.click();
   return { page, failures, remote };
 }
 async function call(page, url, operation, args = {}) {
@@ -412,6 +419,9 @@ async function stop(server) {
       .getByRole("navigation", { name: "Workspaces" })
       .getByRole("button", { name: /^Configure/ })
       .click();
+    await page
+      .getByText("Settings", { selector: "summary", exact: true })
+      .click();
     await page.getByRole("button", { name: "Interface settings" }).click();
     await page.getByLabel("theme", { exact: true }).selectOption("ink");
     await page.getByLabel("density", { exact: true }).selectOption("compact");
@@ -419,7 +429,11 @@ async function stop(server) {
       .getByRole("button", { name: "Review settings", exact: true })
       .click();
     await page.getByRole("button", { name: "Save reviewed settings" }).click();
-    await page.locator('details[role="status"]').filter({hasText:"Desired web settings saved"}).locator("summary").click();
+    await page
+      .locator('details[role="status"]')
+      .filter({ hasText: "Desired web settings saved" })
+      .locator("summary")
+      .click();
     await page.getByText(/Desired web settings saved/).waitFor();
     assert.equal(await page.locator("[style]").count(), 0);
     assert.deepEqual(failures, []);

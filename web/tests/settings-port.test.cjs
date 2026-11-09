@@ -1,6 +1,6 @@
 const React = require("react");
 const {
-  render,
+  render: mount,
   screen,
   fireEvent,
   waitFor,
@@ -15,6 +15,14 @@ jest.mock("../src/api", () => ({
 const api = require("../src/api");
 const Configure = require("../src/pages/Configure").default;
 const Setup = require("../src/pages/Setup").default;
+function render(element) {
+  const view = mount(element);
+  const browse = screen.queryByRole("button", {
+    name: "View all retained data",
+  });
+  if (browse) fireEvent.click(browse);
+  return view;
+}
 const field = (id, label, value) => ({
   id,
   label,
@@ -193,6 +201,7 @@ test("declared component owner opens captured values and requires explicit revie
     return {};
   });
   render(React.createElement(Configure, { workspace, update: jest.fn() }));
+  fireEvent.click(screen.getByText("Settings", { selector: "summary" }));
   fireEvent.click(
     screen.getByRole("button", { name: "Operational settings", exact: true }),
   );
@@ -215,6 +224,9 @@ test("declared component owner opens captured values and requires explicit revie
   expect(confirm).toBeDisabled();
   fireEvent.click(
     screen.getByRole("checkbox", { name: /reviewed this exact action/ }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Keep editing", exact: true }),
   );
   fireEvent.change(screen.getByLabelText("Owner limit"), {
     target: { value: "18" },

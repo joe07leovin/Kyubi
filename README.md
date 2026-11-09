@@ -18,9 +18,14 @@ not completion of all setup, business-action or context-editing workflows.
 CLI supports administration, automation and recovery. Existing TUI behavior remains
 available, but new TUI feature development is frozen; new operator flows are ported
 to web over the existing Rust services, without building a second interface.
-In Configure, use **Connection settings** for the selected connection,
-**Operational settings** for component and runtime policy, and **Read settings**
-inside signal details. **Interface settings** controls web presentation separately.
+Configure starts with installed adapters in an empty workspace, or your searchable
+connection list in an existing workspace. Choose **Browse data** to discover or
+manage a connection's catalogue; returning to connections preserves draft edits
+and selection. **Add an adapter** explains current integration limits; package
+installation and company-schema import/selection are not implemented yet.
+Use **Connection settings** inside the data view, **Settings → Operational settings**
+for component/runtime policy, and **Read settings** inside signal details.
+**Settings → Interface settings** controls web presentation separately.
 Testing, review, saving and observed activation remain distinct.
 The [web usability repair](docs/stories/2026-11-09-010-web-usability-and-context.md) adds compact alerts, a single connection picker, Business filters/history and a directed Ontology view; wider child workflows remain open.
 

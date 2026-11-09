@@ -10,12 +10,12 @@ import type {
 import { request } from "../api";
 import {
   DetailDialog,
-  Empty,
   Loading,
   Message,
   PageTitle,
   ReportView,
 } from "../components";
+import AdapterPicker from "../AdapterPicker";
 export default function Setup({
   workspace,
   close,
@@ -36,11 +36,13 @@ export default function Setup({
   failure?: string;
 }) {
   const [adapter, setAdapter] = useState<Adapter | undefined>(editor?.adapter);
+  const [choosing, setChoosing] = useState(!editor);
   const [values, setValues] = useState<Record<string, string>>(
     editor?.draft.values || {},
   );
   const [busy, setBusy] = useState("");
-  const blocked = !!busy || pending;
+  const blocked =
+    !!busy || pending || !!workspace.readOnly || !!workspace.workspaceError;
   const [error, setError] = useState("");
   const [report, setReport] = useState<Report>();
   const [review, setReview] = useState<Review>();
@@ -48,7 +50,16 @@ export default function Setup({
   const [confirmed, setConfirmed] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const generation = useRef(0);
+  const fieldsRef = useRef<HTMLDivElement>(null);
   const formId = useId();
+  useEffect(() => {
+    if (active && !choosing && !review)
+      fieldsRef.current
+        ?.querySelector<HTMLInputElement | HTMLSelectElement>(
+          "input:not(:disabled), select:not(:disabled)",
+        )
+        ?.focus();
+  }, [active, choosing, review]);
   useEffect(() => {
     setReview(undefined);
     setReport(undefined);
@@ -72,6 +83,8 @@ export default function Setup({
         : { ...args, new: true },
     );
   const select = (adapter: Adapter) => {
+    setChoosing(false);
+    if (adapter.id === draft.adapter) return;
     setAdapter(adapter);
     setValues(
       Object.fromEntries(
@@ -176,29 +189,46 @@ export default function Setup({
         title={
           editor
             ? editor.context.summary
-            : adapter
-              ? "Set up your connection"
-              : "Choose an installed adapter"
+            : !choosing && adapter
+              ? `Connect with ${adapter.label}`
+              : workspace.connections.length
+                ? "Add a connection"
+                : "Connect your first source"
         }
         description="Preparation, testing and configuration are separate steps. No device write access is granted."
         actions={
-          <button
-            disabled={blocked}
-            onClick={() => {
-              if (
-                editor &&
-                Object.entries(values).some(
-                  ([id, value]) => value !== editor.draft.values[id],
+          editor || workspace.connections.length > 0 || workspace.hasDraft ? (
+            <button
+              disabled={!!busy || pending}
+              onClick={() => {
+                if (
+                  editor &&
+                  Object.entries(values).some(
+                    ([id, value]) => value !== editor.draft.values[id],
+                  )
                 )
-              )
-                setLeaving(true);
-              else close();
-            }}
-          >
-            Back to Configure
-          </button>
+                  setLeaving(true);
+                else close();
+              }}
+            >
+              {editor || workspace.connections.length
+                ? "Back to Configure"
+                : "View retained data"}
+            </button>
+          ) : undefined
         }
       />
+      {!editor && workspace.readOnly && (
+        <Message error summary="Connection changes are unavailable">
+          Another editor owns this workspace. Close it normally and restart web
+          to connect a source. Existing data is preserved.
+        </Message>
+      )}
+      {!editor && workspace.workspaceError && (
+        <Message error summary="Workspace needs attention">
+          {workspace.workspaceError}
+        </Message>
+      )}
       {error && <Message error>{error}</Message>}
       {failure && (
         <Message error expanded>
@@ -229,123 +259,128 @@ export default function Setup({
           </div>
         </DetailDialog>
       )}
-      {!adapter ? (
-        <div className="form-stack">
-          {workspace.adapters.map((adapter) => (
-            <button
-              className="reference-item"
-              key={adapter.id}
-              onClick={() => select(adapter)}
-            >
-              <h2>{adapter.label}</h2>
-              <p className="secondary">{adapter.description}</p>
-            </button>
-          ))}
-          {!workspace.adapters.length && (
-            <Empty title="No setup adapters available">
-              Check the workspace error and installed adapter registry. A
-              declaration file alone does not install a working implementation.
-            </Empty>
-          )}
-        </div>
+      {choosing || !adapter ? (
+        <AdapterPicker
+          adapters={workspace.adapters}
+          choose={select}
+          disabled={blocked}
+          limit={workspace.policy.page_records}
+        />
       ) : (
         <>
-          <div className="wizard-layout">
-            <div className="form-stack">
-              <h2>{adapter.label}</h2>
-              {adapter.fields.filter(primaryField).map(field)}
-              <details open={editor ? true : undefined}>
-                <summary>Advanced settings · supplied by this adapter</summary>
-                <div className="form-grid">
-                  {adapter.fields
-                    .filter((field) => !primaryField(field))
-                    .map(field)}
-                </div>
-              </details>
-            </div>
-            {!editor && (
-              <details className="wizard-notes">
-                <summary>Connection guidance</summary>
-                <h2>Before you connect</h2>
-                <p>{adapter.description}</p>
-                <details>
-                  <summary>Certificates and another owner’s approval</summary>
-                  <p>
-                    Where mutual certificate trust is required, Kyubi verifies
-                    the server and the server administrator separately approves
-                    Kyubi’s public client certificate. Review the full
-                    fingerprint with that owner. Testing does not grant either
-                    approval.
-                  </p>
-                </details>
-                <details>
-                  <summary>What happens next?</summary>
-                  <p>
-                    Test these exact settings. Review and confirm the connection
-                    configuration. Return to Configure to discover and choose
-                    data, review meaning and separately activate collection.
-                  </p>
-                </details>
-              </details>
-            )}
-          </div>
-          <div className="form-actions">
-            <button
-              disabled={blocked}
-              onClick={() =>
-                void run(
-                  editor ? "Testing settings" : "Testing connection",
-                  async () => {
-                    setReview(undefined);
-                    await setupRequest("setup_test", { draft });
-                    await poll("setup_poll");
-                  },
-                )
-              }
-            >
-              {editor ? "Test settings" : "Test connection"}
-            </button>
-            {adapter.actions.map((item) => (
+          {!editor && (
+            <div className="setup-stage">
+              <span className="secondary">Connection details</span>
               <button
-                key={item.id}
+                className="text-button"
+                disabled={blocked}
+                onClick={() => setChoosing(true)}
+              >
+                Choose another adapter
+              </button>
+            </div>
+          )}
+          <div hidden={!!review}>
+            <div className="wizard-layout">
+              <div className="form-stack" ref={fieldsRef}>
+                <h2>{adapter.label}</h2>
+                {adapter.fields.filter(primaryField).map(field)}
+                <details open={editor ? true : undefined}>
+                  <summary>
+                    Advanced settings · supplied by this adapter
+                  </summary>
+                  <div className="form-grid">
+                    {adapter.fields
+                      .filter((field) => !primaryField(field))
+                      .map(field)}
+                  </div>
+                </details>
+              </div>
+              {!editor && (
+                <details className="wizard-notes">
+                  <summary>Connection guidance</summary>
+                  <h2>Before you connect</h2>
+                  <p>{adapter.description}</p>
+                  <details>
+                    <summary>Certificates and another owner’s approval</summary>
+                    <p>
+                      Where mutual certificate trust is required, Kyubi verifies
+                      the server and the server administrator separately
+                      approves Kyubi’s public client certificate. Review the
+                      full fingerprint with that owner. Testing does not grant
+                      either approval.
+                    </p>
+                  </details>
+                  <details>
+                    <summary>What happens next?</summary>
+                    <p>
+                      Test these exact settings. Review and confirm the
+                      connection configuration. Return to Configure to discover
+                      and choose data, review meaning and separately activate
+                      collection.
+                    </p>
+                  </details>
+                </details>
+              )}
+            </div>
+            <div className="form-actions">
+              <button
                 disabled={blocked}
                 onClick={() =>
-                  void run("Preparing review", async () => {
-                    setAction(item.id);
-                    setConfirmed(false);
-                    setReview(
-                      await setupRequest<Review>("setup_action_review", {
-                        draft,
-                        action: item.id,
-                      }),
-                    );
-                  })
+                  void run(
+                    editor ? "Testing settings" : "Testing connection",
+                    async () => {
+                      setReview(undefined);
+                      await setupRequest("setup_test", { draft });
+                      await poll("setup_poll");
+                    },
+                  )
                 }
               >
-                {item.label}
+                {editor ? "Test settings" : "Test connection"}
               </button>
-            ))}
-            <button
-              disabled={blocked}
-              className="primary"
-              onClick={() =>
-                void run(
-                  editor ? "Reviewing settings" : "Reviewing connection",
-                  async () => {
-                    setAction(undefined);
-                    setConfirmed(false);
-                    setReview(
-                      await setupRequest<Review>("setup_review", { draft }),
-                    );
-                  },
-                )
-              }
-            >
-              {editor ? "Review settings" : "Review connection"}
-            </button>
+              {adapter.actions.map((item) => (
+                <button
+                  key={item.id}
+                  disabled={blocked}
+                  onClick={() =>
+                    void run("Preparing review", async () => {
+                      setAction(item.id);
+                      setConfirmed(false);
+                      setReview(
+                        await setupRequest<Review>("setup_action_review", {
+                          draft,
+                          action: item.id,
+                        }),
+                      );
+                    })
+                  }
+                >
+                  {item.label}
+                </button>
+              ))}
+              <button
+                disabled={blocked}
+                className="primary"
+                onClick={() =>
+                  void run(
+                    editor ? "Reviewing settings" : "Reviewing connection",
+                    async () => {
+                      setAction(undefined);
+                      setConfirmed(false);
+                      setReview(
+                        await setupRequest<Review>("setup_review", { draft }),
+                      );
+                    },
+                  )
+                }
+              >
+                {editor ? "Review settings" : "Review connection"}
+              </button>
+            </div>
+            {report && <ReportView report={report} />}
           </div>
           {busy && <Loading>{busy}…</Loading>}
-          {report && <ReportView report={report} />}
           {review && (
             <section className="review-panel">
               <ReportView report={review.report} />
@@ -388,6 +423,7 @@ export default function Setup({
                           setReview(undefined);
                           setReport(undefined);
                           setAdapter(undefined);
+                          setChoosing(true);
                           setValues({});
                           if (saved)
                             saved(
@@ -407,6 +443,21 @@ export default function Setup({
             </section>
           )}
         </>
+      )}
+      {!editor && (
+        <details className="onboarding-schema">
+          <summary>Where do I choose my company schema?</summary>
+          <p>
+            Model is the home for your contextual schema: the names, fields and
+            relationships used to describe your data. Connection settings
+            describe how to reach the source.
+          </p>
+          <p>
+            Company-schema import and selection are not available in this copy.
+            Model currently shows configured references. No schema is approved
+            by connecting a source.
+          </p>
+        </details>
       )}
     </section>
   );

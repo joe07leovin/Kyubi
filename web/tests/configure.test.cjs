@@ -1,6 +1,6 @@
 const React = require("react");
 const {
-  render,
+  render: mount,
   screen,
   fireEvent,
   waitFor,
@@ -14,6 +14,15 @@ jest.mock("../src/api", () => ({
 }));
 const api = require("../src/api");
 const Configure = require("../src/pages/Configure").default;
+// Existing catalogue regressions enter through the new explicit overview action.
+function render(element) {
+  const view = mount(element);
+  const browse = screen.queryByRole("button", {
+    name: "View all retained data",
+  });
+  if (browse) fireEvent.click(browse);
+  return view;
+}
 const rows = [
   {
     source: "plc-a",
@@ -71,7 +80,7 @@ const adapter = {
   actions: [],
 };
 const workspace = {
-  connections: [],
+  connections: [{ id: "plc-a" }, { id: "plc-b" }],
   adapters: [adapter],
   notice: "Retained fixture, not live readings",
   saved: true,

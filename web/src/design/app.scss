@@ -1000,3 +1000,68 @@ button > .icon {
   padding-block: v(zero);
   border: none;
 }
+
+// A single reading column; concrete typography and geometry stay in theme.
+.onboarding {
+  max-width: v(form-max);
+  display: flex;
+  flex-direction: column;
+  gap: v(space-5);
+  margin-block: v(space-5);
+}
+.onboarding-list {
+  display: flex;
+  flex-direction: column;
+  gap: v(space-3);
+}
+.onboarding-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: v(space-5);
+  padding: v(space-5);
+  background: var(--surface);
+  border: v(border-width) solid var(--line);
+  border-radius: v(radius);
+}
+.onboarding-item > div {
+  min-width: v(zero);
+  overflow-wrap: anywhere;
+}
+.onboarding-item h2 {
+  margin-bottom: v(space-2);
+}
+.onboarding-item button {
+  flex-shrink: v(zero);
+}
+.onboarding-secondary,
+.setup-stage {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: v(space-2);
+}
+.setup-stage {
+  justify-content: space-between;
+  max-width: v(form-max);
+  margin-block: v(space-4);
+}
+.onboarding-schema {
+  max-width: v(form-max);
+  margin-block: v(space-6);
+  color: var(--secondary);
+  font-size: v(text-sm);
+}
+.onboarding-schema summary {
+  cursor: pointer;
+}
+.onboarding-schema p {
+  margin-top: v(space-3);
+}
+@media (max-width: t.token(mobile)) {
+  .onboarding-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: v(space-3);
+  }
+}

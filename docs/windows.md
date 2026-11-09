@@ -72,7 +72,7 @@ No ignored tests are enabled by these commands.
 
 ## Publishing operating settings
 
-In web, use **Configure → Operational settings → Kokonoe MQTT operating settings**.
+In web, use **Configure → Settings → Operational settings → Kokonoe MQTT operating settings**.
 Test the exact values, review and explicitly confirm; check the returned activation
 guidance. Runtime policy is separately available as **Runtime settings** in the same
 menu. Connection settings belong to the selected connection; signal **Read settings**

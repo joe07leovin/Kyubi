@@ -41,13 +41,21 @@ Loopback HTTP is not TLS; do not expose it through a reverse proxy or public por
 Another TUI editor retains its draft lease: web can search the retained catalogue
 read-only. Close that editor normally and restart web before editing.
 
+Configure starts with searchable installed adapters when no connections exist.
+Existing workspaces start with connections; **Browse data** opens discovery and
+the catalogue, preserving selections and edits when you return to connections.
+The adapter picker uses registered declarations, not a list of assumed drivers.
+**Add an adapter** explains supported integration boundaries. Package installation,
+PLC4X bridging and company-schema import/selection remain unimplemented; the
+onboarding page states those limits and points to Model for current references.
+
 ## Configuration and appearance
 
 `--policy <path>` selects the web settings file; otherwise it is `web.toml`
 beside the selected channels configuration. A missing file explicitly selects
 the bundled [default asset](../config/web.toml). An existing malformed file fails
 validation; it is not overwritten or silently replaced with defaults.
-Configure → Interface settings edits the same validated policy with exact-base
+Configure → Settings → Interface settings edits the same validated policy with exact-base
 review and stale-edit rejection. Changes require restarting the web process;
 they do not restart collection or activate a collector configuration.
 There is no precedence merge or separate database authority for these values.
