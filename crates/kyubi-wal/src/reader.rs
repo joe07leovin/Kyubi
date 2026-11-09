@@ -83,6 +83,10 @@ impl WalReader {
     pub fn open_detached(config: WalConfig) -> Result<Self, OpenError> {
         let recovered = open_read_only(&config)?.recovered;
         let published = Published {
+            segment_bytes: recovered
+                .segments
+                .iter()
+                .try_fold(0u64, |total, segment| total.checked_add(segment.len)),
             head: None,
             segments: recovered.segments,
             index: recovered.index,
@@ -110,6 +114,18 @@ impl WalReader {
                 refresh(&self.inner.config, &mut state)?;
                 Ok(state.clone())
             }
+        }
+    }
+
+    /// Configured directory; consumers must not substitute the system volume.
+    pub fn directory(&self) -> &std::path::Path {
+        &self.inner.config.dir
+    }
+    /// Logical synced segment bytes from live published metadata, without disk I/O.
+    pub fn live_segment_bytes(&self) -> Option<u64> {
+        match &self.inner.source {
+            Source::Live(rx) => rx.borrow().segment_bytes,
+            Source::Detached(_) => None,
         }
     }
 

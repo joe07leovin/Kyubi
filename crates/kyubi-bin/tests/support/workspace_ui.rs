@@ -8,6 +8,96 @@ use kyubi_core::{ActorId, PayloadEncoding};
 mod certificate_fixture;
 
 #[test]
+fn appearance_normal_shell_settings_flow_saves_file_and_preserves_collector_configuration() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let (_dir, config) = fixture();
+    let original = std::fs::read(&config).unwrap();
+    let mut backend = Backend::new(&config, None).unwrap();
+    let owners = backend.component_settings().unwrap();
+    let owner_index = owners
+        .iter()
+        .position(|owner| owner.id == kyubi_config::appearance::OWNER)
+        .unwrap();
+    let editor = backend
+        .edit_component_settings(&owners[owner_index].id)
+        .unwrap();
+    let field_index = editor
+        .adapter
+        .fields
+        .iter()
+        .position(|field| field.id == "wordmark")
+        .unwrap();
+    let mut shell =
+        kyubi_tui::shell::Shell::new(Box::new(backend), kyubi_tui::theme::Theme::new(false, true));
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    shell.key(key(KeyCode::Char('P')));
+    for _ in 0..owner_index {
+        shell.key(key(KeyCode::Down));
+    }
+    shell.key(key(KeyCode::Enter));
+    for _ in 0..field_index {
+        shell.key(key(KeyCode::Tab));
+    }
+    for _ in editor.draft.values["wordmark"].chars() {
+        shell.key(key(KeyCode::Backspace));
+    }
+    for ch in "Plant console".chars() {
+        shell.key(key(KeyCode::Char(ch)));
+    }
+    shell.key(key(KeyCode::Enter));
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        shell.tick();
+        if matches!(&shell.configure.screen, kyubi_tui::workspace::Screen::Setup(form) if form.ready_for_review())
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "appearance check did not complete"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(
+        matches!(&shell.configure.screen, kyubi_tui::workspace::Screen::Setup(form) if form.reviewing())
+    );
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|frame| shell.render(frame, crate::log_view::now()))
+        .unwrap();
+    let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
+    assert!(text.contains("Plant console"));
+    assert!(text.contains("[y] Confirm"));
+    shell.key(key(KeyCode::Esc));
+    assert!(!config.with_file_name("tui.toml").exists());
+    shell.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    shell.key(key(KeyCode::Char('y')));
+    assert!(matches!(
+        shell.configure.screen,
+        kyubi_tui::workspace::Screen::Review
+    ));
+    drop(shell);
+    assert_eq!(std::fs::read(&config).unwrap(), original);
+    let saved = std::fs::read_to_string(config.with_file_name("tui.toml")).unwrap();
+    assert_eq!(
+        kyubi_config::appearance::parse(&saved).unwrap().wordmark,
+        "Plant console"
+    );
+    let settings = kyubi_tui::theme::Settings::parse(&saved).unwrap();
+    let reopened = Backend::new(&config, None).unwrap();
+    let mut shell = kyubi_tui::shell::Shell::with_settings(
+        Box::new(reopened),
+        kyubi_tui::theme::Theme::new(false, true),
+        settings,
+    );
+    terminal
+        .draw(|frame| shell.render(frame, crate::log_view::now()))
+        .unwrap();
+    assert!(kyubi_tui::render::plain_text(terminal.backend().buffer()).contains("Plant console"));
+}
+
+#[test]
 fn business_preview_configuration_errors_do_not_expose_submitted_values() {
     let (_dir, config) = fixture();
     let marker = "private-input-regression-marker";

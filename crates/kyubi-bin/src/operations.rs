@@ -10,6 +10,7 @@ use std::{
     sync::{Arc, atomic::Ordering, mpsc},
     time::{Duration, Instant},
 };
+mod storage;
 pub(crate) const FILE: &str = "operations.json";
 fn micros(d: Duration) -> u64 {
     u64::try_from(d.as_micros()).unwrap_or(u64::MAX)
@@ -100,7 +101,7 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "sealed_values":s.sealed_values,"sealed_payload_bytes":s.sealed_payload_bytes,"sealed_gaps":s.sealed_gaps,
     "values_rate":rate_json(s.values_rate),"payload_rate":rate_json(s.payload_rate),
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
-    "raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
+    "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
     "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
     "faces":s.faces.iter().map(|f|json!({"name":f.name,"broker":f.broker.as_ref().map(|b|json!({"host":b.host(),"port":b.port(),"tls":b.tls()})),"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
 }
@@ -198,6 +199,22 @@ fn decode(v: &Value) -> Result<Snapshot> {
     };
     Ok(Snapshot {
         version: 1,
+        storage: if v["storage"].is_null() {
+            None
+        } else {
+            let storage: StorageObservation = serde_json::from_value(v["storage"].clone())?;
+            if let Some(total) = storage.total_bytes {
+                ensure!(
+                    total > 0
+                        && storage.free_bytes.is_none_or(|free| free <= total)
+                        && storage
+                            .available_bytes
+                            .is_none_or(|available| available <= total),
+                    "invalid storage byte counts"
+                );
+            }
+            Some(storage)
+        },
         decision: decision(&v["decision"])?,
         instance: SeqId::new(number(v, "instance")?)?,
         at: TimestampMs::new(
@@ -357,6 +374,7 @@ impl Inputs {
             .collect();
         Snapshot {
             version: 1,
+            storage: None,
             instance: self.instance,
             at: crate::log_view::now(),
             phase,
@@ -456,11 +474,13 @@ impl Monitor {
         let result = std::thread::Builder::new()
             .name("kyubi-status".into())
             .spawn(move || {
+                let mut storage = storage::Worker::start(inputs.reader.clone());
                 let mut previous = None;
                 let mut phase = Phase::Running;
                 let mut warned = false;
                 loop {
                     let mut snapshot = inputs.capture(phase);
+                    snapshot.storage = storage.as_mut().and_then(storage::Worker::sample);
                     let now = Instant::now();
                     if let Some((then, values, bytes)) = previous {
                         let window = now.duration_since(then);
@@ -680,6 +700,29 @@ mod tests {
         };
         (dir, writer, inputs)
     }
+    #[test]
+    fn storage_cache_is_additive_and_refuses_invalid_measurements() {
+        let (_dir, _writer, inputs) = fixture();
+        let mut snapshot = inputs.capture(Phase::Running);
+        let mut legacy = encode(&snapshot);
+        legacy.as_object_mut().unwrap().remove("storage");
+        assert!(decode(&legacy).unwrap().storage.is_none());
+        snapshot.storage = Some(StorageObservation {
+            at_ms: snapshot.at.get(),
+            wal_segment_bytes: Some(12),
+            total_bytes: Some(100),
+            free_bytes: Some(60),
+            available_bytes: Some(50),
+            unavailable: None,
+        });
+        assert_eq!(decode(&encode(&snapshot)).unwrap(), snapshot);
+        let mut invalid = encode(&snapshot);
+        invalid["storage"]["free_bytes"] = json!(101);
+        assert!(decode(&invalid).is_err());
+        snapshot.storage.as_mut().unwrap().total_bytes = Some(0);
+        assert!(decode(&encode(&snapshot)).is_err());
+    }
+
     #[test]
     fn configured_source_counts_are_not_limited_by_a_second_fixed_decoder_cap() {
         let (_dir, _writer, inputs) = fixture();

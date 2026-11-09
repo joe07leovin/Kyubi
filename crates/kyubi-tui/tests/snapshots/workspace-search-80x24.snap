@@ -7,13 +7,12 @@ TEXT 80x24
 
 
 
-     ╭Search metadata─────────────────────────────────────────────────────╮
-     │ u200_                                                              │
-     │                                                                    │
-     │ Enter: filter | Esc: cancel | Backspace: delete                    │
-     │ Matches source, equipment, signal, Area and Process unit.          │
-     │                                                                    │
-     ╰────────────────────────────────────────────────────────────────────╯
+
+         ╭Search metadata────────────────────────────────────────────╮
+         │ u200_                                                     │
+         │                                                           │
+         │ Enter: filter | Esc: cancel | Backspace: delete           │
+         ╰───────────────────────────────────────────────────────────╯
 
 
 
@@ -22,55 +21,48 @@ TEXT 80x24
 
 
 
-Ctrl+E source | Space select | * visible | c clear | b bulk | Tab tree | ?
+
+      Ctrl+E source | Space select | * visible | c clear | b bulk | Tab tree | ?
 STYLES (inclusive column ranges: foreground/background/modifiers)
-00:000-079 Reset/Reset/BOLD
-01:000-079 Reset/Reset/NONE
-02:000-079 Reset/Reset/NONE
-03:000-079 Reset/Reset/NONE
-04:000-079 Reset/Reset/NONE
-05:000-079 Reset/Reset/NONE
-06:000-079 Reset/Reset/NONE
-07:000-079 Reset/Reset/NONE
-08:000-004 Reset/Reset/NONE
-08:005-005 Cyan/Reset/NONE
-08:006-020 Cyan/Reset/BOLD
-08:021-074 Cyan/Reset/NONE
-08:075-079 Reset/Reset/NONE
-09:000-004 Reset/Reset/NONE
-09:005-005 Cyan/Reset/NONE
-09:006-073 Reset/Reset/NONE
-09:074-074 Cyan/Reset/NONE
-09:075-079 Reset/Reset/NONE
-10:000-004 Reset/Reset/NONE
-10:005-005 Cyan/Reset/NONE
-10:006-073 Reset/Reset/NONE
-10:074-074 Cyan/Reset/NONE
-10:075-079 Reset/Reset/NONE
-11:000-004 Reset/Reset/NONE
-11:005-005 Cyan/Reset/NONE
-11:006-073 Reset/Reset/NONE
-11:074-074 Cyan/Reset/NONE
-11:075-079 Reset/Reset/NONE
-12:000-004 Reset/Reset/NONE
-12:005-005 Cyan/Reset/NONE
-12:006-073 Reset/Reset/NONE
-12:074-074 Cyan/Reset/NONE
-12:075-079 Reset/Reset/NONE
-13:000-004 Reset/Reset/NONE
-13:005-005 Cyan/Reset/NONE
-13:006-073 Reset/Reset/NONE
-13:074-074 Cyan/Reset/NONE
-13:075-079 Reset/Reset/NONE
-14:000-004 Reset/Reset/NONE
-14:005-074 Cyan/Reset/NONE
-14:075-079 Reset/Reset/NONE
-15:000-079 Reset/Reset/NONE
-16:000-079 Reset/Reset/NONE
-17:000-079 Reset/Reset/NONE
-18:000-079 Reset/Reset/NONE
-19:000-079 Reset/Reset/NONE
-20:000-079 Reset/Reset/NONE
-21:000-079 Reset/Reset/NONE
-22:000-079 Reset/Reset/NONE
-23:000-079 Reset/Reset/BOLD
+00:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+01:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+02:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:000-008 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:009-009 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+09:010-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+09:025-069 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+09:070-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:000-008 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:009-009 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+10:010-068 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:069-069 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+10:070-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:000-008 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:009-009 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+11:010-068 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:069-069 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+11:070-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:000-008 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:009-009 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+12:010-068 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:069-069 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+12:070-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+13:000-008 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+13:009-069 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+13:070-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:000-079 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM

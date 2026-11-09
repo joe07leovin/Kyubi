@@ -3,7 +3,7 @@ use crate::{
     bulk_form::{BulkForm, FIELDS},
     theme::Theme,
     workspace::WorkspaceApp,
-    workspace_render::{centered, panel},
+    workspace_render::centered,
 };
 use kyubi_core::mapping_workspace::{FieldEdit, SignalKey};
 use ratatui::{
@@ -23,7 +23,7 @@ pub(crate) fn render_form(
 ) {
     let popup = centered(area, 100, 24);
     frame.render_widget(Clear, popup);
-    let block = panel("Edit selected fields", t)
+    let block = crate::presentation::panel("Edit selected fields", t, true)
         .border_style(t.accent())
         .padding(ratatui::widgets::Padding::horizontal(1));
     let inner = block.inner(popup);

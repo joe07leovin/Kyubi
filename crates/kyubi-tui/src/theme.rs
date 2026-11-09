@@ -34,24 +34,16 @@ pub struct Settings {
     pub(crate) inspection: kyubi_core::configuration::InspectionPolicy,
     #[serde(skip, default = "default_ui_policy")]
     pub(crate) policy: kyubi_core::configuration::UiPolicy,
-    pub(crate) wordmark: String,
-    pub(crate) logo: String,
-    pub(crate) logo_min_width: u16,
-    pub(crate) logo_color: [u8; 3],
-    pub(crate) header_background: [u8; 3],
-    pub(crate) header_foreground: [u8; 3],
-    pub(crate) colors: ActivityColors,
+    #[serde(flatten)]
+    appearance: kyubi_core::appearance::Appearance,
 }
 
-#[derive(Debug, Clone, Copy, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ActivityColors {
-    pub configure: [u8; 3],
-    pub ingress: [u8; 3],
-    pub egress: [u8; 3],
-    pub writes: [u8; 3],
-    pub reads: [u8; 3],
-    pub ontology: [u8; 3],
+pub(crate) use kyubi_core::appearance::ActivityColors;
+impl std::ops::Deref for Settings {
+    type Target = kyubi_core::appearance::Appearance;
+    fn deref(&self) -> &Self::Target {
+        &self.appearance
+    }
 }
 
 impl Settings {
@@ -71,8 +63,13 @@ impl Settings {
         self.policy
     }
     /// Parse a complete terminal settings file.
-    pub fn parse(text: &str) -> Result<Self, toml::de::Error> {
-        toml::from_str(text)
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut value: Self = toml::from_str(text).map_err(|e| format!("{e}"))?;
+        value.appearance.validate().map_err(str::to_owned)?;
+        if value.appearance.semantic.is_none() {
+            value.appearance.semantic = Self::default().appearance.semantic;
+        }
+        Ok(value)
     }
 }
 
@@ -92,17 +89,43 @@ pub(crate) fn default_ui_policy() -> kyubi_core::configuration::UiPolicy {
 }
 
 impl Default for Settings {
-    #[allow(
-        clippy::expect_used,
-        reason = "the bundled settings are checked by shell tests"
-    )]
     fn default() -> Self {
-        toml::from_str(DEFAULT_SETTINGS).expect("valid bundled TUI settings")
+        bundled_settings().clone()
     }
+}
+
+// Cache only the immutable compiled bootstrap asset, never a workspace's live
+// settings. Theme construction also serves the standalone legacy review renderer.
+#[allow(
+    clippy::expect_used,
+    reason = "bundled appearance is checked by theme tests"
+)]
+fn bundled_settings() -> &'static Settings {
+    static ASSET: std::sync::OnceLock<Settings> = std::sync::OnceLock::new();
+    ASSET.get_or_init(|| toml::from_str(DEFAULT_SETTINGS).expect("valid bundled TUI settings"))
 }
 
 pub(crate) fn rgb([r, g, b]: [u8; 3]) -> Color {
     Color::Rgb(r, g, b)
+}
+
+fn color(value: kyubi_core::appearance::AppearanceColor) -> Color {
+    use kyubi_core::appearance::{AppearanceColor, TerminalColor};
+    match value {
+        AppearanceColor::Rgb(value) => rgb(value),
+        AppearanceColor::Named(value) => match value {
+            TerminalColor::Default => Color::Reset,
+            TerminalColor::Red => Color::Red,
+            TerminalColor::Green => Color::Green,
+            TerminalColor::Yellow => Color::Yellow,
+            TerminalColor::Cyan => Color::Cyan,
+            TerminalColor::Magenta => Color::Magenta,
+            TerminalColor::Blue => Color::Blue,
+            TerminalColor::White => Color::White,
+            TerminalColor::Black => Color::Black,
+            TerminalColor::Gray => Color::Gray,
+        },
+    }
 }
 
 /// Terminal presentation capabilities; no review decisions live here.
@@ -114,18 +137,48 @@ pub struct Theme {
     pub utf8: bool,
     /// Private-use glyphs are enabled only with an explicitly selected Nerd Font.
     pub nerd_icons: bool,
+    pub(crate) focus_enabled: bool,
+    accent: Color,
+    semantic: kyubi_core::appearance::SemanticColors,
 }
 
 impl Theme {
     /// Builds a theme; a non-UTF-8 terminal is always monochrome.
+    #[allow(
+        clippy::expect_used,
+        reason = "bundled appearance is checked by theme tests"
+    )]
     pub fn new(no_color: bool, utf8: bool) -> Self {
         Self {
             no_color: no_color || !utf8,
             utf8,
             nerd_icons: false,
+            focus_enabled: true,
+            accent: rgb(bundled_settings().colors.configure),
+            semantic: bundled_settings()
+                .semantic
+                .expect("bundled semantic colors"),
         }
     }
 
+    /// Capture deployment appearance once; no reads occur during rendering.
+    pub fn with_settings(mut self, settings: &Settings) -> Self {
+        self.accent = rgb(settings.colors.configure);
+        if let Some(semantic) = settings.semantic {
+            self.semantic = semantic;
+        }
+        self
+    }
+    /// Modal ownership suppresses the underlying keyboard-focus outline.
+    pub(crate) fn without_focus(mut self) -> Self {
+        self.focus_enabled = false;
+        self
+    }
+    /// Select an activity hue while retaining independent severity tokens.
+    pub fn with_accent(mut self, color: [u8; 3]) -> Self {
+        self.accent = rgb(color);
+        self
+    }
     fn colour(self, colour: Color) -> Style {
         if self.no_color {
             Style::default()
@@ -139,12 +192,14 @@ impl Theme {
         if self.no_color {
             Style::default()
         } else {
-            Style::default().fg(Palette::TEXT).bg(Palette::BACKGROUND)
+            Style::default()
+                .fg(color(self.semantic.text))
+                .bg(color(self.semantic.background))
         }
     }
     /// Section headings use weight as well as colour.
     pub fn heading(self) -> Style {
-        self.colour(Palette::HEADING).add_modifier(Modifier::BOLD)
+        self.accent().add_modifier(Modifier::BOLD)
     }
     /// Selection is visible in both coloured and monochrome terminals.
     pub fn selection(self) -> Style {
@@ -153,7 +208,7 @@ impl Theme {
     }
     /// Shared border and title accent.
     pub fn accent(self) -> Style {
-        self.colour(Palette::ACCENT)
+        self.colour(self.accent)
     }
     /// Header/footer bar, with non-colour emphasis retained.
     pub fn bar(self) -> Style {
@@ -183,37 +238,65 @@ impl Theme {
     }
     /// Warnings remain distinct without colour through their text.
     pub fn warning(self) -> Style {
-        self.colour(Palette::CAUTION)
+        self.colour(color(self.semantic.caution))
     }
     /// Successful operations share the positive semantic colour.
     pub fn success(self) -> Style {
-        self.colour(Palette::POSITIVE)
+        self.colour(color(self.semantic.positive))
     }
     /// Failures remain distinct without colour through their text.
     pub fn failure(self) -> Style {
-        self.colour(Palette::NEGATIVE)
+        self.colour(color(self.semantic.negative))
     }
     /// Low-priority hints and empty values.
     pub fn dim(self) -> Style {
-        Style::default().add_modifier(Modifier::DIM)
+        self.colour(color(self.semantic.muted))
+            .add_modifier(Modifier::DIM)
+    }
+    /// A labelled connection chip; unavailable evidence cannot masquerade as Up.
+    pub fn link_label(
+        self,
+        state: Option<kyubi_core::operations::LinkState>,
+        fresh: bool,
+    ) -> String {
+        use kyubi_core::operations::LinkState;
+        let (icon, ascii, label) = if !fresh {
+            ("◌", "?", "Stale")
+        } else {
+            match state {
+                Some(LinkState::Up) => ("●", "*", "Up"),
+                Some(LinkState::Connecting) => ("◐", "~", "Connecting"),
+                Some(LinkState::Down) => ("●", "x", "Down"),
+                Some(LinkState::Closed) => ("●", "x", "Closed"),
+                Some(LinkState::Failed) => ("●", "x", "Failed"),
+                None => ("◌", "?", "Unavailable"),
+            }
+        };
+        format!("{} {label}", if self.utf8 { icon } else { ascii })
+    }
+    /// Pad a selected line to the panel edge using display cells, not byte count.
+    pub(crate) fn row(self, text: &str, width: usize) -> String {
+        let clipped = self.fit(text, width);
+        let padding = width.saturating_sub(clipped.width());
+        format!("{clipped}{}", " ".repeat(padding))
     }
     /// A row edited in this review session.
     pub fn edited(self) -> Style {
-        self.colour(Palette::ACCENT)
+        self.colour(self.accent)
     }
     /// The effective status, never an adapter-specific status string.
     pub fn status(self, status: MappingStatus) -> Style {
         self.colour(match status {
-            MappingStatus::Confirmed => Palette::POSITIVE,
-            MappingStatus::Ignore => Palette::NEGATIVE,
-            MappingStatus::Suggested => Palette::CAUTION,
+            MappingStatus::Confirmed => color(self.semantic.positive),
+            MappingStatus::Ignore => color(self.semantic.negative),
+            MappingStatus::Suggested => color(self.semantic.caution),
         })
     }
     /// Adapter-observed session health; independent of mapping review decisions.
     pub fn link(self, state: Option<kyubi_core::operations::LinkState>) -> Style {
         use kyubi_core::operations::LinkState::*;
         match state {
-            Some(Up) => self.colour(Palette::POSITIVE),
+            Some(Up) => self.colour(color(self.semantic.positive)),
             Some(Down | Failed) => self.failure(),
             Some(Connecting) => self.warning(),
             Some(Closed) | None => self.dim(),
@@ -222,9 +305,9 @@ impl Theme {
     /// Confidence uses the same green/yellow/red progression.
     pub fn confidence(self, text: &str) -> Style {
         match Confidence::parse(text) {
-            Some(Confidence::High) => self.colour(Palette::POSITIVE),
-            Some(Confidence::Medium) => self.colour(Palette::CAUTION),
-            Some(Confidence::Low) => self.colour(Palette::NEGATIVE),
+            Some(Confidence::High) => self.colour(color(self.semantic.positive)),
+            Some(Confidence::Medium) => self.colour(color(self.semantic.caution)),
+            Some(Confidence::Low) => self.colour(color(self.semantic.negative)),
             None => self.dim(),
         }
     }

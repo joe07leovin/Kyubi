@@ -7,6 +7,54 @@
 use std::io;
 use std::path::Path;
 
+/// Measured filesystem bytes; caller availability may differ from total free space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VolumeBytes {
+    /// Total filesystem capacity.
+    pub total: u64,
+    /// Free space including space reserved for privileged users.
+    pub free: u64,
+    /// Bytes available to this caller.
+    pub available: u64,
+}
+/// Observe the actual existing directory's filesystem without scanning its contents.
+pub fn volume_bytes(directory: &Path) -> io::Result<VolumeBytes> {
+    if !directory.metadata()?.is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotADirectory,
+            "storage directory is unavailable",
+        ));
+    }
+    #[cfg(windows)]
+    let bytes = windows::volume_bytes(directory)?;
+    #[cfg(unix)]
+    let bytes = {
+        let stats = rustix::fs::statvfs(directory)?;
+        let multiply = |blocks: u64| {
+            blocks
+                .checked_mul(stats.f_frsize)
+                .ok_or_else(|| io::Error::other("filesystem byte count overflow"))
+        };
+        VolumeBytes {
+            total: multiply(stats.f_blocks)?,
+            free: multiply(stats.f_bfree)?,
+            available: multiply(stats.f_bavail)?,
+        }
+    };
+    #[cfg(not(any(windows, unix)))]
+    return Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "filesystem capacity is unsupported",
+    ));
+    #[cfg(any(windows, unix))]
+    {
+        if bytes.total == 0 || bytes.free > bytes.total || bytes.available > bytes.total {
+            return Err(io::Error::other("invalid filesystem byte counts"));
+        }
+        Ok(bytes)
+    }
+}
+
 /// Restrict a private file to the current owner on supported platforms.
 /// Windows installs a protected DACL for the actual process user SID.
 pub fn owner_only(path: &Path) -> io::Result<()> {
@@ -153,6 +201,44 @@ pub fn filesystem(dir: &Path) -> io::Result<String> {
     windows::filesystem(dir)
 }
 
+/// Capture a regular configuration document under its caller's reviewed byte budget.
+/// Metadata admission and a capped read both apply, including if the file grows.
+/// This does not select a store, supply defaults or parse the captured content.
+pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Result<Vec<u8>> {
+    use std::io::Read as _;
+    // Avoid opening known non-regular inputs (notably blocking FIFOs on Unix).
+    // Recheck the opened handle too; callers retain ownership of their input path.
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(std::io::Error::other(
+            "Configuration input must be a regular file",
+        ));
+    }
+    let file = std::fs::File::open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::other(
+            "Configuration input must be a regular file",
+        ));
+    }
+    let ceiling = limit.get() as u64;
+    let overrun = ceiling.checked_add(1).ok_or_else(|| {
+        std::io::Error::other("Configuration byte budget exceeds reader representation")
+    })?;
+    if metadata.len() > ceiling {
+        return Err(std::io::Error::other(
+            "Configuration input exceeds its byte budget",
+        ));
+    }
+    let mut bytes = Vec::new();
+    file.take(overrun).read_to_end(&mut bytes)?;
+    if bytes.len() > limit.get() {
+        return Err(std::io::Error::other(
+            "Configuration input grew beyond its byte budget",
+        ));
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -220,42 +306,4 @@ mod windows_tests {
         assert_ne!(kind, "unknown");
         assert!(!kind.is_empty());
     }
-}
-
-/// Capture a regular configuration document under its caller's reviewed byte budget.
-/// Metadata admission and a capped read both apply, including if the file grows.
-/// This does not select a store, supply defaults or parse the captured content.
-pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Result<Vec<u8>> {
-    use std::io::Read as _;
-    // Avoid opening known non-regular inputs (notably blocking FIFOs on Unix).
-    // Recheck the opened handle too; callers retain ownership of their input path.
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(std::io::Error::other(
-            "Configuration input must be a regular file",
-        ));
-    }
-    let file = std::fs::File::open(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(std::io::Error::other(
-            "Configuration input must be a regular file",
-        ));
-    }
-    let ceiling = limit.get() as u64;
-    let overrun = ceiling.checked_add(1).ok_or_else(|| {
-        std::io::Error::other("Configuration byte budget exceeds reader representation")
-    })?;
-    if metadata.len() > ceiling {
-        return Err(std::io::Error::other(
-            "Configuration input exceeds its byte budget",
-        ));
-    }
-    let mut bytes = Vec::new();
-    file.take(overrun).read_to_end(&mut bytes)?;
-    if bytes.len() > limit.get() {
-        return Err(std::io::Error::other(
-            "Configuration input grew beyond its byte budget",
-        ));
-    }
-    Ok(bytes)
 }

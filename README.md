@@ -1,5 +1,10 @@
 # Kyubi
 
+Terminal appearance, semantic colors, contextual help and the settings workflow
+are described in [the TUI guide](docs/tui-appearance.md). The
+[S1–S8 redesign](docs/stories/2026-11-08-009-tui-visual-contract.md) is implemented with scoped verification; this does not imply configuration or
+business workflow closure.
+
 Kyubi provides **traceable operational context across plant and business systems,
 with governed two-way execution**. It seals observations into a local append-only
 write-ahead log (WAL), connects them to reviewed meaning and evidence, and supports

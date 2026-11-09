@@ -1,292 +1,117 @@
 TEXT 160x50
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
-                         ╭Refused: j/k scroll | Esc back | edits retained─────────────────────────────────────────────────────────────╮
-                         │Stored mapping changed. Tags that would be lost:                                                            │
-                         │  - TK201.Level                                                                                             │
-                         │No revision was stored. Edits are retained. Esc: back                                                       │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         │                                                                                                            │
-                         ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-Ctrl+E source settings | Space select | * visible | c clear | b bulk | t pattern | i details | / search | a apply | s save | ?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                   Refused: j/k scroll | Esc back | edits retained──────────
+                                                    Stored mapping changed. Tags that would be lost:
+                                                      - TK201.Level
+                                                    No revision was stored. Edits are retained. Esc: back
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                  Ctrl+E source settings | Space select | * visible | c clear | b bulk | t pattern | i details | / search | a apply | s save | ?
 STYLES (inclusive column ranges: foreground/background/modifiers)
-00:000-159 Reset/Reset/BOLD
-01:000-024 Reset/Reset/NONE
-01:025-025 Reset/Reset/DIM
-01:026-072 Cyan/Reset/BOLD | DIM
-01:073-134 Reset/Reset/DIM
-01:135-159 Reset/Reset/NONE
-02:000-024 Reset/Reset/NONE
-02:025-025 Reset/Reset/DIM
-02:026-133 Red/Reset/NONE
-02:134-134 Reset/Reset/DIM
-02:135-159 Reset/Reset/NONE
-03:000-024 Reset/Reset/NONE
-03:025-025 Reset/Reset/DIM
-03:026-133 Red/Reset/NONE
-03:134-134 Reset/Reset/DIM
-03:135-159 Reset/Reset/NONE
-04:000-024 Reset/Reset/NONE
-04:025-025 Reset/Reset/DIM
-04:026-133 Red/Reset/NONE
-04:134-134 Reset/Reset/DIM
-04:135-159 Reset/Reset/NONE
-05:000-024 Reset/Reset/NONE
-05:025-025 Reset/Reset/DIM
-05:026-133 Red/Reset/NONE
-05:134-134 Reset/Reset/DIM
-05:135-159 Reset/Reset/NONE
-06:000-024 Reset/Reset/NONE
-06:025-025 Reset/Reset/DIM
-06:026-133 Red/Reset/NONE
-06:134-134 Reset/Reset/DIM
-06:135-159 Reset/Reset/NONE
-07:000-024 Reset/Reset/NONE
-07:025-025 Reset/Reset/DIM
-07:026-133 Red/Reset/NONE
-07:134-134 Reset/Reset/DIM
-07:135-159 Reset/Reset/NONE
-08:000-024 Reset/Reset/NONE
-08:025-025 Reset/Reset/DIM
-08:026-133 Red/Reset/NONE
-08:134-134 Reset/Reset/DIM
-08:135-159 Reset/Reset/NONE
-09:000-024 Reset/Reset/NONE
-09:025-025 Reset/Reset/DIM
-09:026-133 Red/Reset/NONE
-09:134-134 Reset/Reset/DIM
-09:135-159 Reset/Reset/NONE
-10:000-024 Reset/Reset/NONE
-10:025-025 Reset/Reset/DIM
-10:026-133 Red/Reset/NONE
-10:134-134 Reset/Reset/DIM
-10:135-159 Reset/Reset/NONE
-11:000-024 Reset/Reset/NONE
-11:025-025 Reset/Reset/DIM
-11:026-133 Red/Reset/NONE
-11:134-134 Reset/Reset/DIM
-11:135-159 Reset/Reset/NONE
-12:000-024 Reset/Reset/NONE
-12:025-025 Reset/Reset/DIM
-12:026-133 Red/Reset/NONE
-12:134-134 Reset/Reset/DIM
-12:135-159 Reset/Reset/NONE
-13:000-024 Reset/Reset/NONE
-13:025-025 Reset/Reset/DIM
-13:026-133 Red/Reset/NONE
-13:134-134 Reset/Reset/DIM
-13:135-159 Reset/Reset/NONE
-14:000-024 Reset/Reset/NONE
-14:025-025 Reset/Reset/DIM
-14:026-133 Red/Reset/NONE
-14:134-134 Reset/Reset/DIM
-14:135-159 Reset/Reset/NONE
-15:000-024 Reset/Reset/NONE
-15:025-025 Reset/Reset/DIM
-15:026-133 Red/Reset/NONE
-15:134-134 Reset/Reset/DIM
-15:135-159 Reset/Reset/NONE
-16:000-024 Reset/Reset/NONE
-16:025-025 Reset/Reset/DIM
-16:026-133 Red/Reset/NONE
-16:134-134 Reset/Reset/DIM
-16:135-159 Reset/Reset/NONE
-17:000-024 Reset/Reset/NONE
-17:025-025 Reset/Reset/DIM
-17:026-133 Red/Reset/NONE
-17:134-134 Reset/Reset/DIM
-17:135-159 Reset/Reset/NONE
-18:000-024 Reset/Reset/NONE
-18:025-025 Reset/Reset/DIM
-18:026-133 Red/Reset/NONE
-18:134-134 Reset/Reset/DIM
-18:135-159 Reset/Reset/NONE
-19:000-024 Reset/Reset/NONE
-19:025-025 Reset/Reset/DIM
-19:026-133 Red/Reset/NONE
-19:134-134 Reset/Reset/DIM
-19:135-159 Reset/Reset/NONE
-20:000-024 Reset/Reset/NONE
-20:025-025 Reset/Reset/DIM
-20:026-133 Red/Reset/NONE
-20:134-134 Reset/Reset/DIM
-20:135-159 Reset/Reset/NONE
-21:000-024 Reset/Reset/NONE
-21:025-025 Reset/Reset/DIM
-21:026-133 Red/Reset/NONE
-21:134-134 Reset/Reset/DIM
-21:135-159 Reset/Reset/NONE
-22:000-024 Reset/Reset/NONE
-22:025-025 Reset/Reset/DIM
-22:026-133 Red/Reset/NONE
-22:134-134 Reset/Reset/DIM
-22:135-159 Reset/Reset/NONE
-23:000-024 Reset/Reset/NONE
-23:025-025 Reset/Reset/DIM
-23:026-133 Red/Reset/NONE
-23:134-134 Reset/Reset/DIM
-23:135-159 Reset/Reset/NONE
-24:000-024 Reset/Reset/NONE
-24:025-025 Reset/Reset/DIM
-24:026-133 Red/Reset/NONE
-24:134-134 Reset/Reset/DIM
-24:135-159 Reset/Reset/NONE
-25:000-024 Reset/Reset/NONE
-25:025-025 Reset/Reset/DIM
-25:026-133 Red/Reset/NONE
-25:134-134 Reset/Reset/DIM
-25:135-159 Reset/Reset/NONE
-26:000-024 Reset/Reset/NONE
-26:025-025 Reset/Reset/DIM
-26:026-133 Red/Reset/NONE
-26:134-134 Reset/Reset/DIM
-26:135-159 Reset/Reset/NONE
-27:000-024 Reset/Reset/NONE
-27:025-025 Reset/Reset/DIM
-27:026-133 Red/Reset/NONE
-27:134-134 Reset/Reset/DIM
-27:135-159 Reset/Reset/NONE
-28:000-024 Reset/Reset/NONE
-28:025-025 Reset/Reset/DIM
-28:026-133 Red/Reset/NONE
-28:134-134 Reset/Reset/DIM
-28:135-159 Reset/Reset/NONE
-29:000-024 Reset/Reset/NONE
-29:025-025 Reset/Reset/DIM
-29:026-133 Red/Reset/NONE
-29:134-134 Reset/Reset/DIM
-29:135-159 Reset/Reset/NONE
-30:000-024 Reset/Reset/NONE
-30:025-025 Reset/Reset/DIM
-30:026-133 Red/Reset/NONE
-30:134-134 Reset/Reset/DIM
-30:135-159 Reset/Reset/NONE
-31:000-024 Reset/Reset/NONE
-31:025-025 Reset/Reset/DIM
-31:026-133 Red/Reset/NONE
-31:134-134 Reset/Reset/DIM
-31:135-159 Reset/Reset/NONE
-32:000-024 Reset/Reset/NONE
-32:025-025 Reset/Reset/DIM
-32:026-133 Red/Reset/NONE
-32:134-134 Reset/Reset/DIM
-32:135-159 Reset/Reset/NONE
-33:000-024 Reset/Reset/NONE
-33:025-025 Reset/Reset/DIM
-33:026-133 Red/Reset/NONE
-33:134-134 Reset/Reset/DIM
-33:135-159 Reset/Reset/NONE
-34:000-024 Reset/Reset/NONE
-34:025-025 Reset/Reset/DIM
-34:026-133 Red/Reset/NONE
-34:134-134 Reset/Reset/DIM
-34:135-159 Reset/Reset/NONE
-35:000-024 Reset/Reset/NONE
-35:025-025 Reset/Reset/DIM
-35:026-133 Red/Reset/NONE
-35:134-134 Reset/Reset/DIM
-35:135-159 Reset/Reset/NONE
-36:000-024 Reset/Reset/NONE
-36:025-025 Reset/Reset/DIM
-36:026-133 Red/Reset/NONE
-36:134-134 Reset/Reset/DIM
-36:135-159 Reset/Reset/NONE
-37:000-024 Reset/Reset/NONE
-37:025-025 Reset/Reset/DIM
-37:026-133 Red/Reset/NONE
-37:134-134 Reset/Reset/DIM
-37:135-159 Reset/Reset/NONE
-38:000-024 Reset/Reset/NONE
-38:025-025 Reset/Reset/DIM
-38:026-133 Red/Reset/NONE
-38:134-134 Reset/Reset/DIM
-38:135-159 Reset/Reset/NONE
-39:000-024 Reset/Reset/NONE
-39:025-025 Reset/Reset/DIM
-39:026-133 Red/Reset/NONE
-39:134-134 Reset/Reset/DIM
-39:135-159 Reset/Reset/NONE
-40:000-024 Reset/Reset/NONE
-40:025-025 Reset/Reset/DIM
-40:026-133 Red/Reset/NONE
-40:134-134 Reset/Reset/DIM
-40:135-159 Reset/Reset/NONE
-41:000-024 Reset/Reset/NONE
-41:025-025 Reset/Reset/DIM
-41:026-133 Red/Reset/NONE
-41:134-134 Reset/Reset/DIM
-41:135-159 Reset/Reset/NONE
-42:000-024 Reset/Reset/NONE
-42:025-025 Reset/Reset/DIM
-42:026-133 Red/Reset/NONE
-42:134-134 Reset/Reset/DIM
-42:135-159 Reset/Reset/NONE
-43:000-024 Reset/Reset/NONE
-43:025-025 Reset/Reset/DIM
-43:026-133 Red/Reset/NONE
-43:134-134 Reset/Reset/DIM
-43:135-159 Reset/Reset/NONE
-44:000-024 Reset/Reset/NONE
-44:025-025 Reset/Reset/DIM
-44:026-133 Red/Reset/NONE
-44:134-134 Reset/Reset/DIM
-44:135-159 Reset/Reset/NONE
-45:000-024 Reset/Reset/NONE
-45:025-025 Reset/Reset/DIM
-45:026-133 Red/Reset/NONE
-45:134-134 Reset/Reset/DIM
-45:135-159 Reset/Reset/NONE
-46:000-024 Reset/Reset/NONE
-46:025-025 Reset/Reset/DIM
-46:026-133 Red/Reset/NONE
-46:134-134 Reset/Reset/DIM
-46:135-159 Reset/Reset/NONE
-47:000-024 Reset/Reset/NONE
-47:025-025 Reset/Reset/DIM
-47:026-133 Red/Reset/NONE
-47:134-134 Reset/Reset/DIM
-47:135-159 Reset/Reset/NONE
-48:000-024 Reset/Reset/NONE
-48:025-134 Reset/Reset/DIM
-48:135-159 Reset/Reset/NONE
-49:000-159 Reset/Reset/BOLD
+00:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+01:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+02:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+13:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:000-050 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:051-097 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | DIM
+21:098-107 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+21:108-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:000-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:052-106 Rgb(244, 112, 128)/Rgb(15, 23, 40)/NONE
+22:107-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:000-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:052-106 Rgb(244, 112, 128)/Rgb(15, 23, 40)/NONE
+23:107-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:000-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:052-106 Rgb(244, 112, 128)/Rgb(15, 23, 40)/NONE
+24:107-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:000-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:052-106 Rgb(244, 112, 128)/Rgb(15, 23, 40)/NONE
+25:107-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:000-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:052-106 Rgb(244, 112, 128)/Rgb(15, 23, 40)/NONE
+26:107-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:000-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:052-106 Rgb(244, 112, 128)/Rgb(15, 23, 40)/NONE
+27:107-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+28:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+29:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+30:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+31:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+32:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+33:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+34:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+36:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+37:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+38:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+39:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+41:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+42:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+43:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+44:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+45:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+46:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+47:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+48:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+49:000-159 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM

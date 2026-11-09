@@ -247,6 +247,7 @@ pub struct WorkspaceApp {
     pub message: String,
     /// Suppress ANSI colours while retaining emphasis.
     pub no_color: bool,
+    pub(crate) appearance_theme: crate::theme::Theme,
     /// Terminal supports UTF-8 decorations.
     pub utf8: bool,
     /// Inspector page, independent of selection and mapping decisions.
@@ -319,6 +320,7 @@ impl WorkspaceApp {
             dirty,
             message,
             no_color: std::env::var_os("NO_COLOR").is_some() || !utf8,
+            appearance_theme: crate::theme::Theme::new(false, utf8),
             utf8,
             inspector_tab: Default::default(),
             nerd_icons: std::env::var("KYUBI_NERD_FONT")

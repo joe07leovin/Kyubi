@@ -79,15 +79,15 @@ pub(crate) fn open_with_setup(
     by: Option<String>,
     candidate: Option<&Path>,
 ) -> anyhow::Result<()> {
-    let settings_path = config.with_file_name("tui.toml");
-    let settings = match std::fs::read_to_string(&settings_path) {
-        Ok(text) => kyubi_tui::theme::Settings::parse(&text)
-            .with_context(|| format!("invalid TUI settings at {}", settings_path.display()))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Default::default(),
-        Err(error) => {
-            return Err(error).with_context(|| format!("read {}", settings_path.display()));
-        }
-    };
+    let appearance = kyubi_config::appearance::FileEdit::open(
+        config.with_file_name("tui.toml"),
+        crate::settings::effective(config)?
+            .runtime
+            .runtime_input_max_bytes,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let settings =
+        kyubi_tui::theme::Settings::parse(&appearance.document).map_err(anyhow::Error::msg)?;
     let mut backend = Backend::new(config, by)?;
     if let Some(file) = candidate {
         backend.initial_setup = Some(crate::adapter_settings::load_registered(
@@ -976,6 +976,7 @@ impl WorkspaceIo for Backend {
         .map_err(|error| format!("{error:#}"))?;
         let (draft, base) = result;
         self.editing_settings = Some(EditingSettings {
+            file: None,
             owner: None,
             source: None,
             store: self.storage.state.join(crate::state::STORE),
@@ -1007,7 +1008,7 @@ impl WorkspaceIo for Backend {
             let adapter = declared_setup_schema(kyubi_connectors::opcua::SOURCE_SETUP_DECLARATION, self.policy.runtime.runtime_input_max_bytes).map_err(anyhow::Error::msg)?;
             let draft = kyubi_core::connection_setup::SetupDraft { adapter: adapter.id.clone(), values };
             adapter.validate_draft_details(&draft).map_err(anyhow::Error::msg)?;
-            self.editing_settings = Some(EditingSettings { owner:None, source: Some(source.clone()), store: store.clone(), opening: draft.clone(), base: collection_head(&self.config, &store)?, pending: None, tested: None });
+            self.editing_settings = Some(EditingSettings { file: None, owner:None, source: Some(source.clone()), store: store.clone(), opening: draft.clone(), base: collection_head(&self.config, &store)?, pending: None, tested: None });
             Ok(kyubi_core::connection_setup::SettingsEditor { adapter, draft, context: kyubi_core::connection_setup::SetupReport {
                 summary: "Edit source read settings".into(), details: vec![("Connection".into(), source.device.to_string()), ("Source (fixed)".into(), source.address.to_string()), ("Collection".into(), if enabled { "Enabled; this edit preserves selection" } else { "Disabled; this edit does not enable collection" }.into()), ("Activation".into(), "Test, review and confirm. Saving submits a revision for runtime validation and possible worker handover. Ctrl+D shows full setting and source details.".into())],
             } })
@@ -1022,7 +1023,7 @@ impl WorkspaceIo for Backend {
     fn component_settings(
         &self,
     ) -> Result<Vec<kyubi_core::connection_setup::SetupAdapter>, String> {
-        crate::adapter_settings::component_settings()
+        crate::adapter_settings::component_settings(&self.config)
             .and_then(|owners| {
                 owners
                     .into_values()
@@ -1057,10 +1058,32 @@ impl WorkspaceIo for Backend {
             if self.connection_worker.is_some() || self.setup_action_worker.is_some() {
                 return Err("Wait for the current setup operation to finish".into());
             }
+            if let Some(file) = &editing.file {
+                let file = file.clone();
+                let owner = crate::adapter_settings::component_owner(
+                    &self.config,
+                    editing.owner.as_deref().ok_or("Missing settings owner")?,
+                )
+                .map_err(|e| format!("{e:#}"))?
+                .owner;
+                let candidate = draft.clone();
+                self.connection_worker =
+                    Some(start_probe("kyubi-file-settings-test", move || {
+                        file.review(owner.as_ref(), &candidate)
+                            .map_err(anyhow::Error::msg)?;
+                        Ok(
+                            "Appearance checked. No connection or collector change required."
+                                .into(),
+                        )
+                    })?);
+                editing.tested = None;
+                editing.pending = Some(draft.clone());
+                return Ok(());
+            }
             let (_, active, summary) = settings_candidate(&self.config, editing, draft)
                 .map_err(|error| format!("{error:#}"))?;
             if let Some(owner) = &editing.owner {
-                let registration = crate::adapter_settings::component_owner(owner)
+                let registration = crate::adapter_settings::component_owner(&self.config, owner)
                     .map_err(|error| format!("{error:#}"))?;
                 let config = self.config.clone();
                 let diagnostics = self.diagnostics.clone();
@@ -1143,6 +1166,25 @@ impl WorkspaceIo for Backend {
             if editing.tested.as_ref() != Some(draft) {
                 return Err("Test these exact settings before review".into());
             }
+            if let Some(file) = &editing.file {
+                let owner = crate::adapter_settings::component_owner(
+                    &self.config,
+                    editing.owner.as_deref().ok_or("Missing settings owner")?,
+                )
+                .map_err(|e| format!("{e:#}"))?
+                .owner;
+                let (_, digest) = file.review(owner.as_ref(), draft)?;
+                return Ok(kyubi_core::connection_setup::SetupReview {
+                    digest,
+                    report: kyubi_core::connection_setup::SetupReport {
+                        summary: "Review appearance changes".into(),
+                        details: vec![
+                            ("Changes".into(), owner.changes(&editing.opening, draft)?),
+                            ("Activation".into(), owner.activation().notice().into()),
+                        ],
+                    },
+                });
+            }
             let (candidate, _, summary) = settings_candidate(&self.config, editing, draft)
                 .map_err(|error| format!("{error:#}"))?;
             return Ok(kyubi_core::connection_setup::SetupReview {
@@ -1161,7 +1203,7 @@ impl WorkspaceIo for Backend {
                         (
                             "Activation".into(),
                             if let Some(owner) = &editing.owner {
-                                component_activation_notice(owner)
+                                component_activation_notice(&self.config, owner)
                                     .map_err(|e| format!("{e:#}"))?
                                     .into()
                             } else {
@@ -1198,13 +1240,25 @@ impl WorkspaceIo for Backend {
             if editing.tested.as_ref() != Some(draft) {
                 return Err("Test these exact settings before confirmation".into());
             }
+            if let Some(file) = &editing.file {
+                let owner = crate::adapter_settings::component_owner(
+                    &self.config,
+                    editing.owner.as_deref().ok_or("Missing settings owner")?,
+                )
+                .map_err(|e| format!("{e:#}"))?
+                .owner;
+                file.confirm(owner.as_ref(), draft, digest)?;
+                let notice = owner.activation().notice().to_owned();
+                self.editing_settings = None;
+                return Ok(notice);
+            }
             // Backend owns the workspace draft lock for its entire lifetime.
             let (candidate, _, _) = settings_candidate(&self.config, editing, draft)
                 .map_err(|error| format!("{error:#}"))?;
             let activation = editing
                 .owner
                 .as_deref()
-                .map(component_activation_notice)
+                .map(|owner| component_activation_notice(&self.config, owner))
                 .transpose()
                 .map_err(|e| format!("{e:#}"))?
                 .unwrap_or(
@@ -1651,7 +1705,7 @@ impl WorkspaceIo for Backend {
             }
             writeln!(
                 output,
-                "Run validates this revision live. Check activation after apply. No PLC writes. [y] apply  [Esc] cancel"
+                "Run validates this revision live. Check activation after apply. No PLC writes."
             )?;
             Ok(String::from_utf8(output)?)
         })()

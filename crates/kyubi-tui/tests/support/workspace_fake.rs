@@ -425,7 +425,7 @@ impl WorkspaceIo for Fake {
     }
     fn preview(&self, w: &MappingWorkspace) -> Result<String, String> {
         Ok(format!(
-            "Whole workspace: {} rows (includes hidden rows)\nCollection {} | mapping {}\nRestart required. [y] apply [Esc] cancel",
+            "Whole workspace: {} rows (includes hidden rows)\nCollection {} | mapping {}\nRestart required.",
             w.review().entries().len(),
             w.collection().len(),
             w.review().counts().yes

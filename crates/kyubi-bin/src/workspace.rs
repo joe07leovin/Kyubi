@@ -18,6 +18,7 @@ use crate::{mapping_bundle, mapping_commit};
 // One captured edit context and planner for read-settings transactions. The
 // terminal adapter supplies its retained-draft guard and network probing only.
 struct EditingSettings {
+    file: Option<kyubi_config::appearance::FileEdit>,
     owner: Option<String>,
     source: Option<SignalKey>,
     store: PathBuf,
@@ -66,7 +67,7 @@ fn prepare_settings_candidate(
     let retained = retained_guard(config, &store)?;
     let mut collection = capture(config, &store)?;
     let summary = if let Some(owner_id) = &editing.owner {
-        let registration = crate::adapter_settings::component_owner(owner_id)?;
+        let registration = crate::adapter_settings::component_owner(config, owner_id)?;
         let document = toml::to_string(&connection_document(&config_text(config)?, &collection)?)?;
         let before = registration
             .owner
@@ -477,7 +478,9 @@ fn connection_document(text: &str, collection: &Collection) -> anyhow::Result<to
             owners.insert(&requested.adapter),
             "Duplicate component settings owner"
         );
-        let registration = crate::adapter_settings::component_owner(&requested.adapter)?;
+        let registration = crate::adapter_settings::collection_settings()?
+            .remove(&requested.adapter)
+            .ok_or_else(|| anyhow!("Unknown collection settings owner"))?;
         let serialized = registration
             .owner
             .restore_saved(&toml::to_string(&document)?, requested)
@@ -686,7 +689,7 @@ fn settings_change_details(
         .map(|settings| settings.adapter.as_str())
         .collect();
     for id in owners {
-        let registration = crate::adapter_settings::component_owner(id)?;
+        let registration = crate::adapter_settings::component_owner(config, id)?;
         let prior = registration
             .owner
             .read(&toml::to_string(&before)?)
@@ -1026,7 +1029,7 @@ pub(crate) fn restart_component_settings(
     let store = crate::state::store(config);
     let collection = capture(config, &store)?;
     let document = toml::to_string(&connection_document(&config_text(config)?, &collection)?)?;
-    crate::adapter_settings::component_settings()?
+    crate::adapter_settings::component_settings(config)?
         .into_iter()
         .filter(|(_, registration)| {
             registration.owner.activation()
@@ -1043,8 +1046,8 @@ pub(crate) fn restart_component_settings(
         })
         .collect()
 }
-pub(crate) fn component_activation_notice(id: &str) -> anyhow::Result<&'static str> {
-    Ok(crate::adapter_settings::component_owner(id)?
+pub(crate) fn component_activation_notice(config: &Path, id: &str) -> anyhow::Result<&'static str> {
+    Ok(crate::adapter_settings::component_owner(config, id)?
         .owner
         .activation()
         .notice())
@@ -1057,7 +1060,54 @@ fn component_edit(
     kyubi_core::connection_setup::SettingsEditor,
 )> {
     Channels::load(config)?;
-    let registration = crate::adapter_settings::component_owner(id)?;
+    let registration = crate::adapter_settings::component_owner(config, id)?;
+    if let Some(name) = registration.file {
+        let file = kyubi_config::appearance::FileEdit::open(
+            config.with_file_name(name),
+            crate::settings::effective(config)?
+                .runtime
+                .runtime_input_max_bytes,
+        )
+        .map_err(anyhow::Error::msg)?;
+        let opening = registration
+            .owner
+            .read(&file.document)
+            .map_err(anyhow::Error::msg)?;
+        let adapter = registration
+            .owner
+            .declaration()
+            .map_err(anyhow::Error::msg)?;
+        let context = kyubi_core::connection_setup::SetupReport {
+            summary: "Workspace appearance".into(),
+            details: vec![
+                (
+                    "Authority".into(),
+                    config.with_file_name(name).display().to_string(),
+                ),
+                (
+                    "Activation".into(),
+                    registration.owner.activation().notice().into(),
+                ),
+            ],
+        };
+        return Ok((
+            EditingSettings {
+                base: file.revision.clone(),
+                file: Some(file),
+                owner: Some(id.into()),
+                source: None,
+                store: crate::state::store(config),
+                opening: opening.clone(),
+                pending: None,
+                tested: None,
+            },
+            kyubi_core::connection_setup::SettingsEditor {
+                adapter,
+                draft: opening,
+                context,
+            },
+        ));
+    }
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
@@ -1085,6 +1135,7 @@ fn component_edit(
     ]};
     Ok((
         EditingSettings {
+            file: None,
             owner: Some(id.into()),
             source: None,
             store,
@@ -1125,7 +1176,7 @@ pub(crate) fn component_settings_command(
     match command {
         ComponentSettingsCommand::List => {
             let mut table = crate::style::table(&["Implementation", "Configuration owner"]);
-            for (id, registration) in crate::adapter_settings::component_settings()? {
+            for (id, registration) in crate::adapter_settings::component_settings(config)? {
                 table.add_row([
                     id,
                     registration
@@ -1141,7 +1192,7 @@ pub(crate) fn component_settings_command(
         }
         ComponentSettingsCommand::Export { owner, out } => {
             let (editing, editor) = component_edit(config, owner)?;
-            let registration = crate::adapter_settings::component_owner(owner)?;
+            let registration = crate::adapter_settings::component_owner(config, owner)?;
             let declaration = component_declaration(config, registration.owner.as_ref())?;
             let mut file = kyubi_config::setup::DraftDocument::new(&declaration)?;
             file.expected_revision = Some(editing.base);
@@ -1167,7 +1218,8 @@ pub(crate) fn component_settings_command(
                     .map_err(|_| anyhow!("Component settings file must be UTF-8"))?,
             )
             .map_err(|_| anyhow!("Invalid component settings file schema"))?;
-            let registration = crate::adapter_settings::component_owner(&envelope.draft.adapter)?;
+            let registration =
+                crate::adapter_settings::component_owner(config, &envelope.draft.adapter)?;
             let declaration = component_declaration(config, registration.owner.as_ref())?;
             let file = kyubi_config::setup::DraftDocument::parse(&bytes, &declaration, budget)?;
             let (editing, _) = component_edit(config, &file.draft.adapter)?;
@@ -1175,6 +1227,33 @@ pub(crate) fn component_settings_command(
                 file.expected_revision.as_deref() == Some(editing.base.as_str()),
                 "Workspace configuration changed or revision binding is missing; export and review again"
             );
+            if let Some(appearance) = &editing.file {
+                let (_, candidate_review) = appearance
+                    .review(registration.owner.as_ref(), &file.draft)
+                    .map_err(anyhow::Error::msg)?;
+                let details = registration
+                    .owner
+                    .changes(&editing.opening, &file.draft)
+                    .map_err(anyhow::Error::msg)?;
+                let review = mapping_commit::digest_of(&serde_json::to_vec(&(
+                    "kyubi-component-settings-file-v1",
+                    &bytes,
+                    &candidate_review,
+                ))?);
+                println!("{details}\nSettings review: {review}");
+                if let Some(expected) = confirm {
+                    anyhow::ensure!(expected == &review, "Settings file changed; preview again");
+                    appearance
+                        .confirm(registration.owner.as_ref(), &file.draft, &candidate_review)
+                        .map_err(anyhow::Error::msg)?;
+                    println!("{}", registration.owner.activation().notice());
+                } else {
+                    println!(
+                        "Preview only. Pass --confirm with the settings-review digest to save."
+                    );
+                }
+                return Ok(());
+            }
             let (candidate, _, details) = prepare_settings_candidate(
                 config,
                 &editing,
@@ -1193,7 +1272,7 @@ pub(crate) fn component_settings_command(
                     "Settings file or workspace changed; preview these exact bytes again"
                 );
                 let digest = candidate.digest.clone();
-                let activation = component_activation_notice(&file.draft.adapter)?;
+                let activation = component_activation_notice(config, &file.draft.adapter)?;
                 commit_connection_change(config, candidate, &digest, by.as_deref())?;
                 println!("Component policy stored. {activation}");
             } else {

@@ -16,6 +16,31 @@ use ratatui::{
 fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
+
+#[test]
+fn storage_gauges_use_measured_denominators_and_independent_sample_age() {
+    let mut app = OperateApp::new(Theme::new(false, true));
+    let mut sample = fixture::snapshot();
+    sample.at = TimestampMs::new(60_000);
+    sample.storage = Some(kyubi_core::operations::StorageObservation {
+        at_ms: 60_000,
+        wal_segment_bytes: Some(20),
+        total_bytes: Some(100),
+        free_bytes: Some(38),
+        available_bytes: Some(30),
+        unavailable: None,
+    });
+    app.update(Ok(sample.clone()), sample.at);
+    let text = plain_text(&render(&app, 160, 50, 60_000));
+    assert!(text.contains("62.0%"));
+    assert!(text.contains("20 / 100 bytes"));
+    assert!(text.contains("Caller available: 30 bytes"));
+    sample.at = TimestampMs::new(120_000);
+    app.update(Ok(sample), TimestampMs::new(120_000));
+    let text = plain_text(&render(&app, 160, 50, 120_000));
+    assert!(text.contains("no fresh measurement"));
+    assert!(!text.contains("62.0%"));
+}
 fn app(theme: Theme) -> OperateApp {
     let mut app = OperateApp::new(theme);
     for n in 1..=60 {
@@ -102,8 +127,18 @@ fn dashboard_explains_the_trend_and_separates_sources_from_publishers() {
 fn style_and_error_evidence_do_not_depend_on_colour() {
     let mut app = app(Theme::new(false, true));
     let buffer = render(&app, 160, 50, 60_000);
-    assert!(buffer.content.iter().any(|c| c.fg == Color::Red));
-    assert!(buffer.content.iter().any(|c| c.fg == Color::Green));
+    assert!(
+        buffer
+            .content
+            .iter()
+            .any(|c| Some(c.fg) == Theme::new(false, true).failure().fg)
+    );
+    assert!(
+        buffer
+            .content
+            .iter()
+            .any(|c| Some(c.fg) == Theme::new(false, true).success().fg)
+    );
     assert!(
         buffer
             .content

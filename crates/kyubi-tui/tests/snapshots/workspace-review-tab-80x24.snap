@@ -1,176 +1,135 @@
 TEXT 80x24
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
 [ Add connection  Shift+A ]  Shift+Tab focus action · Enter opens
-╭Plant structure───────╮╭Signals 1 / 4 | selected 4 (0 hidden)─────────────────╮
-│                      ││ Sel  Collect  Answer      Signal                     │
-│ ▾ batch-plc (4)      ││                                                      │
-│ └─▾ pbg              ││ [x]  Off      ? Not sure  level                      │
-│   └─▾ mixing         ││ [x]  Off      ? Not sure  temperature                │
-│     ├─▾ u200         ││ [x]  Off      ? Not sure  level                      │
-│     │ ├─· TK-201     ││ [x]  Off      ? Not sure  temperature                │
-│     │ └─· TK-201温度 ││                                                      │
-│     └─▾ u300         ││                                                      │
-│       └─· TK-201     ││                                                      │
-│                      ││                                                      │
-│                      │╰──────────────────────────────────────────────────────╯
-│                      │╭Inspector   [ ] tabs   i expand───────────────────────╮
-│                      ││ Meaning  Source  Review                              │
-│                      ││                                                      │
-│                      ││ Mapping         ? Not sure   Collection: Off         │
-│                      ││ Confidence      High                                 │
-│                      ││                                                      │
-╰──────────────────────╯╰──────────────────────────────────────────────────────╯
+Plant structure─────────╭Signals 1 / 4 | selected 4 (0 hidden)─────────────────╮
+                        │ Sel  Collect  Answer      Signal                     │
+ ▾ batch-plc (4)        │                                                      │
+ └─▾ pbg                │ [x]  Off      ? Not sure  level                      │
+   └─▾ mixing           │ [x]  Off      ? Not sure  temperature                │
+     ├─▾ u200           │ [x]  Off      ? Not sure  level                      │
+     │ ├─· TK-201       │ [x]  Off      ? Not sure  temperature                │
+     │ └─· TK-201温度   │                                                      │
+     └─▾ u300           │                                                      │
+       └─· TK-201       │                                                      │
+                        │                                                      │
+                        ╰──────────────────────────────────────────────────────╯
+                        Inspector   [ ] tabs   i expand─────────────────────────
+                         Meaning  Source  Review
+
+                         Mapping         ? Not sure   Collection: Off
+                         Confidence      High
+
+
 Yes 0 | No 0 | Not sure 4 | Draft saved / unchanged
 All discovered signals: 4 visible signals selected; hidden selection cleared. *…
-Ctrl+E source | Space select | * visible | c clear | b bulk | Tab tree | ?
+      Ctrl+E source | Space select | * visible | c clear | b bulk | Tab tree | ?
 STYLES (inclusive column ranges: foreground/background/modifiers)
-00:000-079 Reset/Reset/BOLD
-01:000-026 Cyan/Reset/BOLD
-01:027-064 Reset/Reset/BOLD | DIM
-01:065-079 Reset/Reset/BOLD
-02:000-000 Reset/Reset/DIM
-02:001-015 Cyan/Reset/BOLD | DIM
-02:016-023 Reset/Reset/DIM
-02:024-024 Cyan/Reset/NONE
-02:025-061 Cyan/Reset/BOLD
-02:062-079 Cyan/Reset/NONE
-03:000-000 Reset/Reset/DIM
-03:001-022 Reset/Reset/NONE
-03:023-023 Reset/Reset/DIM
-03:024-024 Cyan/Reset/NONE
-03:025-025 Reset/Reset/NONE
-03:026-077 Cyan/Reset/BOLD | UNDERLINED
-03:078-078 Reset/Reset/NONE
-03:079-079 Cyan/Reset/NONE
-04:000-000 Reset/Reset/DIM
-04:001-001 Reset/Reset/NONE
-04:002-016 Cyan/Reset/BOLD
-04:017-022 Reset/Reset/NONE
-04:023-023 Reset/Reset/DIM
-04:024-024 Cyan/Reset/NONE
-04:025-078 Reset/Reset/NONE
-04:079-079 Cyan/Reset/NONE
-05:000-000 Reset/Reset/DIM
-05:001-022 Reset/Reset/NONE
-05:023-023 Reset/Reset/DIM
-05:024-024 Cyan/Reset/NONE
-05:025-025 Reset/Reset/NONE
-05:026-077 Cyan/Reset/BOLD | REVERSED
-05:078-078 Reset/Reset/NONE
-05:079-079 Cyan/Reset/NONE
-06:000-000 Reset/Reset/DIM
-06:001-022 Reset/Reset/NONE
-06:023-023 Reset/Reset/DIM
-06:024-024 Cyan/Reset/NONE
-06:025-025 Reset/Reset/NONE
-06:026-028 Cyan/Reset/NONE
-06:029-030 Reset/Reset/NONE
-06:031-033 Reset/Reset/DIM
-06:034-039 Reset/Reset/NONE
-06:040-049 Yellow/Reset/NONE
-06:050-051 Reset/Reset/NONE
-06:052-062 Reset/Reset/BOLD
-06:063-078 Reset/Reset/NONE
-06:079-079 Cyan/Reset/NONE
-07:000-000 Reset/Reset/DIM
-07:001-022 Reset/Reset/NONE
-07:023-023 Reset/Reset/DIM
-07:024-024 Cyan/Reset/NONE
-07:025-025 Reset/Reset/NONE
-07:026-028 Cyan/Reset/NONE
-07:029-030 Reset/Reset/NONE
-07:031-033 Reset/Reset/DIM
-07:034-039 Reset/Reset/NONE
-07:040-049 Yellow/Reset/NONE
-07:050-051 Reset/Reset/NONE
-07:052-056 Reset/Reset/BOLD
-07:057-078 Reset/Reset/NONE
-07:079-079 Cyan/Reset/NONE
-08:000-000 Reset/Reset/DIM
-08:001-022 Reset/Reset/NONE
-08:023-023 Reset/Reset/DIM
-08:024-024 Cyan/Reset/NONE
-08:025-025 Reset/Reset/NONE
-08:026-028 Cyan/Reset/NONE
-08:029-030 Reset/Reset/NONE
-08:031-033 Reset/Reset/DIM
-08:034-039 Reset/Reset/NONE
-08:040-049 Yellow/Reset/NONE
-08:050-051 Reset/Reset/NONE
-08:052-062 Reset/Reset/BOLD
-08:063-078 Reset/Reset/NONE
-08:079-079 Cyan/Reset/NONE
-09:000-000 Reset/Reset/DIM
-09:001-022 Reset/Reset/NONE
-09:023-023 Reset/Reset/DIM
-09:024-024 Cyan/Reset/NONE
-09:025-078 Reset/Reset/NONE
-09:079-079 Cyan/Reset/NONE
-10:000-000 Reset/Reset/DIM
-10:001-022 Reset/Reset/NONE
-10:023-023 Reset/Reset/DIM
-10:024-024 Cyan/Reset/NONE
-10:025-078 Reset/Reset/NONE
-10:079-079 Cyan/Reset/NONE
-11:000-000 Reset/Reset/DIM
-11:001-022 Reset/Reset/NONE
-11:023-023 Reset/Reset/DIM
-11:024-024 Cyan/Reset/NONE
-11:025-078 Reset/Reset/NONE
-11:079-079 Cyan/Reset/NONE
-12:000-000 Reset/Reset/DIM
-12:001-022 Reset/Reset/NONE
-12:023-023 Reset/Reset/DIM
-12:024-024 Cyan/Reset/NONE
-12:025-078 Reset/Reset/NONE
-12:079-079 Cyan/Reset/NONE
-13:000-000 Reset/Reset/DIM
-13:001-022 Reset/Reset/NONE
-13:023-023 Reset/Reset/DIM
-13:024-079 Cyan/Reset/NONE
-14:000-000 Reset/Reset/DIM
-14:001-022 Reset/Reset/NONE
-14:023-024 Reset/Reset/DIM
-14:025-055 Cyan/Reset/BOLD | DIM
-14:056-079 Reset/Reset/DIM
-15:000-000 Reset/Reset/DIM
-15:001-022 Reset/Reset/NONE
-15:023-024 Reset/Reset/DIM
-15:025-025 Reset/Reset/NONE
-15:026-032 Reset/Reset/DIM
-15:033-034 Reset/Reset/NONE
-15:035-040 Reset/Reset/DIM
-15:041-042 Reset/Reset/NONE
-15:043-048 Cyan/Reset/BOLD | UNDERLINED
-15:049-078 Reset/Reset/NONE
-15:079-079 Reset/Reset/DIM
-16:000-000 Reset/Reset/DIM
-16:001-022 Reset/Reset/NONE
-16:023-024 Reset/Reset/DIM
-16:025-078 Reset/Reset/NONE
-16:079-079 Reset/Reset/DIM
-17:000-000 Reset/Reset/DIM
-17:001-022 Reset/Reset/NONE
-17:023-024 Reset/Reset/DIM
-17:025-025 Reset/Reset/NONE
-17:026-041 Reset/Reset/DIM
-17:042-051 Yellow/Reset/NONE
-17:052-078 Reset/Reset/NONE
-17:079-079 Reset/Reset/DIM
-18:000-000 Reset/Reset/DIM
-18:001-022 Reset/Reset/NONE
-18:023-024 Reset/Reset/DIM
-18:025-025 Reset/Reset/NONE
-18:026-041 Reset/Reset/DIM
-18:042-045 Green/Reset/NONE
-18:046-078 Reset/Reset/NONE
-18:079-079 Reset/Reset/DIM
-19:000-000 Reset/Reset/DIM
-19:001-022 Reset/Reset/NONE
-19:023-024 Reset/Reset/DIM
-19:025-078 Reset/Reset/NONE
-19:079-079 Reset/Reset/DIM
-20:000-079 Reset/Reset/DIM
-21:000-079 Reset/Reset/DIM
-22:000-079 Reset/Reset/DIM
-23:000-079 Reset/Reset/BOLD
+00:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+01:000-026 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+01:027-064 Rgb(147, 160, 180)/Rgb(15, 23, 40)/BOLD | DIM
+01:065-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+02:000-014 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | DIM
+02:015-023 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+02:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+02:025-061 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+02:062-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+03:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+03:025-025 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:026-077 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | UNDERLINED
+03:078-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+04:000-000 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:001-015 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+04:016-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+04:025-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+05:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+05:025-025 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:026-077 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | REVERSED
+05:078-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+06:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+06:025-025 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:026-028 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+06:029-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:031-033 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+06:034-039 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:040-049 Rgb(252, 190, 104)/Rgb(15, 23, 40)/NONE
+06:050-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:052-062 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+06:063-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+07:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+07:025-025 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:026-028 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+07:029-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:031-033 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+07:034-039 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:040-049 Rgb(252, 190, 104)/Rgb(15, 23, 40)/NONE
+07:050-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:052-056 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+07:057-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+08:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+08:025-025 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:026-028 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+08:029-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:031-033 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+08:034-039 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:040-049 Rgb(252, 190, 104)/Rgb(15, 23, 40)/NONE
+08:050-051 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:052-062 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+08:063-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+09:000-017 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:018-018 Reset/Reset/NONE
+09:019-019 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:020-020 Reset/Reset/NONE
+09:021-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+09:025-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+10:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+10:025-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+11:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+11:025-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+12:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:024-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+12:025-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+13:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+13:024-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+14:000-023 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:024-054 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | DIM
+14:055-079 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+15:000-024 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:025-031 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+15:032-033 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:034-039 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+15:040-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:042-047 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | UNDERLINED
+15:048-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:000-024 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:025-040 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+17:041-050 Rgb(252, 190, 104)/Rgb(15, 23, 40)/NONE
+17:051-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:000-024 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:025-040 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+18:041-044 Rgb(134, 219, 173)/Rgb(15, 23, 40)/NONE
+18:045-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:000-079 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+22:000-079 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+23:000-079 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM

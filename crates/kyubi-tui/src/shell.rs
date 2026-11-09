@@ -17,6 +17,7 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use unicode_width::UnicodeWidthStr;
 /// Primary read/write-review versus read-only workspaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -47,6 +48,7 @@ pub struct Shell {
     ontology: Option<ReferenceBrowser>,
     ontology_linked: bool,
     settings: Settings,
+    help: Option<crate::help::Help>,
     /// Currently visible workspace.
     pub tab: Tab,
     /// Shared terminal theme.
@@ -60,15 +62,18 @@ impl Shell {
 
     /// Construct the shell with deployment-specific presentation settings.
     pub fn with_settings(io: Box<dyn WorkspaceIo>, theme: Theme, settings: Settings) -> Self {
+        let theme = theme.with_settings(&settings);
         let mut configure = WorkspaceApp::new(io);
+        configure.appearance_theme = theme;
         configure.no_color = theme.no_color;
         configure.utf8 = theme.utf8;
         Self {
             configure,
             operate: OperateApp::with_colors(theme, settings.colors).with_policy(settings.policy()),
-            inspect: crate::inspect::InspectApp::new(theme).with_policy(settings.inspection),
+            inspect: crate::inspect::InspectApp::new(theme.with_accent(settings.colors.writes))
+                .with_policy(settings.inspection),
             business: crate::inspect::InspectApp::business_catalog_with_capacity(
-                theme,
+                theme.with_accent(settings.colors.egress),
                 settings.policy().business_catalog_capacity,
             )
             .with_policy(settings.inspection),
@@ -76,6 +81,7 @@ impl Shell {
             ontology: None,
             ontology_linked: false,
             settings,
+            help: None,
             tab: Tab::Configure,
             theme,
         }
@@ -156,11 +162,50 @@ impl Shell {
 
     /// Mouse support is currently scoped to Configure connection setup.
     pub fn mouse(&mut self, event: crossterm::event::MouseEvent) -> bool {
+        if self.help.is_some() {
+            return false;
+        }
         self.tab == Tab::Configure && self.configure.mouse(event)
     }
     /// Switch with F1 through F6; Tab retains its existing in-workspace meaning.
     pub fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
+            return false;
+        }
+        if let Some(help) = &mut self.help {
+            if help.key(key, self.settings.inspection.query_max_bytes.get()) {
+                self.help = None;
+            }
+            return false;
+        }
+        let help_allowed = match self.tab {
+            Tab::Configure => match &self.configure.screen {
+                Screen::Review => true,
+                Screen::Setup(form) => !form.text_entry(),
+                _ => false,
+            },
+            Tab::Inspect => !self.inspect.text_entry(),
+            Tab::Business => !self.business.text_entry(),
+            _ => true,
+        };
+        if key.code == KeyCode::Char('?') && help_allowed {
+            self.help = Some(if let Screen::Setup(form) = &self.configure.screen {
+                if self.tab == Tab::Configure {
+                    crate::help::Help::from_rows(form.help_rows())
+                } else {
+                    crate::help::Help::new(
+                        self.tab,
+                        self.configure.connection_focus,
+                        self.ontology_linked,
+                    )
+                }
+            } else {
+                crate::help::Help::new(
+                    self.tab,
+                    self.configure.connection_focus,
+                    self.ontology_linked,
+                )
+            });
             return false;
         }
         match key.code {
@@ -238,6 +283,20 @@ impl Shell {
     }
     /// Draw one controller and a shared tab bar; the existing panel layouts remain intact.
     pub fn render(&mut self, frame: &mut Frame, now: TimestampMs) {
+        let themes = [
+            self.theme,
+            self.configure.appearance_theme,
+            self.operate.theme,
+            self.inspect.theme,
+            self.business.theme,
+        ];
+        if self.help.is_some() {
+            self.theme = self.theme.without_focus();
+            self.configure.appearance_theme = self.configure.appearance_theme.without_focus();
+            self.operate.theme = self.operate.theme.without_focus();
+            self.inspect.theme = self.inspect.theme.without_focus();
+            self.business.theme = self.business.theme.without_focus();
+        }
         match self.tab {
             Tab::Configure => self.configure.render(frame),
             Tab::Operate => self.operate.render(frame, now),
@@ -253,13 +312,24 @@ impl Shell {
                     crate::workspace_render::render_reference(
                         frame,
                         frame.area(),
-                        self.theme,
+                        self.theme.with_accent(if self.tab == Tab::Model {
+                            self.settings.colors.reads
+                        } else {
+                            self.settings.colors.ontology
+                        }),
                         browser,
                         self.ontology_linked,
                     );
                 }
             }
         }
+        [
+            self.theme,
+            self.configure.appearance_theme,
+            self.operate.theme,
+            self.inspect.theme,
+            self.business.theme,
+        ] = themes;
         let area = frame.area();
         let colors = self.settings.colors;
         let tabs = [
@@ -270,34 +340,8 @@ impl Shell {
             (Tab::Model, "Model", "Model", rgb(colors.reads)),
             (Tab::Ontology, "Ontology", "Ont", rgb(colors.ontology)),
         ];
-        let chrome = if self.theme.no_color {
-            self.theme.bar()
-        } else {
-            Style::default()
-                .bg(rgb(self.settings.header_background))
-                .fg(rgb(self.settings.header_foreground))
-        };
-        let mut spans = Vec::new();
-        let show_logo = self.theme.utf8
-            && area.width >= self.settings.logo_min_width
-            && !self.settings.logo.is_empty();
-        if show_logo {
-            let logo = if self.theme.no_color {
-                self.theme.heading()
-            } else {
-                self.theme.heading().fg(rgb(self.settings.logo_color))
-            };
-            spans.push(Span::styled(format!(" {}", self.settings.logo), logo));
-        }
-        spans.push(Span::styled(
-            format!(" {} ", self.settings.wordmark),
-            self.theme.heading().patch(self.theme.accent()),
-        ));
-        for (index, (tab, label, short, color)) in tabs.into_iter().enumerate() {
-            let compact = area.width < 78
-                || (show_logo && area.width < 96 && matches!(tab, Tab::Configure | Tab::Business));
-            let label = if compact { short } else { label };
-            let icon = if self.theme.utf8 && area.width >= 80 {
+        let icon = |tab| {
+            if self.theme.utf8 && area.width >= 80 {
                 match (tab, self.configure.nerd_icons) {
                     (Tab::Model, true) => "\u{f1b3} ",
                     (Tab::Ontology, true) => "\u{f0e8} ",
@@ -307,7 +351,85 @@ impl Shell {
                 }
             } else {
                 ""
+            }
+        };
+        let tabs_width = |compact: bool, keys_only: bool| {
+            tabs.iter()
+                .enumerate()
+                .map(|(index, (tab, label, short, _))| {
+                    format!(" F{} ", index + 1).width()
+                        + if keys_only {
+                            0
+                        } else {
+                            icon(*tab).width()
+                                + if compact {
+                                    short.width()
+                                } else {
+                                    label.width()
+                                }
+                        }
+                })
+                .sum::<usize>()
+        };
+        let full_width = self.settings.wordmark.width() + 2 + tabs_width(false, false);
+        let full_status = self.operate.status_chip(now, false);
+        let (status, status_style) = if full_width + full_status.0.width() < usize::from(area.width)
+        {
+            full_status
+        } else {
+            self.operate.status_chip(now, true)
+        };
+        let status_width = u16::try_from(status.width().saturating_add(1))
+            .unwrap_or(u16::MAX)
+            .min(area.width);
+        let navigation_width = area.width.saturating_sub(status_width);
+        let compact = full_width > usize::from(navigation_width);
+        let keys_only =
+            tabs_width(compact, false) > usize::from(navigation_width).saturating_sub(2);
+        let captions_width = tabs_width(compact, keys_only);
+        let show_logo = self.theme.utf8
+            && area.width >= self.settings.logo_min_width
+            && !self.settings.logo.is_empty()
+            && self.settings.logo.width() + 1 + self.settings.wordmark.width() + 2 + captions_width
+                <= usize::from(navigation_width);
+        let logo_width = if show_logo {
+            self.settings.logo.width() + 1
+        } else {
+            0
+        };
+        let wordmark = self.theme.fit(
+            &self.settings.wordmark,
+            usize::from(navigation_width).saturating_sub(captions_width + logo_width + 2),
+        );
+        let chrome = if self.theme.no_color {
+            self.theme.bar()
+        } else {
+            Style::default()
+                .bg(rgb(self.settings.header_background))
+                .fg(rgb(self.settings.header_foreground))
+        };
+        let mut spans = Vec::new();
+        if show_logo {
+            let logo = if self.theme.no_color {
+                self.theme.heading()
+            } else {
+                self.theme.heading().fg(rgb(self.settings.logo_color))
             };
+            spans.push(Span::styled(format!(" {}", self.settings.logo), logo));
+        }
+        spans.push(Span::styled(
+            format!(" {wordmark} "),
+            self.theme.heading().patch(self.theme.accent()),
+        ));
+        for (index, (tab, label, short, color)) in tabs.into_iter().enumerate() {
+            let label = if keys_only {
+                ""
+            } else if compact {
+                short
+            } else {
+                label
+            };
+            let icon = if keys_only { "" } else { icon(tab) };
             let key_style = if self.theme.no_color {
                 Style::default()
             } else {
@@ -324,7 +446,10 @@ impl Shell {
             ));
             spans.push(Span::styled(format!("{icon}{label}"), selection));
         }
-        if self.tab != Tab::Configure && area.width >= 92 {
+        if self.tab != Tab::Configure
+            && Line::from(spans.clone()).width() + " Read only".width()
+                <= usize::from(navigation_width)
+        {
             spans.push(Span::styled(" Read only", self.theme.dim()));
         }
         frame.render_widget(
@@ -333,7 +458,46 @@ impl Shell {
         );
         frame.render_widget(
             Paragraph::new(Line::from(spans)).style(chrome),
-            Rect::new(area.x, area.y, area.width, area.height.min(1)),
+            Rect::new(area.x, area.y, navigation_width, area.height.min(1)),
         );
+        if status_width > 0 {
+            frame.render_widget(
+                Paragraph::new(status)
+                    .style(chrome.patch(status_style))
+                    .alignment(ratatui::layout::Alignment::Right),
+                Rect::new(
+                    area.right() - status_width,
+                    area.y,
+                    status_width,
+                    area.height.min(1),
+                ),
+            );
+        }
+
+        if self.tab != Tab::Configure || matches!(self.configure.screen, Screen::Review) {
+            let hint = crate::help::hint(
+                self.tab,
+                self.configure.connection_focus,
+                self.ontology_linked,
+                area.width as usize,
+                self.theme.utf8,
+            );
+            let rect = Rect::new(
+                area.x,
+                area.bottom().saturating_sub(1),
+                area.width,
+                area.height.min(1),
+            );
+            frame.render_widget(ratatui::widgets::Clear, rect);
+            frame.render_widget(
+                Paragraph::new(self.theme.fit(&hint, area.width as usize))
+                    .style(self.theme.dim())
+                    .alignment(ratatui::layout::Alignment::Right),
+                rect,
+            );
+        }
+        if let Some(help) = &self.help {
+            help.render(frame, self.theme);
+        }
     }
 }

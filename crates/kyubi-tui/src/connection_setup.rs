@@ -62,6 +62,49 @@ pub struct SetupScreen {
     report_scroll: u16,
 }
 impl SetupScreen {
+    /// Question marks remain literal input while editing a field.
+    pub(crate) fn text_entry(&self) -> bool {
+        self.draft.is_some()
+            && self.review.is_none()
+            && !self.actions_open
+            && !self.action_report
+            && !self.pending
+            && !self.discard
+    }
+    /// Describe only actions supported by this declared form and current stage.
+    pub(crate) fn help_rows(&self) -> Vec<String> {
+        let mut rows = vec!["Esc  Back one step; entered values are retained".into()];
+        if self.pending {
+            rows.push("Wait for the current bounded operation; no automatic retry".into());
+        } else if self.review.is_some() {
+            rows.push("y  Confirm this exact reviewed action".into());
+        } else if self.discard {
+            rows.push(
+                "y  Discard entered settings; completed certificate actions are not undone".into(),
+            );
+        } else if self.action_report {
+            rows.push("Up/Down / PgDn  Scroll complete evidence".into());
+        } else {
+            rows.push("Up/Down  Choose an entry".into());
+            rows.push("Enter  Open the selected entry".into());
+            if self.draft.is_some() {
+                rows.extend([
+                    "Tab / Shift+Tab  Move between declared settings".into(),
+                    "Ctrl+D  Full field details".into(),
+                    "Ctrl+R  Review exact checked values".into(),
+                ]);
+                if self
+                    .adapters
+                    .get(self.selected)
+                    .is_some_and(|adapter| !adapter.actions.is_empty())
+                {
+                    rows.push("Ctrl+P  Declared preparation actions".into());
+                }
+            }
+            rows.push("Ctrl+X  Review cancellation before discarding".into());
+        }
+        rows
+    }
     /// Keep focus on the edited source after the shared save action.
     pub fn is_source_edit(&self) -> bool {
         self.context.is_some() && !self.component
@@ -633,10 +676,40 @@ impl SetupScreen {
     /// Shared themed forms and explicit progress, never raw JSON.
     pub fn render(&mut self, frame: &mut Frame, area: Rect, t: Theme) {
         self.hits.clear();
+        let compact = self.review.is_some() || self.discard;
+        let area = if compact {
+            let text = if let Some(review) = &self.review {
+                let mut lines = vec![Line::from(review.report.summary.as_str())];
+                for (label, value) in &review.report.details {
+                    lines.push(Line::from(label.as_str()));
+                    lines.extend(value.lines().map(Line::from));
+                    lines.push(Line::from(""));
+                }
+                ratatui::text::Text::from(lines)
+            } else {
+                ratatui::text::Text::from(
+                    "Discard entered settings?\nBack keeps all inputs. Completed certificate actions are not undone.",
+                )
+            };
+            let card = crate::presentation::card(
+                area,
+                "Review",
+                &text,
+                "[y] Confirm   [Esc] Keep editing",
+            );
+            let height = crate::presentation::content_rows(&text, card.width.saturating_sub(4))
+                .saturating_add(1 + 2 + 3 + 2)
+                .min(area.height.saturating_sub(2));
+            let card = crate::workspace_render::centered(area, card.width, height);
+            frame.render_widget(ratatui::widgets::Clear, card);
+            card
+        } else {
+            area
+        };
         // Geometry follows content: bordered one-line heading, two help lines,
         // two action rows plus keyboard help. One blank row separates fields.
-        let heading_rows = 1 + 2;
-        let help_rows = 3 + 2;
+        let heading_rows = if compact { 1 } else { 1 + 2 };
+        let help_rows = if compact { 2 } else { 3 + 2 };
         let action_rows = 2 + 1;
         let sections = Layout::vertical([
             Constraint::Length(heading_rows),
@@ -709,7 +782,11 @@ impl SetupScreen {
                     ),
                 ])
                 .wrap(Wrap { trim: false })
-                .block(panel(" Confirm cancellation ", t).padding(Padding::horizontal(1))),
+                .block(crate::presentation::panel(
+                    "Confirm cancellation",
+                    t,
+                    true,
+                )),
                 sections[1],
             );
         } else if let Some(report) = report {
@@ -717,7 +794,7 @@ impl SetupScreen {
                 .details
                 .iter()
                 .flat_map(|(label, value)| {
-                    std::iter::once(Line::styled(label, t.accent()))
+                    std::iter::once(Line::styled(label, t.heading()))
                         .chain(value.lines().map(Line::from))
                         .chain(std::iter::once(Line::from("")))
                 })
@@ -726,7 +803,7 @@ impl SetupScreen {
                 Paragraph::new(lines)
                     .wrap(Wrap { trim: false })
                     .scroll((self.report_scroll, 0))
-                    .block(panel(&report.summary, t).padding(Padding::horizontal(1))),
+                    .block(crate::presentation::panel(&report.summary, t, true)),
                 sections[1],
             );
         } else if self.actions_open {
@@ -736,7 +813,7 @@ impl SetupScreen {
                 .into_iter()
                 .flat_map(|adapter| adapter.actions.iter())
                 .map(|action| Row::new([action.label.as_str()]).bottom_margin(1));
-            let block = panel(" Choose a preparation action ", t).padding(Padding::horizontal(1));
+            let block = crate::presentation::panel("Choose a preparation action", t, true);
             let inner = block.inner(sections[1]);
             let mut state = TableState::default().with_selected(Some(self.action_cursor));
             frame.render_stateful_widget(
@@ -782,9 +859,17 @@ impl SetupScreen {
                         }
                     );
                     let value = draft.values.get(&field.id).map_or("", String::as_str);
-                    Row::new(vec![label, field.display_value(value)]).bottom_margin(1)
+                    Row::new(vec![
+                        ratatui::widgets::Cell::new(label).style(if *index == self.field {
+                            ratatui::style::Style::default()
+                        } else {
+                            t.dim()
+                        }),
+                        ratatui::widgets::Cell::new(field.display_value(value)),
+                    ])
+                    .bottom_margin(1)
                 });
-                let block = panel(&adapter.label, t).padding(Padding::horizontal(1));
+                let block = crate::presentation::panel(&adapter.label, t, true);
                 let inner = block.inner(sections[1]);
                 let focused = visible.iter().position(|index| *index == self.field);
                 let mut state = TableState::default().with_selected(focused);
@@ -810,13 +895,14 @@ impl SetupScreen {
             let rows = self.adapters.iter().map(|adapter| {
                 Row::new([adapter.label.as_str(), adapter.description.as_str()]).bottom_margin(1)
             });
-            let block = panel(
+            let block = crate::presentation::panel(
                 if self.component {
                     " Configuration owners "
                 } else {
                     " Installed adapters | choose how to connect "
                 },
                 t,
+                true,
             )
             .padding(Padding::horizontal(1));
             let inner = block.inner(sections[1]);
@@ -923,15 +1009,15 @@ impl SetupScreen {
             actions.push(("[Discard y]".into(), KeyCode::Char('y'), plain));
             "Nothing is discarded until you confirm"
         } else if self.review.is_some() {
-            actions.push(("[Confirm y]".into(), KeyCode::Char('y'), plain));
-            actions.push(("[Back Esc]".into(), KeyCode::Esc, plain));
+            actions.push(("[y] Confirm".into(), KeyCode::Char('y'), plain));
+            actions.push(("[Esc] Keep editing".into(), KeyCode::Esc, plain));
             "Up/Down / PgDn scroll | confirm only after reviewing"
         } else if self.action_report {
-            actions.push(("[Back Esc]".into(), KeyCode::Esc, plain));
+            actions.push(("[Esc] Keep editing".into(), KeyCode::Esc, plain));
             "Up/Down / PgDn scroll | complete paths remain accessible"
         } else if self.actions_open || self.draft.is_none() {
             actions.push(("[Choose Enter]".into(), KeyCode::Enter, plain));
-            actions.push(("[Back Esc]".into(), KeyCode::Esc, plain));
+            actions.push(("[Esc] Keep editing".into(), KeyCode::Esc, plain));
             actions.push(("[Cancel Ctrl+X]".into(), KeyCode::Char('x'), ctrl));
             "Up/Down select | click a row to open"
         } else {
@@ -979,7 +1065,7 @@ impl SetupScreen {
                     ));
                 }
             }
-            actions.push(("[Back Esc]".into(), KeyCode::Esc, plain));
+            actions.push(("[Esc] Keep editing".into(), KeyCode::Esc, plain));
             actions.push(("[Cancel Ctrl+X]".into(), KeyCode::Char('x'), ctrl));
             "Tab field | Left/Right choice | Ctrl+D full help | Back keeps inputs"
         };

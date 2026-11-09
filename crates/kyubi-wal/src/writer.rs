@@ -66,6 +66,8 @@ impl Mode for Importing {
 /// What readers may see: only state that has been synced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Published {
+    /// Checked logical durable segment bytes; unavailable on arithmetic overflow.
+    pub segment_bytes: Option<u64>,
     /// The durable head.
     pub head: Option<ChainHead>,
     /// Every segment, with its durable length.
@@ -126,6 +128,10 @@ impl Core {
         let now = (config.clock)();
         let acked = recovered.acked;
         let published = Published {
+            segment_bytes: recovered
+                .segments
+                .iter()
+                .try_fold(0u64, |total, segment| total.checked_add(segment.len)),
             head: recovered.head,
             segments: recovered.segments,
             index: recovered.index,
@@ -351,7 +357,12 @@ impl Core {
                 len: segment.len(),
                 last_id: None,
             };
-            self.published.send_modify(|p| p.segments.push(info));
+            self.published.send_modify(|p| {
+                p.segment_bytes = p
+                    .segment_bytes
+                    .and_then(|total| total.checked_add(info.len));
+                p.segments.push(info);
+            });
             // The previous segment is sealed: it takes no more appends.
             if let Some(previous) = self.open.replace(segment) {
                 drop(previous.seal());
@@ -384,7 +395,11 @@ impl Core {
                 frames_in_open += 1;
             }
             if let Some(segment) = published.segments.last_mut() {
-                segment.len = base + frames.len() as u64;
+                let next_len = base + frames.len() as u64;
+                published.segment_bytes = published
+                    .segment_bytes
+                    .and_then(|total| total.checked_sub(segment.len)?.checked_add(next_len));
+                segment.len = next_len;
                 segment.last_id = Some(last.id());
             }
             published.head = Some(ChainHead::of(last));

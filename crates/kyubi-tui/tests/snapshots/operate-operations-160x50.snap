@@ -2,468 +2,296 @@ TEXT 160x50
  Kyubi  /  Operate                         Read only                                                                                                            
 Collector running | Fresh | sampled 0.0s ago                                                                                                                    
  Trends: oldest left, newest right | Tab switches sources/publishers                                                                                            
-╭Ingress──────────────────────────────╮ ╭Egress────────────────────────────────╮ ╭WAL writes───────────────────────────╮ ╭Reads────────────────────────────────╮
-│Sealed readings/s                    │ │ACK cursor records/s                  │ │Sealed raw records/s                 │ │Read requests/s                      │
-│·███████·███████·███████·███████·████│ │Waiting for samples                   │ │▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁│ │Not measured                         │
-│37s | peak 24.0/s                    │ │                                      │ │37s | peak 0.0/s                     │ │                                     │
-│                                     │ │                                      │ │                                     │ │                                     │
-╰─────────────────────────────────────╯ ╰──────────────────────────────────────╯ ╰─────────────────────────────────────╯ ╰─────────────────────────────────────╯
-╭ Sources ────────────────────────────────╮╭ Kyubi Host / publishers ─────────────────────╮╭ Selected connection ──────────────────────────────────────────────╮
-│> Up          batch-plc                  ││  Up          json                            ││SOURCE SESSION                                                     │
-│  Up          idle-plc                   ││  Connecting  sparkplug                       ││batch-plc                                                          │
-│  Down        offline-plc                ││                                              ││Evidence: Up                                                       │
-│                                         ││                                              ││Observed: 0.0s ago                                                 │
-│                                         ││                                              ││Worker epoch: 1                                                    │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││SOURCE-DELIVERED                                                   │
-│                                         ││                                              ││Values: 1100                                                       │
-│                                         ││                                              ││Payload bytes: 8800                                                │
-│                                         ││                                              ││Last value: 0.0s ago                                               │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││Idle values can be healthy.                                        │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││WAL                                                                │
-│                                         ││                                              ││1200 readings | 2 gaps | 0 append failures                         │
-│                                         ││                                              ││Append and sync: 1.20 ms | worst 8.00 ms                           │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││RUNTIME AUDIT                                                      │
-│                                         ││                                              ││Activated                                                          │
-│                                         ││                                              ││batch-demo/raw#1200                                                │
-│                                         ││                                              ││workers ready; runtime selected                                    │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-│                                         ││                                              ││                                                                   │
-╰─────────────────────────────────────────╯╰──────────────────────────────────────────────╯╰───────────────────────────────────────────────────────────────────╯
-q quit  ? help  Tab delivery  i info  j/k select                                                                                                                
+Ingress──────────────────────────────── Egress────────────────────────────────── WAL writes───────────────────────────── Reads──────────────────────────────────
+ Sealed readings/s                       ACK cursor records/s                     Sealed raw records/s                    Read requests/s                       
+ ·███████·███████·███████·███████·████   Waiting for samples                      ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   Not measured                          
+ 37s | peak 24.0/s                                                                37s | peak 0.0/s                                                              
+                                                                                                                                                                
+                                                                                                                                                                
+Disk usage · configured WAL volume────────────────────────────────────────────── WAL share of volume · logical segments─────────────────────────────────────────
+ Unavailable · no fresh measurement                                               Unavailable · no fresh measurement                                            
+ Measured storage evidence is required                                            Measured storage evidence is required                                         
+                                                                                                                                                                
+╭ Sources ────────────────────────────────╮ Kyubi Host / publishers ─────────────────────── Selected connection ────────────────────────────────────────────────
+│ > ● Up        batch-plc                 │   ● Up        json                              SOURCE SESSION                                                      
+│   ● Up        idle-plc                  │   ◐ Connecting sparkplug                        batch-plc                                                           
+│   ● Down      offline-plc               │                                                 Evidence: Up                                                        
+│                                         │                                                 Observed: 0.0s ago                                                  
+│                                         │                                                 Worker epoch: 1                                                     
+│                                         │                                                                                                                     
+│                                         │                                                 SOURCE-DELIVERED                                                    
+│                                         │                                                 Values: 1100                                                        
+│                                         │                                                 Payload bytes: 8800                                                 
+│                                         │                                                 Last value: 0.0s ago                                                
+│                                         │                                                                                                                     
+│                                         │                                                 Idle values can be healthy.                                         
+│                                         │                                                                                                                     
+│                                         │                                                 WAL                                                                 
+│                                         │                                                 1200 readings | 2 gaps | 0 append failures                          
+│                                         │                                                 Append and sync: 1.20 ms | worst 8.00 ms                            
+│                                         │                                                                                                                     
+│                                         │                                                 RUNTIME AUDIT                                                       
+│                                         │                                                 Activated                                                           
+│                                         │                                                 batch-demo/raw#1200                                                 
+│                                         │                                                 workers ready; runtime selected                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+│                                         │                                                                                                                     
+╰─────────────────────────────────────────╯                                                                                                                     
+                                                                                                                q quit  ? help  Tab delivery  i info  j/k select
 STYLES (inclusive column ranges: foreground/background/modifiers)
-00:000-159 Reset/Reset/BOLD
-01:000-043 Cyan/Reset/NONE
-01:044-159 Reset/Reset/NONE
-02:000-067 Reset/Reset/DIM
-02:068-159 Reset/Reset/NONE
-03:000-000 Rgb(99, 210, 238)/Reset/DIM
-03:001-007 Rgb(99, 210, 238)/Reset/BOLD | DIM
-03:008-038 Rgb(99, 210, 238)/Reset/DIM
-03:039-039 Reset/Reset/NONE
-03:040-040 Rgb(190, 158, 255)/Reset/DIM
-03:041-046 Rgb(190, 158, 255)/Reset/BOLD | DIM
-03:047-079 Rgb(190, 158, 255)/Reset/DIM
-03:080-080 Reset/Reset/NONE
-03:081-081 Rgb(252, 190, 104)/Reset/DIM
-03:082-091 Rgb(252, 190, 104)/Reset/BOLD | DIM
-03:092-119 Rgb(252, 190, 104)/Reset/DIM
-03:120-120 Reset/Reset/NONE
-03:121-121 Rgb(134, 219, 173)/Reset/DIM
-03:122-126 Rgb(134, 219, 173)/Reset/BOLD | DIM
-03:127-159 Rgb(134, 219, 173)/Reset/DIM
-04:000-000 Rgb(99, 210, 238)/Reset/DIM
-04:001-017 Reset/Reset/DIM
-04:018-037 Reset/Reset/NONE
-04:038-038 Rgb(99, 210, 238)/Reset/DIM
-04:039-039 Reset/Reset/NONE
-04:040-040 Rgb(190, 158, 255)/Reset/DIM
-04:041-060 Reset/Reset/DIM
-04:061-078 Reset/Reset/NONE
-04:079-079 Rgb(190, 158, 255)/Reset/DIM
-04:080-080 Reset/Reset/NONE
-04:081-081 Rgb(252, 190, 104)/Reset/DIM
-04:082-101 Reset/Reset/DIM
-04:102-118 Reset/Reset/NONE
-04:119-119 Rgb(252, 190, 104)/Reset/DIM
-04:120-120 Reset/Reset/NONE
-04:121-121 Rgb(134, 219, 173)/Reset/DIM
-04:122-136 Reset/Reset/DIM
-04:137-158 Reset/Reset/NONE
-04:159-159 Rgb(134, 219, 173)/Reset/DIM
-05:000-000 Rgb(99, 210, 238)/Reset/DIM
-05:001-037 Rgb(99, 210, 238)/Reset/NONE
-05:038-038 Rgb(99, 210, 238)/Reset/DIM
-05:039-039 Reset/Reset/NONE
-05:040-040 Rgb(190, 158, 255)/Reset/DIM
-05:041-059 Reset/Reset/DIM
-05:060-078 Reset/Reset/NONE
-05:079-079 Rgb(190, 158, 255)/Reset/DIM
-05:080-080 Reset/Reset/NONE
-05:081-081 Rgb(252, 190, 104)/Reset/DIM
-05:082-118 Rgb(252, 190, 104)/Reset/NONE
-05:119-119 Rgb(252, 190, 104)/Reset/DIM
-05:120-120 Reset/Reset/NONE
-05:121-121 Rgb(134, 219, 173)/Reset/DIM
-05:122-133 Reset/Reset/DIM
-05:134-158 Reset/Reset/NONE
-05:159-159 Rgb(134, 219, 173)/Reset/DIM
-06:000-000 Rgb(99, 210, 238)/Reset/DIM
-06:001-037 Reset/Reset/NONE
-06:038-038 Rgb(99, 210, 238)/Reset/DIM
-06:039-039 Reset/Reset/NONE
-06:040-040 Rgb(190, 158, 255)/Reset/DIM
-06:041-078 Reset/Reset/NONE
-06:079-079 Rgb(190, 158, 255)/Reset/DIM
-06:080-080 Reset/Reset/NONE
-06:081-081 Rgb(252, 190, 104)/Reset/DIM
-06:082-118 Reset/Reset/NONE
-06:119-119 Rgb(252, 190, 104)/Reset/DIM
-06:120-120 Reset/Reset/NONE
-06:121-121 Rgb(134, 219, 173)/Reset/DIM
-06:122-158 Reset/Reset/NONE
-06:159-159 Rgb(134, 219, 173)/Reset/DIM
-07:000-000 Rgb(99, 210, 238)/Reset/DIM
-07:001-037 Reset/Reset/NONE
-07:038-038 Rgb(99, 210, 238)/Reset/DIM
-07:039-039 Reset/Reset/NONE
-07:040-040 Rgb(190, 158, 255)/Reset/DIM
-07:041-078 Reset/Reset/NONE
-07:079-079 Rgb(190, 158, 255)/Reset/DIM
-07:080-080 Reset/Reset/NONE
-07:081-081 Rgb(252, 190, 104)/Reset/DIM
-07:082-118 Reset/Reset/NONE
-07:119-119 Rgb(252, 190, 104)/Reset/DIM
-07:120-120 Reset/Reset/NONE
-07:121-121 Rgb(134, 219, 173)/Reset/DIM
-07:122-158 Reset/Reset/NONE
-07:159-159 Rgb(134, 219, 173)/Reset/DIM
-08:000-038 Rgb(99, 210, 238)/Reset/DIM
-08:039-039 Reset/Reset/NONE
-08:040-079 Rgb(190, 158, 255)/Reset/DIM
-08:080-080 Reset/Reset/NONE
-08:081-119 Rgb(252, 190, 104)/Reset/DIM
-08:120-120 Reset/Reset/NONE
-08:121-159 Rgb(134, 219, 173)/Reset/DIM
-09:000-000 Cyan/Reset/NONE
-09:001-009 Reset/Reset/BOLD
-09:010-042 Cyan/Reset/NONE
-09:043-043 Reset/Reset/DIM
-09:044-068 Reset/Reset/BOLD | DIM
-09:069-091 Reset/Reset/DIM
-09:092-112 Reset/Reset/BOLD | DIM
-09:113-159 Reset/Reset/DIM
-10:000-000 Cyan/Reset/NONE
-10:001-023 Cyan/Reset/BOLD | REVERSED
-10:024-041 Reset/Reset/NONE
-10:042-042 Cyan/Reset/NONE
-10:043-043 Reset/Reset/DIM
-10:044-061 Green/Reset/NONE
-10:062-089 Reset/Reset/NONE
-10:090-091 Reset/Reset/DIM
-10:092-105 Reset/Reset/BOLD
-10:106-158 Reset/Reset/NONE
-10:159-159 Reset/Reset/DIM
-11:000-000 Cyan/Reset/NONE
-11:001-022 Green/Reset/NONE
-11:023-041 Reset/Reset/NONE
-11:042-042 Cyan/Reset/NONE
-11:043-043 Reset/Reset/DIM
-11:044-066 Yellow/Reset/NONE
-11:067-089 Reset/Reset/NONE
-11:090-091 Reset/Reset/DIM
-11:092-158 Reset/Reset/NONE
-11:159-159 Reset/Reset/DIM
-12:000-000 Cyan/Reset/NONE
-12:001-025 Red/Reset/NONE
-12:026-041 Reset/Reset/NONE
-12:042-042 Cyan/Reset/NONE
-12:043-043 Reset/Reset/DIM
-12:044-089 Reset/Reset/NONE
-12:090-091 Reset/Reset/DIM
-12:092-158 Reset/Reset/NONE
-12:159-159 Reset/Reset/DIM
-13:000-000 Cyan/Reset/NONE
-13:001-041 Reset/Reset/NONE
-13:042-042 Cyan/Reset/NONE
-13:043-043 Reset/Reset/DIM
-13:044-089 Reset/Reset/NONE
-13:090-091 Reset/Reset/DIM
-13:092-158 Reset/Reset/NONE
-13:159-159 Reset/Reset/DIM
-14:000-000 Cyan/Reset/NONE
-14:001-041 Reset/Reset/NONE
-14:042-042 Cyan/Reset/NONE
-14:043-043 Reset/Reset/DIM
-14:044-089 Reset/Reset/NONE
-14:090-091 Reset/Reset/DIM
-14:092-158 Reset/Reset/NONE
-14:159-159 Reset/Reset/DIM
-15:000-000 Cyan/Reset/NONE
-15:001-041 Reset/Reset/NONE
-15:042-042 Cyan/Reset/NONE
-15:043-043 Reset/Reset/DIM
-15:044-089 Reset/Reset/NONE
-15:090-091 Reset/Reset/DIM
-15:092-158 Reset/Reset/NONE
-15:159-159 Reset/Reset/DIM
-16:000-000 Cyan/Reset/NONE
-16:001-041 Reset/Reset/NONE
-16:042-042 Cyan/Reset/NONE
-16:043-043 Reset/Reset/DIM
-16:044-089 Reset/Reset/NONE
-16:090-091 Reset/Reset/DIM
-16:092-107 Reset/Reset/BOLD
-16:108-158 Reset/Reset/NONE
-16:159-159 Reset/Reset/DIM
-17:000-000 Cyan/Reset/NONE
-17:001-041 Reset/Reset/NONE
-17:042-042 Cyan/Reset/NONE
-17:043-043 Reset/Reset/DIM
-17:044-089 Reset/Reset/NONE
-17:090-091 Reset/Reset/DIM
-17:092-158 Reset/Reset/NONE
-17:159-159 Reset/Reset/DIM
-18:000-000 Cyan/Reset/NONE
-18:001-041 Reset/Reset/NONE
-18:042-042 Cyan/Reset/NONE
-18:043-043 Reset/Reset/DIM
-18:044-089 Reset/Reset/NONE
-18:090-091 Reset/Reset/DIM
-18:092-158 Reset/Reset/NONE
-18:159-159 Reset/Reset/DIM
-19:000-000 Cyan/Reset/NONE
-19:001-041 Reset/Reset/NONE
-19:042-042 Cyan/Reset/NONE
-19:043-043 Reset/Reset/DIM
-19:044-089 Reset/Reset/NONE
-19:090-091 Reset/Reset/DIM
-19:092-158 Reset/Reset/NONE
-19:159-159 Reset/Reset/DIM
-20:000-000 Cyan/Reset/NONE
-20:001-041 Reset/Reset/NONE
-20:042-042 Cyan/Reset/NONE
-20:043-043 Reset/Reset/DIM
-20:044-089 Reset/Reset/NONE
-20:090-091 Reset/Reset/DIM
-20:092-158 Reset/Reset/NONE
-20:159-159 Reset/Reset/DIM
-21:000-000 Cyan/Reset/NONE
-21:001-041 Reset/Reset/NONE
-21:042-042 Cyan/Reset/NONE
-21:043-043 Reset/Reset/DIM
-21:044-089 Reset/Reset/NONE
-21:090-091 Reset/Reset/DIM
-21:092-158 Reset/Reset/NONE
-21:159-159 Reset/Reset/DIM
-22:000-000 Cyan/Reset/NONE
-22:001-041 Reset/Reset/NONE
-22:042-042 Cyan/Reset/NONE
-22:043-043 Reset/Reset/DIM
-22:044-089 Reset/Reset/NONE
-22:090-091 Reset/Reset/DIM
-22:092-158 Reset/Reset/NONE
-22:159-159 Reset/Reset/DIM
-23:000-000 Cyan/Reset/NONE
-23:001-041 Reset/Reset/NONE
-23:042-042 Cyan/Reset/NONE
-23:043-043 Reset/Reset/DIM
-23:044-089 Reset/Reset/NONE
-23:090-091 Reset/Reset/DIM
-23:092-094 Reset/Reset/BOLD
-23:095-158 Reset/Reset/NONE
-23:159-159 Reset/Reset/DIM
-24:000-000 Cyan/Reset/NONE
-24:001-041 Reset/Reset/NONE
-24:042-042 Cyan/Reset/NONE
-24:043-043 Reset/Reset/DIM
-24:044-089 Reset/Reset/NONE
-24:090-091 Reset/Reset/DIM
-24:092-158 Reset/Reset/NONE
-24:159-159 Reset/Reset/DIM
-25:000-000 Cyan/Reset/NONE
-25:001-041 Reset/Reset/NONE
-25:042-042 Cyan/Reset/NONE
-25:043-043 Reset/Reset/DIM
-25:044-089 Reset/Reset/NONE
-25:090-091 Reset/Reset/DIM
-25:092-158 Reset/Reset/NONE
-25:159-159 Reset/Reset/DIM
-26:000-000 Cyan/Reset/NONE
-26:001-041 Reset/Reset/NONE
-26:042-042 Cyan/Reset/NONE
-26:043-043 Reset/Reset/DIM
-26:044-089 Reset/Reset/NONE
-26:090-091 Reset/Reset/DIM
-26:092-158 Reset/Reset/NONE
-26:159-159 Reset/Reset/DIM
-27:000-000 Cyan/Reset/NONE
-27:001-041 Reset/Reset/NONE
-27:042-042 Cyan/Reset/NONE
-27:043-043 Reset/Reset/DIM
-27:044-089 Reset/Reset/NONE
-27:090-091 Reset/Reset/DIM
-27:092-104 Reset/Reset/BOLD
-27:105-158 Reset/Reset/NONE
-27:159-159 Reset/Reset/DIM
-28:000-000 Cyan/Reset/NONE
-28:001-041 Reset/Reset/NONE
-28:042-042 Cyan/Reset/NONE
-28:043-043 Reset/Reset/DIM
-28:044-089 Reset/Reset/NONE
-28:090-091 Reset/Reset/DIM
-28:092-158 Reset/Reset/NONE
-28:159-159 Reset/Reset/DIM
-29:000-000 Cyan/Reset/NONE
-29:001-041 Reset/Reset/NONE
-29:042-042 Cyan/Reset/NONE
-29:043-043 Reset/Reset/DIM
-29:044-089 Reset/Reset/NONE
-29:090-091 Reset/Reset/DIM
-29:092-158 Reset/Reset/NONE
-29:159-159 Reset/Reset/DIM
-30:000-000 Cyan/Reset/NONE
-30:001-041 Reset/Reset/NONE
-30:042-042 Cyan/Reset/NONE
-30:043-043 Reset/Reset/DIM
-30:044-089 Reset/Reset/NONE
-30:090-091 Reset/Reset/DIM
-30:092-158 Reset/Reset/NONE
-30:159-159 Reset/Reset/DIM
-31:000-000 Cyan/Reset/NONE
-31:001-041 Reset/Reset/NONE
-31:042-042 Cyan/Reset/NONE
-31:043-043 Reset/Reset/DIM
-31:044-089 Reset/Reset/NONE
-31:090-091 Reset/Reset/DIM
-31:092-158 Reset/Reset/NONE
-31:159-159 Reset/Reset/DIM
-32:000-000 Cyan/Reset/NONE
-32:001-041 Reset/Reset/NONE
-32:042-042 Cyan/Reset/NONE
-32:043-043 Reset/Reset/DIM
-32:044-089 Reset/Reset/NONE
-32:090-091 Reset/Reset/DIM
-32:092-158 Reset/Reset/NONE
-32:159-159 Reset/Reset/DIM
-33:000-000 Cyan/Reset/NONE
-33:001-041 Reset/Reset/NONE
-33:042-042 Cyan/Reset/NONE
-33:043-043 Reset/Reset/DIM
-33:044-089 Reset/Reset/NONE
-33:090-091 Reset/Reset/DIM
-33:092-158 Reset/Reset/NONE
-33:159-159 Reset/Reset/DIM
-34:000-000 Cyan/Reset/NONE
-34:001-041 Reset/Reset/NONE
-34:042-042 Cyan/Reset/NONE
-34:043-043 Reset/Reset/DIM
-34:044-089 Reset/Reset/NONE
-34:090-091 Reset/Reset/DIM
-34:092-158 Reset/Reset/NONE
-34:159-159 Reset/Reset/DIM
-35:000-000 Cyan/Reset/NONE
-35:001-041 Reset/Reset/NONE
-35:042-042 Cyan/Reset/NONE
-35:043-043 Reset/Reset/DIM
-35:044-089 Reset/Reset/NONE
-35:090-091 Reset/Reset/DIM
-35:092-158 Reset/Reset/NONE
-35:159-159 Reset/Reset/DIM
-36:000-000 Cyan/Reset/NONE
-36:001-041 Reset/Reset/NONE
-36:042-042 Cyan/Reset/NONE
-36:043-043 Reset/Reset/DIM
-36:044-089 Reset/Reset/NONE
-36:090-091 Reset/Reset/DIM
-36:092-158 Reset/Reset/NONE
-36:159-159 Reset/Reset/DIM
-37:000-000 Cyan/Reset/NONE
-37:001-041 Reset/Reset/NONE
-37:042-042 Cyan/Reset/NONE
-37:043-043 Reset/Reset/DIM
-37:044-089 Reset/Reset/NONE
-37:090-091 Reset/Reset/DIM
-37:092-158 Reset/Reset/NONE
-37:159-159 Reset/Reset/DIM
-38:000-000 Cyan/Reset/NONE
-38:001-041 Reset/Reset/NONE
-38:042-042 Cyan/Reset/NONE
-38:043-043 Reset/Reset/DIM
-38:044-089 Reset/Reset/NONE
-38:090-091 Reset/Reset/DIM
-38:092-158 Reset/Reset/NONE
-38:159-159 Reset/Reset/DIM
-39:000-000 Cyan/Reset/NONE
-39:001-041 Reset/Reset/NONE
-39:042-042 Cyan/Reset/NONE
-39:043-043 Reset/Reset/DIM
-39:044-089 Reset/Reset/NONE
-39:090-091 Reset/Reset/DIM
-39:092-158 Reset/Reset/NONE
-39:159-159 Reset/Reset/DIM
-40:000-000 Cyan/Reset/NONE
-40:001-041 Reset/Reset/NONE
-40:042-042 Cyan/Reset/NONE
-40:043-043 Reset/Reset/DIM
-40:044-089 Reset/Reset/NONE
-40:090-091 Reset/Reset/DIM
-40:092-158 Reset/Reset/NONE
-40:159-159 Reset/Reset/DIM
-41:000-000 Cyan/Reset/NONE
-41:001-041 Reset/Reset/NONE
-41:042-042 Cyan/Reset/NONE
-41:043-043 Reset/Reset/DIM
-41:044-089 Reset/Reset/NONE
-41:090-091 Reset/Reset/DIM
-41:092-158 Reset/Reset/NONE
-41:159-159 Reset/Reset/DIM
-42:000-000 Cyan/Reset/NONE
-42:001-041 Reset/Reset/NONE
-42:042-042 Cyan/Reset/NONE
-42:043-043 Reset/Reset/DIM
-42:044-089 Reset/Reset/NONE
-42:090-091 Reset/Reset/DIM
-42:092-158 Reset/Reset/NONE
-42:159-159 Reset/Reset/DIM
-43:000-000 Cyan/Reset/NONE
-43:001-041 Reset/Reset/NONE
-43:042-042 Cyan/Reset/NONE
-43:043-043 Reset/Reset/DIM
-43:044-089 Reset/Reset/NONE
-43:090-091 Reset/Reset/DIM
-43:092-158 Reset/Reset/NONE
-43:159-159 Reset/Reset/DIM
-44:000-000 Cyan/Reset/NONE
-44:001-041 Reset/Reset/NONE
-44:042-042 Cyan/Reset/NONE
-44:043-043 Reset/Reset/DIM
-44:044-089 Reset/Reset/NONE
-44:090-091 Reset/Reset/DIM
-44:092-158 Reset/Reset/NONE
-44:159-159 Reset/Reset/DIM
-45:000-000 Cyan/Reset/NONE
-45:001-041 Reset/Reset/NONE
-45:042-042 Cyan/Reset/NONE
-45:043-043 Reset/Reset/DIM
-45:044-089 Reset/Reset/NONE
-45:090-091 Reset/Reset/DIM
-45:092-158 Reset/Reset/NONE
-45:159-159 Reset/Reset/DIM
-46:000-000 Cyan/Reset/NONE
-46:001-041 Reset/Reset/NONE
-46:042-042 Cyan/Reset/NONE
-46:043-043 Reset/Reset/DIM
-46:044-089 Reset/Reset/NONE
-46:090-091 Reset/Reset/DIM
-46:092-158 Reset/Reset/NONE
-46:159-159 Reset/Reset/DIM
-47:000-000 Cyan/Reset/NONE
-47:001-041 Reset/Reset/NONE
-47:042-042 Cyan/Reset/NONE
-47:043-043 Reset/Reset/DIM
-47:044-089 Reset/Reset/NONE
-47:090-091 Reset/Reset/DIM
-47:092-158 Reset/Reset/NONE
-47:159-159 Reset/Reset/DIM
-48:000-042 Cyan/Reset/NONE
-48:043-159 Reset/Reset/DIM
-49:000-159 Reset/Reset/BOLD
+00:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+01:000-043 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+01:044-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+02:000-067 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+02:068-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:000-006 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD | DIM
+03:007-038 Rgb(99, 210, 238)/Rgb(15, 23, 40)/DIM
+03:039-039 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:040-045 Rgb(190, 158, 255)/Rgb(15, 23, 40)/BOLD | DIM
+03:046-079 Rgb(190, 158, 255)/Rgb(15, 23, 40)/DIM
+03:080-080 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:081-090 Rgb(252, 190, 104)/Rgb(15, 23, 40)/BOLD | DIM
+03:091-119 Rgb(252, 190, 104)/Rgb(15, 23, 40)/DIM
+03:120-120 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:121-125 Rgb(134, 219, 173)/Rgb(15, 23, 40)/BOLD | DIM
+03:126-159 Rgb(134, 219, 173)/Rgb(15, 23, 40)/DIM
+04:000-000 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:001-017 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+04:018-040 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:041-060 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+04:061-081 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:082-101 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+04:102-121 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:122-136 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+04:137-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:000-000 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:001-037 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+05:038-040 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:041-059 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+05:060-081 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:082-118 Rgb(252, 190, 104)/Rgb(15, 23, 40)/NONE
+05:119-121 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:122-133 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+05:134-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:000-000 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:001-017 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD
+06:018-081 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:082-097 Rgb(252, 190, 104)/Rgb(15, 23, 40)/BOLD
+06:098-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:000-033 Rgb(134, 219, 173)/Rgb(15, 23, 40)/BOLD | DIM
+09:034-079 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+09:080-080 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:081-118 Rgb(252, 190, 104)/Rgb(15, 23, 40)/BOLD | DIM
+09:119-159 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+10:000-000 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:001-034 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+10:035-081 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:082-115 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+10:116-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:000-000 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:001-037 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+11:038-081 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:082-118 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+11:119-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+13:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+13:001-009 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD
+13:010-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+13:043-067 Rgb(190, 158, 255)/Rgb(15, 23, 40)/BOLD | DIM
+13:068-090 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+13:091-111 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD | DIM
+13:112-159 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+14:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+14:001-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:002-040 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD | REVERSED
+14:041-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+14:043-043 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:044-089 Rgb(134, 219, 173)/Rgb(15, 23, 40)/NONE
+14:090-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:092-105 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD
+14:106-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+15:001-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:002-040 Rgb(134, 219, 173)/Rgb(15, 23, 40)/NONE
+15:041-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+15:043-043 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:044-089 Rgb(252, 190, 104)/Rgb(15, 23, 40)/NONE
+15:090-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+16:001-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:002-040 Rgb(244, 112, 128)/Rgb(15, 23, 40)/NONE
+16:041-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+16:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:092-101 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+16:102-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+17:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+17:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:092-101 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+17:102-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+18:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+18:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:092-105 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+18:106-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+19:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+19:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+20:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+20:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:092-107 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD
+20:108-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+21:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+21:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:092-099 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+21:100-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+22:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+22:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:092-106 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+22:107-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+23:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+23:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:092-103 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+23:104-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+24:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+24:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+25:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+25:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+26:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+26:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+27:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+27:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:092-094 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD
+27:095-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+28:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+28:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+28:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+28:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+29:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+29:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+29:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+29:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+29:092-108 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+29:109-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+30:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+30:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+30:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+30:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+31:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+31:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+31:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+31:043-091 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+31:092-104 Rgb(99, 210, 238)/Rgb(15, 23, 40)/BOLD
+31:105-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+32:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+32:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+32:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+32:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+33:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+33:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+33:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+33:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+34:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+34:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+34:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+34:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+35:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+35:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+36:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+36:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+36:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+36:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+37:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+37:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+37:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+37:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+38:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+38:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+38:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+38:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+39:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+39:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+39:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+39:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+40:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+40:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+41:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+41:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+41:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+41:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+42:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+42:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+42:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+42:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+43:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+43:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+43:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+43:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+44:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+44:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+44:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+44:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+45:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+45:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+45:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+45:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+46:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+46:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+46:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+46:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+47:000-000 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+47:001-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+47:042-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+47:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+48:000-042 Rgb(99, 210, 238)/Rgb(15, 23, 40)/NONE
+48:043-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+49:000-111 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+49:112-112 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | DIM
+49:113-119 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+49:120-120 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | DIM
+49:121-127 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+49:128-130 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | DIM
+49:131-141 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+49:142-142 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | DIM
+49:143-149 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+49:150-152 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD | DIM
+49:153-159 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM

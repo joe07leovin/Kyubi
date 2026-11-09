@@ -10,7 +10,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
+    widgets::{Block, Clear, Paragraph},
 };
 use std::{collections::VecDeque, time::Duration};
 const INGRESS: usize = 0;
@@ -217,6 +217,62 @@ impl OperateApp {
                         == Freshness::Fresh
             })
     }
+    /// App-bar observation, explicitly sampled rather than a process liveness claim.
+    pub(crate) fn status_chip(&self, now: TimestampMs, compact: bool) -> (String, Style) {
+        if self.error.is_some() {
+            return (
+                (if compact {
+                    "Unavailable"
+                } else {
+                    "Collector unavailable"
+                })
+                .into(),
+                self.theme.warning(),
+            );
+        }
+        let Some(sample) = &self.snapshot else {
+            return (
+                (if compact {
+                    "Waiting"
+                } else {
+                    "Collector: waiting"
+                })
+                .into(),
+                self.theme.dim(),
+            );
+        };
+        let freshness =
+            sample.freshness(now, Duration::from_millis(self.policy.freshness_ms.get()));
+        let phase = match sample.phase {
+            Phase::Running => "running",
+            Phase::Stopped => "stopped",
+            Phase::Failed => "failed",
+        };
+        let label = if compact {
+            match freshness {
+                Freshness::Stale => "Stale sample".into(),
+                Freshness::ClockSkew => "Clock skew".into(),
+                Freshness::Fresh => match sample.phase {
+                    Phase::Running => "Sample fresh".into(),
+                    Phase::Stopped => "Stopped sample".into(),
+                    Phase::Failed => "Failed sample".into(),
+                },
+            }
+        } else {
+            format!(
+                "Sampled {phase} {} {freshness:?}",
+                if self.theme.utf8 { "·" } else { "|" }
+            )
+        };
+        (
+            label,
+            if self.usable(now) {
+                self.theme.success()
+            } else {
+                self.theme.warning()
+            },
+        )
+    }
     fn trend(&self, now: TimestampMs, width: usize, stream: usize) -> (String, f64, usize) {
         let width = width.min(self.policy.history_seconds.get() as usize);
         let end = now.get().div_euclid(1000);
@@ -326,27 +382,32 @@ impl OperateApp {
         );
         let card_height = if area.width >= 112 { 6 } else { 10 };
         let activity_height = rows[2].height.saturating_sub(3).min(card_height);
-        let dashboard = Layout::vertical([Constraint::Length(activity_height), Constraint::Min(2)])
-            .split(rows[2]);
+        let dashboard = Layout::vertical([
+            Constraint::Length(activity_height),
+            Constraint::Length(4),
+            Constraint::Min(2),
+        ])
+        .split(rows[2]);
         self.activity(frame, dashboard[0], now);
+        self.storage(frame, dashboard[1], now);
         if area.width >= 120 {
             let columns = Layout::horizontal([
                 Constraint::Percentage(27),
                 Constraint::Percentage(30),
                 Constraint::Percentage(43),
             ])
-            .split(dashboard[1]);
+            .split(dashboard[2]);
             self.connections(frame, columns[0], now, false);
             self.connections(frame, columns[1], now, true);
             self.inspector(frame, columns[2], now);
         } else if area.width >= 72 {
             let columns =
                 Layout::horizontal([Constraint::Percentage(40), Constraint::Percentage(60)])
-                    .split(dashboard[1]);
+                    .split(dashboard[2]);
             self.connections(frame, columns[0], now, self.delivery);
             self.inspector(frame, columns[1], now);
         } else {
-            self.connections(frame, dashboard[1], now, self.delivery);
+            self.connections(frame, dashboard[2], now, self.delivery);
         }
         let mut hints = Vec::new();
         for (key, label) in [
@@ -366,7 +427,12 @@ impl OperateApp {
             hints.push(Span::styled(key, t.heading()));
             hints.push(Span::raw(label));
         }
-        frame.render_widget(Paragraph::new(Line::from(hints)).style(t.bar()), rows[3]);
+        frame.render_widget(
+            Paragraph::new(Line::from(hints))
+                .style(t.dim())
+                .alignment(ratatui::layout::Alignment::Right),
+            rows[3],
+        );
         if self.help {
             let text = vec![
                 "Operate / read only".into(),
@@ -387,9 +453,104 @@ impl OperateApp {
             self.overlay(frame, area, " Inspector ", Vec::new(), now, true);
         }
     }
+    fn storage(&self, frame: &mut Frame, area: Rect, now: TimestampMs) {
+        let panes = Layout::horizontal([Constraint::Ratio(1, 2); 2])
+            .spacing(1)
+            .split(area);
+        let sample = self.snapshot.as_ref().and_then(|s| s.storage.as_ref());
+        let fresh = self.usable(now)
+            && sample.is_some_and(|s| {
+                now.get()
+                    .checked_sub(s.at_ms)
+                    .is_some_and(|age| age >= 0 && age as u64 <= self.policy.freshness_ms.get())
+            });
+        for (index, title) in [
+            "Disk usage · configured WAL volume",
+            "WAL share of volume · logical segments",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let t = self.theme.with_accent(if index == 0 {
+                self.colors.reads
+            } else {
+                self.colors.writes
+            });
+            let title = if t.utf8 {
+                title.into()
+            } else {
+                title.replace('·', "|")
+            };
+            let block = panel(&title, t, false);
+            let inside = block.inner(panes[index]);
+            frame.render_widget(block, panes[index]);
+            let values = sample.filter(|_| fresh).and_then(|s| {
+                let total = s.total_bytes.filter(|n| *n > 0)?;
+                let used = if index == 0 {
+                    total.checked_sub(s.free_bytes?)?
+                } else {
+                    s.wal_segment_bytes?
+                };
+                (used <= total).then_some((used, total))
+            });
+            let lines = if let Some((used, total)) = values {
+                let width = usize::from(inside.width);
+                let bar_width = width.saturating_sub(" 100.0%".len());
+                let filled = ((u128::from(used) * bar_width as u128) / u128::from(total)) as usize;
+                let bar = format!(
+                    "{}{} {:.1}%",
+                    (if t.utf8 { "█" } else { "#" }).repeat(filled),
+                    (if t.utf8 { "░" } else { "-" }).repeat(bar_width.saturating_sub(filled)),
+                    used as f64 * 100.0 / total as f64
+                );
+                let mut lines = vec![
+                    Line::styled(bar, t.heading()),
+                    Line::from(format!("{used} / {total} bytes")),
+                ];
+                if index == 0 {
+                    lines.push(Line::styled(
+                        format!(
+                            "Caller available: {} bytes",
+                            sample
+                                .and_then(|s| s.available_bytes)
+                                .map_or_else(|| "Unavailable".into(), |v| v.to_string())
+                        ),
+                        t.dim(),
+                    ));
+                }
+                lines
+            } else {
+                vec![
+                    Line::styled(
+                        if fresh {
+                            "Unavailable"
+                        } else {
+                            if t.utf8 {
+                                "Unavailable · no fresh measurement"
+                            } else {
+                                "Unavailable | no fresh measurement"
+                            }
+                        },
+                        t.dim(),
+                    ),
+                    Line::styled(
+                        sample
+                            .and_then(|s| s.unavailable.as_deref())
+                            .unwrap_or("Measured storage evidence is required"),
+                        t.dim(),
+                    ),
+                ]
+            };
+            frame.render_widget(Paragraph::new(lines), inside);
+        }
+    }
     fn connections(&self, frame: &mut Frame, area: Rect, now: TimestampMs, delivery: bool) {
-        let t = self.theme;
-        let focused = self.delivery == delivery;
+        let t = self.theme.with_accent(if delivery {
+            self.colors.egress
+        } else {
+            self.colors.ingress
+        });
+        let focused = self.delivery == delivery && !self.details && !self.help;
         let block = panel(
             if delivery {
                 " Kyubi Host / publishers "
@@ -413,11 +574,11 @@ impl OperateApp {
                 let label = format!(
                     "{} {:<11} {}",
                     if focused && i == self.face { ">" } else { " " },
-                    link(f.link.map(|l| l.state)),
+                    t.link_label(f.link.map(|l| l.state), self.usable(now)),
                     f.name
                 );
                 lines.push(Line::styled(
-                    t.fit(&label, inside.width as usize),
+                    t.row(&label, inside.width as usize),
                     if focused && i == self.face {
                         t.selection()
                     } else if self.usable(now) {
@@ -428,7 +589,10 @@ impl OperateApp {
                 ));
             }
             if lines.is_empty() {
-                lines.push(Line::styled("No observed faces", t.dim()));
+                lines.push(Line::styled(
+                    "No publishers observed. F1 Shift+P opens settings.",
+                    t.dim(),
+                ));
             }
         } else {
             let start = self.source.saturating_sub(capacity / 2);
@@ -446,11 +610,11 @@ impl OperateApp {
                     } else {
                         " "
                     },
-                    link(s.link.map(|l| l.state)),
+                    t.link_label(s.link.map(|l| l.state), self.usable(now)),
                     s.device
                 );
                 lines.push(Line::styled(
-                    t.fit(&label, inside.width as usize),
+                    t.row(&label, inside.width as usize),
                     if focused && i == self.source {
                         t.selection()
                     } else if self.usable(now) {
@@ -524,8 +688,9 @@ impl OperateApp {
                     let (graph, peak, samples) = self.trend(now, chart_width, stream);
                     if self.usable(now) && samples >= 2 {
                         lines.push(Line::styled(graph, accent));
-                        lines.push(Line::raw(
+                        lines.push(Line::styled(
                             t.fit(&format!("{chart_width}s | peak {peak:.1}/s"), width),
+                            accent.add_modifier(Modifier::BOLD),
                         ));
                     } else {
                         lines.push(Line::styled(
@@ -545,7 +710,11 @@ impl OperateApp {
         }
     }
     fn inspector(&self, frame: &mut Frame, area: Rect, now: TimestampMs) {
-        let t = self.theme;
+        let t = self.theme.with_accent(if self.delivery {
+            self.colors.egress
+        } else {
+            self.colors.ingress
+        });
         let block = panel(" Selected connection ", t, false);
         let inside = block.inner(area);
         frame.render_widget(block, area);
@@ -579,6 +748,33 @@ impl OperateApp {
                         format!("Last PUBACK: {}", duration(f.puback)),
                         format!("Ack observed: {}", age(f.puback_at, now)),
                     ]);
+                    if self.usable(now)
+                        && let Some(backlog) = f.backlog_records
+                    {
+                        if let Some(maximum) = s
+                            .faces
+                            .iter()
+                            .filter_map(|face| face.backlog_records)
+                            .max()
+                            .filter(|n| *n > 0)
+                        {
+                            let width = usize::from(inside.width);
+                            let filled = ((u128::from(backlog) * width as u128)
+                                / u128::from(maximum))
+                                as usize;
+                            lines.push(format!(
+                                "{}{}",
+                                (if t.utf8 { "█" } else { "#" }).repeat(filled),
+                                (if t.utf8 { "░" } else { "-" })
+                                    .repeat(width.saturating_sub(filled))
+                            ));
+                            lines.push(format!(
+                                "Scale: largest publisher backlog ({maximum} records)"
+                            ));
+                        } else {
+                            lines.push("No queued raw records at this sample".into());
+                        }
+                    }
                     if let Some(d) = &f.diagnostic {
                         lines.push(d.clone());
                     }
@@ -644,7 +840,11 @@ impl OperateApp {
                 } else {
                     t.surface()
                 };
-                Line::styled(t.fit(&line, inside.width as usize), style)
+                if style == t.heading() {
+                    Line::styled(t.fit(&line, inside.width as usize), style)
+                } else {
+                    crate::presentation::detail(&t.fit(&line, inside.width as usize), t)
+                }
             })
             .collect();
         frame.render_widget(Paragraph::new(lines), inside);
@@ -684,13 +884,7 @@ impl OperateApp {
     }
 }
 fn panel(title: &str, t: Theme, focused: bool) -> Block<'_> {
-    Block::default()
-        .title(title)
-        .style(t.surface())
-        .borders(Borders::ALL)
-        .border_set(t.borders())
-        .border_style(if focused { t.accent() } else { t.dim() })
-        .title_style(t.heading())
+    crate::presentation::panel(title, t, focused)
 }
 fn link(state: Option<LinkState>) -> &'static str {
     match state {

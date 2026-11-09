@@ -13,6 +13,46 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 
 #[test]
+fn non_default_palette_reaches_configure_and_read_only_workspaces() {
+    let text = include_str!("../../../config/tui.toml")
+        .replace("[144, 188, 255]", "[11, 22, 33]")
+        .replace("[239, 159, 193]", "[44, 55, 66]");
+    let settings = kyubi_tui::theme::Settings::parse(&text).unwrap();
+    let mut shell = Shell::with_settings(
+        Box::new(fake::Fake {
+            state: Default::default(),
+            initial: Some(fake::draft()),
+        }),
+        Theme::new(false, true),
+        settings,
+    );
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 50)).unwrap();
+    terminal
+        .draw(|f| shell.render(f, kyubi_core::TimestampMs::new(0)))
+        .unwrap();
+    assert!(
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .any(|cell| cell.fg == ratatui::style::Color::Rgb(11, 22, 33))
+    );
+    shell.key(key(KeyCode::F(6)));
+    terminal
+        .draw(|f| shell.render(f, kyubi_core::TimestampMs::new(0)))
+        .unwrap();
+    assert!(
+        terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .any(|cell| cell.fg == ratatui::style::Color::Rgb(44, 55, 66))
+    );
+}
+
+#[test]
 fn business_connection_preview_reports_result_without_changing_the_review_draft() {
     let io = fake::Fake {
         state: Default::default(),
@@ -204,26 +244,40 @@ fn tab_bar_clears_the_underlying_header() {
         .next()
         .unwrap()
         .to_owned();
-    assert!(line.contains("F3 Inspect"));
-    assert!(line.contains("⠙⢶⡦⣤⣤⢴⡶⠋ Kyubi"));
-    assert!(line.contains("F5 ▦ Model"));
-    assert!(line.contains("F6 ◇ Ontology"));
+    for key in 1..=6 {
+        assert!(line.contains(&format!("F{key}")), "{line}");
+    }
+    assert!(line.contains("Kyubi"));
+    assert!(line.contains("Waiting"));
     assert!(!line.contains("Metadata"));
 
-    let settings = include_str!("../../../config/tui.toml").replace("Kyubi\"", "Plant A\"");
+    let settings = include_str!("../../../config/tui.toml").replace("Kyubi\"", "Workshop Kyubi\"");
     let settings = kyubi_tui::theme::Settings::parse(&settings).unwrap();
     let io = fake::Fake {
         state: Default::default(),
         initial: Some(fake::draft()),
     };
     let mut shell = Shell::with_settings(Box::new(io), Theme::new(true, true), settings);
-    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(96, 24)).unwrap();
+    let mut narrow = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    narrow
+        .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(0)))
+        .unwrap();
+    let text = kyubi_tui::render::plain_text(narrow.backend().buffer());
+    let header = text.lines().next().unwrap();
+    assert!(
+        header.contains("Workshop Kyubi") && header.contains("Waiting"),
+        "{header}"
+    );
+    for key in 1..=6 {
+        assert!(header.contains(&format!("F{key}")), "{header}");
+    }
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(160, 24)).unwrap();
     terminal
         .draw(|frame| shell.render(frame, kyubi_core::TimestampMs::new(0)))
         .unwrap();
     let screen = kyubi_tui::render::plain_text(terminal.backend().buffer());
     let header = screen.lines().next().unwrap();
-    assert!(header.contains("⠙⢶⡦⣤⣤⢴⡶⠋ Plant A"));
+    assert!(header.contains("⠙⢶⡦⣤⣤⢴⡶⠋ Workshop Kyubi"));
     assert!(header.contains("F6 ◇ Ontology"));
 
     shell.configure.nerd_icons = true;
@@ -410,5 +464,33 @@ fn settings_completion_is_polled_without_discovery_and_while_another_tab_is_visi
     assert!(text.contains("Desired settings loaded"));
     assert!(!text.contains("Loading settings"));
     shell.key(key(KeyCode::Esc));
+    assert!(matches!(shell.configure.screen, Screen::Review));
+}
+
+#[test]
+fn searchable_help_preserves_tab_focus_and_draft() {
+    let mut shell = Shell::new(
+        Box::new(fake::Fake {
+            state: Default::default(),
+            initial: Some(fake::draft()),
+        }),
+        Theme::new(false, true),
+    );
+    shell.configure.dirty = true;
+    shell.key(key(KeyCode::Char('?')));
+    for ch in "appearance".chars() {
+        shell.key(key(KeyCode::Char(ch)));
+    }
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+    terminal
+        .draw(|f| shell.render(f, kyubi_core::TimestampMs::new(0)))
+        .unwrap();
+    let text = kyubi_tui::render::plain_text(terminal.backend().buffer());
+    assert!(text.contains("Context help"));
+    // The signals context has no appearance action: show a clear empty result.
+    assert!(text.contains("No matching actions") || text.contains("including appearance"));
+    shell.key(key(KeyCode::Esc));
+    assert!(shell.configure.dirty);
+    assert_eq!(shell.tab, Tab::Configure);
     assert!(matches!(shell.configure.screen, Screen::Review));
 }

@@ -143,4 +143,5 @@ pub mod source_lifecycle;
 
 pub mod operations;
 
+pub mod appearance;
 pub mod inspect;

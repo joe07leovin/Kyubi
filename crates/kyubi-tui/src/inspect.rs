@@ -6,7 +6,7 @@ use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     text::Line,
-    widgets::{Block, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, Clear, Paragraph, Wrap},
 };
 
 const BUSINESS: &str = "kind:businessobservation";
@@ -54,7 +54,7 @@ pub struct InspectApp {
     scroll: u16,
     link: usize,
     editing: Option<String>,
-    theme: Theme,
+    pub(crate) theme: Theme,
 }
 impl InspectApp {
     /// Capture the same validated limits as the evidence backend at terminal entry.
@@ -609,7 +609,7 @@ impl InspectApp {
                 )
             },
         );
-        let block = panel(&title, t);
+        let block = crate::presentation::panel(&title, t, !self.details);
         let inside = block.inner(area);
         frame.render_widget(block, area);
         let mut lines = Vec::new();
@@ -651,7 +651,7 @@ impl InspectApp {
                     )
                 };
                 lines.push(Line::styled(
-                    t.fit(&text, inside.width as usize),
+                    t.row(&text, inside.width as usize),
                     if i == self.selected {
                         t.selection()
                     } else {
@@ -679,13 +679,14 @@ impl InspectApp {
     }
     fn detail(&self, frame: &mut Frame, area: Rect) {
         let t = self.theme;
-        let block = panel(
+        let block = crate::presentation::panel(
             if self.business {
                 " Record context / Enter for details "
             } else {
                 " Original evidence / j,k scroll "
             },
             t,
+            self.details,
         );
         let inside = block.inner(area);
         frame.render_widget(block, area);
@@ -733,19 +734,17 @@ impl InspectApp {
             .map(|c| if c.is_control() && c != '\n' { ' ' } else { c })
             .collect();
         frame.render_widget(
-            Paragraph::new(safe)
-                .wrap(Wrap { trim: false })
-                .scroll((self.scroll, 0)),
+            Paragraph::new(
+                safe.lines()
+                    .map(|line| crate::presentation::detail(line, t))
+                    .collect::<Vec<_>>(),
+            )
+            .wrap(Wrap { trim: false })
+            .scroll((self.scroll, 0)),
             inside,
         );
     }
 }
 fn panel(title: &str, t: Theme) -> Block<'_> {
-    Block::default()
-        .title(title)
-        .borders(Borders::ALL)
-        .border_set(t.borders())
-        .border_style(t.accent())
-        .title_style(t.heading())
-        .style(t.surface())
+    crate::presentation::panel(title, t, false)
 }

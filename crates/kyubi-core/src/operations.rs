@@ -128,6 +128,8 @@ pub struct DecisionStatus {
 /// Versioned bounded process snapshot, separate from immutable WAL history.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Snapshot {
+    /// Optional separately timestamped storage observation; missing in legacy caches.
+    pub storage: Option<StorageObservation>,
     /// Schema version, currently 1.
     pub version: u32,
     /// First raw sequence available to this process, distinguishes restarts.
@@ -160,6 +162,23 @@ pub struct Snapshot {
     pub faces: Vec<FaceStatus>,
     /// Most recent indexed runtime decision; None if its cache/ref is missing or unreadable.
     pub decision: Option<DecisionStatus>,
+}
+/// Optional capacity evidence; not a quota, audit verdict or disk allocation claim.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StorageObservation {
+    /// Local observation time; never refreshed merely by rereading a cache.
+    pub at_ms: i64,
+    /// Logical bytes in durable raw-WAL segments, not physical allocated blocks.
+    pub wal_segment_bytes: Option<u64>,
+    /// Filesystem total at the configured raw-WAL location.
+    pub total_bytes: Option<u64>,
+    /// Free filesystem bytes, including reserved space.
+    pub free_bytes: Option<u64>,
+    /// Free bytes available to the collector account.
+    pub available_bytes: Option<u64>,
+    /// Visible failure reason; missing measurements never become zero.
+    pub unavailable: Option<String>,
 }
 impl Snapshot {
     /// A future timestamp is not considered fresh. Freshness is not a PID/liveness check.

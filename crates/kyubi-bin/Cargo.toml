@@ -46,6 +46,7 @@ termtree.workspace = true
 indicatif.workspace = true
 
 [dev-dependencies]
+ratatui.workspace = true
 kyubi-wal = { workspace = true, features = ["test-support"] }
 crossterm.workspace = true
 # The milestone test reuses the connector crate's test support (opc-plc in

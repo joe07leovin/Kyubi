@@ -20,13 +20,12 @@ TEXT 160x50
 
 
 
-                                             ╭Search metadata─────────────────────────────────────────────────────╮
-                                             │ u200_                                                              │
-                                             │                                                                    │
-                                             │ Enter: filter | Esc: cancel | Backspace: delete                    │
-                                             │ Matches source, equipment, signal, Area and Process unit.          │
-                                             │                                                                    │
-                                             ╰────────────────────────────────────────────────────────────────────╯
+
+                                                 ╭Search metadata────────────────────────────────────────────╮
+                                                 │ u200_                                                     │
+                                                 │                                                           │
+                                                 │ Enter: filter | Esc: cancel | Backspace: delete           │
+                                                 ╰───────────────────────────────────────────────────────────╯
 
 
 
@@ -48,81 +47,74 @@ TEXT 160x50
 
 
 
-Ctrl+E source settings | Space select | * visible | c clear | b bulk | t pattern | i details | / search | a apply | s save | ?
+
+                                  Ctrl+E source settings | Space select | * visible | c clear | b bulk | t pattern | i details | / search | a apply | s save | ?
 STYLES (inclusive column ranges: foreground/background/modifiers)
-00:000-159 Reset/Reset/BOLD
-01:000-159 Reset/Reset/NONE
-02:000-159 Reset/Reset/NONE
-03:000-159 Reset/Reset/NONE
-04:000-159 Reset/Reset/NONE
-05:000-159 Reset/Reset/NONE
-06:000-159 Reset/Reset/NONE
-07:000-159 Reset/Reset/NONE
-08:000-159 Reset/Reset/NONE
-09:000-159 Reset/Reset/NONE
-10:000-159 Reset/Reset/NONE
-11:000-159 Reset/Reset/NONE
-12:000-159 Reset/Reset/NONE
-13:000-159 Reset/Reset/NONE
-14:000-159 Reset/Reset/NONE
-15:000-159 Reset/Reset/NONE
-16:000-159 Reset/Reset/NONE
-17:000-159 Reset/Reset/NONE
-18:000-159 Reset/Reset/NONE
-19:000-159 Reset/Reset/NONE
-20:000-159 Reset/Reset/NONE
-21:000-044 Reset/Reset/NONE
-21:045-045 Cyan/Reset/NONE
-21:046-060 Cyan/Reset/BOLD
-21:061-114 Cyan/Reset/NONE
-21:115-159 Reset/Reset/NONE
-22:000-044 Reset/Reset/NONE
-22:045-045 Cyan/Reset/NONE
-22:046-113 Reset/Reset/NONE
-22:114-114 Cyan/Reset/NONE
-22:115-159 Reset/Reset/NONE
-23:000-044 Reset/Reset/NONE
-23:045-045 Cyan/Reset/NONE
-23:046-113 Reset/Reset/NONE
-23:114-114 Cyan/Reset/NONE
-23:115-159 Reset/Reset/NONE
-24:000-044 Reset/Reset/NONE
-24:045-045 Cyan/Reset/NONE
-24:046-113 Reset/Reset/NONE
-24:114-114 Cyan/Reset/NONE
-24:115-159 Reset/Reset/NONE
-25:000-044 Reset/Reset/NONE
-25:045-045 Cyan/Reset/NONE
-25:046-113 Reset/Reset/NONE
-25:114-114 Cyan/Reset/NONE
-25:115-159 Reset/Reset/NONE
-26:000-044 Reset/Reset/NONE
-26:045-045 Cyan/Reset/NONE
-26:046-113 Reset/Reset/NONE
-26:114-114 Cyan/Reset/NONE
-26:115-159 Reset/Reset/NONE
-27:000-044 Reset/Reset/NONE
-27:045-114 Cyan/Reset/NONE
-27:115-159 Reset/Reset/NONE
-28:000-159 Reset/Reset/NONE
-29:000-159 Reset/Reset/NONE
-30:000-159 Reset/Reset/NONE
-31:000-159 Reset/Reset/NONE
-32:000-159 Reset/Reset/NONE
-33:000-159 Reset/Reset/NONE
-34:000-159 Reset/Reset/NONE
-35:000-159 Reset/Reset/NONE
-36:000-159 Reset/Reset/NONE
-37:000-159 Reset/Reset/NONE
-38:000-159 Reset/Reset/NONE
-39:000-159 Reset/Reset/NONE
-40:000-159 Reset/Reset/NONE
-41:000-159 Reset/Reset/NONE
-42:000-159 Reset/Reset/NONE
-43:000-159 Reset/Reset/NONE
-44:000-159 Reset/Reset/NONE
-45:000-159 Reset/Reset/NONE
-46:000-159 Reset/Reset/NONE
-47:000-159 Reset/Reset/NONE
-48:000-159 Reset/Reset/NONE
-49:000-159 Reset/Reset/BOLD
+00:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+01:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+02:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+13:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:000-048 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:049-049 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+22:050-064 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+22:065-109 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+22:110-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:000-048 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:049-049 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+23:050-108 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:109-109 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+23:110-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:000-048 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:049-049 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+24:050-108 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:109-109 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+24:110-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:000-048 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:049-049 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+25:050-108 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:109-109 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+25:110-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:000-048 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:049-109 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+26:110-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+28:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+29:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+30:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+31:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+32:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+33:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+34:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+36:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+37:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+38:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+39:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+41:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+42:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+43:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+44:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+45:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+46:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+47:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+48:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+49:000-159 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM

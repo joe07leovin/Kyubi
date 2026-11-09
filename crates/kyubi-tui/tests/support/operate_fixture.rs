@@ -4,6 +4,7 @@ use std::time::Duration;
 pub fn snapshot() -> Snapshot {
     let at = TimestampMs::new(60_000);
     Snapshot {
+        storage: None,
         version: 1,
         instance: SeqId::FIRST,
         at,

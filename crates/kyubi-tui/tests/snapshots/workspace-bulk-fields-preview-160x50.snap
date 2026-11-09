@@ -1,292 +1,198 @@
 TEXT 160x50
  Kyubi  /  batch-plc  /  Engineering workspace     Metadata only
-                                ╭Preview field edits   y confirm   Esc back────────────────────────────────────────────────────╮
-                                │ 4 selected signals (0 hidden)                                                                │
-                                │                                                                                              │
-                                │ Unchanged: Site, Process unit, Class                                                         │
-                                │                                                                                              │
-                                │ Area                                                                                         │
-                                │   Before: mixing                                                                             │
-                                │   After: Set: simulation                                                                     │
-                                │                                                                                              │
-                                │ Equipment                                                                                    │
-                                │   Before: mixed values                                                                       │
-                                │   After: Set: opc-simulator                                                                  │
-                                │                                                                                              │
-                                │ Targets (source identities unchanged):                                                       │
-                                │   batch-plc:nsu=urn:line;s=U200.TK201.LT                                                     │
-                                │   batch-plc:nsu=urn:line;s=U200.TK201.TT                                                     │
-                                │   batch-plc:nsu=urn:line;s=U300.TK201.LT                                                     │
-                                │   batch-plc:nsu=urn:line;s=U300.TK201.TT                                                     │
-                                │                                                                                              │
-                                │ y: update draft once   Esc: back to form                                                     │
-                                │ Answers and collection stay unchanged. s saves later; a activates later.                     │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                │                                                                                              │
-                                ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
-j/k scroll   y update draft   Esc back to staged fields
+
+
+
+
+
+
+
+
+
+
+
+
+                                          ╭Preview field edits───────────────────────────────────────────────────────╮
+                                          │ 4 selected signals (0 hidden)                                            │
+                                          │                                                                          │
+                                          │ Unchanged: Site, Process unit, Class                                     │
+                                          │                                                                          │
+                                          │ Area                                                                     │
+                                          │   Before: mixing                                                         │
+                                          │   After: Set: simulation                                                 │
+                                          │                                                                          │
+                                          │ Equipment                                                                │
+                                          │   Before: mixed values                                                   │
+                                          │   After: Set: opc-simulator                                              │
+                                          │                                                                          │
+                                          │ Targets (source identities unchanged):                                   │
+                                          │   batch-plc:nsu=urn:line;s=U200.TK201.LT                                 │
+                                          │   batch-plc:nsu=urn:line;s=U200.TK201.TT                                 │
+                                          │   batch-plc:nsu=urn:line;s=U300.TK201.LT                                 │
+                                          │   batch-plc:nsu=urn:line;s=U300.TK201.TT                                 │
+                                          │                                                                          │
+                                          │ y: update draft once   Esc: back to form                                 │
+                                          │ Answers and collection stay unchanged. s saves later; a activates later. │
+                                          │                                                                          │
+                                          │                                                                          │
+                                          ╰[y] Confirm   [Esc] Keep editing──────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                         j/k scroll   y update draft   Esc back to staged fields
 STYLES (inclusive column ranges: foreground/background/modifiers)
-00:000-159 Reset/Reset/BOLD
-01:000-031 Reset/Reset/NONE
-01:032-032 Cyan/Reset/NONE
-01:033-074 Cyan/Reset/BOLD
-01:075-127 Cyan/Reset/NONE
-01:128-159 Reset/Reset/NONE
-02:000-031 Reset/Reset/NONE
-02:032-032 Cyan/Reset/NONE
-02:033-126 Reset/Reset/NONE
-02:127-127 Cyan/Reset/NONE
-02:128-159 Reset/Reset/NONE
-03:000-031 Reset/Reset/NONE
-03:032-032 Cyan/Reset/NONE
-03:033-126 Reset/Reset/NONE
-03:127-127 Cyan/Reset/NONE
-03:128-159 Reset/Reset/NONE
-04:000-031 Reset/Reset/NONE
-04:032-032 Cyan/Reset/NONE
-04:033-126 Reset/Reset/NONE
-04:127-127 Cyan/Reset/NONE
-04:128-159 Reset/Reset/NONE
-05:000-031 Reset/Reset/NONE
-05:032-032 Cyan/Reset/NONE
-05:033-126 Reset/Reset/NONE
-05:127-127 Cyan/Reset/NONE
-05:128-159 Reset/Reset/NONE
-06:000-031 Reset/Reset/NONE
-06:032-032 Cyan/Reset/NONE
-06:033-126 Reset/Reset/NONE
-06:127-127 Cyan/Reset/NONE
-06:128-159 Reset/Reset/NONE
-07:000-031 Reset/Reset/NONE
-07:032-032 Cyan/Reset/NONE
-07:033-126 Reset/Reset/NONE
-07:127-127 Cyan/Reset/NONE
-07:128-159 Reset/Reset/NONE
-08:000-031 Reset/Reset/NONE
-08:032-032 Cyan/Reset/NONE
-08:033-126 Reset/Reset/NONE
-08:127-127 Cyan/Reset/NONE
-08:128-159 Reset/Reset/NONE
-09:000-031 Reset/Reset/NONE
-09:032-032 Cyan/Reset/NONE
-09:033-126 Reset/Reset/NONE
-09:127-127 Cyan/Reset/NONE
-09:128-159 Reset/Reset/NONE
-10:000-031 Reset/Reset/NONE
-10:032-032 Cyan/Reset/NONE
-10:033-126 Reset/Reset/NONE
-10:127-127 Cyan/Reset/NONE
-10:128-159 Reset/Reset/NONE
-11:000-031 Reset/Reset/NONE
-11:032-032 Cyan/Reset/NONE
-11:033-126 Reset/Reset/NONE
-11:127-127 Cyan/Reset/NONE
-11:128-159 Reset/Reset/NONE
-12:000-031 Reset/Reset/NONE
-12:032-032 Cyan/Reset/NONE
-12:033-126 Reset/Reset/NONE
-12:127-127 Cyan/Reset/NONE
-12:128-159 Reset/Reset/NONE
-13:000-031 Reset/Reset/NONE
-13:032-032 Cyan/Reset/NONE
-13:033-126 Reset/Reset/NONE
-13:127-127 Cyan/Reset/NONE
-13:128-159 Reset/Reset/NONE
-14:000-031 Reset/Reset/NONE
-14:032-032 Cyan/Reset/NONE
-14:033-126 Reset/Reset/NONE
-14:127-127 Cyan/Reset/NONE
-14:128-159 Reset/Reset/NONE
-15:000-031 Reset/Reset/NONE
-15:032-032 Cyan/Reset/NONE
-15:033-126 Reset/Reset/NONE
-15:127-127 Cyan/Reset/NONE
-15:128-159 Reset/Reset/NONE
-16:000-031 Reset/Reset/NONE
-16:032-032 Cyan/Reset/NONE
-16:033-126 Reset/Reset/NONE
-16:127-127 Cyan/Reset/NONE
-16:128-159 Reset/Reset/NONE
-17:000-031 Reset/Reset/NONE
-17:032-032 Cyan/Reset/NONE
-17:033-126 Reset/Reset/NONE
-17:127-127 Cyan/Reset/NONE
-17:128-159 Reset/Reset/NONE
-18:000-031 Reset/Reset/NONE
-18:032-032 Cyan/Reset/NONE
-18:033-126 Reset/Reset/NONE
-18:127-127 Cyan/Reset/NONE
-18:128-159 Reset/Reset/NONE
-19:000-031 Reset/Reset/NONE
-19:032-032 Cyan/Reset/NONE
-19:033-126 Reset/Reset/NONE
-19:127-127 Cyan/Reset/NONE
-19:128-159 Reset/Reset/NONE
-20:000-031 Reset/Reset/NONE
-20:032-032 Cyan/Reset/NONE
-20:033-126 Reset/Reset/NONE
-20:127-127 Cyan/Reset/NONE
-20:128-159 Reset/Reset/NONE
-21:000-031 Reset/Reset/NONE
-21:032-032 Cyan/Reset/NONE
-21:033-126 Reset/Reset/NONE
-21:127-127 Cyan/Reset/NONE
-21:128-159 Reset/Reset/NONE
-22:000-031 Reset/Reset/NONE
-22:032-032 Cyan/Reset/NONE
-22:033-126 Reset/Reset/NONE
-22:127-127 Cyan/Reset/NONE
-22:128-159 Reset/Reset/NONE
-23:000-031 Reset/Reset/NONE
-23:032-032 Cyan/Reset/NONE
-23:033-126 Reset/Reset/NONE
-23:127-127 Cyan/Reset/NONE
-23:128-159 Reset/Reset/NONE
-24:000-031 Reset/Reset/NONE
-24:032-032 Cyan/Reset/NONE
-24:033-126 Reset/Reset/NONE
-24:127-127 Cyan/Reset/NONE
-24:128-159 Reset/Reset/NONE
-25:000-031 Reset/Reset/NONE
-25:032-032 Cyan/Reset/NONE
-25:033-126 Reset/Reset/NONE
-25:127-127 Cyan/Reset/NONE
-25:128-159 Reset/Reset/NONE
-26:000-031 Reset/Reset/NONE
-26:032-032 Cyan/Reset/NONE
-26:033-126 Reset/Reset/NONE
-26:127-127 Cyan/Reset/NONE
-26:128-159 Reset/Reset/NONE
-27:000-031 Reset/Reset/NONE
-27:032-032 Cyan/Reset/NONE
-27:033-126 Reset/Reset/NONE
-27:127-127 Cyan/Reset/NONE
-27:128-159 Reset/Reset/NONE
-28:000-031 Reset/Reset/NONE
-28:032-032 Cyan/Reset/NONE
-28:033-126 Reset/Reset/NONE
-28:127-127 Cyan/Reset/NONE
-28:128-159 Reset/Reset/NONE
-29:000-031 Reset/Reset/NONE
-29:032-032 Cyan/Reset/NONE
-29:033-126 Reset/Reset/NONE
-29:127-127 Cyan/Reset/NONE
-29:128-159 Reset/Reset/NONE
-30:000-031 Reset/Reset/NONE
-30:032-032 Cyan/Reset/NONE
-30:033-126 Reset/Reset/NONE
-30:127-127 Cyan/Reset/NONE
-30:128-159 Reset/Reset/NONE
-31:000-031 Reset/Reset/NONE
-31:032-032 Cyan/Reset/NONE
-31:033-126 Reset/Reset/NONE
-31:127-127 Cyan/Reset/NONE
-31:128-159 Reset/Reset/NONE
-32:000-031 Reset/Reset/NONE
-32:032-032 Cyan/Reset/NONE
-32:033-126 Reset/Reset/NONE
-32:127-127 Cyan/Reset/NONE
-32:128-159 Reset/Reset/NONE
-33:000-031 Reset/Reset/NONE
-33:032-032 Cyan/Reset/NONE
-33:033-126 Reset/Reset/NONE
-33:127-127 Cyan/Reset/NONE
-33:128-159 Reset/Reset/NONE
-34:000-031 Reset/Reset/NONE
-34:032-032 Cyan/Reset/NONE
-34:033-126 Reset/Reset/NONE
-34:127-127 Cyan/Reset/NONE
-34:128-159 Reset/Reset/NONE
-35:000-031 Reset/Reset/NONE
-35:032-032 Cyan/Reset/NONE
-35:033-126 Reset/Reset/NONE
-35:127-127 Cyan/Reset/NONE
-35:128-159 Reset/Reset/NONE
-36:000-031 Reset/Reset/NONE
-36:032-032 Cyan/Reset/NONE
-36:033-126 Reset/Reset/NONE
-36:127-127 Cyan/Reset/NONE
-36:128-159 Reset/Reset/NONE
-37:000-031 Reset/Reset/NONE
-37:032-032 Cyan/Reset/NONE
-37:033-126 Reset/Reset/NONE
-37:127-127 Cyan/Reset/NONE
-37:128-159 Reset/Reset/NONE
-38:000-031 Reset/Reset/NONE
-38:032-032 Cyan/Reset/NONE
-38:033-126 Reset/Reset/NONE
-38:127-127 Cyan/Reset/NONE
-38:128-159 Reset/Reset/NONE
-39:000-031 Reset/Reset/NONE
-39:032-032 Cyan/Reset/NONE
-39:033-126 Reset/Reset/NONE
-39:127-127 Cyan/Reset/NONE
-39:128-159 Reset/Reset/NONE
-40:000-031 Reset/Reset/NONE
-40:032-032 Cyan/Reset/NONE
-40:033-126 Reset/Reset/NONE
-40:127-127 Cyan/Reset/NONE
-40:128-159 Reset/Reset/NONE
-41:000-031 Reset/Reset/NONE
-41:032-032 Cyan/Reset/NONE
-41:033-126 Reset/Reset/NONE
-41:127-127 Cyan/Reset/NONE
-41:128-159 Reset/Reset/NONE
-42:000-031 Reset/Reset/NONE
-42:032-032 Cyan/Reset/NONE
-42:033-126 Reset/Reset/NONE
-42:127-127 Cyan/Reset/NONE
-42:128-159 Reset/Reset/NONE
-43:000-031 Reset/Reset/NONE
-43:032-032 Cyan/Reset/NONE
-43:033-126 Reset/Reset/NONE
-43:127-127 Cyan/Reset/NONE
-43:128-159 Reset/Reset/NONE
-44:000-031 Reset/Reset/NONE
-44:032-032 Cyan/Reset/NONE
-44:033-126 Reset/Reset/NONE
-44:127-127 Cyan/Reset/NONE
-44:128-159 Reset/Reset/NONE
-45:000-031 Reset/Reset/NONE
-45:032-032 Cyan/Reset/NONE
-45:033-126 Reset/Reset/NONE
-45:127-127 Cyan/Reset/NONE
-45:128-159 Reset/Reset/NONE
-46:000-031 Reset/Reset/NONE
-46:032-032 Cyan/Reset/NONE
-46:033-126 Reset/Reset/NONE
-46:127-127 Cyan/Reset/NONE
-46:128-159 Reset/Reset/NONE
-47:000-031 Reset/Reset/NONE
-47:032-032 Cyan/Reset/NONE
-47:033-126 Reset/Reset/NONE
-47:127-127 Cyan/Reset/NONE
-47:128-159 Reset/Reset/NONE
-48:000-031 Reset/Reset/NONE
-48:032-127 Cyan/Reset/NONE
-48:128-159 Reset/Reset/NONE
-49:000-159 Reset/Reset/BOLD
+00:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+01:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+02:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+03:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+05:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+07:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+08:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+09:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+13:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+13:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+13:043-061 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+13:062-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+13:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+14:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+14:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+15:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+15:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+15:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+16:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+16:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+17:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+17:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+18:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+18:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+19:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+19:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+20:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+20:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+20:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+21:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+21:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+21:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+22:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+22:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+23:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+23:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+23:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+24:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+24:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+24:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+25:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+25:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+25:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+26:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+26:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+26:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+27:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+27:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+27:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+28:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+28:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+28:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+28:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+28:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+29:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+29:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+29:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+29:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+29:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+30:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+30:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+30:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+30:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+30:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+31:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+31:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+31:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+31:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+31:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+32:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+32:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+32:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+32:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+32:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+33:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+33:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+33:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+33:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+33:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+34:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+34:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+34:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+34:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+34:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+35:043-116 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:117-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+35:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+36:000-041 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+36:042-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+36:043-074 Rgb(134, 219, 173)/Rgb(15, 23, 40)/BOLD
+36:075-117 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
+36:118-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+37:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+38:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+39:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+41:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+42:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+43:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+44:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+45:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+46:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+47:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+48:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+49:000-159 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM

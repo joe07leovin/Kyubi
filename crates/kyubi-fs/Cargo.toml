@@ -12,6 +12,9 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Stora
 [dev-dependencies]
 tempfile.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["fs"] }
+
 [lints.rust]
 # Win32 FFI is isolated in windows.rs, with safety comments at each call.
 unsafe_code = "deny"

@@ -142,7 +142,7 @@ fn committed_workspace_screens_and_monochrome_styles() {
     "bulk-confirm"=>Screen::BulkConfirm{action:0},
     "bulk-fields"=>{let mut f=kyubi_tui::bulk_form::BulkForm::default();f.fields[1].edit=kyubi_core::mapping_workspace::FieldEdit::Set("simulation".into());f.fields[3].edit=kyubi_core::mapping_workspace::FieldEdit::Set("opc-simulator".into());f.cursor=3;Screen::BulkFields(f)},
     "bulk-fields-preview"=>{let mut f=kyubi_tui::bulk_form::BulkForm::default();f.fields[1].edit=kyubi_core::mapping_workspace::FieldEdit::Set("simulation".into());f.fields[3].edit=kyubi_core::mapping_workspace::FieldEdit::Set("opc-simulator".into());let plan=app.draft.as_ref().unwrap().preview_shared_edits(f.fields.clone()).unwrap();Screen::BulkFieldsConfirm{form:f,plan,scroll:0}},
-    "apply"=>Screen::Apply{text:"Whole workspace: 4 rows (includes hidden rows)\nCollection: 4 enabled\nMapping: 4 Yes; publication: 4 eligible\nRestart required.\n[y] apply [Esc] cancel".into(),scroll:0},
+    "apply"=>Screen::Apply{text:"Whole workspace: 4 rows (includes hidden rows)\nCollection: 4 enabled\nMapping: 4 Yes; publication: 4 eligible\nRestart required.".into(),scroll:0},
     "help"=>{app.help=true;Screen::Review},
     "problem"=>Screen::Problem{text:"Stored mapping changed. Tags that would be lost:\n  - TK201.Level\nNo revision was stored. Edits are retained. Esc: back".into(),scroll:0},
     "search"=>Screen::Search("u200".into()),
@@ -150,13 +150,22 @@ fn committed_workspace_screens_and_monochrome_styles() {
     _=>Screen::Review};
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             terminal.draw(|f| app.render(f)).unwrap();
+            let expected_bg = kyubi_tui::theme::Theme::new(app.no_color, app.utf8)
+                .surface()
+                .bg
+                .unwrap_or(Color::Reset);
+            let cells = &terminal.backend().buffer().content;
             assert!(
-                terminal
-                    .backend()
-                    .buffer()
-                    .content
-                    .iter()
-                    .all(|cell| cell.bg == Color::Reset)
+                cells.iter().enumerate().all(|(index, cell)| {
+                    use unicode_width::UnicodeWidthStr;
+                    // Ratatui resets the continuation cell of a wide grapheme. It is
+                    // not painted separately by the terminal backend.
+                    cell.bg == expected_bg
+                        || (index % width as usize > 0
+                            && cell.symbol() == " "
+                            && cells[index - 1].symbol().width() > 1)
+                }),
+                "background mismatch in {name} at {width}x{height}"
             );
             let content = kyubi_tui::render::plain_text(terminal.backend().buffer());
             if name == "ascii" {

@@ -118,13 +118,55 @@ fn cells_keep_status_confidence_edit_and_selection_styles() {
     let mut app = app();
     let buffer = render(&mut app, 160, 50);
     for (text, colour) in [
-        ("✓ Yes", Color::Green),
-        ("✗ No", Color::Red),
-        ("? Not sure", Color::Yellow),
-        ("High", Color::Green),
-        ("Medium", Color::Yellow),
-        ("Low", Color::Red),
-        ("edited", Color::Cyan),
+        (
+            "✓ Yes",
+            kyubi_tui::theme::Theme::new(false, true)
+                .success()
+                .fg
+                .unwrap(),
+        ),
+        (
+            "✗ No",
+            kyubi_tui::theme::Theme::new(false, true)
+                .failure()
+                .fg
+                .unwrap(),
+        ),
+        (
+            "? Not sure",
+            kyubi_tui::theme::Theme::new(false, true)
+                .warning()
+                .fg
+                .unwrap(),
+        ),
+        (
+            "High",
+            kyubi_tui::theme::Theme::new(false, true)
+                .success()
+                .fg
+                .unwrap(),
+        ),
+        (
+            "Medium",
+            kyubi_tui::theme::Theme::new(false, true)
+                .warning()
+                .fg
+                .unwrap(),
+        ),
+        (
+            "Low",
+            kyubi_tui::theme::Theme::new(false, true)
+                .failure()
+                .fg
+                .unwrap(),
+        ),
+        (
+            "edited",
+            kyubi_tui::theme::Theme::new(false, true)
+                .accent()
+                .fg
+                .unwrap(),
+        ),
     ] {
         let at = find(&buffer, text, 5);
         assert_eq!(buffer.cell(at).unwrap().fg, colour, "{text}");
@@ -147,7 +189,13 @@ fn cells_keep_status_confidence_edit_and_selection_styles() {
             .contains(Modifier::DIM)
     );
     let header = buffer.cell((1, 3)).unwrap();
-    assert_eq!(header.fg, Color::Cyan);
+    assert_eq!(
+        header.fg,
+        kyubi_tui::theme::Theme::new(false, true)
+            .accent()
+            .fg
+            .unwrap()
+    );
     assert!(header.modifier.contains(Modifier::BOLD));
 }
 
@@ -242,11 +290,17 @@ fn resizing_empty_filters_and_diagnostics_remain_readable() {
     app.status_message = Some("warning: draft changed".into());
     assert_eq!(
         render(&mut app, 80, 24).cell((0, 22)).unwrap().fg,
-        Color::Yellow
+        kyubi_tui::theme::Theme::new(false, true)
+            .warning()
+            .fg
+            .unwrap()
     );
     app.status_message = Some("Apply failed: stale base".into());
     assert_eq!(
         render(&mut app, 80, 24).cell((0, 22)).unwrap().fg,
-        Color::Red
+        kyubi_tui::theme::Theme::new(false, true)
+            .failure()
+            .fg
+            .unwrap()
     );
 }

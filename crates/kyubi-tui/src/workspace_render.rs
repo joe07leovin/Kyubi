@@ -13,13 +13,7 @@ use ratatui::{
 };
 
 pub(crate) fn panel(title: &str, t: Theme) -> Block<'_> {
-    Block::default()
-        .title(title)
-        .style(t.surface())
-        .borders(Borders::ALL)
-        .border_set(t.borders())
-        .border_style(t.dim())
-        .title_style(t.accent().add_modifier(Modifier::BOLD))
+    crate::presentation::panel(title, t, false)
 }
 pub(crate) fn centered(area: Rect, width: u16, height: u16) -> Rect {
     let w = width.min(area.width.saturating_sub(2));
@@ -32,11 +26,12 @@ pub(crate) fn centered(area: Rect, width: u16, height: u16) -> Rect {
     )
 }
 fn overlay(frame: &mut Frame, area: Rect, title: &str, text: Text<'_>, t: Theme) {
+    let area = crate::presentation::card(area, title, &text, "");
     frame.render_widget(Clear, area);
     frame.render_widget(
         Paragraph::new(text)
             .block(
-                panel(title, t)
+                crate::presentation::panel(title, t, true)
                     .border_style(t.accent())
                     .padding(ratatui::widgets::Padding::horizontal(1)),
             )
@@ -110,7 +105,7 @@ pub(crate) fn render_reference(
     } else {
         Layout::vertical([Constraint::Percentage(44), Constraint::Percentage(56)]).split(rows[1])
     };
-    let block = panel(title, t);
+    let block = crate::presentation::panel(title, t, true);
     let inside = block.inner(panes[0]);
     let capacity = usize::from(inside.height.saturating_sub(1));
     let start = cursor.saturating_sub(capacity.saturating_sub(1));
@@ -126,7 +121,7 @@ pub(crate) fn render_reference(
             .take(capacity)
             .map(|(index, entry)| {
                 Line::styled(
-                    t.fit(&entry.label, inside.width as usize),
+                    t.row(&entry.label, inside.width as usize),
                     if index == cursor {
                         t.selection()
                     } else {
@@ -138,7 +133,12 @@ pub(crate) fn render_reference(
     frame.render_widget(Paragraph::new(lines).block(block), panes[0]);
     if let Some(entry) = view.entries.get(cursor) {
         let details = std::iter::once(Line::styled(entry.label.as_str(), t.heading()))
-            .chain(entry.details.iter().map(|line| Line::raw(line.as_str())))
+            .chain(
+                entry
+                    .details
+                    .iter()
+                    .map(|line| crate::presentation::detail(line, t)),
+            )
             .collect::<Vec<_>>();
         frame.render_widget(
             Paragraph::new(details)
@@ -153,8 +153,12 @@ pub(crate) fn render_reference(
 impl WorkspaceApp {
     /// Render metadata, explicit selection, collection intent and meaning.
     pub fn render(&mut self, frame: &mut Frame) {
-        let t = Theme::new(self.no_color, self.utf8).with_nerd_icons(self.nerd_icons);
+        let mut t = self.appearance_theme;
+        t.no_color = self.no_color || !self.utf8;
+        t.utf8 = self.utf8;
+        let t = t.with_nerd_icons(self.nerd_icons);
         let area = frame.area();
+        frame.render_widget(Block::default().style(t.surface()), area);
         if let Screen::Settings(form) = &self.screen {
             form.render(frame, area, t);
             return;
@@ -189,6 +193,17 @@ impl WorkspaceApp {
             };
             lines.extend(message.lines().map(Line::from));
             lines.push(Line::styled(hint, t.accent()));
+            if matches!(status, Review(_)) {
+                overlay(
+                    frame,
+                    area,
+                    "Review business delivery",
+                    Text::from(lines),
+                    t,
+                );
+                return;
+            }
+
             frame.render_widget(
                 Paragraph::new(lines)
                     .block(Block::default().borders(Borders::ALL))
@@ -200,19 +215,18 @@ impl WorkspaceApp {
         }
         if let Screen::ConnectionPreview(form) = &self.screen {
             if let Some(review) = &form.review {
-                frame.render_widget(
-                    Paragraph::new(vec![
-                        Line::styled("Review first connection", t.heading()),
+                overlay(
+                    frame,
+                    area,
+                    "Review first connection",
+                    Text::from(vec![
                         Line::from(review.summary.as_str()),
                         Line::from(
                             "Collection remains disabled until signals are selected and applied.",
                         ),
-                        Line::styled("y Configure | Esc Back", t.accent()),
-                    ])
-                    .block(Block::default().borders(Borders::ALL))
-                    .wrap(ratatui::widgets::Wrap { trim: false })
-                    .style(t.surface()),
-                    area,
+                        Line::styled("[y] Configure   [Esc] Keep editing", t.success()),
+                    ]),
+                    t,
                 );
                 return;
             }
@@ -457,8 +471,11 @@ impl WorkspaceApp {
             t,
         )
         .padding(ratatui::widgets::Padding::new(1, 1, 1, 0));
-        if self.connection_focus {
-            tree_block = tree_block.border_style(t.accent()).title_style(t.heading());
+        if self.connection_focus && t.focus_enabled {
+            tree_block = tree_block
+                .borders(Borders::ALL)
+                .border_style(t.accent())
+                .title_style(t.heading());
         }
         frame.render_widget(Paragraph::new(tree_lines).block(tree_block), columns[0]);
         let right = Layout::vertical([
@@ -601,6 +618,11 @@ impl WorkspaceApp {
                 .column_spacing(2)
                 .block(
                     panel(&title, t)
+                        .borders(if self.connection_focus || !t.focus_enabled {
+                            Borders::TOP
+                        } else {
+                            Borders::ALL
+                        })
                         .border_style(if self.connection_focus {
                             t.dim()
                         } else {
@@ -680,7 +702,8 @@ impl WorkspaceApp {
         };
         frame.render_widget(
             Paragraph::new(t.fit(hints, area.width as usize))
-                .style(t.bar().add_modifier(Modifier::BOLD)),
+                .style(t.dim())
+                .alignment(ratatui::layout::Alignment::Right),
             chunks[3],
         );
         if !matches!(self.screen, Screen::Review) {
@@ -765,7 +788,16 @@ impl WorkspaceApp {
             ),
             Screen::BulkFields(form) => crate::bulk_render::render_form(frame, area, self, form, t),
             Screen::BulkFieldsConfirm { plan, scroll, .. } => {
-                let popup = centered(area, 96, area.height.saturating_sub(2));
+                let content = Text::from(crate::bulk_form::preview_text(
+                    plan,
+                    self.hidden_selection(),
+                ));
+                let popup = crate::presentation::card(
+                    area,
+                    "Preview field edits",
+                    &content,
+                    "[y] Confirm   [Esc] Keep editing",
+                );
                 frame.render_widget(Clear, popup);
                 frame.render_widget(
                     Paragraph::new(crate::bulk_form::preview_text(
@@ -773,7 +805,11 @@ impl WorkspaceApp {
                         self.hidden_selection(),
                     ))
                     .block(
-                        panel("Preview field edits   y confirm   Esc back", t)
+                        crate::presentation::panel("Preview field edits", t, true)
+                            .title_bottom(Line::styled(
+                                "[y] Confirm   [Esc] Keep editing",
+                                t.success(),
+                            ))
                             .border_style(t.accent())
                             .padding(ratatui::widgets::Padding::horizontal(1)),
                     )
@@ -827,11 +863,16 @@ impl WorkspaceApp {
                 );
             }
             Screen::Apply { text, scroll } => {
-                let target = centered(area, 110, area.height.saturating_sub(2));
+                let content = Text::from(text.as_str());
+                let actions = "[y] Apply   [Esc] Keep editing";
+                let target = crate::presentation::card(area, "Apply workspace", &content, actions);
                 frame.render_widget(Clear, target);
                 frame.render_widget(
                     Paragraph::new(text.as_str())
-                        .block(panel("Apply whole workspace: scroll j/k, PgDn", t))
+                        .block(
+                            crate::presentation::panel("Apply workspace", t, true)
+                                .title_bottom(Line::styled(actions, t.success())),
+                        )
                         .wrap(Wrap { trim: false })
                         .scroll((*scroll, 0)),
                     target,
@@ -875,7 +916,10 @@ impl WorkspaceApp {
                 t,
             ),
             Screen::TemplatePreview { text, scroll, .. } => {
-                let target = centered(area, 110, area.height.saturating_sub(2));
+                let content = Text::from(text.as_str());
+                let actions = "[y] Accept proposals   [Esc] Keep editing";
+                let target =
+                    crate::presentation::card(area, "Semantic proposals", &content, actions);
                 frame.render_widget(Clear, target);
                 frame.render_widget(
                     Paragraph::new(text.as_str())
@@ -889,7 +933,9 @@ impl WorkspaceApp {
                 );
             }
             Screen::Problem { text, scroll } => {
-                let target = centered(area, 110, area.height.saturating_sub(2));
+                let content = Text::from(text.as_str());
+                let actions = "[Esc] Keep editing";
+                let target = crate::presentation::card(area, "Changes refused", &content, actions);
                 frame.render_widget(Clear, target);
                 frame.render_widget(
                     Paragraph::new(text.as_str())

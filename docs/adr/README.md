@@ -71,6 +71,11 @@ New material architecture decisions still require their own ADR relationship.
 
 ## Architecture caveats found in this review
 
+[ADR 0035 — Appearance authority and measured storage](0035-tui-appearance-and-storage-observations.md)
+was approved with PASS-009 design r2. It retains file-owned appearance, adds the
+shared F1/file update path and proposes additive optional storage observations.
+Scoped implementation evidence is in PASS-009; this is not a full platform qualification claim.
+
 The [architecture dependency test](../../crates/kyubi-bin/tests/architecture.rs)
 contains explicit allowlists for filesystem, security, configuration, command and
 OPC UA type utilities. It does not prove all application logic has already moved

@@ -391,6 +391,8 @@ pub struct SettingsEditor {
 /// Activation boundary declared by an existing settings owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsActivation {
+    /// The terminal captures appearance again when reopened; collector is unaffected.
+    TerminalReopen,
     /// Retain the current runtime snapshot until a collector restart.
     CollectorRestart,
     /// A separately launched owning process must capture the saved revision.
@@ -402,6 +404,9 @@ impl SettingsActivation {
     /// Honest shared file/form guidance; saving is never activation evidence.
     pub fn notice(self) -> &'static str {
         match self {
+            Self::TerminalReopen => {
+                "Appearance saved to workspace tui.toml. Reopen Kyubi to activate; the collector and its active configuration are unchanged."
+            }
             Self::CollectorRestart => {
                 "Save the reviewed revision, then restart the collector to activate these limits. The running collector retains its previous snapshot; saving is not activation proof."
             }

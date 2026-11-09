@@ -170,16 +170,33 @@ impl SettingsScreen {
             .map(|v| {
                 v.fields
                     .iter()
-                    .map(|f| ListItem::new(format!("{}    {}", f.name.replace('_', " "), f.value)))
+                    .enumerate()
+                    .map(|(index, f)| {
+                        ListItem::new(ratatui::text::Line::from(vec![
+                            ratatui::text::Span::styled(
+                                format!("{}    ", f.name.replace('_', " ")),
+                                if index == self.cursor {
+                                    ratatui::style::Style::default()
+                                } else {
+                                    t.dim()
+                                },
+                            ),
+                            ratatui::text::Span::raw(f.value.to_string()),
+                        ]))
+                    })
                     .collect()
             })
             .unwrap_or_default();
         let mut state = ListState::default().with_selected(Some(self.cursor));
         frame.render_stateful_widget(
             List::new(rows)
-                .highlight_style(t.heading())
+                .highlight_style(t.selection())
                 .highlight_symbol("> ")
-                .block(panel("Setting / current value", t)),
+                .block(crate::presentation::panel(
+                    "Setting / current value",
+                    t,
+                    self.review.is_none(),
+                )),
             sections[1],
             &mut state,
         );
@@ -213,6 +230,19 @@ impl SettingsScreen {
                 )),
             sections[2],
         );
+        if self.review.is_some() {
+            let text = ratatui::text::Text::from(format!("{change}\n{}", self.message));
+            let actions = "[Ctrl+S] Save   [Esc] Keep editing";
+            let target = crate::presentation::card(area, "Review runtime setting", &text, actions);
+            frame.render_widget(ratatui::widgets::Clear, target);
+            frame.render_widget(
+                Paragraph::new(text).wrap(Wrap { trim: false }).block(
+                    crate::presentation::panel("Review runtime setting", t, true)
+                        .title_bottom(ratatui::text::Line::styled(actions, t.success())),
+                ),
+                target,
+            );
+        }
     }
 }
 

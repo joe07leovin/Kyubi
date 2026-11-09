@@ -35,4 +35,6 @@ pub mod shell;
 mod business_catalog;
 pub mod inspect;
 
+mod help;
+mod presentation;
 mod settings_screen;

@@ -162,6 +162,15 @@ async fn segments_roll_over_and_a_batch_never_spans_two() {
             "segment {name} does not start at a batch"
         );
     }
+    let published = w.published();
+    let expected = published
+        .segments
+        .iter()
+        .map(|segment| segment.len)
+        .sum::<u64>();
+    assert_eq!(w.reader().live_segment_bytes(), Some(expected));
+    assert_eq!(published.segment_bytes, Some(expected));
+    assert_eq!(w.reader().directory(), e.dir.path());
     let all = replay_all(&w, SeqId::new(2).unwrap()).await;
     assert_eq!(all.len(), 17, "replay from the middle crosses segments");
     drop(w);

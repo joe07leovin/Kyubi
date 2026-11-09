@@ -21,6 +21,21 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     Ok(value)
 }
 
+pub(super) fn volume_bytes(path: &Path) -> io::Result<super::VolumeBytes> {
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let path = wide(path)?;
+    let (mut available, mut total, mut free) = (0, 0, 0);
+    // SAFETY: the path is owned and NUL terminated; all outputs are valid u64 pointers.
+    if unsafe { GetDiskFreeSpaceExW(path.as_ptr(), &mut available, &mut total, &mut free) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(super::VolumeBytes {
+        total,
+        free,
+        available,
+    })
+}
+
 pub(super) fn owner_only(path: &Path) -> io::Result<()> {
     restrict_access(path, false)
 }

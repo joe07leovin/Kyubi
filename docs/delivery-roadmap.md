@@ -1,13 +1,14 @@
 # Kyubi delivery roadmap
 
-Current operator checkpoint (2026-11-08): roadmap implementation is paused for
-an actual-product walkthrough and the approved [connection setup UX repair](stories/2026-11-08-008-connection-setup-ux.md).
-Resume the demo after this scoped repair; it does not close configuration,
-installed adapters or generic business setup.
+Current operator checkpoint (2026-11-09): the connection-setup repair was delivered;
+the walkthrough exposed broader presentation debt. The approved
+[all-workspace S1–S8 story](stories/2026-11-08-009-tui-visual-contract.md) has been implemented and verified for its scoped visual contract. Resume the
+operator walkthrough next. It does not close
+configuration, installed adapters or generic business setup.
 
 ```mermaid
 flowchart LR
-    DEMO["Current checkpoint: demo and setup UX repair"] --> RECHECK["Repeat operator walkthrough"]
+    DEMO["Current checkpoint: S1–S8 shared TUI redesign and verification"] --> RECHECK["Repeat operator walkthrough"]
     RECHECK --> CONFIG["1 Configuration closure: unfinished"]
     CONFIG --> ADAPTER["2 Installed adapter lifecycle: unfinished"]
     ADAPTER --> BUSINESS["3 Native business connections"]

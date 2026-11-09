@@ -470,7 +470,7 @@ fn long_declared_forms_keep_the_selected_setting_visible_at_both_terminal_sizes(
         assert!(rendered.contains("Help for setting 23"));
         assert!(rendered.contains("Test Enter"));
         assert!(rendered.contains("Review Ctrl+R"));
-        assert!(rendered.contains("Back Esc"));
+        assert!(rendered.contains("[Esc] Keep editing"));
     }
     shell.key(key(KeyCode::Tab));
     assert!(text(&mut shell, 80, 24).contains("Setting 0"));
@@ -503,7 +503,7 @@ fn multiline_review_values_keep_distinct_labelled_lines() {
                 .lines()
                 .any(|line| line.contains("Gap heartbeat: 7 s") && !line.contains("Publishing"))
         );
-        assert!(rendered.contains("Confirm y"));
+        assert!(rendered.contains("[y] Confirm"));
     }
 }
 
@@ -690,13 +690,13 @@ fn visible_add_action_keyboard_and_mouse_route_to_the_same_guarded_workflow() {
     click_text(&mut shell, "Test Enter");
     shell.tick();
     click_text(&mut shell, "Review Ctrl+R");
-    click_text(&mut shell, "Back Esc");
+    click_text(&mut shell, "[Esc] Keep editing");
     assert!(!state.lock().unwrap().setup_confirmed);
     click_text(&mut shell, "Cancel Ctrl+X");
     click_text(&mut shell, "Keep editing Esc");
     assert!(text(&mut shell, 100, 28).contains("x"));
     click_text(&mut shell, "Review Ctrl+R");
-    click_text(&mut shell, "Confirm y");
+    click_text(&mut shell, "[y] Confirm");
     assert!(state.lock().unwrap().setup_confirmed);
 }
 
@@ -763,7 +763,7 @@ fn setup_remains_readable_in_monochrome_ascii_and_small_viewports() {
             if height >= 24 {
                 assert!(screen.contains("Tenant reference"));
                 assert!(screen.contains("Test Enter"));
-                assert!(screen.contains("Back Esc"));
+                assert!(screen.contains("[Esc] Keep editing"));
                 assert!(screen.contains("Cancel Ctrl+X"));
                 assert!(
                     buffer

@@ -129,22 +129,26 @@ pub(crate) fn write_new(file: &Path, encoded: &str) -> Result<()> {
 pub(crate) struct RegisteredSettings {
     pub owner: Box<dyn kyubi_core::connection_setup::ConfigurationSettingsOwner>,
     pub probe: fn(&Path, &crate::channels::Channels) -> Result<String>,
+    pub file: Option<&'static str>,
 }
 /// Configuration owners are separate from ingress setup/package registrations.
-pub(crate) fn component_settings() -> Result<std::collections::BTreeMap<String, RegisteredSettings>>
+pub(crate) fn collection_settings() -> Result<std::collections::BTreeMap<String, RegisteredSettings>>
 {
     let registrations = [
         RegisteredSettings {
+            file: None,
             owner: Box::new(kyubi_opcua_common::write_settings::WriteSettingsOwner),
             probe: |_config, _channels| {
                 Ok(kyubi_opcua_common::write_settings::VALIDATION_NOTICE.into())
             },
         },
         RegisteredSettings {
+            file: None,
             owner: Box::new(kyubi_mqtt::MqttSettingsOwner),
             probe: crate::run_weft::probe_settings,
         },
         RegisteredSettings {
+            file: None,
             owner: Box::new(kyubi_ingest_json::server_settings::JsonIngressSettingsOwner),
             probe: crate::run_business::probe_settings,
         },
@@ -164,9 +168,38 @@ pub(crate) fn component_settings() -> Result<std::collections::BTreeMap<String, 
     }
     Ok(owners)
 }
+/// Register file-owned presentation separately from collector-owned revisions.
+pub(crate) fn component_settings(
+    config: &Path,
+) -> Result<std::collections::BTreeMap<String, RegisteredSettings>> {
+    let mut registrations = collection_settings()?;
+    let owner = kyubi_config::appearance::AppearanceOwner {
+        input_limit: crate::settings::effective(config)?
+            .runtime
+            .runtime_input_max_bytes,
+    };
+    let declaration = kyubi_core::connection_setup::ConfigurationSettingsOwner::declaration(&owner)
+        .map_err(anyhow::Error::msg)?;
+    declaration.validate().map_err(anyhow::Error::msg)?;
+    ensure!(
+        !registrations.contains_key(&declaration.id),
+        "Duplicate file settings owner"
+    );
+    registrations.insert(
+        declaration.id,
+        RegisteredSettings {
+            file: Some("tui.toml"),
+            owner: Box::new(owner),
+            probe: |_config, _channels| {
+                Ok("Appearance validated; no collector/network change.".into())
+            },
+        },
+    );
+    Ok(registrations)
+}
 /// Resolve an implementation identity without protocol-name switches.
-pub(crate) fn component_owner(id: &str) -> Result<RegisteredSettings> {
-    component_settings()?.remove(id).context(
+pub(crate) fn component_owner(config: &Path, id: &str) -> Result<RegisteredSettings> {
+    component_settings(config)?.remove(id).context(
         "Settings owner is unavailable; use a registered owner or restore a supported revision",
     )
 }

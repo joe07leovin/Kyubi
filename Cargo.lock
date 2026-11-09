@@ -1996,6 +1996,7 @@ dependencies = [
  "kyubi-wal",
  "proptest",
  "rand 0.8.8",
+ "ratatui",
  "rsa",
  "rumqttc",
  "serde",
@@ -2106,6 +2107,7 @@ dependencies = [
 name = "kyubi-fs"
 version = "0.1.0"
 dependencies = [
+ "rustix 1.1.6",
  "tempfile",
  "windows-sys 0.61.2",
 ]
