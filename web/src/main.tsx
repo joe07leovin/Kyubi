@@ -207,7 +207,11 @@ function App() {
           ) : (
             <>
               <section hidden={route !== "configure"}>
-                <Configure workspace={workspace} update={setWorkspace} />
+                <Configure
+                  workspace={workspace}
+                  update={setWorkspace}
+                  operate={() => setRoute("operate")}
+                />
               </section>
               <Suspense fallback={<Loading>Opening {route}…</Loading>}>
                 {route === "operate" && <Operate policy={workspace.policy} />}

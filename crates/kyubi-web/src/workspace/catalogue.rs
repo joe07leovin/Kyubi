@@ -75,12 +75,17 @@ impl Catalogue {
         offset: u64,
         limit: usize,
         revision: u64,
+        source: Option<&str>,
     ) -> Result<Value, String> {
         // Version-one bounded conjunctions. Values are always bound parameters.
         // Extended boolean grammar is deliberately not advertised until implemented.
         let tokens = tokenize(query)?;
         let mut clauses = Vec::new();
         let mut values = Vec::new();
+        if let Some(source) = source {
+            clauses.push("source = ? COLLATE BINARY".to_owned());
+            values.push(source.to_owned());
+        }
         for token in tokens {
             if token == "AND" {
                 continue;

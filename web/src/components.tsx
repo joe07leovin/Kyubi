@@ -5,15 +5,18 @@ export function Message({
   children,
   error = false,
   summary,
+  expanded = false,
 }: {
   children: ReactNode;
   error?: boolean;
   summary?: string;
+  expanded?: boolean;
 }) {
   return (
     <details
       className={error ? "message error" : "message"}
       role={error ? "alert" : "status"}
+      open={expanded || undefined}
     >
       <summary>
         <Icon name={error ? "alert" : "info"} />

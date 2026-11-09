@@ -14,12 +14,20 @@ import Setup from "./Setup";
 import WebSettings from "./WebSettings";
 import ConnectionPicker from "../ConnectionPicker";
 import { Icon } from "../icons";
-type Props = { workspace: Workspace; update: (value: Workspace) => void };
-export default function Configure({ workspace, update }: Props) {
+type Props = {
+  workspace: Workspace;
+  update: (value: Workspace) => void;
+  operate?: () => void;
+};
+export default function Configure({ workspace, update, operate }: Props) {
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [source, setSource] = useState("");
+  const [savedConnection, setSavedConnection] = useState<{
+    message: string;
+    source: string | null;
+  }>();
   const [settings, setSettings] = useState(false);
   const [selected, setSelected] = useState<Map<string, Signal>>(new Map());
   const [detail, setDetail] = useState<Signal>();
@@ -46,6 +54,7 @@ export default function Configure({ workspace, update }: Props) {
     query: debounced,
     offset,
     revision: workspace.revision,
+    source,
   });
   useEffect(() => {
     setOffset(0);
@@ -53,6 +62,13 @@ export default function Configure({ workspace, update }: Props) {
   const rows = result.data?.records || [];
   const visible = new Set(rows.map(identity));
   const hidden = [...selected.keys()].filter((key) => !visible.has(key)).length;
+  const outsideScope = [...selected.values()].filter(
+    (signal) => source && signal.source !== source,
+  ).length;
+  const changeSource = (value: string) => {
+    setSource(value);
+    setOffset(0);
+  };
   const act = async (label: string, action: () => Promise<void>) => {
     setError("");
     setBusy(label);
@@ -142,6 +158,12 @@ export default function Configure({ workspace, update }: Props) {
             update(value);
             setAdding(false);
           }}
+          saved={(value, message, savedSource) => {
+            update(value);
+            setSavedConnection({ message, source: savedSource });
+            changeSource(savedSource || "");
+            setAdding(false);
+          }}
         />
       </section>
       <section hidden={adding}>
@@ -157,7 +179,9 @@ export default function Configure({ workspace, update }: Props) {
               <button
                 className="primary"
                 onClick={() => setAdding(true)}
-                disabled={!!busy}
+                disabled={
+                  !!busy || workspace.readOnly || !!workspace.workspaceError
+                }
               >
                 Add connection
               </button>
@@ -166,27 +190,45 @@ export default function Configure({ workspace, update }: Props) {
         />
         {settings && <WebSettings close={() => setSettings(false)} />}
         {workspace.readOnly && (
-          <Message>
+          <Message
+            expanded
+            summary="Editing unavailable: another editor owns this draft"
+          >
             Read-only retained catalogue: another editor owns the workspace
             draft. You can search and inspect here. Close that editor normally
             and restart web before saving or activating changes.
           </Message>
         )}
         {workspace.workspaceError && (
-          <Message error>
-            {workspace.workspaceError} Close the other workspace editor
-            normally, then restart the web interface. Your data has not been
-            changed.
+          <Message
+            error
+            expanded
+            summary="Workspace unavailable: resolve the reported error"
+          >
+            {workspace.workspaceError} Resolve the reported workspace error,
+            then reopen the web interface. Existing configuration remains in
+            place.
           </Message>
         )}
         {!workspace.connections.length && feedback}
+        {savedConnection && (
+          <Message expanded summary="Connection configuration saved">
+            <p>{savedConnection.message}</p>
+            <p>
+              {savedConnection.source
+                ? `Next: discover data from ${savedConnection.source}.`
+                : "Choose the saved connection, then discover its data."}{" "}
+              Saving a connection does not start collection.
+            </p>
+          </Message>
+        )}
         {workspace.connections.length > 0 && (
           <>
             <div className="toolbar connection-toolbar">
               <ConnectionPicker
                 label="Connection"
                 value={source}
-                change={setSource}
+                change={changeSource}
                 items={workspace.connections.map((c) => c.id)}
                 limit={workspace.policy.page_records}
               />
@@ -196,6 +238,12 @@ export default function Configure({ workspace, update }: Props) {
               >
                 <Icon name="refresh" /> Discover data
               </button>
+              {!source && (
+                <span className="secondary">
+                  Choose one connection to enable discovery. The catalogue
+                  currently includes all connections.
+                </span>
+              )}
               {feedback}
               {busy && (
                 <button
@@ -235,6 +283,21 @@ export default function Configure({ workspace, update }: Props) {
                 {workspace.saved ? "Draft saved" : "Unsaved draft"}
               </span>
             </div>
+            <p className="secondary">
+              Catalogue scope: {source || "All connections"}. Retained metadata
+              is not live data. Collection flags below describe desired
+              configuration.
+            </p>
+            <div className="actions">
+              <span className="secondary">
+                {workspace.saved
+                  ? "Draft saved; runtime activation is not confirmed here."
+                  : "Draft changes are not saved or activated."}
+              </span>
+              {operate && (
+                <button onClick={operate}>Check runtime in Operate</button>
+              )}
+            </div>
             <div className="toolbar">
               <label className="grow">
                 Search catalogue
@@ -265,6 +328,9 @@ export default function Configure({ workspace, update }: Props) {
               <span>
                 {selected.size} selected
                 {hidden ? ` · ${hidden} outside this page` : ""}
+                {outsideScope
+                  ? ` · ${outsideScope} outside this connection scope`
+                  : ""}
               </span>
               <button
                 hidden={!selected.size}
@@ -546,6 +612,10 @@ export default function Configure({ workspace, update }: Props) {
                 close={() => setReview(undefined)}
               >
                 <p className="review-lines">{review.summary}</p>
+                <p className="secondary">
+                  This review covers the whole workspace revision, including
+                  changes outside the current connection filter.
+                </p>
                 <label className="check">
                   <input
                     type="checkbox"

@@ -6,10 +6,12 @@ export default function Setup({
   workspace,
   close,
   update,
+  saved,
 }: {
   workspace: Workspace;
   close: () => void;
   update: (value: Workspace) => void;
+  saved?: (value: Workspace, message: string, source: string | null) => void;
 }) {
   const [adapter, setAdapter] = useState<Adapter>();
   const [values, setValues] = useState<Record<string, string>>({});
@@ -277,13 +279,20 @@ export default function Setup({
                         } else {
                           const result = await request<{
                             message: string;
+                            source: string | null;
                             workspace: Workspace;
                           }>("setup_confirm", { draft, digest: review.digest });
                           setReview(undefined);
                           setReport(undefined);
                           setAdapter(undefined);
                           setValues({});
-                          update(result.workspace);
+                          if (saved)
+                            saved(
+                              result.workspace,
+                              result.message,
+                              result.source,
+                            );
+                          else update(result.workspace);
                         }
                       },
                     )

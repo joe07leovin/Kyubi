@@ -124,6 +124,144 @@ test("hidden meaning edits retain values and their original selection", async ()
   );
 });
 afterEach(cleanup);
+
+test("connection scope resets paging and retains explicit cross-source selections", () => {
+  api.useResource.mockImplementation((operation, args) => ({
+    data: {
+      records: args.source
+        ? rows.filter((r) => r.source === args.source)
+        : rows,
+      total: 200,
+    },
+    error: "",
+    loading: false,
+    reload: jest.fn(),
+  }));
+  render(
+    React.createElement(Configure, {
+      workspace: {
+        ...workspace,
+        connections: [{ id: "plc-a" }, { id: "plc-b" }],
+      },
+      update: jest.fn(),
+    }),
+  );
+  expect(screen.getByRole("button", { name: "Discover data" })).toBeDisabled();
+  expect(
+    screen.getByText(/Choose one connection to enable discovery/),
+  ).toBeVisible();
+  fireEvent.click(screen.getByLabelText("Select Temperature"));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "plc-b", exact: true, hidden: true }),
+  );
+  expect(api.useResource).toHaveBeenLastCalledWith(
+    "catalogue",
+    expect.objectContaining({ source: "plc-b", offset: 0 }),
+  );
+  expect(screen.queryByRole("button", { name: "Temperature" })).toBeNull();
+  expect(
+    screen.getByText(/1 outside this connection scope/),
+  ).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Search catalogue"), {
+    target: { value: "Pressure" },
+  });
+  expect(api.useResource).toHaveBeenLastCalledWith(
+    "catalogue",
+    expect.objectContaining({ source: "plc-b", query: "Pressure" }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "All connections",
+      exact: true,
+      hidden: true,
+    }),
+  );
+  expect(api.useResource).toHaveBeenLastCalledWith(
+    "catalogue",
+    expect.objectContaining({ source: "", offset: 0 }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+  expect(screen.getByText("0 selected")).toBeInTheDocument();
+  expect(api.request).not.toHaveBeenCalled();
+});
+
+test("editing blockers are expanded and actionable", () => {
+  const view = render(
+    React.createElement(Configure, {
+      workspace: {
+        ...workspace,
+        readOnly: true,
+        workspaceError: "Fixture workspace failed",
+      },
+      update: jest.fn(),
+    }),
+  );
+  expect(
+    screen.getByText(/Editing unavailable/).closest("details"),
+  ).toHaveAttribute("open");
+  expect(
+    screen.getByText(/Workspace unavailable/).closest("details"),
+  ).toHaveAttribute("open");
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+  expect(view.container.querySelector("[style]")).toBeNull();
+});
+
+test("saved connection retains its actual result and identity without automatic discovery", async () => {
+  api.request
+    .mockResolvedValueOnce({
+      digest: "review-token",
+      report: { summary: "Review fixture", details: [] },
+    })
+    .mockResolvedValueOnce({
+      message: "Fixture saved; collector unchanged",
+      source: "plc-b",
+      workspace: { ...workspace, connections: [{ id: "plc-b" }] },
+    });
+  function Harness() {
+    const [value, setValue] = React.useState(workspace);
+    return React.createElement(Configure, {
+      workspace: value,
+      update: setValue,
+    });
+  }
+  render(React.createElement(Harness));
+  fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+  fireEvent.click(screen.getByRole("button", { name: /Test read adapter/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Review connection" }));
+  await screen.findByRole("checkbox", { name: /reviewed this exact action/ });
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /reviewed this exact action/ }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirm this action" }));
+  expect(
+    await screen.findByText("Fixture saved; collector unchanged"),
+  ).toBeVisible();
+  expect(screen.getByText(/Next: discover data from plc-b/)).toBeVisible();
+  expect(api.useResource).toHaveBeenLastCalledWith(
+    "catalogue",
+    expect.objectContaining({ source: "plc-b" }),
+  );
+  expect(api.request.mock.calls.map((c) => c[0])).toEqual([
+    "setup_review",
+    "setup_confirm",
+  ]);
+});
+
+test("saved desired configuration is distinguished from runtime evidence", () => {
+  const operate = jest.fn();
+  render(
+    React.createElement(Configure, { workspace, update: jest.fn(), operate }),
+  );
+  expect(
+    screen.getByText(/runtime activation is not confirmed here/),
+  ).toBeVisible();
+  expect(screen.getByText(/Retained metadata is not live data/)).toBeVisible();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check runtime in Operate" }),
+  );
+  expect(operate).toHaveBeenCalledTimes(1);
+});
 test("explicit page selection can be cleared without changing collection", () => {
   render(React.createElement(Configure, { workspace, update: jest.fn() }));
   fireEvent.click(screen.getByLabelText("Select this page"));

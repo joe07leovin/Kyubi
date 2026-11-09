@@ -276,6 +276,15 @@ impl Application for Services {
                     return Err(error.clone());
                 }
                 let query = args["query"].as_str().unwrap_or("");
+                let source = match args.get("source") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(value)) if value.is_empty() => None,
+                    Some(Value::String(value)) => {
+                        DeviceId::new(value.clone()).map_err(|e| e.to_string())?;
+                        Some(value.as_str())
+                    }
+                    _ => return Err("Connection scope must be an exact source ID".into()),
+                };
                 if query.len() > self.policy.query_max_bytes.get() {
                     return Err("Query exceeds configured byte budget".into());
                 }
@@ -287,6 +296,7 @@ impl Application for Services {
                     args["offset"].as_u64().unwrap_or(0),
                     self.policy.page_records.get(),
                     self.revision,
+                    source,
                 )
             }
             "reference" => {
@@ -406,14 +416,29 @@ impl Application for Services {
                 Ok(json!({"digest":review.digest,"report":Self::report(review.report)}))
             }
             "setup_confirm" => {
+                let before: BTreeSet<_> = self
+                    .workspace()?
+                    .connections()
+                    .into_iter()
+                    .map(|c| c.id)
+                    .collect();
                 let message = self.workspace()?.confirm_setup(
                     &Self::draft_arg(&args)?,
                     args["digest"]
                         .as_str()
                         .ok_or("Review this exact connection first")?,
                 )?;
+                let mut added = self
+                    .workspace()?
+                    .connections()
+                    .into_iter()
+                    .filter(|c| !before.contains(&c.id));
+                let source = added.next().map(|c| c.id);
+                let source = if added.next().is_none() { source } else { None };
                 self.changed()?;
-                Ok(json!({"message":message,"workspace":self.metadata()}))
+                Ok(
+                    json!({"message":message,"source":source.map(|id| id.to_string()),"workspace":self.metadata()}),
+                )
             }
             _ => Err("Unsupported management operation; no action was taken".into()),
         }
