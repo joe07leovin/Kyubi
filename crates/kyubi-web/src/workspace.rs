@@ -17,6 +17,8 @@ use catalogue::Catalogue;
 
 /// Composition-injected ports. Slow calls run only on the management worker.
 pub struct Ports {
+    /// Protocol-neutral installed-code review application, using captured package limits.
+    pub packages: Result<kyubi_integration::PackageManager, String>,
     /// Typed ontology definitions; separate from formatted reference strings.
     pub ontology: Box<dyn FnMut() -> Result<crate::graph::Graph, String> + Send>,
     /// Whether this presentation owns the existing workspace draft lease.
@@ -292,12 +294,60 @@ impl Application for Services {
             && (request.operation.starts_with("setup_")
                 || matches!(
                     request.operation.as_str(),
+                    "package_review" | "package_install" | "package_cancel"
+                )
+                || matches!(
+                    request.operation.as_str(),
                     "discover" | "edit" | "save" | "review" | "apply"
                 ))
         {
             return Err("Read-only catalogue: another editor owns the draft. Close that editor normally and restart web before editing.".into());
         }
         let args = request.arguments;
+        match request.operation.as_str() {
+            "package_list" => {
+                return Ok(
+                    json!({"packages":self.ports.packages.as_ref().map_err(Clone::clone)?.installed()?}),
+                );
+            }
+            "package_review" => {
+                let source = args["source"]
+                    .as_str()
+                    .ok_or("Choose a local package directory")?;
+                if source.len() > self.policy.query_max_bytes.get() {
+                    return Err("Package path exceeds the configured input budget".into());
+                }
+                return Ok(json!(
+                    self.ports
+                        .packages
+                        .as_mut()
+                        .map_err(|e| e.clone())?
+                        .review(source)?
+                ));
+            }
+            "package_install" => {
+                let review = args["review"]
+                    .as_str()
+                    .ok_or("Review this exact package first")?;
+                let trusted = args["trustCode"].as_bool() == Some(true);
+                return Ok(json!(
+                    self.ports
+                        .packages
+                        .as_mut()
+                        .map_err(|e| e.clone())?
+                        .install(review, trusted)?
+                ));
+            }
+            "package_cancel" => {
+                self.ports
+                    .packages
+                    .as_mut()
+                    .map_err(|e| e.clone())?
+                    .cancel();
+                return Ok(json!({"cancelled":true}));
+            }
+            _ => {}
+        }
         if args["new"].as_bool() == Some(true)
             && self.setup_context.is_some()
             && matches!(

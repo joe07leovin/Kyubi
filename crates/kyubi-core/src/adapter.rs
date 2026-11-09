@@ -1,0 +1,273 @@
+//! Installed adapter package contracts. Metadata is not permission to execute code.
+use crate::{Hash32, connection_setup::SetupAdapter};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeSet, num::NonZeroUsize};
+
+/// Manifest and installation receipt representation version, not an operating limit.
+pub const PACKAGE_VERSION: u32 = 1;
+/// Manifest filename inside a package; it is not an executable entry point.
+pub const MANIFEST_FILE: &str = "adapter.toml";
+
+/// Read capabilities advertised by an installed implementation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadCapability {
+    /// Bounded current-value reads.
+    Read,
+    /// Resource discovery; absence requires explicit resource declaration.
+    Browse,
+    /// Subscription data, pulled through the host's bounded source exchange.
+    Subscribe,
+    /// Historical reads with explicit source eligibility.
+    History,
+    /// Business-page read plans and decoding through the existing business contract.
+    BusinessPages,
+}
+
+/// Resource class determines which existing ingestion contract applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResourceKind {
+    /// Typed observations and source status/gap events.
+    Signals,
+    /// Resource observations with business identities and revisions.
+    Business,
+}
+
+/// Installed code entry point. No shell expansion or post-install script exists.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum EntryPoint {
+    /// Execute the reviewed package artifact directly.
+    Native {
+        /// Package-relative file named in the manifest hashes.
+        artifact: String,
+        /// Fixed arguments belonging to the reviewed package.
+        arguments: Vec<String>,
+    },
+    /// Invoke a separately registered runtime, such as a JVM or interpreter.
+    Runtime {
+        /// Host runtime-profile identity; never a program path supplied by a source.
+        runtime: String,
+        /// Package-relative file passed using the runtime's declared invocation.
+        artifact: String,
+        /// Fixed reviewed entry-point arguments.
+        arguments: Vec<String>,
+    },
+}
+impl EntryPoint {
+    /// Exact relative artifact selected for execution after installation approval.
+    pub fn artifact(&self) -> &str {
+        match self {
+            Self::Native { artifact, .. } | Self::Runtime { artifact, .. } => artifact,
+        }
+    }
+}
+
+/// A file whose exact bytes are covered by the explicit package review.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackageFile {
+    /// Slash-separated portable relative path, with no links or parent traversal.
+    pub path: String,
+    /// Lowercase SHA-256 of the exact file contents; not publisher authentication.
+    pub sha256: String,
+    /// Exact file length in bytes.
+    pub bytes: u64,
+}
+
+/// Versioned package identity, safe form declaration and execution requirements.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdapterManifest {
+    /// Fixed manifest representation version.
+    pub format_version: u32,
+    /// Independent implementation identity; also the declaration's identity.
+    pub id: String,
+    /// Immutable package version; equal ID/version with different bytes conflicts.
+    pub version: String,
+    /// Claimed publisher, shown as unverified unless independently authenticated.
+    pub publisher: String,
+    /// Read-protocol contract: source-v1 or business-v1.
+    pub contract: String,
+    /// Protocol namespaces; distinct from this implementation's identity.
+    pub protocols: Vec<String>,
+    /// Supported platform keys; `portable` requires an installed runtime profile.
+    pub platforms: Vec<String>,
+    /// Supported data/resource boundary.
+    pub resources: ResourceKind,
+    /// Actual implemented read capabilities; these grant no write authority.
+    pub capabilities: Vec<ReadCapability>,
+    /// Fields and explicit preparation actions supplied to the common wizard.
+    pub setup: SetupAdapter,
+    /// Reviewed executable or interpreter artifact.
+    pub entry: EntryPoint,
+    /// Exact package inventory; the manifest itself is separately hashed.
+    pub files: Vec<PackageFile>,
+}
+
+/// Captured deployment budgets; every consumer receives these explicitly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackageLimits {
+    /// Maximum encoded manifest/registry document bytes.
+    pub document_bytes: NonZeroUsize,
+    /// Maximum total bytes in one package, including its manifest.
+    pub package_bytes: NonZeroUsize,
+    /// Maximum file count in one package.
+    pub files: NonZeroUsize,
+    /// Maximum retained managed package bytes, including orphaned staging data.
+    pub installed_bytes: NonZeroUsize,
+    /// Maximum registered versions; at capacity preserve prior registrations.
+    pub versions: NonZeroUsize,
+    /// Working buffer for streaming artifact verification and copying.
+    pub copy_chunk_bytes: NonZeroUsize,
+    /// Maximum managed filesystem entries examined for quota accounting.
+    pub scan_entries: NonZeroUsize,
+}
+
+/// Portable package path admission shared by import and launch resolution.
+pub fn package_path(value: &str) -> bool {
+    !value.is_empty()
+        && value.is_ascii()
+        && !value.chars().any(|ch| {
+            ch.is_control() || matches!(ch, '\\' | ':' | '?' | '*' | '"' | '<' | '>' | '|')
+        })
+        && value.split('/').all(|part| {
+            let stem = part
+                .split('.')
+                .next()
+                .unwrap_or_default()
+                .to_ascii_uppercase();
+            let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+                || ["COM", "LPT"].iter().any(|prefix| {
+                    stem.strip_prefix(prefix).is_some_and(|suffix| {
+                        suffix.len() == 1 && matches!(suffix.as_bytes()[0], b'1'..=b'9')
+                    })
+                });
+            !part.is_empty()
+                && part != "."
+                && part != ".."
+                && !part.ends_with(['.', ' '])
+                && !device
+        })
+}
+
+impl AdapterManifest {
+    /// Validate before showing Connect or admitting files; no code is launched.
+    pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
+        let text = |value: &str| !value.trim().is_empty() && !value.chars().any(char::is_control);
+        self.setup.validate().map_err(str::to_owned)?;
+        if self.format_version != PACKAGE_VERSION
+            || self.id != self.setup.id
+            || !text(&self.version)
+            || !text(&self.publisher)
+            || self.protocols.is_empty()
+            || self.platforms.is_empty()
+            || self.capabilities.is_empty()
+            || self
+                .protocols
+                .iter()
+                .chain(&self.platforms)
+                .any(|s| !text(s))
+            || self.files.is_empty()
+            || self.files.len() > limits.files.get()
+            || !package_path(self.entry.artifact())
+        {
+            return Err("Invalid or unsupported adapter manifest".into());
+        }
+        let expected_contract = match self.resources {
+            ResourceKind::Signals => "source-v1",
+            ResourceKind::Business => "business-v1",
+        };
+        if self.contract != expected_contract
+            || (self.resources == ResourceKind::Signals
+                && !self.capabilities.contains(&ReadCapability::Read))
+            || (self.resources == ResourceKind::Business
+                && !self.capabilities.contains(&ReadCapability::BusinessPages))
+        {
+            return Err("Package resource and read contract do not match".into());
+        }
+        let unique = |items: &[String]| items.iter().collect::<BTreeSet<_>>().len() == items.len();
+        if !unique(&self.protocols)
+            || !unique(&self.platforms)
+            || self.capabilities.iter().collect::<BTreeSet<_>>().len() != self.capabilities.len()
+        {
+            return Err("Repeated package capability or namespace".into());
+        }
+        match &self.entry {
+            EntryPoint::Runtime {
+                runtime, arguments, ..
+            } => {
+                if !text(runtime) || arguments.iter().any(|v| v.contains('\0')) {
+                    return Err("Invalid runtime requirement".into());
+                }
+            }
+            EntryPoint::Native { arguments, .. } => {
+                if self.platforms.iter().any(|p| p == "portable")
+                    || arguments.iter().any(|v| v.contains('\0'))
+                {
+                    return Err("Invalid entry arguments".into());
+                }
+            }
+        }
+        let mut names = BTreeSet::new();
+        let mut bytes = 0_u64;
+        for file in &self.files {
+            if !package_path(&file.path)
+                || file.path.eq_ignore_ascii_case(MANIFEST_FILE)
+                || !names.insert(file.path.to_ascii_lowercase())
+                || file.sha256.parse::<Hash32>().is_err()
+                || file.sha256 != file.sha256.to_ascii_lowercase()
+            {
+                return Err("Invalid, duplicate or unbound package file".into());
+            }
+            bytes = bytes
+                .checked_add(file.bytes)
+                .ok_or("Package byte count overflow")?;
+        }
+        if bytes > limits.package_bytes.get() as u64
+            || !self
+                .files
+                .iter()
+                .any(|file| file.path == self.entry.artifact())
+        {
+            return Err("Package exceeds its budget or lacks the selected artifact".into());
+        }
+        Ok(())
+    }
+}
+
+/// Recorded immutable installation; configuration pins both identity and digest.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstalledAdapter {
+    /// Exact installed manifest.
+    pub manifest: AdapterManifest,
+    /// Hash of the admitted manifest bytes, which bind all artifact hashes.
+    pub digest: String,
+    /// Actual retained package bytes, manifest included.
+    pub bytes: u64,
+}
+
+/// Exact code-install review, never a generic execution authorization.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackageReview {
+    /// Package identity/content proposed for installation.
+    pub package: InstalledAdapter,
+    /// Expected registry revision; another installer invalidates the review.
+    pub expected: String,
+    /// Host-created digest binding the source bytes, registry base and package.
+    pub review: String,
+}
+
+/// Installed-package infrastructure port; application policy stays outside storage.
+pub trait PackageRepository: Send {
+    /// Inspect exact installed versions without executing their code.
+    fn installed(&self) -> Result<Vec<InstalledAdapter>, String>;
+    /// Inspect a host-local candidate without installing or launching it.
+    fn review(&self, source: &str) -> Result<PackageReview, String>;
+    /// Revalidate and publish the exact explicitly trusted candidate.
+    fn install(&mut self, source: &str, review: &str) -> Result<InstalledAdapter, String>;
+}

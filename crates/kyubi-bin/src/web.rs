@@ -36,6 +36,9 @@ pub(crate) fn open(
     let workspace = crate::workspace::ui::application(config, by);
     let editable = workspace.as_ref().is_ok_and(|(_, editable)| *editable);
     let ports = kyubi_web::workspace::Ports {
+        packages: kyubi_config::packages::DirectoryPackages::new(
+            std::path::absolute(crate::state::dir(config))?.join("adapter-packages"), captured.packages,
+        ).map(|repository| kyubi_integration::PackageManager::new(Box::new(repository))),
         ontology: Box::new(move || {
             let channels =
                 crate::channels::Channels::load(&graph_config).map_err(|e| e.to_string())?;

@@ -1,4 +1,13 @@
 # Host deployment defaults, captured at startup. Non-secret.
+[packages]
+document_bytes = 262144
+package_bytes = 268435456
+files = 1024
+installed_bytes = 1073741824
+versions = 32
+copy_chunk_bytes = 65536
+scan_entries = 65536
+
 [collector]
 default_dedupe_skew_ms = 5
 slow_append_ms = 1000

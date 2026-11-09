@@ -56,7 +56,7 @@ fn invalid_documents_never_receive_defaults() {
     let db = Database::open(&dir.path().join("settings.db"), policy, TimestampMs::new(1)).unwrap();
     let text = Document::new(&db.snapshot().unwrap()).encode().unwrap();
     for bad in [
-        text.replace("version = 6", "version = 99"),
+        text.replace("version = 7", "version = 99"),
         text.replace("freshness_ms = 5000", "freshness_ms = 0"),
         text.replace("freshness_ms = 5000", "unknown_field = 5000"),
         text.replace(
@@ -89,7 +89,7 @@ fn legacy_files_receive_frozen_compatibility_but_missing_current_settings_are_re
         .split("[policy.collector]")
         .next()
         .unwrap()
-        .replace("version = 6", "version = 3");
+        .replace("version = 7", "version = 3");
     assert_eq!(
         Document::parse(v3.as_bytes()).unwrap().policy,
         snapshot.policy
@@ -98,18 +98,18 @@ fn legacy_files_receive_frozen_compatibility_but_missing_current_settings_are_re
     assert!(Document::parse(no_host.as_bytes()).is_err());
     let incomplete = modern.split("[policy.planning]").next().unwrap();
     assert!(Document::parse(incomplete.as_bytes()).is_err());
-    let v2 = incomplete.replace("version = 6", "version = 2");
+    let v2 = incomplete.replace("version = 7", "version = 2");
     let upgraded_v2 = Document::parse(v2.as_bytes()).unwrap();
     assert_eq!(upgraded_v2.policy, snapshot.policy);
     let old = modern
         .split("[policy.recovery]")
         .next()
         .unwrap()
-        .replace("version = 6", "version = 1");
+        .replace("version = 7", "version = 1");
     let upgraded = Document::parse(old.as_bytes()).unwrap();
     assert_eq!(upgraded.expected().unwrap(), snapshot.revision);
     assert_eq!(upgraded.policy, snapshot.policy);
-    assert!(upgraded.encode().unwrap().contains("version = 6"));
+    assert!(upgraded.encode().unwrap().contains("version = 7"));
 }
 
 #[test]
@@ -167,9 +167,10 @@ fn supervision_documents_are_strict_and_v4_uses_frozen_compatibility() {
     assert!(Document::parse(toml::to_string(&value).unwrap().as_bytes()).is_err());
     value["policy"].as_table_mut().unwrap().remove("inspection");
     value["version"] = toml::Value::Integer(4);
+    value["policy"].as_table_mut().unwrap().remove("packages");
     let old = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
     assert_eq!(old.policy.supervision.control_queue.get(), 4);
-    assert!(old.encode().unwrap().contains("version = 6"));
+    assert!(old.encode().unwrap().contains("version = 7"));
 }
 
 #[test]
@@ -217,7 +218,66 @@ fn inspection_documents_are_strict_and_v5_uses_frozen_values() {
     value["policy"].as_table_mut().unwrap().remove("inspection");
     assert!(Document::parse(toml::to_string(&value).unwrap().as_bytes()).is_err());
     value["version"] = toml::Value::Integer(5);
+    value["policy"].as_table_mut().unwrap().remove("packages");
     let legacy = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
     assert_eq!(legacy.policy.inspection, snapshot.policy.inspection);
-    assert!(legacy.encode().unwrap().contains("version = 6"));
+    assert!(legacy.encode().unwrap().contains("version = 7"));
+}
+
+#[test]
+fn package_policy_file_and_numeric_editor_preserve_validation_and_v6_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.db");
+    let mut db = Database::open(&path, bootstrap_policy().unwrap(), TimestampMs::new(1)).unwrap();
+    let before = db.snapshot().unwrap();
+    let text = Document::new(&before).encode().unwrap();
+    let mut value: toml::Value = toml::from_str(&text).unwrap();
+    let from_editor =
+        kyubi_config::with_numeric_value(before.policy, "packages.copy_chunk_bytes", 4096).unwrap();
+    value["policy"]["packages"]["copy_chunk_bytes"] = toml::Value::Integer(4096);
+    let candidate = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
+    assert_eq!(candidate.policy, from_editor);
+    let saved = db
+        .update(
+            candidate.expected().unwrap(),
+            candidate.policy,
+            ActorId::new("package-test").unwrap(),
+            TimestampMs::new(2),
+        )
+        .unwrap();
+    assert_eq!(
+        db.update(
+            before.revision,
+            before.policy,
+            before.by,
+            TimestampMs::new(3)
+        ),
+        Err(ConfigurationError::Stale)
+    );
+    drop(db);
+    assert_eq!(Database::read(&path).unwrap().snapshot().unwrap(), saved);
+    for field in [
+        "document_bytes",
+        "package_bytes",
+        "files",
+        "installed_bytes",
+        "versions",
+        "copy_chunk_bytes",
+        "scan_entries",
+    ] {
+        let mut bad = value.clone();
+        bad["policy"]["packages"][field] = toml::Value::Integer(0);
+        assert!(Document::parse(toml::to_string(&bad).unwrap().as_bytes()).is_err());
+        let mut bad = value.clone();
+        bad["policy"]["packages"]
+            .as_table_mut()
+            .unwrap()
+            .remove(field);
+        assert!(Document::parse(toml::to_string(&bad).unwrap().as_bytes()).is_err());
+    }
+    value["version"] = toml::Value::Integer(6);
+    value["policy"].as_table_mut().unwrap().remove("packages");
+    let old = Document::parse(toml::to_string(&value).unwrap().as_bytes()).unwrap();
+    assert_eq!(old.policy.packages, before.policy.packages);
+    assert_eq!(old.policy.runtime, before.policy.runtime);
 }

@@ -15,6 +15,7 @@ const BIN: &str = "kyubi-bin";
 const FS: &str = "kyubi-fs";
 const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
+const INTEGRATION: &str = "kyubi-integration";
 const COMMAND: &str = "kyubi-command";
 const NEW: [&str; 4] = [
     "kyubi-opcua-common",
@@ -127,7 +128,7 @@ fn workspace_has_the_expected_crates() {
     let names: BTreeSet<String> = workspace_packages(&meta).into_keys().collect();
     let expected: BTreeSet<String> = ADAPTERS
         .iter()
-        .chain([&CORE, &BIN, &FS, &COMMAND, &SECURITY, &CONFIG])
+        .chain([&CORE, &BIN, &FS, &COMMAND, &SECURITY, &CONFIG, &INTEGRATION])
         .chain(NEW.iter())
         .map(|s| s.to_string())
         .collect();
@@ -146,6 +147,21 @@ fn core_depends_on_no_workspace_crate() {
 }
 
 #[test]
+fn onboarding_application_depends_only_on_core() {
+    let meta = metadata();
+    let workspace = workspace_packages(&meta);
+    assert_eq!(
+        normal_workspace_deps(workspace[INTEGRATION], &workspace),
+        BTreeSet::from([CORE.to_owned()])
+    );
+    let closure = normal_closure(&meta, &workspace[INTEGRATION].id);
+    assert!(
+        !closure.iter().any(|name| is_banned(name)),
+        "application cannot own I/O or protocol libraries"
+    );
+}
+
+#[test]
 fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
     let meta = metadata();
     let ws = workspace_packages(&meta);
@@ -154,6 +170,9 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         let mut allowed = BTreeSet::from([CORE.to_string()]);
         if matches!(adapter, "kyubi-wal" | "kyubi-mqtt" | "kyubi-web") {
             allowed.insert(FS.to_string());
+        }
+        if adapter == "kyubi-web" {
+            allowed.insert(INTEGRATION.into());
         }
         if adapter == "kyubi-connectors" {
             allowed.insert("kyubi-opcua-common".into());

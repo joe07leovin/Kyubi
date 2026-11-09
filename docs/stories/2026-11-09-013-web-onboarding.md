@@ -1,6 +1,85 @@
 # PASS-2026-11-09-013 — Understandable first-time web onboarding
 
-Status: Approved r1 first-page scope verified; commit/private delivery pending.
+Status: r1 delivered as dc5ef48; full onboarding r2 approved, implementation in progress.
+
+## r2 — Full operator outcome, replacing the page-only completion scope
+
+Approval: Joe Leovin, 2026-11-09, answered “ok proceed” to the explicit question
+“Approve r2 and ADR 0037 for implementation?” Approval covers the presented full
+r2 and ADR0037 scope, including its backend contracts. Routine implementation and
+scoped verification/delivery proceed without new approval per component. FULL01–FULL09
+remain unfinished until their evidence is attached.
+
+The user rejected the page-only outcome after comparing it with a usable plugin
+browser. They require functional adapter installation, connection setup, explicit
+schema provision/selection, data selection/mapping and actual collection, with
+proper width/alignment/density. Latest instruction: “yes continue”. This authorizes
+preparation of the complete revised design; it is not recorded as approval of a
+design that has not yet been presented. Historical r1 acceptance below describes
+that narrower delivered commit and does not close the user's full outcome.
+
+Resume this same story/design rather than creating another tracker. Read the
+[r2 design](../designs/2026-11-09-013-web-onboarding.md#r2--functional-onboarding-and-an-aligned-adapter-browser)
+and proposed [ADR 0037](../adr/0037-installed-adapters-and-context-models.md).
+Complete parent SET01–SET05, MOD01–MOD04, WEB01–WEB12 and rules contracts above
+remain binding. No new production edits or runtime changes are made for r2 before approval.
+
+Baseline reverified: main dc5ef48a4440b6208fff126d2e143832983d4766, origin
+ssh://git@ssh.github.com:443/joe07leovin/Kyubi.git. Preserve existing settings.rs,
+local-demo.ps1, unapproved story/design 012 and all operator state. Linear's
+personal-workspace connection remains unverified; no private records go into the
+Audit Marketplace workspace. Repository preparation remains local pending that
+connection; no historical records are deleted.
+
+| ID | Strict full-onboarding acceptance | Required evidence / current result |
+|---|---|---|
+| FULL01 | Browser Installed/Available views search actual implementations/packages; details explain protocol/resource capabilities, version, publisher, prerequisites and install status. No integration-needed item has a working Install claim. | Actual package catalog + native browser; UNFINISHED. |
+| FULL02 | Review/install a compatible package, see it installed, configure it and collect without editing shared host/domain/UI source. Duplicate/tampered/unsupported/oversized packages and missing runtimes fail safely; referenced versions cannot be removed. | Install→test→collect→WAL→reopen for real PLC4X package; UNFINISHED. |
+| FULL03 | Native OPC UA and a separately identified PLC4X OPC UA implementation coexist; PLC4X Modbus and generic HTTP JSON business connection use the same capability-driven setup path. Unsupported browsing offers explicit address/resource declaration. | Disposable real protocol/HTTP endpoints; language-process and same-protocol identity proofs; UNFINISHED. |
+| FULL04 | Explicitly select an approved company model, import/review one, or choose a supplied standard profile. New setup silently approves no ISA fields. Existing legacy workspaces remain readable and unchanged. | Non-ISA JSON Schema import, file/web review, exact base/CAS, reopen and two consumers; UNFINISHED. |
+| FULL05 | Selected model actually controls mapping fields/types/required rules and publication context; a non-ISA model collects/publishes without invented ISA area/unit. Business records and ontology references retain stable model/entity/field IDs and provenance. | Normal browser map + published independent readback + business consumer + Model/Ontology navigation; UNFINISHED. |
+| FULL06 | The guided path installs/selects adapter→tests connection→chooses model→discovers/declares data→reviews exact selection→starts collection and displays live observed evidence with WAL refs. | New and established workspace native browser flows; collector restart and sealed WAL verification; UNFINISHED. |
+| FULL07 | Editing/back/cancel/route/reload preserves draft intent; stale/duplicate jobs, changed package/model/revision, disconnect, timeout and failed activation cannot silently replace active state or claim success. | Focused failures/concurrency, native workflow, prior-active evidence; UNFINISHED. |
+| FULL08 | Adapter browser has a width-responsive grid, shared alignment, compact rows and purposeful details. Setup uses a readable form width, consistent token-owned typography/spacing, keyboard focus and clear current/next step. | Real screenshots at wide/medium/narrow sizes, meaningful keyboard path and varied package/connection counts; UNFINISHED. |
+| FULL09 | All new operator tunables have settings-file/web access, one authority, units/range/activation, and non-default consumer proof. No UI policy/driver switches, silent fallback, inline styles or new unbounded queues. | Declared inventory, scoped checks and actual consumer evidence; UNFINISHED. |
+
+```mermaid
+flowchart LR
+    PACKAGE["Install / select real adapter"] --> CONNECT["Test declared connection"]
+    CONNECT --> MODEL["Import / approve / select model"]
+    MODEL --> DATA["Discover or declare / map data"]
+    DATA --> REVIEW["Review exact configuration"]
+    REVIEW --> RUN["Start and observe real collection"]
+    RUN --> PROOF["WAL verify / published context / restart"]
+```
+
+These are operator acceptance dependencies, not a pipeline-building UI. Every
+node must work; backend fixtures or screenshots alone cannot substitute for it.
+
+### Execution and gate contract for r2
+
+Implementation order is one complete acceptance chain: (1) installed adapter
+registry and real process source/PLC4X packaging, (2) model authority/mapping
+consumers, (3) browser integration and local collector control, (4) complete
+disposable rehearsal. Each step includes its working UI/action, not another
+placeholder screen. Supporting commits may record real progress but close none
+of FULL01–FULL09 without the required operator evidence. Routine steps within an
+explicitly approved r2 do not need repeated approval; material changes do.
+
+Before each affected component: focused regressions. Before each coherent commit:
+fmt, affected all-target Clippy, focused TypeScript/Jest/style checks and the
+specific normal browser/backend path. New identity/encoding/config versions widen
+only to relevant compatibility consumers and independent vectors. Use pinned Rust,
+PowerShell, one target, incremental off, two jobs and Docker-test-skip; run logged
+background tests. Explicit simulator rehearsals may use disposable Docker endpoints,
+not ignored/full-workspace suites. Hardware, soak and platform release qualification
+remain separate. No company or production trust stores, PLC/business writes or
+real vendor work orders are used for onboarding tests.
+
+Preparation gate: source/ADR trace, local links, subject diagrams and consistency;
+no runtime tests or production implementation. Diagram structure is checked;
+rendered Mermaid remains unverified. Proposed r2/ADR0037 must be presented and
+explicitly approved before implementation. No approval by silence or old r1 scope.
 
 ## User outcome and parent acceptance
 
@@ -149,3 +228,79 @@ flowchart LR
 ```
 
 Arrows describe contributor delivery, not a user-facing pipeline.
+
+## r2 implementation record — still open
+
+Approval remains the r2/ADR0037 approval recorded above. Checkout baseline:
+main dc5ef48, private joe07leovin/Kyubi. Pre-existing settings.rs EOL change,
+user tools/local-demo.ps1 and unapproved story/design 012 are outside this change.
+
+Implemented supporting behavior: strict package declarations; streamed, bounded
+local directory-package review/copy; immutable private object registration under a
+lease; exact review/registry binding; code-trust application action; bounded
+idempotent receipt replay with integrity recheck; web list/review/install/cancel
+transport; width-responsive installed-adapter grid and compact package import form.
+Native setup remains available. Installed external packages explicitly lack a
+Connect action while execution hosting is unfinished. No package code is executed.
+
+Package limits use the existing numeric revision authority and file/editor action.
+Document v7 extends v1–v6 with frozen package defaults capped by each older
+admission envelope; no original settings values or revision bytes are rewritten.
+Managed objects inherit the operator-selected workspace state location through
+the fixed adapter-packages namespace. New non-default chunk limits are exercised
+by actual streamed verification/copy fixtures. Browser settings/consumer evidence
+remains part of FULL09, not waived by these lower-level tests.
+
+Evidence so far (ignored data logs, not committed payloads):
+- data/package-config-gate.log: affected config all-target suites, package integrity,
+  stale/conflict/busy/quota/corruption/reopen and migration regressions. Final run
+  result to be recorded after it exits.
+- data/package-cli-settings.log: native settings entry action export/review/import,
+  restart and stale-edit test passed; 1 test, no Docker/workspace suite.
+- data/package-web-tests.log: 6 focused onboarding Jest tests passed, including
+  consent-before-install, exact action token and preserved native connection flow.
+- TypeScript and AST/SCSS no-inline-style guards passed. Built local assets.
+- data/package-final-clippy.log: affected core/config/application/web/bin all-target
+  Clippy passed before the final small-deployment migration regression; affected
+  rerun and native browser proof are pending.
+
+FULL01–FULL09 all remain UNFINISHED: actual catalog/PLC4X/process hosting, company
+model provision and consumers, audited integration/collection control and complete
+native browser rehearsal are not yet delivered. Package-only fixture success is
+not plug-and-play completion. No tag or release/compliance claim is warranted.
+
+### Package-supporting commit verification (not onboarding closure)
+
+Final results: 50 config tests passed across the affected crate's all-target
+suites; 14 focused onboarding/settings Jest tests passed; 13 architecture tests
+passed. Native settings entry-action regression passed. TypeScript, source/style
+contracts, cargo fmt --check, affected core/config/integration/web/bin all-target
+Clippy with -D warnings and the native kyubi build passed. Tests ran with the
+pinned toolchain, incremental disabled, two jobs and Docker-test skip; no ignored
+or full-workspace suite ran.
+
+Actual native browser result: data/package-browser.log and
+`data/package-browser-proof/fixture-AXEWVg/result.json`. Explicit code-trust consent
+was required before the inert fixture installed; management readback found the
+expected identity/digest; a restarted native process read the same registration.
+Screenshots at 1440/1024/390 widths were visually inspected and had no document
+horizontal overflow. No inline styles were present. The first screenshot check
+caught Playwright's own caret-hiding attribute; retaining the caret in the harness
+removed that artifact without changing product styling or weakening the guard.
+No package/source code executed, no PLC/business write/trust was granted, and all
+owned fixture browser/server processes exited. Existing user state stayed intact.
+
+Review gates for this supporting change: scope/ownership PASS; inward dependency
+boundaries PASS for implemented storage/application/web actions; reuse PASS
+(existing filesystem leases/atomic publication and settings revisions);
+configuration PARTIAL (file/numeric consumer/migration proven, complete FULL09
+browser activation/settings evidence unfinished); adapter extensibility
+UNFINISHED (no execution-host/cross-protocol completion claim); operator outcome
+PASS only for local inert-package import/reopen, FULL01–FULL08 unfinished;
+safety/compatibility and bounded-storage regressions PASS for this exact scope;
+verification PASS for the listed scoped gates; documentation structure and source
+consistency PASS, Mermaid rendered preview unverified. No production qualification
+or full onboarding completion is claimed. Private supporting delivery is pending
+commit/push verification. Next authorized work remains the real source-process
+host/PLC4X package, then the model and complete browser collection journey under
+this same approved r2; no new approval is required for those routine steps.

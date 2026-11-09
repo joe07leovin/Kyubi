@@ -54,6 +54,7 @@ $tokens: (
   content-max: 100rem,
   detail-width: 23rem,
   form-max: 44rem,
+  adapter-grid: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)),
   page-min: 28rem,
   table-min: 42rem,
   row-height: 3.5rem,

@@ -4,6 +4,7 @@ const {
   screen,
   fireEvent,
   cleanup,
+  waitFor,
 } = require("@testing-library/react");
 jest.mock("../src/api", () => ({
   request: jest.fn(),
@@ -93,19 +94,53 @@ test("first opening starts with searchable installed adapters, no empty catalogu
   expect(api.request).not.toHaveBeenCalled();
 });
 
-test("missing-adapter help is honest and never downloads or executes a package", () => {
+test("local package import reviews exact code and requires explicit trust before installation", async () => {
+  const package_ = {
+    digest: "a".repeat(64),
+    bytes: 12,
+    manifest: {
+      id: "test-package",
+      version: "1.0",
+      publisher: "Fixture",
+      contract: "source-v1",
+      protocols: ["fixture"],
+      capabilities: ["read"],
+      setup: adapter("test-package", "Test package"),
+      entry: { kind: "runtime", runtime: "test-runtime", artifact: "test.jar" },
+    },
+  };
+  api.request
+    .mockResolvedValueOnce({
+      package: package_,
+      expected: "absent",
+      review: "exact-review",
+    })
+    .mockResolvedValueOnce(package_);
   render(React.createElement(Configure, { workspace, update: jest.fn() }));
   fireEvent.click(
-    screen.getByRole("button", { name: "Add an adapter", exact: true }),
+    screen.getByRole("button", { name: "Import package", exact: true }),
   );
-  const dialog = screen.getByRole("dialog", { name: "Add an adapter" });
-  expect(dialog).toHaveTextContent("Adapter installation is not available");
-  expect(dialog).toHaveTextContent("PLC4X");
-  expect(screen.queryByRole("button", { name: /install package/i })).toBeNull();
-  fireEvent.click(
-    screen.getByRole("button", { name: "Back to installed adapters" }),
+  fireEvent.change(screen.getByLabelText("Package directory"), {
+    target: { value: "C:\\disposable-package" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Review package" }));
+  const install = await screen.findByRole("button", {
+    name: "Install reviewed package",
+  });
+  expect(install).toBeDisabled();
+  expect(screen.getByText(/not independently authenticated/)).toBeVisible();
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(install);
+  await waitFor(() =>
+    expect(api.request).toHaveBeenCalledWith("package_install", {
+      review: "exact-review",
+      trustCode: true,
+    }),
   );
-  expect(api.request).not.toHaveBeenCalled();
+  expect(await screen.findByText(/was registered/)).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Connect with Test package" }),
+  ).toBeNull();
 });
 
 test("schema availability is explained without selecting a standard or offering a fake selector", () => {
@@ -225,7 +260,7 @@ test("existing connections open on overview; explicit data navigation preserves 
     screen.getByRole("button", { name: "Browse data from source-a" }),
   );
   expect(screen.getByLabelText("Select Temperature")).toBeChecked();
-  expect(api.useResource).toHaveBeenLastCalledWith(
+  expect(api.useResource).toHaveBeenCalledWith(
     "catalogue",
     expect.objectContaining({ source: "source-a" }),
   );

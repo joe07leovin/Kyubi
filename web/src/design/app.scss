@@ -1014,6 +1014,38 @@ button > .icon {
   flex-direction: column;
   gap: v(space-3);
 }
+.adapter-browser {
+  display: flex;
+  flex-direction: column;
+  gap: v(space-4);
+  margin-block: v(space-5);
+}
+.adapter-grid {
+  display: grid;
+  grid-template-columns: v(adapter-grid);
+  align-items: start;
+}
+.adapter-search,
+.package-import {
+  max-width: v(form-max);
+}
+.package-import,
+.package-import form,
+.package-review {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: v(space-4);
+}
+.package-review {
+  background: var(--surface);
+  border: v(border-width) solid var(--line);
+  padding: v(space-5);
+  border-radius: v(radius);
+}
+.package-digest {
+  overflow-wrap: anywhere;
+}
 .onboarding-item {
   display: flex;
   align-items: center;

@@ -36,6 +36,7 @@ macro_rules! text_id {
     };
 }
 
+pub mod adapter;
 pub mod alarm;
 pub mod backfill;
 pub mod business;

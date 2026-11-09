@@ -291,6 +291,9 @@ pub struct SupervisionPolicy {
 }
 include!(concat!(env!("OUT_DIR"), "/host_defaults.rs"));
 
+/// Package installation budgets, captured at management-host startup.
+pub type PackagesPolicy = crate::adapter::PackageLimits;
+
 /// Complete versioned policy value. Missing/unknown/invalid values fail closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -325,6 +328,8 @@ pub struct ConfigurationPolicy {
     pub supervision: SupervisionPolicy,
     /// Captured read-only inspection and formatting policy.
     pub inspection: InspectionPolicy,
+    /// Managed adapter installation and verification budgets.
+    pub packages: PackagesPolicy,
 }
 impl ConfigurationPolicy {
     /// Validate the complete snapshot against operator admission budgets and fixed representations.
@@ -342,6 +347,25 @@ impl ConfigurationPolicy {
         }
         let inspect = self.inspection;
         let byte_bound = self.admission.max_capacity.get();
+        let packages = self.packages;
+        if packages.document_bytes > packages.package_bytes
+            || packages.copy_chunk_bytes > packages.package_bytes
+            || packages.package_bytes > packages.installed_bytes
+            || packages.files > packages.scan_entries
+            || [
+                packages.document_bytes,
+                packages.copy_chunk_bytes,
+                packages.files,
+                packages.versions,
+                packages.scan_entries,
+            ]
+            .iter()
+            .any(|v| v.get() > byte_bound)
+            || packages.installed_bytes.get() as u128
+                > self.admission.max_database_bytes.get() as u128
+        {
+            return Err(ConfigurationError::Invalid);
+        }
         if inspect.page_records > inspect.scan_records
             || [
                 inspect.page_records,

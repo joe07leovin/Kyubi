@@ -10,6 +10,7 @@ const DEFAULTS: &str = include_str!("../../../config/runtime-defaults.toml");
 pub mod appearance;
 pub mod document;
 pub mod input;
+pub mod packages;
 pub mod setup;
 pub mod workspace_snapshot;
 
@@ -87,6 +88,73 @@ struct V5Policy {
     gateway: GatewayPolicy,
     supervision: SupervisionPolicy,
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct V6Policy {
+    runtime: RuntimePolicy,
+    ui: UiPolicy,
+    security: SecurityPolicy,
+    repository: RepositoryPolicy,
+    recovery: RecoveryPolicy,
+    planning: PlanningPolicy,
+    admission: AdmissionPolicy,
+    collector: CollectorPolicy,
+    storage: StoragePolicy,
+    ingress: IngressPolicy,
+    presentation: PresentationPolicy,
+    publishing: PublishingPolicy,
+    gateway: GatewayPolicy,
+    supervision: SupervisionPolicy,
+    inspection: InspectionPolicy,
+}
+fn legacy_packages(admission: AdmissionPolicy) -> Result<PackagesPolicy, ConfigurationError> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Frozen {
+        packages: PackagesPolicy,
+    }
+    let frozen: Frozen = toml::from_str(include_str!("../../../config/runtime-v6-packages.toml"))
+        .map_err(|_| ConfigurationError::Invalid)?;
+    // Newly introduced budgets fit the already-approved legacy envelope. Existing
+    // values are never expanded or rewritten, even on smaller deployments.
+    let mut packages = frozen.packages;
+    packages.installed_bytes = packages.installed_bytes.min(admission.max_database_bytes);
+    packages.package_bytes = packages.package_bytes.min(packages.installed_bytes);
+    packages.document_bytes = packages
+        .document_bytes
+        .min(packages.package_bytes)
+        .min(admission.max_capacity);
+    packages.copy_chunk_bytes = packages
+        .copy_chunk_bytes
+        .min(packages.package_bytes)
+        .min(admission.max_capacity);
+    packages.scan_entries = packages.scan_entries.min(admission.max_capacity);
+    packages.files = packages.files.min(packages.scan_entries);
+    packages.versions = packages.versions.min(admission.max_capacity);
+    Ok(packages)
+}
+fn extend_v6(old: V6Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
+    let policy = ConfigurationPolicy {
+        runtime: old.runtime,
+        ui: old.ui,
+        security: old.security,
+        repository: old.repository,
+        recovery: old.recovery,
+        planning: old.planning,
+        admission: old.admission,
+        collector: old.collector,
+        storage: old.storage,
+        ingress: old.ingress,
+        presentation: old.presentation,
+        publishing: old.publishing,
+        gateway: old.gateway,
+        supervision: old.supervision,
+        inspection: old.inspection,
+        packages: legacy_packages(old.admission)?,
+    };
+    policy.validate()?;
+    Ok(policy)
+}
 fn legacy_inspection() -> Result<InspectionPolicy, ConfigurationError> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -114,6 +182,7 @@ fn extend_v5(old: V5Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
         gateway: old.gateway,
         supervision: old.supervision,
         inspection: legacy_inspection()?,
+        packages: legacy_packages(old.admission)?,
     };
     policy.validate()?;
     Ok(policy)
@@ -146,6 +215,7 @@ fn extend_v4(old: V4Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
         gateway: old.gateway,
         supervision: legacy_supervision()?,
         inspection: legacy_inspection()?,
+        packages: legacy_packages(old.admission)?,
     };
     policy.validate()?;
     Ok(policy)
@@ -169,6 +239,7 @@ fn extend_host(old: V3Policy) -> Result<ConfigurationPolicy, ConfigurationError>
         gateway: frozen.gateway,
         supervision: legacy_supervision()?,
         inspection: legacy_inspection()?,
+        packages: legacy_packages(frozen.admission)?,
     };
     policy.validate()?;
     Ok(policy)
@@ -188,6 +259,9 @@ pub(crate) fn decode_legacy_policy(
     body: &[u8],
     version: u32,
 ) -> Result<ConfigurationPolicy, ConfigurationError> {
+    if version == 6 {
+        return extend_v6(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
+    }
     if version == 5 {
         return extend_v5(serde_json::from_slice(body).map_err(|_| ConfigurationError::Invalid)?);
     }
@@ -232,7 +306,8 @@ pub(crate) fn decode_policy(body: &[u8]) -> Result<ConfigurationPolicy, Configur
         policy.validate()?;
         return Ok(policy);
     }
-    decode_legacy_policy(body, 5)
+    decode_legacy_policy(body, 6)
+        .or_else(|_| decode_legacy_policy(body, 5))
         .or_else(|_| decode_legacy_policy(body, 4))
         .or_else(|_| decode_legacy_policy(body, 3))
         .or_else(|_| decode_legacy_policy(body, 2))
@@ -619,6 +694,42 @@ impl ConfigurationRepository for Database {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod compatibility_tests {
+    #[test]
+    fn v6_policy_retains_bytes_and_uses_frozen_package_limits() {
+        let policy = super::bootstrap_policy().unwrap();
+        let mut old = serde_json::to_value(policy).unwrap();
+        old.as_object_mut().unwrap().remove("packages");
+        let bytes = serde_json::to_vec(&old).unwrap();
+        let decoded = super::decode_legacy_policy(&bytes, 6).unwrap();
+        assert_eq!(
+            decoded.packages,
+            super::legacy_packages(policy.admission).unwrap()
+        );
+        let mut retained = serde_json::to_value(decoded).unwrap();
+        retained.as_object_mut().unwrap().remove("packages");
+        assert_eq!(retained, old);
+        let mut invalid = old;
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .insert("unknown_packages".into(), serde_json::json!({}));
+        assert!(super::decode_legacy_policy(&serde_json::to_vec(&invalid).unwrap(), 6).is_err());
+    }
+    #[test]
+    fn v6_small_deployment_keeps_its_original_admission_envelope() {
+        let policy = super::bootstrap_policy().unwrap();
+        let mut old = serde_json::to_value(policy).unwrap();
+        old.as_object_mut().unwrap().remove("packages");
+        old["admission"]["max_database_bytes"] = serde_json::json!(134217728);
+        let decoded = super::decode_legacy_policy(&serde_json::to_vec(&old).unwrap(), 6).unwrap();
+        assert_eq!(decoded.admission.max_database_bytes.get(), 134217728);
+        assert_eq!(decoded.packages.installed_bytes.get(), 134217728);
+        assert_eq!(decoded.packages.package_bytes.get(), 134217728);
+        decoded.validate().unwrap();
+        let mut retained = serde_json::to_value(decoded).unwrap();
+        retained.as_object_mut().unwrap().remove("packages");
+        assert_eq!(retained, old);
+    }
     use super::*;
     #[test]
     fn v4_revision_bytes_custom_values_and_hash_survive_supervision_extension() {
@@ -697,6 +808,7 @@ mod compatibility_tests {
             "gateway",
             "supervision",
             "inspection",
+            "packages",
         ] {
             body.as_object_mut().unwrap().remove(key);
         }
@@ -766,6 +878,7 @@ mod compatibility_tests {
             "gateway",
             "supervision",
             "inspection",
+            "packages",
         ] {
             interpreted.as_object_mut().unwrap().remove(key);
         }
@@ -829,6 +942,7 @@ mod compatibility_tests {
             "gateway",
             "supervision",
             "inspection",
+            "packages",
         ] {
             interpreted.as_object_mut().unwrap().remove(key);
         }
@@ -874,6 +988,7 @@ mod compatibility_tests {
         let first = db.snapshot().unwrap();
         let mut old = serde_json::to_value(policy).unwrap();
         old.as_object_mut().unwrap().remove("inspection");
+        old.as_object_mut().unwrap().remove("packages");
         let original = serde_json::to_vec(&old).unwrap();
         let old_hash = digest(None, &first.by, first.at, &original);
         db.db

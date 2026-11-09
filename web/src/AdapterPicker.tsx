@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { Adapter } from "./types";
-import { DetailDialog, Empty } from "./components";
+import { Empty, Message, Loading, Chip } from "./components";
 import { Icon } from "./icons";
+import { useResource } from "./api";
+import PackageImport, { type InstalledPackage } from "./PackageImport";
 
 /** Presents the registered implementations; never treats a description as installed code. */
 export default function AdapterPicker({
@@ -18,104 +20,145 @@ export default function AdapterPicker({
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [help, setHelp] = useState(false);
-  const matching = adapters.filter((adapter) =>
-    `${adapter.label} ${adapter.description} ${adapter.id}`
+  const packages = useResource<{ packages: InstalledPackage[] }>(
+    "package_list",
+    {},
+  );
+  const [receipt, setReceipt] = useState<InstalledPackage>();
+  const entries: { adapter: Adapter; package?: InstalledPackage }[] = [
+    ...adapters.map((adapter) => ({ adapter })),
+    ...(packages.data?.packages || []).map((p) => ({
+      adapter: p.manifest.setup,
+      package: p,
+    })),
+  ];
+  const matching = entries.filter(({ adapter, package: p }) =>
+    `${adapter.label} ${adapter.description} ${adapter.id} ${p?.manifest.protocols.join(" ") || ""}`
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
   const visible = matching.slice(page * limit, (page + 1) * limit);
   return (
-    <div className="onboarding">
-      <p className="secondary">Choose an installed adapter to get started.</p>
-      <label>
-        Search adapters
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPage(0);
+    <div className="adapter-browser">
+      {help ? (
+        <PackageImport
+          disabled={disabled}
+          close={() => setHelp(false)}
+          installed={(value) => {
+            setReceipt(value);
+            setHelp(false);
+            packages.reload();
           }}
-          placeholder="Search by name or capability"
         />
-      </label>
-      <section aria-label="Installed adapters" className="onboarding-list">
-        {visible.map((adapter) => (
-          <article className="onboarding-item" key={adapter.id}>
-            <div>
-              <h2>{adapter.label}</h2>
-              <p className="secondary">{adapter.description}</p>
-            </div>
-            <button
-              className="primary"
-              disabled={disabled}
-              aria-label={`Connect with ${adapter.label}`}
-              onClick={() => choose(adapter)}
-            >
-              Connect <Icon name="configure" />
+      ) : (
+        <>
+          <header className="section-title">
+            <h2>Installed adapters</h2>
+            <button disabled={disabled} onClick={() => setHelp(true)}>
+              Import package
             </button>
-          </article>
-        ))}
-        {!matching.length && (
-          <Empty
-            title={
-              adapters.length
-                ? "No adapters match"
-                : "No installed adapters available"
-            }
-            action={
-              query ? (
-                <button onClick={() => setQuery("")}>Clear search</button>
-              ) : undefined
-            }
-          >
-            {adapters.length
-              ? "Try another name or clear the search."
-              : "Check the workspace notice or ask your administrator to register a supported adapter."}
-          </Empty>
-        )}
-      </section>
-      {matching.length > limit && (
-        <nav className="pagination" aria-label="Adapter pages">
-          <button disabled={!page} onClick={() => setPage(page - 1)}>
-            Previous adapters
-          </button>
-          <span>
-            {page * limit + 1}–{Math.min((page + 1) * limit, matching.length)}{" "}
-            of {matching.length}
-          </span>
-          <button
-            disabled={(page + 1) * limit >= matching.length}
-            onClick={() => setPage(page + 1)}
-          >
-            Next adapters
-          </button>
-        </nav>
-      )}
-      <div className="onboarding-secondary">
-        <span className="secondary">Can’t find your adapter?</span>
-        <button className="text-button" onClick={() => setHelp(true)}>
-          Add an adapter
-        </button>
-      </div>
-      {help && (
-        <DetailDialog title="Add an adapter" close={() => setHelp(false)}>
-          <h3>Adapter installation is not available in this copy</h3>
-          <p>
-            The installed list comes from Kyubi’s registered implementations.
-            Ask your administrator to register a supported implementation, then
-            restart web to refresh the list.
+          </header>
+          <p className="secondary">
+            Choose an installed adapter to get started.
           </p>
-          <p>
-            External driver libraries such as PLC4X need a compatible Kyubi
-            bridge. That bridge and package installation are not implemented
-            here. Adding a library or a declaration file alone does not make an
-            adapter usable.
-          </p>
-          <button onClick={() => setHelp(false)}>
-            Back to installed adapters
-          </button>
-        </DetailDialog>
+          <label className="adapter-search">
+            Search adapters
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(0);
+              }}
+              placeholder="Search by name or capability"
+            />
+          </label>
+          {packages.loading && <Loading>Checking installed packages…</Loading>}
+          {packages.error && (
+            <Message error>
+              {packages.error}
+              <button onClick={packages.reload}>Retry package list</button>
+            </Message>
+          )}
+          {receipt && (
+            <Message expanded summary="Package installed">
+              {receipt.manifest.setup.label} {receipt.manifest.version} was
+              registered. Connection activation is not yet available for
+              external packages.
+            </Message>
+          )}
+          <section
+            aria-label="Installed adapters"
+            className="onboarding-list adapter-grid"
+          >
+            {visible.map(({ adapter, package: p }) => (
+              <article
+                className="onboarding-item"
+                key={p?.digest || adapter.id}
+              >
+                <div>
+                  <h2>{adapter.label}</h2>
+                  <p className="secondary">{adapter.description}</p>
+                  {p && (
+                    <>
+                      <Chip>Package installed · {p.manifest.version}</Chip>
+                      <p className="secondary">
+                        This host cannot yet activate external package
+                        connections.
+                      </p>
+                    </>
+                  )}
+                </div>
+                {!p && (
+                  <button
+                    className="primary"
+                    disabled={disabled}
+                    aria-label={`Connect with ${adapter.label}`}
+                    onClick={() => choose(adapter)}
+                  >
+                    Connect <Icon name="configure" />
+                  </button>
+                )}
+              </article>
+            ))}
+            {!matching.length && !packages.loading && (
+              <Empty
+                title={
+                  entries.length
+                    ? "No adapters match"
+                    : "No installed adapters available"
+                }
+                action={
+                  query ? (
+                    <button onClick={() => setQuery("")}>Clear search</button>
+                  ) : undefined
+                }
+              >
+                {entries.length
+                  ? "Try another name or clear the search."
+                  : "Import a compatible package or check the workspace notice."}
+              </Empty>
+            )}
+          </section>
+          {matching.length > limit && (
+            <nav className="pagination" aria-label="Adapter pages">
+              <button disabled={!page} onClick={() => setPage(page - 1)}>
+                Previous adapters
+              </button>
+              <span>
+                {page * limit + 1}–
+                {Math.min((page + 1) * limit, matching.length)} of{" "}
+                {matching.length}
+              </span>
+              <button
+                disabled={(page + 1) * limit >= matching.length}
+                onClick={() => setPage(page + 1)}
+              >
+                Next adapters
+              </button>
+            </nav>
+          )}
+        </>
       )}
     </div>
   );

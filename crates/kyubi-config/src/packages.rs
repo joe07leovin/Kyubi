@@ -1,0 +1,667 @@
+//! Explicitly reviewed local packages. Installation never executes package code.
+use kyubi_core::adapter::*;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+
+const REGISTRY: &str = "installed.toml";
+const OBJECTS: &str = "objects";
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Registry {
+    packages: Vec<InstalledAdapter>,
+}
+
+/// Filesystem implementation of the package port. Budgets are captured by its owner.
+pub struct DirectoryPackages {
+    root: PathBuf,
+    limits: PackageLimits,
+}
+
+fn hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+fn io<T>(result: std::io::Result<T>) -> Result<T, String> {
+    result.map_err(|error| format!("Package storage operation failed ({:?}, OS {:?}); inspect storage access and pending imports", error.kind(), error.raw_os_error()))
+}
+
+fn directory(path: &Path) -> Result<(), String> {
+    let metadata = io(fs::symlink_metadata(path))?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("Managed package directory must be a directory without links".into());
+    }
+    Ok(())
+}
+
+fn ensure_directory(path: &Path) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => directory(path)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            io(kyubi_fs::create_dir_durable(path))?;
+            directory(path)?;
+        }
+        Err(error) => return io(Err(error)),
+    }
+    io(kyubi_fs::private_directory(path))
+}
+
+impl DirectoryPackages {
+    /// Open managed storage at an absolute operator-selected location.
+    pub fn new(root: PathBuf, limits: PackageLimits) -> Result<Self, String> {
+        if !root.is_absolute() {
+            return Err("Package storage must be absolute".into());
+        }
+        Ok(Self { root, limits })
+    }
+
+    fn registry(&self) -> Result<(Registry, String), String> {
+        match fs::symlink_metadata(&self.root) {
+            Ok(_) => directory(&self.root)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Registry::default(), "absent".into()));
+            }
+            Err(error) => return io(Err(error)),
+        }
+        let path = self.root.join(REGISTRY);
+        let raw = match crate::input::read_bounded(&path, self.limits.document_bytes) {
+            Ok(raw) => raw,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Registry::default(), "absent".into()));
+            }
+            Err(_) => return Err("Cannot read package registry".into()),
+        };
+        let text = std::str::from_utf8(&raw).map_err(|_| "Invalid package registry encoding")?;
+        let registry: Registry = crate::input::parse_toml(text).map_err(|e| e.to_string())?;
+        if registry.packages.len() > self.limits.versions.get() {
+            return Err("Package registry exceeds the configured version budget".into());
+        }
+        let mut identities = std::collections::BTreeSet::new();
+        for package in &registry.packages {
+            directory(&self.root.join(OBJECTS))?;
+            package.manifest.validate(self.limits)?;
+            if !identities.insert((&package.manifest.id, &package.manifest.version))
+                || package.digest.parse::<kyubi_core::Hash32>().is_err()
+                || package.digest != package.digest.to_ascii_lowercase()
+            {
+                return Err("Invalid or repeated package registration".into());
+            }
+            let actual = self.capture(&self.root.join(OBJECTS).join(&package.digest))?;
+            if actual.digest != package.digest
+                || actual.bytes != package.bytes
+                || toml::to_string(&actual.manifest).ok() != toml::to_string(&package.manifest).ok()
+            {
+                return Err("Installed package integrity check failed".into());
+            }
+        }
+        Ok((registry, hash(&raw)))
+    }
+
+    fn regular(&self, root: &Path, relative: &str) -> Result<PathBuf, String> {
+        if !package_path(relative) {
+            return Err("Invalid package path".into());
+        }
+        let mut path = root.to_path_buf();
+        if !io(fs::symlink_metadata(root))?.is_dir()
+            || io(fs::symlink_metadata(root))?.file_type().is_symlink()
+        {
+            return Err("Package directory must not be a link".into());
+        }
+        for part in relative.split('/') {
+            path.push(part);
+            if io(fs::symlink_metadata(&path))?.file_type().is_symlink() {
+                return Err("Package links are not supported".into());
+            }
+        }
+        if !io(fs::symlink_metadata(&path))?.is_file() {
+            return Err("Package artifact must be a regular file".into());
+        }
+        Ok(path)
+    }
+
+    fn artifact(
+        &self,
+        path: &Path,
+        expected: &PackageFile,
+        mut output: Option<&mut File>,
+    ) -> Result<(), String> {
+        let mut input = io(File::open(path))?;
+        let mut buffer = vec![0; self.limits.copy_chunk_bytes.get()];
+        let mut digest = Sha256::new();
+        let mut bytes = 0_u64;
+        loop {
+            let count = io(input.read(&mut buffer))?;
+            if count == 0 {
+                break;
+            }
+            bytes = bytes
+                .checked_add(count as u64)
+                .ok_or("Package length overflow")?;
+            if bytes > expected.bytes {
+                return Err("Package artifact length changed".into());
+            }
+            digest.update(&buffer[..count]);
+            if let Some(file) = output.as_mut() {
+                io(file.write_all(&buffer[..count]))?;
+            }
+        }
+        let actual: String = digest
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        if bytes != expected.bytes || actual != expected.sha256 {
+            return Err(
+                "Package artifact hash or length differs from the reviewed inventory".into(),
+            );
+        }
+        Ok(())
+    }
+
+    fn capture(&self, source: &Path) -> Result<InstalledAdapter, String> {
+        let manifest_path = self.regular(source, MANIFEST_FILE)?;
+        let raw = io(crate::input::read_bounded(
+            &manifest_path,
+            self.limits.document_bytes,
+        ))?;
+        let text = std::str::from_utf8(&raw).map_err(|_| "Invalid manifest encoding")?;
+        let manifest: AdapterManifest =
+            crate::input::parse_toml(text).map_err(|e| e.to_string())?;
+        manifest.validate(self.limits)?;
+        let mut bytes = raw.len() as u64;
+        for file in &manifest.files {
+            bytes = bytes
+                .checked_add(file.bytes)
+                .ok_or("Package length overflow")?;
+            if bytes > self.limits.package_bytes.get() as u64 {
+                return Err("Package byte budget exceeded".into());
+            }
+            self.artifact(&self.regular(source, &file.path)?, file, None)?;
+        }
+        Ok(InstalledAdapter {
+            manifest,
+            digest: hash(&raw),
+            bytes,
+        })
+    }
+
+    fn proposed(&self, source: &str) -> Result<(Registry, PackageReview), String> {
+        let path = Path::new(source);
+        if !path.is_absolute() {
+            return Err("Choose an absolute package directory".into());
+        }
+        let (registry, expected) = self.registry()?;
+        let package = self.capture(path)?;
+        if registry.packages.iter().any(|p| {
+            p.manifest.id == package.manifest.id
+                && p.manifest.version == package.manifest.version
+                && p.digest != package.digest
+        }) {
+            return Err(
+                "This adapter version is already registered with different contents".into(),
+            );
+        }
+        // Length-delimited fields prevent ambiguity; this is a review format domain.
+        let review = hash(
+            &serde_json::to_vec(&(
+                "kyubi-package-review-v1",
+                source,
+                &expected,
+                &package.digest,
+            ))
+            .map_err(|_| "Cannot encode package review")?,
+        );
+        Ok((
+            registry,
+            PackageReview {
+                package,
+                expected,
+                review,
+            },
+        ))
+    }
+
+    fn retained_usage(&self, root: &Path) -> Result<(u64, usize), String> {
+        let mut directories = vec![root.to_path_buf()];
+        let mut entries = 0_usize;
+        let mut bytes = 0_u64;
+        while let Some(directory) = directories.pop() {
+            for entry in io(fs::read_dir(directory))? {
+                entries = entries
+                    .checked_add(1)
+                    .ok_or("Package entry count overflow")?;
+                if entries > self.limits.scan_entries.get() {
+                    return Err("Package storage entry budget exceeded".into());
+                }
+                let entry = io(entry)?;
+                let metadata = io(fs::symlink_metadata(entry.path()))?;
+                if metadata.file_type().is_symlink() {
+                    return Err("Managed package storage contains a link".into());
+                }
+                if metadata.is_dir() {
+                    directories.push(entry.path());
+                } else if metadata.is_file() {
+                    bytes = bytes
+                        .checked_add(metadata.len())
+                        .ok_or("Package storage size overflow")?;
+                    if bytes > self.limits.installed_bytes.get() as u64 {
+                        return Err("Package storage byte budget exceeded".into());
+                    }
+                } else {
+                    return Err("Managed package storage contains a nonregular entry".into());
+                }
+            }
+        }
+        Ok((bytes, entries))
+    }
+
+    fn object_entries(&self, manifest: &AdapterManifest) -> Result<usize, String> {
+        // The wrapper directory and manifest are filesystem entries too.
+        let mut names = std::collections::BTreeSet::from([String::new(), MANIFEST_FILE.to_owned()]);
+        for file in &manifest.files {
+            let mut prefix = String::new();
+            for part in file.path.split('/') {
+                if !prefix.is_empty() {
+                    prefix.push('/');
+                }
+                prefix.push_str(part);
+                names.insert(prefix.to_ascii_lowercase());
+                if names.len() > self.limits.scan_entries.get() {
+                    return Err("Package directory inventory exceeds the entry budget".into());
+                }
+            }
+        }
+        Ok(names.len())
+    }
+}
+
+impl PackageRepository for DirectoryPackages {
+    fn installed(&self) -> Result<Vec<InstalledAdapter>, String> {
+        self.registry().map(|r| r.0.packages)
+    }
+    fn review(&self, source: &str) -> Result<PackageReview, String> {
+        self.proposed(source).map(|r| r.1)
+    }
+    fn install(&mut self, source: &str, review: &str) -> Result<InstalledAdapter, String> {
+        ensure_directory(&self.root)?;
+        let registry_path = self.root.join(REGISTRY);
+        let _lease = io(kyubi_fs::FileLease::acquire(&registry_path))?;
+        let (mut registry, proposal) = self.proposed(source)?;
+        if proposal.review != review {
+            return Err("Package or registry changed; review again".into());
+        }
+        if registry
+            .packages
+            .iter()
+            .any(|p| p.digest == proposal.package.digest)
+        {
+            return Ok(proposal.package);
+        }
+        if registry.packages.len() >= self.limits.versions.get() {
+            return Err("Installed version budget reached".into());
+        }
+        let objects = self.root.join(OBJECTS);
+        ensure_directory(&objects)?;
+        let destination = objects.join(&proposal.package.digest);
+        // Existing orphan content is never overwritten. Exact verified objects may be reconciled.
+        if !destination
+            .try_exists()
+            .map_err(|_| "Cannot inspect package destination")?
+        {
+            let (retained, entries) = self.retained_usage(&objects)?;
+            let added = self.object_entries(&proposal.package.manifest)?;
+            if entries
+                .checked_add(added)
+                .is_none_or(|sum| sum > self.limits.scan_entries.get())
+            {
+                return Err("Package storage entry budget reached".into());
+            }
+            if retained
+                .checked_add(proposal.package.bytes)
+                .is_none_or(|sum| sum > self.limits.installed_bytes.get() as u64)
+            {
+                return Err(
+                    "Package storage byte budget reached; existing objects are preserved".into(),
+                );
+            }
+            let stage = objects.join(format!("{}.pending", proposal.package.digest));
+            io(fs::create_dir(&stage))?;
+            io(kyubi_fs::private_directory(&stage))?;
+            let raw = io(crate::input::read_bounded(
+                &self.regular(Path::new(source), MANIFEST_FILE)?,
+                self.limits.document_bytes,
+            ))?;
+            if hash(&raw) != proposal.package.digest {
+                return Err("Manifest changed; review again".into());
+            }
+            let mut manifest = io(OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(stage.join(MANIFEST_FILE)))?;
+            io(kyubi_fs::owner_only(&stage.join(MANIFEST_FILE)))?;
+            io(manifest.write_all(&raw))?;
+            io(manifest.sync_all())?;
+            drop(manifest);
+            for artifact in &proposal.package.manifest.files {
+                let output_path = stage.join(&artifact.path);
+                if let Some(parent) = output_path.parent() {
+                    io(kyubi_fs::create_dir_durable(parent))?;
+                    io(kyubi_fs::private_directory(parent))?;
+                }
+                let mut output = io(OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&output_path))?;
+                io(kyubi_fs::owner_only(&output_path))?;
+                self.artifact(
+                    &self.regular(Path::new(source), &artifact.path)?,
+                    artifact,
+                    Some(&mut output),
+                )?;
+                io(output.sync_all())?;
+            }
+            self.capture(&stage)?;
+            io(kyubi_fs::sync_dir(&stage))?;
+            io(kyubi_fs::rename(&stage, &destination))?;
+            io(kyubi_fs::sync_dir(&objects))?;
+        }
+        let actual = self.capture(&destination)?;
+        if actual.digest != proposal.package.digest {
+            return Err("Installed object integrity mismatch".into());
+        }
+        registry.packages.push(actual.clone());
+        if self.registry()?.1 != proposal.expected {
+            return Err("Package registry changed during installation; review again".into());
+        }
+        let encoded = toml::to_string(&registry).map_err(|_| "Cannot encode package registry")?;
+        if encoded.len() > self.limits.document_bytes.get() {
+            return Err("Package registry document budget reached".into());
+        }
+        let pending = self.root.join("installed.toml.pending");
+        let mut output = io(OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&pending))?;
+        io(kyubi_fs::owner_only(&pending))?;
+        io(output.write_all(encoded.as_bytes()))?;
+        io(output.sync_all())?;
+        drop(output);
+        io(kyubi_fs::rename(&pending, &registry_path))?;
+        io(kyubi_fs::sync_dir(&self.root))?;
+        Ok(actual)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kyubi_core::connection_setup::SetupAdapter;
+    use std::num::NonZeroUsize;
+
+    fn limits() -> PackageLimits {
+        let nz = |n| NonZeroUsize::new(n).unwrap();
+        PackageLimits {
+            document_bytes: nz(65536),
+            package_bytes: nz(131072),
+            files: nz(8),
+            installed_bytes: nz(524288),
+            versions: nz(4),
+            copy_chunk_bytes: nz(7),
+            scan_entries: nz(64),
+        }
+    }
+    fn candidate(root: &Path, id: &str) -> PathBuf {
+        let path = root.join(id);
+        fs::create_dir(&path).unwrap();
+        let artifact = b"disposable bridge bytes, deliberately never executed";
+        fs::write(path.join("bridge.jar"), artifact).unwrap();
+        let manifest = AdapterManifest {
+            format_version: PACKAGE_VERSION,
+            id: id.into(),
+            version: "1.0.0".into(),
+            publisher: "fixture".into(),
+            contract: "source-v1".into(),
+            protocols: vec!["fixture".into()],
+            platforms: vec!["portable".into()],
+            resources: ResourceKind::Signals,
+            capabilities: vec![ReadCapability::Read],
+            setup: SetupAdapter {
+                id: id.into(),
+                label: "Fixture".into(),
+                description: "Not an executable adapter".into(),
+                fields: vec![kyubi_core::connection_setup::SetupField {
+                    id: "endpoint".into(),
+                    label: "Endpoint".into(),
+                    help: "Fixture only".into(),
+                    required: true,
+                    max_bytes: NonZeroUsize::new(256).unwrap(),
+                    kind: kyubi_core::connection_setup::SetupValueKind::Text,
+                    default: None,
+                }],
+                actions: vec![],
+            },
+            entry: EntryPoint::Runtime {
+                runtime: "java".into(),
+                artifact: "bridge.jar".into(),
+                arguments: vec![],
+            },
+            files: vec![PackageFile {
+                path: "bridge.jar".into(),
+                sha256: hash(artifact),
+                bytes: artifact.len() as u64,
+            }],
+        };
+        fs::write(
+            path.join(MANIFEST_FILE),
+            toml::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        path
+    }
+    #[test]
+    fn package_install_is_explicit_idempotent_and_reopens_verified_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let mut store = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        assert!(store.installed().unwrap().is_empty());
+        assert!(
+            store
+                .install(source.to_str().unwrap(), "unreviewed")
+                .is_err()
+        );
+        let installed = store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let again = store.review(source.to_str().unwrap()).unwrap();
+        assert_eq!(
+            store
+                .install(source.to_str().unwrap(), &again.review)
+                .unwrap()
+                .digest,
+            installed.digest
+        );
+        let reopened = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        assert_eq!(reopened.installed().unwrap().len(), 1);
+        fs::write(
+            root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
+            b"tampered",
+        )
+        .unwrap();
+        assert!(reopened.installed().is_err());
+    }
+    #[test]
+    fn package_review_is_invalidated_by_another_registration() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = candidate(dir.path(), "fixture-a");
+        let b = candidate(dir.path(), "fixture-b");
+        let mut store = DirectoryPackages::new(dir.path().join("managed"), limits()).unwrap();
+        let ra = store.review(a.to_str().unwrap()).unwrap();
+        let rb = store.review(b.to_str().unwrap()).unwrap();
+        store.install(b.to_str().unwrap(), &rb.review).unwrap();
+        assert!(store.install(a.to_str().unwrap(), &ra.review).is_err());
+        assert_eq!(store.installed().unwrap().len(), 1);
+    }
+    #[test]
+    fn package_modified_after_review_never_registers() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let mut store = DirectoryPackages::new(dir.path().join("managed"), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        fs::write(source.join("bridge.jar"), b"replacement").unwrap();
+        assert!(
+            store
+                .install(source.to_str().unwrap(), &review.review)
+                .is_err()
+        );
+        assert!(store.installed().unwrap().is_empty());
+    }
+    #[test]
+    fn package_storage_accounts_for_interrupted_staging_without_deleting_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let orphan = root.join(OBJECTS).join("orphan.pending");
+        fs::create_dir_all(&orphan).unwrap();
+        fs::write(orphan.join("partial"), vec![0; 5000]).unwrap();
+        let mut policy = limits();
+        policy.installed_bytes = NonZeroUsize::new(5000).unwrap();
+        let mut store = DirectoryPackages::new(root, policy).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        assert!(
+            store
+                .install(source.to_str().unwrap(), &review.review)
+                .is_err()
+        );
+        assert!(store.installed().unwrap().is_empty());
+        assert!(orphan.join("partial").exists());
+    }
+    #[test]
+    fn package_paths_reject_portable_escape_and_device_names() {
+        for path in [
+            "../bridge",
+            "/bridge",
+            "a//b",
+            "a\\b",
+            "C:bridge",
+            "con.txt",
+            "a/COM1.jar",
+            "LPT9",
+            "a.",
+            "a?b",
+            "a|b",
+        ] {
+            assert!(!package_path(path), "{path}");
+        }
+        for path in ["bridge.jar", "lib/a-b_1.jar", "com10.jar"] {
+            assert!(package_path(path));
+        }
+    }
+    #[test]
+    fn package_version_conflicts_and_corrupt_registry_never_replace_a_registration() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let mut store = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let original = fs::read(root.join(REGISTRY)).unwrap();
+        let manifest_path = source.join(MANIFEST_FILE);
+        let mut manifest: AdapterManifest =
+            crate::input::parse_toml(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+        manifest.publisher = "different publisher".into();
+        fs::write(manifest_path, toml::to_string(&manifest).unwrap()).unwrap();
+        assert!(store.review(source.to_str().unwrap()).is_err());
+        assert_eq!(fs::read(root.join(REGISTRY)).unwrap(), original);
+        fs::write(root.join(REGISTRY), b"not valid = [").unwrap();
+        assert!(store.installed().is_err());
+        assert!(store.review(source.to_str().unwrap()).is_err());
+        assert_eq!(fs::read(root.join(REGISTRY)).unwrap(), b"not valid = [");
+    }
+    #[test]
+    fn package_manifest_refuses_unknown_fields_contracts_and_missing_artifacts() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let store = DirectoryPackages::new(dir.path().join("managed"), limits()).unwrap();
+        let path = source.join(MANIFEST_FILE);
+        let raw = fs::read_to_string(&path).unwrap();
+        fs::write(&path, format!("unknown = true\n{raw}")).unwrap();
+        assert!(store.review(source.to_str().unwrap()).is_err());
+        let mut manifest: AdapterManifest = crate::input::parse_toml(&raw).unwrap();
+        manifest.contract = "source-v2".into();
+        fs::write(&path, toml::to_string(&manifest).unwrap()).unwrap();
+        assert!(store.review(source.to_str().unwrap()).is_err());
+        fs::write(&path, raw).unwrap();
+        fs::remove_file(source.join("bridge.jar")).unwrap();
+        assert!(store.review(source.to_str().unwrap()).is_err());
+    }
+    #[test]
+    fn package_install_refuses_a_busy_registry_without_queuing() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        fs::create_dir(&root).unwrap();
+        let mut store = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        let _other = kyubi_fs::FileLease::acquire(&root.join(REGISTRY)).unwrap();
+        assert!(
+            store
+                .install(source.to_str().unwrap(), &review.review)
+                .is_err()
+        );
+        assert!(store.installed().unwrap().is_empty());
+    }
+    #[test]
+    fn package_entry_budget_is_checked_before_creating_staging_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let mut policy = limits();
+        policy.scan_entries = NonZeroUsize::new(2).unwrap();
+        let mut store = DirectoryPackages::new(root.clone(), policy).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        assert!(
+            store
+                .install(source.to_str().unwrap(), &review.review)
+                .is_err()
+        );
+        assert_eq!(fs::read_dir(root.join(OBJECTS)).unwrap().count(), 0);
+        assert!(store.installed().unwrap().is_empty());
+    }
+    #[test]
+    fn package_application_requires_exact_review_and_code_trust_and_replays_safely() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "fixture-a");
+        let root = dir.path().join("managed");
+        let store = DirectoryPackages::new(root.clone(), limits()).unwrap();
+        let mut application = kyubi_integration::PackageManager::new(Box::new(store));
+        let review = application.review(source.to_str().unwrap()).unwrap();
+        assert!(application.install(&review.review, false).is_err());
+        assert!(application.installed().unwrap().is_empty());
+        application.cancel();
+        assert!(application.install(&review.review, true).is_err());
+        let review = application.review(source.to_str().unwrap()).unwrap();
+        let installed = application.install(&review.review, true).unwrap();
+        assert_eq!(
+            application.install(&review.review, true).unwrap().digest,
+            installed.digest
+        );
+        assert_eq!(application.installed().unwrap().len(), 1);
+        fs::write(
+            root.join(OBJECTS).join(installed.digest).join("bridge.jar"),
+            b"tampered",
+        )
+        .unwrap();
+        assert!(application.install(&review.review, true).is_err());
+    }
+}

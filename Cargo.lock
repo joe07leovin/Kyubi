@@ -2041,6 +2041,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-fs",
  "kyubi-ingest-json",
+ "kyubi-integration",
  "kyubi-mapping-csv",
  "kyubi-mapping-xlsx",
  "kyubi-mqtt",
@@ -2105,6 +2106,7 @@ version = "0.1.0"
 dependencies = [
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-integration",
  "kyubi-wal",
  "rusqlite",
  "serde",
@@ -2207,6 +2209,13 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml",
+]
+
+[[package]]
+name = "kyubi-integration"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
 ]
 
 [[package]]
@@ -2346,6 +2355,7 @@ dependencies = [
  "axum",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-integration",
  "rand 0.8.8",
  "reqwest",
  "rusqlite",

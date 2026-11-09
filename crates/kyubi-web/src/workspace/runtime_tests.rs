@@ -95,6 +95,7 @@ fn runtime_fixture() -> (Services, Arc<AtomicUsize>, tempfile::TempDir) {
     let policy = Policy::parse(crate::policy::DEFAULTS).unwrap();
     let services = Services::new(
         Ports {
+            packages: Err("No package fixture".into()),
             editable: true,
             workspace: Ok(Box::new(SettingsPort {
                 starts: starts.clone(),
