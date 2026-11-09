@@ -1,14 +1,17 @@
 # Kyubi delivery roadmap
 
 Current operator checkpoint (2026-11-09): the connection-setup repair was delivered;
-the walkthrough exposed broader presentation debt. The approved
-[all-workspace S1–S8 story](stories/2026-11-08-009-tui-visual-contract.md) has been implemented and verified for its scoped visual contract. Resume the
-operator walkthrough next. It does not close
-configuration, installed adapters or generic business setup.
+the user rejected the subsequent S1–S8 visual outcome as crowded and unclear.
+Functional checks in [PASS-009](stories/2026-11-08-009-tui-visual-contract.md)
+do not establish accepted UX. Product implementation is paused for
+[operator journey groundwork](stories/2026-11-09-001-operator-ux-groundwork.md):
+source-backed inventory and an isolated clickable design. No production browser
+migration is approved. Configuration, installed adapters and generic business
+setup remain unfinished.
 
 ```mermaid
 flowchart LR
-    DEMO["Current checkpoint: S1–S8 shared TUI redesign and verification"] --> RECHECK["Repeat operator walkthrough"]
+    DEMO["Current checkpoint: S1–S8 visual acceptance rejected"] --> RECHECK["Judge operator journey prototype before implementation"]
     RECHECK --> CONFIG["1 Configuration closure: unfinished"]
     CONFIG --> ADAPTER["2 Installed adapter lifecycle: unfinished"]
     ADAPTER --> BUSINESS["3 Native business connections"]

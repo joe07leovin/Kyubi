@@ -204,3 +204,11 @@ claimed. Parent configuration closure, schema provenance and generic business
 setup/write-back remain unfinished. Delivery is the containing coherent commit
 and scoped feature tag on the verified private main origin; no milestone-wide
 completion or universal automated agent enforcement is implied.
+
+## Subsequent user acceptance — 2026-11-09
+
+The user rejected the delivered visual result: typography, crowded information,
+weak contrast and confusing stale status. Functional and source checks above remain
+historical evidence; the operator/TUI outcome is not accepted. Resume UX discussion
+in [the groundwork story](2026-11-09-001-operator-ux-groundwork.md). Do not cite
+this pass's earlier PASS line as current user approval or configuration closure.

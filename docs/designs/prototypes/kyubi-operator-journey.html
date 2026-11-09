@@ -1,0 +1,189 @@
+<div id="kyubi-journey" aria-label="Kyubi operator journey design preview">
+  <style>
+    #kyubi-journey { color-scheme:light dark; --k-bg:light-dark(#fafafa,#14171d); --k-surface:light-dark(#fff,#1c2028); --k-fg:light-dark(#20252b,#e9edf2); --k-secondary:light-dark(#58636e,#b1bac6); --k-line:light-dark(#dce1e6,#353c47); --k-accent:light-dark(#276252,#9bd0bd); --k-action:light-dark(#214f44,#a5d9c6); --k-action-text:light-dark(#fff,#132820); --k-error:light-dark(#a83c28,#ffad98); font-family:system-ui,sans-serif; color:var(--k-fg); background:var(--k-bg); border-radius:12px; overflow-wrap:anywhere; }
+    #kyubi-journey * { box-sizing:border-box; }
+    #kyubi-journey [hidden] { display:none !important; }
+    #kyubi-journey .k-bar { display:flex; gap:24px; align-items:center; flex-wrap:wrap; padding:20px 28px; border-bottom:1px solid var(--k-line); }
+    #kyubi-journey .k-brand { font-size:20px; font-weight:500; letter-spacing:-.4px; }
+    #kyubi-journey .k-note { color:var(--k-secondary); font-size:13px; }
+    #kyubi-journey .k-main { padding:28px; max-width:960px; margin:auto; }
+    #kyubi-journey .k-path { color:var(--k-secondary); font-size:13px; margin-bottom:24px; }
+    #kyubi-journey h1 { font-size:28px; line-height:1.2; font-weight:500; letter-spacing:-.6px; margin:0 0 10px; }
+    #kyubi-journey h2 { font-size:17px; font-weight:500; margin:0 0 12px; }
+    #kyubi-journey p { margin:0; line-height:1.55; }
+    #kyubi-journey .k-intro { color:var(--k-secondary); max-width:660px; margin-bottom:28px; }
+    #kyubi-journey .k-layout { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:36px; }
+    #kyubi-journey .k-fields { display:grid; gap:20px; }
+    #kyubi-journey label { display:block; font-size:14px; font-weight:500; }
+    #kyubi-journey input:not([type=checkbox]), #kyubi-journey select { width:100%; margin-top:7px; background:var(--k-surface); color:var(--k-fg); border:1px solid var(--k-line); border-radius:7px; padding:11px 12px; font:inherit; font-weight:400; min-width:0; }
+    #kyubi-journey input[type=checkbox] { width:18px; height:18px; accent-color:var(--k-action); flex-shrink:0; }
+    #kyubi-journey .k-check { display:flex; align-items:center; gap:10px; font-weight:400; }
+    #kyubi-journey button { font:inherit; font-size:14px; font-weight:500; padding:10px 16px; border-radius:7px; border:1px solid var(--k-line); background:var(--k-surface); color:var(--k-fg); cursor:pointer; min-height:42px; }
+    #kyubi-journey button.k-primary { background:var(--k-action); border-color:var(--k-action); color:var(--k-action-text); }
+    #kyubi-journey button:disabled { cursor:default; opacity:.55; }
+    #kyubi-journey .k-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:30px; padding-top:20px; border-top:1px solid var(--k-line); }
+    #kyubi-journey .k-summary { background:var(--k-surface); border:1px solid var(--k-line); border-radius:10px; padding:20px; align-self:start; }
+    #kyubi-journey .k-status { display:flex; gap:8px; align-items:center; font-weight:500; margin-bottom:10px; }
+    #kyubi-journey .k-dot { width:9px; height:9px; border-radius:50%; background:light-dark(#986019,#e5b971); flex-shrink:0; }
+    #kyubi-journey .k-good { background:var(--k-accent); }
+    #kyubi-journey .k-row { padding:15px 0; border-bottom:1px solid var(--k-line); display:flex; justify-content:space-between; gap:16px; align-items:center; }
+    #kyubi-journey .k-row:last-child { border-bottom:0; }
+    #kyubi-journey .k-data-label { display:block; color:var(--k-secondary); font-size:13px; margin-top:5px; font-weight:400; }
+    #kyubi-journey .k-search { margin-bottom:14px; }
+    #kyubi-journey .k-inline { display:flex; align-items:center; flex-wrap:wrap; gap:12px; justify-content:space-between; margin-bottom:12px; }
+    #kyubi-journey .k-error { color:var(--k-error); padding-top:10px; }
+    #kyubi-journey details { margin-top:20px; }
+    #kyubi-journey summary { cursor:pointer; font-size:14px; color:var(--k-secondary); padding:8px 0; }
+    #kyubi-journey .k-list { padding-left:20px; margin:10px 0 0; line-height:1.6; }
+    #kyubi-journey .k-sequence { display:flex; flex-wrap:wrap; gap:8px; color:var(--k-secondary); font-size:13px; padding:0 28px 20px; }
+    #kyubi-journey .k-sequence span { padding:5px 8px; }
+    #kyubi-journey .k-sequence [aria-current=step] { color:var(--k-fg); background:var(--k-surface); border-radius:5px; font-weight:500; }
+    #kyubi-journey .k-toast { color:var(--k-accent); margin-top:16px; }
+    @media(max-width:620px) { #kyubi-journey .k-layout { grid-template-columns:1fr; gap:24px; } #kyubi-journey .k-main { padding:20px; } #kyubi-journey .k-bar { padding:18px 20px; gap:12px; } #kyubi-journey h1 { font-size:24px; } }
+  </style>
+  <header class="k-bar"><span class="k-brand">Kyubi</span><span>Connections</span><span class="k-note">Design preview · no system connections</span></header>
+  <main class="k-main">
+    <div class="k-path" id="kj-path">Connections / Add connection</div>
+    <section data-screen="0">
+      <h1>Connect a system</h1>
+      <p class="k-intro">Give the connection a name. Kyubi uses the installed adapter to discover what it can read.</p>
+      <div class="k-layout"><div class="k-fields">
+        <label>Connection name<input id="kj-name" value="demo-plc-2" autocomplete="off"></label>
+        <label>Installed adapter<select id="kj-adapter"><option value="opcua">OPC UA · read and discover</option><option value="business">Business system · not installed in this preview</option></select></label>
+        <label>Endpoint<input id="kj-endpoint" value="opc.tcp://127.0.0.1:55166" autocomplete="off" spellcheck="false"></label>
+        <details><summary>Preview test scenario</summary><label>Simulated outcome<select id="kj-scenario"><option value="trust">Certificate awaiting approval</option><option value="refused">Endpoint unavailable</option><option value="success">Both owners have approved trust</option></select></label></details>
+      </div><aside class="k-summary"><h2>Secure connection</h2><p>Kyubi checks the server’s identity. The server also decides whether to accept Kyubi’s client certificate.</p><details><summary>Who approves what?</summary><ol class="k-list"><li>You verify the server certificate with its owner before trusting it in Kyubi.</li><li>The server administrator approves Kyubi’s public client certificate on the server.</li><li>Test again. Neither approval starts collection.</li></ol></details></aside></div>
+      <p id="kj-test-result" role="status" class="k-toast" hidden></p>
+      <div id="kj-trust-help" hidden><p class="k-note">Next in a real deployment: ask the server owner to approve the public client certificate, then test again. This preview cannot grant trust.</p></div>
+      <div class="k-actions"><button class="k-primary" id="kj-test">Test connection · simulated</button><button id="kj-next-data" hidden>Choose data</button></div>
+    </section>
+    <section data-screen="1" hidden>
+      <h1>Choose what to collect</h1><p class="k-intro">Start with the values you need. Meaning and publication are reviewed next.</p>
+      <div class="k-layout"><div>
+        <label class="k-search">Find a signal<input id="kj-search" placeholder="Search sample names or equipment" autocomplete="off"></label>
+        <div class="k-inline"><span id="kj-count">1 selected</span><button id="kj-clear">Clear selection</button></div>
+        <div id="kj-signals"></div>
+        <p class="k-note" style="margin-top:16px">6 representative signals from the observed 5,444-row workspace. Search applies to this sample only.</p>
+      </div><aside class="k-summary"><h2>Your connection</h2><p id="kj-source-label">demo-plc-2</p><p class="k-data-label">Read-only discovery · sample catalogue</p><details><summary>Original address</summary><p class="k-note">nsu=http://microsoft.com/Opc/OpcPlc/;s=FastUInt1</p></details><details><summary>What about business data?</summary><p>Business adapters expose resources and supported actions instead of forcing work orders or customers into PLC signal fields. Generic business setup remains unfinished in the current product.</p></details></aside></div>
+      <p class="k-error" id="kj-selection-error" role="alert" hidden>Select at least one signal.</p>
+      <div class="k-actions"><button data-back="0">Back</button><button id="kj-to-context" class="k-primary">Review meaning</button></div>
+    </section>
+    <section data-screen="2" hidden>
+      <h1>Give the data its context</h1><p class="k-intro">Choose the schema your organisation uses. Kyubi should not choose a standard on your behalf.</p>
+      <div class="k-layout"><div class="k-fields">
+        <label>Context schema<select id="kj-schema"><option value="">Choose a schema</option><option value="isa95">ISA-95 · location example</option><option value="company">Company schema · proposed import workflow</option></select></label>
+        <div id="kj-standard-fields" class="k-fields" hidden>
+          <label>Site<input id="kj-site" placeholder="Your site name" autocomplete="off"></label>
+          <label>Area · required by this schema<input id="kj-area" placeholder="Choose or enter an area" autocomplete="off"></label>
+          <label>Process unit · required by this schema<input id="kj-unit" placeholder="Choose or enter a process unit" autocomplete="off"></label>
+        </div>
+        <p id="kj-company-note" hidden>Proposed: import and review your company’s fields, types and requirements before mapping. This capability is not implemented by this preview; choose ISA-95 to explore the remaining example.</p>
+      </div><aside class="k-summary"><h2>Keep evidence separate</h2><p>Original source names remain unchanged. Context is a reviewed interpretation, not proof that two assets are related.</p><details><summary>Model and ontology</summary><p>The model describes your entities and fields. The ontology describes their meanings and reviewed relationships. Selection here should use that approved schema, not silently impose a hierarchy.</p></details></aside></div>
+      <p id="kj-context-error" class="k-error" role="alert" hidden></p>
+      <div class="k-actions"><button data-back="1">Back</button><button class="k-primary" id="kj-to-review">Review changes</button></div>
+    </section>
+    <section data-screen="3" hidden>
+      <h1>Review before collection</h1><p class="k-intro">Saving keeps your draft. Activation is a separate decision.</p>
+      <div class="k-layout"><div id="kj-review"></div><aside class="k-summary"><h2>What this does</h2><p>In the proposed experience, Kyubi validates this revision and collects the selected values into its local WAL.</p><p style="margin-top:12px">This does not write to the PLC or configure a publisher.</p><details><summary>Governed actions remain separate</summary><p>Future PLC and business actions must retain policy checks, explicit approval, expiry, audit and independent readback. Connection access does not grant write permission.</p></details></aside></div>
+      <label class="k-check" style="margin-top:22px"><input id="kj-confirm" type="checkbox">I reviewed these simulated collection changes.</label>
+      <p id="kj-review-error" class="k-error" role="alert" hidden></p><p id="kj-saved" class="k-toast" role="status" hidden></p>
+      <div class="k-actions"><button data-back="2">Keep editing</button><button id="kj-save">Save draft · local preview</button><button id="kj-activate" class="k-primary">Preview activation</button></div>
+    </section>
+    <section data-screen="4" hidden>
+      <h1>Check the evidence</h1><p class="k-intro">A saved revision, a running process and fresh data are different facts.</p>
+      <div class="k-layout"><div>
+        <div class="k-row"><span>Draft</span><span>Saved in this preview only</span></div>
+        <div class="k-row"><span>Activation</span><span>Simulated · not sent to Kyubi</span></div>
+        <div class="k-row"><span>Current collector</span><span>Not checked</span></div>
+        <div class="k-row"><span>Latest screenshot sample</span><span>Stale · about 101 minutes old</span></div>
+        <details><summary>Historical evidence from your screenshot</summary><div class="k-row"><span>Sealed readings</span><span>3,950</span></div><div class="k-row"><span>Recorded gaps</span><span>1 · cause not established here</span></div><div class="k-row"><span>Append failures</span><span>0 in that sample</span></div><p class="k-note">These are historical observations, not a current health check or a loss-free guarantee.</p></details>
+      </div><aside class="k-summary"><div class="k-status"><span class="k-dot"></span>Freshness needs attention</div><p>Check the collector and its active revision before assuming the new selection is collecting.</p><p class="k-data-label">No fresh rate measurements are available. A graph would imply evidence we do not have.</p></aside></div>
+      <div class="k-actions"><button data-back="3">Back to review</button><button id="kj-restart" class="k-primary">Try the journey again</button></div>
+    </section>
+  </main>
+  <div class="k-sequence" aria-label="Journey progress"><span data-step="0" aria-current="step">Connection</span><span data-step="1">Data</span><span data-step="2">Context</span><span data-step="3">Review</span><span data-step="4">Evidence</span></div>
+  <div id="kj-live" class="sr-only" aria-live="polite"></div>
+  <script>
+  (() => {
+    const root = document.getElementById('kyubi-journey');
+    const q = id => root.querySelector('#kj-' + id);
+    const signals = [
+      {id:'fast',name:'FastUInt1',equipment:'Fast · scalar value'},
+      {id:'health',name:'device-health',equipment:'Boiler #2'},
+      {id:'boiler',name:'boiler-status',equipment:'Boiler #1'},
+      {id:'status',name:'status',equipment:'Server'},
+      {id:'updates',name:'fast-number-of-updates',equipment:'SimulatorConfig'},
+      {id:'reference',name:'has-forward-reference',equipment:'System metadata'}
+    ];
+    const selected = new Set(['fast']);
+    let step = 0, tested = false, busy = false;
+    const show = (id,on) => { q(id).hidden = !on; };
+    const announce = value => { q('live').textContent = value; };
+    function go(next) {
+      step = next;
+      root.querySelectorAll('[data-screen]').forEach(el => el.hidden = Number(el.dataset.screen) !== next);
+      root.querySelectorAll('[data-step]').forEach(el => Number(el.dataset.step) === next ? el.setAttribute('aria-current','step') : el.removeAttribute('aria-current'));
+      q('path').textContent = 'Connections / ' + (q('name').value.trim() || 'New connection');
+      if (next === 1) { q('source-label').textContent = q('name').value; renderSignals(); }
+      if (next === 3) renderReview();
+      announce(['Connection details','Choose data','Review context','Review changes','Evidence'][next]);
+    }
+    function renderSignals() {
+      const term = q('search').value.trim().toLowerCase();
+      const matches = signals.filter(s => (s.name + ' ' + s.equipment).toLowerCase().includes(term));
+      q('signals').replaceChildren();
+      for (const signal of matches) {
+        const row = document.createElement('label'); row.className = 'k-row k-check';
+        const check = document.createElement('input'); check.type = 'checkbox'; check.checked = selected.has(signal.id);
+        check.addEventListener('change', () => { check.checked ? selected.add(signal.id) : selected.delete(signal.id); renderSignals(); });
+        const text = document.createElement('span'); text.textContent = signal.name;
+        const sub = document.createElement('span'); sub.className = 'k-data-label'; sub.textContent = signal.equipment;
+        text.appendChild(sub); row.append(check,text); q('signals').appendChild(row);
+      }
+      if (!matches.length) { const empty=document.createElement('p'); empty.textContent='No sample signals match. Try another name or clear the search.'; q('signals').appendChild(empty); }
+      q('count').textContent = selected.size + ' selected · ' + matches.length + ' shown';
+    }
+    function renderReview() {
+      const rows = [['Connection',q('name').value],['Signals',String(selected.size)],['Schema','ISA-95 · explicitly chosen'],['Site',q('site').value],['Area',q('area').value],['Process unit',q('unit').value],['Publication','Not configured']];
+      q('review').replaceChildren();
+      for (const [label,value] of rows) { const row=document.createElement('div'); row.className='k-row'; const a=document.createElement('span'),b=document.createElement('span'); a.textContent=label;b.textContent=value;row.append(a,b);q('review').appendChild(row); }
+    }
+    function invalidate() { tested=false;show('next-data',false);show('test-result',false);show('trust-help',false); }
+    ['name','endpoint','adapter','scenario'].forEach(id => q(id).addEventListener('input',invalidate));
+    q('test').addEventListener('click', () => {
+      if (busy) return;
+      const name=q('name').value.trim(),endpoint=q('endpoint').value.trim(),adapter=q('adapter').value,scenario=q('scenario').value;
+      show('test-result',true);show('next-data',false);show('trust-help',false);
+      if (!name || !endpoint) { q('test-result').textContent='Enter a connection name and endpoint.'; return; }
+      if (adapter !== 'opcua') { q('test-result').textContent='Business setup is not available in the current installed adapter registry. No connection was created.'; return; }
+      if (!endpoint.startsWith('opc.tcp://')) { q('test-result').textContent='This installed adapter requires an opc.tcp:// endpoint.'; return; }
+      busy=true;q('test').disabled=true;q('test-result').textContent='Testing sample scenario…';
+      setTimeout(() => {
+        busy=false;q('test').disabled=false;
+        if (name!==q('name').value.trim() || endpoint!==q('endpoint').value.trim() || adapter!==q('adapter').value || scenario!==q('scenario').value) { q('test-result').textContent='Settings changed. Test the current details again.'; return; }
+        tested=scenario==='success';
+        q('test-result').textContent=tested ? 'Simulated test passed. Nothing is collecting yet.' : scenario==='trust' ? 'Awaiting the server owner’s certificate approval. Collection has not started.' : 'Endpoint unavailable. Check the server address, service and network with its owner.';
+        show('next-data',tested);show('trust-help',scenario==='trust');
+      },450);
+    });
+    q('next-data').addEventListener('click',()=>{if(tested)go(1);});
+    q('search').addEventListener('input',renderSignals);
+    q('clear').addEventListener('click',()=>{selected.clear();renderSignals();announce('Selection cleared');});
+    q('to-context').addEventListener('click',()=>{show('selection-error',!selected.size);if(selected.size)go(2);});
+    q('schema').addEventListener('change',()=>{show('standard-fields',q('schema').value==='isa95');show('company-note',q('schema').value==='company');show('context-error',false);});
+    q('to-review').addEventListener('click',()=>{
+      let error='';
+      if(q('schema').value!=='isa95')error=q('schema').value==='company'?'Company schema import needs its own approved implementation. This example cannot import one.':'Choose a schema before mapping.';
+      else {const missing=['site','area','unit'].filter(id=>!q(id).value.trim());if(missing.length)error='Complete '+missing.map(id=>({site:'Site',area:'Area',unit:'Process unit'})[id]).join(', ')+'. Your draft stays here.';}
+      q('context-error').textContent=error;show('context-error',Boolean(error));if(!error){q('confirm').checked=false;show('saved',false);show('review-error',false);go(3);}
+    });
+    q('save').addEventListener('click',()=>{q('saved').textContent='Draft retained in this preview. Collection is unchanged. Refreshing resets this simulation.';show('saved',true);});
+    q('activate').addEventListener('click',()=>{const approved=q('confirm').checked;show('review-error',!approved);q('review-error').textContent='Review and confirm the simulated changes first.';if(approved)go(4);});
+    root.querySelectorAll('[data-back]').forEach(button=>button.addEventListener('click',()=>go(Number(button.dataset.back))));
+    q('restart').addEventListener('click',()=>go(0));
+    renderSignals();
+    const design={roomy:true};
+    if(globalThis.Tweak){const tweak=new Tweak({container:root,onChange:()=>{root.querySelector('.k-main').style.padding=design.roomy?'28px':'20px';}});tweak.addToggle(design,'roomy',{label:'Roomier content spacing'});}
+  })();
+  </script>
+</div>
