@@ -1,5 +1,5 @@
 # 005 — Kokonoe publishes from the local WAL or a verified replica through one port
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #1c. The same Kokonoe code publishes from the live local WAL or from a verified
@@ -48,3 +48,11 @@ Manual: disposable native CLI import 3 / repeat 0; loopback MQTT broker received
 Problems: tool console did not deliver Ctrl+C to disposable CLI publishers; cleaned up those processes explicitly. Cancellation/drain/offline ACK paths pass in transport tests. No cross-platform gate requested/run.
 
 ## Review
+Review of 9dd1b7f (tag task-005-one-log-read-port):
+Verdict: DONE
+fmt, workspace clippy -D warnings, four-crate tests (904 passed, 2 ignored), guard test pass;
+run_kokonoe.rs has no kyubi_wal. New port is one small trait (LogReplaySource) beside LogReplay;
+WAL format, seal/ACKED order and import rules unchanged. Replica open requires import mode,
+ACKED and no torn tail, and repairs nothing. Tests cover identical JSON+Sparkplug output
+live vs replica, ACKED fence, damaged/missing-ACKED refusal, fork alarm. Manual run accepted
+from Result (not repeated here).
