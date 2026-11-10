@@ -33,6 +33,12 @@ reading the value back.
 2a2. Omron: CJ/CS/CP read over FINS (UDP/TCP) as a native Rust installed package (polled,
     points imported through Setup, a gap sealed for every failed poll, conformance against a
     FINS simulator); NX/NJ read through the existing OPC UA package, proven on a real controller
+2a3. Egress as installed packages, same model as ingress: an egress package reads through the
+    1c port, keeps one position per destination, and gets secrets as references. First new
+    one: Kafka (TLS/SASL, idempotent producer, ordered per key, nothing marked sent before the
+    broker acknowledges). Kokonoe's MQTT/Sparkplug faces follow the same contract
+2a4. Ship the basics (see "Ships with" below): every row there installed by default and passing
+    the shared conformance suite
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
     rules, seals each result as a derived record (rule id, version, input positions). Rules are
     files in Git, in one small Kyubi rule language (when / take / do / result, against
@@ -64,6 +70,14 @@ reading the value back.
    Model, Out, Settings). Shows only real engine state; unbuilt parts are visibly absent
 
 UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 7.
+
+## Ships with (the basics, all installed packages; ✅ = works today)
+- In, devices: OPC UA ✅ · Modbus TCP ✅ (PLC4X) · Siemens S7 (PLC4X driver) ·
+  EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
+  already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
+- In, business: generic REST/JSON · SAP · eMaint / openMAINT (item 3)
+- Out: MQTT JSON ✅ · Sparkplug B ✅ · Kafka (2a3) · S3 / data lake as Parquet (5)
+- Anything else is a package someone writes against the same contracts
 
 ## Targets (PLACEHOLDERS — owner to confirm)
 Per plant computer (one Kyubi runtime), sustained, on the reference hardware below:
