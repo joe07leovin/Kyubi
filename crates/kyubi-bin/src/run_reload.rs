@@ -254,6 +254,7 @@ fn rejection_reason(error: &anyhow::Error) -> &'static str {
 }
 struct Candidate {
     channels: crate::channels::Channels,
+    definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
     publication: Option<crate::run_kokonoe::Pinned>,
 }
 fn fixed_config(config: &Path) -> Result<toml::Value> {
@@ -261,33 +262,35 @@ fn fixed_config(config: &Path) -> Result<toml::Value> {
     let table = document
         .as_table_mut()
         .ok_or_else(|| anyhow!("invalid configuration"))?;
-    table.remove("opcua");
+    table.remove("source");
+    table.remove("runtime");
     table.remove("kokonoe");
     Ok(document)
 }
-fn selected_devices(
-    channels: &crate::channels::Channels,
-) -> Vec<kyubi_connectors::opcua::OpcUaDevice> {
-    channels
-        .opcua
-        .devices
+fn affected_packages(
+    old: &[kyubi_core::adapter_capabilities::SourceDefinition],
+    new: &[kyubi_core::adapter_capabilities::SourceDefinition],
+) -> Result<Vec<kyubi_core::DeviceId>> {
+    let selected = |definition: &&kyubi_core::adapter_capabilities::SourceDefinition| {
+        definition.connection.enabled && !definition.connection.channels.is_empty()
+    };
+    let old: std::collections::BTreeMap<_, _> = old
         .iter()
-        .filter(|d| !d.channels.is_empty())
-        .cloned()
-        .collect()
-}
-fn affected(
-    old: &[kyubi_connectors::opcua::OpcUaDevice],
-    new: &[kyubi_connectors::opcua::OpcUaDevice],
-) -> Vec<kyubi_core::DeviceId> {
-    old.iter()
-        .filter(|old| new.iter().find(|new| new.id == old.id) != Some(*old))
-        .map(|d| d.id.clone())
-        .chain(
-            new.iter()
-                .filter(|new| old.iter().all(|old| old.id != new.id))
-                .map(|d| d.id.clone()),
-        )
+        .filter(selected)
+        .map(|definition| (&definition.connection.id, definition))
+        .collect();
+    let new: std::collections::BTreeMap<_, _> = new
+        .iter()
+        .filter(selected)
+        .map(|definition| (&definition.connection.id, definition))
+        .collect();
+    old.keys()
+        .chain(new.keys())
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .filter(|id| old.get(id) != new.get(id))
+        .map(|id| kyubi_core::DeviceId::new(id).map_err(anyhow::Error::from))
         .collect()
 }
 pub(crate) struct Watch {
@@ -299,6 +302,7 @@ pub(crate) struct Watch {
     pub edge: EdgeId,
     pub configured: Vec<SourceChannel>,
     active: crate::channels::Channels,
+    definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
     fixed: toml::Value,
     restart_settings: std::collections::BTreeMap<String, kyubi_core::connection_setup::SetupDraft>,
     pub readiness_timeout: Duration,
@@ -314,6 +318,11 @@ impl Watch {
     }
     pub fn new(config: &Path, edge: EdgeId, configured: Vec<SourceChannel>) -> Result<Self> {
         let store = crate::state::store(config);
+        let active = crate::workspace::load(config)?;
+        let definitions = active
+            .installed
+            .definitions(crate::settings::effective(config)?.security)
+            .map_err(anyhow::Error::msg)?;
         let publishing = crate::settings::existing(config)?
             .map_or_else(Default::default, |s| s.policy.publishing);
         Ok(Self {
@@ -325,7 +334,8 @@ impl Watch {
             store,
             edge: edge.clone(),
             configured,
-            active: crate::workspace::load(config)?,
+            active,
+            definitions,
             fixed: fixed_config(config)?,
             restart_settings: crate::workspace::restart_component_settings(config)?,
             readiness_timeout: Duration::from_millis(
@@ -369,29 +379,41 @@ impl Watch {
             candidate.policy == self.snapshot.policy,
             "runtime policy changed or is unavailable; restart is required and the active snapshot is retained"
         );
-        let runtime = crate::settings::existing(&self.config)?.map_or_else(
-            || crate::settings::bootstrap().runtime,
-            |s| s.policy.runtime,
-        );
+        let policy = crate::settings::existing(&self.config)?
+            .map_or_else(crate::settings::bootstrap, |s| s.policy);
+        let runtime = policy.runtime;
         ensure!(
             fixed_config(&self.config)? == self.fixed,
             "edge, state, standards or backfill settings require restart"
         );
         let channels = crate::workspace::load(&self.config)?;
-        if !channels
+        let launches = kyubi_config::installed_sources::resolve_all(
+            &self.state,
+            &channels.installed,
+            policy.packages,
+            policy.admission.max_capacity,
+        )
+        .map_err(anyhow::Error::msg)?;
+        kyubi_integration::sources::validate(
+            &channels.installed,
+            &launches
+                .into_iter()
+                .map(|launch| launch.package)
+                .collect::<Vec<_>>(),
+            policy.admission,
+        )
+        .map_err(anyhow::Error::msg)?;
+        let definitions = channels
             .installed
-            .same_configuration(&self.active.installed)
-        {
-            return Err(StartupComponentPolicyChanged.into());
-        }
+            .definitions(policy.security)
+            .map_err(anyhow::Error::msg)?;
         ensure!(
-            channels.opcua.devices.len()
-                + channels
-                    .installed
-                    .connections
-                    .iter()
-                    .filter(|s| s.enabled && !s.channels.is_empty())
-                    .count()
+            channels
+                .installed
+                .connections
+                .iter()
+                .filter(|s| s.enabled && !s.channels.is_empty())
+                .count()
                 <= runtime.max_source_workers.get(),
             "configured sources exceed the runtime worker budget"
         );
@@ -421,6 +443,7 @@ impl Watch {
         );
         Ok(Candidate {
             channels,
+            definitions,
             publication,
         })
     }
@@ -513,9 +536,13 @@ pub(crate) async fn serve(
             if candidate.publication.as_ref().map(|p|p.build(sizes.clone())).transpose().is_err() {
                 watch.audit(&snapshot,ActivationOutcome::Rejected,"publication validation failed; active snapshot kept",Some(watch.snapshot.digest),&sender,&stop).await?;continue;
             }
-            let old=selected_devices(&watch.active);let new=selected_devices(&candidate.channels);let changed=affected(&old,&new);
-            let new_workers:Vec<_>=new.iter().filter(|d|changed.contains(&d.id)).cloned().collect();
-            let rollback:Vec<_>=old.iter().filter(|d|changed.contains(&d.id)).cloned().collect();
+            let changed=affected_packages(&watch.definitions,&candidate.definitions)?;
+            let replacement_workers=factory.build_packages(candidate.definitions.iter()
+                .filter(|definition|changed.iter().any(|id|id.as_str()==definition.connection.id)).cloned().collect(),snapshot.digest)?;
+            let wanted:Vec<_>=replacement_workers.iter().map(|worker|worker.id.clone()).collect();
+            let rollback_workers=factory.build_packages(watch.definitions.iter()
+                .filter(|definition|changed.iter().any(|id|id.as_str()==definition.connection.id)).cloned().collect(),watch.snapshot.digest)?;
+            let rollback_ids:Vec<_>=rollback_workers.iter().map(|worker|worker.id.clone()).collect();
             let reason=format!("runtime handover prepared; {} devices affected, readiness {}ms",changed.len(),watch.readiness_timeout.as_millis());
             watch.audit(&snapshot,ActivationOutcome::Prepared,&reason,Some(watch.snapshot.digest),&sender,&stop).await?;
             if let Some(previous)=kokonoe.take() {previous.finish().await;}
@@ -530,8 +557,7 @@ pub(crate) async fn serve(
             };
             sources.stop_devices(changed.clone()).await?;
             if stop.is_cancelled() {break;}
-            sources.start(factory.build(&new_workers,snapshot.digest)).await?;
-            let wanted:Vec<_>=new_workers.iter().map(|d|d.id.clone()).collect();
+            sources.start(replacement_workers).await?;
             let mut ready=sources.ready(&wanted,watch.readiness_timeout).await;
             // Imports may complete during native warm-up. Recheck under the same CAS
             // lock before selecting this candidate; obsolete revisions roll back.
@@ -545,9 +571,8 @@ pub(crate) async fn serve(
             if ready.is_err() {
                 sources.stop_devices(wanted).await?;
                 watch.audit(&snapshot,ActivationOutcome::Failed,"replacement failed readiness or candidate was superseded; restoring previous workers",Some(watch.snapshot.digest),&sender,&stop).await?;
-                sources.start(factory.build(&rollback,watch.snapshot.digest)).await?;
-                let ids:Vec<_>=rollback.iter().map(|d|d.id.clone()).collect();
-                let restored=sources.ready(&ids,watch.readiness_timeout).await.is_ok();
+                sources.start(rollback_workers).await?;
+                let restored=sources.ready(&rollback_ids,watch.readiness_timeout).await.is_ok();
                 if stop.is_cancelled() {break;}
                 let reason=if restored {"previous worker configuration restored and ready"} else {"previous worker configuration selected; readiness remains degraded"};
                 watch.audit(&snapshot,ActivationOutcome::Restored,reason,Some(watch.snapshot.digest),&sender,&stop).await?;
@@ -558,7 +583,7 @@ pub(crate) async fn serve(
             let reference=watch.audit(&snapshot,ActivationOutcome::Activated,"workers ready; runtime selected; broker acknowledgement is separate",Some(watch.snapshot.digest),&sender,&stop).await?;
             kokonoe=replacement_faces.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader));
             watch.configured=crate::workspace::sources(&candidate.channels);
-            watch.active=candidate.channels;watch.publication=candidate.publication;watch.snapshot=snapshot;
+            watch.active=candidate.channels;watch.definitions=candidate.definitions;watch.publication=candidate.publication;watch.snapshot=snapshot;
             drop(selection_lock);
             tracing::info!(raw_record=%reference,affected_devices=changed.len(),"runtime handover activated");
         }
@@ -587,6 +612,79 @@ mod tests {
     use kyubi_core::{LogId, LogReplay, LogStore};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     #[test]
+    fn package_handover_compares_owned_runtime_and_source_snapshots_only() {
+        use kyubi_core::{
+            adapter_source::{WireChannel, WireProtocol},
+            connection_setup::SetupDraft,
+            installed_sources::{InstalledConnection, InstalledSources, RuntimeProfile},
+        };
+        let runtime = |id: &str| RuntimeProfile {
+            id: id.into(),
+            executable: std::env::current_exe().unwrap().to_str().unwrap().into(),
+            sha256: "11".repeat(32),
+            arguments: vec!["{artifact}".into()],
+        };
+        let connection = |id: &str, runtime: &str| InstalledConnection {
+            id: id.into(),
+            adapter: "independent-package".into(),
+            version: "1.0.0".into(),
+            digest: "22".repeat(32),
+            runtime: Some(runtime.into()),
+            enabled: true,
+            settings: SetupDraft {
+                adapter: "independent-package".into(),
+                values: std::collections::BTreeMap::new(),
+            },
+            channels: vec![WireChannel {
+                protocol: WireProtocol {
+                    namespace: "fixture".into(),
+                },
+                address: "exact-address".into(),
+                encoding: "u64be".into(),
+                settings: Default::default(),
+            }],
+            policy: kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)
+                .unwrap(),
+        };
+        let mut catalogue = InstalledSources {
+            runtimes: vec![runtime("runtime-a"), runtime("runtime-b")],
+            connections: vec![
+                connection("source-a", "runtime-a"),
+                connection("source-b", "runtime-b"),
+            ],
+            submitted: String::new(),
+        };
+        let security = crate::settings::bootstrap().security;
+        let original = catalogue.definitions(security).unwrap();
+        catalogue.runtimes[0]
+            .arguments
+            .push("reviewed-argument".into());
+        let changed = catalogue.definitions(security).unwrap();
+        assert_eq!(
+            affected_packages(&original, &changed).unwrap(),
+            vec![kyubi_core::DeviceId::new("source-a").unwrap()]
+        );
+        assert_eq!(
+            original[0].runtime_profile.as_ref().unwrap().arguments,
+            vec!["{artifact}"]
+        );
+        catalogue.connections[1].enabled = false;
+        let changed = catalogue.definitions(security).unwrap();
+        assert_eq!(
+            affected_packages(&original, &changed).unwrap(),
+            vec![
+                kyubi_core::DeviceId::new("source-a").unwrap(),
+                kyubi_core::DeviceId::new("source-b").unwrap()
+            ]
+        );
+        catalogue.runtimes.remove(0);
+        assert!(
+            catalogue.definitions(security).is_err(),
+            "Missing captured runtime must never become a native-entry fallback"
+        );
+    }
+
+    #[test]
     fn activation_diagnostic_names_the_owned_restart_condition_without_echoing_parser_input() {
         let restart = anyhow::Error::new(StartupComponentPolicyChanged);
         assert!(rejection_reason(&restart).contains("restart the collector"));
@@ -608,13 +706,13 @@ mod tests {
         assert!(!watch.restart_settings.contains_key("kyubi-mqtt-native"));
     }
     #[test]
-    fn installed_source_profile_change_requires_restart_and_keeps_active_snapshot() {
+    fn unavailable_source_runtime_rejects_activation_and_keeps_active_snapshot() {
         let (dir, watch) = fixture();
         mapping(&watch, "level");
         let previous = watch.snapshot.clone();
         let mut collection = crate::workspace::capture(&watch.config, &watch.store).unwrap();
         collection.version = 2;
-        collection.installed = Some(kyubi_core::installed_sources::InstalledSources {
+        collection.replace_package_sources(kyubi_core::installed_sources::InstalledSources {
             runtimes: vec![kyubi_core::installed_sources::RuntimeProfile {
                 id: "fixture-runtime".into(),
                 executable: dir.path().join("runtime").to_str().unwrap().into(),
@@ -641,8 +739,7 @@ mod tests {
         .unwrap();
         let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
         let failure = watch.prepare(&candidate).err().unwrap();
-        assert!(failure.is::<StartupComponentPolicyChanged>());
-        assert!(rejection_reason(&failure).contains("restart the collector"));
+        assert!(!failure.is::<StartupComponentPolicyChanged>());
         assert_eq!(watch.snapshot, previous);
         assert!(watch.active.installed.runtimes.is_empty());
     }
@@ -737,32 +834,88 @@ mod tests {
     }
 
     fn fixture() -> (tempfile::TempDir, Watch) {
+        use kyubi_core::adapter::PackageRepository;
+        use kyubi_core::{
+            adapter_source::{WireChannel, WireProtocol},
+            installed_sources::{InstalledConnection, SourcePolicy},
+        };
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("channels.toml");
+        let state = dir.path().join("state");
+        std::fs::create_dir(&state).unwrap();
+        let package = dir.path().join("package");
+        std::fs::create_dir(&package).unwrap();
+        let artifact = b"Inert reload-validation fixture; never executed";
+        std::fs::write(package.join("fixture.bin"), artifact).unwrap();
+        let manifest = serde_json::json!({
+            "format_version": 1, "id":"reload-fixture", "version":"1.0.0",
+            "publisher":"Disposable reload fixture", "contract":"source-v3",
+            "protocols":["fixture"], "platforms":[format!("{}-{}",std::env::consts::OS,std::env::consts::ARCH)],
+            "resources":"signals", "capabilities":["read"],
+            "performance":serde_json::from_str::<serde_json::Value>(include_str!("../../../testdata/source-rating.json")).unwrap(),
+            "setup":{"id":"reload-fixture","label":"Inert fixture","description":"No process is started by revision validation","fields":[{"id":"endpoint","label":"Endpoint","help":"Inert validation target","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
+            "entry":{"kind":"native","artifact":"fixture.bin","arguments":[]},
+            "files":[{"path":"fixture.bin","sha256":hash(artifact).to_string(),"bytes":artifact.len()}]
+        });
+        let manifest: kyubi_core::adapter::AdapterManifest =
+            serde_json::from_value(manifest).unwrap();
         std::fs::write(
-            &config,
-            format!(
-                r#"[edge]
+            package.join("adapter.toml"),
+            toml::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        let mut repository = kyubi_config::packages::DirectoryPackages::in_state(
+            &state,
+            crate::settings::bootstrap().packages,
+        )
+        .unwrap();
+        let reviewed = repository.review(package.to_str().unwrap()).unwrap();
+        let installed = repository
+            .install(package.to_str().unwrap(), &reviewed.review)
+            .unwrap();
+        let connection = InstalledConnection {
+            id: "plc".into(),
+            adapter: installed.manifest.id.clone(),
+            version: installed.manifest.version.clone(),
+            digest: installed.digest,
+            runtime: None,
+            enabled: true,
+            settings: kyubi_core::connection_setup::SetupDraft {
+                adapter: installed.manifest.setup.id,
+                values: [("endpoint".into(), "fixture://reload".into())]
+                    .into_iter()
+                    .collect(),
+            },
+            channels: vec![WireChannel {
+                protocol: WireProtocol {
+                    namespace: "fixture".into(),
+                },
+                address: "sensor-a".into(),
+                encoding: "f64be".into(),
+                settings: Default::default(),
+            }],
+            policy: kyubi_config::input::parse_toml::<SourcePolicy>(
+                kyubi_config::installed_sources::DEFAULTS,
+            )
+            .unwrap(),
+        };
+        let text = format!(
+            r#"[edge]
 id="test-edge"
 enterprise="gis"
 site="pbg"
 state_dir={:?}
 log_dir={:?}
-[[opcua.device]]
-id="plc"
-endpoint="opc.tcp://127.0.0.1:59999"
-security={{mode="none",acknowledge_insecure=true}}
-identity={{kind="anonymous"}}
-[[opcua.device.channel]]
-node="nsu=urn:test;s=A"
-encoding="f64be"
 "#,
-                dir.path().join("state"),
-                dir.path().join("state/raw")
-            ),
-        )
-        .unwrap();
-        std::fs::create_dir_all(dir.path().join("state")).unwrap();
+            state,
+            state.join("raw")
+        );
+        let mut document: toml::Value = toml::from_str(&text).unwrap();
+        document.as_table_mut().unwrap().insert(
+            "source".into(),
+            toml::Value::try_from(vec![connection]).unwrap(),
+        );
+        std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
         let channels = crate::workspace::load(&config).unwrap();
         let configured = crate::workspace::sources(&channels);
         let watch = Watch::new(&config, EdgeId::new("test-edge").unwrap(), configured).unwrap();
@@ -772,7 +925,7 @@ encoding="f64be"
         let rows = vec![RawMappingRow {
             row: 2,
             device: "plc".into(),
-            address: "nsu=urn:test;s=A".into(),
+            address: "sensor-a".into(),
             site: "pbg".into(),
             area: "mixing".into(),
             unit: "u200".into(),
@@ -808,7 +961,7 @@ encoding="f64be"
         let before = watch.snapshot.clone();
         let text = std::fs::read_to_string(&watch.config)
             .unwrap()
-            .replace("site=\"pbg\"", "site=\"other\"");
+            .replace("site = \"pbg\"", "site = \"other\"");
         std::fs::write(&watch.config, text).unwrap();
         let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
         assert!(watch.prepare(&candidate).is_err());
@@ -869,24 +1022,9 @@ encoding="f64be"
         mapping(&watch, "level");
         let held = crate::mapping_bundle::current(&watch.store).unwrap();
         let bytes = std::fs::read(held.mapping).unwrap();
-        let collection = crate::workspace::Collection {
-            installed: None,
-            component_settings: Vec::new(),
-            version: 1,
-            opcua_connections: Vec::new(),
-            opcua_settings: Vec::new(),
-            config_digest: crate::mapping_commit::digest_of(&std::fs::read(&watch.config).unwrap()),
-            devices: vec![crate::workspace::Device {
-                id: "plc".into(),
-                channels: vec![crate::workspace::Channel {
-                    node: "nsu=urn:test;s=A".into(),
-                    encoding: "f64be".into(),
-                    enabled: true,
-                    sampling_interval_ms: None,
-                    queue_size: None,
-                }],
-            }],
-        };
+        let mut collection = crate::workspace::capture(&watch.config, &watch.store).unwrap();
+        collection.version = 2;
+        collection.installed = Some(crate::workspace::load(&watch.config).unwrap().installed);
         let name = crate::mapping_bundle::stage_revision(
             &watch.store,
             &bytes,

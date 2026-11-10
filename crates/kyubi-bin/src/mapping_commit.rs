@@ -206,11 +206,37 @@ pub(crate) fn commit_inner(
     expected_base: &str,
     collection: Option<CollectionCommit<'_>>,
 ) -> anyhow::Result<Bundle> {
+    commit_inner_checked(
+        store,
+        mapping,
+        rules,
+        edge,
+        change,
+        expected_base,
+        collection,
+        || Ok(()),
+    )
+}
+
+/// Recheck application-owned approval context under the existing revision lock,
+/// before staging or sealing this proposal. Prior pending work is reconciled first.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn commit_inner_checked(
+    store: &Path,
+    mapping: &[u8],
+    rules: Option<&[u8]>,
+    edge: &EdgeId,
+    change: MappingChange,
+    expected_base: &str,
+    collection: Option<CollectionCommit<'_>>,
+    check: impl FnOnce() -> anyhow::Result<()>,
+) -> anyhow::Result<Bundle> {
     if let Some(parent) = store.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
     let _lock = crate::mapping_export::lock_destination(store)?;
     reconcile(store, &mut std::io::sink())?;
+    check()?;
     check_base(store, expected_base, mapping)?;
     if let Some(update) = &collection {
         let current = crate::workspace::collection_head(update.config, store)?;

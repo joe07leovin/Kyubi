@@ -21,7 +21,7 @@ parser.add_argument("--python", type=Path, required=True)
 parser.add_argument("--console-runner", type=Path)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[4]
-fixture = Path(tempfile.mkdtemp(prefix="credential-r4-", dir=root / "data"))
+fixture = Path(tempfile.mkdtemp(prefix="kyubi-credential-workflow-"))
 config = fixture / "channels.toml"
 config.write_text(f"[edge]\nid='credential-r4'\nstate_dir={json.dumps(str(fixture/'state'))}\nlog_dir={json.dumps(str(fixture/'raw'))}\n", encoding="utf-8")
 base_env = os.environ.copy()
@@ -117,11 +117,16 @@ try:
 id="credential-source-fixture"
 version="2.0.0"
 publisher="Kyubi disposable credential fixture; not a production driver"
-contract="source-v2"
+contract="source-v4"
 protocols=["fixture"]
 platforms=["portable"]
 resources="signals"
 capabilities=["read"]
+[performance]
+values_per_second=5
+warmup_ms=1000
+measurement_ms=3000
+conditions="Disposable local HTTP fixture; one scalar; host polling interval 10 ms; local WAL. Not device qualification."
 [[credentials]]
 field="token"
 purpose="token"
@@ -166,7 +171,7 @@ bytes={len(raw)}
     text = text.replace('arguments = ["{artifact}"]', 'arguments = ["-I", "{artifact}"]')
     text = text.replace('endpoint = ""', 'endpoint = ' + json.dumps(endpoint))
     text = text.replace('token = ""', 'token = "env:KYUBI_CREDENTIAL_FIXTURE"')
-    text = text.replace('channels = []', 'channels = [{ protocol = { namespace = "fixture", code = 4 }, address = "value", encoding = "u64be" }]')
+    text = text.replace('channels = []', 'channels = [{ protocol = { namespace = "fixture" }, address = "value", encoding = "u64be" }]')
     text = text.replace('interval_ms = 1000', 'interval_ms = 251').replace('request_bytes = 262144', 'request_bytes = 8192')
     candidate.write_text(text, encoding="utf-8")
     review = invoke("connections", "review", candidate)

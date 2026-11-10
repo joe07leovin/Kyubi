@@ -109,3 +109,13 @@ hardware, cross-platform or arbitrary-language qualification follows from this A
 
 No implementation approved or performed yet. Structure/links checked; rendered
 Mermaid unverified. Detailed settings, compatibility and focused gates are in r2.
+
+## Task 003 development migration
+
+The approved [task 003](../../tasks/003-one-adapter-path.md) replaces the separate
+native/installed paths proposed above with one installed-package path and
+segregated Source, Browse, History and Setup ports. Its process contracts are
+source-v3/v4, without v1/v2 host aliases; business-v1 remains separate and unchanged.
+This migration is incomplete. The task Result identifies the implemented factory
+injection and process checks separately from the remaining native package,
+configuration, reload and qualification acceptance criteria.

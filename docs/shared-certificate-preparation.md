@@ -6,6 +6,15 @@ review labelled certificate details and an exact fingerprint before approving.
 An external PLC owner must separately approve the public client certificate.
 Private keys are never displayed or exported.
 
+The installed-package identity CLI (`kyubi cert create --device <source>`)
+uses the package's declared Setup action. It reviews without creating files;
+`--confirm <review-digest>` approves the exact source, policy, requested lifetime
+and current public material. Existing identities require an explicitly reviewed
+`--replace`. The package owns generation, application identity and PKI placement;
+the CLI does not interpret them. Replacement does not transfer the server owner's
+authorization to the new certificate. Collection, server trust and device writes
+remain separately authorized.
+
 The HTTPS CA profile demonstrates a different trust model through the same
 review/execute service. Native HTTP can load that managed root file with an exact
 SHA256 pin. This is a library/transport capability, not an HTTPS setup wizard:
@@ -34,3 +43,7 @@ long-running recovery/soak and regulatory qualification remain separate checks.
 Local preparation receipts are not command approvals or proof of GMP/CFR compliance.
 Completion-receipt failure is reported as uncertain. Other filesystem or profile
 failures can also leave partial local effects; inspect them before retrying.
+For the explicit create/replace actions, errors after the approved local operation
+begins are reported as uncertain as well. A missing process response cannot prove
+the action failed: inspect package receipts and public identity material before
+retrying.

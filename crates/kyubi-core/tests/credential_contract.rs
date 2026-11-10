@@ -6,7 +6,7 @@ use kyubi_core::{adapter::AdapterManifest, adapter_source::SourceReply};
 fn credential_manifest_is_explicit_and_legacy_serialization_omits_new_fields() {
     let mut document = serde_json::json!({
         "format_version":1,"id":"fixture","version":"1.0.0","publisher":"fixture",
-        "contract":"source-v1","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read"],
+        "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read"],
         "setup":{"id":"fixture","label":"Fixture","description":"No device","fields":[],"actions":[]},
         "entry":{"kind":"runtime","runtime":"fixture","artifact":"fixture.py","arguments":[]},
         "files":[{"path":"fixture.py","sha256":"11".repeat(32),"bytes":1}]
@@ -15,7 +15,7 @@ fn credential_manifest_is_explicit_and_legacy_serialization_omits_new_fields() {
     assert_eq!(serde_json::to_value(&legacy).unwrap(), document);
     legacy.validate_credentials().unwrap();
     document["format_version"] = 2.into();
-    document["contract"] = "source-v2".into();
+    document["contract"] = "source-v4".into();
     assert!(
         serde_json::from_value::<AdapterManifest>(document.clone())
             .unwrap()

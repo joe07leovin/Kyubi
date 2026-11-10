@@ -12,6 +12,22 @@ const REGISTRY: &str = "installed.toml";
 const OBJECTS: &str = "objects";
 /// Stable namespace inside operator-selected workspace state, not a deployment path.
 pub const DIRECTORY: &str = "adapter-packages";
+/// Distribution layout, relative to the installed collector executable.
+/// Contents name exact bundled packages; this is not a built-in adapter list.
+pub const DISTRIBUTION_CATALOG: &str = "adapters/catalog.toml";
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DistributionCatalog {
+    version: u32,
+    packages: Vec<BundledPackage>,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BundledPackage {
+    directory: String,
+    digest: String,
+}
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -56,6 +72,60 @@ fn ensure_directory(path: &Path) -> Result<(), String> {
 }
 
 impl DirectoryPackages {
+    /// Install the exact default packages shipped with the trusted collector
+    /// distribution. This is explicit caller authority, never source input or a
+    /// remotely fetched catalogue. No package is executed or connection granted.
+    pub fn install_bundled(&mut self, catalog: &Path) -> Result<Vec<InstalledAdapter>, String> {
+        let bytes = io(crate::input::read_bounded(
+            catalog,
+            self.limits.document_bytes,
+        ))?;
+        let text = std::str::from_utf8(&bytes).map_err(|_| "Bundled catalogue must be UTF-8")?;
+        let catalog_data: DistributionCatalog =
+            crate::input::parse_toml(text).map_err(|_| "Invalid bundled package catalogue")?;
+        if catalog_data.version != 1 || catalog_data.packages.len() > self.limits.versions.get() {
+            return Err("Unsupported or oversized bundled package catalogue".into());
+        }
+        let root = catalog
+            .parent()
+            .ok_or("Missing bundled catalogue directory")?;
+        directory(root)?;
+        let mut directories = std::collections::BTreeSet::new();
+        // Admit the whole catalogue before publishing any registration. All
+        // subsequent installs retain the existing exact-byte and registry CAS.
+        let mut candidates = Vec::new();
+        for bundled in catalog_data.packages {
+            if !package_path(&bundled.directory)
+                || !directories.insert(bundled.directory.to_ascii_lowercase())
+                || bundled.digest.parse::<kyubi_core::Hash32>().is_err()
+                || bundled.digest != bundled.digest.to_ascii_lowercase()
+            {
+                return Err("Invalid or repeated bundled package pin".into());
+            }
+            let path = root.join(bundled.directory);
+            let source = path
+                .to_str()
+                .ok_or("Bundled package path must be UTF-8")?
+                .to_owned();
+            let review = self.review(&source)?;
+            if review.package.digest != bundled.digest {
+                return Err("Bundled package differs from its distribution pin".into());
+            }
+            candidates.push((source, bundled.digest));
+        }
+        let mut installed = Vec::new();
+        for (source, digest) in candidates {
+            // Earlier default installs advance the same registry, so capture
+            // its current revision while retaining the admitted immutable pin.
+            let review = self.review(&source)?;
+            if review.package.digest != digest {
+                return Err("Bundled package changed during installation".into());
+            }
+            installed.push(self.install(&source, &review.review)?);
+        }
+        Ok(installed)
+    }
+
     /// Capture managed package storage relative to the existing workspace authority.
     pub fn in_state(state: &Path, limits: PackageLimits) -> Result<Self, String> {
         Self::new(
@@ -392,6 +462,10 @@ impl PackageRepository for DirectoryPackages {
                     artifact,
                     Some(&mut output),
                 )?;
+                if matches!(&proposal.package.manifest.entry, EntryPoint::Native { artifact: entry, .. } if entry == &artifact.path)
+                {
+                    io(kyubi_fs::executable_owner_only(&output_path))?;
+                }
                 io(output.sync_all())?;
             }
             self.capture(&stage)?;
@@ -450,12 +524,16 @@ mod tests {
         let artifact = b"disposable bridge bytes, deliberately never executed";
         fs::write(path.join("bridge.jar"), artifact).unwrap();
         let manifest = AdapterManifest {
+            performance: Some(
+                serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
+            ),
+            channel_setup: None,
             credentials: vec![],
             format_version: PACKAGE_VERSION,
             id: id.into(),
             version: "1.0.0".into(),
             publisher: "fixture".into(),
-            contract: "source-v1".into(),
+            contract: "source-v3".into(),
             protocols: vec!["fixture".into()],
             platforms: vec!["portable".into()],
             resources: ResourceKind::Signals,
@@ -494,6 +572,72 @@ mod tests {
         path
     }
     #[test]
+    fn signal_package_admission_requires_its_own_valid_reference_rating() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "independent-rating");
+        let path = source.join(MANIFEST_FILE);
+        let original = fs::read_to_string(&path).unwrap();
+        let mut manifest: AdapterManifest = toml::from_str(&original).unwrap();
+        let repository = DirectoryPackages::new(dir.path().join("managed"), limits()).unwrap();
+        assert!(repository.review(source.to_str().unwrap()).is_ok());
+        let rating = manifest.performance.take();
+        fs::write(&path, toml::to_string(&manifest).unwrap()).unwrap();
+        assert!(repository.review(source.to_str().unwrap()).is_err());
+        manifest.performance = rating;
+        manifest.performance.as_mut().unwrap().conditions.clear();
+        fs::write(&path, toml::to_string(&manifest).unwrap()).unwrap();
+        assert!(repository.review(source.to_str().unwrap()).is_err());
+        fs::write(&path, original).unwrap();
+        assert!(repository.review(source.to_str().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn bundled_catalogue_installs_exact_data_driven_defaults_and_is_idempotent() {
+        let dir = tempfile::tempdir().unwrap();
+        let distribution = dir.path().join("distribution");
+        fs::create_dir(&distribution).unwrap();
+        let a = candidate(&distribution, "independent-a");
+        let b = candidate(&distribution, "independent-b");
+        let catalog = distribution.join("catalog.toml");
+        let pin = |path: &Path| hash(&fs::read(path.join(MANIFEST_FILE)).unwrap());
+        let mut data = DistributionCatalog {
+            version: 1,
+            packages: vec![
+                BundledPackage {
+                    directory: "independent-a".into(),
+                    digest: pin(&a),
+                },
+                BundledPackage {
+                    directory: "independent-b".into(),
+                    digest: "00".repeat(32),
+                },
+            ],
+        };
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        let mut repository = DirectoryPackages::new(dir.path().join("managed"), limits()).unwrap();
+        assert!(repository.install_bundled(&catalog).is_err());
+        assert!(
+            repository.installed().unwrap().is_empty(),
+            "Admit every default pin before registering any code"
+        );
+        data.packages[1].digest = pin(&b);
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        let installed = repository.install_bundled(&catalog).unwrap();
+        assert_eq!(installed.len(), 2);
+        assert_eq!(repository.install_bundled(&catalog).unwrap().len(), 2);
+        assert_eq!(repository.installed().unwrap().len(), 2);
+        data.packages[0].directory = "../outside".into();
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        assert!(repository.install_bundled(&catalog).is_err());
+        assert_eq!(repository.installed().unwrap().len(), 2);
+        fs::write(a.join("bridge.jar"), b"changed artifact").unwrap();
+        data.packages[0].directory = "independent-a".into();
+        fs::write(&catalog, toml::to_string(&data).unwrap()).unwrap();
+        assert!(repository.install_bundled(&catalog).is_err());
+        assert_eq!(repository.installed().unwrap().len(), 2);
+    }
+
+    #[test]
     fn package_install_is_explicit_idempotent_and_reopens_verified_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let source = candidate(dir.path(), "fixture-a");
@@ -525,6 +669,60 @@ mod tests {
         )
         .unwrap();
         assert!(reopened.installed().is_err());
+    }
+
+    #[test]
+    fn native_package_protects_its_entry_without_making_auxiliary_files_executable() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "native-permissions-fixture");
+        let manifest_path = source.join(MANIFEST_FILE);
+        let mut manifest: AdapterManifest =
+            toml::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+        manifest.entry = EntryPoint::Native {
+            artifact: "bridge.jar".into(),
+            arguments: Vec::new(),
+        };
+        manifest.platforms = vec![format!(
+            "{}-{}",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        )];
+        let auxiliary = b"inert auxiliary fixture";
+        fs::write(source.join("auxiliary.txt"), auxiliary).unwrap();
+        manifest.files.push(PackageFile {
+            path: "auxiliary.txt".into(),
+            sha256: hash(auxiliary),
+            bytes: auxiliary.len() as u64,
+        });
+        fs::write(&manifest_path, toml::to_string(&manifest).unwrap()).unwrap();
+        let mut store = DirectoryPackages::new(dir.path().join("installed"), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let artifacts = store.artifacts().unwrap();
+        let entry = &artifacts[0].1;
+        assert!(entry.is_file());
+        assert_eq!(
+            fs::read(entry.parent().unwrap().join("auxiliary.txt")).unwrap(),
+            auxiliary
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(entry).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+            assert_eq!(
+                fs::metadata(entry.parent().unwrap().join("auxiliary.txt"))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o600
+            );
+        }
     }
     #[test]
     fn package_review_is_invalidated_by_another_registration() {
@@ -626,7 +824,7 @@ mod tests {
         fs::write(&path, format!("unknown = true\n{raw}")).unwrap();
         assert!(store.review(source.to_str().unwrap()).is_err());
         let mut manifest: AdapterManifest = crate::input::parse_toml(&raw).unwrap();
-        manifest.contract = "source-v2".into();
+        manifest.contract = "source-v4".into();
         fs::write(&path, toml::to_string(&manifest).unwrap()).unwrap();
         assert!(store.review(source.to_str().unwrap()).is_err());
         fs::write(&path, raw).unwrap();

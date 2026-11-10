@@ -1,7 +1,6 @@
-//! Backfill inside `kyubi run` (ADR 0015, M2c step 7): the composition of the connector's
-//! `BackfillWorker` with the log.
+//! Engine-owned recovery (ADR 0015): independent history sessions and the sealed log.
 //!
-//! One task per device. It waits until the source has published its session (after a subscribe),
+//! One task per source waits for live connection evidence,
 //! then feeds the worker the open gaps of the device's channels from the raw log (the log is the
 //! queue), on startup and after each reconnect. What the worker recovers goes to the sealing
 //! stage on its own bounded channel, which the stage serves after live records.
@@ -15,9 +14,8 @@ use std::future::poll_fn;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use kyubi_connectors::SystemClock;
-use kyubi_connectors::opcua::{
-    BackfillHub, BackfillJob, BackfillSettings, BackfillWorker, LiveLoad, StoredReadings,
+use crate::run_recovery::{
+    BackfillJob, BackfillSettings, BackfillWorker, LiveLoad, StoredReadings,
 };
 use kyubi_core::{
     ChannelId, DataGap, DedupeKey, DeviceId, LogId, LogReplay as _, Record, RecordRef, RunId,
@@ -27,7 +25,7 @@ use kyubi_wal::WalReader;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-pub use kyubi_connectors::opcua::BackfillOutput;
+pub use crate::run_recovery::BackfillOutput;
 
 /// The keys of the readings the sealing stage sealed lately, per channel.
 #[derive(Debug)]
@@ -283,8 +281,11 @@ impl Pending {
 pub struct DeviceBackfill {
     /// Earliest raw position in this endpoint origin scope; None preserves legacy history.
     pub since: Option<SeqId>,
-    /// Shared with the device's source.
-    pub hub: Arc<BackfillHub>,
+    /// Independent history factory and the exact reviewed ownership scope.
+    pub history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
+    pub definition: kyubi_core::adapter_capabilities::SourceDefinition,
+    /// Live connection evidence only; never a shared adapter session.
+    pub state: Arc<crate::run_sources::DeviceState>,
     /// The device, for the log lines.
     pub device: DeviceId,
     /// The channels of the device.
@@ -338,35 +339,46 @@ impl RecoverySchedule {
 /// Runs one device's backfill until `stop`.
 pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
     let policy = b.recent.policy;
-    let mut published = b.hub.subscribe();
-    // Nothing to read from until the source has subscribed once.
-    while !b.hub.connected() {
+    let mut published = b.state.subscribe_link();
+    while *published.borrow_and_update() != kyubi_core::operations::LinkState::Up {
         tokio::select! {
             () = stop.cancelled() => return,
             changed = published.changed() => if changed.is_err() { return },
         }
     }
-    let Some(context) = b.hub.context() else {
-        return;
+    let clock: Arc<dyn crate::run_recovery::Clock> =
+        Arc::new(crate::run_history::ReceiveClock::new());
+    let channels = match b.definition.connection.declared_channels() {
+        Ok(channels) => channels,
+        Err(_) => {
+            tracing::error!("history channel scope is invalid; recovery remains pending");
+            return;
+        }
     };
+    let reader = crate::run_history::Reader::new(
+        b.history,
+        b.definition,
+        b.run,
+        clock.clone(),
+        b.live.clone(),
+        policy.live_busy_percent.get(),
+    );
     let worker = BackfillWorker::new(
-        b.hub.clone(),
-        b.hub.clone(),
+        reader,
         StoredWindow {
             reader: b.reader.clone(),
             recent: b.recent.clone(),
             since: b.since,
         },
         QueueLoad(b.live, policy.live_busy_percent.get()),
-        b.hub.channels(),
-        Arc::new(SystemClock::new()),
+        channels,
+        clock,
         b.run,
-        context,
         b.settings,
         b.out,
+        b.retry_limit,
     )
-    .with_plan_capacity(b.plan_capacity)
-    .with_retry_limit(b.retry_limit);
+    .with_plan_capacity(b.plan_capacity);
     let (jobs, jobs_rx) = mpsc::channel::<BackfillJob>(policy.job_capacity.get());
     let worker = tokio::spawn(worker.run(jobs_rx, stop.clone()));
     let mut pending = Pending {
@@ -383,7 +395,9 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
     let mut schedule = RecoverySchedule::new(policy);
     'schedule: loop {
         // Only while connected: the open gap of a running outage is not asked for.
-        if b.hub.connected() && tokio::time::Instant::now() >= schedule.next {
+        if *published.borrow() == kyubi_core::operations::LinkState::Up
+            && tokio::time::Instant::now() >= schedule.next
+        {
             pending.advance(crate::log_view::now()).await;
             sent.retain(|at| pending.open.contains_key(at));
             let fresh: Vec<(RecordRef, DataGap)> = pending
@@ -411,7 +425,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
                 }
                 schedule.reconnected();
             }
-            () = schedule.wait(), if b.hub.connected() => {}
+            () = schedule.wait(), if *published.borrow() == kyubi_core::operations::LinkState::Up => {}
         }
     }
     drop(jobs);
@@ -449,7 +463,7 @@ mod tests {
     fn channel() -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            adapter: "opcua".into(),
+            adapter: "fixture".into(),
             address: ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
             encoding: PayloadEncoding::U32Be,
         }

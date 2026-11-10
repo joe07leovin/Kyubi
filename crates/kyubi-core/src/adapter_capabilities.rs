@@ -1,0 +1,282 @@
+//! Segregated package capabilities. Factories are shared; sessions are owned.
+//! These ports do not launch processes, interpret addresses or own stored records.
+use std::{collections::BTreeMap, sync::Arc};
+
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    ChannelId, RunId, Source, SourceChannel, SourceError, TimestampMs,
+    adapter_source::{WireChannel, WireSample},
+    connection_setup::{SetupAdapter, SetupDraft, SetupReport, SetupReview},
+    installed_sources::{InstalledConnection, RuntimeProfile},
+    operations::LinkObserver,
+};
+
+/// Captured connection and exact runtime pin; factories never consult a changing
+/// runtime catalogue while opening previously reviewed source settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceDefinition {
+    /// Exact settings, channels, package pin and host policy.
+    pub connection: InstalledConnection,
+    /// Captured runtime profile; absent for native package entries.
+    pub runtime_profile: Option<RuntimeProfile>,
+    /// Captured local preparation policy, independent of adapter/vendor identity.
+    pub security: crate::configuration::SecurityPolicy,
+}
+
+/// Exact package invocation scope, also usable for local preparation and
+/// component validation without fabricating a configured live source.
+#[derive(Debug, Clone)]
+pub struct PackageInstance {
+    /// Stable local resource/state identity.
+    pub id: String,
+    /// Independently installed package identity and immutable pin.
+    pub adapter: String,
+    /// Pinned implementation version.
+    pub version: String,
+    /// Pinned package digest.
+    pub digest: String,
+    /// Exact reviewed runtime, absent for a native package.
+    pub runtime_profile: Option<RuntimeProfile>,
+    /// Explicit process-frame and timing policy.
+    pub policy: crate::installed_sources::SourcePolicy,
+    /// Explicit local preparation policy.
+    pub security: crate::configuration::SecurityPolicy,
+}
+impl SourceDefinition {
+    /// Extract invocation ownership without passing selected channels to setup.
+    pub fn instance(&self) -> PackageInstance {
+        PackageInstance {
+            id: self.connection.id.clone(),
+            adapter: self.connection.adapter.clone(),
+            version: self.connection.version.clone(),
+            digest: self.connection.digest.clone(),
+            runtime_profile: self.runtime_profile.clone(),
+            policy: self.connection.policy.clone(),
+            security: self.security,
+        }
+    }
+}
+
+/// Runtime evidence captured by the engine before opening one owned live session.
+pub struct SourceContext {
+    /// This engine's run identity.
+    pub run: RunId,
+    /// Verified sealed observations for the selected ownership epoch.
+    pub last_seen: BTreeMap<ChannelId, TimestampMs>,
+    /// Connection health, independent of changing values.
+    pub observer: Arc<dyn LinkObserver>,
+    /// Host-owned log scope for source diagnostics; the package cannot supply it.
+    pub log: crate::LogId,
+    /// Existing bounded alarm handoff, shared with other collector sources.
+    pub alarms: Arc<dyn crate::AlarmSink>,
+}
+
+/// Live-session factory. The engine supplies provenance and retains its WAL.
+pub trait SourceFactory: Send + Sync {
+    /// Create a fresh mutable session; this does not open a device connection.
+    fn source(
+        &self,
+        definition: &SourceDefinition,
+        context: SourceContext,
+    ) -> Result<Box<dyn Source>, SourceError>;
+}
+
+/// Adapter-supplied discovery metadata, independent of exact channel identity.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveredChannel {
+    /// Exact selected-address representation.
+    pub channel: WireChannel,
+    /// Adapter's source name. Empty means use the complete address.
+    pub name: String,
+    /// Human browse label; distinct from the source name.
+    pub display_name: String,
+    /// Adapter-supplied folder/browse path, without inferring an asset hierarchy.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<String>,
+    /// Labelled source metadata; core never interprets vendor keys or auto-approves meaning.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub properties: BTreeMap<String, String>,
+    /// Optional normalized measurement hints. These remain unapproved source
+    /// metadata; an operator must still approve contextual mappings.
+    #[serde(default, skip_serializing_if = "DiscoveryHints::is_empty")]
+    pub hints: DiscoveryHints,
+}
+
+/// Optional source-supplied hints understood independently of vendor attributes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveryHints {
+    /// Source's declared equipment/type hint, never an approved ontology class.
+    pub parent_type: Option<String>,
+    /// Original engineering unit text, interpreted by the existing unit model.
+    pub unit: Option<String>,
+    /// Inclusive finite engineering range, ordered lower then upper.
+    pub range: Option<[f64; 2]>,
+}
+impl DiscoveryHints {
+    /// Empty hints add no wire fields for adapters that cannot provide them.
+    pub fn is_empty(&self) -> bool {
+        self.parent_type.is_none() && self.unit.is_none() && self.range.is_none()
+    }
+    /// Refuse malformed generic metadata; protocol interpretation stays adapter-owned.
+    pub fn validate(&self) -> Result<(), String> {
+        if let Some(unit) = &self.unit {
+            crate::UnitOfMeasure::new(unit.clone()).map_err(|_| "Invalid discovery unit")?;
+        }
+        if let Some([min, max]) = self.range {
+            crate::EngineeringRange::new(min, max).map_err(|_| "Invalid discovery range")?;
+        }
+        Ok(())
+    }
+}
+
+/// A resource omitted from readable channels, without fabricating a channel or
+/// asking the engine to interpret native status codes/address syntax.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowseIssue {
+    /// Exact resource label supplied by the adapter, even if not addressable.
+    pub resource: String,
+    /// Canonical address only when the adapter can identify a resource to map.
+    pub address: Option<String>,
+    /// Adapter-rendered reason, retained as evidence rather than a host enum.
+    pub reason: String,
+}
+
+/// One bounded discovery page; cursors belong exclusively to the adapter.
+pub struct BrowsePage {
+    /// Device-scoped admitted channels and their independently supplied names.
+    pub channels: Vec<(SourceChannel, DiscoveredChannel)>,
+    /// Resources that could not be listed/read, within the same page budgets.
+    pub issues: Vec<BrowseIssue>,
+    /// None finishes this traversal.
+    pub next: Option<String>,
+    /// True only when the traversal ended without an adapter/server discovery limit.
+    pub complete: bool,
+}
+
+/// An owned discovery session; it shares no mutable live session.
+#[async_trait]
+pub trait Browse: Send {
+    /// Fetch one page using the captured admission limits.
+    async fn page(&mut self, cursor: Option<String>) -> Result<BrowsePage, SourceError>;
+    /// Explicitly release the session, propagating close failures.
+    async fn close(&mut self) -> Result<(), SourceError>;
+}
+
+/// Discovery consumers need only this factory capability.
+#[async_trait]
+pub trait BrowseFactory: Send + Sync {
+    /// Open an independent discovery session, with no selected live intake.
+    async fn browse(&self, definition: &SourceDefinition) -> Result<Box<dyn Browse>, SourceError>;
+}
+
+/// A half-open historical request, bounded in values by the captured source policy.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HistoryQuery {
+    /// One exact selected channel.
+    pub channel: WireChannel,
+    /// Included source-time millisecond.
+    pub start_ms: i64,
+    /// Excluded source-time millisecond.
+    pub end_ms: i64,
+    /// Adapter-owned continuation from the preceding page.
+    pub cursor: Option<String>,
+}
+
+/// Historical eligibility is explicit; empty data alone never closes a gap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HistoryEligibility {
+    /// Adapter checked the selected resource and can read its history.
+    Supported,
+    /// Adapter checked the selected resource and cannot read its history.
+    Unsupported,
+    /// Eligibility could not be established; the engine must leave the gap open.
+    Unknown,
+}
+
+/// A bounded history response. The engine seals values before recovery evidence.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HistoryPage {
+    /// Checked eligibility of this request's resource.
+    pub eligibility: HistoryEligibility,
+    /// Exact original values, not host-coerced scalars.
+    pub samples: Vec<WireSample>,
+    /// None ends this request's traversal.
+    pub next: Option<String>,
+    /// Whether the adapter attests that the requested span is fully covered.
+    pub complete: bool,
+}
+
+/// Owned historical session; it never reads or writes the engine's WAL.
+#[async_trait]
+pub trait History: Send {
+    /// Read a single bounded page of the requested half-open span.
+    async fn read(&mut self, query: HistoryQuery) -> Result<HistoryPage, SourceError>;
+    /// Explicitly release this independent session.
+    async fn close(&mut self) -> Result<(), SourceError>;
+}
+
+/// Recovery depends on historical access, never a concrete driver.
+#[async_trait]
+pub trait HistoryFactory: Send + Sync {
+    /// Open a separate historical session for this captured configuration.
+    async fn history(&self, definition: &SourceDefinition)
+    -> Result<Box<dyn History>, SourceError>;
+}
+
+/// Review context supplied by the engine, not fabricated by the package.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupContext {
+    /// Stable connection identity.
+    pub connection: String,
+    /// Actor requesting the action.
+    pub actor: String,
+    /// Exact configuration/revision digest bound to the review.
+    pub configuration: String,
+    /// Host observation time, milliseconds since the Unix epoch.
+    pub now_ms: i64,
+}
+
+/// An owned settings/preparation session, isolated from live collection.
+#[async_trait]
+pub trait Setup: Send {
+    /// Declared fields and actions; declarations alone grant no trust or activation.
+    fn declaration(&self) -> &SetupAdapter;
+    /// Optional independently declared read options for a selected channel.
+    fn channel_declaration(&self) -> Option<&SetupAdapter>;
+    /// Perform the adapter's read-only validation/test of these settings.
+    async fn validate(&mut self, settings: SetupDraft) -> Result<SetupReport, SourceError>;
+    /// Review an exact declared preparation action without executing it.
+    async fn review(
+        &mut self,
+        settings: SetupDraft,
+        action: String,
+        context: SetupContext,
+    ) -> Result<SetupReview, SourceError>;
+    /// Execute only the independently confirmed review, with its original context.
+    async fn confirm(
+        &mut self,
+        settings: SetupDraft,
+        action: String,
+        context: SetupContext,
+        digest: String,
+    ) -> Result<SetupReport, SourceError>;
+    /// Explicitly release this independent session.
+    async fn close(&mut self) -> Result<(), SourceError>;
+}
+
+/// Settings consumers only need the package setup factory.
+#[async_trait]
+pub trait SetupFactory: Send + Sync {
+    /// Open a preparation session without connecting or granting trust.
+    async fn setup(&self, instance: &PackageInstance) -> Result<Box<dyn Setup>, SourceError>;
+}

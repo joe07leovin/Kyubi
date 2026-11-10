@@ -103,8 +103,11 @@ fn problem(text: &str) -> Problem {
 // --- Accepted ---
 
 #[test]
-fn the_shipped_example_is_valid() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/channels.toml");
+fn the_adapter_private_example_is_valid() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/device-settings.toml"
+    );
     let config = load(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(config.devices.len(), 1);
     let plc = &config.devices[0];

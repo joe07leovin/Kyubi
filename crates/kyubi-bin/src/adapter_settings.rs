@@ -6,15 +6,38 @@ use std::{io::Write as _, num::NonZeroUsize, path::Path};
 pub(crate) fn read(path: &Path, limit: NonZeroUsize) -> Result<Vec<u8>> {
     kyubi_config::input::read_bounded(path, limit).context("Cannot read adapter document")
 }
-/// Composition registers only implementations whose setup execution already works.
-/// An arbitrary descriptor file never enters this registry.
-pub(crate) fn registered(
-    limit: NonZeroUsize,
-) -> Result<setup::DeclarationRegistry, setup::SetupDocumentError> {
-    setup::DeclarationRegistry::new([setup::declaration_toml(
-        kyubi_connectors::opcua::SETUP_DECLARATION.as_bytes(),
-        limit,
-    )?])
+/// Only verified installed packages advertising setup enter this metadata list.
+/// An arbitrary descriptor file never installs or registers an implementation.
+fn installed_packages(config: &Path) -> Result<Vec<kyubi_core::adapter::InstalledAdapter>> {
+    use kyubi_core::adapter::{PackageRepository as _, ReadCapability};
+    // Refuse invalid configuration instead of falling back to diagnostic state.
+    crate::channels::Channels::load(config)?;
+    let policy = crate::settings::effective(config)?;
+    let repository = kyubi_config::packages::DirectoryPackages::in_state(
+        &crate::state::dir(config),
+        policy.packages,
+    )
+    .map_err(anyhow::Error::msg)?;
+    Ok(repository
+        .installed()
+        .map_err(anyhow::Error::msg)?
+        .into_iter()
+        .filter(|package| {
+            package
+                .manifest
+                .capabilities
+                .contains(&ReadCapability::Setup)
+        })
+        .collect())
+}
+/// Registry is derived only from verified package versions and host-owned fields.
+pub(crate) fn registered(config: &Path, limit: NonZeroUsize) -> Result<setup::DeclarationRegistry> {
+    let adapters = crate::workspace::ui::new_setup_adapters(config)?;
+    let declarations = adapters
+        .into_iter()
+        .map(|adapter| setup::installed_declaration(adapter, limit))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(setup::DeclarationRegistry::new(declarations)?)
 }
 fn declaration(
     config: &Path,
@@ -26,15 +49,25 @@ fn declaration(
     let declaration = if let Some(file) = &source.declaration {
         setup::declaration(&read(file, limit)?, limit)?
     } else {
-        registered(limit)?
-            .get(
-                source
-                    .adapter
-                    .as_deref()
-                    .context("Choose an adapter identity or declaration file")?,
-            )
-            .cloned()
-            .context("Adapter implementation is not registered")?
+        let id = source
+            .adapter
+            .as_deref()
+            .context("Choose an adapter identity or declaration file")?;
+        let mut candidates = installed_packages(config)?.into_iter().filter(|package| {
+            package.manifest.id == id
+                && source
+                    .version
+                    .as_ref()
+                    .is_none_or(|version| &package.manifest.version == version)
+        });
+        let package = candidates
+            .next()
+            .context("Adapter package with setup capability is not installed")?;
+        ensure!(
+            candidates.next().is_none(),
+            "Multiple installed versions provide this adapter; choose --version explicitly"
+        );
+        setup::installed_declaration(package.manifest.setup, limit)?
     };
     Ok((declaration, limit))
 }
@@ -83,17 +116,18 @@ pub(crate) fn review(
 pub(crate) fn command(config: &Path, args: &crate::cli::AdapterSettingsCommand) -> Result<()> {
     match args {
         crate::cli::AdapterSettingsCommand::List => {
-            let registry = registered(
-                crate::settings::effective(config)?
-                    .runtime
-                    .runtime_input_max_bytes,
-            )?;
-            let mut table = crate::style::table(&["Implementation", "Setup registration"]);
-            for adapter in registry.adapters() {
-                table.add_row([adapter.id, adapter.label]);
+            let packages = installed_packages(config)?;
+            let mut table =
+                crate::style::table(&["Implementation", "Version", "Setup declaration"]);
+            for package in packages {
+                table.add_row([
+                    package.manifest.id,
+                    package.manifest.version,
+                    package.manifest.setup.label,
+                ]);
             }
             println!(
-                "{table}\nOnly existing setup registrations are listed. No package was installed or connection activated."
+                "{table}\nSetup metadata from verified installed packages. No package was executed or connection activated."
             );
             Ok(())
         }
@@ -105,11 +139,33 @@ pub(crate) fn command(config: &Path, args: &crate::cli::AdapterSettingsCommand) 
 }
 
 pub(crate) fn load_registered(
+    config: &Path,
     path: &Path,
     registry: &setup::DeclarationRegistry,
     limit: NonZeroUsize,
 ) -> Result<kyubi_core::connection_setup::SetupDraft> {
-    Ok(registry.parse_draft(&read(path, limit)?, limit)?)
+    let bytes = read(path, limit)?;
+    if let Ok(draft) = registry.parse_draft(&bytes, limit) {
+        return Ok(draft);
+    }
+    let mut choices = Vec::new();
+    for package in installed_packages(config)? {
+        let declaration = setup::installed_declaration(package.manifest.setup.clone(), limit)?;
+        if let Ok(candidate) = DraftDocument::parse(&bytes, &declaration, limit) {
+            choices.push(crate::workspace::ui::prefill_setup(
+                config,
+                &package,
+                candidate.draft,
+            )?);
+        }
+    }
+    ensure!(
+        choices.len() == 1,
+        "Candidate must bind one installed package declaration; choose the exact version in Add connection when metadata is ambiguous"
+    );
+    choices
+        .pop()
+        .context("Installed setup declaration is unavailable")
 }
 
 /// Reuse the protected create-new export mechanism for source and component files.
@@ -135,13 +191,6 @@ pub(crate) struct RegisteredSettings {
 pub(crate) fn collection_settings() -> Result<std::collections::BTreeMap<String, RegisteredSettings>>
 {
     let registrations = [
-        RegisteredSettings {
-            file: None,
-            owner: Box::new(kyubi_opcua_common::write_settings::WriteSettingsOwner),
-            probe: |_config, _channels| {
-                Ok(kyubi_opcua_common::write_settings::VALIDATION_NOTICE.into())
-            },
-        },
         RegisteredSettings {
             file: None,
             owner: Box::new(kyubi_mqtt::MqttSettingsOwner),

@@ -1,7 +1,7 @@
 from pathlib import Path
 import argparse, json, os, shutil, subprocess, sys, tempfile, time, uuid
 root=Path(__file__).resolve().parents[3]
-fixture=Path(tempfile.mkdtemp(prefix='plc4x-r3-',dir=root/'data'))
+fixture=Path(tempfile.mkdtemp(prefix='plc4x-r3-'))
 docker=shutil.which('docker')
 if docker is None: raise RuntimeError('Docker CLI is required for this explicit simulator rehearsal')
 parser=argparse.ArgumentParser(description='Disposable PLC4X jar/package/host Modbus rehearsal; never a production endpoint')
@@ -13,7 +13,7 @@ def run(args,**kwargs):
  r=subprocess.run(args,capture_output=True,**kwargs)
  if r.returncode: raise RuntimeError(str(args[:3])+': '+r.stderr.decode(errors='replace')[-1200:])
  return r.stdout
-wire='\n'.join(json.dumps({'version':1,'request_id':i,'operation':{'kind':op}}) for i,op in [(1,'describe'),(2,'close')])+'\n'
+wire='\n'.join(json.dumps({'version':3,'request_id':i,'operation':{'kind':op}}) for i,op in [(1,'describe'),(2,'close')])+'\n'
 output=run([docker,'run','--pull','never','--rm','-i','--network','none','--mount',f'type=bind,source={jar},target=/bridge.jar,readonly','--entrypoint','java',image,'-jar','/bridge.jar','--request-bytes','65536','--reply-bytes','65536','--json-depth','32'],input=wire.encode(),timeout=40)
 replies=[json.loads(line) for line in output.decode().splitlines()]
 assert len(replies)==2 and replies[1]['result']['kind']=='closed'
@@ -46,9 +46,9 @@ try:
   time.sleep(.2)
  env=os.environ.copy()
  env.update(CARGO_INCREMENTAL='0',CARGO_BUILD_JOBS='2',KYUBI_SKIP_DOCKER_TESTS='1',KYUBI_PLC4X_RECEIPT=str(receipt_path),KYUBI_PLC4X_DOCKER=docker,KYUBI_PLC4X_JAR=str(managed),KYUBI_PLC4X_NETWORK=network,KYUBI_PLC4X_IMAGE=image,KYUBI_PLC4X_CONTAINER=child)
- with (root/'data/plc4x-host-test.log').open('wb') as log:
-  r=subprocess.run(['cargo','test','--locked','--offline','-p','kyubi-source-process','--test','plc4x_wire','--','--nocapture'],env=env,cwd=root,stdout=log,stderr=subprocess.STDOUT)
- if r.returncode:raise RuntimeError('Host test failed; see data/plc4x-host-test.log')
+ with (fixture/'host-test.log').open('wb') as log:
+  r=subprocess.run(['cargo','test','--locked','--offline','-p','kyubi-connectors','--test','package_driver_host','--','--nocapture'],env=env,cwd=root,stdout=log,stderr=subprocess.STDOUT)
+ if r.returncode:raise RuntimeError('Host test failed; see '+str(fixture/'host-test.log'))
  print('PASS actual jar describe/close, CLI review/install/reopen and Rust-host Modbus read/close; fixture:',fixture)
 finally:
  for name in [child,server]:subprocess.run([docker,'rm','-f',name],capture_output=True)

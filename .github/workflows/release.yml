@@ -40,9 +40,13 @@ jobs:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
       - name: Build release executable
-        run: cargo build --locked --release -p kyubi-bin --bin kyubi
+        run: cargo build --locked --release -p kyubi-bin --bin kyubi -p kyubi-connectors --bin kyubi-opcua-adapter
+      - name: Prepare pinned default adapter repository
+        run: |
+          $suffix = [IO.Path]::GetExtension($env:EXECUTABLE)
+          ./connectors/native-opcua/package.ps1 -Executable "./target/release/kyubi-opcua-adapter$suffix" -Output ./target/release/packages/native-source -DistributionDefault
       - name: Package and test the extracted executable
-        run: ./tools/package-release.ps1 -Executable "./target/release/$env:EXECUTABLE" -Platform $env:PLATFORM -Output ./dist
+        run: ./tools/package-release.ps1 -Executable "./target/release/$env:EXECUTABLE" -Packages ./target/release/packages -Platform $env:PLATFORM -Output ./dist
       - uses: actions/upload-artifact@v4
         with:
           name: kyubi-${{ matrix.platform }}

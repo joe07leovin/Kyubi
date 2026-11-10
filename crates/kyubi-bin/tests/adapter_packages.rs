@@ -14,12 +14,16 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
     let bytes = b"Inert fixture, never executable";
     fs::write(source.join("bridge.jar"), bytes).unwrap();
     let manifest = AdapterManifest {
+        performance: Some(
+            serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
+        ),
+        channel_setup: None,
         credentials: vec![],
         format_version: PACKAGE_VERSION,
         id: id.into(),
         version: "1.0.0".into(),
         publisher: "Disposable test".into(),
-        contract: "source-v1".into(),
+        contract: "source-v3".into(),
         protocols: vec!["fixture".into()],
         platforms: vec!["portable".into()],
         resources: ResourceKind::Signals,
@@ -59,11 +63,15 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
 }
 
 fn invoke(root: &Path, args: &[&str], success: bool) -> String {
+    invoke_command(root, "adapters", args, success)
+}
+
+fn invoke_command(root: &Path, command: &str, args: &[&str], success: bool) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_kyubi"))
         .env("XDG_CONFIG_HOME", root.join("isolated-profile"))
         .arg("--config")
         .arg(root.join("channels.toml"))
-        .arg("adapters")
+        .arg(command)
         .args(args)
         .output()
         .unwrap();
@@ -74,6 +82,150 @@ fn invoke(root: &Path, args: &[&str], success: bool) -> String {
         output.stderr
     })
     .unwrap()
+}
+
+#[test]
+fn setup_metadata_comes_only_from_verified_installed_packages() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    workspace(root);
+    let list = || invoke_command(root, "adapter-settings", &["list"], true);
+    assert!(!list().contains("fixture-"));
+    assert!(!root.join("state/adapter-packages").exists());
+    for (id, setup) in [
+        ("fixture-read", false),
+        ("fixture-setup-a", true),
+        ("fixture-setup-b", true),
+    ] {
+        let package = candidate(root, id);
+        if setup {
+            let file = package.join(MANIFEST_FILE);
+            let mut manifest: AdapterManifest =
+                toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+            manifest.capabilities.push(ReadCapability::Setup);
+            fs::write(file, toml::to_string(&manifest).unwrap()).unwrap();
+        }
+        let source = package.to_str().unwrap();
+        let review: serde_json::Value =
+            serde_json::from_str(&invoke(root, &["review", source, "--json"], true)).unwrap();
+        invoke(
+            root,
+            &[
+                "install",
+                source,
+                "--confirm",
+                review["review"].as_str().unwrap(),
+                "--trust-code",
+            ],
+            true,
+        );
+    }
+    let listed = list();
+    assert!(listed.contains("fixture-setup-a") && listed.contains("fixture-setup-b"));
+    assert!(!listed.contains("fixture-read"));
+    let output = root.join("settings.toml");
+    invoke_command(
+        root,
+        "adapter-settings",
+        &[
+            "template",
+            "--adapter",
+            "fixture-setup-b",
+            output.to_str().unwrap(),
+        ],
+        true,
+    );
+    let template = fs::read_to_string(&output).unwrap();
+    assert!(template.contains("fixture-setup-b") && template.contains("endpoint"));
+    // Multiple installed versions must remain listable without selecting one
+    // by registry order, and an unrelated adapter must remain usable.
+    let source = root.join("fixture-setup-b");
+    let manifest_path = source.join(MANIFEST_FILE);
+    let mut manifest: AdapterManifest =
+        toml::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+    manifest.version = "2.0.0".into();
+    manifest.setup.label = "Changed declaration".into();
+    fs::write(&manifest_path, toml::to_string(&manifest).unwrap()).unwrap();
+    let source = source.to_str().unwrap();
+    let review: serde_json::Value =
+        serde_json::from_str(&invoke(root, &["review", source, "--json"], true)).unwrap();
+    invoke(
+        root,
+        &[
+            "install",
+            source,
+            "--confirm",
+            review["review"].as_str().unwrap(),
+            "--trust-code",
+        ],
+        true,
+    );
+    let listed = list();
+    assert!(listed.contains("1.0.0") && listed.contains("2.0.0"));
+    let second = root.join("second.toml");
+    let ambiguous = invoke_command(
+        root,
+        "adapter-settings",
+        &[
+            "template",
+            "--adapter",
+            "fixture-setup-b",
+            second.to_str().unwrap(),
+        ],
+        false,
+    );
+    assert!(ambiguous.contains("choose --version"), "{ambiguous}");
+    assert!(!second.exists());
+    invoke_command(
+        root,
+        "adapter-settings",
+        &[
+            "template",
+            "--adapter",
+            "fixture-setup-b",
+            "--version",
+            "2.0.0",
+            second.to_str().unwrap(),
+        ],
+        true,
+    );
+    let first: toml::Value = toml::from_str(&template).unwrap();
+    let second: toml::Value = toml::from_str(&fs::read_to_string(second).unwrap()).unwrap();
+    assert_ne!(first["declaration_digest"], second["declaration_digest"]);
+    invoke_command(
+        root,
+        "adapter-settings",
+        &[
+            "template",
+            "--adapter",
+            "fixture-setup-a",
+            root.join("other.toml").to_str().unwrap(),
+        ],
+        true,
+    );
+    assert!(!root.join("raw").exists());
+    let packages: serde_json::Value =
+        serde_json::from_str(&invoke(root, &["list", "--json"], true)).unwrap();
+    let digest = packages
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["manifest"]["id"] == "fixture-setup-b")
+        .unwrap()["digest"]
+        .as_str()
+        .unwrap();
+    fs::write(
+        root.join("state/adapter-packages/objects")
+            .join(digest)
+            .join("bridge.jar"),
+        "tampered",
+    )
+    .unwrap();
+    let failure = invoke_command(root, "adapter-settings", &["list"], false);
+    assert!(
+        failure.contains("integrity") || failure.contains("length") || failure.contains("hash"),
+        "{failure}"
+    );
 }
 
 fn workspace(root: &Path) {
@@ -347,5 +499,170 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
     assert_eq!(
         before,
         fs::read(root.join("state/adapter-packages/installed.toml")).unwrap()
+    );
+    fs::write(&runtime, b"inert; disabled connection never executes").unwrap();
+    workspace_source_settings_require_exact_review(root);
+}
+
+fn workspace_source_settings_require_exact_review(root: &Path) {
+    let collection = root.join("workspace-collection.json");
+    let exported = invoke_command(
+        root,
+        "workspace",
+        &["export", "--out", collection.to_str().unwrap()],
+        true,
+    );
+    let opening = |prefix: &str| {
+        exported
+            .lines()
+            .find_map(|line| line.strip_prefix(prefix))
+            .unwrap()
+            .to_owned()
+    };
+    let base = opening("Collection base: ");
+    let mapping = root.join("workspace-mapping.csv");
+    fs::write(
+        &mapping,
+        kyubi_mapping_csv::write_mapping_with_metadata(
+            &kyubi_core::mapping_schema::MappingSchema::current(),
+            &[],
+            Some(&kyubi_core::mapping_revision::ExportMetadata {
+                base_digest: opening("Mapping base: "),
+                captured_at: "Disposable review fixture".into(),
+            }),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut desired: serde_json::Value =
+        serde_json::from_slice(&fs::read(&collection).unwrap()).unwrap();
+    desired["installed"]["source"][0]["policy"]["interval_ms"] = 654.into();
+    desired["installed"]["source"][0]["policy"]["channels"] = 1.into();
+    let source_id = desired["installed"]["source"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    desired["source_catalog"][&source_id] = serde_json::json!([
+        {"protocol":{"namespace":"fixture"},"address":"opaque:a","encoding":"u64be"},
+        {"protocol":{"namespace":"fixture"},"address":"opaque:b","encoding":"u64be"},
+        {"protocol":{"namespace":"fixture"},"address":"opaque:c","encoding":"u64be"}
+    ]);
+    let candidate = serde_json::to_vec_pretty(&desired).unwrap();
+    fs::write(&collection, &candidate).unwrap();
+    let args = [
+        "apply",
+        mapping.to_str().unwrap(),
+        "--collection",
+        collection.to_str().unwrap(),
+        "--collection-base",
+        base.as_str(),
+        "--by",
+        "fixture-operator",
+    ];
+    let pointer = root.join("state/mapping.csv.bundles/current");
+    let original = fs::read(&pointer).unwrap();
+    let unreviewed = invoke_command(
+        root,
+        "workspace",
+        &[args.as_slice(), &["--yes"]].concat(),
+        false,
+    );
+    assert!(unreviewed.contains("--settings-review"), "{unreviewed}");
+    assert_eq!(fs::read(&pointer).unwrap(), original);
+    let preview = invoke_command(root, "workspace", &args, true);
+    assert!(preview.contains("policy.interval_ms"), "{preview}");
+    assert!(preview.contains("Catalogue"), "{preview}");
+    // Unselected inventory still belongs to the declared package schema. It
+    // never escapes validation merely because this connection is disabled.
+    for field in ["settings", "protocol"] {
+        let mut invalid = desired.clone();
+        invalid["source_catalog"][&source_id][1][field] = if field == "settings" {
+            serde_json::json!({"undeclared":"fixture-sensitive-catalogue-value"})
+        } else {
+            serde_json::json!({"namespace":"undeclared"})
+        };
+        fs::write(&collection, serde_json::to_vec(&invalid).unwrap()).unwrap();
+        let refused = invoke_command(root, "workspace", &args, false);
+        assert!(
+            refused.contains(if field == "settings" {
+                "does not declare per-channel"
+            } else {
+                "not declared"
+            }),
+            "{refused}"
+        );
+        assert!(!refused.contains("fixture-sensitive-catalogue-value"));
+        assert_eq!(fs::read(&pointer).unwrap(), original);
+    }
+    let mut invalid = desired.clone();
+    invalid["installed"]["source"][0]["settings"]["values"]["undeclared"] =
+        "fixture-sensitive-value".into();
+    fs::write(&collection, serde_json::to_vec(&invalid).unwrap()).unwrap();
+    let refused = invoke_command(root, "workspace", &args, false);
+    assert!(refused.contains("missing/unknown setting"), "{refused}");
+    assert!(!refused.contains("fixture-sensitive-value"));
+    assert_eq!(fs::read(&pointer).unwrap(), original);
+    fs::write(&collection, &candidate).unwrap();
+    fs::write(
+        root.join("inert-runtime"),
+        b"different unreviewed executable",
+    )
+    .unwrap();
+    let refused = invoke_command(root, "workspace", &args, false);
+    assert!(refused.contains("Runtime executable changed"), "{refused}");
+    assert_eq!(fs::read(&pointer).unwrap(), original);
+    fs::write(
+        root.join("inert-runtime"),
+        b"inert; disabled connection never executes",
+    )
+    .unwrap();
+    let digest = preview
+        .lines()
+        .find_map(|line| line.strip_prefix("Settings review: "))
+        .unwrap();
+    fs::write(&collection, [&candidate[..], b"\n"].concat()).unwrap();
+    invoke_command(
+        root,
+        "workspace",
+        &[args.as_slice(), &["--yes", "--settings-review", digest]].concat(),
+        false,
+    );
+    assert_eq!(fs::read(&pointer).unwrap(), original);
+    fs::write(&collection, &candidate).unwrap();
+    invoke_command(
+        root,
+        "workspace",
+        &[args.as_slice(), &["--yes", "--settings-review", digest]].concat(),
+        true,
+    );
+    assert_ne!(fs::read(&pointer).unwrap(), original);
+    let reopened = root.join("catalogue-reopened.json");
+    invoke_command(
+        root,
+        "workspace",
+        &["export", "--out", reopened.to_str().unwrap()],
+        true,
+    );
+    let reopened: serde_json::Value =
+        serde_json::from_slice(&fs::read(&reopened).unwrap()).unwrap();
+    assert_eq!(reopened["source_catalog"], desired["source_catalog"]);
+    assert_eq!(reopened["installed"]["source"][0]["enabled"], false);
+    let committed = fs::read(&pointer).unwrap();
+    let stale = invoke_command(
+        root,
+        "workspace",
+        &[args.as_slice(), &["--yes", "--settings-review", digest]].concat(),
+        false,
+    );
+    // Retained inventory adds suggested mapping rows in this revision, so both
+    // bases advance. Either stale base must refuse the old proposal unchanged.
+    assert!(
+        stale.contains("configuration changed") || stale.contains("stale mapping base"),
+        "{stale}"
+    );
+    assert_eq!(fs::read(&pointer).unwrap(), committed);
+    assert!(
+        !root.join("raw").exists(),
+        "disabled package must not execute during configuration review"
     );
 }

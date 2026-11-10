@@ -17,8 +17,18 @@ On Linux and macOS, extract into a dedicated directory, for example
 
 Run `kyubi --version`, then `kyubi open`. Keep workspace configuration,
 credentials, and WAL directories outside the installation directory. To
-upgrade, stop Kyubi and replace the installed executable with the executable
-from the new archive. Reopen the existing workspace and verify its WAL.
+upgrade, stop Kyubi and replace the installation directory with the contents
+of the new archive. Keep `adapters/` beside the executable. Reopen the existing
+workspace and verify its WAL.
 
-The collector package contains Kyubi only. Demo services and the optional
-command gateway are installed separately.
+The release contains the collector and a pinned `adapters/catalog.toml`
+repository. Creating or selecting a workspace installs those default packages
+through the normal package repository, without executing a driver, opening a
+source, approving certificates or granting writes. Exact files and manifest pins
+are rechecked; a corrupt supplied catalogue fails visibly. Additional adapters
+still require explicit review and local-code trust. The catalogue is integrity
+metadata within the trusted distribution, not an independent publisher signature.
+
+A bare binary from `cargo install` does not include this repository; use the
+release packaging tool or explicitly install locally built adapter packages.
+Demo services and the optional command gateway are installed separately.

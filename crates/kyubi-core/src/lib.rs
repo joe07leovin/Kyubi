@@ -37,6 +37,7 @@ macro_rules! text_id {
 }
 
 pub mod adapter;
+pub mod adapter_capabilities;
 pub mod adapter_source;
 pub mod alarm;
 pub mod backfill;
@@ -50,6 +51,7 @@ pub mod command;
 pub mod command_execution;
 pub mod configuration;
 pub mod connection_setup;
+pub mod discovery;
 mod encoding;
 pub mod envelope;
 pub mod error;

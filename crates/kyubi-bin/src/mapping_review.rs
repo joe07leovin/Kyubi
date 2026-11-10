@@ -257,7 +257,6 @@ mod tests {
 id = "test-edge"
 enterprise = "test"
 
-[opcua]
 "#,
         )
         .unwrap();

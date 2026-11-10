@@ -349,42 +349,10 @@ fn source_error(error: SessionError) -> SourceError {
     }
 }
 
-#[async_trait]
-impl Source for OpcUaSource {
-    /// Makes the first attempt to set up the session. A failure a human
-    /// must fix is an error; a network failure is not, since
-    /// [`run`](Source::run) keeps trying and records gaps meanwhile.
-    async fn connect(&mut self) -> Result<(), SourceError> {
-        if let Some(observer) = &self.link_observer {
-            observer.link(LinkState::Connecting);
-        }
-        match ReadOnlySession::connect(&self.device, &self.edge).await {
-            Ok(session) => {
-                self.session = Some(session);
-                Ok(())
-            }
-            Err(e) => {
-                if let Some(observer) = &self.link_observer {
-                    observer.link(LinkState::Down);
-                }
-                self.certificate_alarm.on(&e);
-                match classify(&e) {
-                    Failure::Transient => {
-                        tracing::warn!(device = %self.device.id, error = %e, "cannot connect yet; run keeps trying");
-                        Ok(())
-                    }
-                    // Our own configuration (certificates, password file, client
-                    // setup): the connector cannot go on until a human fixes it.
-                    Failure::Fatal => Err(SourceError::Configuration(Box::new(e))),
-                    Failure::Report => Err(source_error(e)),
-                }
-            }
-        }
-    }
-
+impl OpcUaSource {
     /// Browses the device with its own short session, and suggests a
     /// channel for each Variable found.
-    async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
+    pub async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
         let browse_error = |e: Box<dyn std::error::Error + Send + Sync>| SourceError::Browse(e);
         let (session, events) = ReadOnlySession::connect(&self.device, &self.edge)
             .await
@@ -441,11 +409,57 @@ impl Source for OpcUaSource {
             })
             .collect())
     }
+}
+
+#[async_trait]
+impl Source for OpcUaSource {
+    /// Makes the first attempt to set up the session. A failure a human
+    /// must fix is an error; a network failure is not, since
+    /// [`run`](Source::run) keeps trying and records gaps meanwhile.
+    async fn connect(&mut self) -> Result<(), SourceError> {
+        if let Some(observer) = &self.link_observer {
+            observer.link(LinkState::Connecting);
+        }
+        match ReadOnlySession::connect(&self.device, &self.edge).await {
+            Ok(session) => {
+                self.session = Some(session);
+                Ok(())
+            }
+            Err(e) => {
+                if let Some(observer) = &self.link_observer {
+                    observer.link(LinkState::Down);
+                }
+                self.certificate_alarm.on(&e);
+                match classify(&e) {
+                    Failure::Transient => {
+                        tracing::warn!(device = %self.device.id, error = %e, "cannot connect yet; run keeps trying");
+                        Ok(())
+                    }
+                    // Our own configuration (certificates, password file, client
+                    // setup): the connector cannot go on until a human fixes it.
+                    Failure::Fatal => Err(SourceError::Configuration(Box::new(e))),
+                    Failure::Report => Err(source_error(e)),
+                }
+            }
+        }
+    }
 
     fn run(
         &mut self,
         shutdown: BoxFuture<'static, ()>,
     ) -> BoxStream<'_, Result<SourceEvent, SourceError>> {
+        self.package_stream(shutdown)
+    }
+}
+
+impl OpcUaSource {
+    // The existing driver owns all state behind the receiver. The native
+    // package can retain that receiver without another queue or a borrowed
+    // self-referential stream; the public Source lifecycle remains unchanged.
+    pub(super) fn package_stream(
+        &mut self,
+        shutdown: BoxFuture<'static, ()>,
+    ) -> BoxStream<'static, Result<SourceEvent, SourceError>> {
         let (out, events) = self.device.read_limits.output_channel();
         let started = self.clock.wall();
         let driver = Driver {

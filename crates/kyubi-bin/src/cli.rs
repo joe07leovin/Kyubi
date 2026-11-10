@@ -92,12 +92,12 @@ pub enum Command {
     /// Prepare or apply collection and mapping as one durable revision.
     #[command(subcommand)]
     Workspace(WorkspaceCommand),
-    /// Browse an OPC UA device and print a channels.toml snippet for its
+    /// Browse an installed source and print its
     /// Variables, to review and paste. Reads only; never subscribes.
     #[command(after_help = "Example:
   kyubi browse --device plc-salts-01")]
     Browse(BrowseArgs),
-    /// Client certificates for secured OPC UA devices.
+    /// Reviewed client identities through installed adapters.
     #[command(
         subcommand,
         after_help = "Example:
@@ -253,7 +253,7 @@ pub struct OntologyProposalsArgs {
 /// What to do with the mapping file.
 #[derive(Debug, Subcommand)]
 pub enum MappingCommand {
-    /// Browse an OPC UA device (reads only; never subscribes) and write a
+    /// Browse an installed source (reads only; never collects) and write a
     /// mapping CSV with the parts suggested from the browse tree. Rows
     /// already mapped are kept as they are.
     #[command(after_help = "Examples:
@@ -274,7 +274,7 @@ pub enum MappingCommand {
   kyubi mapping import tags.xlsx --yes   store without asking")]
     Import(MappingImportArgs),
     /// Open an exported draft CSV in a terminal UI: answer rows, then press `a` to apply.
-    /// CSV only — for xlsx, first run `mapping export --out x.csv`.
+    /// CSV only â€” for xlsx, first run `mapping export --out x.csv`.
     #[command(after_help = "Examples:
   kyubi mapping review draft.csv
   kyubi mapping review draft.csv --by alice")]
@@ -320,14 +320,6 @@ pub struct MappingExportArgs {
     /// exists.
     #[arg(long)]
     pub keep: Option<PathBuf>,
-    /// Export one branch only: browse from this node (`nsu=...;s=...`)
-    /// instead of the device's configured root.
-    #[arg(long)]
-    pub root: Option<String>,
-    /// Keep the `Server` object and the rest of namespace 0, which are left
-    /// out by default.
-    #[arg(long)]
-    pub include_server: bool,
 }
 
 /// Arguments of `mapping check`.
@@ -495,8 +487,7 @@ impl std::str::FromStr for Since {
 /// What to do with a client certificate.
 #[derive(Debug, Subcommand)]
 pub enum CertCommand {
-    /// Create a device's client certificate and key in its `pki_dir`, ready
-    /// to give to the PLC's owner. Never done at startup.
+    /// Review a package-declared client identity action; confirmation is separate.
     Create(CertCreateArgs),
 }
 
@@ -506,8 +497,7 @@ pub struct CertCreateArgs {
     /// The device's id in the configuration.
     #[arg(long)]
     pub device: String,
-    /// This edge's id, overriding `[edge] id` in the configuration; part of
-    /// the certificate's application URI (`urn:kyubi:<edge>:<device>`).
+    /// Collector identity override supplied to the package's identity profile.
     #[arg(long, env = "KYUBI_EDGE_ID")]
     pub edge: Option<String>,
     /// One-operation lifetime override in days; omission uses security.validity_days.
@@ -517,6 +507,9 @@ pub struct CertCreateArgs {
     /// trust the new one.
     #[arg(long)]
     pub replace: bool,
+    /// Exact local-action review digest; omission reviews without mutation.
+    #[arg(long)]
+    pub confirm: Option<String>,
 }
 
 /// Arguments of `browse`.
@@ -600,8 +593,6 @@ mod tests {
                 assert_eq!(args.device.as_deref(), Some("opc-plc"));
                 assert_eq!(args.out, Some(PathBuf::from("m.csv")));
                 assert_eq!(args.keep, None);
-                assert_eq!(args.root, None);
-                assert!(!args.include_server);
             }
             other => panic!("expected mapping export, got {other:?}"),
         }
@@ -628,24 +619,30 @@ mod tests {
             ])
             .is_err()
         );
-        let branch = Cli::try_parse_from([
-            "kyubi",
-            "mapping",
-            "export",
-            "--device",
-            "d",
-            "--root",
-            "nsu=urn:x;s=Tank1",
-            "--include-server",
-        ])
-        .unwrap();
-        match branch.command {
-            Some(Command::Mapping(MappingCommand::Export(args))) => {
-                assert_eq!(args.root.as_deref(), Some("nsu=urn:x;s=Tank1"));
-                assert!(args.include_server);
-            }
-            other => panic!("expected mapping export, got {other:?}"),
-        }
+        // Native discovery options belong to the package's settings declaration.
+        assert!(
+            Cli::try_parse_from([
+                "kyubi",
+                "mapping",
+                "export",
+                "--device",
+                "d",
+                "--root",
+                "opaque-root"
+            ])
+            .is_err()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "kyubi",
+                "mapping",
+                "export",
+                "--device",
+                "d",
+                "--include-server"
+            ])
+            .is_err()
+        );
     }
 
     #[test]
@@ -720,7 +717,7 @@ mod tests {
 
     #[test]
     fn since_with_a_multibyte_last_character_is_an_error() {
-        for bad in ["5é", "é", "10мин", "1😀"] {
+        for bad in ["5Ã©", "Ã©", "10Ð¼Ð¸Ð½", "1ðŸ˜€"] {
             assert!(bad.parse::<Since>().is_err(), "{bad:?}");
         }
     }
@@ -793,14 +790,6 @@ pub enum WorkspaceCommand {
     /// Review component policy files through the same revision action as F1.
     #[command(subcommand)]
     Settings(ComponentSettingsCommand),
-    /// Review an inactive connection proposal without changing existing collection.
-    AddConnection {
-        /// Proposal TOML saved by Configure.
-        proposal: PathBuf,
-        /// Candidate digest printed by review. Supplying it confirms the change.
-        #[arg(long)]
-        confirm_base: Option<String>,
-    },
 }
 
 /// Owner-declared component policy file commands. No package installation.
@@ -878,6 +867,9 @@ pub struct AdapterMetadataArgs {
         required_unless_present = "declaration"
     )]
     pub adapter: Option<String>,
+    /// Exact installed version; required when multiple versions provide this identity.
+    #[arg(long, requires = "adapter", conflicts_with = "declaration")]
+    pub version: Option<String>,
     /// TOML or JSON metadata for preflight; this does not install an adapter.
     #[arg(long, conflicts_with = "adapter", required_unless_present = "adapter")]
     pub declaration: Option<PathBuf>,
@@ -885,7 +877,7 @@ pub struct AdapterMetadataArgs {
 /// File preflight does not register, test or activate an implementation.
 #[derive(Debug, Subcommand)]
 pub enum AdapterSettingsCommand {
-    /// Show working setup registrations, without installing or connecting anything.
+    /// Show setup metadata from verified installed packages, without executing them.
     List,
     /// Write an inactive settings template; existing destinations are refused.
     Template {
@@ -904,7 +896,7 @@ pub enum AdapterSettingsCommand {
 /// Package trust and installation are separate from connection activation.
 #[derive(Debug, Subcommand)]
 pub enum AdaptersCommand {
-    /// List integrity-checked installed packages; built-in setup uses adapter-settings list.
+    /// List integrity-checked installed packages; setup metadata uses adapter-settings list.
     List {
         #[arg(long)]
         json: bool,
@@ -958,15 +950,31 @@ pub enum ConnectionsCommand {
         #[arg(long)]
         trust_runtime: bool,
     },
-    /// Discover one bounded page where supported; otherwise declare addresses in the candidate.
+    /// Discover data through bounded pages in one owned session; otherwise declare addresses.
     Discover {
         file: PathBuf,
         #[arg(long)]
         id: String,
+        /// Initial cursor only for adapters supporting resumption in a new session; normal discovery follows pages automatically.
         #[arg(long)]
         cursor: Option<String>,
         #[arg(long)]
         trust_runtime: bool,
+    },
+    /// List or review a package-declared local preparation action; confirmation is separate.
+    Prepare {
+        file: PathBuf,
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        action: Option<String>,
+        /// Exact review digest printed for this candidate, actor, action and policy.
+        #[arg(long, requires = "action")]
+        confirm: Option<String>,
+        #[arg(long)]
+        trust_runtime: bool,
+        #[arg(long)]
+        by: Option<String>,
     },
     /// Recheck exact bytes/runtime/package, test readiness, and store desired configuration.
     Apply {

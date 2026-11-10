@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 pub struct ReadLimits {
     /// Events waiting for the source consumer, entries.
     pub source_output_capacity: NonZeroUsize,
-    /// Connection changes waiting for the driver, entries.
+    /// Entries in each bounded control handoff (session changes or package diagnostics).
     pub source_control_capacity: NonZeroUsize,
     /// Monitored items created in one service call, items.
     pub monitored_items_per_call: NonZeroUsize,

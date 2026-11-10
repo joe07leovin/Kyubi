@@ -114,10 +114,23 @@ pub struct SetupAdapter {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SetupAction {
-    /// Stable host dispatch identifier.
+    /// Adapter-owned action identifier forwarded unchanged by the host.
     pub id: String,
     /// Operator-facing action name.
     pub label: String,
+    /// Optional portable intent for a standard CLI entry point. The adapter
+    /// still owns the action identifier, protocol behaviour and validation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<SetupIntent>,
+}
+/// Standard local preparation intentions, never a source-write permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetupIntent {
+    /// Create a new local client identity, refusing an existing identity.
+    CreateIdentity,
+    /// Explicitly replace a local client identity after independent review.
+    ReplaceIdentity,
 }
 /// Exact proposed settings. No executable configuration or credential values.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,7 +150,8 @@ impl std::fmt::Debug for SetupDraft {
     }
 }
 /// Structured result: render labelled rows rather than raw configuration/JSON.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetupReport {
     /// Short outcome description.
     pub summary: String,
@@ -145,7 +159,8 @@ pub struct SetupReport {
     pub details: Vec<(String, String)>,
 }
 /// Host-generated review binding the exact settings and current workspace.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetupReview {
     /// Opaque compare-and-swap binding; presentation must not recreate it.
     pub digest: String,

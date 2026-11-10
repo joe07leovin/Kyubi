@@ -21,7 +21,7 @@ pub(crate) fn command(config: &Path, args: &crate::cli::AdaptersCommand) -> Resu
                 println!("{}", serde_json::to_string(&packages)?);
             } else if packages.is_empty() {
                 println!("No installed packages. Use kyubi adapters review <directory>.");
-                println!("Built-in setup implementations: kyubi adapter-settings list.");
+                println!("Setup metadata becomes available after explicit package installation.");
             } else {
                 for package in &packages {
                     describe(package);

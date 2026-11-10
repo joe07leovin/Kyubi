@@ -77,6 +77,27 @@ pub fn owner_only(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Restrict an installed executable to the current owner, retaining execution
+/// permission on Unix. The permission mask is a security invariant, not tuning.
+pub fn executable_owner_only(path: &Path) -> io::Result<()> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "executable must be a regular file",
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+    }
+    #[cfg(not(unix))]
+    {
+        owner_only(path)
+    }
+}
+
 /// Protect an existing private-key directory before any secret bytes are created.
 /// New child files inherit only the current user's access on Windows.
 pub fn private_directory(path: &Path) -> io::Result<()> {

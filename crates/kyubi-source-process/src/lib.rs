@@ -1,5 +1,10 @@
-//! Bounded read-only source-v1/v2 sessions. Driver behavior and value conversion stay outside.
+//! Bounded read-only source-v3/v4 sessions. Driver behavior and value conversion stay outside.
+mod capabilities;
 mod source;
+pub use capabilities::{Factory, InvocationPurpose};
+#[cfg(feature = "test-support")]
+pub mod conformance;
+pub mod server;
 use kyubi_core::{
     DeviceId, PayloadEncoding, SourceChannel,
     adapter::{InstalledAdapter, ReadCapability, ResourceKind},
@@ -21,6 +26,8 @@ fn encode_open(
     request: &SourceRequest,
     settings: &SetupDraft,
     channels: &[WireChannel],
+    purpose: SourcePurpose,
+    connection: &str,
     values: &kyubi_core::credentials::CredentialValues,
     limit: usize,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>, Error> {
@@ -38,6 +45,8 @@ fn encode_open(
     #[derive(serde::Serialize)]
     struct Open<'a> {
         kind: &'static str,
+        purpose: SourcePurpose,
+        connection: &'a str,
         settings: &'a SetupDraft,
         channels: &'a [WireChannel],
         credentials: Secrets<'a>,
@@ -54,6 +63,8 @@ fn encode_open(
             request_id: request.request_id,
             operation: Open {
                 kind: "open",
+                purpose,
+                connection,
                 settings,
                 channels,
                 credentials: Secrets(values),
@@ -139,7 +150,7 @@ impl Host {
             || package.manifest.resources != ResourceKind::Signals
             || !matches!(
                 package.manifest.contract.as_str(),
-                "source-v1" | "source-v2"
+                "source-v3" | "source-v4"
             )
             || package.manifest.validate_credentials().is_err()
             || !package
@@ -193,12 +204,15 @@ impl Host {
                 output: BufReader::with_capacity(self.limits.io_buffer_bytes.get(), output),
             }),
             phase: Phase::Starting,
+            purpose: SourcePurpose::Collect,
             counter: 0,
             limits: self.limits,
             package: self.package.clone(),
             protocols: vec![],
             device: None,
             selected: BTreeMap::new(),
+            link: kyubi_core::operations::LinkState::Connecting,
+            selection: BTreeMap::new(),
             credentials: self.credentials.clone(),
         };
         match session.exchange(SourceOperation::Describe {}).await? {
@@ -239,6 +253,8 @@ enum Phase {
     Starting,
     Ready,
     Open,
+    Draining,
+    Drained,
     Closed,
     Failed,
 }
@@ -248,16 +264,31 @@ struct SessionIo {
     output: BufReader<tokio::process::ChildStdout>,
 }
 
+/// One admitted read batch, with source health independent of the process pipe.
+pub struct Batch {
+    /// Ordered readings and gaps.
+    pub events: Vec<WireEvent>,
+    /// Actual adapter-observed connection health.
+    pub link: kyubi_core::operations::LinkState,
+    /// Intake ended and this batch exhausts the adapter queue.
+    pub finished: bool,
+    /// A fixed adapter issue, surfaced after admitted events.
+    pub issue: Option<SourceFailure>,
+}
+
 /// One explicit read-only lifecycle. Dropping/cancelling an exchange kills and reaps its child.
 pub struct Session {
     io: Option<SessionIo>,
     phase: Phase,
+    purpose: SourcePurpose,
     counter: u64,
     limits: Limits,
     package: InstalledAdapter,
     protocols: Vec<WireProtocol>,
     device: Option<DeviceId>,
     selected: BTreeMap<kyubi_core::ChannelId, SourceChannel>,
+    link: kyubi_core::operations::LinkState,
+    selection: BTreeMap<kyubi_core::ChannelId, WireChannel>,
     credentials: Arc<kyubi_core::credentials::CredentialValues>,
 }
 impl Session {
@@ -269,7 +300,7 @@ impl Session {
     }
     async fn exchange(&mut self, operation: SourceOperation) -> Result<SourceResult, Error> {
         self.counter = self.counter.checked_add(1).ok_or(Error::Protocol)?;
-        let wire_version = if self.package.manifest.contract == "source-v2" {
+        let wire_version = if self.package.manifest.contract == "source-v4" {
             CREDENTIAL_SOURCE_VERSION
         } else {
             SOURCE_VERSION
@@ -281,12 +312,19 @@ impl Session {
         };
         // Only the v2 open encoder can expose transient values. Request Debug remains credential-free.
         let encoded = if wire_version == CREDENTIAL_SOURCE_VERSION
-            && let SourceOperation::Open { settings, channels } = &request.operation
+            && let SourceOperation::Open {
+                settings,
+                channels,
+                purpose,
+                connection,
+            } = &request.operation
         {
             encode_open(
                 &request,
                 settings,
                 channels,
+                *purpose,
+                connection,
                 &self.credentials,
                 self.limits.request_bytes.get(),
             )?
@@ -322,9 +360,30 @@ impl Session {
                 (&request.operation, &reply.result),
                 (_, SourceResult::Failed { .. })
                     | (SourceOperation::Describe {}, SourceResult::Described { .. })
-                    | (SourceOperation::Open { .. }, SourceResult::Opened {})
+                    | (SourceOperation::Open { .. }, SourceResult::Opened { .. })
                     | (SourceOperation::Browse { .. }, SourceResult::Browsed { .. })
                     | (SourceOperation::Read { .. }, SourceResult::Read { .. })
+                    | (SourceOperation::Read { .. }, SourceResult::Events { .. })
+                    | (
+                        SourceOperation::History { .. },
+                        SourceResult::History { .. }
+                    )
+                    | (
+                        SourceOperation::Validate { .. },
+                        SourceResult::Validated { .. }
+                    )
+                    | (
+                        SourceOperation::ReviewSetup { .. },
+                        SourceResult::SetupReviewed { .. }
+                    )
+                    | (
+                        SourceOperation::ConfirmSetup { .. },
+                        SourceResult::SetupConfirmed { .. }
+                    )
+                    | (
+                        SourceOperation::StopIntake {},
+                        SourceResult::IntakeStopped {}
+                    )
                     | (SourceOperation::Close {}, SourceResult::Closed {})
             )
         {
@@ -344,6 +403,17 @@ impl Session {
         device: DeviceId,
         settings: SetupDraft,
         channels: Vec<WireChannel>,
+    ) -> Result<(), Error> {
+        self.open_for(device, settings, channels, SourcePurpose::Collect)
+            .await
+    }
+    /// Open a separately owned capability session without accidentally starting live intake.
+    pub async fn open_for(
+        &mut self,
+        device: DeviceId,
+        settings: SetupDraft,
+        channels: Vec<WireChannel>,
+        purpose: SourcePurpose,
     ) -> Result<(), Error> {
         if self.phase != Phase::Ready {
             return Err(Error::Phase);
@@ -387,20 +457,34 @@ impl Session {
             return Err(Error::Budget);
         }
         let mut selected = BTreeMap::new();
+        let mut selection = BTreeMap::new();
         for wire in &channels {
+            self.package
+                .manifest
+                .validate_channel_settings(wire)
+                .map_err(|_| Error::Configuration)?;
             let channel = self.channel(wire, &device)?;
+            selection.insert(channel.id(), wire.clone());
             if selected.insert(channel.id(), channel).is_some() {
                 return Err(Error::Configuration);
             }
         }
         match self
-            .exchange(SourceOperation::Open { settings, channels })
+            .exchange(SourceOperation::Open {
+                settings,
+                channels,
+                purpose,
+                connection: device.to_string(),
+            })
             .await?
         {
-            SourceResult::Opened {} => {
+            SourceResult::Opened { link } => {
+                self.link = link;
                 self.device = Some(device);
                 self.selected = selected;
+                self.selection = selection;
                 self.phase = Phase::Open;
+                self.purpose = purpose;
                 Ok(())
             }
             SourceResult::Failed { reason } => Err(Error::Rejected(reason)),
@@ -412,6 +496,25 @@ impl Session {
         &mut self,
         cursor: Option<String>,
     ) -> Result<(Vec<WireChannel>, Option<String>), Error> {
+        let (channels, issues, next, complete) = self.discover(cursor).await?;
+        if !issues.is_empty() || (!complete && next.is_none()) {
+            return Err(Error::Rejected(SourceFailure::Budget));
+        }
+        Ok((channels.into_iter().map(|c| c.channel).collect(), next))
+    }
+    /// Discover adapter-owned names without interpreting any address syntax.
+    pub async fn discover(
+        &mut self,
+        cursor: Option<String>,
+    ) -> Result<
+        (
+            Vec<kyubi_core::adapter_capabilities::DiscoveredChannel>,
+            Vec<kyubi_core::adapter_capabilities::BrowseIssue>,
+            Option<String>,
+            bool,
+        ),
+        Error,
+    > {
         if self.phase != Phase::Open {
             return Err(Error::Phase);
         }
@@ -436,8 +539,19 @@ impl Session {
             })
             .await?
         {
-            SourceResult::Browsed { channels, next } => {
-                if channels.len() > self.limits.channels.get()
+            SourceResult::Browsed {
+                channels,
+                names,
+                issues,
+                next,
+                complete,
+            } => {
+                if complete && next.is_some() {
+                    self.io = None;
+                    self.phase = Phase::Failed;
+                    return Err(Error::Protocol);
+                }
+                if channels.len().saturating_add(issues.len()) > self.limits.channels.get()
                     || next
                         .as_ref()
                         .is_some_and(|s| s.len() > self.limits.cursor_bytes.get())
@@ -447,7 +561,7 @@ impl Session {
                     return Err(Error::Budget);
                 }
                 let device = self.device.as_ref().ok_or(Error::Phase)?;
-                let mut ids = BTreeSet::new();
+                let mut ids = BTreeMap::new();
                 for wire in &channels {
                     let channel = match self.channel(wire, device) {
                         Ok(channel) => channel,
@@ -457,38 +571,20 @@ impl Session {
                             return Err(error);
                         }
                     };
-                    if !ids.insert(channel.id()) {
+                    if ids.insert(channel.id(), wire).is_some() {
                         self.io = None;
                         self.phase = Phase::Failed;
                         return Err(Error::Protocol);
                     }
                 }
-                Ok((channels, next))
-            }
-            SourceResult::Failed { reason } => Err(Error::Rejected(reason)),
-            _ => Err(Error::Protocol),
-        }
-    }
-    /// Pull one bounded batch; only the exact configured channels/encodings are admitted.
-    pub async fn read(&mut self) -> Result<Vec<WireSample>, Error> {
-        if self.phase != Phase::Open || self.selected.is_empty() {
-            return Err(Error::Phase);
-        }
-        match self
-            .exchange(SourceOperation::Read {
-                limit: self.limits.values.get(),
-            })
-            .await?
-        {
-            SourceResult::Read { samples } => {
-                if samples.len() > self.limits.values.get() {
-                    self.io = None;
-                    self.phase = Phase::Failed;
-                    return Err(Error::Budget);
-                }
-                let device = self.device.as_ref().ok_or(Error::Phase)?;
-                for sample in &samples {
-                    let channel = match self.channel(&sample.channel, device) {
+                let mut metadata = BTreeMap::new();
+                for named in names {
+                    if named.hints.validate().is_err() {
+                        self.io = None;
+                        self.phase = Phase::Failed;
+                        return Err(Error::Protocol);
+                    }
+                    let channel = match self.channel(&named.channel, device) {
                         Ok(channel) => channel,
                         Err(error) => {
                             self.io = None;
@@ -496,28 +592,211 @@ impl Session {
                             return Err(error);
                         }
                     };
-                    if self.selected.get(&channel.id()) != Some(&channel)
-                        || sample.payload.len() > self.limits.payload_bytes.get()
-                        || !payload_shape(channel.encoding, &sample.payload)
-                        || sample
-                            .quality
-                            .is_some_and(|q| kyubi_core::QualityClass::from_code(q).is_none())
-                        || (sample.status.is_some() && sample.quality.is_none())
+                    if ids
+                        .get(&channel.id())
+                        .is_none_or(|wire| **wire != named.channel)
+                        || metadata.insert(channel.id(), named).is_some()
                     {
                         self.io = None;
                         self.phase = Phase::Failed;
                         return Err(Error::Protocol);
                     }
                 }
-                Ok(samples)
+                let channels = channels
+                    .into_iter()
+                    .map(|wire| {
+                        let id = wire
+                            .source_channel(device)
+                            .map_err(|_| Error::Protocol)?
+                            .id();
+                        Ok(metadata.remove(&id).unwrap_or_else(|| {
+                            kyubi_core::adapter_capabilities::DiscoveredChannel {
+                                name: wire.address.clone(),
+                                display_name: String::new(),
+                                path: Vec::new(),
+                                properties: BTreeMap::new(),
+                                hints: Default::default(),
+                                channel: wire,
+                            }
+                        }))
+                    })
+                    .collect::<Result<Vec<_>, Error>>()?;
+                if issues.iter().any(|issue| {
+                    issue
+                        .address
+                        .as_ref()
+                        .is_some_and(|address| kyubi_core::ChannelAddress::new(address).is_err())
+                }) {
+                    self.io = None;
+                    self.phase = Phase::Failed;
+                    return Err(Error::Protocol);
+                }
+                Ok((channels, issues, next, complete))
             }
             SourceResult::Failed { reason } => Err(Error::Rejected(reason)),
             _ => Err(Error::Protocol),
         }
     }
+    /// Pull snapshots only. A caller cannot silently discard stream gaps or type changes.
+    pub async fn read(&mut self) -> Result<Vec<WireSample>, Error> {
+        let batch = self.read_events().await?;
+        let samples = batch
+            .events
+            .into_iter()
+            .map(|event| match event {
+                WireEvent::Reading { selected, sample } if selected == sample.channel => Ok(sample),
+                _ => Err(Error::Protocol),
+            })
+            .collect::<Result<Vec<_>, _>>();
+        if samples.is_err() {
+            self.io = None;
+            self.phase = Phase::Failed;
+        }
+        samples
+    }
+    /// One bounded ordered subscription batch or normalized polling snapshot.
+    pub async fn read_events(&mut self) -> Result<Batch, Error> {
+        if !matches!(self.phase, Phase::Open | Phase::Draining) || self.selected.is_empty() {
+            return Err(Error::Phase);
+        }
+        let result = self
+            .exchange(SourceOperation::Read {
+                limit: self.limits.values.get(),
+            })
+            .await?;
+        let (events, link, finished, issue) = match result {
+            SourceResult::Read { samples } if self.phase == Phase::Open => (
+                samples
+                    .into_iter()
+                    .map(|sample| WireEvent::Reading {
+                        selected: sample.channel.clone(),
+                        sample,
+                    })
+                    .collect::<Vec<_>>(),
+                kyubi_core::operations::LinkState::Up,
+                false,
+                None,
+            ),
+            SourceResult::Events {
+                events,
+                link,
+                finished,
+                issue,
+            } if self
+                .package
+                .manifest
+                .capabilities
+                .contains(&ReadCapability::Subscribe) =>
+            {
+                (events, link, finished, issue)
+            }
+            SourceResult::Failed { reason } => return Err(Error::Rejected(reason)),
+            _ => {
+                self.io = None;
+                self.phase = Phase::Failed;
+                return Err(Error::Protocol);
+            }
+        };
+        let admitted = (|| -> Result<(), Error> {
+            if events.len() > self.limits.values.get() {
+                return Err(Error::Budget);
+            }
+            let device = self.device.as_ref().ok_or(Error::Phase)?;
+            for event in &events {
+                if let WireEvent::Notice { notice } = event {
+                    if matches!(
+                        notice,
+                        kyubi_core::adapter_source::SourceNotice::AlarmOverflow { count: 0 }
+                    ) {
+                        return Err(Error::Protocol);
+                    }
+                    continue;
+                }
+                let selected = match event {
+                    WireEvent::Reading { selected, .. } => selected,
+                    WireEvent::Gap { channel, cause, .. } => {
+                        kyubi_core::GapCause::from_code(*cause).ok_or(Error::Protocol)?;
+                        channel
+                    }
+                    WireEvent::Notice { .. } => return Err(Error::Protocol),
+                };
+                let selected_channel = self.channel(selected, device)?;
+                if self.selected.get(&selected_channel.id()) != Some(&selected_channel)
+                    || self.selection.get(&selected_channel.id()) != Some(selected)
+                {
+                    return Err(Error::Protocol);
+                }
+                if let WireEvent::Reading { sample, .. } = event {
+                    let observed = self.channel(&sample.channel, device)?;
+                    if sample.channel.settings != selected.settings
+                        || sample.channel.protocol != selected.protocol
+                        || sample.channel.address != selected.address
+                        || sample.payload.len() > self.limits.payload_bytes.get()
+                        || !payload_shape(observed.encoding, &sample.payload)
+                        || sample
+                            .quality
+                            .is_some_and(|q| kyubi_core::QualityClass::from_code(q).is_none())
+                        || (sample.status.is_some() && sample.quality.is_none())
+                    {
+                        return Err(Error::Protocol);
+                    }
+                }
+            }
+            Ok(())
+        })();
+        if let Err(error) = admitted {
+            self.io = None;
+            self.phase = Phase::Failed;
+            return Err(error);
+        }
+        if finished {
+            self.phase = Phase::Drained;
+        }
+        self.link = link;
+        Ok(Batch {
+            events,
+            link,
+            finished,
+            issue,
+        })
+    }
+    /// Whether this live subscription must stop intake and drain before close.
+    pub(crate) fn link(&self) -> kyubi_core::operations::LinkState {
+        self.link
+    }
+
+    /// Whether this live subscription must stop intake and drain before close.
+    pub(crate) fn needs_drain(&self) -> bool {
+        self.purpose == SourcePurpose::Collect
+            && !self.selected.is_empty()
+            && self
+                .package
+                .manifest
+                .capabilities
+                .contains(&ReadCapability::Subscribe)
+            && matches!(self.phase, Phase::Open | Phase::Draining)
+    }
+    /// Stop only new intake. Existing queued readings are still returned by read_events.
+    pub async fn stop_intake(&mut self) -> Result<(), Error> {
+        if !self.needs_drain() || self.phase != Phase::Open {
+            return Err(Error::Phase);
+        }
+        match self.exchange(SourceOperation::StopIntake {}).await? {
+            SourceResult::IntakeStopped {} => {
+                self.phase = Phase::Draining;
+                Ok(())
+            }
+            _ => {
+                self.io = None;
+                self.phase = Phase::Failed;
+                Err(Error::Protocol)
+            }
+        }
+    }
     /// Confirm protocol close and reap within its separate deadline.
     pub async fn close(&mut self) -> Result<(), Error> {
-        if !matches!(self.phase, Phase::Ready | Phase::Open) {
+        if !matches!(self.phase, Phase::Ready | Phase::Open | Phase::Drained) || self.needs_drain()
+        {
             return Err(Error::Phase);
         }
         match self.exchange(SourceOperation::Close {}).await? {
@@ -558,8 +837,8 @@ fn payload_shape(encoding: PayloadEncoding, bytes: &[u8]) -> bool {
     }
 }
 
-async fn read_frame(
-    reader: &mut BufReader<tokio::process::ChildStdout>,
+async fn read_frame<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
     limit: usize,
 ) -> Result<Vec<u8>, Error> {
     let mut frame = Vec::new();

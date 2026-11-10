@@ -35,6 +35,9 @@ jobs:
       - name: Toolchain
         run: rustup show active-toolchain || rustup toolchain install
 
+      - name: Python package fixture runtime
+        run: echo "KYUBI_TEST_PLUGIN_PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
+
       - uses: Swatinem/rust-cache@v2
 
       - name: Format

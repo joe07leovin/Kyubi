@@ -12,3 +12,13 @@ values = 1000
 payload_bytes = 65536
 cursor_bytes = 4096
 json_depth = 32
+
+# Host recovery controls, independent of any adapter's physical request limits.
+[recovery]
+max_values_per_chunk = 1000000
+max_requests_per_s = 2
+retry_after_ms = 60000
+pause_poll_ms = 250
+overall_timeout_ms = 300000
+emitted_key_capacity = 100000
+retry_limit = 1

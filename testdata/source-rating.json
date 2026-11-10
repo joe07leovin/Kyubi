@@ -1,0 +1,6 @@
+{
+  "values_per_second": 5,
+  "warmup_ms": 1000,
+  "measurement_ms": 3000,
+  "conditions": "Disposable local process fixture; one scalar; explicit host polling interval of 10 ms; test-profile host and local WAL. Not hardware qualification."
+}

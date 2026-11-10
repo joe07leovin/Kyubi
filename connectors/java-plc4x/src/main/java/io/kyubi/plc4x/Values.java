@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 
-/** Exact source-v1 scalar representations. Widths are format constants, not tuning. */
+/** Exact source-v3 scalar representations. Widths are format constants, not tuning. */
 final class Values {
     private Values() {}
 

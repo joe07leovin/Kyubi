@@ -1,0 +1,37 @@
+format_version = 1
+[adapter]
+id = "package-security"
+label = "Transport security"
+description = "Native package-owned transport policy"
+[[adapter.actions]]
+id = "create_identity"
+label = "Create a new client identity"
+intent = "create_identity"
+[[adapter.actions]]
+id = "replace_identity"
+label = "Replace client identity (new source-owner trust required)"
+intent = "replace_identity"
+[[adapter.fields]]
+id = "security_mode"
+label = "Security mode"
+help = "Signing and encryption is the default. None requires a separate explicit acknowledgement."
+required = true
+max_bytes = 32
+default = "sign_and_encrypt"
+kind = { type = "choice", options = [{value="sign_and_encrypt",label="Sign and encrypt"},{value="sign",label="Sign"},{value="none",label="Unsecured"}] }
+[[adapter.fields]]
+id = "security_policy"
+label = "Security policy"
+help = "Use the strongest accepted server policy, or require exactly one accepted policy."
+required = true
+max_bytes = 64
+default = "strongest"
+kind = { type = "choice", options = [{value="strongest",label="Strongest accepted"},{value="Basic256Sha256",label="Basic256Sha256"},{value="Aes128_Sha256_RsaOaep",label="Aes128 SHA256 RSA OAEP"},{value="Aes256_Sha256_RsaPss",label="Aes256 SHA256 RSA PSS"}] }
+[[adapter.fields]]
+id = "acknowledge_insecure"
+label = "Acknowledge unprotected transport"
+help = "Required only for None: values and identity are not protected by signing or encryption."
+required = true
+max_bytes = 5
+default = "false"
+kind = { type = "boolean" }

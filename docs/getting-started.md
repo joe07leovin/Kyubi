@@ -481,14 +481,7 @@ ontology = "$HOME/Desktop/Rosettalight/ontology/ont-001.json"
 state_dir = "$HOME/kyubi-docker-walkthrough/state"
 log_dir = "$HOME/kyubi-docker-walkthrough/state/raw"
 
-[[opcua.device]]
-id = "opc-plc"
-endpoint = "opc.tcp://127.0.0.1:50000"
-security = { mode = "none", acknowledge_insecure = true }
-identity = { kind = "anonymous" }
-publishing_interval_ms = 1000
-browse = { root = "nsu=http://microsoft.com/Opc/OpcPlc/;s=Basic", max_depth = 4, max_nodes = 100 }
-timeouts = { connect_ms = 10000, session_ms = 30000, close_ms = 1000, session_close_ms = 5000, dead_session_ms = 15000 }
+# Sources are installed packages, configured below through connections template.
 
 [kokonoe]
 enabled = true
@@ -503,7 +496,10 @@ port = 18830
 CONF
 ```
 
-Then:
+Then install the source package and complete its pinned candidate through
+`connections template`, `review`, `test` and `apply`; see
+[adapter setup](adapter-connection-setup.md) and the
+[native package walkthrough](../connectors/native-opcua/README.md).
 
 ```sh
 kyubi workspace use "$HOME/kyubi-docker-walkthrough"

@@ -14,7 +14,6 @@ use futures_core::Stream;
 
 use crate::alarm::Alarm;
 use crate::chain::ChainHead;
-use crate::channel::SourceChannel;
 use crate::envelope::Envelope;
 use crate::error::{
     ImportError, KokonoeTransportError, LogStoreError, MappingApplyError, ReadError, SinkError,
@@ -37,15 +36,12 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Data in: receives readings from one device or broker over one protocol.
 ///
-/// A source only receives bytes and hands them over. It does not check,
-/// name or decode them, and it has no way to write to a device.
+/// A source emits lossless neutral readings and gaps. It has no way to
+/// acknowledge sealed storage or write to a device. Discovery is a separate port.
 #[async_trait]
 pub trait Source: Send {
     /// Opens the session with the device or broker.
     async fn connect(&mut self) -> Result<(), SourceError>;
-
-    /// Lists the channels the device exposes.
-    async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError>;
 
     /// Streams readings and gaps as they happen, after [`Source::connect`]
     /// (ADR 0007).
@@ -63,6 +59,19 @@ pub trait Source: Send {
         &mut self,
         shutdown: BoxFuture<'static, ()>,
     ) -> BoxStream<'_, Result<SourceEvent, SourceError>>;
+}
+
+#[async_trait]
+impl<T: Source + ?Sized> Source for Box<T> {
+    async fn connect(&mut self) -> Result<(), SourceError> {
+        (**self).connect().await
+    }
+    fn run(
+        &mut self,
+        shutdown: BoxFuture<'static, ()>,
+    ) -> BoxStream<'_, Result<SourceEvent, SourceError>> {
+        (**self).run(shutdown)
+    }
 }
 
 /// The read side shared by both kinds of log store: replay and head.

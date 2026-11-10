@@ -45,6 +45,101 @@ fn preparation(root: &Path) -> Preparation {
         receipts: root.join("receipts"),
     }
 }
+struct IdentityProfile {
+    root: PathBuf,
+    fail_after_replacement: bool,
+}
+impl CertificateProfile for IdentityProfile {
+    fn binding(&self) -> String {
+        "disposable-client".into()
+    }
+    fn directory(&self) -> &Path {
+        &self.root
+    }
+    fn identity(&self) -> Option<IdentityPaths> {
+        Some(IdentityPaths {
+            certificate: self.root.join("client.pem"),
+            private_key: self.root.join("client.key"),
+            encoding: Encoding::Pem,
+        })
+    }
+    fn generate_identity(&self, _days: NonZeroU32) -> Result<(), Error> {
+        std::fs::write(
+            self.root.join("client.pem"),
+            include_bytes!("../../kyubi-ingest-json/tests/fixtures/tls/ca.pem"),
+        )?;
+        std::fs::write(
+            self.root.join("client.key"),
+            b"disposable fixture; not a real key",
+        )?;
+        Ok(())
+    }
+    fn replace_identity(&self, _days: NonZeroU32) -> Result<(), Error> {
+        std::fs::write(
+            self.root.join("client.pem"),
+            include_bytes!("../../kyubi-ingest-json/tests/fixtures/tls/server.pem"),
+        )?;
+        if self.fail_after_replacement {
+            return Err(Error::Profile("injected failure after effect".into()));
+        }
+        Ok(())
+    }
+    fn peer_encoding(&self) -> Encoding {
+        Encoding::Pem
+    }
+    fn peer_target(&self, _material: &Material, _now: i64) -> Result<PathBuf, Error> {
+        Err(Error::Unsupported)
+    }
+}
+
+#[test]
+fn identity_creation_replacement_stale_review_and_uncertain_effect_remain_distinct() {
+    let temp = tempfile::tempdir().unwrap();
+    let profile = IdentityProfile {
+        root: temp.path().join("identity"),
+        fail_after_replacement: true,
+    };
+    let engine = preparation(temp.path());
+    let create = engine
+        .review(&profile, Action::CreateIdentity, None)
+        .unwrap();
+    assert!(!profile.root.exists());
+    engine
+        .execute(&profile, Action::CreateIdentity, &create.digest, None)
+        .unwrap();
+    let original = std::fs::read(profile.root.join("client.pem")).unwrap();
+    assert!(matches!(
+        engine.review(&profile, Action::CreateIdentity, None),
+        Err(Error::Existing)
+    ));
+    let replace = engine
+        .review(&profile, Action::ReplaceIdentity, None)
+        .unwrap();
+    assert_ne!(replace.digest, create.digest);
+    assert!(matches!(
+        engine.execute(&profile, Action::ReplaceIdentity, &create.digest, None),
+        Err(Error::Stale)
+    ));
+    assert_eq!(
+        std::fs::read(profile.root.join("client.pem")).unwrap(),
+        original
+    );
+    assert!(matches!(
+        engine.execute(&profile, Action::ReplaceIdentity, &replace.digest, None),
+        Err(Error::Uncertain)
+    ));
+    assert_ne!(
+        std::fs::read(profile.root.join("client.pem")).unwrap(),
+        original
+    );
+    assert!(
+        matches!(
+            engine.execute(&profile, Action::ReplaceIdentity, &replace.digest, None),
+            Err(Error::Stale)
+        ),
+        "an ambiguous effect is reconciled, never blindly replayed"
+    );
+}
 #[test]
 fn bounded_inspection_preserves_bytes_and_handles_empty_pem_without_panicking() {
     let dir = tempfile::tempdir().unwrap();

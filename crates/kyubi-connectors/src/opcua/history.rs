@@ -178,12 +178,16 @@ pub(super) async fn read_raw<T: HistoryTransport>(
             return stopped(transport, query, &details, &continuation).await;
         };
         match answer {
-            Ok((chunk, next)) => {
+            Ok((chunk, next, complete)) => {
                 values.extend(chunk);
                 if next.is_null_or_empty() {
                     return Ok(RawHistory {
                         values,
-                        end: HistoryEnd::Complete,
+                        end: if complete {
+                            HistoryEnd::Complete
+                        } else {
+                            HistoryEnd::Truncated
+                        },
                     });
                 }
                 if values.len() >= query.max_values.get() {
@@ -224,13 +228,13 @@ pub(super) async fn read_raw<T: HistoryTransport>(
 /// One request. On failure, returns the continuation point to release: the
 /// one sent (a timed-out or failed request may not have consumed it) or the
 /// one the unusable answer carried.
-async fn next_chunk<T: HistoryTransport>(
+pub(super) async fn next_chunk<T: HistoryTransport>(
     transport: &T,
     query: &RawHistoryQuery,
     details: &ReadRawModifiedDetails,
     continuation: &ByteString,
     deadline: Instant,
-) -> Result<(Vec<DataValue>, ByteString), (HistoryError, ByteString)> {
+) -> Result<(Vec<DataValue>, ByteString, bool), (HistoryError, ByteString)> {
     let remaining = deadline.saturating_duration_since(Instant::now());
     let allowed = remaining.min(query.request_timeout);
     if allowed.is_zero() {
@@ -264,13 +268,15 @@ async fn next_chunk<T: HistoryTransport>(
             result.continuation_point,
         ));
     }
+    let complete = result.status_code != StatusCode::GoodMoreData;
     if result.history_data.is_null() {
-        return Ok((Vec::new(), result.continuation_point));
+        return Ok((Vec::new(), result.continuation_point, complete));
     }
     match result.history_data.inner_as::<HistoryData>() {
         Some(data) => Ok((
             data.data_values.clone().unwrap_or_default(),
             result.continuation_point,
+            complete,
         )),
         None => Err((
             HistoryError::Unexpected {
@@ -300,7 +306,7 @@ async fn stopped<T: HistoryTransport>(
 
 /// Frees a continuation point. Best effort, bounded by `request_timeout`: a
 /// server that cannot be reached frees it with its session.
-async fn release<T: HistoryTransport>(
+pub(super) async fn release<T: HistoryTransport>(
     transport: &T,
     query: &RawHistoryQuery,
     details: &ReadRawModifiedDetails,
@@ -323,7 +329,7 @@ async fn release<T: HistoryTransport>(
 }
 
 /// OPC UA time (100 ns ticks since 1601) of a Unix-millisecond time.
-fn opcua_time(time: TimestampMs) -> DateTime {
+pub(super) fn opcua_time(time: TimestampMs) -> DateTime {
     const UNIX_EPOCH_MS_SINCE_1601: i64 = 11_644_473_600_000;
     DateTime::from(
         time.get()
@@ -434,6 +440,100 @@ mod tests {
             min_interval: Duration::ZERO,
             stop: CancellationToken::new(),
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn package_pages_keep_continuations_without_collecting_the_entire_span() {
+        let fake = Fake::scripted(vec![
+            Step::Chunk {
+                values: 3,
+                more: Some("a"),
+            },
+            Step::Chunk {
+                values: 2,
+                more: None,
+            },
+        ]);
+        let mut pages = super::super::history_pages::Pages::new(query()).unwrap();
+        let first = pages.page(&fake).await.unwrap();
+        assert_eq!(first.values.len(), 3);
+        assert!(!first.ended && !first.complete);
+        assert_eq!(fake.sent(), vec![(vec![], false)]);
+        let last = pages.page(&fake).await.unwrap();
+        assert_eq!(last.values.len(), 2);
+        assert!(last.ended && last.complete);
+        assert_eq!(fake.sent(), vec![(vec![], false), (b"a".to_vec(), false)]);
+        assert!(pages.page(&fake).await.is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn package_pages_release_on_abandonment_stop_cap_and_bad_server_page() {
+        for (count, stop, cap) in [
+            (3, false, 100),
+            (3, true, 100),
+            (3, false, 3),
+            (4, false, 100),
+        ] {
+            let fake = Fake::scripted(vec![Step::Chunk {
+                values: count,
+                more: Some("held"),
+            }]);
+            let mut q = query();
+            q.max_values = NonZeroUsize::new(cap).unwrap();
+            let cancellation = q.stop.clone();
+            let mut pages = super::super::history_pages::Pages::new(q).unwrap();
+            let first = pages.page(&fake).await;
+            if count > 3 {
+                assert!(first.is_err());
+            } else {
+                let first = first.unwrap();
+                assert_eq!(first.ended, cap == 3);
+                assert!(!first.complete);
+            }
+            if stop {
+                cancellation.cancel();
+                assert!(matches!(
+                    pages.page(&fake).await,
+                    Err(HistoryError::Stopped)
+                ));
+            } else {
+                pages.close(&fake).await;
+            }
+            // Explicit close is idempotent and never rereads the released point.
+            pages.close(&fake).await;
+            assert_eq!(fake.sent(), vec![(vec![], false), (b"held".to_vec(), true)]);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn package_pages_wait_under_the_original_overall_deadline_and_release_on_failure() {
+        let fake = Fake::scripted(vec![Step::Chunk {
+            values: 3,
+            more: Some("held"),
+        }]);
+        let mut q = query();
+        q.min_interval = Duration::from_secs(2);
+        q.overall_timeout = Duration::from_secs(1);
+        let mut pages = super::super::history_pages::Pages::new(q).unwrap();
+        pages.page(&fake).await.unwrap();
+        assert!(matches!(
+            pages.page(&fake).await,
+            Err(HistoryError::TimedOut { .. })
+        ));
+        assert_eq!(fake.sent(), vec![(vec![], false), (b"held".to_vec(), true)]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn more_data_without_a_continuation_never_attests_complete_history() {
+        let fake = Fake::scripted(vec![Step::Status(StatusCode::GoodMoreData)]);
+        assert!(matches!(
+            read_raw(&fake, &query()).await.unwrap().end,
+            HistoryEnd::Truncated
+        ));
+        let fake = Fake::scripted(vec![Step::Status(StatusCode::GoodMoreData)]);
+        let mut pages = super::super::history_pages::Pages::new(query()).unwrap();
+        let page = pages.page(&fake).await.unwrap();
+        assert!(page.ended && !page.complete);
     }
 
     #[tokio::test(start_paused = true)]

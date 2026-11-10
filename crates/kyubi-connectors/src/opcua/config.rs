@@ -1496,6 +1496,20 @@ impl OpcUaDevice {
 }
 
 impl OpcUaDeviceBuilder {
+    pub(super) fn read_channel(
+        mut self,
+        node: impl Into<String>,
+        encoding: PayloadEncoding,
+        settings: super::SourceReadSettings,
+    ) -> Self {
+        self.raw.channel.push(RawChannel {
+            node: node.into(),
+            encoding: encoding.name().to_owned(),
+            sampling_interval_ms: settings.sampling_interval_ms,
+            queue_size: settings.queue_size,
+        });
+        self
+    }
     /// Secures the channel with signing, or signing and encryption, with
     /// exactly `policy`.
     pub fn secured(self, encrypt: bool, policy: Policy, pki_dir: impl Into<PathBuf>) -> Self {

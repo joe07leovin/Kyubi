@@ -198,6 +198,11 @@ pub trait CertificateProfile {
     fn generate_identity(&self, _days: NonZeroU32) -> Result<(), Error> {
         Err(Error::Unsupported)
     }
+    /// Explicit replacement; implementations preserve their native identity
+    /// format. The coordinator holds the identity-local lease and records review.
+    fn replace_identity(&self, _days: NonZeroU32) -> Result<(), Error> {
+        Err(Error::Unsupported)
+    }
     /// Validate protocol-specific client identity requirements.
     fn validate_identity(&self, _material: &Material) -> Result<(), Error> {
         Ok(())
@@ -271,6 +276,10 @@ impl ObservedMaterial {
 pub enum Action {
     /// Create or inspect a protected local client identity.
     ClientIdentity,
+    /// Create only; an existing identity must never turn this into replacement.
+    CreateIdentity,
+    /// Replace only after the exact current identity/configuration was reviewed.
+    ReplaceIdentity,
     /// Explicitly approve observed/imported trust material.
     TrustServer,
 }
@@ -279,6 +288,8 @@ impl TryFrom<&str> for Action {
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         match value {
             "client_identity" => Ok(Self::ClientIdentity),
+            "create_identity" => Ok(Self::CreateIdentity),
+            "replace_identity" => Ok(Self::ReplaceIdentity),
             "trust_server" => Ok(Self::TrustServer),
             _ => Err(Error::Unsupported),
         }
@@ -356,17 +367,25 @@ impl Preparation {
             ),
         ];
         let (fingerprint, summary, state) = match action {
-            Action::ClientIdentity => {
+            Action::ClientIdentity | Action::CreateIdentity | Action::ReplaceIdentity => {
                 let paths = profile.identity().ok_or(Error::Unsupported)?;
                 let has_cert = paths.certificate.try_exists()?;
                 let has_key = paths.private_key.try_exists()?;
                 if has_cert != has_key {
                     return Err(Error::Existing);
                 }
+                if has_cert && matches!(action, Action::CreateIdentity) {
+                    return Err(Error::Existing);
+                }
                 let fingerprint = if has_cert {
                     let material =
                         Material::read(&paths.certificate, self.limits.certificate_bytes)?;
-                    profile.validate_identity(&material)?;
+                    // Explicit replacement may change the application identity.
+                    // Bind the old public material here; validate the new identity
+                    // after generation before reporting success.
+                    if !matches!(action, Action::ReplaceIdentity) {
+                        profile.validate_identity(&material)?;
+                    }
                     append_info(&mut details, &material, paths.encoding)?;
                     material.sha256
                 } else {
@@ -387,7 +406,16 @@ impl Preparation {
                     ),
                 ]);
                 details.extend(profile.identity_details());
-                (fingerprint, "Prepare or show client identity", has_cert)
+                let summary = match action {
+                    Action::ReplaceIdentity => {
+                        "Replace client identity; the source owner must authorize the new public certificate"
+                    }
+                    Action::CreateIdentity => {
+                        "Create a new client identity; existing material is never overwritten"
+                    }
+                    _ => "Prepare or show client identity",
+                };
+                (fingerprint, summary, has_cert)
             }
             Action::TrustServer => {
                 let (material, target) = self.peer(profile, observed)?;
@@ -453,27 +481,43 @@ impl Preparation {
             observed.map(|value| value.sha256.as_str()),
         )?;
         let material = match action {
-            Action::ClientIdentity => {
-                let paths = profile.identity().ok_or(Error::Unsupported)?;
-                if !paths.certificate.try_exists()? {
-                    let private = paths.private_key.parent().ok_or(Error::Material)?;
-                    kyubi_fs::create_dir_durable(private)?;
-                    kyubi_fs::private_directory(private)?;
-                    profile.generate_identity(self.limits.validity_days)?;
-                    for path in [&paths.certificate, &paths.private_key] {
-                        std::fs::OpenOptions::new()
-                            .write(true)
-                            .open(path)?
-                            .sync_all()?;
-                        kyubi_fs::sync_dir(path.parent().ok_or(Error::Material)?)?;
+            Action::ClientIdentity | Action::CreateIdentity | Action::ReplaceIdentity => {
+                let result = (|| {
+                    let paths = profile.identity().ok_or(Error::Unsupported)?;
+                    if !paths.certificate.try_exists()? || matches!(action, Action::ReplaceIdentity)
+                    {
+                        let private = paths.private_key.parent().ok_or(Error::Material)?;
+                        kyubi_fs::create_dir_durable(private)?;
+                        kyubi_fs::private_directory(private)?;
+                        if matches!(action, Action::ReplaceIdentity)
+                            && paths.certificate.try_exists()?
+                        {
+                            profile.replace_identity(self.limits.validity_days)?;
+                        } else {
+                            profile.generate_identity(self.limits.validity_days)?;
+                        }
+                        for path in [&paths.certificate, &paths.private_key] {
+                            std::fs::OpenOptions::new()
+                                .write(true)
+                                .open(path)?
+                                .sync_all()?;
+                            kyubi_fs::sync_dir(path.parent().ok_or(Error::Material)?)?;
+                        }
+                        kyubi_fs::sync_dir(profile.directory())?;
                     }
-                    kyubi_fs::sync_dir(profile.directory())?;
+                    kyubi_fs::owner_only(&paths.private_key)?;
+                    let material =
+                        Material::read(&paths.certificate, self.limits.certificate_bytes)?;
+                    profile.validate_identity(&material)?;
+                    Ok::<_, Error>(material)
+                })();
+                if matches!(action, Action::CreateIdentity | Action::ReplaceIdentity) {
+                    result.map_err(|_| Error::Uncertain)?
+                } else {
+                    result?
                 }
-                kyubi_fs::owner_only(&paths.private_key)?;
-                let material = Material::read(&paths.certificate, self.limits.certificate_bytes)?;
-                profile.validate_identity(&material)?;
-                material
             }
+
             Action::TrustServer => {
                 let (material, target) = self.peer(profile, observed)?;
                 kyubi_fs::create_dir_durable(target.parent().ok_or(Error::Material)?)?;
@@ -501,8 +545,9 @@ impl Preparation {
         let completed = self
             .receipt(action, expected, "completed", Some(material.sha256()))
             .map_err(|_| Error::Uncertain)?;
-        let mut report = if matches!(action, Action::ClientIdentity) {
-            self.review(profile, action, observed)?.report
+        let mut report = if !matches!(action, Action::TrustServer) {
+            self.review(profile, Action::ClientIdentity, observed)?
+                .report
         } else {
             reviewed.report
         };

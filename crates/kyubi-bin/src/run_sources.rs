@@ -32,6 +32,7 @@ pub(crate) struct DeviceState {
     pub payload_bytes: std::sync::atomic::AtomicU64,
     pub last_received: std::sync::atomic::AtomicI64,
     link: AtomicU8,
+    history_link: tokio::sync::watch::Sender<kyubi_core::operations::LinkState>,
     pub reconfiguring: AtomicBool,
     reading: AtomicBool,
     expected: std::collections::HashSet<kyubi_core::ChannelId>,
@@ -47,6 +48,10 @@ impl DeviceState {
             payload_bytes: Default::default(),
             last_received: std::sync::atomic::AtomicI64::new(i64::MIN),
             link: AtomicU8::new(0),
+            history_link: tokio::sync::watch::channel(
+                kyubi_core::operations::LinkState::Connecting,
+            )
+            .0,
             reconfiguring: AtomicBool::new(false),
             reading: AtomicBool::new(false),
             expected: std::collections::HashSet::new(),
@@ -98,11 +103,13 @@ impl DeviceState {
         }
     }
     pub fn fail(&self) {
-        kyubi_core::operations::LinkObserver::link(
-            &self.metrics,
-            kyubi_core::operations::LinkState::Failed,
-        );
+        kyubi_core::operations::LinkObserver::link(self, kyubi_core::operations::LinkState::Failed);
         self.link.store(3, Ordering::Release);
+    }
+    pub fn subscribe_link(
+        &self,
+    ) -> tokio::sync::watch::Receiver<kyubi_core::operations::LinkState> {
+        self.history_link.subscribe()
     }
     pub fn word(&self) -> &'static str {
         match self.link.load(Ordering::Acquire) {
@@ -513,6 +520,7 @@ async fn previous_source(
 impl kyubi_core::operations::LinkObserver for DeviceState {
     fn link(&self, state: kyubi_core::operations::LinkState) {
         kyubi_core::operations::LinkObserver::link(&self.metrics, state);
+        self.history_link.send_replace(state);
     }
 }
 

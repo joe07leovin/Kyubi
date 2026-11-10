@@ -1,4 +1,4 @@
-"""Disposable source-v2 conformance adapter; not a production HTTP/PLC driver."""
+"""Disposable source-v4 conformance adapter; not a production HTTP/PLC driver."""
 import json
 import os
 import sys
@@ -29,7 +29,7 @@ for line in sys.stdin:
     request = json.loads(line)
     operation = request["operation"]
     kind = operation["kind"]
-    assert request["version"] == 2
+    assert request["version"] == 4
     # Host must keep its environment references out of the child environment.
     assert "KYUBI_CREDENTIAL_FIXTURE" not in os.environ
     if kind == "describe":
@@ -56,7 +56,7 @@ for line in sys.stdin:
         else:
             try:
                 read_endpoint()
-                result = {"kind": "opened"}
+                result = {"kind": "opened", "link": "up"}
             except urllib.error.HTTPError:
                 result = {"kind": "failed", "reason": "authentication"}
             except Exception:
@@ -76,6 +76,6 @@ for line in sys.stdin:
         result = {"kind": "closed"}
     else:
         result = {"kind": "failed", "reason": "unsupported"}
-    print(json.dumps({"version": 2, "request_id": request["request_id"], "result": result}), flush=True)
+    print(json.dumps({"version": 4, "request_id": request["request_id"], "result": result}), flush=True)
     if kind == "close":
         break

@@ -13,6 +13,8 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourcePolicy {
+    /// Host-owned historical recovery budgets, captured with this connection.
+    pub recovery: RecoveryReadPolicy,
     /// Delay after a completed read, ms.
     pub interval_ms: NonZeroU64,
     /// Reconnect delay, ms.
@@ -41,6 +43,7 @@ pub struct SourcePolicy {
 impl SourcePolicy {
     /// Apply the existing operator-selected global admission ceiling to each field.
     pub fn validate(&self, admission: AdmissionPolicy) -> Result<(), String> {
+        self.recovery.validate(admission)?;
         if [
             self.request_bytes,
             self.response_bytes,
@@ -63,8 +66,49 @@ impl SourcePolicy {
             || self.interval_ms.get() > admission.max_input_poll_ms.get()
             || self.io_buffer_bytes > self.response_bytes
             || self.payload_bytes > self.response_bytes
+            || self.recovery.max_values_per_chunk < self.values
         {
             return Err("Source policy exceeds admission or has inconsistent byte budgets".into());
+        }
+        Ok(())
+    }
+}
+
+/// Recovery admission and scheduling; protocol request options remain adapter-owned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecoveryReadPolicy {
+    /// Maximum retained values in one planned recovery chunk.
+    pub max_values_per_chunk: NonZeroUsize,
+    /// Maximum capability pages requested per second, including continuations.
+    pub max_requests_per_s: std::num::NonZeroU32,
+    /// Delay before a failed read or unknown eligibility is reconsidered, ms.
+    pub retry_after_ms: NonZeroU64,
+    /// Poll interval while live delivery or durable dedupe admission is busy, ms.
+    pub pause_poll_ms: NonZeroU64,
+    /// Total wall-clock budget for one planned chunk, ms.
+    pub overall_timeout_ms: NonZeroU64,
+    /// Keys handed to sealing but not yet durably confirmed; never evicted.
+    pub emitted_key_capacity: NonZeroUsize,
+    /// Additional attempts after a failed chunk read.
+    pub retry_limit: std::num::NonZeroU32,
+}
+impl RecoveryReadPolicy {
+    fn validate(&self, admission: AdmissionPolicy) -> Result<(), String> {
+        if [self.max_values_per_chunk, self.emitted_key_capacity]
+            .iter()
+            .any(|v| v.get() > admission.max_capacity.get())
+            || [
+                self.retry_after_ms,
+                self.pause_poll_ms,
+                self.overall_timeout_ms,
+            ]
+            .iter()
+            .any(|v| v.get() > admission.max_timer_ms.get())
+            || u64::from(self.max_requests_per_s.get()) > admission.max_capacity.get() as u64
+            || u64::from(self.retry_limit.get()) > admission.max_capacity.get() as u64
+        {
+            return Err("Recovery policy exceeds configured admission".into());
         }
         Ok(())
     }
@@ -139,7 +183,6 @@ impl InstalledConnection {
     /// Validate identity, selection and bounds without protocol-specific interpretation.
     pub fn validate(&self, admission: AdmissionPolicy) -> Result<Vec<SourceChannel>, String> {
         self.policy.validate(admission)?;
-        let device = DeviceId::new(&self.id).map_err(|_| "Invalid installed connection ID")?;
         if self.adapter != self.settings.adapter
             || self.version.trim().is_empty()
             || self.digest.parse::<Hash32>().is_err()
@@ -148,6 +191,14 @@ impl InstalledConnection {
         {
             return Err("Invalid installed connection identity, pin or selection budget".into());
         }
+        self.declared_channels()
+    }
+
+    /// Admit exact channel identities without inventing a deployment admission
+    /// policy while the bootstrap file is being parsed. Startup/review must also
+    /// call `validate` with their captured policy before executing a source.
+    pub fn declared_channels(&self) -> Result<Vec<SourceChannel>, String> {
+        let device = DeviceId::new(&self.id).map_err(|_| "Invalid source connection ID")?;
         let channels = self
             .channels
             .iter()
@@ -169,8 +220,10 @@ impl InstalledConnection {
 #[serde(deny_unknown_fields)]
 pub struct InstalledSources {
     /// Reviewed runtime profiles.
+    #[serde(rename = "runtime")]
     pub runtimes: Vec<RuntimeProfile>,
     /// Reviewed source connections.
+    #[serde(rename = "source")]
     pub connections: Vec<InstalledConnection>,
     /// Exact submitted UTF-8 candidate text for this immutable revision's evidence.
     pub submitted: String,
@@ -185,8 +238,10 @@ pub struct SourceCandidate {
     /// Exact collection head captured at export.
     pub expected: String,
     /// Desired complete runtime catalogue.
+    #[serde(default, rename = "runtime")]
     pub runtimes: Vec<RuntimeProfile>,
-    /// Desired complete installed-source catalogue; native sources remain separate.
+    /// Desired complete package-source catalogue, serialized as `[[source]]`.
+    #[serde(rename = "source")]
     pub connections: Vec<InstalledConnection>,
 }
 impl SourceCandidate {
@@ -200,6 +255,38 @@ impl SourceCandidate {
     }
 }
 impl InstalledSources {
+    /// Capture the exact runtime associated with each source before starting or
+    /// replacing workers. Unrelated runtime edits do not alter other sources;
+    /// a missing reviewed runtime is an error, never a native-entry fallback.
+    pub fn definitions(
+        &self,
+        security: crate::configuration::SecurityPolicy,
+    ) -> Result<Vec<crate::adapter_capabilities::SourceDefinition>, String> {
+        self.connections
+            .iter()
+            .map(|connection| {
+                let runtime_profile = connection
+                    .runtime
+                    .as_ref()
+                    .map(|id| {
+                        self.runtimes
+                            .iter()
+                            .find(|runtime| &runtime.id == id)
+                            .cloned()
+                            .ok_or_else(|| {
+                                "Source runtime is missing from its captured catalogue".to_owned()
+                            })
+                    })
+                    .transpose()?;
+                Ok(crate::adapter_capabilities::SourceDefinition {
+                    connection: connection.clone(),
+                    runtime_profile,
+                    security,
+                })
+            })
+            .collect()
+    }
+
     /// Effective configuration comparison excludes immutable submitted-text evidence.
     pub fn same_configuration(&self, other: &Self) -> bool {
         self.runtimes == other.runtimes && self.connections == other.connections

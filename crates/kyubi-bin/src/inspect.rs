@@ -801,7 +801,7 @@ mod tests {
         Record::RawPayload(RawReading {
             channel: SourceChannel {
                 device: DeviceId::new("plc-a").unwrap(),
-                adapter: "opcua".into(),
+                adapter: "fixture".into(),
                 address: ChannelAddress::new("nsu=urn:test;s=Level").unwrap(),
                 encoding: PayloadEncoding::F64Be,
             },

@@ -9,9 +9,9 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use kyubi_core::{
-    AlarmSink, BatchRole, BrokerAddr, ChannelAddress, DeviceId, Isa95Path, Isa95Segment, LogReplay,
-    LogStore, MonoNs, Payload, PublishToken, RawReading, Record, RunId, SeqId,
-    TimestampMs, KokonoeTransportError,
+    AlarmSink, BatchRole, BrokerAddr, ChannelAddress, DeviceId, Isa95Path, Isa95Segment,
+    KokonoeTransportError, LogReplay, LogStore, MonoNs, Payload, PublishToken, RawReading, Record,
+    RunId, SeqId, TimestampMs,
 };
 use kyubi_mqtt::PositionLoad;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
@@ -129,7 +129,7 @@ fn quiet() -> Arc<dyn AlarmSink> {
 fn channel(tag: &str) -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("plc").unwrap(),
-        adapter: "opcua".into(),
+        adapter: "fixture".into(),
         address: ChannelAddress::new(format!("ns=2;s={tag}")).unwrap(),
         encoding: PayloadEncoding::U8,
     }
@@ -462,7 +462,7 @@ fn status_online() -> Vec<u8> {
 /// so `run` prepares nothing and spawns no task.
 #[tokio::test]
 async fn kokonoe_disabled_means_no_kokonoe_task_and_no_behaviour_change() {
-    let device = "[[opcua.device]]\nid = \"plc\"\nendpoint = \"opc.tcp://a:4840\"\nsecurity = { mode = \"none\", acknowledge_insecure = true }\n";
+    let device = "";
     let without = Channels::parse_for_tests(&format!("[edge]\nid = \"e\"\n{device}"));
     assert!(without.kokonoe.is_none());
     let off = Channels::parse_for_tests(&format!(
