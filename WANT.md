@@ -44,7 +44,18 @@ reading the value back.
 
 UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 7.
 
+## Targets (PLACEHOLDERS — owner to confirm)
+Per plant computer (one Kyubi runtime), sustained, on the reference hardware below:
+- Ingest: [50,000] values/s sealed into the WAL; [2,000] channels per source; [20] sources
+- Rules: [1,000] active rules; trigger → sealed result p99 under [250 ms] when not lagging
+- Egress: [10] destinations; sealed → published p99 under [1 s] per healthy destination
+- Link drop: buffer at least [7] days of data locally without losing anything
+- Catch-up after a drop: at least [3×] the normal ingest rate
+- Reference hardware: [4 cores, 8 GB RAM, NVMe SSD, 500 GB for the WAL]
+
 ## Never break
+- No silent data loss: if Kyubi cannot keep up or a source breaks, it seals a gap saying
+  so (and recovers it from history when it can); it never drops readings quietly
 - Log integrity: nothing acknowledged before it is sealed
   (dev phase: old logs and configs may be thrown away; no compatibility code)
 - Writes: need separate approval; an uncertain write is never auto-retried
