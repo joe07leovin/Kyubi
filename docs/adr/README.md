@@ -1,15 +1,17 @@
 # Architecture decisions — current reading guide
 
-Current decision (2026-11-09): [0038 — Web removal and driver priority](0038-web-removal-and-driver-priority.md)
-supersedes ADR0036 presentation direction by explicit owner request. Preserve
-shared Rust services, non-web commands and user data. PLC4X and Kyubi-owned
-adapters are the active integration direction; the installed runtime workflow
-remains unfinished. Earlier web stories/decisions are retained as history, not
-instructions to restart web development.
+Current decision (2026-11-10): [0040 — Rules engine, Ask, signing and the web app](0040-rules-ask-signing-web.md).
+One rules engine on sealed evidence (plant by default, cloud for cloud-only rules),
+Ask as a proposals-only Python service, Ed25519 signing, and a web app built to the
+owner's mockup. Supersedes 0038's web removal; earlier web stories stay history.
+
+Earlier decision (2026-11-09): [0038 — Web removal and driver priority](0038-web-removal-and-driver-priority.md)
+supersedes ADR0036 presentation direction by explicit owner request. PLC4X and
+Kyubi-owned adapters remain the active integration direction.
 
 Accepted credential decision (2026-11-09): [0039 — Explicit credential delivery](0039-installed-source-credential-delivery.md)
 and design 014 r4
-were explicitly approved by Joe Leovin. Environment references and opt-in source-v2
+were explicitly approved by Joe Leovin. Environment references and opt-in source-v4
 delivery are implemented with native workflow evidence. Source-v1 remains unchanged;
 certificate preparation and full adapter acceptance remain open.
 

@@ -9,9 +9,26 @@ are never automatically retried. The write gateway is currently simulator-qualif
 Source adapters own protocol/vendor behavior. Installed packages can run through
 language-neutral process contracts; PLC4X/Modbus collection is proven. Environment
 credential references keep secret values out of saved configuration. Business
-native reads and approved business actions remain in progress. UI design is owner-led.
+native reads and approved business actions remain in progress.
 
 [Install](docs/install.md) · [Get started](docs/getting-started.md)
+
+## Architecture
+
+Today:
+
+```mermaid
+flowchart LR
+    PLC[PLCs / systems] --> AD[Adapters] --> WAL[(Sealed local log)] --> KO[Kokonoe] --> MQ[MQTT / Sparkplug]
+    GW[Write gateway — simulator only]
+```
+
+Planned ([ADR 0040](docs/adr/0040-rules-ask-signing-web.md), order in [WANT.md](WANT.md)):
+a rules engine reads sealed values and seals its results back into the log (at the
+plant by default, in the cloud only for cloud-only rules); write rules go through the
+command gateway with two signers; Ask, a separate Python service, only proposes into
+Approvals; Ed25519 signing and roles; a verified cloud replica and Nexo; a web app
+built to the owner's design.
 
 ## Main commands
 
