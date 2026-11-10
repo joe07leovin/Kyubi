@@ -5,6 +5,11 @@ One rules engine on sealed evidence (plant by default, cloud for cloud-only rule
 Ask as a proposals-only Python service, Ed25519 signing, and a web app built to the
 owner's mockup. Supersedes 0038's web removal; earlier web stories stay history.
 
+Scale direction (2026-11-10): [0041 — Scale, overload and failover](0041-scale-overload-and-failover.md).
+No ingress load balancer (sources are assigned to runtimes); read budgets protect PLCs
+and never drop data; failures become sealed gaps recovered from history; egress keeps
+one log position per destination and order per topic.
+
 Earlier decision (2026-11-09): [0038 — Web removal and driver priority](0038-web-removal-and-driver-priority.md)
 supersedes ADR0036 presentation direction by explicit owner request. PLC4X and
 Kyubi-owned adapters remain the active integration direction.
