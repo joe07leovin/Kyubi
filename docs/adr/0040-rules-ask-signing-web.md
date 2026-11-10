@@ -132,6 +132,23 @@ sequenceDiagram
     for a bounded number of fixes, then queues it in Approvals. There is no tool to
     sign, apply, connect or write. Candidate interface: an MCP server (decided in item 6).
 
+## Time, late data and failure
+
+14. **Clock ticks are sealed.** The runtime seals a clock tick record (e.g. every
+    second). Schedules (`every 15 min`) fire on ticks, so they work with no other data
+    and replay identically. Rules never read the wall clock directly.
+15. **Event time, with a lateness limit.** Triggers and windows use each reading's own
+    time. Readings that arrive late (backfill, gap recovery) within the rule's lateness
+    limit re-evaluate the affected window; the new result is sealed as a correction
+    that names the record it supersedes. Nothing is edited. Later than the limit: no
+    re-evaluation, and the skip is recorded.
+16. **Exactly one result per trigger.** A derived record's identity is rule id +
+    version + triggering record. After a crash, the engine resumes from its saved log
+    position; re-evaluating an already-sealed trigger is a no-op.
+17. **Rules lag, collection never waits.** The rules engine is a log reader with its
+    own position, like Kokonoe. If it falls behind, it catches up; collection and
+    sealing are never slowed by rules. Lag is reported in status.
+
 ## Not decided here
 
 Exact API transport, the CEL crate, the Git layout for rules, and site identity
