@@ -9,23 +9,52 @@ reading the value back.
 
 ## Working now
 - Sealed local log (WAL), verify/read/export
-- OPC UA reading, MQTT JSON + Sparkplug publishing
+- Shared core is adapter-agnostic (guard test); publishing is named Kokonoe
+- OPC UA reading, Kokonoe publishing (MQTT JSON + Sparkplug)
 - Installed adapter packages (PLC4X/Modbus proven) collecting into the log
 - Separate write gateway (simulator only)
 
 ## Next, in order
-1. Adapters: OPC UA, PLC4X and our own adapters all go through ONE adapter path
-2. Credentials for adapters (env-var references, never stored in plain text)
+1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
+1b. Engine: every adapter is configured, started and reloaded through ONE adapter path
+1c. Cloud-ready log read: Kokonoe reads sealed evidence through one port; the same code
+    publishes from the local WAL or from a verified imported replica (sealed segments +
+    acknowledged head). Runs locally; no cloud service yet
+2. Credentials for adapters: references only, never stored in plain text, resolved through one
+   resolver interface (env vars first; cloud identities — IAM role, managed identity,
+   workload identity — plug in later without changing callers)
+2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
+    rules, seals each result as a derived record (rule id, version, input positions). Rules are
+    files in Git, in one small Kyubi rule language (when / take / do / result, against
+    model names, expressions in CEL); rules are queryable; diagrams are drawn from the file.
+    Test = replay over stored log ranges with outputs off. Runs at the plant by default; the
+    same engine runs in the cloud only for rules whose inputs and outputs are all in the cloud
+2c. Signing and roles: Ed25519 signatures on approvals, rules and schema changes; roles
+    (who may sign what); actions need two different signers
 3. Business systems read natively (retire the Python runner)
-4. Approved business actions with readback
+4. Approved business actions with readback (write rules hand intents to the command gateway)
+5. Edge/cloud split: Nexo, sites, outbound-only mTLS link with per-collector keys, verified
+   cloud replica, segment archive (S3/Blob/GCS, immutable, customer keys), cloud egress adapters
+6. Ask: separate Python service behind one API. Reads schema, tags, samples, signed names and
+   documents; writes only proposals into Approvals (tag names, ontology types, schema changes,
+   rule drafts, P&ID/DEXPI context). Uses an existing model with signed names as examples;
+   no training. Validated against already-signed tags
+7. Web app to the design in docs/designs/kyubi-ui.html (Home, In, Approvals, Rulebook,
+   Model, Out, Settings). Shows only real engine state; unbuilt parts are visibly absent
 
-UI: I will provide the design. Do not build UI until I do.
+UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 7.
 
 ## Never break
-- Log integrity: nothing acknowledged before it is sealed; old data stays readable
+- Log integrity: nothing acknowledged before it is sealed
+  (dev phase: old logs and configs may be thrown away; no compatibility code)
 - Writes: need separate approval; an uncertain write is never auto-retried
 - No secrets in logs, files or commits
 - Protocol/vendor code lives in adapters, not in the shared core
+- Live WAL only on local or block disk; never on object storage or network file systems
+- Rules never run AI; raw values are never changed; every rule result is sealed with its source
+- Ask only proposes: it cannot sign, apply, connect a source or write anywhere
 
 ## Not now
-Web UI, ML/classifiers, Nexo/cloud, compliance certification.
+Training our own models, compliance certification.
+Cloud services before Next #5 (only the seams in 1c and 2 are built earlier).
+Pipeline/flow canvases: rules are sentences on the model, not wired stages.
