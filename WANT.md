@@ -12,7 +12,8 @@ reading the value back.
 - Shared core is adapter-agnostic (guard test); publishing is named Kokonoe
 - One adapter path: every adapter is an installed package, configured, started, browsed,
   set up and reloaded the same way (OPC UA, PLC4X/Modbus proven); kyubi-bin knows no protocol
-- Kokonoe publishing (MQTT JSON + Sparkplug)
+- Kokonoe publishing (MQTT JSON + Sparkplug) from the local WAL or a verified local replica,
+  through one read port (`kyubi replica import`, `kyubi kokonoe run --replica`)
 - Separate write gateway (simulator only)
 
 ## Next, in order
@@ -31,9 +32,17 @@ reading the value back.
     Test = replay over stored log ranges with outputs off. Runs at the plant by default; the
     same engine runs in the cloud only for rules whose inputs and outputs are all in the cloud
 2c. Signing and roles: Ed25519 signatures on approvals, rules and schema changes; roles
-    (who may sign what); actions need two different signers
-3. Business systems read natively (retire the Python runner)
-4. Approved business actions with readback (write rules hand intents to the command gateway)
+    (who may sign what); actions need two different signers, except writes inside a signed
+    write policy (approved once: role, point, range, rate), which go straight to the gateway
+3. Business systems read natively (retire the Python runner), as installed packages like
+   device adapters: each declares its own entity kinds and ID formats (equipment, order, cost
+   centre...); the core knows only neutral external references (system, kind, id), no vendor
+   names. One asset is linked across systems (P-205 = SAP equipment 10004711 = eMaint
+   PMP-205) by signed cross-references, so a reading → rule → order → cost chain holds
+4. Approved actions with readback, two-way by standard: Kokonoe accepts Sparkplug DCMD/NCMD
+   and MQTT command topics (writable metrics in the birth) and forwards each as a request to
+   the command gateway; write rules hand intents to the same gateway (replaces ADR 0012's
+   "NCMD never subscribed")
 5. Edge/cloud split: Nexo, sites, outbound-only mTLS link with per-collector keys, verified
    cloud replica, segment archive (S3/Blob/GCS, immutable, customer keys), cloud egress adapters
 6. Ask: separate Python service behind one API. Reads schema, tags, samples, signed names and
@@ -59,7 +68,9 @@ Per plant computer (one Kyubi runtime), sustained, on the reference hardware bel
   so (and recovers it from history when it can); it never drops readings quietly
 - Log integrity: nothing acknowledged before it is sealed
   (dev phase: old logs and configs may be thrown away; no compatibility code)
-- Writes: need separate approval; an uncertain write is never auto-retried
+- Writes: need separate approval; an uncertain write is never auto-retried; every signed write
+  carries an expiry and the plant refuses an expired one (e.g. after a long link drop);
+  only the command gateway writes to a device, never Kokonoe
 - No secrets in logs, files or commits
 - Protocol/vendor code lives in adapters, not in the shared core
 - Live WAL only on local or block disk; never on object storage or network file systems

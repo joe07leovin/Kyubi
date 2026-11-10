@@ -4,6 +4,8 @@
 > separate approval and normal-source confirmation. Historical remote kill/production identity
 > proposals are not supported by that profile; 0022 and executable guide define limits.
 > See the [all-ADR reading guide](README.md) for source evidence and current scope.
+> **2026-11-10:** "NCMD is never subscribed" is replaced by [0042](0042-two-way-commands-and-business-packages.md):
+> Kokonoe accepts standard commands and forwards them to this gateway as requests.
 
 - **Status:** Loopback simulator gateway and normal-source confirmation implemented and rehearsed
 - **Date:** 2026-10-30

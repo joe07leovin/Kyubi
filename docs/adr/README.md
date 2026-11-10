@@ -10,6 +10,12 @@ No ingress load balancer (sources are assigned to runtimes); read budgets protec
 and never drop data; failures become sealed gaps recovered from history; egress keeps
 one log position per destination and order per topic.
 
+Flows direction (2026-11-10): [0042 — Cloud copy, two-way commands and business packages](0042-two-way-commands-and-business-packages.md).
+Cloud is the owner's account reading a verified replica; Kokonoe accepts standard Sparkplug/MQTT
+commands but only the gateway writes (signed write policy or two signers, expiry, readback);
+SAP/eMaint are packages with neutral references and signed cross-references. Replaces 0012's
+"NCMD never subscribed".
+
 Earlier decision (2026-11-09): [0038 — Web removal and driver priority](0038-web-removal-and-driver-priority.md)
 supersedes ADR0036 presentation direction by explicit owner request. PLC4X and
 Kyubi-owned adapters remain the active integration direction.
