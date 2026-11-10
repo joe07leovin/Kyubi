@@ -1,5 +1,5 @@
 # 004 — Delete the native adapter path; kyubi-bin knows no protocol
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: finish WANT.md Next #1b. 003 built the package host, traits, OPC UA package, package-owned
@@ -45,3 +45,11 @@ PASS: unchanged fake/Java/native capability+WAL suite, each declared 5 values/s,
 Scope: intentionally no native-format compatibility; generate pinned candidates through connections template/review/test/apply. Native package currently exposes anonymous login; credentials roadmap remains separate. Linux/macOS/Pi, Docker/hardware, remote CI and visual operator qualification were not performed here. Source setup and config acceptance are application-path tested.
 Preserved private main/origin and user-owned rules.md, tasks/001-002 and tools/local-demo.ps1 edits; those remain unstaged. No user data/WAL/credentials/global installation changes or replacement outage experiment. No remaining implementation item or failing required check in this Brief; ready for architect review.
 ## Review
+Review of 711fb8a (tag task-004-installed-sources):
+Verdict: DONE
+fmt, workspace clippy -D warnings, guard test (bin + source-process listed, no allowlist), cargo tree
+and the bin opcua/plc4x scan all pass/empty. cargo test --workspace: 10 kyubi-bin workspace::ui tests
+panic without KYUBI_TEST_PLUGIN_PYTHON (CI sets it); with it set, all pass. Added it to rules.md #4.
+Conformance log shows fake/PLC4X/OPC UA pass. Native config now only inside kyubi-connectors.
+Carried: demo_plant.rs (bin) builds `nsu=..;s=` addresses as opaque data; move it into a fake
+package when the demo is next touched. Empty untracked dir crates/kyubi-bin/src/run_weft can go.

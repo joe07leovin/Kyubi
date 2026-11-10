@@ -10,8 +10,9 @@ reading the value back.
 ## Working now
 - Sealed local log (WAL), verify/read/export
 - Shared core is adapter-agnostic (guard test); publishing is named Kokonoe
-- OPC UA reading, Kokonoe publishing (MQTT JSON + Sparkplug)
-- Installed adapter packages (PLC4X/Modbus proven) collecting into the log
+- One adapter path: every adapter is an installed package, configured, started, browsed,
+  set up and reloaded the same way (OPC UA, PLC4X/Modbus proven); kyubi-bin knows no protocol
+- Kokonoe publishing (MQTT JSON + Sparkplug)
 - Separate write gateway (simulator only)
 
 ## Next, in order
