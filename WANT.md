@@ -25,6 +25,11 @@ reading the value back.
 2. Credentials for adapters: references only, never stored in plain text, resolved through one
    resolver interface (env vars first; cloud identities — IAM role, managed identity,
    workload identity — plug in later without changing callers)
+2a. IEC 60870-5-104 read as a native Rust installed package (no core change): spontaneous
+    events with device timestamps and quality bits, general interrogation on reconnect, a gap
+    sealed for every disconnect, points imported through Setup, redundancy groups, IEC 62351-3
+    TLS; passes the shared conformance suite against a 104 simulator. Clean-room or
+    commercially licensed code only (no GPL in the shipped package). Commands come with #4
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
     rules, seals each result as a derived record (rule id, version, input positions). Rules are
     files in Git, in one small Kyubi rule language (when / take / do / result, against
