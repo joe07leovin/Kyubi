@@ -30,6 +30,9 @@ reading the value back.
     sealed for every disconnect, points imported through Setup, redundancy groups, IEC 62351-3
     TLS; passes the shared conformance suite against a 104 simulator. Clean-room or
     commercially licensed code only (no GPL in the shipped package). Commands come with #4
+2a2. Omron: CJ/CS/CP read over FINS (UDP/TCP) as a native Rust installed package (polled,
+    points imported through Setup, a gap sealed for every failed poll, conformance against a
+    FINS simulator); NX/NJ read through the existing OPC UA package, proven on a real controller
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
     rules, seals each result as a derived record (rule id, version, input positions). Rules are
     files in Git, in one small Kyubi rule language (when / take / do / result, against
@@ -47,7 +50,10 @@ reading the value back.
 4. Approved actions with readback, two-way by standard: Kokonoe accepts Sparkplug DCMD/NCMD
    and MQTT command topics (writable metrics in the birth) and forwards each as a request to
    the command gateway; write rules hand intents to the same gateway (replaces ADR 0012's
-   "NCMD never subscribed")
+   "NCMD never subscribed"). Writes go through write-capable installed packages: the gateway
+   knows no protocol (OPC UA write code moves out of kyubi-gateway into the OPC UA package), and
+   the adapter-agnostic guard test covers every shared crate (gateway, command, config, api,
+   tui ...), not only today's list
 5. Edge/cloud split: Nexo, sites, outbound-only mTLS link with per-collector keys, verified
    cloud replica, segment archive (S3/Blob/GCS, immutable, customer keys), cloud egress adapters
 6. Ask: separate Python service behind one API. Reads schema, tags, samples, signed names and
