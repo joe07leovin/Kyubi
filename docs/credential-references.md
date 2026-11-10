@@ -1,7 +1,7 @@
 # Installed-source credential references
 
-Credential-aware installed packages use opt-in manifest-v2/source-v2. Existing
-source-v1 PLC4X packages and business-v1 remain unchanged. This provides bounded
+Credential-aware installed packages use opt-in manifest-v2/source-v4. Existing
+source-v3 PLC4X packages and business-v1 remain unchanged. This provides bounded
 password/token delivery, not certificate preparation, a vault, a sandbox or new
 device-write permission. See [ADR0039](adr/0039-installed-source-credential-delivery.md)
 and story 014 r4.
@@ -43,7 +43,7 @@ flowchart LR
     ENV[Parent environment] --> RESOLVER[Shared bounded credential resolver]
     RESOLVER --> SNAPSHOT[Transient startup snapshot]
     SNAPSHOT --> HOST
-    HOST -->|verify describe then private bounded open frame| ADAPTER[Trusted source-v2 adapter]
+    HOST -->|verify describe then private bounded open frame| ADAPTER[Trusted source-v4 adapter]
     ADAPTER -->|adapter-owned authentication| ENDPOINT[Source endpoint]
     HOST --> WAL[Existing observations and lifecycle evidence]
     RESOLVER --> NATIVE[Native JSON ingress token_env compatibility]
@@ -56,7 +56,7 @@ peer or changes the existing certificate profiles.
 
 ## Package author contract
 
-Use `format_version = 2`, `contract = "source-v2"` and signal resources. Add a
+Use `format_version = 2`, `contract = "source-v4"` and signal resources. Add a
 credential requirement for every Reference setup field. Each requirement names
 `field`, `purpose` (`password` or `token`) and required positive `value_max_bytes`.
 The matching setup field owns required/optional behavior and reference-input size.
@@ -64,7 +64,7 @@ No resolved-value default is supplied by the host. The value allowance must fit
 the source's captured request-frame budget; the complete escaped frame is checked
 independently before any pipe write. Manifest document limits bound metadata.
 
-All correlated source-v2 requests/replies use wire version two. Describe returns
+All correlated source-v4 requests/replies use wire version two. Describe returns
 the exact ordered `credentials` declarations in addition to the pinned identity,
 version, capabilities and protocol list. A mismatch ends the session before any
 credential is sent. Open preserves reference-only settings/channels and adds a

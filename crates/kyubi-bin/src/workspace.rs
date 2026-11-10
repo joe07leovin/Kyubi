@@ -1,6 +1,6 @@
 //! Durable workspace collection overlays and the composition boundary (ADR 0020).
 //! Existing connection settings stay in the original configuration; reviewed
-//! OPC UA additions are kept with collection intent in immutable bundles.
+//! Package additions are kept with collection intent in immutable bundles.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -15,31 +15,19 @@ use serde::{Deserialize, Serialize};
 use crate::channels::Channels;
 use crate::{mapping_bundle, mapping_commit};
 
+#[path = "workspace_catalog.rs"]
+mod catalog;
+
 // One captured edit context and planner for read-settings transactions. The
 // terminal adapter supplies its retained-draft guard and network probing only.
 struct EditingSettings {
     file: Option<kyubi_config::appearance::FileEdit>,
     owner: Option<String>,
-    source: Option<SignalKey>,
     store: PathBuf,
     opening: kyubi_core::connection_setup::SetupDraft,
     base: String,
     pending: Option<kyubi_core::connection_setup::SetupDraft>,
     tested: Option<kyubi_core::connection_setup::SetupDraft>,
-}
-
-fn source_entry_mut<'a>(
-    collection: &'a mut Collection,
-    source: &SignalKey,
-) -> anyhow::Result<&'a mut Channel> {
-    let device = collection
-        .devices
-        .iter_mut()
-        .find(|device| device.id == source.device.as_str())
-        .ok_or_else(|| anyhow!("Source connection is unavailable"))?;
-    device.channels.iter_mut().find(|channel| channel.node.parse::<kyubi_connectors::opcua::NodeAddress>()
-        .is_ok_and(|node| node.to_string() == source.address.as_str()))
-        .ok_or_else(|| anyhow!("Source is not in the applied catalog; save/apply the catalog before editing read settings"))
 }
 
 fn prepare_settings_candidate(
@@ -107,70 +95,8 @@ fn prepare_settings_candidate(
                 .map_err(anyhow::Error::msg)?
                 .label
         )
-    } else if let Some(source) = &editing.source {
-        let schema = declared_setup_schema(
-            kyubi_connectors::opcua::SOURCE_SETUP_DECLARATION,
-            crate::settings::effective(config)?
-                .runtime
-                .runtime_input_max_bytes,
-        )
-        .map_err(anyhow::Error::msg)?;
-        schema
-            .validate_draft_details(draft)
-            .map_err(anyhow::Error::msg)?;
-        let settings = kyubi_connectors::opcua::SourceReadSettings::from_settings(&draft.values)
-            .map_err(anyhow::Error::msg)?;
-        let channel = source_entry_mut(&mut collection, source)?;
-        let before = source_read_settings(channel)?;
-        channel.sampling_interval_ms = settings.sampling_interval_ms;
-        channel.queue_size = settings.queue_size;
-        let details = before
-            .describe_changes(settings)
-            .map_err(anyhow::Error::msg)?;
-        anyhow::ensure!(!details.is_empty(), "No settings changed");
-        format!("{} / {}\n{details}", source.device, source.address)
     } else {
-        for key in ["id", "endpoint", "trust_directory"] {
-            anyhow::ensure!(
-                draft.values.get(key) == editing.opening.values.get(key),
-                "Connection identity and trust cannot change in the settings editor"
-            );
-        }
-        let schema = declared_setup_schema(
-            kyubi_connectors::opcua::SETUP_DECLARATION,
-            crate::settings::effective(config)?
-                .runtime
-                .runtime_input_max_bytes,
-        )
-        .map_err(anyhow::Error::msg)?;
-        schema
-            .validate_draft_details(draft)
-            .map_err(anyhow::Error::msg)?;
-        let values = draft
-            .values
-            .iter()
-            .filter(|(key, _)| !matches!(key.as_str(), "id" | "endpoint" | "trust_directory"))
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect();
-        let options = kyubi_connectors::opcua::SetupOptions::from_settings(&values)
-            .map_err(anyhow::Error::msg)?;
-        let id = draft
-            .values
-            .get("id")
-            .ok_or_else(|| anyhow!("Missing connection identity"))?;
-        collection
-            .opcua_settings
-            .retain(|settings| &settings.id != id);
-        collection.opcua_settings.push(OpcUaSettings {
-            id: id.clone(),
-            browse: options.browse.clone(),
-            tuning: options.tuning.clone(),
-        });
-        kyubi_connectors::opcua::SetupOptions::describe_changes(
-            &editing.opening.values,
-            &draft.values,
-        )
-        .map_err(anyhow::Error::msg)?
+        anyhow::bail!("Missing component settings owner");
     };
     anyhow::ensure!(!summary.is_empty(), "No settings changed");
     let mut candidate = connection_change(config, &store, collection, retained, summary.clone())?;
@@ -181,17 +107,9 @@ fn prepare_settings_candidate(
     Ok((candidate, active, summary))
 }
 
-fn declared_setup_schema(
-    declaration: &str,
-    max_bytes: std::num::NonZeroUsize,
-) -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
-    kyubi_config::setup::declaration_toml(declaration.as_bytes(), max_bytes)
-        .map(|declaration| declaration.adapter().clone())
-        .map_err(|error| error.to_string())
-}
-
 // Shared revision actions: UI and file workflows reuse the existing transaction.
 pub(crate) struct AdditionalConnection {
+    policy: kyubi_core::configuration::ConfigurationPolicy,
     evidence_name: &'static str,
     store: PathBuf,
     pub(crate) digest: String,
@@ -232,14 +150,17 @@ pub(crate) fn connection_change(
         Err(error) => return Err(error.into()),
     };
     let collection_base = collection_head(config, store)?;
+    let policy = crate::settings::effective(config)?;
     let digest = mapping_commit::digest_of(&serde_json::to_vec(&(
         &mapping_base,
         &collection_base,
         &collection,
         &rules,
         &retained,
+        policy,
     ))?);
     Ok(AdditionalConnection {
+        policy,
         evidence_name: "connection-proposal.toml",
         store: store.to_owned(),
         digest,
@@ -272,7 +193,7 @@ pub(crate) fn commit_connection_change(
         approved: Default::default(),
         provenance: None,
     };
-    mapping_commit::commit_inner(
+    mapping_commit::commit_inner_checked(
         store,
         &candidate.mapping,
         candidate.rules.as_deref(),
@@ -284,6 +205,13 @@ pub(crate) fn commit_connection_change(
             expected: &candidate.collection_base,
             bytes: &candidate.collection,
         }),
+        || {
+            anyhow::ensure!(
+                crate::settings::effective(config)? == candidate.policy,
+                "Workspace policy changed; review the proposal again"
+            );
+            Ok(())
+        },
     )?;
     Ok(candidate.description)
 }
@@ -292,61 +220,17 @@ pub(crate) fn commit_connection_change(
 #[serde(deny_unknown_fields)]
 pub(crate) struct Collection {
     pub version: u32,
-    /// Version-two installed sources; absent preserves version-one bytes and meaning.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Required package source configuration; native revision formats are retired.
     pub installed: Option<kyubi_core::installed_sources::InstalledSources>,
+    /// Retained package metadata, including addresses not selected for collection.
+    /// Never passed to a running source as an implicit selection.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub source_catalog: BTreeMap<String, Vec<kyubi_core::adapter_source::WireChannel>>,
     /// Binds non-channel adapter settings without copying credentials to a draft.
     pub config_digest: String,
     /// Credential-free requests supplied by registered configuration owners.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub component_settings: Vec<kyubi_core::connection_setup::SetupDraft>,
-    pub devices: Vec<Device>,
-    /// Reviewed OPC UA additions live with collection intent in the same bundle.
-    /// Absent in older revisions; empty additions preserve their serialized shape.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub opcua_connections: Vec<OpcUaConnection>,
-    /// Reviewed non-identity settings; absent historical revisions stay unchanged.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub opcua_settings: Vec<OpcUaSettings>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct OpcUaSettings {
-    pub id: String,
-    pub browse: kyubi_connectors::opcua::SetupBrowse,
-    pub tuning: kyubi_connectors::opcua::SetupTuning,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct OpcUaConnection {
-    pub id: String,
-    pub endpoint: String,
-    pub pki_dir: String,
-    /// Absent historical entries retain their exact serialization and defaults.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub browse: Option<kyubi_connectors::opcua::SetupBrowse>,
-    /// Absent historical tuning preserves its original serialized shape.
-    #[serde(
-        default,
-        skip_serializing_if = "kyubi_connectors::opcua::SetupTuning::is_empty"
-    )]
-    pub tuning: kyubi_connectors::opcua::SetupTuning,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Device {
-    pub id: String,
-    pub channels: Vec<Channel>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Channel {
-    pub node: String,
-    pub encoding: String,
-    /// Required: missing intent must never turn into an enabled default.
-    pub enabled: bool,
-    pub sampling_interval_ms: Option<u64>,
-    pub queue_size: Option<u32>,
 }
 
 fn config_text(config: &Path) -> anyhow::Result<String> {
@@ -377,10 +261,7 @@ pub(crate) fn collection_head(config: &Path, store: &Path) -> anyhow::Result<Str
 fn decode(bytes: &[u8]) -> anyhow::Result<Collection> {
     let collection: Collection =
         serde_json::from_slice(bytes).context("invalid collection JSON")?;
-    if !matches!(collection.version, 1 | 2)
-        || (collection.version == 1 && collection.installed.is_some())
-        || (collection.version == 2 && collection.installed.is_none())
-    {
+    if collection.version != 2 || collection.installed.is_none() {
         return Err(anyhow!(
             "unsupported collection version {}; refresh the workspace",
             collection.version
@@ -397,8 +278,8 @@ fn overlay(
     collection: &Collection,
     enabled_only: bool,
 ) -> anyhow::Result<Channels> {
-    let mut document = connection_document(text, collection)?;
-    overlay_channels(config, &mut document, collection, enabled_only)
+    let document = connection_document(text, collection)?;
+    parse_collection_document(config, &document, collection, enabled_only)
 }
 
 /// Resolve settings without copying identity or credential fields into revisions.
@@ -411,89 +292,6 @@ fn connection_document(text: &str, collection: &Collection) -> anyhow::Result<to
     let mut document: toml::Value = toml::from_str(text).map_err(|_| {
         anyhow!("Invalid connection configuration; validate channels.toml and reopen")
     })?;
-    if !collection.opcua_connections.is_empty() {
-        let opcua = document
-            .as_table_mut()
-            .ok_or_else(|| anyhow!("invalid configuration"))?
-            .entry("opcua")
-            .or_insert_with(|| toml::Value::Table(toml::Table::new()));
-        let devices = opcua
-            .as_table_mut()
-            .ok_or_else(|| anyhow!("invalid OPC UA configuration"))?
-            .entry("device")
-            .or_insert_with(|| toml::Value::Array(Vec::new()))
-            .as_array_mut()
-            .ok_or_else(|| anyhow!("invalid OPC UA connections"))?;
-        for connection in &collection.opcua_connections {
-            if !Path::new(&connection.pki_dir).is_absolute() {
-                return Err(anyhow!(
-                    "additional connection needs an absolute PKI trust directory"
-                ));
-            }
-            if devices.iter().any(|device| {
-                device.get("id").and_then(toml::Value::as_str) == Some(connection.id.as_str())
-            }) {
-                return Err(anyhow!(
-                    "connection ID already configured: {}",
-                    connection.id
-                ));
-            }
-            let mut device = toml::Table::new();
-            device.insert("id".into(), toml::Value::String(connection.id.clone()));
-            device.insert(
-                "endpoint".into(),
-                toml::Value::String(connection.endpoint.clone()),
-            );
-            device.insert(
-                "pki_dir".into(),
-                toml::Value::String(connection.pki_dir.clone()),
-            );
-            device.insert(
-                "security".into(),
-                toml::Value::Table(
-                    [(
-                        "mode".into(),
-                        toml::Value::String("sign_and_encrypt".into()),
-                    )]
-                    .into_iter()
-                    .collect(),
-                ),
-            );
-            if let Some(browse) = &connection.browse {
-                browse.validate().map_err(anyhow::Error::msg)?;
-                device.insert("browse".into(), toml::Value::try_from(browse)?);
-            }
-            let tuning = toml::Value::try_from(&connection.tuning)?;
-            device.extend(
-                tuning
-                    .as_table()
-                    .ok_or_else(|| anyhow!("Invalid adapter tuning document"))?
-                    .clone(),
-            );
-            devices.push(toml::Value::Table(device));
-        }
-    }
-    let mut seen = BTreeSet::new();
-    for settings in &collection.opcua_settings {
-        anyhow::ensure!(seen.insert(&settings.id), "Duplicate connection settings");
-        let device = document
-            .get_mut("opcua")
-            .and_then(|value| value.get_mut("device"))
-            .and_then(toml::Value::as_array_mut)
-            .and_then(|devices| {
-                devices.iter_mut().find(|device| {
-                    device.get("id").and_then(toml::Value::as_str) == Some(&settings.id)
-                })
-            })
-            .and_then(toml::Value::as_table_mut)
-            .ok_or_else(|| anyhow!("Settings reference an unavailable connection"))?;
-        kyubi_connectors::opcua::SetupOptions {
-            browse: settings.browse.clone(),
-            tuning: settings.tuning.clone(),
-        }
-        .apply_to_document(device)
-        .map_err(anyhow::Error::msg)?;
-    }
     let mut owners = BTreeSet::new();
     for requested in &collection.component_settings {
         anyhow::ensure!(
@@ -513,92 +311,6 @@ fn connection_document(text: &str, collection: &Collection) -> anyhow::Result<to
     Ok(document)
 }
 
-fn overlay_channels(
-    config: &Path,
-    document: &mut toml::Value,
-    collection: &Collection,
-    enabled_only: bool,
-) -> anyhow::Result<Channels> {
-    let Some(devices) = document
-        .get_mut("opcua")
-        .and_then(|v| v.get_mut("device"))
-        .and_then(toml::Value::as_array_mut)
-    else {
-        anyhow::ensure!(
-            collection.devices.is_empty(),
-            "Collection references unconfigured sources; reopen and review"
-        );
-        return parse_collection_document(config, document, collection, enabled_only);
-    };
-    let mut requested = BTreeMap::new();
-    for device in &collection.devices {
-        if requested
-            .insert(device.id.as_str(), &device.channels)
-            .is_some()
-        {
-            return Err(anyhow!("duplicate collection connection {}", device.id));
-        }
-    }
-    for device in devices {
-        let id = device
-            .get("id")
-            .and_then(toml::Value::as_str)
-            .ok_or_else(|| anyhow!("connection has no id"))?
-            .to_owned();
-        let entries = requested
-            .remove(id.as_str())
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let mut nodes = BTreeSet::new();
-        let mut selected = Vec::new();
-        for entry in entries {
-            let node: kyubi_connectors::opcua::NodeAddress = entry.node.parse()?;
-            if !nodes.insert(node.to_string()) {
-                return Err(anyhow!(
-                    "duplicate collection node {} on {}",
-                    entry.node,
-                    id
-                ));
-            }
-            if enabled_only && !entry.enabled {
-                continue;
-            }
-            let mut channel = toml::Table::new();
-            channel.insert("node".into(), toml::Value::String(node.to_string()));
-            channel.insert(
-                "encoding".into(),
-                toml::Value::String(entry.encoding.clone()),
-            );
-            if let Some(ms) = entry.sampling_interval_ms {
-                channel.insert(
-                    "sampling_interval_ms".into(),
-                    toml::Value::Integer(i64::try_from(ms)?),
-                );
-            }
-            if let Some(size) = entry.queue_size {
-                channel.insert("queue_size".into(), toml::Value::Integer(i64::from(size)));
-            }
-            selected.push(toml::Value::Table(channel));
-        }
-        if !enabled_only {
-            // Catalog-only entries do not consume runtime delivery queue slots.
-            // Validate their channel fields here; validate the unchanged queue
-            // policy against the enabled set in the second overlay pass.
-            device
-                .as_table_mut()
-                .ok_or_else(|| anyhow!("invalid connection"))?
-                .remove("delivery_queue_size");
-        }
-        device
-            .as_table_mut()
-            .ok_or_else(|| anyhow!("invalid connection"))?
-            .insert("channel".into(), toml::Value::Array(selected));
-    }
-    if let Some((id, _)) = requested.first_key_value() {
-        return Err(anyhow!("unknown collection connection {id}"));
-    }
-    parse_collection_document(config, document, collection, enabled_only)
-}
 fn parse_collection_document(
     config: &Path,
     document: &toml::Value,
@@ -611,17 +323,18 @@ fn parse_collection_document(
         installed
             .validate(policy.admission)
             .map_err(anyhow::Error::msg)?;
-        anyhow::ensure!(
-            !installed.connections.iter().any(|s| channels
-                .opcua
-                .devices
-                .iter()
-                .any(|n| n.id.as_str() == s.id)),
-            "Installed and native connection IDs must be distinct"
-        );
         channels.installed = installed.clone();
+        channels.installed_channels.clear();
+        let catalog = collection.package_catalog(policy.admission.max_capacity)?;
         for source in &installed.connections {
-            if !enabled_only || source.enabled {
+            if !enabled_only {
+                let device = kyubi_core::DeviceId::new(&source.id)?;
+                for channel in &catalog[&source.id] {
+                    channels
+                        .installed_channels
+                        .push(channel.source_channel(&device)?);
+                }
+            } else if source.enabled {
                 channels.installed_channels.extend(
                     source
                         .validate(policy.admission)
@@ -630,28 +343,95 @@ fn parse_collection_document(
             }
         }
     }
-    // Keep established native diagnostics first, then enforce the same declared
-    // source-field schema as the editor, including disabled catalog entries.
-    for device in &collection.devices {
-        for channel in &device.channels {
-            source_read_settings(channel)?;
-        }
-    }
     if let Some(ontology) = &channels.ontology {
         channels.ontology = Some(config.with_file_name(ontology));
     }
     Ok(channels)
 }
 
-fn source_read_settings(
-    channel: &Channel,
-) -> anyhow::Result<kyubi_connectors::opcua::SourceReadSettings> {
-    let requested = kyubi_connectors::opcua::SourceReadSettings {
-        sampling_interval_ms: channel.sampling_interval_ms,
-        queue_size: channel.queue_size,
-    };
-    kyubi_connectors::opcua::SourceReadSettings::from_settings(&requested.values())
-        .map_err(anyhow::Error::msg)
+/// Compare portable source/runtime snapshots without interpreting any adapter
+/// option. Only field paths are rendered; opaque values and runtime arguments
+/// remain in the exact candidate bound by the existing confirmation digest.
+fn source_configuration_changes(
+    before: &kyubi_core::installed_sources::InstalledSources,
+    after: &kyubi_core::installed_sources::InstalledSources,
+) -> anyhow::Result<Vec<(String, String)>> {
+    fn paths(
+        prefix: &str,
+        before: &serde_json::Value,
+        after: &serde_json::Value,
+        changed: &mut Vec<String>,
+    ) {
+        if before == after {
+            return;
+        }
+        if let (Some(before), Some(after)) = (before.as_object(), after.as_object()) {
+            let keys: BTreeSet<_> = before.keys().chain(after.keys()).collect();
+            for key in keys {
+                let field = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
+                match (before.get(key), after.get(key)) {
+                    (Some(before), Some(after)) => paths(&field, before, after, changed),
+                    _ => changed.push(field),
+                }
+            }
+        } else {
+            changed.push(prefix.to_owned());
+        }
+    }
+    fn entries<T: Serialize>(values: &[T]) -> anyhow::Result<BTreeMap<String, serde_json::Value>> {
+        let mut entries = BTreeMap::new();
+        for value in values {
+            let value = serde_json::to_value(value)?;
+            let id = value
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| anyhow!("Configuration entry has no stable identity"))?
+                .to_owned();
+            anyhow::ensure!(
+                entries.insert(id, value).is_none(),
+                "Duplicate configuration identity; repair the source catalogue before review"
+            );
+        }
+        Ok(entries)
+    }
+    fn compare<T: Serialize>(
+        kind: &str,
+        before: &[T],
+        after: &[T],
+        changes: &mut Vec<(String, String)>,
+    ) -> anyhow::Result<()> {
+        let before = entries(before)?;
+        let after = entries(after)?;
+        let ids: BTreeSet<_> = before.keys().chain(after.keys()).collect();
+        for id in ids {
+            let summary = match (before.get(id), after.get(id)) {
+                (Some(before), Some(after)) => {
+                    let mut changed = Vec::new();
+                    paths("", before, after, &mut changed);
+                    if changed.is_empty() { continue; }
+                    format!("Fields changed: {}. Review their exact values in the candidate; values are not reproduced here.", changed.join(", "))
+                },
+                (None, Some(_)) => "Added; review the exact package, settings, channels and execution ownership in the candidate.".into(),
+                (Some(_), None) => "Removed from the desired catalogue; runtime activation remains separate.".into(),
+                (None, None) => continue,
+            };
+            changes.push((format!("{kind} {id}"), summary));
+        }
+        Ok(())
+    }
+    let mut changes = Vec::new();
+    compare(
+        "Source",
+        &before.connections,
+        &after.connections,
+        &mut changes,
+    )?;
+    compare("Runtime", &before.runtimes, &after.runtimes, &mut changes)?;
+    Ok(changes)
 }
 
 fn settings_change_details(
@@ -659,77 +439,27 @@ fn settings_change_details(
     before: &Collection,
     after: &Collection,
 ) -> anyhow::Result<Vec<(String, String)>> {
+    let base = Channels::load(config)?.installed;
+    let mut changes = source_configuration_changes(
+        before.installed.as_ref().unwrap_or(&base),
+        after.installed.as_ref().unwrap_or(&base),
+    )?;
+    let owners: BTreeSet<_> = before
+        .source_catalog
+        .keys()
+        .chain(after.source_catalog.keys())
+        .collect();
+    for owner in owners {
+        if before.source_catalog.get(owner) != after.source_catalog.get(owner) {
+            changes.push((format!("Catalogue {owner}"),
+                "Retained address membership, representation or read options changed; exact values are bound by the settings review".into()));
+        }
+    }
     let before_components = &before.component_settings;
     let after_components = &after.component_settings;
-    let prior_channels = &before.devices;
-    let next_channels = &after.devices;
     let text = config_text(config)?;
     let before = connection_document(&text, before)?;
     let after = connection_document(&text, after)?;
-    let devices = |document: &toml::Value| -> Vec<toml::Table> {
-        document
-            .get("opcua")
-            .and_then(|value| value.get("device"))
-            .and_then(toml::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(toml::Value::as_table)
-            .cloned()
-            .collect()
-    };
-    let old = devices(&before);
-    let mut changes = Vec::new();
-    for device in devices(&after) {
-        let Some(id) = device.get("id").and_then(toml::Value::as_str) else {
-            continue;
-        };
-        let Some(previous) = old
-            .iter()
-            .find(|previous| previous.get("id").and_then(toml::Value::as_str) == Some(id))
-        else {
-            continue;
-        };
-        let before = kyubi_connectors::opcua::SetupOptions::values_from_document(previous)
-            .map_err(anyhow::Error::msg)?;
-        let after = kyubi_connectors::opcua::SetupOptions::values_from_document(&device)
-            .map_err(anyhow::Error::msg)?;
-        let summary = kyubi_connectors::opcua::SetupOptions::describe_changes(&before, &after)
-            .map_err(anyhow::Error::msg)?;
-        if !summary.is_empty() {
-            changes.push((id.to_owned(), summary));
-        }
-    }
-    let mut previous = BTreeMap::new();
-    for device in prior_channels {
-        for channel in &device.channels {
-            let node = channel
-                .node
-                .parse::<kyubi_connectors::opcua::NodeAddress>()?
-                .to_string();
-            previous.insert((device.id.as_str(), node), source_read_settings(channel)?);
-        }
-    }
-    for device in next_channels {
-        for channel in &device.channels {
-            let node = channel
-                .node
-                .parse::<kyubi_connectors::opcua::NodeAddress>()?
-                .to_string();
-            let before = previous
-                .get(&(device.id.as_str(), node.clone()))
-                .copied()
-                .unwrap_or(kyubi_connectors::opcua::SourceReadSettings {
-                    sampling_interval_ms: None,
-                    queue_size: None,
-                });
-            let summary = before
-                .describe_changes(source_read_settings(channel)?)
-                .map_err(anyhow::Error::msg)?;
-            if !summary.is_empty() {
-                changes.push((format!("{} / {node}", device.id), summary));
-            }
-        }
-    }
     let owners: BTreeSet<_> = before_components
         .iter()
         .chain(after_components.iter())
@@ -773,13 +503,7 @@ fn settings_review_digest(base: &str, collection: &[u8], mapping: &[u8]) -> anyh
 }
 
 pub(crate) fn sources(channels: &Channels) -> Vec<SourceChannel> {
-    channels
-        .opcua
-        .devices
-        .iter()
-        .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-        .chain(channels.installed_channels.iter().cloned())
-        .collect()
+    channels.installed_channels.clone()
 }
 
 /// Validates both enabled and disabled catalog entries; a bad disabled entry
@@ -832,37 +556,19 @@ pub(crate) fn capture(config: &Path, store: &Path) -> anyhow::Result<Collection>
     }
     let channels = Channels::load(config)?;
     Ok(Collection {
-        version: 1,
-        installed: None,
-        opcua_connections: Vec::new(),
-        opcua_settings: Vec::new(),
+        version: 2,
+        installed: Some(channels.installed.clone()),
+        source_catalog: channels
+            .installed
+            .connections
+            .iter()
+            .map(|source| (source.id.clone(), source.channels.clone()))
+            .collect(),
         component_settings: Vec::new(),
         config_digest: mapping_commit::digest_of(config_text(config)?.as_bytes()),
-        devices: channels
-            .opcua
-            .devices
-            .iter()
-            .map(|d| Device {
-                id: d.id.to_string(),
-                channels: d
-                    .channels
-                    .iter()
-                    .map(|c| Channel {
-                        node: c.node.to_string(),
-                        encoding: c.encoding.name().into(),
-                        enabled: true,
-                        sampling_interval_ms: Some(c.sampling_interval.as_millis() as u64),
-                        queue_size: (c.queue_size_origin
-                            == kyubi_connectors::opcua::QueueSizeOrigin::Configured)
-                            .then_some(c.queue_size.get()),
-                    })
-                    .collect(),
-            })
-            .collect(),
     })
 }
 
-/// Save a credential-free collection draft and show both opening bases.
 pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
     // A malformed supplied configuration must never select the read fallback
     // directory for a write or lock operation.
@@ -885,9 +591,46 @@ pub(crate) fn export(config: &Path, out: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Shared admission for file and workspace package settings proposals; no execution.
+fn admit_packages(config: &Path, active: &Channels, collection: &Collection) -> anyhow::Result<()> {
+    if !active.installed.connections.is_empty() || !active.installed.runtimes.is_empty() {
+        use kyubi_core::adapter::PackageRepository as _;
+        let policy = crate::settings::effective(config)?;
+        let state = crate::state::dir(config);
+        let repository =
+            kyubi_config::packages::DirectoryPackages::in_state(&state, policy.packages)
+                .map_err(anyhow::Error::msg)?;
+        let packages = repository.installed().map_err(anyhow::Error::msg)?;
+        kyubi_integration::sources::validate(&active.installed, &packages, policy.admission)
+            .map_err(anyhow::Error::msg)?;
+        let catalog = collection.package_catalog(policy.admission.max_capacity)?;
+        for source in &active.installed.connections {
+            let package = packages
+                .iter()
+                .find(|package| {
+                    package.manifest.id == source.adapter
+                        && package.manifest.version == source.version
+                        && package.digest == source.digest
+                })
+                .ok_or_else(|| anyhow!("Pinned catalogue owner is unavailable"))?;
+            kyubi_integration::sources::validate_catalog_channels(package, &catalog[&source.id])
+                .map_err(anyhow::Error::msg)?;
+        }
+        // Same exact artifact/runtime admission as connections review. Resolving
+        // launches does not execute them or imply successful runtime activation.
+        kyubi_config::installed_sources::resolve_all(
+            &state,
+            &active.installed,
+            policy.packages,
+            policy.admission.max_capacity,
+        )
+        .map_err(anyhow::Error::msg)?;
+    }
+    Ok(())
+}
+
 /// Build one canonical candidate, preview it, and optionally atomically apply.
-/// The command is a composition seam for the next TUI milestone, not a second
-/// serializer or an alternative transaction implementation.
+/// Reuses the shared revision transaction rather than another serializer.
 pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> anyhow::Result<()> {
     Channels::load(config)?;
     let store = crate::state::store(config);
@@ -899,6 +642,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     mapping_commit::verify_active(&store)?;
     let collection = std::fs::read(&args.collection)?;
     let active = validate_collection(config, &collection)?;
+    admit_packages(config, &active, &decode(&collection)?)?;
     let previous = load(config).or_else(|_| {
         // A refreshed connection file can be applied, but catalog/configuration
         // errors are still caught by candidate validation and the two-base CAS.
@@ -994,25 +738,6 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     for channel in &revision.collection_changes.disabled {
         println!("  Collect - {}:{}", channel.device, channel.address);
     }
-    for device in &active.opcua.devices {
-        if let Some(old) = previous.opcua.devices.iter().find(|d| d.id == device.id) {
-            for channel in &device.channels {
-                if let Some(before) = old.channels.iter().find(|c| c.address == channel.address)
-                    && before != channel
-                {
-                    println!(
-                        "  Settings ~ {}:{} sampling {} -> {} ms, queue {} -> {}",
-                        device.id,
-                        channel.address,
-                        before.sampling_interval.as_millis(),
-                        channel.sampling_interval.as_millis(),
-                        before.queue_size,
-                        channel.queue_size
-                    );
-                }
-            }
-        }
-    }
     let settings_changes =
         settings_change_details(config, &capture(config, &store)?, &decode(&collection)?)?;
     for (connection, summary) in &settings_changes {
@@ -1063,10 +788,6 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     );
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "../tests/support/workspace_revision.rs"]
-mod tests;
 
 #[path = "workspace_ui.rs"]
 pub(crate) mod ui;
@@ -1144,7 +865,6 @@ fn component_edit(
                 base: file.revision.clone(),
                 file: Some(file),
                 owner: Some(id.into()),
-                source: None,
                 store: crate::state::store(config),
                 opening: opening.clone(),
                 pending: None,
@@ -1186,7 +906,6 @@ fn component_edit(
         EditingSettings {
             file: None,
             owner: Some(id.into()),
-            source: None,
             store,
             opening: opening.clone(),
             base,

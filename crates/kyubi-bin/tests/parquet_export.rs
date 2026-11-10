@@ -30,7 +30,7 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
     let log = temp.path().join("raw");
     let channel = SourceChannel {
         device: DeviceId::new("fixture").unwrap(),
-        adapter: "opcua".into(),
+        adapter: "fixture".into(),
         address: ChannelAddress::new("s=temperature").unwrap(),
         encoding: PayloadEncoding::I64Be,
     };

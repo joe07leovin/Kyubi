@@ -16,9 +16,9 @@ def main():
     args = parser.parse_args()
     reply = json.loads(args.describe.read_text(encoding="utf-8-sig"))
     result = reply["result"]
-    if (reply["version"] != 1 or result["kind"] != "described"
+    if (reply["version"] != 3 or result["kind"] != "described"
             or result["id"] != "kyubi-plc4x-java" or result["version"] != "0.1.0"
-            or result["capabilities"] != ["read"]):
+            or result["capabilities"] != ["read", "setup"]):
         raise ValueError("Describe reply does not match this package")
     protocols = result["protocols"]
     if not protocols or any(set(p) != {"namespace"} for p in protocols):

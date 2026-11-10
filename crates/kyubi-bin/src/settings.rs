@@ -23,7 +23,11 @@ pub(crate) fn load(config: &Path) -> anyhow::Result<ConfigurationSnapshot> {
     )
 }
 pub(crate) fn existing(config: &Path) -> anyhow::Result<Option<ConfigurationSnapshot>> {
-    let path = path(config);
+    existing_at(&crate::state::dir(config))
+}
+/// Read an explicitly selected state location before changing workspace selection.
+pub(crate) fn existing_at(state: &Path) -> anyhow::Result<Option<ConfigurationSnapshot>> {
+    let path = state.join(FILE);
     match std::fs::metadata(&path) {
         Ok(_) => Ok(Some(kyubi_config::Database::read(&path)?.snapshot()?)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -86,7 +90,6 @@ pub(crate) fn command(config: &Path, args: &crate::cli::SettingsCommand) -> anyh
             );
         }
         crate::cli::SettingsCommand::Import { file, review, by } => {
-            let _lock = crate::mapping_export::lock_destination(&crate::state::store(config))?;
             let (document, digest) = read_document(file)?;
             let reviewed: kyubi_core::Hash32 = review.parse()?;
             anyhow::ensure!(
@@ -120,7 +123,6 @@ pub(crate) fn command(config: &Path, args: &crate::cli::SettingsCommand) -> anyh
             by,
         } => {
             let expected: kyubi_core::Hash32 = expect.parse()?;
-            let _lock = crate::mapping_export::lock_destination(&crate::state::store(config))?;
             let next = update(config, expected, name, *value, by.as_deref())?;
             println!(
                 "Stored desired settings revision: {}\nRuntime changes require collector restart; terminal changes require reopening Kyubi. Runtime activation is recorded separately in the WAL.",
@@ -145,7 +147,7 @@ pub(crate) fn command(config: &Path, args: &crate::cli::SettingsCommand) -> anyh
     Ok(())
 }
 
-/// Caller holds the existing workspace mutation lock; database CAS is independent.
+/// Takes the workspace mutation lock before replacing policy; database CAS also applies.
 pub(crate) fn update(
     config: &Path,
     expected: kyubi_core::Hash32,
@@ -170,6 +172,8 @@ fn replace(
     by: Option<&str>,
 ) -> anyhow::Result<ConfigurationSnapshot> {
     policy.validate()?;
+    crate::channels::Channels::load(config)?;
+    let _lock = crate::mapping_export::lock_destination(&crate::state::store(config))?;
     let mut store =
         kyubi_config::Database::open(&path(config), bootstrap(), crate::log_view::now())?;
     let next = store.update(

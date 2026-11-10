@@ -85,7 +85,7 @@ pub fn validate(
         package.manifest.validate_credentials()?;
         if !matches!(
             package.manifest.contract.as_str(),
-            "source-v1" | "source-v2"
+            "source-v3" | "source-v4"
         ) || package.manifest.resources != ResourceKind::Signals
             || !package
                 .manifest
@@ -98,16 +98,21 @@ pub fn validate(
             .manifest
             .setup
             .validate_draft_details(&connection.settings)?;
-        if !package.manifest.setup.actions.is_empty()
+        validate_catalog_channels(package, &connection.channels)?;
+        if (!package.manifest.setup.actions.is_empty()
+            && !package
+                .manifest
+                .capabilities
+                .contains(&ReadCapability::Setup))
             || package.manifest.setup.fields.iter().any(|field| {
-                package.manifest.contract == "source-v1"
+                package.manifest.contract == "source-v3"
                     && matches!(
                         field.kind,
                         kyubi_core::connection_setup::SetupValueKind::Reference
                     )
             })
         {
-            return Err("This source requires unsupported preparation or a credential-aware source-v2 package; do not substitute inline secrets".into());
+            return Err("Source preparation needs the declared setup capability; credential references need a source-v4 package. Do not substitute inline secrets".into());
         }
         for requirement in &package.manifest.credentials {
             if requirement.value_max_bytes > connection.policy.request_bytes {
@@ -124,13 +129,26 @@ pub fn validate(
                 kyubi_core::credentials::environment_name(reference).map_err(|e| e.to_string())?;
             }
         }
-        if connection
-            .channels
-            .iter()
-            .any(|c| !package.manifest.protocols.contains(&c.protocol.namespace))
+    }
+    Ok(())
+}
+
+/// Apply the package's channel contract to selected or retained inventory without
+/// treating the inventory size as the connection's delivery selection budget.
+/// Aggregate inventory admission belongs to the caller that owns the snapshot.
+pub fn validate_catalog_channels(
+    package: &InstalledAdapter,
+    channels: &[kyubi_core::adapter_source::WireChannel],
+) -> Result<(), String> {
+    for channel in channels {
+        if !package
+            .manifest
+            .protocols
+            .contains(&channel.protocol.namespace)
         {
             return Err("Selected protocol is not declared by this installed adapter".into());
         }
+        package.manifest.validate_channel_settings(channel)?;
     }
     Ok(())
 }

@@ -45,15 +45,12 @@ Operate and WAL Inspect are available inside the unified TUI.
 No new TUI keys, device writes, command approvals or ontology decisions are added
 by this status foundation. [Measurement contract and limits](adr/0025-operations-snapshots.md).
 
-Optional isolated rehearsal (no Docker or existing services):
-
-```sh
-"$HOME/kyubi-demo-python/bin/python" tools/live-config-demo/rehearse.py \
-  /tmp/kyubi-operations-check --binary target/debug/kyubi \
-  --python "$HOME/kyubi-demo-python/bin/python" --check-operations
-```
-
-Choose a fresh output directory; the rehearsal does not reset existing data.
+Optional installed-package selective-reload rehearsal uses
+`connectors/tests/conformance.py --mixed-reload-only --java <java-executable>
+--jar <built-driver-jar> --console-runner <disposable-console-runner>`.
+Use the temporary Python environment described by the native package README.
+The coordinator creates fresh disposable state. The former operations-specific
+native-reader rehearsal is retired; it is not current dashboard qualification.
 
 ## Read-only dashboard
 

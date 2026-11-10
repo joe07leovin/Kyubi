@@ -163,6 +163,13 @@ impl Stream for FakeRun<'_> {
     }
 }
 
+impl FakeSource {
+    /// Discover this fixture's declared channels.
+    pub async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
+        Ok(self.channels.clone())
+    }
+}
+
 #[async_trait]
 impl Source for FakeSource {
     async fn connect(&mut self) -> Result<(), SourceError> {
@@ -176,10 +183,6 @@ impl Source for FakeSource {
                 Ok(())
             }
         }
-    }
-
-    async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
-        Ok(self.channels.clone())
     }
 
     fn run(

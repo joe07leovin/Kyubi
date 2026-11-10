@@ -43,8 +43,11 @@ state_dir = 'C:\Users\AnnaKozhushko\kyubi-demo\state'
 log_dir = 'C:\Users\AnnaKozhushko\kyubi-demo\state\raw'
 ```
 
-This is the edge section, not a complete source configuration. Configure your
-OPC UA endpoint as usual, then:
+This is the edge section, not a complete source configuration. Install the
+reviewed source package, then create a pinned candidate with `kyubi connections
+template <new-file> --adapter <installed-id> --version <version> --id <source>`.
+Complete its declared settings and use `connections review`, `test` and explicitly
+confirmed `apply`. See [adapter setup](adapter-connection-setup.md). Then:
 
 ```powershell
 kyubi workspace use "$HOME\kyubi-demo"

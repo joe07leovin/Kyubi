@@ -66,6 +66,11 @@ impl CertificateProfile for OpcUaCertificateProfile {
             .map_err(|error| Error::Profile(error.to_string()))?;
         Ok(())
     }
+    fn replace_identity(&self, days: NonZeroU32) -> Result<(), Error> {
+        create_client_certificate(&self.device, &self.edge, days.get(), true)
+            .map_err(|error| Error::Profile(error.to_string()))?;
+        Ok(())
+    }
     fn validate_identity(&self, material: &Material) -> Result<(), Error> {
         X509::from_der(material.bytes())
             .map_err(|_| Error::Material)?

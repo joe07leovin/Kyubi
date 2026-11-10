@@ -35,7 +35,7 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
     std::fs::write(
         &config,
         format!(
-            "[edge]\nid = \"test-edge\"\nenterprise = \"test\"\nstate_dir = {:?}\n[opcua]\n",
+            "[edge]\nid = \"test-edge\"\nenterprise = \"test\"\nstate_dir = {:?}\n",
             state.to_str().unwrap()
         ),
     )
@@ -99,7 +99,10 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
     let bytes = std::fs::read(held.mapping).unwrap();
     assert_eq!(read_mapping(&bytes).unwrap()[0].status, "confirmed");
     assert_eq!(read_mapping(&bytes).unwrap()[0].tag_name, tag_name);
-    assert_eq!(read_mapping(&bytes).unwrap()[0].display_name, "Human browse label");
+    assert_eq!(
+        read_mapping(&bytes).unwrap()[0].display_name,
+        "Human browse label"
+    );
     let change = captured.lock().unwrap().clone().unwrap();
     assert_eq!(change.approved.row, 1);
     let prepared = BinDraftSave(None).serialize(&app.session).unwrap();

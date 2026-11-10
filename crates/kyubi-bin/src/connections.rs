@@ -58,7 +58,6 @@ fn review(
     String,
 )> {
     let (candidate, text) = read(config, file)?;
-    let current = crate::workspace::load(config)?;
     let policy = crate::settings::effective(config)?;
     let repository = kyubi_config::packages::DirectoryPackages::in_state(
         &crate::state::dir(config),
@@ -70,14 +69,6 @@ fn review(
     let review =
         kyubi_integration::sources::review(&candidate, &text, &head, &packages, policy.admission)
             .map_err(anyhow::Error::msg)?;
-    ensure!(
-        !review.desired.connections.iter().any(|s| current
-            .opcua
-            .devices
-            .iter()
-            .any(|n| n.id.as_str() == s.id)),
-        "Installed and existing native connections need distinct IDs"
-    );
     let launches = kyubi_config::installed_sources::resolve_all(
         &crate::state::dir(config),
         &review.desired,
@@ -108,7 +99,7 @@ fn show(
         if let Some(launch) = launches.iter().find(|l| l.connection.id == source.id) {
             for credential in &launch.package.manifest.credentials {
                 println!(
-                    "Credential field {}: {} · {:?} · at most {} value bytes (value hidden)",
+                    "Credential field {}: {} Â· {:?} Â· at most {} value bytes (value hidden)",
                     credential.field,
                     source
                         .settings
@@ -122,7 +113,7 @@ fn show(
             }
         }
         println!(
-            "Source {}: {} / {} · {} selected · collection {} · poll {} ms",
+            "Source {}: {} / {} Â· {} selected Â· collection {} Â· poll {} ms",
             source.id,
             source.adapter,
             source.version,
@@ -154,52 +145,57 @@ fn show(
         );
         for channel in &source.channels {
             println!(
-                "  Selected: {} · {} · {}",
+                "  Selected: {} Â· {} Â· {}",
                 channel.protocol.namespace, channel.address, channel.encoding
             );
         }
     }
     println!(
-        "Review digest: {}\nStored desired revisions and observed activation are separate. Installed-source changes require collector restart. No writes.",
+        "Review digest: {}\nStored desired revisions and observed activation are separate. The collector validates changed sources before activation; inspect activation and fresh readings. No writes.",
         review.digest
     );
 }
 
-/// Convert an admitted infrastructure launch into the existing process host; no protocol dispatch.
-pub(crate) fn host(
-    launch: kyubi_config::installed_sources::Launch,
-    admission: Arc<kyubi_process::Admission>,
-) -> Result<(kyubi_source_process::Host, InstalledConnection)> {
-    let connection = launch.connection;
-    let p = &connection.policy;
-    let credentials = kyubi_security::credentials::capture(
-        &launch.package.manifest.credentials,
-        &connection.settings,
-        &kyubi_security::credentials::EnvironmentCredentials,
-        p.request_bytes,
-    )?;
-    let host = kyubi_source_process::Host::new(
-        kyubi_process::ProcessSpec {
-            executable: launch.executable,
-            arguments: launch.arguments,
-            environment: kyubi_config::installed_sources::environment(),
-        },
-        launch.package,
-        kyubi_source_process::Limits {
-            request_timeout_ms: p.request_timeout_ms,
-            close_timeout_ms: p.close_timeout_ms,
-            request_bytes: p.request_bytes,
-            response_bytes: p.response_bytes,
-            io_buffer_bytes: p.io_buffer_bytes,
-            channels: p.channels,
-            values: p.values,
-            payload_bytes: p.payload_bytes,
-            cursor_bytes: p.cursor_bytes,
-        },
-        admission,
-    )?
-    .with_credentials(credentials);
-    Ok((host, connection))
+/// The command asks only for live-read and discovery capabilities; composition
+/// supplies both from the same immutable factory with independent sessions.
+pub(crate) struct ProbeServices {
+    pub source: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
+    pub browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
+    pub setup: Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>,
+}
+
+/// Page one independent capability session and always attempt its close.
+/// Both active-source browsing and candidate discovery use this same path.
+pub(crate) async fn discover(
+    factory: &dyn kyubi_core::adapter_capabilities::BrowseFactory,
+    definition: &kyubi_core::adapter_capabilities::SourceDefinition,
+    mut cursor: Option<String>,
+) -> Result<()> {
+    let mut browse = factory.browse(definition).await?;
+    let discovered = async {
+        loop {
+            let page = browse.page(cursor).await?;
+            for (_, named) in page.channels {
+                let name = if named.name.is_empty() { &named.channel.address } else { &named.name };
+                println!("{} | {} | {} | {}", named.channel.protocol.namespace, named.channel.address, named.channel.encoding, name);
+            }
+            for issue in page.issues {
+                eprintln!("Discovery omitted {}: {}", issue.resource, issue.reason);
+            }
+            match page.next {
+                Some(next) => cursor = Some(next),
+                None => {
+                    if !page.complete { println!("Discovery stopped at declared source limits; this is an incomplete snapshot."); }
+                    break;
+                }
+            }
+        }
+        Ok::<_, anyhow::Error>(())
+    }.await;
+    let closed = browse.close().await;
+    discovered?;
+    closed?;
+    Ok(())
 }
 
 async fn probe(
@@ -207,102 +203,110 @@ async fn probe(
     launches: Vec<kyubi_config::installed_sources::Launch>,
     trust: bool,
     discovery: Option<(&str, Option<String>)>,
+    build: impl FnOnce(
+        &Path,
+        kyubi_core::EdgeId,
+        kyubi_core::configuration::ConfigurationPolicy,
+    ) -> Result<ProbeServices>,
 ) -> Result<()> {
+    use kyubi_core::{
+        SourceEvent,
+        adapter_capabilities::{SourceContext, SourceDefinition},
+        operations::LinkState,
+    };
     let policy = crate::settings::effective(config)?;
-    let pool = Arc::new(kyubi_process::Admission::new(
-        policy.runtime.max_source_workers,
-    )?);
+    let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+    let services = build(config, edge.clone(), policy)?;
     ensure!(
-        trust || launches.iter().all(|l| l.connection.runtime.is_none()),
+        trust
+            || launches
+                .iter()
+                .all(|launch| launch.connection.runtime.is_none()),
         "Review runtime executable/invocation, then explicitly use --trust-runtime for execution"
     );
-    let mut found = false;
-    for launch in launches {
-        if let Some((id, _)) = &discovery {
-            if launch.connection.id != *id {
-                continue;
-            }
-            ensure!(
-                launch
-                    .package
-                    .manifest
-                    .capabilities
-                    .contains(&kyubi_core::adapter::ReadCapability::Browse),
-                "Adapter does not implement browsing; declare addresses and encodings in the candidate"
-            );
-            found = true;
-        } else if !launch.connection.enabled || launch.connection.channels.is_empty() {
-            continue;
+    let (alarms, counts, finish, task) =
+        crate::run_alarms::start_with_policy(crate::log_view::now, policy.runtime);
+    let result = async {
+        let mut found = false;
+        for launch in launches {
+            if let Some((id, _)) = &discovery {
+                if launch.connection.id != *id { continue; }
+                found = true;
+            } else if !launch.connection.enabled || launch.connection.channels.is_empty() { continue; }
+            let definition = SourceDefinition { connection: launch.connection, runtime_profile: launch.runtime, security: policy.security };
+            println!("Testing source {}: opening the adapter; device readiness is checked separatelyâ€¦", definition.connection.id);
+            let operation = async {
+                if let Some((_, cursor)) = &discovery {
+                    discover(services.browse.as_ref(), &definition, cursor.clone()).await?;
+                } else {
+                    let device = kyubi_core::DeviceId::new(&definition.connection.id)?;
+                    let mut unseen = definition.connection.channels.iter().map(|wire| wire.source_channel(&device).map(|channel| channel.id()))
+                        .collect::<std::result::Result<BTreeSet<_>, _>>()?;
+                    let observed = Arc::new(crate::ops_metrics::LinkMetrics::default());
+                    let context = SourceContext {
+                        run: kyubi_core::RunId::new(0), last_seen: BTreeMap::new(), observer: observed.clone(),
+                        log: kyubi_core::LogId::raw(edge.clone()), alarms: alarms.clone(),
+                    };
+                    let sources = services.source.clone();
+                    let captured = definition.clone();
+                    let mut source = tokio::task::spawn_blocking(move || sources.source(&captured, context)).await??;
+                    let readiness = async {
+                    if let Err(error) = source.connect().await
+                        && error.is_terminal() { return Err(error.into()); }
+                    let (stop, stopped) = tokio::sync::oneshot::channel();
+                    let mut events = source.run(Box::pin(async move { let _ = stopped.await; }));
+                    while !unseen.is_empty() {
+                        let item = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await.context("Source ended before all selected channels were read")?;
+                        match item {
+                            Ok(SourceEvent::Reading(reading)) => { unseen.remove(&reading.channel.id()); },
+                            Ok(_) => {},
+                            Err(error) if error.is_terminal() => return Err(error.into()),
+                            Err(_) => {}, // Existing source supervision keeps transient attempts bounded by this test's deadline.
+                        }
+                    }
+                    ensure!(observed.snapshot().link.is_some_and(|link| link.state == LinkState::Up),
+                        "Readings arrived but the source did not attest a live device session; nothing activated");
+                    Ok::<_, anyhow::Error>((stop, events))
+                    };
+                    let (stop, mut events) = tokio::time::timeout(
+                        Duration::from_millis(policy.runtime.handover_timeout_ms.get()), readiness,
+                    ).await.context("Source test exceeded readiness deadline; previous revision retained")??;
+                    let _ = stop.send(());
+                    tokio::time::timeout(Duration::from_millis(policy.runtime.handover_timeout_ms.get()), async {
+                        while let Some(item) = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await { item?; }
+                        Ok::<_, anyhow::Error>(())
+                    }).await.context("Source test drain/close deadline exceeded; previous revision retained")??;
+                    println!("Tested source {}: {} selected channels received and adapter closed. Nothing collected or activated.",
+                        definition.connection.id, definition.connection.channels.len());
+                }
+                Ok::<_, anyhow::Error>(())
+            };
+            if discovery.is_some() {
+                tokio::time::timeout(Duration::from_millis(policy.runtime.handover_timeout_ms.get()), operation)
+                    .await.context("Source discovery deadline exceeded; previous revision retained")??;
+            } else { operation.await?; }
         }
-        let (host, source) = host(launch, pool.clone())?;
-        println!(
-            "Testing source {}: opening the adapter and awaiting selected readings…",
-            source.id
-        );
-        let operation = async {
-            let mut session = host.start().await?;
-            let device = kyubi_core::DeviceId::new(&source.id)?;
-            session
-                .open(
-                    device.clone(),
-                    source.settings.clone(),
-                    if discovery.is_some() {
-                        Vec::new()
-                    } else {
-                        source.channels.clone()
-                    },
-                )
-                .await?;
-            if let Some((_, cursor)) = &discovery {
-                let (channels, next) = session.browse(cursor.clone()).await?;
-                for channel in channels {
-                    println!(
-                        "{} | {} | {}",
-                        channel.protocol.namespace, channel.address, channel.encoding
-                    );
-                }
-                if let Some(next) = next {
-                    println!("Continuation: {next}");
-                }
-            } else {
-                let mut unseen = source
-                    .channels
-                    .iter()
-                    .map(|c| c.source_channel(&device).map(|c| c.id()))
-                    .collect::<std::result::Result<BTreeSet<_>, _>>()?;
-                while !unseen.is_empty() {
-                    for sample in session.read().await? {
-                        unseen.remove(&sample.channel.source_channel(&device)?.id());
-                    }
-                    if !unseen.is_empty() {
-                        tokio::time::sleep(Duration::from_millis(source.policy.interval_ms.get()))
-                            .await;
-                    }
-                }
-                println!(
-                    "Tested source {}: {} selected channels received. Nothing collected or activated.",
-                    source.id,
-                    source.channels.len()
-                );
-            }
-            session.close().await?;
-            Ok::<_, anyhow::Error>(())
-        };
-        tokio::time::timeout(
-            Duration::from_millis(policy.runtime.handover_timeout_ms.get()),
-            operation,
-        )
-        .await
-        .context("Source test exceeded readiness deadline; previous revision retained")??;
-    }
+        ensure!(discovery.is_none() || found, "Selected installed source ID was not found");
+        Ok::<_, anyhow::Error>(())
+    }.await;
+    let _ = finish.send(());
+    task.await?;
+    result?;
     ensure!(
-        discovery.is_none() || found,
-        "Selected installed source ID was not found"
+        counts.dropped() == 0,
+        "Source test lost diagnostic evidence; nothing activated"
     );
     Ok(())
 }
-
-pub(crate) fn command(config: &Path, args: &crate::cli::ConnectionsCommand) -> Result<()> {
+pub(crate) fn command(
+    config: &Path,
+    args: &crate::cli::ConnectionsCommand,
+    build: impl FnOnce(
+        &Path,
+        kyubi_core::EdgeId,
+        kyubi_core::configuration::ConfigurationPolicy,
+    ) -> Result<ProbeServices>,
+) -> Result<()> {
     use crate::cli::ConnectionsCommand;
     crate::channels::Channels::load(config)?;
     match args {
@@ -413,7 +417,7 @@ pub(crate) fn command(config: &Path, args: &crate::cli::ConnectionsCommand) -> R
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?
-                .block_on(probe(config, launches, *trust_runtime, None))?;
+                .block_on(probe(config, launches, *trust_runtime, None, build))?;
         }
         ConnectionsCommand::Discover {
             file,
@@ -430,7 +434,83 @@ pub(crate) fn command(config: &Path, args: &crate::cli::ConnectionsCommand) -> R
                     launches,
                     *trust_runtime,
                     Some((id, cursor.clone())),
+                    build,
                 ))?;
+        }
+        ConnectionsCommand::Prepare {
+            file,
+            id,
+            action,
+            confirm,
+            trust_runtime,
+            by,
+        } => {
+            let (planned, mut launches, text) = review(config, file)?;
+            let launch = launches
+                .drain(..)
+                .find(|launch| &launch.connection.id == id)
+                .context("Unknown source in the reviewed candidate")?;
+            ensure!(
+                *trust_runtime || launch.runtime.is_none(),
+                "Review the runtime executable/invocation, then use --trust-runtime for execution"
+            );
+            let policy = crate::settings::effective(config)?;
+            let definition = kyubi_core::adapter_capabilities::SourceDefinition {
+                connection: launch.connection,
+                runtime_profile: launch.runtime,
+                security: policy.security,
+            };
+            let context = kyubi_core::adapter_capabilities::SetupContext {
+                connection: id.clone(),
+                actor: crate::mapping_history::who(by.as_deref())?.to_string(),
+                configuration: crate::mapping_commit::digest_of(&serde_json::to_vec(&(
+                    &planned.digest,
+                    policy,
+                ))?),
+                now_ms: crate::log_view::now().get(),
+            };
+            let edge = crate::channels::Channels::load(config)?.edge_id(None)?;
+            let services = build(config, edge, policy)?;
+            tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(async {
+                let mut setup=services.setup.setup(&definition.instance()).await?;
+                let operation=async {
+                    let Some(action)=action else {
+                        let mut table=crate::style::table(&["Action","Purpose"]);
+                        for action in &setup.declaration().actions {table.add_row([&action.id,&action.label]);}
+                        println!("{table}\nChoose --action to review. No preparation action executed or collection activated.");
+                        return Ok::<_,anyhow::Error>(());
+                    };
+                    let proposal=setup.review(definition.connection.settings.clone(),action.clone(),context.clone()).await?;
+                    let binding=crate::mapping_commit::digest_of(&serde_json::to_vec(&(
+                        &context.configuration,&context.actor,id,action,&text,&proposal.digest,
+                    ))?);
+                    println!("{}",proposal.report.summary);
+                    let mut table=crate::style::table(&["Detail","Proposed action"]);
+                    for (label,value) in &proposal.report.details {table.add_row([label,value]);}
+                    println!("{table}\nReview digest: {binding}");
+                    if let Some(expected)=confirm {
+                        ensure!(expected==&binding,"Preparation/candidate/policy changed; review again");
+                        let store=crate::state::store(config);
+                        let _lock=crate::mapping_export::lock_destination(&store)?;
+                        let (current,_,current_text)=review(config,file)?;
+                        ensure!(current.digest==planned.digest && current_text==text
+                            && crate::settings::effective(config)?==policy,
+                            "Workspace, candidate or policy changed during review; review again");
+                        let report=setup.confirm(definition.connection.settings.clone(),action.clone(),context,proposal.digest).await?;
+                        println!("{}",report.summary);
+                        let mut details=crate::style::table(&["Detail","Result"]);
+                        for (label,value) in report.details {details.add_row([label,value]);}
+                        println!("{details}\nPreparation settled. Collection activation and command approval remain separate.");
+                    } else {
+                        println!("Review only. Use --confirm with this digest to approve this exact local action.");
+                    }
+                    Ok(())
+                }.await;
+                let closed=setup.close().await;
+                operation?;
+                closed?;
+                Ok::<_,anyhow::Error>(())
+            })?;
         }
         ConnectionsCommand::Apply {
             file,
@@ -454,7 +534,7 @@ pub(crate) fn command(config: &Path, args: &crate::cli::ConnectionsCommand) -> R
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?
-                .block_on(probe(config, launches, *trust_runtime, None))?;
+                .block_on(probe(config, launches, *trust_runtime, None, build))?;
             let (final_review, _, final_text) = review(config, file)?;
             ensure!(
                 final_review.digest == approved.digest && final_text == text,
@@ -462,8 +542,8 @@ pub(crate) fn command(config: &Path, args: &crate::cli::ConnectionsCommand) -> R
             );
             let mut collection = crate::workspace::capture(config, &store)?;
             collection.version = 2;
-            collection.installed = Some(final_review.desired);
-            let planned=crate::workspace::connection_change(config,&store,collection,Some(text),"Installed-source desired revision stored. Restart collector; inspect activation/readings separately. No device writes.".into())?;
+            collection.replace_package_sources(final_review.desired);
+            let planned=crate::workspace::connection_change(config,&store,collection,Some(text),"Source desired revision stored. A running collector audits validation and affected-source handover; inspect activation and fresh readings separately. No device writes.".into())?;
             ensure!(
                 planned.collection_base == approved.expected,
                 "Workspace changed during testing; review again"

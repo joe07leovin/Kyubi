@@ -10,7 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
-/** source-v1 newline frames, with explicit host-provided capacities. */
+/** source-v3 newline frames, with explicit host-provided capacities. */
 final class Frames {
     final ObjectMapper json;
     private final int inputBytes;

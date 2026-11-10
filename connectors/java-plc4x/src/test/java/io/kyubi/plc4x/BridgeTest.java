@@ -39,10 +39,10 @@ class BridgeTest {
 
     @Test void actualPlc4xSimulatedDriverReadsThroughSourceContractAndCloses() throws Exception {
         String input = """
-            {"version":1,"request_id":1,"operation":{"kind":"describe"}}
-            {"version":1,"request_id":2,"operation":{"kind":"open","settings":{"adapter":"kyubi-plc4x-java","values":{"endpoint":"simulated://localhost","request_timeout_ms":"2000"}},"channels":[{"protocol":{"namespace":"simulated"},"address":"RANDOM/value:INT","encoding":"i16be"}]}}
-            {"version":1,"request_id":3,"operation":{"kind":"read","limit":1}}
-            {"version":1,"request_id":4,"operation":{"kind":"close"}}
+            {"version":3,"request_id":1,"operation":{"kind":"describe"}}
+            {"version":3,"request_id":2,"operation":{"kind":"open","connection":"fixture","purpose":"collect","settings":{"adapter":"kyubi-plc4x-java","values":{"endpoint":"simulated://localhost","request_timeout_ms":"2000"}},"channels":[{"protocol":{"namespace":"simulated"},"address":"RANDOM/value:INT","encoding":"i16be"}]}}
+            {"version":3,"request_id":3,"operation":{"kind":"read","limit":1}}
+            {"version":3,"request_id":4,"operation":{"kind":"close"}}
             """;
         var frames = frames();
         var output = new ByteArrayOutputStream();
@@ -60,8 +60,8 @@ class BridgeTest {
 
     @Test void unknownSettingsAreRefusedWithoutEchoingValues() throws Exception {
         String input = """
-            {"version":1,"request_id":1,"operation":{"kind":"describe"}}
-            {"version":1,"request_id":2,"operation":{"kind":"open","settings":{"adapter":"kyubi-plc4x-java","values":{"endpoint":"simulated://localhost","request_timeout_ms":"2000","unexpected":"never-echo-this"}},"channels":[]}}
+            {"version":3,"request_id":1,"operation":{"kind":"describe"}}
+            {"version":3,"request_id":2,"operation":{"kind":"open","connection":"fixture","purpose":"collect","settings":{"adapter":"kyubi-plc4x-java","values":{"endpoint":"simulated://localhost","request_timeout_ms":"2000","unexpected":"never-echo-this"}},"channels":[]}}
             """;
         var output = new ByteArrayOutputStream();
         try (var bridge = new Main(frames())) { bridge.serve(input(input), output); }
@@ -70,6 +70,23 @@ class BridgeTest {
         var replies = input(text);
         var frames = frames();
         frames.read(replies);
+        assertEquals("configuration", frames.read(replies).path("result").path("reason").asText());
+    }
+
+    @Test void setupValidatesWithoutOpeningACollectionSession() throws Exception {
+        String text = """
+            {"version":3,"request_id":1,"operation":{"kind":"describe"}}
+            {"version":3,"request_id":2,"operation":{"kind":"validate","settings":{"adapter":"kyubi-plc4x-java","values":{"endpoint":"simulated://localhost","request_timeout_ms":"2000"}}}}
+            {"version":3,"request_id":3,"operation":{"kind":"read","limit":1}}
+            """;
+        var output = new ByteArrayOutputStream();
+        var frames = frames();
+        try (var bridge = new Main(frames)) { bridge.serve(input(text), output); }
+        var replies = input(output.toString(StandardCharsets.UTF_8));
+        assertTrue(frames.read(replies).path("result").path("capabilities").toString().contains("setup"));
+        var validated = frames.read(replies).path("result");
+        assertEquals("validated", validated.path("kind").asText());
+        assertTrue(validated.path("report").path("summary").asText().contains("not been tested"));
         assertEquals("configuration", frames.read(replies).path("result").path("reason").asText());
     }
 }

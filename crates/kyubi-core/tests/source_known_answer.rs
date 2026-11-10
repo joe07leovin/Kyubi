@@ -17,6 +17,7 @@ fn origin_epoch_history_and_gap_encodings_match_independent_python() {
     };
     let a = source_origin("fixture-a", "opc.tcp://127.0.0.1:50000");
     let b = source_origin("fixture-a", "opc.tcp://127.0.0.1:50001");
+    // Stored source-epoch hashes are independent of the package RPC version.
     let fixtures = include_str!("fixtures/source-v1.txt");
     let get = |name: String| {
         fixtures

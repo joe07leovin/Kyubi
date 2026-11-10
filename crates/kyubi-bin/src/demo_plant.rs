@@ -14,9 +14,7 @@
 
 use std::collections::HashMap;
 
-use kyubi_connectors::opcua::{
-    BrowseReport, BrowsedVariable, EngineeringProperties, NodeAddress, ValueRank,
-};
+use kyubi_core::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
 use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
 
 /// The id the demo plant's rows carry as their device.
@@ -125,15 +123,13 @@ fn encoding(data_type: &str) -> PayloadEncoding {
 }
 
 /// What a browse of the demo plant returns: the variables, and their engineering units and ranges.
-pub fn browse() -> anyhow::Result<(BrowseReport, HashMap<NodeAddress, EngineeringProperties>)> {
+pub fn browse() -> anyhow::Result<(BrowseSnapshot, HashMap<String, EngineeringProperties>)> {
     let mut variables = Vec::new();
     let mut properties = HashMap::new();
     for tag in TAGS {
         // A node's identifier is its dotted browse path, as a PLC with string ids has it.
         let id = tag.path.join(".");
-        let node = format!("nsu={NAMESPACE};s={id}")
-            .parse::<NodeAddress>()
-            .map_err(|e| anyhow::anyhow!("demo tag {id}: {e}"))?;
+        let node = format!("nsu={NAMESPACE};s={id}");
         if let (Some(unit), Some((low, high))) = (tag.unit, tag.range) {
             properties.insert(
                 node.clone(),
@@ -143,21 +139,19 @@ pub fn browse() -> anyhow::Result<(BrowseReport, HashMap<NodeAddress, Engineerin
                 },
             );
         }
-        variables.push(BrowsedVariable {
+        variables.push(BrowseVariable {
             node,
             path: tag.path.iter().map(|s| (*s).to_owned()).collect(),
             parent_type: tag.parent_type.map(str::to_owned),
-            data_type: tag.data_type.to_owned(),
-            value_rank: ValueRank::SCALAR,
+            name: id.clone(),
+            display_name: tag.path.last().copied().unwrap_or(&id).to_owned(),
             suggested: encoding(tag.data_type),
         });
     }
-    let root = format!("nsu={NAMESPACE};s=Plant")
-        .parse::<NodeAddress>()
-        .map_err(|e| anyhow::anyhow!("demo root: {e}"))?;
+    let root = format!("nsu={NAMESPACE};s=Plant");
     let nodes_found = variables.len();
     Ok((
-        BrowseReport {
+        BrowseSnapshot {
             root,
             variables,
             nodes_found,

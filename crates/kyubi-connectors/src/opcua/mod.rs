@@ -20,6 +20,15 @@ pub use setup::{SetupBrowse, SetupOptions, SetupTuning};
 pub use source_setup::{SOURCE_SETUP_DECLARATION, SourceReadSettings};
 mod config;
 mod history;
+mod history_pages;
+mod owned_session;
+pub mod package;
+mod package_browse;
+mod package_history;
+mod package_live;
+mod package_settings;
+pub use package_browse::PackageBrowse;
+pub use package_history::PackageHistory;
 mod history_policy;
 pub use history_policy::HistoryReadPolicy;
 mod sdk_limits;
@@ -85,6 +94,10 @@ pub const SETUP_DECLARATION: &str =
 pub fn tag_name(address: &str) -> &str {
     address.rsplit_once("s=").map_or(address, |(_, name)| name)
 }
+
+pub use certificate::client_identity_ready;
+mod discovery_projection;
+pub use discovery_projection::discovery_projection;
 
 #[cfg(test)]
 mod tag_name_tests {

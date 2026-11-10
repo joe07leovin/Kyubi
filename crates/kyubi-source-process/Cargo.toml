@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# One reusable capability/WAL qualification suite for installed packages.
+test-support = []
+
 [dependencies]
 serde.workspace = true
 zeroize.workspace = true
@@ -21,4 +25,7 @@ tokio = { workspace = true, features = ["io-util", "time", "macros"] }
 workspace = true
 
 [dev-dependencies]
+kyubi-config.workspace = true
+kyubi-wal.workspace = true
+kyubi-source-process = { path = ".", features = ["test-support"] }
 tempfile.workspace = true

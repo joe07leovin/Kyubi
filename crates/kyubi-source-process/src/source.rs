@@ -1,10 +1,11 @@
 //! Pulled Source events over the existing bounded process session. No WAL ownership.
 use super::{Error, Host, Session};
 use async_trait::async_trait;
+use futures_util::FutureExt;
 use kyubi_core::{
     BoxFuture, BoxStream, ChannelId, DataGap, DeviceId, GapCause, MonoNs, RawReading, RunId,
     Source, SourceChannel, SourceError, SourceEvent, SourceQuality, TimestampMs,
-    adapter_source::{SourceFailure, WireChannel},
+    adapter_source::{SourceFailure, WireChannel, WireEvent},
     connection_setup::SetupDraft,
 };
 use std::{
@@ -17,7 +18,7 @@ use tokio::time::Instant;
 /// Host-owned pacing captured by the caller. Neither duration has a library default.
 #[derive(Clone, Copy)]
 pub struct Polling {
-    /// Delay between completed reads, milliseconds; idle batches are paced too.
+    /// Delay after polling reads or empty subscription pulls, milliseconds.
     pub interval_ms: NonZeroU64,
     /// Delay before reconnect after transient failure or exhausted admission, milliseconds.
     pub reconnect_ms: NonZeroU64,
@@ -37,6 +38,7 @@ pub struct ProcessSource {
     started: TimestampMs,
     prior: BTreeMap<ChannelId, TimestampMs>,
     observer: Option<std::sync::Arc<dyn kyubi_core::operations::LinkObserver>>,
+    alarms: Option<(kyubi_core::LogId, std::sync::Arc<dyn kyubi_core::AlarmSink>)>,
 }
 
 fn wall() -> Result<TimestampMs, SourceError> {
@@ -54,15 +56,20 @@ fn later(delay: NonZeroU64) -> Result<Instant, SourceError> {
         .ok_or_else(|| SourceError::Configuration("source pacing is out of range".into()))
 }
 
-fn failure(error: Error) -> SourceError {
+pub(crate) fn failure(error: Error) -> SourceError {
     match error {
+        Error::Rejected(SourceFailure::Unsupported) => SourceError::Unsupported,
+        Error::Rejected(SourceFailure::IdentityExpired) => {
+            SourceError::ClientCertificateExpired(Box::new(error))
+        }
         Error::Configuration
         | Error::Launch
         | Error::Protocol
         | Error::Budget
         | Error::Phase
         | Error::Rejected(
-            SourceFailure::Unsupported
+            SourceFailure::Uncertain
+            | SourceFailure::Budget
             | SourceFailure::Configuration
             | SourceFailure::Authentication
             | SourceFailure::TrustRequired,
@@ -125,6 +132,7 @@ impl ProcessSource {
             started: wall()?,
             prior: BTreeMap::new(),
             observer: None,
+            alarms: None,
         })
     }
 
@@ -153,6 +161,93 @@ impl ProcessSource {
         if let Some(observer) = &self.observer {
             observer.link(state);
         }
+    }
+
+    /// Bind source diagnostics to the host's log/device scope and existing sink.
+    pub fn with_alarms(
+        mut self,
+        log: kyubi_core::LogId,
+        sink: std::sync::Arc<dyn kyubi_core::AlarmSink>,
+    ) -> Self {
+        self.alarms = Some((log, sink));
+        self
+    }
+
+    fn notice(&self, notice: kyubi_core::adapter_source::SourceNotice) -> Option<SourceError> {
+        use kyubi_core::{AlarmKind, adapter_source::SourceNotice};
+        let kind = match notice {
+            SourceNotice::ConnectionFailure {} => {
+                return Some(SourceError::Connect(
+                    "Source reported a transient connection failure".into(),
+                ));
+            }
+            SourceNotice::IdentityExpired {} => {
+                return Some(SourceError::ClientCertificateExpired(
+                    "Source identity expired".into(),
+                ));
+            }
+            SourceNotice::AlarmOverflow { count } => {
+                return Some(SourceError::Receive(
+                    format!("Source diagnostic delivery overflow: {count} notices not delivered")
+                        .into(),
+                ));
+            }
+            SourceNotice::ServerCertificateRejected { thumbprint, file } => {
+                AlarmKind::ServerCertificateRejected { thumbprint, file }
+            }
+            SourceNotice::ClientCertificateExpiring { file, not_after } => {
+                AlarmKind::ClientCertificateExpiring { file, not_after }
+            }
+            SourceNotice::ClientCertificateExpired { file, not_after } => {
+                AlarmKind::ClientCertificateExpired { file, not_after }
+            }
+        };
+        if let Some((log, sink)) = &self.alarms {
+            match wall() {
+                Ok(raised_at) => sink.raise(kyubi_core::Alarm {
+                    kind,
+                    site: kyubi_core::AlarmSite::Device {
+                        log: log.clone(),
+                        device: self.device.clone(),
+                    },
+                    raised_at,
+                }),
+                Err(error) => return Some(error),
+            }
+        }
+        None
+    }
+}
+
+impl ProcessSource {
+    /// Convenience discovery uses its own owned session, never the live session.
+    pub async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
+        let mut session = self.host.start().await.map_err(failure)?;
+        session
+            .open_for(
+                self.device.clone(),
+                self.settings.clone(),
+                Vec::new(),
+                kyubi_core::adapter_source::SourcePurpose::Browse,
+            )
+            .await
+            .map_err(failure)?;
+        let page = session.browse(None).await.map_err(failure);
+        let closed = session.close().await.map_err(failure);
+        let (channels, next) = page?;
+        closed?;
+        if next.is_some() {
+            return Err(SourceError::Browse(
+                "use paged discovery; partial results refused".into(),
+            ));
+        }
+        channels
+            .iter()
+            .map(|wire| {
+                wire.source_channel(&self.device)
+                    .map_err(|_| failure(Error::Protocol))
+            })
+            .collect()
     }
 }
 
@@ -183,6 +278,72 @@ impl Running<'_> {
                     .unwrap_or(self.source.started),
                 detected_at,
             })));
+        }
+        Ok(())
+    }
+    fn accept(&mut self, batch: super::Batch) -> Result<(), SourceError> {
+        self.source.link(batch.link);
+        let at = wall()?;
+        let nanos = u64::try_from(self.source.mono.elapsed().as_nanos())
+            .map_err(|_| SourceError::Configuration("monotonic receive clock exhausted".into()))?;
+        for event in batch.events {
+            match event {
+                WireEvent::Notice { notice } => {
+                    if let Some(error) = self.source.notice(notice) {
+                        self.pending.push_back(Err(error));
+                    }
+                }
+                WireEvent::Gap {
+                    channel,
+                    cause,
+                    last_seen_ms,
+                    detected_at_ms,
+                } => {
+                    let channel = channel
+                        .source_channel(&self.source.device)
+                        .map_err(|_| failure(Error::Protocol))?;
+                    let cause =
+                        GapCause::from_code(cause).ok_or_else(|| failure(Error::Protocol))?;
+                    self.pending.push_back(Ok(SourceEvent::Gap(DataGap {
+                        channel: channel.id(),
+                        cause,
+                        last_seen: TimestampMs::new(last_seen_ms),
+                        detected_at: TimestampMs::new(detected_at_ms),
+                    })));
+                }
+                WireEvent::Reading { selected, sample } => {
+                    let selected = selected
+                        .source_channel(&self.source.device)
+                        .map_err(|_| failure(Error::Protocol))?;
+                    let channel = sample
+                        .channel
+                        .source_channel(&self.source.device)
+                        .map_err(|_| failure(Error::Protocol))?;
+                    self.last_seen.insert(selected.id(), at);
+                    self.pending.push_back(Ok(SourceEvent::Reading(RawReading {
+                        channel,
+                        payload: sample.payload.into(),
+                        run: self.source.run,
+                        t_wall: at,
+                        t_mono: MonoNs::new(nanos),
+                        t_origin: sample.source_time_ms.map(TimestampMs::new),
+                        source_id: None,
+                        source_quality: sample
+                            .quality
+                            .and_then(kyubi_core::QualityClass::from_code)
+                            .map(|class| SourceQuality {
+                                class,
+                                native: sample.status,
+                            }),
+                        late: None,
+                    })));
+                }
+            }
+        }
+        if batch.finished && (!self.stopping || batch.issue.is_some()) {
+            self.failed(failure(Error::Rejected(
+                batch.issue.unwrap_or(SourceFailure::Disconnected),
+            )));
         }
         Ok(())
     }
@@ -232,8 +393,9 @@ impl Source for ProcessSource {
         .await;
         match connected {
             Ok(session) => {
+                let link = session.link();
                 self.session = Some(session);
-                self.link(kyubi_core::operations::LinkState::Up);
+                self.link(link);
                 Ok(())
             }
             Err(error) => {
@@ -245,29 +407,6 @@ impl Source for ProcessSource {
                 Err(error)
             }
         }
-    }
-
-    async fn browse(&mut self) -> Result<Vec<SourceChannel>, SourceError> {
-        let session = self
-            .session
-            .as_mut()
-            .ok_or_else(|| SourceError::Browse("connect before discovery".into()))?;
-        let (channels, next) = session
-            .browse(None)
-            .await
-            .map_err(|error| SourceError::Browse(Box::new(error)))?;
-        if next.is_some() {
-            return Err(SourceError::Browse(
-                "use paged setup discovery; partial results refused".into(),
-            ));
-        }
-        channels
-            .iter()
-            .map(|wire| {
-                wire.source_channel(&self.device)
-                    .map_err(|_| failure(Error::Protocol))
-            })
-            .collect()
     }
 
     fn run(
@@ -306,10 +445,36 @@ impl Source for ProcessSource {
                     if state.finished {
                         return None;
                     }
+                    if !state.stopping && (&mut state.shutdown).now_or_never().is_some() {
+                        state.stopping = true;
+                    }
                     if state.stopping {
+                        if let Some(session) = state.source.session.as_mut()
+                            && session.needs_drain()
+                        {
+                            if session.phase == super::Phase::Open
+                                && let Err(error) = session.stop_intake().await
+                            {
+                                state.failed(failure(error));
+                                continue;
+                            }
+                            let batch = session.read_events().await;
+                            match batch {
+                                Ok(batch) => {
+                                    if let Err(error) = state.accept(batch) {
+                                        state.failed(error);
+                                    }
+                                }
+                                Err(error) => state.failed(failure(error)),
+                            }
+                            continue;
+                        }
                         state.finished = true;
                         if let Some(mut session) = state.source.session.take()
-                            && matches!(session.phase, super::Phase::Ready | super::Phase::Open)
+                            && matches!(
+                                session.phase,
+                                super::Phase::Ready | super::Phase::Open | super::Phase::Drained
+                            )
                             && let Err(error) = session.close().await
                         {
                             state.source.link(kyubi_core::operations::LinkState::Failed);
@@ -318,12 +483,12 @@ impl Source for ProcessSource {
                         state.source.link(kyubi_core::operations::LinkState::Closed);
                         return None;
                     }
-                    tokio::select! {biased;
-                        () = &mut state.shutdown => {state.stopping = true;continue;}
-                        () = tokio::time::sleep_until(state.next) => {}
+                    tokio::select! { biased;
+                        () = &mut state.shutdown => { state.stopping = true; continue; },
+                        () = tokio::time::sleep_until(state.next) => {},
                     }
                     if state.source.session.is_none() {
-                        let connected = tokio::select! {biased;
+                        let connected = tokio::select! { biased;
                             () = &mut state.shutdown => None,
                             result = state.source.connect() => Some(result),
                         };
@@ -350,66 +515,41 @@ impl Source for ProcessSource {
                     let Some(session) = state.source.session.as_mut() else {
                         continue;
                     };
-                    // Prefer an already-admitted completed batch over simultaneous shutdown.
-                    let read = tokio::select! {biased;
-                        result = session.read() => Some(result),
-                        () = &mut state.shutdown => None,
+                    // A subscription may already hold admitted events in its package queue;
+                    // finish its bounded exchange before requesting intake stop. A current-value
+                    // snapshot retains its existing cancellation/reap behavior.
+                    let streaming = session.needs_drain();
+                    let read = if streaming {
+                        Some(session.read_events().await)
+                    } else {
+                        tokio::select! { biased;
+                            result = session.read_events() => Some(result),
+                            () = &mut state.shutdown => None,
+                        }
                     };
+                    let Some(read) = read else {
+                        state.stopping = true;
+                        continue;
+                    };
+                    if (&mut state.shutdown).now_or_never().is_some() {
+                        state.stopping = true;
+                    }
                     match read {
-                        None => state.stopping = true,
-                        Some(Err(error)) => state.failed(failure(error)),
-                        Some(Ok(samples)) => {
-                            state.next = match later(state.source.polling.interval_ms) {
-                                Ok(next) => next,
-                                Err(error) => {
-                                    state.failed(error);
-                                    continue;
+                        Err(error) => state.failed(failure(error)),
+                        Ok(batch) => {
+                            state.next = if streaming && !batch.events.is_empty() {
+                                Instant::now()
+                            } else {
+                                match later(state.source.polling.interval_ms) {
+                                    Ok(next) => next,
+                                    Err(error) => {
+                                        state.failed(error);
+                                        continue;
+                                    }
                                 }
                             };
-                            let at = match wall() {
-                                Ok(at) => at,
-                                Err(error) => {
-                                    state.failed(error);
-                                    continue;
-                                }
-                            };
-                            let nanos = match u64::try_from(state.source.mono.elapsed().as_nanos())
-                            {
-                                Ok(nanos) => nanos,
-                                Err(_) => {
-                                    state.failed(SourceError::Configuration(
-                                        "monotonic receive clock exhausted".into(),
-                                    ));
-                                    continue;
-                                }
-                            };
-                            for sample in samples {
-                                let channel =
-                                    match sample.channel.source_channel(&state.source.device) {
-                                        Ok(channel) => channel,
-                                        Err(_) => {
-                                            state.failed(failure(Error::Protocol));
-                                            break;
-                                        }
-                                    };
-                                state.last_seen.insert(channel.id(), at);
-                                state.pending.push_back(Ok(SourceEvent::Reading(RawReading {
-                                    channel,
-                                    payload: sample.payload.into(),
-                                    run: state.source.run,
-                                    t_wall: at,
-                                    t_mono: MonoNs::new(nanos),
-                                    t_origin: sample.source_time_ms.map(TimestampMs::new),
-                                    source_id: None,
-                                    source_quality: sample
-                                        .quality
-                                        .and_then(kyubi_core::QualityClass::from_code)
-                                        .map(|class| SourceQuality {
-                                            class,
-                                            native: sample.status,
-                                        }),
-                                    late: None,
-                                })));
+                            if let Err(error) = state.accept(batch) {
+                                state.failed(error);
                             }
                         }
                     }

@@ -18,7 +18,7 @@ import org.apache.plc4x.java.api.types.PlcResponseCode;
 
 /** A read-only driver bridge. No WAL, host retry, credentials or command engine. */
 public final class Main implements AutoCloseable {
-    static final int SOURCE_VERSION = 1;
+    static final int SOURCE_VERSION = 3;
     static final int QUALITY_GOOD = 1;
     private final Frames frames;
     private final PlcDriverManager drivers = PlcDriverManager.getDefault();
@@ -52,6 +52,24 @@ public final class Main implements AutoCloseable {
         return result("failed").put("reason", reason);
     }
 
+    // Shared by setup validation and collection. Driver selection remains inside
+    // this package; validation parses the URL without opening a PLC connection.
+    private String validateSettings(JsonNode settings) throws Exception {
+        fields(settings, Set.of("adapter", "values"));
+        if (!settings.path("adapter").asText().equals(identity.getProperty("id"))) {
+            throw new IllegalArgumentException("adapter");
+        }
+        JsonNode values = settings.path("values");
+        fields(values, Set.of("endpoint", "request_timeout_ms"));
+        String endpoint = values.path("endpoint").textValue();
+        String timeout = values.path("request_timeout_ms").textValue();
+        if (endpoint == null || endpoint.isBlank() || timeout == null
+            || Long.parseLong(timeout) <= 0) {
+            throw new IllegalArgumentException("settings");
+        }
+        return drivers.getDriverForUrl(endpoint).getProtocolCode();
+    }
+
     private ObjectNode dispatch(JsonNode operation) throws Exception {
         String kind = operation.path("kind").asText();
         if (kind.equals("describe")) {
@@ -60,7 +78,7 @@ public final class Main implements AutoCloseable {
             described = true;
             var result = result("described").put("id", identity.getProperty("id"))
                 .put("version", identity.getProperty("version"));
-            result.putArray("capabilities").add("read");
+            result.putArray("capabilities").add("read").add("setup");
             var protocols = result.putArray("protocols");
             for (String code : drivers.getProtocolCodes().stream().sorted().toList()) {
                 protocols.addObject().put("namespace", code);
@@ -68,21 +86,29 @@ public final class Main implements AutoCloseable {
             return result;
         }
         if (!described) return failure("configuration");
+        if (kind.equals("validate")) {
+            fields(operation, Set.of("kind", "settings"));
+            validateSettings(operation.path("settings"));
+            var result = result("validated");
+            var report = result.putObject("report");
+            report.put("summary", "Settings accepted; connection has not been tested");
+            report.putArray("details").addArray().add("Scope")
+                .add("Driver and request policy validated locally; no PLC session opened");
+            return result;
+        }
         if (kind.equals("open")) {
-            fields(operation, Set.of("kind", "settings", "channels"));
+            fields(operation, Set.of("kind", "connection", "purpose", "settings", "channels"));
             if (connection != null) return failure("configuration");
+            if (!operation.path("connection").isTextual()
+                || operation.path("connection").textValue().isBlank()) return failure("configuration");
+            // This package provides polling collection only. Other purposes must
+            // not accidentally start collection or claim unsupported capabilities.
+            if (!operation.path("purpose").asText().equals("collect")) return failure("unsupported");
             JsonNode settings = operation.path("settings");
-            fields(settings, Set.of("adapter", "values"));
-            if (!settings.path("adapter").asText().equals(identity.getProperty("id"))) {
-                return failure("configuration");
-            }
+            String namespace = validateSettings(settings);
             JsonNode values = settings.path("values");
-            fields(values, Set.of("endpoint", "request_timeout_ms"));
             String endpoint = values.path("endpoint").textValue();
-            if (endpoint == null || endpoint.isBlank()) return failure("configuration");
             requestTimeoutMs = Long.parseLong(values.path("request_timeout_ms").textValue());
-            if (requestTimeoutMs <= 0) return failure("configuration");
-            String namespace = drivers.getDriverForUrl(endpoint).getProtocolCode();
             JsonNode channels = operation.path("channels");
             if (!channels.isArray()) return failure("configuration");
             var admitted = new ArrayList<JsonNode>();
@@ -106,7 +132,7 @@ public final class Main implements AutoCloseable {
             }
             selected = List.copyOf(admitted);
             cursor = 0;
-            return result("opened");
+            return result("opened").put("link", "up");
         }
         if (kind.equals("read")) {
             fields(operation, Set.of("kind", "limit"));
@@ -213,7 +239,7 @@ public final class Main implements AutoCloseable {
             var frames = new Frames(values.get("--request-bytes"), values.get("--reply-bytes"), values.get("--json-depth"));
             try (var bridge = new Main(frames)) { bridge.serve(System.in, System.out); }
         } catch (Exception error) {
-            System.err.println("Adapter stopped; check runtime, settings and source-v1 contract. Details withheld.");
+            System.err.println("Adapter stopped; check runtime, settings and source-v3 contract. Details withheld.");
             System.exit(1);
         }
     }

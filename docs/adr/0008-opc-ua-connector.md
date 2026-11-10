@@ -1,5 +1,10 @@
 # ADR 0008: OPC UA connector
 
+> Task 004 amendment: collector configuration now uses only pinned `[[source]]`
+> packages. Historical native configuration examples below document the adapter
+> internals, not an accepted channels.toml format. See the native package README
+> and docs/adapter-connection-setup.md for current commands.
+
 > **Current reading (2026-11-08):** Native Source implemented with pinned SDK, read-only
 > session, history and reviewed declaration settings. Shared certificate mechanism is 0031;
 > concrete SDK/trust rules remain adapter-owned. Security advisory discussion is historical

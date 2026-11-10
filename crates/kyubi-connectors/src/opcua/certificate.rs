@@ -302,6 +302,13 @@ fn store_error(action: &'static str, path: &Path, reason: String) -> Certificate
     }
 }
 
+/// Inspect the adapter-owned identity layout without creating or replacing it.
+pub fn client_identity_ready(directory: &std::path::Path) -> std::io::Result<bool> {
+    let identity = opcua::crypto::CertificateStore::new(directory);
+    Ok(identity.own_certificate_path().try_exists()?
+        && identity.own_private_key_path().try_exists()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

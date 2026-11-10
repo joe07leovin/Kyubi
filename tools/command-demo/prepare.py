@@ -51,15 +51,6 @@ enterprise = "gis"
 site = "pbg"
 state_dir = {q(str(out/'state'))}
 log_dir = {q(str(out/'state/raw'))}
-[[opcua.device]]
-id = "opc-plc"
-endpoint = "opc.tcp://127.0.0.1:{plc_port}"
-security = {{ mode = "none", acknowledge_insecure = true }}
-identity = {{ kind = "anonymous" }}
-publishing_interval_ms = 1000
-[[opcua.device.channel]]
-node = {q(ADDRESS)}
-encoding = "i16be"
 [kokonoe]
 enabled = true
 publish_unmapped = true
@@ -72,6 +63,10 @@ port = {broker_port}
 username_file = {q(str(out/'user'))}
 password_env = "KYUBI_MQTT_PASSWORD"
 ''')
+    import runpy
+    runpy.run_path(str(ROOT / "tools/package_demo.py"))["append"](out / "channels.toml", "opc-plc", {
+        "endpoint": f"opc.tcp://127.0.0.1:{plc_port}", "security_mode": "none", "acknowledge_insecure": "true",
+    }, [{"protocol": {"namespace": "opcua"}, "address": ADDRESS, "encoding": "i16be"}])
     (out / "gateway.toml").write_text(f'''edge = "return-demo"
 write_dir = {q(str(out/'state/write'))}
 raw_dir = {q(str(out/'state/raw'))}

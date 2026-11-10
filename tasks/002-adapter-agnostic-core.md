@@ -1,5 +1,5 @@
 # 002 — Shared core knows no adapter; weft becomes Kokonoe
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #1. Shared code is adapter-agnostic, enforced by a test. Dev phase: old logs,
@@ -54,3 +54,11 @@ Verdict: REDO — build the Brief with this decision.
 Fixes: 1. Finish the retained draft (fix kyubi-mapping-xlsx/src/lib.rs:1052 first). 2. Still in core:
 `Mapping::topic` (kyubi-core/src/mapping.rs:267) parses `s=` — take the adapter's tag name instead.
 3. Run every Brief Check; commit; set BUILT.
+
+Review of b9b7e01:
+Verdict: DONE
+All Checks pass (fmt, workspace clippy -D warnings, workspace tests 162 suites ok, guard test,
+weft grep empty). Protocol enum, OpcUaBinary, external envelope, opcua_scalar, tag_of_address gone.
+Mapping::topic takes the adapter's name, falls back to the full address; `s=` rule is in
+kyubi-connectors. Carried to 003: kyubi-bin/src/adapter_names.rs hardcodes a PROVIDERS table
+with "opcua" — must go; adapters supply their own name through the one adapter path.

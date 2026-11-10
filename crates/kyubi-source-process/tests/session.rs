@@ -1,4 +1,4 @@
-//! Real child-process conformance. Python is a disposable fixture, not a PLC4X qualification.
+//! Real child-process conformance with a disposable interpreter fixture.
 #![allow(clippy::unwrap_used)]
 use kyubi_core::{
     DeviceId,
@@ -23,6 +23,17 @@ fn fixture_environment(
     mode: &str,
     environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
 ) -> Option<(Host, Arc<Admission>)> {
+    fixture_with_admission(
+        mode,
+        environment,
+        Arc::new(Admission::new(NonZeroUsize::new(1).unwrap()).unwrap()),
+    )
+}
+fn fixture_with_admission(
+    mode: &str,
+    environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
+    pool: Arc<Admission>,
+) -> Option<(Host, Arc<Admission>)> {
     let executable = std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")?;
     let nz = |n| NonZeroUsize::new(n).unwrap();
     let limits = Limits {
@@ -36,17 +47,39 @@ fn fixture_environment(
         payload_bytes: nz(64),
         cursor_bytes: nz(128),
     };
-    let package: InstalledAdapter=serde_json::from_value(serde_json::json!({
+    let mut package: InstalledAdapter=serde_json::from_value(serde_json::json!({
         "digest":"11".repeat(32),"bytes":1,"manifest":{
             "format_version":1,"id":"source-fixture","version":"1.0.0","publisher":"Fixture only",
-            "contract":"source-v1","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read","browse"],
+            "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read","browse"],
             "setup":{"id":"source-fixture","label":"Fixture","description":"Not a network adapter",
                 "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
             "entry":{"kind":"runtime","runtime":"fixture-python","artifact":"source.py","arguments":[]},
             "files":[{"path":"source.py","sha256":"22".repeat(32),"bytes":1}]
         }
     })).unwrap();
-    let pool = Arc::new(Admission::new(nz(1)).unwrap());
+    package.manifest.performance =
+        Some(serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap());
+    if mode.starts_with("capabilities-events") {
+        package
+            .manifest
+            .capabilities
+            .push(kyubi_core::adapter::ReadCapability::Subscribe);
+    }
+    if mode.starts_with("capabilities") {
+        package.manifest.capabilities.extend([
+            kyubi_core::adapter::ReadCapability::History,
+            kyubi_core::adapter::ReadCapability::Setup,
+        ]);
+        package
+            .manifest
+            .setup
+            .actions
+            .push(kyubi_core::connection_setup::SetupAction {
+                intent: None,
+                id: "prepare".into(),
+                label: "Fixture preparation".into(),
+            });
+    }
     let host = Host::new(
         ProcessSpec {
             executable: PathBuf::from(executable),
@@ -68,6 +101,7 @@ fn fixture_environment(
 }
 fn selected() -> WireChannel {
     WireChannel {
+        settings: Default::default(),
         protocol: WireProtocol {
             namespace: "fixture".into(),
         },
@@ -80,6 +114,501 @@ fn settings() -> SetupDraft {
         adapter: "source-fixture".into(),
         values: BTreeMap::from([("endpoint".into(), "fixture://local".into())]),
     }
+}
+
+fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition {
+    use kyubi_core::{adapter_capabilities::SourceDefinition, installed_sources::*};
+    let nz = |n| NonZeroUsize::new(n).unwrap();
+    let ms = |n| NonZeroU64::new(n).unwrap();
+    SourceDefinition {
+        connection: InstalledConnection {
+            id: "independent-device".into(),
+            adapter: "source-fixture".into(),
+            version: "1.0.0".into(),
+            digest: "11".repeat(32),
+            runtime: None,
+            enabled: true,
+            settings: settings(),
+            channels: vec![selected()],
+            policy: SourcePolicy {
+                recovery: kyubi_config::input::parse_toml::<SourcePolicy>(include_str!(
+                    "../../../config/source-process-defaults.toml"
+                ))
+                .unwrap()
+                .recovery,
+                interval_ms: ms(1),
+                reconnect_ms: ms(1),
+                request_timeout_ms: ms(3000),
+                close_timeout_ms: ms(1000),
+                request_bytes: nz(4096),
+                response_bytes: nz(4096),
+                io_buffer_bytes: nz(17),
+                channels: nz(8),
+                values: nz(8),
+                payload_bytes: nz(64),
+                cursor_bytes: nz(128),
+                json_depth: nz(16),
+            },
+        },
+        runtime_profile: None,
+        security: kyubi_core::configuration::SecurityPolicy {
+            validity_days: std::num::NonZeroU32::new(1).unwrap(),
+            certificate_bytes: nz(4096),
+        },
+    }
+}
+
+fn capability_factory(mode: &'static str) -> Option<kyubi_source_process::Factory> {
+    fixture(mode)?;
+    // One shared process budget for the two concurrent capability sessions.
+    // A new pool per call would miss factory-level serialization/admission bugs.
+    let admission = Arc::new(Admission::new(NonZeroUsize::new(2).unwrap()).unwrap());
+    Some(kyubi_source_process::Factory::new(move |_, _, _| {
+        fixture_with_admission(mode, BTreeMap::new(), admission.clone())
+            .map(|p| p.0)
+            .ok_or_else(|| {
+                kyubi_core::SourceError::Configuration("fixture runtime unavailable".into())
+            })
+    }))
+}
+
+fn source_context() -> kyubi_core::adapter_capabilities::SourceContext {
+    struct IgnoreAlarms;
+    impl kyubi_core::AlarmSink for IgnoreAlarms {
+        fn raise(&self, _: kyubi_core::Alarm) {}
+    }
+    #[derive(Debug)]
+    struct Observe;
+    impl kyubi_core::operations::LinkObserver for Observe {
+        fn link(&self, _: kyubi_core::operations::LinkState) {}
+    }
+    kyubi_core::adapter_capabilities::SourceContext {
+        run: kyubi_core::RunId::new(7),
+        last_seen: BTreeMap::new(),
+        observer: Arc::new(Observe),
+        log: kyubi_core::LogId::raw(kyubi_core::EdgeId::new("fixture").unwrap()),
+        alarms: Arc::new(IgnoreAlarms),
+    }
+}
+
+#[tokio::test]
+async fn source_diagnostics_use_host_scope_without_confusing_process_admission_with_device_health()
+{
+    use futures_util::StreamExt;
+    use kyubi_core::{
+        AlarmSink, SourceEvent,
+        adapter_capabilities::SourceFactory,
+        operations::{LinkObserver, LinkState},
+    };
+    use std::sync::Mutex;
+    #[derive(Debug, Default)]
+    struct Links(Mutex<Vec<LinkState>>);
+    impl LinkObserver for Links {
+        fn link(&self, state: LinkState) {
+            self.0.lock().unwrap().push(state);
+        }
+    }
+    #[derive(Default)]
+    struct Alarms(Mutex<Vec<kyubi_core::Alarm>>);
+    impl AlarmSink for Alarms {
+        fn raise(&self, alarm: kyubi_core::Alarm) {
+            self.0.lock().unwrap().push(alarm);
+        }
+    }
+    let Some(factory) = capability_factory("capabilities-events-notices") else {
+        return;
+    };
+    let links = Arc::new(Links::default());
+    let alarms = Arc::new(Alarms::default());
+    let mut context = source_context();
+    let host_log = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("host-authority").unwrap());
+    context.log = host_log.clone();
+    context.alarms = alarms.clone();
+    context.observer = links.clone();
+    let definition = capability_definition();
+    let mut source = factory.source(&definition, context).unwrap();
+    source.connect().await.unwrap();
+    assert!(!links.0.lock().unwrap().contains(&LinkState::Up));
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async move {
+        let _ = stopped.await;
+    }));
+    let connection = events.next().await.unwrap().unwrap_err();
+    assert!(!connection.is_terminal());
+    let overflow = events.next().await.unwrap().unwrap_err();
+    assert!(!overflow.is_terminal());
+    assert!(matches!(
+        events.next().await.unwrap().unwrap(),
+        SourceEvent::Gap(_)
+    ));
+    assert!(matches!(
+        events.next().await.unwrap().unwrap(),
+        SourceEvent::Reading(_)
+    ));
+    assert!(links.0.lock().unwrap().contains(&LinkState::Up));
+    {
+        let alarms = alarms.0.lock().unwrap();
+        assert_eq!(alarms.len(), 1);
+        assert!(
+            matches!(&alarms[0].site, kyubi_core::AlarmSite::Device { log, device }
+            if log == &host_log && device.as_str() == definition.connection.id)
+        );
+        assert!(
+            matches!(&alarms[0].kind, kyubi_core::AlarmKind::ServerCertificateRejected { file, .. }
+            if file == "public-certificate.der")
+        );
+    }
+    stop.send(()).unwrap();
+    assert!(matches!(
+        events.next().await.unwrap().unwrap(),
+        SourceEvent::Reading(_)
+    ));
+    assert!(events.next().await.is_none());
+}
+
+#[tokio::test]
+async fn subscription_drains_ready_batches_without_polling_delay() {
+    use futures_util::StreamExt;
+    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    let Some(factory) = capability_factory("capabilities-events") else {
+        return;
+    };
+    let mut definition = capability_definition();
+    definition.connection.policy.interval_ms = NonZeroU64::new(2000).unwrap();
+    let mut source = factory.source(&definition, source_context()).unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async move {
+        let _ = stopped.await;
+    }));
+    assert!(matches!(
+        events.next().await.unwrap().unwrap(),
+        SourceEvent::Gap(_)
+    ));
+    assert!(matches!(
+        events.next().await.unwrap().unwrap(),
+        SourceEvent::Reading(_)
+    ));
+    // The next package batch is ready: snapshot polling must not throttle it.
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_millis(500), events.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap(),
+        SourceEvent::Gap(_)
+    ));
+    stop.send(()).unwrap();
+    while let Some(event) = events.next().await {
+        event.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn capability_subscription_preserves_gaps_and_drains_inflight_and_queued_data_on_stop() {
+    use futures_util::StreamExt;
+    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    let Some(factory) = capability_factory("capabilities-events-read-delay") else {
+        return;
+    };
+    let mut source = factory
+        .source(&capability_definition(), source_context())
+        .unwrap();
+    source.connect().await.unwrap();
+    // The first RPC deliberately finishes after shutdown. Its admitted data and
+    // the final queue contents must both reach the consumer before close.
+    let mut events = source.run(Box::pin(tokio::time::sleep(Duration::from_millis(20))));
+    let all = tokio::time::timeout(Duration::from_secs(5), async {
+        let mut all = Vec::new();
+        while let Some(event) = events.next().await {
+            all.push(event.unwrap());
+        }
+        all
+    })
+    .await
+    .unwrap();
+    assert_eq!(all.len(), 3);
+    assert!(matches!(&all[0], SourceEvent::Gap(g) if g.cause == kyubi_core::GapCause::Overflow));
+    assert!(
+        matches!(&all[1], SourceEvent::Reading(r) if r.payload.as_bytes() == 7u64.to_be_bytes())
+    );
+    assert!(
+        matches!(&all[2], SourceEvent::Reading(r) if r.payload.as_bytes() == 99u64.to_be_bytes())
+    );
+}
+
+#[tokio::test]
+async fn capability_subscription_admits_lossless_type_change_only_on_the_selected_address() {
+    use futures_util::StreamExt;
+    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    let Some(factory) = capability_factory("capabilities-events-type-change") else {
+        return;
+    };
+    let mut source = factory
+        .source(&capability_definition(), source_context())
+        .unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async move {
+        let _ = stopped.await;
+    }));
+    assert!(matches!(
+        events.next().await.unwrap().unwrap(),
+        SourceEvent::Gap(_)
+    ));
+    let SourceEvent::Reading(reading) = events.next().await.unwrap().unwrap() else {
+        panic!("expected reading");
+    };
+    assert_eq!(reading.channel.address.as_str(), selected().address);
+    assert_eq!(reading.channel.encoding, kyubi_core::PayloadEncoding::F64Be);
+    assert_eq!(reading.payload.as_bytes(), 2.5f64.to_be_bytes());
+    stop.send(()).unwrap();
+    assert!(matches!(
+        events.next().await.unwrap().unwrap(),
+        SourceEvent::Reading(_)
+    ));
+    assert!(events.next().await.is_none());
+    for mode in [
+        "capabilities-events-foreign-selected",
+        "capabilities-events-invalid-gap",
+    ] {
+        let (host, _) = fixture(mode).unwrap();
+        let mut session = host.start().await.unwrap();
+        session
+            .open(
+                DeviceId::new("device-1").unwrap(),
+                settings(),
+                vec![selected()],
+            )
+            .await
+            .unwrap();
+        assert!(session.read_events().await.is_err());
+        assert!(session.close().await.is_err());
+    }
+}
+
+#[tokio::test]
+async fn capability_factories_supply_owned_discovery_history_and_setup_sessions() {
+    use kyubi_core::adapter_capabilities::*;
+    let Some(factory) = capability_factory("capabilities") else {
+        return;
+    };
+    let definition = capability_definition();
+    let mut browse = BrowseFactory::browse(&factory, &definition).await.unwrap();
+    let page = browse.page(None).await.unwrap();
+    assert_eq!(page.channels[0].0.address.as_str(), "s=fixture:exact");
+    assert_eq!(page.channels[0].1.name, "adapter name");
+    assert_eq!(page.channels[0].1.display_name, "Human browse label");
+    assert_eq!(page.channels[0].1.path, vec!["source folder"]);
+    assert_eq!(page.channels[0].1.hints.unit.as_deref(), Some("bar"));
+    assert_eq!(page.channels[0].1.hints.range, Some([-1.5, 100.0]));
+    assert_eq!(
+        page.channels[0].1.properties["Source type"],
+        "fixture scalar"
+    );
+    assert!(page.next.is_none());
+    assert!(page.complete);
+    browse.close().await.unwrap();
+    let mut history = HistoryFactory::history(&factory, &definition)
+        .await
+        .unwrap();
+    let page = history
+        .read(HistoryQuery {
+            channel: selected(),
+            start_ms: 100,
+            end_ms: 200,
+            cursor: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(page.eligibility, HistoryEligibility::Supported);
+    assert_eq!(page.samples[0].source_time_ms, Some(100));
+    assert!(page.complete);
+    history.close().await.unwrap();
+    let mut setup = SetupFactory::setup(&factory, &definition.instance())
+        .await
+        .unwrap();
+    assert_eq!(setup.declaration().id, "source-fixture");
+    assert_eq!(
+        setup.validate(settings()).await.unwrap().summary,
+        "Fixture validation only"
+    );
+    let context = SetupContext {
+        connection: definition.connection.id.clone(),
+        actor: "tester".into(),
+        configuration: "44".repeat(32),
+        now_ms: 123,
+    };
+    let review = setup
+        .review(settings(), "prepare".into(), context.clone())
+        .await
+        .unwrap();
+    assert!(
+        setup
+            .confirm(
+                settings(),
+                "unknown-action".into(),
+                context.clone(),
+                review.digest.clone()
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        setup
+            .confirm(
+                settings(),
+                "prepare".into(),
+                SetupContext {
+                    configuration: "invalid".into(),
+                    ..context.clone()
+                },
+                review.digest.clone()
+            )
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        setup
+            .confirm(settings(), "prepare".into(), context, review.digest)
+            .await
+            .unwrap()
+            .summary,
+        "Fixture preparation confirmed"
+    );
+    setup.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn capability_discovery_preserves_issues_and_refuses_invalid_metadata_or_combined_page_overflow()
+ {
+    use kyubi_core::adapter_capabilities::BrowseFactory;
+    let Some(factory) = capability_factory("capabilities-browse-issues") else {
+        return;
+    };
+    let definition = capability_definition();
+    let mut session = factory.browse(&definition).await.unwrap();
+    let page = session.page(None).await.unwrap();
+    assert!(!page.complete);
+    assert_eq!(page.issues.len(), 2);
+    assert_eq!(page.issues[0].address.as_deref(), Some("opaque:restricted"));
+    assert_eq!(page.issues[0].reason, "Read access denied");
+    assert!(page.issues[1].address.is_none());
+    session.close().await.unwrap();
+    for mode in [
+        "capabilities-browse-invalid-hints",
+        "capabilities-browse-issue-budget",
+    ] {
+        let factory = capability_factory(mode).unwrap();
+        let mut session = factory.browse(&definition).await.unwrap();
+        assert!(session.page(None).await.is_err());
+        assert!(
+            session.close().await.is_err(),
+            "invalid discovery is a terminal session failure"
+        );
+    }
+}
+
+#[tokio::test]
+async fn capability_history_refuses_out_of_span_data_and_discovery_refuses_foreign_names() {
+    use kyubi_core::adapter_capabilities::*;
+    let Some(factory) = capability_factory("capabilities-history-invalid") else {
+        return;
+    };
+    let definition = capability_definition();
+    let mut history = HistoryFactory::history(&factory, &definition)
+        .await
+        .unwrap();
+    assert!(
+        history
+            .read(HistoryQuery {
+                channel: selected(),
+                start_ms: 100,
+                end_ms: 200,
+                cursor: None
+            })
+            .await
+            .is_err()
+    );
+    assert!(
+        history.close().await.is_err(),
+        "a malformed reply closes the owned process session"
+    );
+    let factory = capability_factory("capabilities-invalid-name").unwrap();
+    let mut browse = BrowseFactory::browse(&factory, &definition).await.unwrap();
+    assert!(browse.page(None).await.is_err());
+    assert!(
+        browse.close().await.is_err(),
+        "foreign discovery metadata closes the owned process session"
+    );
+}
+
+#[tokio::test]
+async fn capability_discovery_keeps_limit_evidence_and_refuses_contradictory_completion() {
+    use kyubi_core::adapter_capabilities::*;
+    let Some(factory) = capability_factory("capabilities-browse-limited") else {
+        return;
+    };
+    let definition = capability_definition();
+    let mut browse = BrowseFactory::browse(&factory, &definition).await.unwrap();
+    let page = browse.page(None).await.unwrap();
+    assert_eq!(page.channels.len(), 1);
+    assert!(page.next.is_none());
+    assert!(
+        !page.complete,
+        "a declared traversal limit is not complete discovery"
+    );
+    browse.close().await.unwrap();
+    let factory = capability_factory("capabilities-browse-contradictory").unwrap();
+    let mut browse = BrowseFactory::browse(&factory, &definition).await.unwrap();
+    assert!(browse.page(None).await.is_err());
+    assert!(browse.close().await.is_err());
+}
+
+#[tokio::test]
+async fn capability_history_stall_does_not_serialize_the_live_session() {
+    use futures_util::StreamExt;
+    use kyubi_core::{RunId, adapter_capabilities::*};
+    #[derive(Debug)]
+    struct Observe;
+    impl kyubi_core::operations::LinkObserver for Observe {
+        fn link(&self, _: kyubi_core::operations::LinkState) {}
+    }
+    let Some(factory) = capability_factory("capabilities-history-stall") else {
+        return;
+    };
+    let definition = capability_definition();
+    let mut live = SourceFactory::source(
+        &factory,
+        &definition,
+        SourceContext {
+            run: RunId::new(7),
+            last_seen: BTreeMap::new(),
+            observer: Arc::new(Observe),
+            ..source_context()
+        },
+    )
+    .unwrap();
+    live.connect().await.unwrap();
+    let mut history = HistoryFactory::history(&factory, &definition)
+        .await
+        .unwrap();
+    let mut waiting = tokio::spawn(async move {
+        history
+            .read(HistoryQuery {
+                channel: selected(),
+                start_ms: 100,
+                end_ms: 200,
+                cursor: None,
+            })
+            .await
+    });
+    let mut events = live.run(Box::pin(std::future::pending()));
+    tokio::select! {
+        result = events.next() => assert!(matches!(result, Some(Ok(kyubi_core::SourceEvent::Reading(_))))),
+        _ = &mut waiting => panic!("live collection was blocked until the separate history session timed out"),
+    }
+    assert!(waiting.await.unwrap().is_err());
 }
 async fn reaped(pool: &Admission) {
     tokio::time::timeout(Duration::from_secs(3), async {
@@ -434,7 +963,7 @@ fn credential_fixture(
     let package: InstalledAdapter=serde_json::from_value(serde_json::json!({
         "digest":"11".repeat(32), "bytes":1, "manifest": {
             "format_version":2,"id":"credential-source-fixture","version":"2.0.0","publisher":"fixture only",
-            "contract":"source-v2","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read"],
+            "contract":"source-v4","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read"],
             "credentials":[{"field":"token","purpose":"token","value_max_bytes":512}],
             "setup":{"id":"credential-source-fixture","label":"Credential fixture","description":"Not a production driver",
                 "fields":[{"id":"token","label":"Token","help":"Reference","required":true,"max_bytes":128,"kind":{"type":"reference"}}],"actions":[]},

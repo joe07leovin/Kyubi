@@ -1,19 +1,12 @@
-name: Chaos (nightly)
+name: Package lifecycle (nightly)
 
-# The chaos tests (ADR 0013) take minutes each, so they are #[ignore]d and
-# kept out of the per-commit gate. They run here every night, and on demand,
-# with a fresh random seed; a failure prints the seed to replay it with:
-#
-#   CHAOS_SEED=<seed> cargo test -p kyubi-bin --test <test> -- --ignored --nocapture
+# The retired in-process reader chaos targets are replaced by neutral owned-
+# session and recovery regressions. Driver tests stay in the adapter crate.
 
 on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
-    inputs:
-      seed:
-        description: "CHAOS_SEED to replay (empty: random)"
-        required: false
 
 permissions:
   contents: read
@@ -32,59 +25,27 @@ jobs:
       - name: Toolchain
         run: rustup show active-toolchain || rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - name: Python package fixture runtime
+        run: echo "KYUBI_TEST_PLUGIN_PYTHON=$(command -v python3)" >> "$GITHUB_ENV"
 
-      - name: Seed
-        env:
-          SEED_INPUT: ${{ github.event.inputs.seed }}
-        run: |
-          seed="$SEED_INPUT"
-          case "$seed" in
-            ''|*[!0-9]*) seed="" ;;
-          esac
-          if [ -z "$seed" ]; then
-            seed="$(od -An -N8 -tu8 /dev/urandom | tr -d ' ')"
-          fi
-          echo "CHAOS_SEED=$seed" >> "$GITHUB_ENV"
-          echo "CHAOS_SEED=$seed"
+      - uses: Swatinem/rust-cache@v2
 
       - name: Build
         run: cargo test --locked -p kyubi-bin --no-run
 
-      - name: Chaos tests
-        # Every tests/chaos_*.rs, each with its own full log (the library's
-        # session events included); the per-cycle table goes to the console.
-        env:
-          KYUBI_TEST_LOG: "1"
+      - name: Package lifecycle and recovery regressions
+        # The deleted in-process source path no longer has nightly chaos targets.
+        # Exercise the neutral lifecycle/recovery seams; adapter-side tests remain
+        # in their own crate. Cross-package rate qualification is a separate fixture.
         run: |
           mkdir -p chaos-logs
-          status=0
-          for file in crates/kyubi-bin/tests/chaos_*.rs; do
-            test="$(basename "$file" .rs)"
-            echo "::group::$test (CHAOS_SEED=$CHAOS_SEED)"
-            if cargo test --locked -p kyubi-bin --test "$test" -- --ignored --nocapture \
-                > "chaos-logs/$test.log" 2>&1; then
-              echo "$test passed"
-            else
-              status=1
-              echo "::error::$test failed with CHAOS_SEED=$CHAOS_SEED"
-            fi
-            grep -E 'CHAOS_SEED|^cycle|^ +[0-9]+ \||violations|^around|^ +[0-9]+ (value|gap)|panicked|test result' \
-              "chaos-logs/$test.log" || true
-            echo "::endgroup::"
-          done
-          exit "$status"
-
-      - name: Seed of the failed run
-        if: failure()
-        run: |
-          echo "::error::Chaos failed. Replay with CHAOS_SEED=$CHAOS_SEED"
-          echo "CHAOS_SEED=$CHAOS_SEED" >> "$GITHUB_STEP_SUMMARY"
+          cargo test --locked -p kyubi-source-process --lib --test session -- --nocapture > chaos-logs/package-sessions.log 2>&1
+          cargo test --locked -p kyubi-bin --bin kyubi run_recovery -- --nocapture > chaos-logs/recovery.log 2>&1
 
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: chaos-logs-${{ env.CHAOS_SEED }}
+          name: package-lifecycle-logs
           path: chaos-logs/
           retention-days: 14

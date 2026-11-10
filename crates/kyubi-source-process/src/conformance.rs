@@ -1,0 +1,394 @@
+//! Shared package qualification. No identities, protocols, addresses or rates are
+//! selected here. Adapter fixtures supply reviewed definitions and a fresh WAL.
+use crate::{Factory, InvocationPurpose};
+use futures_util::StreamExt;
+use kyubi_core::{
+    LogStore, Record, SeqId, SourceEvent, TimeSpan,
+    adapter::ReadCapability,
+    adapter_capabilities::{
+        BrowseFactory, HistoryFactory, HistoryQuery, SetupFactory, SourceContext, SourceDefinition,
+        SourceFactory,
+    },
+};
+use std::{collections::BTreeSet, num::NonZeroUsize, time::Duration};
+use tokio::time::Instant;
+
+/// Fixture-owned admission for the shared suite. There are no implicit timers,
+/// page limits or throughput targets in this module.
+pub struct Policy {
+    /// Whole-case bound including independent capability sessions and cleanup.
+    pub deadline: Duration,
+    /// Bound on discovery and history continuation pages.
+    pub pages: NonZeroUsize,
+    /// Records per durable append; the same value applies to every package case.
+    pub batch: NonZeroUsize,
+    /// Fixture-owned historical source-time span when history is advertised.
+    pub history_span: Option<TimeSpan>,
+}
+
+/// Actual durable measurement and capability evidence; no sampled payloads.
+#[derive(Debug)]
+pub struct Report {
+    /// Manifest-declared minimum under its reference conditions.
+    pub declared_values_per_second: u64,
+    /// Values acknowledged durably during the timed phase and final drain.
+    pub sealed_values: u64,
+    /// Measured duration through the final durable append and process close.
+    pub elapsed: Duration,
+    /// Independently discovered source entries, zero if not advertised.
+    pub discovered: usize,
+    /// Independently retrieved historical entries, zero if not advertised.
+    pub historical: usize,
+}
+impl Report {
+    /// Includes durability and final drain, rather than counting pipe admission.
+    pub fn measured_values_per_second(&self) -> f64 {
+        self.sealed_values as f64 / self.elapsed.as_secs_f64()
+    }
+}
+
+async fn flush(store: &mut dyn LogStore, pending: &mut Vec<Record>) -> Result<u64, String> {
+    if pending.is_empty() {
+        return Ok(0);
+    }
+    let expected = pending.len();
+    let values = pending
+        .iter()
+        .filter(|record| matches!(record, Record::RawPayload(_)))
+        .count();
+    let receipts = store
+        .append(std::mem::take(pending))
+        .await
+        .map_err(|_| "Durable conformance append failed")?;
+    if receipts.len() != expected {
+        return Err("Durable conformance receipts are incomplete".into());
+    }
+    u64::try_from(values).map_err(|_| "Conformance value count overflow".into())
+}
+
+async fn discovery(
+    factory: &Factory,
+    definition: &SourceDefinition,
+    pages: NonZeroUsize,
+) -> Result<usize, String> {
+    let mut browse = BrowseFactory::browse(factory, definition)
+        .await
+        .map_err(|_| "Declared discovery could not open")?;
+    let result = async {
+        let mut cursor = None;
+        let mut visited = BTreeSet::new();
+        let mut count = 0usize;
+        for _ in 0..pages.get() {
+            let page = browse
+                .page(cursor)
+                .await
+                .map_err(|_| "Declared discovery failed")?;
+            count = count
+                .checked_add(page.channels.len())
+                .ok_or("Discovery count overflow")?;
+            for (channel, metadata) in page.channels {
+                if metadata
+                    .channel
+                    .source_channel(&channel.device)
+                    .map_err(|_| "Invalid discovery identity")?
+                    != channel
+                {
+                    return Err("Discovery metadata changed its identity".into());
+                }
+            }
+            if let Some(next) = page.next {
+                if page.complete || !visited.insert(next.clone()) {
+                    return Err("Invalid discovery continuation".into());
+                }
+                cursor = Some(next);
+            } else {
+                if !page.complete || count == 0 {
+                    return Err("Reference discovery is incomplete or empty".into());
+                }
+                return Ok(count);
+            }
+        }
+        Err("Reference discovery exceeded its fixture page bound".into())
+    }
+    .await;
+    let closed = browse
+        .close()
+        .await
+        .map_err(|_| "Discovery did not close cleanly");
+    closed?;
+    result
+}
+
+async fn history(
+    factory: &Factory,
+    definition: &SourceDefinition,
+    span: TimeSpan,
+    pages: NonZeroUsize,
+) -> Result<usize, String> {
+    let mut session = HistoryFactory::history(factory, definition)
+        .await
+        .map_err(|_| "Declared history could not open")?;
+    let result = async {
+        let mut total = 0usize;
+        for channel in &definition.connection.channels {
+            let mut cursor = None;
+            let mut visited = BTreeSet::new();
+            let mut ended = false;
+            for _ in 0..pages.get() {
+                let page = session
+                    .read(HistoryQuery {
+                        channel: channel.clone(),
+                        start_ms: span.start.get(),
+                        end_ms: span.end.get(),
+                        cursor,
+                    })
+                    .await
+                    .map_err(|_| "Declared history failed")?;
+                total = total
+                    .checked_add(page.samples.len())
+                    .ok_or("History count overflow")?;
+                if let Some(next) = page.next {
+                    if page.complete || !visited.insert(next.clone()) {
+                        return Err("Invalid historical continuation".into());
+                    }
+                    cursor = Some(next);
+                } else {
+                    // Unsupported/unknown resources remain explicit. A package
+                    // having history does not imply history on every address.
+                    ended = true;
+                    break;
+                }
+            }
+            if !ended {
+                return Err("Reference history exceeded its fixture page bound".into());
+            }
+        }
+        Ok(total)
+    }
+    .await;
+    let closed = session
+        .close()
+        .await
+        .map_err(|_| "History did not close cleanly");
+    closed?;
+    result
+}
+
+/// Run exactly the same capability and sealed-throughput checks for any package.
+/// The caller must provide disposable, independently verifiable WAL storage;
+/// neither this suite nor an adapter chooses or opens a storage path.
+pub async fn exercise(
+    factory: &Factory,
+    definition: &SourceDefinition,
+    context: SourceContext,
+    store: &mut dyn LogStore,
+    policy: Policy,
+) -> Result<Report, String> {
+    let result = async {
+        if store.head().is_some() || definition.connection.channels.is_empty() {
+            return Err("Conformance requires a fresh disposable WAL and selected channels".into());
+        }
+        let host = factory
+            .capability_host(
+                &definition.instance(),
+                Some(&definition.connection.settings),
+                InvocationPurpose::Collect,
+            )
+            .await
+            .map_err(|_| "Reference package could not be resolved")?;
+        let manifest = host.package.manifest;
+        let rating = manifest
+            .performance
+            .ok_or("Reference package lacks its own rating")?;
+        rating.validate()?;
+        eprintln!(
+            "Qualifying {} / {}: {}",
+            manifest.id, manifest.version, rating.conditions
+        );
+        let has = |capability| manifest.capabilities.contains(&capability);
+        if has(ReadCapability::Setup) {
+            let mut setup = SetupFactory::setup(factory, &definition.instance())
+                .await
+                .map_err(|_| "Declared setup could not open")?;
+            if setup.declaration().id != definition.connection.adapter {
+                return Err("Setup declaration changed identity".into());
+            }
+            let validated = setup.validate(definition.connection.settings.clone()).await;
+            let closed = setup.close().await;
+            validated.map_err(|_| "Declared reference setup did not validate")?;
+            closed.map_err(|_| "Setup did not close cleanly")?;
+        } else if SetupFactory::setup(factory, &definition.instance())
+            .await
+            .is_ok()
+        {
+            return Err("Undeclared setup was admitted".into());
+        }
+        let discovered = if has(ReadCapability::Browse) {
+            discovery(factory, definition, policy.pages).await?
+        } else {
+            if BrowseFactory::browse(factory, definition).await.is_ok() {
+                return Err("Undeclared discovery was admitted".into());
+            }
+            0
+        };
+        if !has(ReadCapability::History)
+            && HistoryFactory::history(factory, definition).await.is_ok()
+        {
+            return Err("Undeclared history was admitted".into());
+        }
+        let history_future = async {
+            if has(ReadCapability::History) {
+                history(
+                    factory,
+                    definition,
+                    policy
+                        .history_span
+                        .ok_or("History fixture span is required")?,
+                    policy.pages,
+                )
+                .await
+            } else {
+                Ok(0)
+            }
+        };
+        let collection = async {
+            let factory = factory.clone();
+            let captured = definition.clone();
+            let expected_run = context.run;
+            let mut source = tokio::task::spawn_blocking(move || {
+                SourceFactory::source(&factory, &captured, context)
+            })
+            .await
+            .map_err(|_| "Reference preparation task failed")?
+            .map_err(|_| "Reference source could not be prepared")?;
+            source
+                .connect()
+                .await
+                .map_err(|_| "Reference source could not connect")?;
+            let (stop, stopped) = tokio::sync::oneshot::channel();
+            let mut events = source.run(Box::pin(async {
+                let _ = stopped.await;
+            }));
+            let warmup = Duration::from_millis(rating.warmup_ms.get());
+            let measurement = Duration::from_millis(rating.measurement_ms.get());
+            let mut until = Instant::now()
+                .checked_add(warmup)
+                .ok_or("Reference warmup is out of range")?;
+            let mut measured = false;
+            let mut started = Instant::now();
+            let mut sealed_values = 0u64;
+            let mut pending = Vec::new();
+            let mut seen = BTreeSet::new();
+            let device = kyubi_core::DeviceId::new(&definition.connection.id)
+                .map_err(|_| "Invalid reference source identity")?;
+            let expected = definition
+                .connection
+                .channels
+                .iter()
+                .map(|channel| {
+                    channel
+                        .source_channel(&device)
+                        .map(|source| source.id())
+                        .map_err(|_| "Invalid reference channel")
+                })
+                .collect::<Result<BTreeSet<_>, _>>()?;
+            let mut ready = false;
+            loop {
+                let item = tokio::select! { biased;
+                    () = tokio::time::sleep_until(until), if ready => None,
+                    event = events.next() => Some(event.ok_or("Reference source ended before measurement completed")?),
+                };
+                let Some(item) = item else {
+                    let count = flush(store, &mut pending).await?;
+                    if measured {
+                        sealed_values = sealed_values
+                            .checked_add(count)
+                            .ok_or("Sealed value count overflow")?;
+                        break;
+                    }
+                    measured = true;
+                    started = Instant::now();
+                    until = started
+                        .checked_add(measurement)
+                        .ok_or("Reference measurement is out of range")?;
+                    continue;
+                };
+                let event = item.map_err(|error| {
+                    format!("Reference source reported a collection failure: {error}")
+                })?;
+                if let SourceEvent::Reading(reading) = &event {
+                    if reading.run != expected_run
+                        || reading.channel.device.as_str() != definition.connection.id
+                    {
+                        return Err("Reference source lost host provenance".into());
+                    }
+                    seen.insert(reading.channel.id());
+                    if !ready && expected.is_subset(&seen) {
+                        ready = true;
+                        until = Instant::now()
+                            .checked_add(warmup)
+                            .ok_or("Reference warmup is out of range")?;
+                    }
+                }
+                pending.push(Record::from(event));
+                if pending.len() >= policy.batch.get() {
+                    let count = flush(store, &mut pending).await?;
+                    if measured {
+                        sealed_values = sealed_values
+                            .checked_add(count)
+                            .ok_or("Sealed value count overflow")?;
+                    }
+                }
+            }
+            let _ = stop.send(());
+            while let Some(event) = events.next().await {
+                pending.push(Record::from(
+                    event.map_err(|_| "Reference source did not drain cleanly")?,
+                ));
+                if pending.len() >= policy.batch.get() {
+                    sealed_values = sealed_values
+                        .checked_add(flush(store, &mut pending).await?)
+                        .ok_or("Sealed value count overflow")?;
+                }
+            }
+            sealed_values = sealed_values
+                .checked_add(flush(store, &mut pending).await?)
+                .ok_or("Sealed value count overflow")?;
+            let elapsed = started.elapsed();
+            if !expected.is_subset(&seen) {
+                return Err("Not every selected channel reached the disposable WAL".into());
+            }
+            // Force an independent read through the storage port after receipts.
+            let mut replay = store.replay(SeqId::FIRST);
+            while let Some(envelope) = replay.next().await {
+                envelope.map_err(|_| "Sealed reference WAL could not be replayed")?;
+            }
+            Ok::<_, String>((sealed_values, elapsed))
+        };
+        let (collected, historical) = tokio::join!(collection, history_future);
+        let (sealed_values, elapsed) = collected?;
+        let report = Report {
+            declared_values_per_second: rating.values_per_second.get(),
+            sealed_values,
+            elapsed,
+            discovered,
+            historical: historical?,
+        };
+        eprintln!(
+            "{}: declared {} values/s; measured {:.2} sealed values/s ({} values; {:.3}s); {}",
+            definition.connection.adapter,
+            report.declared_values_per_second,
+            report.measured_values_per_second(),
+            report.sealed_values,
+            report.elapsed.as_secs_f64(),
+            rating.conditions
+        );
+        if report.measured_values_per_second() < report.declared_values_per_second as f64 {
+            return Err("Package did not sustain its declared rate into the disposable WAL under its reference conditions".into());
+        }
+        Ok(report)
+    };
+    tokio::time::timeout(policy.deadline, result)
+        .await
+        .map_err(|_| "Package conformance exceeded its fixture deadline")?
+}

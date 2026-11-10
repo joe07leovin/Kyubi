@@ -38,7 +38,14 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
         .parent()
         .ok_or("missing crates root")?;
     let mut failures = Vec::new();
-    for name in ["kyubi-core", "kyubi-wal", "kyubi-mqtt", "kyubi-checks"] {
+    for name in [
+        "kyubi-core",
+        "kyubi-wal",
+        "kyubi-mqtt",
+        "kyubi-checks",
+        "kyubi-bin",
+        "kyubi-source-process",
+    ] {
         files(&root.join(name), &mut |path| {
             if matches!(
                 path.extension().and_then(|e| e.to_str()),

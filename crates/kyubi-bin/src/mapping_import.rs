@@ -191,6 +191,7 @@ fn process(
     let configured = configured_channels(&channels, args.demo_plant)?;
     let names = crate::adapter_names::Names::new(&configured);
     names.supply(&mut rows);
+    let names = crate::adapter_names::Names::from_rows(&rows);
     let preview_head = crate::mapping_commit::head_digest(&store)?;
     if export.is_none() {
         writeln!(
@@ -537,7 +538,7 @@ pub(crate) fn configured_channels(
             .map(|v| {
                 Ok(SourceChannel {
                     device: device.clone(),
-                    adapter: "opcua".into(),
+                    adapter: "demo".into(),
                     address: ChannelAddress::new(v.node.to_string()).map_err(|e| anyhow!("{e}"))?,
                     encoding: v.suggested,
                 })
@@ -712,10 +713,8 @@ mod tests {
             format: Some(format),
             out: Some(file.to_owned()),
             keep: None,
-            root: None,
-            include_server: false,
         };
-        crate::mapping_export::run(&config_in(dir_of(file)), &args).unwrap();
+        crate::mapping_export::run(&config_in(dir_of(file)), &args, |_, _| panic!("Demo export must not construct a package host")).unwrap();
     }
 
     fn import(
@@ -1204,10 +1203,8 @@ mod tests {
             format: Some(MappingFormat::Csv),
             out: Some(out_file.clone()),
             keep: None,
-            root: None,
-            include_server: false,
         };
-        crate::mapping_export::run(&dir.path().join("channels.toml"), &args).unwrap();
+        crate::mapping_export::run(&dir.path().join("channels.toml"), &args, |_, _| panic!("Demo export must not construct a package host")).unwrap();
         let rows = read_mapping(&std::fs::read(&out_file).unwrap()).unwrap();
         let area_of = |tag: &str| {
             rows.iter()

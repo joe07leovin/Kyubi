@@ -1,28 +1,28 @@
-# PLC4X source-v1 bridge
+# PLC4X source-v3 bridge
 
-Read-only Java bridge over Apache PLC4X drivers. This is adapter implementation
-work under design 014 r3.
+Read-only installed Java adapter package over Apache PLC4X drivers.
 Reviewed installed-source connections now collect through `kyubi run` and the
 existing sealed WAL. Installed-source changes require a collector restart.
 
 ```mermaid
 flowchart LR
-    HOST[Kyubi bounded source-v1 host] --> BRIDGE[Java bridge]
+    HOST[Kyubi bounded source-v3 host] --> BRIDGE[Java bridge]
     BRIDGE --> DRIVER[PLC4X classpath driver selection]
     DRIVER --> SOURCE[Source or disposable simulator]
     SOURCE --> DRIVER --> BRIDGE --> HOST
 ```
 
 The bridge owns a single driver connection. Kyubi owns supervision, scheduling,
-reconnect, admission and WAL. Supported operations are describe/open/read/close;
+reconnect, admission and WAL. Supported operations are describe/validate/open/read/close;
 browse, subscriptions, history and writes are not advertised. Declare addresses.
+Setup validation checks the driver URL and request policy locally; it does not
+open a connection or attest that the PLC is reachable or permits access.
 Scalar encodings preserve exact integer widths and floating-point bits; arrays
 and unsupported types fail visibly. One bad address refuses its batch rather
 than silently omitting it. Receive time is assigned by the host; no PLC timestamp
-is invented. stdout contains source-v1 frames; failures use fixed categories.
+is invented. stdout contains source-v3 frames; failures use fixed categories.
 
-Build with Java 21 and Maven (`mvn test package`). The pinned Maven/Java image
-and qualification evidence are recorded in story 014; no end-user Node service
+Build with Java 21 and Maven (`mvn test package`). No end-user Node service
 or Docker requirement is introduced. Dependencies are pinned in pom.xml; included
 driver services and Apache notices are merged into the executable jar.
 
@@ -90,10 +90,10 @@ channels = [{ protocol = { namespace = "modbus-tcp" }, address = "4x00001:UINT",
 This example is fixture-specific, not a universal Modbus address prescription.
 `connections discover <candidate> --id <source> --trust-runtime` only works when
 the package advertises browsing. This bridge explicitly requires declared addresses.
-It does not discover the network or grant writes. This source-v1 bridge does not
-declare credential authentication. Opt-in source-v2 packages can use
+It does not discover the network or grant writes. This source-v3 bridge does not
+declare credential authentication. Opt-in source-v4 packages can use
 [host-resolved environment references](../../docs/credential-references.md).
-Certificate/preparation actions remain unsupported for installed packages; never
+Certificate/preparation actions remain unsupported by this Java package; never
 substitute inline secrets or disable validation to bypass those requirements.
 
 ```mermaid
@@ -135,3 +135,13 @@ Polled drivers capture current state, not a complete history of intervening
 changes. Disconnect gaps are explicit; changes between successful polls may be
 unobservable. Sealing received observations does not turn polling into lossless
 source history. Java is required only for this adapter, not every Kyubi deployment.
+
+The manifest's `[performance]` section defines the package's reference rate,
+warm-up, measurement window and conditions. The common
+`kyubi_source_process::conformance::exercise` suite tests declared capabilities,
+measures sealed values through final drain, and independently reopens its
+disposable WAL. `connectors/tests/conformance.py` invokes the same suite for this
+package, a fake package and the native package, without implementation branches
+in the runner. Cold JVM/driver loading precedes readiness and warm-up; the fixture
+exchange budget comes from `testdata/source-conformance.json`. Production defaults
+are unchanged. A local simulated-driver result does not qualify field hardware.

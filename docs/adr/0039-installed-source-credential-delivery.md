@@ -76,3 +76,16 @@ Approval must cover r4 and this ADR before production edits. Strict acceptance,
 scoped tests, real native workflow, failure/cancellation/redaction checks and
 remaining parent scope are in story R401–R408. The diagram and relative links
 were checked as source; rendering and implementation are not verified.
+
+## Task 003 development migration
+
+The approved [task 003](../../tasks/003-one-adapter-path.md) supersedes the
+source-v1/v2 compatibility requirement above for the development checkout.
+Its capability/session messages use source-v3 and credential-aware source-v4;
+the host accepts no source-v1/v2 aliases. Manifest representation versions
+remain 1/2 and business-v1 is unchanged. Credentials still travel only in the
+private Open frame after identity/declaration verification. The RPC version
+change does not change stored source-epoch or reading hash formats.
+
+Task 003 remains in progress; its Result records verified behavior and the
+remaining native-package, configuration, reload and qualification work.

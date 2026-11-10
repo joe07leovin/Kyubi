@@ -211,6 +211,9 @@ pub type AdapterError = Box<dyn std::error::Error + Send + Sync + 'static>;
 /// Failure of a [`Source`](crate::ports::Source).
 #[derive(Debug, thiserror::Error)]
 pub enum SourceError {
+    /// The package does not offer the requested read capability.
+    #[error("source capability is unsupported")]
+    Unsupported,
     /// Could not establish or re-establish the session with the device or broker.
     ///
     /// Not terminal: the source keeps trying and records gaps meanwhile.
@@ -245,7 +248,7 @@ impl SourceError {
     /// were well. Every other failure is transient or operator-recoverable
     /// while the source keeps trying.
     pub fn is_terminal(&self) -> bool {
-        matches!(self, Self::Configuration(_))
+        matches!(self, Self::Configuration(_) | Self::Unsupported)
     }
 }
 

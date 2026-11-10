@@ -108,18 +108,6 @@ fn ingress_component_file_uses_shared_review_reopen_and_stale_protection() {
         "8192 → 256 bytes",
     );
 }
-#[test]
-fn write_component_file_uses_shared_review_reopen_and_stale_protection() {
-    check_component_file(
-        "kyubi-opcua-write-native",
-        &[
-            ("disconnect_timeout_ms", "500", "7"),
-            ("sdk_max_incoming_chunk_size", "65535", "24576"),
-        ],
-        ("disconnect_timeout_ms", "7", "0"),
-        "500 → 7 ms",
-    );
-}
 fn check_component_file(
     owner: &str,
     updates: &[(&str, &str, &str)],
@@ -131,7 +119,7 @@ fn check_component_file(
     std::fs::write(
         &config,
         format!(
-            "[edge]\nid='component-file'\nstate_dir={:?}\nlog_dir={:?}\n[opcua]\ndevice=[]\n",
+            "[edge]\nid='component-file'\nstate_dir={:?}\nlog_dir={:?}\n",
             dir.path().join("state"),
             dir.path().join("raw")
         ),
@@ -256,7 +244,7 @@ fn inspection_policy_changes_actual_cli_opaque_preview_and_preserves_wal() {
         let first = Record::RawPayload(RawReading {
             channel: SourceChannel {
                 device: DeviceId::new("fixture").unwrap(),
-                adapter: "opcua".into(),
+                adapter: "fixture".into(),
                 address: ChannelAddress::new("nsu=urn:test;s=Opaque").unwrap(),
                 encoding: PayloadEncoding::Bytes,
             },
@@ -344,7 +332,7 @@ fn inspection_policy_changes_actual_cli_opaque_preview_and_preserves_wal() {
         "short-name padding must consume the non-default width"
     );
     assert!(
-        String::from_utf8_lossy(&aligned.stdout).contains("fixture/Opaque"),
+        String::from_utf8_lossy(&aligned.stdout).contains("fixture/nsu=urn:test;s=Opaque"),
         "existing source display name is not truncated by the padding setting"
     );
     let after = invoke_cli(&["verify"]);

@@ -1,11 +1,16 @@
 param(
     [Parameter(Mandatory)][string]$Executable,
+    [Parameter(Mandatory)][string]$Packages,
     [Parameter(Mandatory)][ValidateSet('windows-x64', 'linux-x64', 'linux-arm64', 'macos-arm64')][string]$Platform,
     [Parameter(Mandatory)][string]$Output
 )
 
 $ErrorActionPreference = 'Stop'
 $binary = (Resolve-Path -LiteralPath $Executable).Path
+$packages = (Resolve-Path -LiteralPath $Packages).Path
+if (-not (Test-Path -LiteralPath (Join-Path $packages 'catalog.toml') -PathType Leaf)) {
+    throw 'A pinned default package repository is required; no adapter is compiled into the collector'
+}
 $extension = if ($Platform -eq 'windows-x64') { 'zip' } else { 'tar.gz' }
 $name = "kyubi-$Platform.$extension"
 $destination = (New-Item -ItemType Directory -Path $Output -Force).FullName
@@ -17,6 +22,7 @@ try {
     $package = New-Item -ItemType Directory -Path (Join-Path $staging 'package')
     $install = New-Item -ItemType Directory -Path (Join-Path $staging 'install')
     Copy-Item -LiteralPath $binary -Destination $package.FullName
+    Copy-Item -LiteralPath $packages -Destination (Join-Path $package.FullName 'adapters') -Recurse
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../docs/install.md') -Destination $package.FullName
     if ($extension -eq 'zip') {
         Compress-Archive -Path (Join-Path $package.FullName '*') -DestinationPath $archive -Force
@@ -42,6 +48,20 @@ try {
         if ($LASTEXITCODE) { throw 'Packaged executable did not expose the TUI entry point' }
         kyubi workspace current
         if ($LASTEXITCODE) { throw 'Packaged executable failed with an isolated user configuration' }
+        $workspace = (New-Item -ItemType Directory -Path (Join-Path $staging 'workspace')).FullName
+        $wal = (New-Item -ItemType Directory -Path (Join-Path $staging 'wal')).FullName
+        $state = Join-Path $workspace 'state'
+        $document = "[edge]`nid = `"package-smoke`"`nstate_dir = " + (ConvertTo-Json $state -Compress) + "`nlog_dir = " + (ConvertTo-Json $wal -Compress) + "`n"
+        [IO.File]::WriteAllText((Join-Path $workspace 'channels.toml'), $document, (New-Object Text.UTF8Encoding($false)))
+        kyubi workspace use $workspace
+        if ($LASTEXITCODE) { throw 'Extracted distribution could not install its default package catalogue' }
+        $registered = kyubi adapters list --json
+        if ($LASTEXITCODE) { throw 'Extracted default packages failed integrity verification' }
+        $packages = @($registered | ConvertFrom-Json)
+        if ($packages.Count -eq 0) { throw 'Release distribution must ship its default adapter packages' }
+        kyubi workspace use $workspace
+        if ($LASTEXITCODE) { throw 'Default package registration is not idempotent' }
+        if (@(Get-ChildItem -LiteralPath $wal -Force).Count -ne 0) { throw 'Package installation unexpectedly wrote to the WAL' }
     } finally {
         Pop-Location
     }

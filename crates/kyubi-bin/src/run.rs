@@ -1,6 +1,6 @@
 //! `kyubi run`: the pipeline (M4, basic).
 //!
-//! One OPC UA source per device feeds its events, through a bounded channel, into one task that
+//! One installed source per connection feeds its events, through a bounded channel, into one task that
 //! batches them (`Batcher`) and seals each batch in the raw log (one sync per batch) before
 //! anything else sees them. Nothing here writes to a PLC. Alarms from every adapter go through one
 //! hand-off (`run_alarms`) to the log output.
@@ -18,12 +18,9 @@ use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
 use futures_core::Stream as _;
-use kyubi_connectors::SystemClock;
-use kyubi_connectors::opcua::{BackfillHub, OpcUaDevice, OpcUaSource};
 use kyubi_core::{
     Alarm, AlarmKind, AlarmSink, AlarmSite, ChannelId, DataGap, EdgeId, GapCause, LogId,
-    LogReplay as _, LogStore as _, Record, RunId, SeqId, Source, SourceChannel, SourceEvent,
-    TimestampMs,
+    LogReplay as _, LogStore as _, Record, SeqId, Source, SourceChannel, SourceEvent, TimestampMs,
 };
 use kyubi_wal::{BatchPolicy, Batcher, LogMode, Sealing, WalConfig, WalWriter};
 use tokio::sync::mpsc;
@@ -36,8 +33,17 @@ use crate::run_backfill::{self, BackfillOutput, DeviceBackfill, Recent};
 use crate::style::{self, Stream, Tone};
 
 /// Runs the command until Ctrl+C or SIGTERM.
-pub fn run(config: &Path, args: &RunArgs) -> anyhow::Result<()> {
+pub fn run(
+    config: &Path,
+    args: &RunArgs,
+    build_packages: impl FnOnce(
+        &Path,
+        EdgeId,
+        kyubi_core::configuration::ConfigurationPolicy,
+    ) -> anyhow::Result<ReadServices>,
+) -> anyhow::Result<()> {
     let setup = prepare_setup(config, args)?;
+    let packages = build_packages(config, setup.edge.clone(), setup.settings)?;
     let status_every = Duration::from_millis(setup.settings.runtime.status_interval_ms.get());
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -47,7 +53,7 @@ pub fn run(config: &Path, args: &RunArgs) -> anyhow::Result<()> {
         let stop = CancellationToken::new();
         tokio::spawn(stop_on_signal(stop.clone()));
         let mut out = std::io::stdout();
-        pipeline(setup, stop, status_every, &mut out)
+        pipeline(setup, stop, status_every, &mut out, packages)
             .await
             .map(drop)
     })
@@ -61,31 +67,23 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
     }
     let _revision_lock = crate::mapping_export::lock_destination(&store)?;
     crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
-    let mut channels = crate::workspace::load(config)?;
+    let channels = crate::workspace::load(config)?;
     let settings = crate::settings::load(config)?.policy;
     anyhow::ensure!(
-        channels.opcua.devices.len()
-            + channels
-                .installed
-                .connections
-                .iter()
-                .filter(|s| s.enabled && !s.channels.is_empty())
-                .count()
-            <= settings.runtime.max_source_workers.get(),
-        "configured sources exceed the runtime worker budget"
-    );
-    if channels.mapping_catalog.is_some() {
-        channels.opcua.devices.retain(|d| !d.channels.is_empty());
-    }
-    for warning in channels.opcua.startup_warnings() {
-        tracing::warn!("{warning}");
-    }
-    if channels.opcua.devices.is_empty()
-        && channels
+        channels
             .installed
             .connections
             .iter()
-            .all(|s| !s.enabled || s.channels.is_empty())
+            .filter(|s| s.enabled && !s.channels.is_empty())
+            .count()
+            <= settings.runtime.max_source_workers.get(),
+        "configured sources exceed the runtime worker budget"
+    );
+    if channels
+        .installed
+        .connections
+        .iter()
+        .all(|s| !s.enabled || s.channels.is_empty())
         && channels.mapping_catalog.is_none()
         && args.business_ingress.is_none()
     {
@@ -162,8 +160,10 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
         state_dir: crate::state::dir(config),
         log_dir: channels.log_dir(),
         edge,
-        devices: channels.opcua.devices,
-        installed,
+        installed: channels
+            .installed
+            .definitions(settings.security)
+            .map_err(anyhow::Error::msg)?,
         installed_channels: channels.installed_channels,
         names,
         dedupe_skew: if channels.dedupe_override {
@@ -185,8 +185,7 @@ pub(crate) struct Setup {
     state_dir: PathBuf,
     log_dir: PathBuf,
     edge: EdgeId,
-    pub(crate) devices: Vec<OpcUaDevice>,
-    installed: Vec<kyubi_config::installed_sources::Launch>,
+    installed: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
     installed_channels: Vec<SourceChannel>,
     names: Names,
     /// `[backfill] dedupe_skew_ms`.
@@ -281,13 +280,14 @@ impl Drop for RunStats {
 use crate::run_sources::failure as feeder_failure;
 use crate::run_sources::{DeviceState, FeedOutcome};
 #[cfg(test)]
-use kyubi_core::DeviceId;
+use kyubi_core::{DeviceId, RunId};
 /// Opens the log, starts the sources and runs until `stop` is cancelled and everything is sealed.
 async fn pipeline(
     mut setup: Setup,
     stop: CancellationToken,
     status_every: Duration,
     out: &mut dyn std::io::Write,
+    packages: ReadServices,
 ) -> anyhow::Result<Totals> {
     let runtime_policy = setup.settings.runtime;
     let (alarm_sink, alarm_counts, finish_alarms, alarm_task) =
@@ -331,12 +331,7 @@ async fn pipeline(
         Some(profile) => Some(profile.bind_with_limits(setup.settings.ingress).await?),
         None => None,
     };
-    let configured: Vec<SourceChannel> = setup
-        .devices
-        .iter()
-        .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-        .chain(setup.installed_channels.iter().cloned())
-        .collect();
+    let configured = setup.installed_channels.clone();
     let wanted: HashSet<ChannelId> = configured.iter().map(SourceChannel::id).collect();
     let earlier = tokio::select! {biased;()=stop.cancelled()=>HashMap::new(),result=last_times_since(&wal,&wanted,None,setup.settings.collector)=>result?};
 
@@ -408,7 +403,9 @@ async fn pipeline(
     };
     // Kokonoe: its own tasks over the same detached reader; never on the ingest path.
     let kokonoe = match (setup.kokonoe, &reader) {
-        (Some(prepared), Some(reader)) => Some(crate::run_kokonoe::KokonoeTasks::spawn(prepared, reader)),
+        (Some(prepared), Some(reader)) => {
+            Some(crate::run_kokonoe::KokonoeTasks::spawn(prepared, reader))
+        }
         (Some(_), None) => {
             tracing::warn!("kokonoe is off: the log cannot be read");
             None
@@ -416,6 +413,8 @@ async fn pipeline(
         (None, _) => None,
     };
     let factory = SourceFactory {
+        packages: packages.source,
+        history: packages.history,
         edge: setup.edge.clone(),
         reader: runtime_reader.clone(),
         recent: recent.clone(),
@@ -436,15 +435,10 @@ async fn pipeline(
         states.clone(),
         setup.reload.metrics.clone(),
     );
-    let mut initial = factory.build(&setup.devices, setup.reload.snapshot.digest);
-    let admission = Arc::new(kyubi_process::Admission::new(
-        setup.settings.runtime.max_source_workers,
-    )?);
-    initial.extend(factory.build_installed(
+    let initial = factory.build_packages(
         std::mem::take(&mut setup.installed),
         setup.reload.snapshot.digest,
-        admission,
-    )?);
+    )?;
     let sources = tokio::spawn(source_supervisor.run(
         initial,
         runtime_audit.clone(),
@@ -540,8 +534,14 @@ async fn pipeline(
 }
 
 /// Native composition; the worker supervisor receives only protocol-neutral launches.
+pub(crate) struct ReadServices {
+    pub source: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
+    pub history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
+}
 #[derive(Clone)]
 pub(crate) struct SourceFactory {
+    history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
+    packages: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
     edge: EdgeId,
     reader: kyubi_wal::WalReader,
     recent: Arc<Recent>,
@@ -553,169 +553,74 @@ pub(crate) struct SourceFactory {
     planning: kyubi_core::configuration::PlanningPolicy,
 }
 impl SourceFactory {
-    pub(crate) fn build_installed(
+    pub(crate) fn build_packages(
         &self,
-        launches: Vec<kyubi_config::installed_sources::Launch>,
+        definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
         selected: kyubi_core::Hash32,
-        admission: Arc<kyubi_process::Admission>,
     ) -> anyhow::Result<Vec<crate::run_sources::Worker>> {
         let mut workers = Vec::new();
-        for launch in launches {
-            if !launch.connection.enabled || launch.connection.channels.is_empty() {
+        for definition in definitions {
+            if !definition.connection.enabled || definition.connection.channels.is_empty() {
                 continue;
             }
-            let id = kyubi_core::DeviceId::new(&launch.connection.id)?;
-            let channels = launch
+            let id = kyubi_core::DeviceId::new(&definition.connection.id)?;
+            let channels = definition
                 .connection
                 .channels
                 .iter()
                 .map(|w| w.source_channel(&id))
                 .collect::<Result<Vec<_>, _>>()?;
-            let origin =
-                kyubi_integration::sources::origin(&launch.connection, launch.runtime.as_ref())
-                    .map_err(anyhow::Error::msg)?;
+            let origin = kyubi_integration::sources::origin(
+                &definition.connection,
+                definition.runtime_profile.as_ref(),
+            )
+            .map_err(anyhow::Error::msg)?;
             let state = Arc::new(DeviceState::with_channels(
                 id.clone(),
                 channels.iter().map(SourceChannel::id),
             ));
             let context = self.clone();
             let observed = state.clone();
-            let pool = admission.clone();
             workers.push(crate::run_sources::Worker {id,origin,selected,state,launch:Box::new(move |stop,run,floor|Box::pin(async move {
                 let Some(live)=context.raw.upgrade() else {return FeedOutcome::Done;};
                 let wanted=channels.iter().map(SourceChannel::id).collect();
                 let earlier=tokio::select! {biased;()=stop.cancelled()=>return FeedOutcome::Done,
                     result=last_times_since(&context.reader,&wanted,floor,context.stats.counters.collector)=>result};
                 let earlier=match earlier {Ok(earlier)=>earlier,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Installed source resume boundary could not be verified".into());}};
-                let prepared=(||->anyhow::Result<_>{
-                    let (host,connection)=crate::connections::host(launch,pool)?;
-                    Ok(kyubi_source_process::ProcessSource::new(host,kyubi_core::DeviceId::new(connection.id)?,
-                        connection.settings,connection.channels,run,kyubi_source_process::Polling {
-                            interval_ms:connection.policy.interval_ms,reconnect_ms:connection.policy.reconnect_ms,
-                        })?.with_last_seen(earlier.into_iter().collect())?.with_link_observer(observed.clone()))
-                })();
+                // Package hashes, runtime pins and credential capture can read
+                // files. Keep that preparation off live Tokio worker threads;
+                // creating a Source does not start a process or device intake.
+                let packages=context.packages.clone();
+                let source_context=kyubi_core::adapter_capabilities::SourceContext {
+                    run,last_seen:earlier.into_iter().collect(),observer:observed.clone(),
+                    log:LogId::raw(context.edge.clone()),alarms:context.sink.clone(),
+                };
+                let history_definition=definition.clone();
+                let prepared=tokio::task::spawn_blocking(move || packages.source(&definition,source_context));
+                let prepared=tokio::select! {biased;()=stop.cancelled()=>return FeedOutcome::Done,result=prepared=>match result {
+                    Ok(result)=>result,
+                    Err(_)=>{observed.fail();return FeedOutcome::Terminal("Installed source preparation task failed".into());},
+                }};
                 let source=match prepared {Ok(source)=>source,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Installed source preparation failed; inspect reviewed runtime/package/settings".into());}};
-                feed(source,observed,live,stop,LogId::raw(context.edge),context.sink).await
+                let Some(out)=context.backfill.upgrade() else {return FeedOutcome::Done;};
+                let policy=&history_definition.connection.policy.recovery;
+                let backfill=tokio::spawn(run_backfill::run(DeviceBackfill {
+                    since:floor,history:context.history.clone(),definition:history_definition.clone(),state:observed.clone(),
+                    device:observed.id.clone(),channels:wanted,reader:context.reader.clone(),
+                    log:LogId::raw(context.edge.clone()),run,recent:context.recent.clone(),live:live.downgrade(),out,
+                    settings:crate::run_recovery::BackfillSettings {
+                        plan:context.planning.backfill_config(),dedupe_skew:context.dedupe_skew,
+                        max_requests_per_s:policy.max_requests_per_s,retry_after:Duration::from_millis(policy.retry_after_ms.get()),
+                        pause_poll:Duration::from_millis(policy.pause_poll_ms.get()),emitted_key_capacity:policy.emitted_key_capacity,
+                    },plan_capacity:context.planning.max_chunks,retry_limit:policy.retry_limit,
+                },stop.clone()));
+                let outcome=feed(source,observed,live,stop.clone(),LogId::raw(context.edge),context.sink).await;
+                stop.cancel();
+                let _=backfill.await;
+                outcome
             }))});
         }
         Ok(workers)
-    }
-    pub(crate) fn build(
-        &self,
-        devices: &[OpcUaDevice],
-        selected: kyubi_core::Hash32,
-    ) -> Vec<crate::run_sources::Worker> {
-        devices
-            .iter()
-            .filter(|d| !d.channels.is_empty())
-            .map(|device| {
-                let state = Arc::new(DeviceState::with_channels(
-                    device.id.clone(),
-                    device
-                        .channels
-                        .iter()
-                        .map(|c| c.source_channel(&device.id).id()),
-                ));
-                let context = self.clone();
-                let device = device.clone();
-                let id = device.id.clone();
-                let observed = state.clone();
-                crate::run_sources::Worker {
-                    id,
-                    origin: kyubi_core::source_lifecycle::source_origin(
-                        "opcua",
-                        device.endpoint.as_str(),
-                    ),
-                    selected,
-                    state,
-                    launch: Box::new(move |stop, epoch, floor| {
-                        Box::pin(async move {
-                            context
-                                .run_device(device, observed, stop, epoch, floor)
-                                .await
-                        })
-                    }),
-                }
-            })
-            .collect()
-    }
-    async fn run_device(
-        &self,
-        device: OpcUaDevice,
-        state: Arc<DeviceState>,
-        stop: CancellationToken,
-        run: RunId,
-        floor: Option<SeqId>,
-    ) -> FeedOutcome {
-        let Some(live) = self.raw.upgrade() else {
-            return FeedOutcome::Done;
-        };
-        let Some(out) = self.backfill.upgrade() else {
-            return FeedOutcome::Done;
-        };
-        let wanted: HashSet<_> = device
-            .channels
-            .iter()
-            .map(|c| c.source_channel(&device.id).id())
-            .collect();
-        let resumed = tokio::select! {biased;()=stop.cancelled()=>return FeedOutcome::Done,result=last_times_since(&self.reader,&wanted,floor,self.stats.counters.collector)=>result};
-        let earlier = match resumed {
-            Ok(earlier) => earlier,
-            Err(_) => {
-                state.fail();
-                return FeedOutcome::Terminal(format!(
-                    "device {} could not read its resume boundary",
-                    device.id
-                ));
-            }
-        };
-        let hub = BackfillHub::new();
-        let backfill = tokio::spawn(run_backfill::run(
-            DeviceBackfill {
-                hub: hub.clone(),
-                device: device.id.clone(),
-                channels: wanted.into_iter().collect(),
-                reader: self.reader.clone(),
-                log: LogId::raw(self.edge.clone()),
-                run,
-                recent: self.recent.clone(),
-                live: live.downgrade(),
-                out,
-                since: floor,
-                plan_capacity: self.planning.max_chunks,
-                retry_limit: device.read_limits.history_retry_count,
-                settings: device
-                    .history
-                    .settings(self.planning.backfill_config(), self.dedupe_skew),
-            },
-            stop.clone(),
-        ));
-        let source = OpcUaSource::new(
-            device,
-            self.edge.clone(),
-            run,
-            Arc::new(SystemClock::new()),
-            self.sink.clone(),
-        )
-        .with_link_observer(state.clone())
-        .with_close_observer({
-            let stats = self.stats.clone();
-            Arc::new(move || stats.report("before OPC UA close"))
-        })
-        .with_last_seen(earlier)
-        .with_backfill_hub(hub);
-        let outcome = feed(
-            source,
-            state,
-            live,
-            stop.clone(),
-            LogId::raw(self.edge.clone()),
-            self.sink.clone(),
-        )
-        .await;
-        stop.cancel();
-        let _ = backfill.await;
-        outcome
     }
 }
 
@@ -1131,22 +1036,16 @@ fn summary(
 ) -> Vec<String> {
     let (mapped, unmapped) = setup.names.mapped_counts(configured);
     let devices: Vec<String> = setup
-        .devices
+        .installed
         .iter()
-        .map(|d| format!("{} ({} channels)", d.id, d.channels.len()))
-        .chain(
-            setup
-                .installed
-                .iter()
-                .filter(|s| s.connection.enabled && !s.connection.channels.is_empty())
-                .map(|s| {
-                    format!(
-                        "{} ({} installed channels)",
-                        s.connection.id,
-                        s.connection.channels.len()
-                    )
-                }),
-        )
+        .filter(|s| s.connection.enabled && !s.connection.channels.is_empty())
+        .map(|s| {
+            format!(
+                "{} ({} channels)",
+                s.connection.id,
+                s.connection.channels.len()
+            )
+        })
         .collect();
     let log = match records {
         Some(n) => format!("{n} records, {resumed} channels resume after a downtime gap"),
@@ -1296,7 +1195,7 @@ mod tests {
                 sizes: Arc::default(),
             };
             stats.counters.worst_append_ms.store(42, Ordering::Relaxed);
-            stats.report("before OPC UA close");
+            stats.report("before source close");
             stats.report("periodic");
             // The guard runs on Result errors as well as a clean stop.
             let failure = || -> anyhow::Result<()> {
@@ -1306,7 +1205,7 @@ mod tests {
             assert!(failure().is_err());
         });
         let text = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
-        assert!(text.contains("before OPC UA close"));
+        assert!(text.contains("before source close"));
         assert!(text.contains("periodic"));
         assert!(text.contains("run statistics scope ended"));
         for line in text.lines() {
@@ -1343,7 +1242,7 @@ mod tests {
         let plc = DeviceId::new("plc").unwrap();
         let channel = SourceChannel {
             device: plc.clone(),
-            adapter: "opcua".into(),
+            adapter: "fixture".into(),
             address: ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
             encoding: PayloadEncoding::U32Be,
         }
@@ -1366,9 +1265,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_oversized_record_becomes_a_loss_gap_between_its_neighbours() {
-        use kyubi_core::{
-            Alarm, ChannelAddress, MonoNs, Payload, PayloadEncoding, RawReading,
-        };
+        use kyubi_core::{Alarm, ChannelAddress, MonoNs, Payload, PayloadEncoding, RawReading};
         use kyubi_wal::{LogMode, WalConfig};
 
         #[derive(Debug)]
@@ -1389,7 +1286,7 @@ mod tests {
 
         let channel = SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            adapter: "opcua".into(),
+            adapter: "fixture".into(),
             address: ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
             encoding: PayloadEncoding::U32Be,
         };
@@ -1474,7 +1371,7 @@ mod tests {
 
         let channel = |tag: &str| SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            adapter: "opcua".into(),
+            adapter: "fixture".into(),
             address: ChannelAddress::new(format!("nsu=urn:x;s={tag}")).unwrap(),
             encoding: PayloadEncoding::U32Be,
         };

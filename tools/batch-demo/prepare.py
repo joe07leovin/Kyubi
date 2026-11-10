@@ -32,14 +32,6 @@ ontology = {quote(str(ROOT / 'ontology/ont-001.json'))}
 standards = ["isa95", "isa88"]
 state_dir = {quote(str(out / 'state'))}
 log_dir = {quote(str(out / 'state/raw'))}
-[[opcua.device]]
-id = "batch-plc"
-endpoint = "opc.tcp://127.0.0.1:{port}"
-security = {{ mode = "none", acknowledge_insecure = true }}
-identity = {{ kind = "anonymous" }}
-publishing_interval_ms = 1000
-browse = {{ root = "nsu=urn:kyubi:demo:batch;s=Plant", max_depth = 10, max_nodes = {max(200, lines * 50)} }}
-timeouts = {{ connect_ms = 10000, session_ms = 30000, close_ms = 1000, session_close_ms = 5000, dead_session_ms = 15000 }}
 '''
     # Intentionally NO channel list: the workspace must choose collection.
     if mqtt_port is not None:
@@ -57,7 +49,13 @@ port = {mqtt_port}
 username_file = {quote(str(out / 'user'))}
 password_env = "KYUBI_MQTT_PASSWORD"
 '''
-    (out / "channels.toml").write_text(config)
+    config_path = out / "channels.toml"
+    config_path.write_text(config, encoding="utf-8")
+    import runpy
+    runpy.run_path(str(ROOT / "tools/package_demo.py"))["append"](config_path, "batch-plc", {
+        "endpoint": f"opc.tcp://127.0.0.1:{port}", "security_mode": "none", "acknowledge_insecure": "true",
+        "browse_root": "nsu=urn:kyubi:demo:batch;s=Plant", "browse_max_nodes": str(max(200, lines * 50)),
+    })
     return out
 
 if __name__ == "__main__":

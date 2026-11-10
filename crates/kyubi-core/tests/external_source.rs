@@ -18,6 +18,7 @@ fn vector(key: &str) -> &str {
 fn adapter_addresses_are_exact_and_namespaced_by_adapter() {
     for native in ["axis:temp/é", "v1:9:vendor.ioanything", "0", "温度"] {
         let wire = kyubi_core::adapter_source::WireChannel {
+            settings: Default::default(),
             protocol: kyubi_core::adapter_source::WireProtocol {
                 namespace: "vendor.io".into(),
             },
@@ -99,6 +100,7 @@ fn source_frames_reject_write_operations_duplicates_and_ambiguous_metadata() {
     assert!(serde_json::from_str::<SourceReply>(r#"{"version":1,"request_id":1,"result":{"kind":"read","samples":[{"channel":{"protocol":{"namespace":"fixture"},"address":"a","encoding":"u8"},"payload":[256]}]}}"#).is_err());
     let device = DeviceId::new("device-1").unwrap();
     let wire = WireChannel {
+        settings: Default::default(),
         protocol: WireProtocol {
             namespace: "fixture".into(),
         },

@@ -14,6 +14,8 @@ pub const MANIFEST_FILE: &str = "adapter.toml";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadCapability {
+    /// Adapter-owned validation and explicitly reviewed local preparation.
+    Setup,
     /// Bounded current-value reads.
     Read,
     /// Resource discovery; absence requires explicit resource declaration.
@@ -78,6 +80,37 @@ pub struct PackageFile {
     pub bytes: u64,
 }
 
+/// Package-owned reference performance contract. This describes a qualification
+/// fixture, not an unconditional throughput guarantee on arbitrary hardware.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceRating {
+    /// Minimum sealed source values per second under the stated conditions.
+    pub values_per_second: std::num::NonZeroU64,
+    /// Drive the source for this many milliseconds before measurement.
+    pub warmup_ms: std::num::NonZeroU64,
+    /// Measure durable delivery for this many milliseconds, including final flush.
+    pub measurement_ms: std::num::NonZeroU64,
+    /// Required source, selection, sampling, polling and deployment conditions.
+    pub conditions: String,
+}
+impl SourceRating {
+    /// Refuse unusable or overflowing declarations without imposing a host rate.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.conditions.trim().is_empty()
+            || self.conditions.chars().any(char::is_control)
+            || self
+                .warmup_ms
+                .get()
+                .checked_add(self.measurement_ms.get())
+                .is_none()
+        {
+            return Err("Invalid source reference rating".into());
+        }
+        Ok(())
+    }
+}
+
 /// Versioned package identity, safe form declaration and execution requirements.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -90,7 +123,7 @@ pub struct AdapterManifest {
     pub version: String,
     /// Claimed publisher, shown as unverified unless independently authenticated.
     pub publisher: String,
-    /// Read-protocol contract: source-v1 or business-v1.
+    /// Read-protocol contract: source-v3 or business-v1.
     pub contract: String,
     /// Protocol namespaces; distinct from this implementation's identity.
     pub protocols: Vec<String>,
@@ -100,8 +133,14 @@ pub struct AdapterManifest {
     pub resources: ResourceKind,
     /// Actual implemented read capabilities; these grant no write authority.
     pub capabilities: Vec<ReadCapability>,
+    /// Required for signal packages at installation; absent for business packages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub performance: Option<SourceRating>,
     /// Fields and explicit preparation actions supplied to the common wizard.
     pub setup: SetupAdapter,
+    /// Optional per-channel read fields, interpreted only by this package.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_setup: Option<SetupAdapter>,
     /// Opt-in v2 credential requirements; absent legacy field stays absent on serialization.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub credentials: Vec<crate::credentials::CredentialDeclaration>,
@@ -159,10 +198,31 @@ pub fn package_path(value: &str) -> bool {
 }
 
 impl AdapterManifest {
+    /// Validate opaque per-channel options against their package declaration.
+    /// There is no interpretation of setting names or addresses in shared code.
+    pub fn validate_channel_settings(
+        &self,
+        channel: &crate::adapter_source::WireChannel,
+    ) -> Result<(), String> {
+        match &self.channel_setup {
+            Some(schema) => schema.validate_draft_details(&crate::connection_setup::SetupDraft {
+                adapter: schema.id.clone(),
+                values: channel.settings.clone(),
+            }),
+            None if channel.settings.is_empty() => Ok(()),
+            None => Err("Package does not declare per-channel read options".into()),
+        }
+    }
     /// Validate before showing Connect or admitting files; no code is launched.
     pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
         let text = |value: &str| !value.trim().is_empty() && !value.chars().any(char::is_control);
         self.setup.validate().map_err(str::to_owned)?;
+        if let Some(channel) = &self.channel_setup {
+            channel.validate().map_err(str::to_owned)?;
+            if channel.id == self.setup.id || !channel.actions.is_empty() {
+                return Err("Channel settings require an independent declaration without connection preparation actions".into());
+            }
+        }
         if !matches!(
             self.format_version,
             PACKAGE_VERSION | CREDENTIAL_PACKAGE_VERSION
@@ -184,11 +244,20 @@ impl AdapterManifest {
             return Err("Invalid or unsupported adapter manifest".into());
         }
         self.validate_credentials()?;
+        match (&self.resources, &self.performance) {
+            (ResourceKind::Signals, Some(rating)) => rating.validate()?,
+            (ResourceKind::Business, None) => {}
+            _ => {
+                return Err(
+                    "Signal packages require their own reference performance declaration".into(),
+                );
+            }
+        }
         let expected_contract = match self.resources {
             ResourceKind::Signals if self.format_version == CREDENTIAL_PACKAGE_VERSION => {
-                "source-v2"
+                "source-v4"
             }
-            ResourceKind::Signals => "source-v1",
+            ResourceKind::Signals => "source-v3",
             ResourceKind::Business => "business-v1",
         };
         if self.contract != expected_contract
@@ -255,10 +324,10 @@ impl AdapterManifest {
         if (!v2
             && (self.format_version != PACKAGE_VERSION
                 || !self.credentials.is_empty()
-                || (self.resources == ResourceKind::Signals && self.contract != "source-v1")))
+                || (self.resources == ResourceKind::Signals && self.contract != "source-v3")))
             || (v2
                 && (self.resources != ResourceKind::Signals
-                    || self.contract != "source-v2"
+                    || self.contract != "source-v4"
                     || self.credentials.is_empty()))
         {
             return Err("Unsupported credential manifest or contract".into());

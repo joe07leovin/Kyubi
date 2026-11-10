@@ -238,6 +238,7 @@ fn local_preparation_requires_its_own_review_and_is_not_a_successful_connection_
     let (mut shell, state) = shell();
     state.lock().unwrap().setup_adapters[0].actions =
         vec![kyubi_core::connection_setup::SetupAction {
+            intent: None,
             id: "prepare".into(),
             label: "Prepare identity".into(),
         }];
@@ -270,6 +271,7 @@ fn pending_preparation_retains_form_and_cannot_deliver_to_another_draft() {
     let (mut shell, state) = shell();
     state.lock().unwrap().setup_adapters[0].actions =
         vec![kyubi_core::connection_setup::SetupAction {
+            intent: None,
             id: "prepare".into(),
             label: "Prepare identity".into(),
         }];
@@ -705,6 +707,7 @@ fn certificate_navigation_returns_one_level_and_never_erases_inputs() {
     let (mut shell, state) = shell();
     state.lock().unwrap().setup_adapters[0].actions =
         vec![kyubi_core::connection_setup::SetupAction {
+            intent: None,
             id: "prepare".into(),
             label: "Prepare identity".into(),
         }];
@@ -793,6 +796,7 @@ fn field_details_return_to_the_form_even_when_preparation_actions_exist() {
     let (mut shell, state) = shell();
     state.lock().unwrap().setup_adapters[0].actions =
         vec![kyubi_core::connection_setup::SetupAction {
+            intent: None,
             id: "prepare".into(),
             label: "Prepare identity".into(),
         }];

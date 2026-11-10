@@ -29,6 +29,89 @@ pub struct Launch {
     pub connection: InstalledConnection,
 }
 
+/// Verified invocation of one package capability; no live source is fabricated
+/// for setup, browsing or history resolution.
+pub struct PackageLaunch {
+    /// Immutable package receipt whose files were reverified.
+    pub package: InstalledAdapter,
+    /// Absolute native artifact or pinned runtime executable.
+    pub executable: PathBuf,
+    /// Reviewed arguments expanded with this invocation's captured budgets.
+    pub arguments: Vec<OsString>,
+}
+
+/// Resolve an exact captured package/runtime pin independently of its capability.
+pub fn resolve_instance(
+    state: &Path,
+    instance: &kyubi_core::adapter_capabilities::PackageInstance,
+    package_limits: PackageLimits,
+    executable_limit: NonZeroUsize,
+) -> Result<PackageLaunch, String> {
+    let repository = crate::packages::DirectoryPackages::in_state(state, package_limits)?;
+    let (package, artifact) = repository
+        .artifacts()?
+        .into_iter()
+        .find(|(package, _)| {
+            package.manifest.id == instance.adapter
+                && package.manifest.version == instance.version
+                && package.digest == instance.digest
+        })
+        .ok_or("Pinned adapter package is unavailable")?;
+    if let Some(runtime) = &instance.runtime_profile {
+        runtime.validate()?;
+        if fingerprint(Path::new(&runtime.executable), executable_limit)? != runtime.sha256 {
+            return Err("Runtime executable changed since review".into());
+        }
+    }
+    let (executable, arguments) = invocation(
+        &package,
+        &artifact,
+        instance.runtime_profile.as_ref(),
+        &instance.policy,
+    )?;
+    Ok(PackageLaunch {
+        package,
+        executable,
+        arguments,
+    })
+}
+
+fn invocation(
+    package: &InstalledAdapter,
+    artifact: &Path,
+    runtime: Option<&RuntimeProfile>,
+    policy: &SourcePolicy,
+) -> Result<(PathBuf, Vec<OsString>), String> {
+    let (executable, mut argv, entry) = match &package.manifest.entry {
+        EntryPoint::Native { arguments, .. } => {
+            if runtime.is_some() {
+                return Err("Native adapter does not use a runtime profile".into());
+            }
+            let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+            if !package.manifest.platforms.contains(&platform) {
+                return Err("Installed adapter does not support this host platform".into());
+            }
+            (artifact.to_owned(), Vec::new(), arguments)
+        }
+        EntryPoint::Runtime {
+            runtime: required,
+            arguments: entry,
+            ..
+        } => {
+            let profile = runtime
+                .filter(|p| &p.id == required)
+                .ok_or("Required runtime profile is unavailable")?;
+            (
+                PathBuf::from(&profile.executable),
+                arguments(&profile.arguments, artifact, policy)?,
+                entry,
+            )
+        }
+    };
+    argv.extend(arguments(entry, artifact, policy)?);
+    Ok((executable, argv))
+}
+
 /// Exact bounded fingerprint of a local executable; no launch or ambient lookup.
 pub fn fingerprint(path: &Path, limit: NonZeroUsize) -> Result<String, String> {
     if !path.is_absolute() {
@@ -54,12 +137,11 @@ pub fn verify_runtimes(sources: &InstalledSources, limit: NonZeroUsize) -> Resul
 }
 
 fn arguments(
-    profile: &RuntimeProfile,
+    arguments: &[String],
     artifact: &Path,
     policy: &SourcePolicy,
 ) -> Result<Vec<OsString>, String> {
-    profile
-        .arguments
+    arguments
         .iter()
         .map(|argument| {
             Ok(match argument.as_str() {
@@ -98,38 +180,18 @@ pub fn resolve_all(
                         && p.digest == connection.digest
                 })
                 .ok_or("Pinned adapter package is unavailable")?;
-            let (executable, mut argv) = match &package.manifest.entry {
-                EntryPoint::Native { .. } => {
-                    if connection.runtime.is_some() {
-                        return Err("Native adapter does not use a runtime profile".into());
-                    }
-                    let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-                    if !package.manifest.platforms.contains(&platform) {
-                        return Err("Installed adapter does not support this host platform".into());
-                    }
-                    (artifact.clone(), Vec::new())
-                }
-                EntryPoint::Runtime { runtime, .. } => {
-                    if connection.runtime.as_ref() != Some(runtime) {
-                        return Err("Select the adapter's declared runtime profile".into());
-                    }
-                    let profile = sources
+            let runtime = connection
+                .runtime
+                .as_ref()
+                .map(|id| {
+                    sources
                         .runtimes
                         .iter()
-                        .find(|p| &p.id == runtime)
-                        .ok_or("Required runtime profile is unavailable")?;
-                    (
-                        PathBuf::from(&profile.executable),
-                        arguments(profile, artifact, &connection.policy)?,
-                    )
-                }
-            };
-            let entry_args = match &package.manifest.entry {
-                EntryPoint::Native { arguments, .. } | EntryPoint::Runtime { arguments, .. } => {
-                    arguments
-                }
-            };
-            argv.extend(entry_args.iter().map(OsString::from));
+                        .find(|r| &r.id == id)
+                        .ok_or("Required runtime profile is unavailable")
+                })
+                .transpose()?;
+            let (executable, argv) = invocation(package, artifact, runtime, &connection.policy)?;
             Ok(Launch {
                 runtime: connection
                     .runtime
@@ -145,16 +207,84 @@ pub fn resolve_all(
         .collect()
 }
 
-/// Explicitly empty child environment: shared process infrastructure retains SystemRoot.
-/// Secret/environment preparation must be declared before it is implemented, never inferred.
-pub fn environment() -> BTreeMap<OsString, OsString> {
-    BTreeMap::new()
+/// Explicit package-owned temporary location, without inheriting host secrets,
+/// proxies or a user's temporary path. Process infrastructure retains SystemRoot.
+pub fn environment(temporary: &Path) -> Result<BTreeMap<OsString, OsString>, String> {
+    if !temporary.is_absolute()
+        || std::fs::symlink_metadata(temporary)
+            .is_ok_and(|metadata| !metadata.is_dir() || metadata.file_type().is_symlink())
+    {
+        return Err("Package temporary location must be an absolute regular directory".into());
+    }
+    kyubi_fs::create_dir_durable(temporary)
+        .map_err(|_| "Cannot create package temporary directory")?;
+    kyubi_fs::private_directory(temporary)
+        .map_err(|_| "Cannot protect package temporary directory")?;
+    Ok(["TMPDIR", "TMP", "TEMP"]
+        .into_iter()
+        .map(|key| (key.into(), temporary.as_os_str().to_owned()))
+        .collect())
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn package_environment_uses_explicit_private_storage_without_ambient_variables() {
+        let dir = tempfile::tempdir().unwrap();
+        let temporary = dir.path().join("package-temporary");
+        let environment = environment(&temporary).unwrap();
+        assert_eq!(environment.len(), 3);
+        for key in ["TMPDIR", "TMP", "TEMP"] {
+            assert_eq!(
+                environment.get(std::ffi::OsStr::new(key)),
+                Some(&temporary.as_os_str().to_owned())
+            );
+        }
+        assert!(temporary.is_dir());
+        assert!(super::environment(Path::new("relative")).is_err());
+        let file = dir.path().join("file");
+        std::fs::write(&file, b"not a temporary directory").unwrap();
+        assert!(super::environment(&file).is_err());
+    }
+
+    #[test]
+    fn native_package_invocation_uses_its_declared_arguments_and_captured_budgets() {
+        let mut package: InstalledAdapter = serde_json::from_value(serde_json::json!({
+            "digest":"11".repeat(32), "bytes":1, "manifest": {
+                "format_version":1,"id":"fixture","version":"1","publisher":"fixture",
+                "contract":"source-v3","protocols":["fixture"],
+                "platforms":[format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)],
+                "resources":"signals","capabilities":["read"],
+                "setup":{"id":"fixture","label":"Fixture","description":"Inert invocation test","fields":[],"actions":[]},
+                "entry":{"kind":"native","artifact":"fixture","arguments":["--input","{request_bytes}","--output","{response_bytes}","--depth","{json_depth}","argument with spaces"]},
+                "files":[{"path":"fixture","sha256":"22".repeat(32),"bytes":1}]
+            }
+        })).unwrap();
+        let policy: SourcePolicy = crate::input::parse_toml(DEFAULTS).unwrap();
+        let artifact = Path::new("artifact with spaces");
+        let (program, argv) = invocation(&package, artifact, None, &policy).unwrap();
+        assert_eq!(program, artifact);
+        assert_eq!(
+            argv,
+            vec![
+                OsString::from("--input"),
+                policy.request_bytes.to_string().into(),
+                OsString::from("--output"),
+                policy.response_bytes.to_string().into(),
+                OsString::from("--depth"),
+                policy.json_depth.to_string().into(),
+                OsString::from("argument with spaces"),
+            ]
+        );
+        let EntryPoint::Native { arguments, .. } = &mut package.manifest.entry else {
+            unreachable!()
+        };
+        arguments.push("{unknown}".into());
+        assert!(invocation(&package, artifact, None, &policy).is_err());
+    }
 
     #[test]
     fn source_configuration_review_binds_exact_text_and_refuses_unsupported_requirements() {
@@ -166,7 +296,7 @@ mod tests {
         let mut package: InstalledAdapter = serde_json::from_value(serde_json::json!({
             "digest":"11".repeat(32), "bytes":1, "manifest": {
                 "format_version":1,"id":"independent-source","version":"1.0.0","publisher":"fixture",
-                "contract":"source-v1","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read"],
+                "contract":"source-v3","protocols":["fixture"],"platforms":["portable"],"resources":"signals","capabilities":["read"],
                 "setup":{"id":"independent-source","label":"Fixture","description":"No device",
                     "fields":[{"id":"endpoint","label":"Endpoint","help":"Fixture","required":true,"max_bytes":128,"kind":{"type":"text"}}],"actions":[]},
                 "entry":{"kind":"native","artifact":"source","arguments":[]},
@@ -189,6 +319,7 @@ mod tests {
                     values: BTreeMap::from([("endpoint".into(), "fixture://local".into())]),
                 },
                 channels: vec![WireChannel {
+                    settings: Default::default(),
                     protocol: WireProtocol {
                         namespace: "fixture".into(),
                     },
@@ -199,6 +330,20 @@ mod tests {
             }],
         };
         let admission = crate::bootstrap_policy().unwrap().admission;
+        let encoded = toml::to_string(&candidate).unwrap();
+        assert!(encoded.contains("[[source]]"));
+        assert!(!encoded.contains("[[connections]]"));
+        let decoded: SourceCandidate = crate::input::parse_toml(&encoded).unwrap();
+        assert_eq!(decoded.connections, candidate.connections);
+        assert!(
+            crate::input::parse_toml::<SourceCandidate>(
+                &encoded
+                    .replace("[[source]]", "[[connections]]")
+                    .replace("[source.", "[connections.")
+            )
+            .is_err(),
+            "No legacy source-section aliases are admitted"
+        );
         let review = |text: &str, current: &str, package: &InstalledAdapter| {
             kyubi_integration::sources::review(
                 &candidate,
@@ -231,6 +376,21 @@ mod tests {
                 .validate(admission)
                 .is_err()
         );
+        package
+            .manifest
+            .setup
+            .actions
+            .push(kyubi_core::connection_setup::SetupAction {
+                intent: None,
+                id: "prepare".into(),
+                label: "Prepare local identity".into(),
+            });
+        assert!(review("exact candidate", "opening-head", &package).is_err());
+        package
+            .manifest
+            .capabilities
+            .push(kyubi_core::adapter::ReadCapability::Setup);
+        assert!(review("exact candidate", "opening-head", &package).is_ok());
         package.manifest.setup.fields[0].kind =
             kyubi_core::connection_setup::SetupValueKind::Reference;
         assert!(review("exact candidate", "opening-head", &package).is_err());
@@ -250,8 +410,15 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(crate::input::parse_toml::<SourcePolicy>(&missing).is_err());
-        let mut bad = policy;
+        let mut bad = policy.clone();
         bad.io_buffer_bytes = NonZeroUsize::new(bad.response_bytes.get() + 1).unwrap();
+        assert!(bad.validate(admission).is_err());
+        let mut bad = policy.clone();
+        bad.recovery.max_values_per_chunk = NonZeroUsize::new(bad.values.get() - 1).unwrap();
+        assert!(bad.validate(admission).is_err());
+        let mut bad = policy;
+        bad.recovery.emitted_key_capacity =
+            NonZeroUsize::new(admission.max_capacity.get() + 1).unwrap();
         assert!(bad.validate(admission).is_err());
     }
 
@@ -277,7 +444,7 @@ mod tests {
         verify_runtimes(&sources, budget).unwrap();
         let policy: SourcePolicy = crate::input::parse_toml(DEFAULTS).unwrap();
         let argv = arguments(
-            &sources.runtimes[0],
+            &sources.runtimes[0].arguments,
             Path::new("artifact with spaces"),
             &policy,
         )
@@ -285,7 +452,14 @@ mod tests {
         assert_eq!(argv[1], "artifact with spaces");
         assert_eq!(argv[2], OsString::from(policy.response_bytes.to_string()));
         sources.runtimes[0].arguments.push("{unknown}".into());
-        assert!(arguments(&sources.runtimes[0], Path::new("artifact"), &policy).is_err());
+        assert!(
+            arguments(
+                &sources.runtimes[0].arguments,
+                Path::new("artifact"),
+                &policy
+            )
+            .is_err()
+        );
         std::fs::write(&exe, b"replaced executable").unwrap();
         assert!(verify_runtimes(&sources, budget).is_err());
         std::fs::remove_file(&exe).unwrap();

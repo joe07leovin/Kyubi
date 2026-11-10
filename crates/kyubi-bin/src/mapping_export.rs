@@ -1,4 +1,4 @@
-//! `kyubi mapping export --device <id>`: browse one OPC UA device and write the mapping CSV
+//! `kyubi mapping export --device <id>`: browse one installed source and write the mapping CSV
 //! with suggestions filled in (ADR 0009, "Export").
 //!
 //! Reads only: `Browse` and `Read`, never a subscription. Rows already in the kept mapping stay
@@ -14,10 +14,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
-use kyubi_connectors::opcua::{
-    BrowseOptions, BrowsedVariable, EngineeringProperties, NodeAddress, SkipReason, Skipped,
-    read_properties,
-};
+use kyubi_core::adapter_capabilities::{BrowseFactory, BrowseIssue};
+use kyubi_core::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
 use kyubi_core::mapping_confidence::assess;
 use kyubi_core::mapping_equipment::fill_from_confirmed;
 use kyubi_core::mapping_ontology::{Ontology, check_ontology, unit_code};
@@ -30,16 +28,19 @@ use kyubi_mapping_csv::{
 };
 use kyubi_mapping_xlsx::{EquipmentAnswers, RuleLine, SheetInfo, WorkbookData, read_workbook};
 
-use crate::browse::{find, with_session};
 use crate::cli::{MappingExportArgs, MappingFormat};
 use crate::style::{self, Stream, Tone};
 
 /// Runs the command.
-pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
+pub fn run(
+    config: &Path,
+    args: &MappingExportArgs,
+    build: impl FnOnce(
+        kyubi_core::EdgeId,
+        kyubi_core::configuration::ConfigurationPolicy,
+    ) -> anyhow::Result<std::sync::Arc<dyn BrowseFactory>>,
+) -> anyhow::Result<()> {
     let channels = crate::workspace::load_for_edit(config)?;
-    for warning in channels.opcua.startup_warnings() {
-        tracing::warn!("{warning}");
-    }
     let format = resolve_format(args)?;
     // Held from before the kept rows are read until the new file is in place.
     let _lock = args.out.as_deref().map(lock_destination).transpose()?;
@@ -82,39 +83,34 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
             .device
             .as_deref()
             .ok_or_else(|| anyhow!("give --device, or --demo-plant"))?;
-        let device = find(&channels.opcua, id)?;
-        let mut browse = device.browse.clone();
-        if let Some(root) = &args.root {
-            browse.root = root
-                .parse::<NodeAddress>()
-                .with_context(|| format!("--root {root:?} is not a node address"))?;
-        }
-        let options = BrowseOptions {
-            exclude_namespace_zero: if args.include_server {
-                false
-            } else {
-                device.read_limits.mapping_exclude_namespace_zero
-            },
-            ..device.read_limits.browse_options()
-        };
-        let edge = channels.edge_id(args.edge.as_deref())?;
+        let policy = crate::settings::effective(config)?;
+        let definition = channels
+            .installed
+            .definitions(policy.security)
+            .map_err(anyhow::Error::msg)?
+            .into_iter()
+            .find(|definition| definition.connection.id == id)
+            .ok_or_else(|| anyhow!("Unknown installed source; use connections list"))?;
+        definition
+            .connection
+            .validate(policy.admission)
+            .map_err(anyhow::Error::msg)?;
+        let factory = build(channels.edge_id(args.edge.as_deref())?, policy)?;
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
-            .build()
-            .context("cannot start the async runtime")?;
+            .build()?;
         let browsing = style::spinner(
             format!("Browsing {id} (read only)"),
             crate::settings::presentation(config)?,
         );
-        let browsed = runtime.block_on(with_session(device, &edge, async |session| {
-            let report = kyubi_connectors::opcua::browse(session, &browse, options).await?;
-            let nodes: Vec<NodeAddress> = report.variables.iter().map(|v| v.node.clone()).collect();
-            let properties = read_properties(session, &nodes, options).await?;
-            Ok((report, properties))
-        }));
+        let browsed = runtime.block_on(discovery_snapshot(
+            factory.as_ref(),
+            &definition,
+            policy.admission.max_capacity,
+        ));
         browsing.finish_and_clear();
-        let (report, properties) = browsed?;
-        (id.to_owned(), report, properties)
+        let snapshot = browsed?;
+        (id.to_owned(), snapshot.report, snapshot.properties)
     };
     let site = channels.site.as_ref().map_or("", |s| s.as_str());
     let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
@@ -269,8 +265,104 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The format asked for, else the one the `--out` extension says, else CSV. A workbook is binary,
-/// so it needs a file to go to.
+/// Capture one bounded independent traversal, rejecting repeated identities or
+/// cursors, and always attempt to release the owned session before returning.
+pub(crate) struct DiscoverySnapshot {
+    pub report: BrowseSnapshot,
+    pub properties: HashMap<String, EngineeringProperties>,
+    pub channels: Vec<kyubi_core::adapter_source::WireChannel>,
+}
+
+pub(crate) async fn discovery_snapshot(
+    factory: &dyn BrowseFactory,
+    definition: &kyubi_core::adapter_capabilities::SourceDefinition,
+    capacity: std::num::NonZeroUsize,
+) -> anyhow::Result<DiscoverySnapshot> {
+    let mut session = factory.browse(definition).await?;
+    let result = async {
+        let mut report = BrowseSnapshot {
+            root: definition.connection.id.clone(),
+            variables: Vec::new(),
+            nodes_found: 0,
+            limits_reached: Vec::new(),
+            skipped: Vec::new(),
+        };
+        let mut properties = HashMap::new();
+        let mut channels = Vec::new();
+        let mut cursor = None;
+        let mut cursors = HashSet::new();
+        let mut identities = HashSet::new();
+        loop {
+            anyhow::ensure!(
+                cursors.len() < capacity.get(),
+                "Discovery exceeded the captured traversal budget; no export written"
+            );
+            let page = session.page(cursor).await?;
+            let total = report
+                .variables
+                .len()
+                .checked_add(report.skipped.len())
+                .and_then(|count| count.checked_add(page.channels.len()))
+                .and_then(|count| count.checked_add(page.issues.len()));
+            anyhow::ensure!(
+                total.is_some_and(|count| count <= capacity.get()),
+                "Discovery snapshot exceeds configured admission.max_capacity; no export written"
+            );
+            for (channel, named) in page.channels {
+                anyhow::ensure!(
+                    named.channel.source_channel(&channel.device)? == channel
+                        && channel.device.as_str() == definition.connection.id,
+                    "Discovery metadata differs from its admitted channel identity"
+                );
+                anyhow::ensure!(
+                    identities.insert(channel.id()),
+                    "Discovery repeated an address across pages; restart traversal"
+                );
+                channels.push(named.channel.clone());
+                let (variable, measurement) =
+                    BrowseVariable::from_discovered(named).map_err(anyhow::Error::msg)?;
+                anyhow::ensure!(
+                    properties
+                        .insert(variable.node.clone(), measurement)
+                        .is_none(),
+                    "Discovery supplied ambiguous mapping addresses; no export written"
+                );
+                report.variables.push(variable);
+            }
+            report.skipped.extend(page.issues);
+            report.nodes_found = report.variables.len() + report.skipped.len();
+            match page.next {
+                Some(next) => {
+                    anyhow::ensure!(
+                        cursors.insert(next.clone()),
+                        "Discovery repeated its continuation; restart traversal"
+                    );
+                    cursor = Some(next);
+                }
+                None => {
+                    if !page.complete {
+                        report
+                            .limits_reached
+                            .push("Adapter did not attest complete discovery".into());
+                    }
+                    return Ok::<_, anyhow::Error>(DiscoverySnapshot {
+                        report,
+                        properties,
+                        channels,
+                    });
+                }
+            }
+        }
+    }
+    .await;
+    let closed = session.close().await;
+    result.and_then(|snapshot| {
+        closed?;
+        Ok(snapshot)
+    })
+}
+
+/// Resolve the requested format; a binary workbook needs an output file.
 fn resolve_format(args: &MappingExportArgs) -> anyhow::Result<MappingFormat> {
     let format =
         args.format
@@ -516,13 +608,24 @@ struct Suggest<'a> {
 /// on `device`, then an `ignore` row with its reason for each Variable that could not be read.
 /// Nothing found is left out without a row or a line in the summary.
 fn merge(
-    existing: Vec<RawMappingRow>,
+    mut existing: Vec<RawMappingRow>,
     device: &str,
-    variables: &[BrowsedVariable],
-    skipped: &[Skipped],
-    properties: &HashMap<NodeAddress, EngineeringProperties>,
+    variables: &[BrowseVariable],
+    skipped: &[BrowseIssue],
+    properties: &HashMap<String, EngineeringProperties>,
     suggest: &Suggest<'_>,
 ) -> Merged {
+    let discovered: HashMap<_, _> = variables
+        .iter()
+        .map(|variable| (variable.node.as_str(), variable))
+        .collect();
+    for row in existing.iter_mut().filter(|row| row.device == device) {
+        if let Some(variable) = discovered.get(row.address.as_str())
+            && row.tag_name == row.address
+        {
+            row.tag_name = variable.name.clone();
+        }
+    }
     let kept = existing.len();
     let mapped: HashSet<(String, String)> = existing
         .iter()
@@ -570,7 +673,7 @@ fn merge(
         };
         let guess = Prefill::new(suggest.ontology, suggest.rules, suggest.known).guess(
             &variable.path,
-            kyubi_connectors::opcua::tag_name(&variable.node.to_string()),
+            &variable.name,
             (!uom.is_empty()).then_some(uom.as_str()),
             base,
         );
@@ -611,8 +714,8 @@ fn merge(
                 .ignore_reason
                 .as_ref()
                 .map_or_else(String::new, |why| format!("Suggest No: {why}")),
-            display_name: own_name.to_owned(),
-            tag_name: kyubi_connectors::opcua::tag_name(&variable.node.to_string()).to_owned(),
+            display_name: variable.display_name.clone(),
+            tag_name: variable.name.clone(),
             ..RawMappingRow::default()
         };
         // Nothing here is confirmed: the export remembers what it guessed, so the workbook can show
@@ -633,12 +736,8 @@ fn merge(
     let mut ignored = Vec::new();
     let mut not_listed = Vec::new();
     for skip in skipped {
-        let address = match &skip.reason {
-            SkipReason::AttributesUnreadable(_) => skip.node.parse::<NodeAddress>().ok(),
-            SkipReason::Unaddressable(_) | SkipReason::BrowseFailed(_) => None,
-        };
-        let Some(address) = address else {
-            not_listed.push(format!("{}: {}", skip.node, skip.reason));
+        let Some(address) = &skip.address else {
+            not_listed.push(format!("{}: {}", skip.resource, skip.reason));
             continue;
         };
         if mapped.contains(&(device.to_owned(), address.to_string())) {
@@ -665,7 +764,7 @@ fn merge(
             .chain(
                 skipped
                     .iter()
-                    .filter_map(|s| s.node.parse::<NodeAddress>().ok())
+                    .filter_map(|s| s.address.clone())
                     .map(|a| a.to_string()),
             )
             .collect();
@@ -694,8 +793,8 @@ fn merge(
 fn reassess(
     rows: &mut [RawMappingRow],
     device: &str,
-    variables: &[BrowsedVariable],
-    properties: &HashMap<NodeAddress, EngineeringProperties>,
+    variables: &[BrowseVariable],
+    properties: &HashMap<String, EngineeringProperties>,
 ) {
     for row in rows.iter_mut() {
         let status = MappingStatus::parse(&row.status);
@@ -703,11 +802,10 @@ fn reassess(
             continue;
         }
         let browsed = (row.device == device)
-            .then(|| row.address.parse::<NodeAddress>().ok())
-            .flatten()
+            .then_some(row.address.as_str())
             .filter(|node| variables.iter().any(|v| v.node == *node));
         let units_from_plc = browsed.map_or(!row.uom.is_empty(), |node| {
-            properties.get(&node).is_some_and(|p| p.unit.is_some())
+            properties.get(node).is_some_and(|p| p.unit.is_some())
         });
         let suggest_no = (status != Some(MappingStatus::Confirmed))
             .then(|| row.reason.strip_prefix("Suggest No: "))
@@ -719,19 +817,17 @@ fn reassess(
     }
 }
 
-/// An address as the export writes it, so `ns` spelled differently by hand still matches.
+/// Exact adapter-canonical address; application code never rewrites native syntax.
 fn canonical(address: &str) -> String {
-    address
-        .parse::<NodeAddress>()
-        .map_or_else(|_| address.to_owned(), |a| a.to_string())
+    address.to_owned()
 }
 
 /// Shared suggestion/merge path for a live workspace; no export file required.
 pub(crate) fn workspace_rows(
     channels: &crate::channels::Channels,
     device: &str,
-    report: &kyubi_connectors::opcua::BrowseReport,
-    properties: &HashMap<NodeAddress, EngineeringProperties>,
+    report: &BrowseSnapshot,
+    properties: &HashMap<String, EngineeringProperties>,
     existing: Vec<RawMappingRow>,
     rules: &[RuleLine],
 ) -> Vec<RawMappingRow> {
@@ -761,14 +857,13 @@ pub(crate) fn workspace_rows(
 
 #[cfg(test)]
 mod tests {
-    use kyubi_connectors::opcua::ValueRank;
     use kyubi_core::mapping_schema::Standards;
     use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
     use kyubi_mapping_xlsx::write_xlsx;
 
     use super::*;
 
-    const PLC: &str = "http://microsoft.com/Opc/OpcPlc/";
+    const PLC: &str = "urn:fixture";
 
     static ONTOLOGY: std::sync::LazyLock<Ontology> =
         std::sync::LazyLock::new(crate::ontology::shipped);
@@ -785,36 +880,100 @@ mod tests {
         }
     }
 
-    fn variable(id: &str, path: &[&str]) -> BrowsedVariable {
-        BrowsedVariable {
+    fn variable(id: &str, path: &[&str]) -> BrowseVariable {
+        BrowseVariable {
             node: format!("nsu={PLC};s={id}").parse().unwrap(),
             path: path.iter().map(|s| (*s).to_owned()).collect(),
             parent_type: None,
-            data_type: "UInt32".to_owned(),
-            value_rank: ValueRank::SCALAR,
+            name: id.into(),
+            display_name: path.last().copied().unwrap_or(id).into(),
             suggested: PayloadEncoding::U32Be,
         }
     }
 
-    fn found() -> Vec<BrowsedVariable> {
+    fn found() -> Vec<BrowseVariable> {
         vec![
-            variable("StepUp", &["OpcPlc", "Telemetry", "Basic", "StepUp"]),
+            variable("StepUp", &["FixtureSource", "Telemetry", "Basic", "StepUp"]),
             variable("Lonely", &["Lonely"]),
         ]
+    }
+
+    #[test]
+    fn discovered_names_enrich_raw_fallbacks_without_replacing_retained_meaning_or_labels() {
+        use kyubi_core::{
+            adapter_capabilities::{DiscoveredChannel, DiscoveryHints},
+            adapter_source::{WireChannel, WireProtocol},
+        };
+        for name in ["source supplied name", ""] {
+            let address = "opaque-resource;s=do-not-parse-this";
+            let named = DiscoveredChannel {
+                channel: WireChannel {
+                    protocol: WireProtocol {
+                        namespace: "fixture".into(),
+                    },
+                    address: address.into(),
+                    encoding: "f64be".into(),
+                    settings: Default::default(),
+                },
+                name: name.into(),
+                display_name: "Source display label".into(),
+                path: vec!["Tank".into(), "Pressure".into()],
+                properties: Default::default(),
+                hints: DiscoveryHints {
+                    parent_type: Some("TankType".into()),
+                    unit: Some("bar".into()),
+                    range: Some([0.0, 100.0]),
+                },
+            };
+            let (variable, measurement) = BrowseVariable::from_discovered(named).unwrap();
+            let expected_name = if name.is_empty() { address } else { name };
+            let retained = RawMappingRow {
+                device: "fixture-source".into(),
+                address: address.into(),
+                tag_name: address.into(),
+                display_name: "Retained human label".into(),
+                equipment: "retained-asset".into(),
+                status: MappingStatus::Confirmed.as_str().into(),
+                ..Default::default()
+            };
+            let properties = HashMap::from([(address.to_owned(), measurement)]);
+            let merged = merge(
+                vec![retained],
+                "fixture-source",
+                std::slice::from_ref(&variable),
+                &[],
+                &properties,
+                &suggest(),
+            );
+            assert_eq!(merged.rows[0].tag_name, expected_name);
+            assert_eq!(merged.rows[0].display_name, "Retained human label");
+            assert_eq!(merged.rows[0].equipment, "retained-asset");
+            let fresh = merge(
+                Vec::new(),
+                "fixture-source",
+                &[variable],
+                &[],
+                &properties,
+                &suggest(),
+            );
+            assert_eq!(fresh.rows[0].tag_name, expected_name);
+            assert_eq!(fresh.rows[0].uom, "bar");
+            assert_eq!(fresh.rows[0].status, MappingStatus::Suggested.as_str());
+        }
     }
 
     #[test]
     fn suggestions_fill_the_parts_nearest_first() {
         let merged = merge(
             Vec::new(),
-            "opc-plc",
+            "fixture-source",
             &found(),
             &[],
             &HashMap::new(),
             &suggest(),
         );
         let row = &merged.rows[0];
-        assert_eq!(row.device, "opc-plc");
+        assert_eq!(row.device, "fixture-source");
         assert_eq!(row.address, format!("nsu={PLC};s=StepUp"));
         let parts = [&row.signal, &row.equipment, &row.unit, &row.area, &row.site];
         // Site from config; unit and area not guessed from folders that do not look like them.
@@ -829,7 +988,7 @@ mod tests {
     fn a_shallow_tree_leaves_parts_empty() {
         let merged = merge(
             Vec::new(),
-            "opc-plc",
+            "fixture-source",
             &found(),
             &[],
             &HashMap::new(),
@@ -854,20 +1013,27 @@ mod tests {
                 range: None,
             },
         )]);
-        let merged = merge(Vec::new(), "opc-plc", &[tank], &[], &properties, &suggest());
+        let merged = merge(
+            Vec::new(),
+            "fixture-source",
+            &[tank],
+            &[],
+            &properties,
+            &suggest(),
+        );
         let row = &merged.rows[0];
         assert_eq!(row.equipment_class, "tank");
         assert_eq!(
             row.signal_property, "pressure",
             "the unit decides before the name"
         );
-        let typed = BrowsedVariable {
+        let typed = BrowseVariable {
             parent_type: Some("PumpType".to_owned()),
             ..variable("X", &["Thing", "Flow"])
         };
         let merged = merge(
             Vec::new(),
-            "opc-plc",
+            "fixture-source",
             &[typed],
             &[],
             &HashMap::new(),
@@ -945,7 +1111,7 @@ mod tests {
         let child = variable("B", &["Scalar_Static_Mass", "Scalar_Static_Mass_Boolean"]);
         let merged = merge(
             Vec::new(),
-            "opc-plc",
+            "fixture-source",
             &[child],
             &[],
             &HashMap::new(),
@@ -967,7 +1133,7 @@ mod tests {
         )]);
         let merged = merge(
             Vec::new(),
-            "opc-plc",
+            "fixture-source",
             &variables,
             &[],
             &properties,
@@ -982,7 +1148,7 @@ mod tests {
     fn rows_already_mapped_are_kept_as_they_are() {
         let edited = RawMappingRow {
             row: 2,
-            device: "opc-plc".to_owned(),
+            device: "fixture-source".to_owned(),
             address: format!("nsu={PLC};s=StepUp"),
             site: "gis".to_owned(),
             unit: "u200".to_owned(),
@@ -999,7 +1165,7 @@ mod tests {
         };
         let merged = merge(
             vec![edited.clone(), other_device.clone()],
-            "opc-plc",
+            "fixture-source",
             &found(),
             &[],
             &HashMap::new(),
@@ -1025,7 +1191,7 @@ mod tests {
     #[test]
     fn confidence_is_recomputed_for_kept_rows_and_answers_are_kept() {
         let stale = RawMappingRow {
-            device: "opc-plc".to_owned(),
+            device: "fixture-source".to_owned(),
             address: format!("nsu={PLC};s=StepUp"),
             area: "Salts Area".to_owned(),
             unit: "U200".to_owned(),
@@ -1041,7 +1207,7 @@ mod tests {
         };
         let merged = merge(
             vec![stale.clone()],
-            "opc-plc",
+            "fixture-source",
             &found()[..1],
             &[],
             &HashMap::new(),
@@ -1060,7 +1226,7 @@ mod tests {
     #[test]
     fn open_rows_of_a_machine_take_its_confirmed_place_as_guesses() {
         let confirmed = RawMappingRow {
-            device: "opc-plc".to_owned(),
+            device: "fixture-source".to_owned(),
             address: format!("nsu={PLC};s=Other"),
             area: "Salts Area".to_owned(),
             unit: "U200".to_owned(),
@@ -1071,7 +1237,7 @@ mod tests {
         };
         let merged = merge(
             vec![confirmed],
-            "opc-plc",
+            "fixture-source",
             &found()[..1],
             &[],
             &HashMap::new(),
@@ -1088,14 +1254,14 @@ mod tests {
     #[test]
     fn rows_for_variables_no_longer_found_are_not_lost_and_are_marked() {
         let gone = RawMappingRow {
-            device: "opc-plc".to_owned(),
+            device: "fixture-source".to_owned(),
             address: format!("nsu={PLC};s=Removed"),
             signal: "removed".to_owned(),
             ..RawMappingRow::default()
         };
         let merged = merge(
             vec![gone.clone()],
-            "opc-plc",
+            "fixture-source",
             &[],
             &[],
             &HashMap::new(),
@@ -1116,7 +1282,7 @@ mod tests {
         let back = variable("Removed", &["Removed"]);
         let again = merge(
             vec![marked.clone()],
-            "opc-plc",
+            "fixture-source",
             std::slice::from_ref(&back),
             &[],
             &HashMap::new(),
@@ -1129,7 +1295,7 @@ mod tests {
         };
         let cut = merge(
             vec![gone.clone()],
-            "opc-plc",
+            "fixture-source",
             &[],
             &[],
             &HashMap::new(),
@@ -1315,19 +1481,20 @@ mod tests {
 
     #[test]
     fn unreadable_variables_become_ignore_rows_with_a_reason() {
-        use opcua::types::StatusCode;
-        let unreadable = |id: &str| Skipped {
-            node: format!("nsu={PLC};s={id}"),
-            reason: SkipReason::AttributesUnreadable(StatusCode::BadSecurityModeInsufficient),
+        let unreadable = |id: &str| BrowseIssue {
+            resource: format!("source/{id}"),
+            address: Some(format!("nsu={PLC};s={id}")),
+            reason: "Read access denied by source".into(),
         };
-        let folder = Skipped {
-            node: "ns=9;i=1".to_owned(),
-            reason: SkipReason::BrowseFailed(StatusCode::BadUserAccessDenied),
+        let folder = BrowseIssue {
+            resource: "opaque-folder".into(),
+            address: None,
+            reason: "Folder discovery denied".into(),
         };
         let skipped = [unreadable("Secret"), folder, unreadable("Other")];
         let merged = merge(
             Vec::new(),
-            "opc-plc",
+            "fixture-source",
             &found(),
             &skipped,
             &HashMap::new(),
@@ -1337,13 +1504,9 @@ mod tests {
         let row = &merged.rows[merged.rows.len() - 2];
         assert_eq!(row.address, format!("nsu={PLC};s=Secret"));
         assert_eq!(row.status, "ignore");
-        assert!(
-            row.reason.contains("BadSecurityModeInsufficient"),
-            "{}",
-            row.reason
-        );
+        assert!(row.reason.contains("Read access denied"), "{}", row.reason);
         assert_eq!(merged.not_listed.len(), 1);
-        assert!(merged.not_listed[0].contains("ns=9;i=1"));
+        assert!(merged.not_listed[0].contains("opaque-folder"));
         let bytes = write_mapping(&merged.rows).unwrap();
         assert_eq!(
             read_mapping(&bytes).unwrap().last().unwrap().reason,
@@ -1355,7 +1518,7 @@ mod tests {
     fn exporting_twice_adds_nothing() {
         let first = merge(
             Vec::new(),
-            "opc-plc",
+            "fixture-source",
             &found(),
             &[],
             &HashMap::new(),
@@ -1364,7 +1527,7 @@ mod tests {
         let bytes = write_mapping(&first.rows).unwrap();
         let second = merge(
             read_mapping(&bytes).unwrap(),
-            "opc-plc",
+            "fixture-source",
             &found(),
             &[],
             &HashMap::new(),
@@ -1382,8 +1545,6 @@ mod tests {
             format,
             out: out.map(PathBuf::from),
             keep: None,
-            root: None,
-            include_server: false,
         }
     }
 
@@ -1593,8 +1754,6 @@ mod tests {
             edge: None,
             out: out.cloned(),
             keep: keep.cloned(),
-            root: None,
-            include_server: false,
         };
         assert_eq!(kept_file(&config, &args(Some(&out), None)), None);
         std::fs::write(&beside, "").unwrap();

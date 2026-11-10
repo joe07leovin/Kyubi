@@ -1,0 +1,5 @@
+# Local reference gate, not a field-hardware guarantee. Owned by this package.
+values_per_second = 5
+warmup_ms = 2000
+measurement_ms = 5000
+conditions = "Loopback reference server; one UInt64 changing every 100 ms; source sampling 100 ms and queue 200; publishing 1000 ms; idle host pull 100 ms; warmed test-profile host and local NTFS WAL."

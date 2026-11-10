@@ -1,0 +1,11 @@
+{
+  "deadline_ms": 60000,
+  "request_timeout_ms": 30000,
+  "pages": 100,
+  "batch": 32,
+  "mixed": {
+    "maximum_run_ms": 120000,
+    "poll_ms": 100,
+    "window_records": 10000
+  }
+}

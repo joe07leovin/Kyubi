@@ -1,14 +1,27 @@
-"""Disposable source-v1 fixture: no network, device writes or host persistence."""
+"""Disposable source-v3 fixture: no network/device writes; optional TEMP setup effect."""
 import json
 import os
 import sys
 import time
 
-# source-v1 is UTF-8 even when the Windows console code page differs.
+# source-v3 is UTF-8 even when the Windows console code page differs.
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 mode = sys.argv[1]
 channels = []
+stopped = False
+purpose = "collect"
+
+
+def preparation_digest():
+    if mode == "capabilities-setup-uncertain":
+        import hashlib
+        from pathlib import Path
+        material = Path(os.environ["KYUBI_ADAPTER_DATA_DIRECTORY"]) / "fixture-preparation"
+        if material.exists():
+            return hashlib.sha256(material.read_bytes()).hexdigest()
+    return "33" * 32
+
 for line in sys.stdin:
     request = json.loads(line)
     operation = request["operation"]
@@ -17,13 +30,88 @@ for line in sys.stdin:
         raise RuntimeError("ambient environment was inherited")
     if kind == "describe":
         result = {"kind": "described", "id": "source-fixture", "version": "1.0.0",
-                  "capabilities": ["read", "browse"],
+                  "capabilities": ((["read", "browse", "history", "setup"] + (["subscribe"] if mode.startswith("capabilities-events") else [])) if mode.startswith("capabilities") else ["read", "browse"]),
                   "protocols": [{"namespace": "fixture"}]}
     elif kind == "open":
         channels = operation["channels"]
-        result = {"kind": "opened"}
+        purpose = operation.get("purpose", "collect")
+        result = {"kind": "opened", "link": "connecting" if mode == "capabilities-events-notices" else "up"}
     elif kind == "browse":
-        result = {"kind": "browsed", "channels": channels, "next": None}
+        found = (channels or [{"protocol": {"namespace": "fixture"}, "address": "s=fixture:exact", "encoding": "u64be"}]) if mode.startswith("capabilities") else channels
+        if len(sys.argv) > 2 and sys.argv[2] == "channel-options":
+            found = [dict(channel, settings={"read_option": ""}) if "settings" not in channel else channel for channel in found]
+        result = {"kind": "browsed", "channels": found, "next": None, "complete": True}
+        if mode == "capabilities-browse-limited":
+            result["complete"] = False
+        if mode == "capabilities-browse-contradictory":
+            result["next"] = "unexpected-next"
+        if mode.startswith("capabilities"):
+            result["names"] = [{"channel": channel, "name": "adapter name", "display_name": "Human browse label", "path": ["source folder"], "properties": {"Source type": "fixture scalar"}} for channel in found]
+        if mode.startswith("capabilities"):
+            for named in result["names"]:
+                named["hints"] = {"parent_type": "fixture-machine", "unit": "bar", "range": [-1.5, 100.0]}
+        if mode == "capabilities-browse-issues":
+            result["issues"] = [
+                {"resource": "restricted resource", "address": "opaque:restricted", "reason": "Read access denied"},
+                {"resource": "restricted folder", "address": None, "reason": "Discovery access denied"},
+            ]
+            result["complete"] = False
+        if mode == "capabilities-browse-invalid-hints":
+            result["names"][0]["hints"]["range"] = [10.0, -10.0]
+        if mode == "capabilities-browse-issue-budget":
+            result["issues"] = [{"resource": "restricted", "address": None, "reason": "Denied"}] * operation["limit"]
+        if mode == "capabilities-invalid-name":
+            result["names"][0]["channel"] = dict(found[0], address="unrequested")
+    elif kind == "history":
+        query = operation["query"]
+        if mode == "capabilities-history-stall":
+            time.sleep(60)
+        channel = query["channel"]
+        sample = {"channel": channel, "payload": [0] * 8, "source_time_ms": query["start_ms"], "quality": 1, "status": 0}
+        if mode == "capabilities-history-invalid":
+            sample["source_time_ms"] = query["end_ms"]
+        result = {"kind": "history", "page": {"eligibility": "supported", "samples": [sample], "next": None, "complete": True}}
+    elif kind == "validate":
+        result = {"kind": "validated", "report": {"summary": "Fixture validation only", "details": [["Scope", "No device mutation"]]}}
+    elif kind == "review_setup":
+        result = {"kind": "setup_reviewed", "review": {"digest": preparation_digest(), "report": {"summary": "Fixture preparation review", "details": []}}}
+    elif kind == "confirm_setup":
+        approved = operation["digest"] == preparation_digest()
+        if approved and mode == "capabilities-setup-uncertain":
+            from pathlib import Path
+            material = Path(os.environ["KYUBI_ADAPTER_DATA_DIRECTORY"]) / "fixture-preparation"
+            with material.open("ab") as effect:
+                effect.write(b"disposable local effect\n")
+                effect.flush()
+                os.fsync(effect.fileno())
+            sys.exit(0)  # Local effect occurred, but its response was lost.
+        result = ({"kind": "setup_confirmed", "report": {"summary": "Fixture preparation confirmed", "details": []}}
+                  if approved else {"kind": "failed", "reason": "configuration"})
+    elif kind == "stop_intake":
+        stopped = True
+        result = {"kind": "intake_stopped"}
+    elif kind == "read" and mode.startswith("capabilities-events"):
+        channel = dict(channels[0])
+        if mode == "capabilities-events-read-delay" and not stopped:
+            time.sleep(0.1)
+        sample = {"channel": channel, "payload": list((99 if stopped else 7).to_bytes(8, "big")), "source_time_ms": 123, "quality": 1, "status": 0}
+        if mode == "capabilities-events-type-change" and not stopped:
+            sample["channel"] = dict(channel, encoding="f64be")
+            import struct
+            sample["payload"] = list(struct.pack(">d", 2.5))
+        gap = {"kind": "gap", "channel": channel, "cause": 3, "last_seen_ms": 100, "detected_at_ms": 123}
+        events = ([] if stopped else [gap]) + [{"kind": "reading", "selected": channel, "sample": sample}]
+        if mode == "capabilities-events-notices" and not stopped:
+            events = [
+                {"kind": "notice", "notice": {"kind": "server_certificate_rejected", "thumbprint": "11" * 20, "file": "public-certificate.der"}},
+                {"kind": "notice", "notice": {"kind": "connection_failure"}},
+                {"kind": "notice", "notice": {"kind": "alarm_overflow", "count": 2}},
+            ] + events
+        if mode == "capabilities-events-foreign-selected":
+            events[-1]["selected"] = dict(channel, address="foreign")
+        if mode == "capabilities-events-invalid-gap":
+            events[0]["cause"] = 255
+        result = {"kind": "events", "events": events, "link": "up", "finished": stopped}
     elif kind == "read":
         if mode == "disconnect-once":
             marker = os.environ["KYUBI_TEST_DISCONNECT_MARKER"]
@@ -47,10 +135,12 @@ for line in sys.stdin:
             result["samples"].append({"channel": channel, "payload": [0] * 8,
                                       "source_time_ms": 124, "quality": 1, "status": 0})
     elif kind == "close":
-        result = {"kind": "closed"}
+        result = ({"kind": "failed", "reason": "configuration"}
+                  if mode.startswith("capabilities-events") and purpose == "collect" and not stopped
+                  else {"kind": "closed"})
     else:
         raise RuntimeError("unexpected operation")
-    reply = {"version": 1, "request_id": request["request_id"], "result": result}
+    reply = {"version": 3, "request_id": request["request_id"], "result": result}
     if mode == "correlation" and kind == "read":
         reply["request_id"] += 1
     if mode == "version" and kind == "read":

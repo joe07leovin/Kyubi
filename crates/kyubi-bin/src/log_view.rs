@@ -290,21 +290,16 @@ impl Names {
 
     /// Build names against the runtime's already-pinned configuration.
     pub(crate) fn from_channels(config: &Path, channels: &Channels) -> Self {
-        let configured: Vec<SourceChannel> =
-            channels.mapping_catalog.clone().unwrap_or_else(|| {
-                channels
-                    .opcua
-                    .devices
-                    .iter()
-                    .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-                    .collect()
-            });
+        let configured = channels
+            .mapping_catalog
+            .clone()
+            .unwrap_or_else(|| crate::workspace::sources(channels));
         let mut names = Self {
             mapped: HashMap::new(),
             channels: configured.iter().map(|c| (c.id(), c.clone())).collect(),
         };
         if let Err(e) = names.load_mapping(config, channels, &configured) {
-            eprintln!("kyubi: showing the PLC's names: {e:#}");
+            eprintln!("kyubi: showing original source names: {e:#}");
         }
         names
     }
@@ -318,10 +313,10 @@ impl Names {
         let store = crate::state::store(config);
         let held = crate::mapping_bundle::current(&store)?;
         for mapping in mappings_at(&held.mapping, channels, configured)? {
-            let name = mapping.path.as_ref().map_or_else(
-                || mapping.address.as_str().to_owned(),
-                ToString::to_string,
-            );
+            let name = mapping
+                .path
+                .as_ref()
+                .map_or_else(|| mapping.address.as_str().to_owned(), ToString::to_string);
             self.mapped.insert(
                 (
                     mapping.device.as_str().to_owned(),
@@ -1097,7 +1092,7 @@ mod tests {
     fn channel(tag: &str, encoding: PayloadEncoding) -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc-1").unwrap(),
-            adapter: "opcua".into(),
+            adapter: "fixture".into(),
             address: ChannelAddress::new(format!("nsu=urn:x;s={tag}")).unwrap(),
             encoding,
         }
@@ -1206,7 +1201,7 @@ mod tests {
     }
 
     #[test]
-    fn last_n_shows_the_newest_with_value_quality_and_the_plc_name() {
+    fn last_n_shows_the_newest_with_value_quality_and_the_exact_source_address() {
         let dir = tempfile::tempdir().unwrap();
         let reader = log(dir.path());
         let text = shown(
@@ -1221,10 +1216,35 @@ mod tests {
         assert_eq!(lines.len(), 2, "{text}");
         assert!(lines[0].contains("GAP: silence"), "{text}");
         assert!(
-            lines[1].contains("plc-1/Tank.Level")
+            lines[1].contains("plc-1/nsu=urn:x;s=Tank.Level")
                 && lines[1].contains("14  [uncertain (0x40000000)]")
                 && lines[1].contains("1970-01-01 00:00:10.000"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn gap_names_use_package_sources_and_retained_disabled_catalogues() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("channels.toml");
+        let text = format!(
+            "[edge]\nid = \"names-test\"\nstate_dir = {}\n",
+            toml::Value::String(dir.path().join("state").to_string_lossy().into_owned())
+        );
+        std::fs::write(&config, &text).unwrap();
+        let mut snapshot = Channels::parse_for_tests(&text);
+        let selected = channel("Exact.Source", PayloadEncoding::F64Be);
+        let expected = format!("{}/{}", selected.device, selected.address);
+        snapshot.installed_channels.push(selected.clone());
+        assert_eq!(
+            Names::from_channels(&config, &snapshot).name_of_id(&selected.id()),
+            (expected.clone(), None)
+        );
+        snapshot.installed_channels.clear();
+        snapshot.mapping_catalog = Some(vec![selected.clone()]);
+        assert_eq!(
+            Names::from_channels(&config, &snapshot).name_of_id(&selected.id()),
+            (expected, None)
         );
     }
 
@@ -1312,7 +1332,7 @@ mod tests {
         assert_eq!(v(PayloadEncoding::Bool, &[1]), "true");
         assert_eq!(v(PayloadEncoding::Utf8, b"hi"), "hi");
         assert_eq!(v(PayloadEncoding::F64Be, &1.5_f64.to_be_bytes()), "1.5");
-        // OPC UA Variant: a Double (type 11), little-endian.
+        // Opaque tagged bytes retain their tag and original byte order.
         let mut double = vec![11];
         double.extend_from_slice(&2.5_f64.to_le_bytes());
         assert_eq!(v(PayloadEncoding::Bytes, &double), "0x0b0000000000000440");
@@ -1327,18 +1347,13 @@ mod tests {
     fn the_log_folder_is_the_flag_then_the_configuration_then_data_raw() {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("channels.toml");
-        let device = "[[opcua.device]]\nid = \"p\"\nendpoint = \"opc.tcp://a:1\"\nsecurity = { mode = \"none\", acknowledge_insecure = true }\n";
-        std::fs::write(
-            &config,
-            format!("[edge]\nid = \"e\"\nlog_dir = \"/var/raw\"\n{device}"),
-        )
-        .unwrap();
+        std::fs::write(&config, "[edge]\nid = \"e\"\nlog_dir = \"/var/raw\"\n").unwrap();
         assert_eq!(log_dir(&config, None), PathBuf::from("/var/raw"));
         assert_eq!(
             log_dir(&config, Some(Path::new("/other"))),
             PathBuf::from("/other")
         );
-        std::fs::write(&config, format!("[edge]\nid = \"e\"\n{device}")).unwrap();
+        std::fs::write(&config, "[edge]\nid = \"e\"\n").unwrap();
         assert_eq!(log_dir(&config, None), PathBuf::from("data/raw"));
         assert_eq!(
             log_dir(&dir.path().join("none.toml"), None),

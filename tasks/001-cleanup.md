@@ -1,5 +1,5 @@
 # 001 — Replace the heavy process with WANT.md + tasks/
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: remove the process documents; leave only WANT.md, rules.md and tasks/ as the workflow.
@@ -58,3 +58,10 @@ Unblocked by Claude: settings.rs was a stale index stat only (worktree hash == i
 f6dc1fe). `git add` refreshed it; `git status` now shows only the expected files. Proceed.
 Verdict: REDO (user decided 2026-11-09)
 Fixes: 1. Patent notes: link-only fix allowed, see step 5. 2. Grep check now excludes tasks/.
+
+Review of a26c0b6:
+Verdict: DONE
+All three Check commands pass (grep empty, diff --check empty, no crates/ files; only
+non-.md entry is the deleted prototype .html). rules.md matches exactly; the 4 entry files
+match; README 55 lines, links resolve; patent diff is link-only with "(git aa90bf2)".
+git status shows only tools/local-demo.ps1. WANT.md "Working now" unchanged.

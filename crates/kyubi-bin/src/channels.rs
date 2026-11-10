@@ -1,10 +1,9 @@
-//! Reading `channels.toml`: this edge's id, the `[opcua]` section and `[backfill]`.
+//! Reading collector identity, installed sources and backfill settings.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_connectors::opcua::{OpcUaConfig, OpcUaSection};
 use kyubi_core::{DEFAULT_DEDUPE_SKEW, EdgeId, Isa95Segment, Standard, Standards};
 use serde::Deserialize;
 
@@ -38,8 +37,6 @@ pub struct Channels {
     pub dedupe_skew: Duration,
     /// Whether the existing connection file explicitly owns this override.
     pub dedupe_override: bool,
-    /// The OPC UA devices.
-    pub opcua: OpcUaConfig,
     /// `[kokonoe]` when `enabled = true` (ADR 0018); `None` means Kokonoe is off.
     pub kokonoe: Option<crate::kokonoe_config::KokonoeConfig>,
 }
@@ -49,12 +46,17 @@ pub const DEFAULT_LOG_DIR: &str = "data/raw";
 
 /// The file as written.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ChannelsFile {
     edge: Option<EdgeSection>,
     #[serde(default)]
-    backfill: BackfillSection,
+    source: Vec<kyubi_core::installed_sources::InstalledConnection>,
     #[serde(default)]
-    opcua: OpcUaSection,
+    runtime: Vec<kyubi_core::installed_sources::RuntimeProfile>,
+    #[serde(default)]
+    json_ingress: Option<kyubi_ingest_json::server_settings::JsonIngressSettings>,
+    #[serde(default)]
+    backfill: BackfillSection,
     kokonoe: Option<crate::kokonoe_config::KokonoeSection>,
 }
 
@@ -118,6 +120,9 @@ impl Channels {
 
     pub(crate) fn parse(text: &str) -> anyhow::Result<Self> {
         let file: ChannelsFile = kyubi_config::input::parse_toml(text)?;
+        if let Some(settings) = file.json_ingress {
+            settings.validate().map_err(anyhow::Error::msg)?;
+        }
         let site = file
             .edge
             .as_ref()
@@ -155,9 +160,23 @@ impl Channels {
             .edge
             .map(|edge| EdgeId::new(edge.id.as_str()).map_err(|e| anyhow!("[edge] id: {e}")))
             .transpose()?;
+        let installed = kyubi_core::installed_sources::InstalledSources {
+            connections: file.source,
+            runtimes: file.runtime,
+            submitted: String::new(),
+        };
+        let installed_channels = installed
+            .connections
+            .iter()
+            .filter(|source| source.enabled)
+            .map(|source| source.declared_channels().map_err(anyhow::Error::msg))
+            .collect::<anyhow::Result<Vec<_>>>()?
+            .into_iter()
+            .flatten()
+            .collect();
         Ok(Self {
-            installed: Default::default(),
-            installed_channels: Vec::new(),
+            installed,
+            installed_channels,
             mapping_catalog: None,
             edge,
             site,
@@ -174,7 +193,6 @@ impl Channels {
                 .map_or(DEFAULT_DEDUPE_SKEW, |ms| {
                     Duration::from_millis(u64::from(ms))
                 }),
-            opcua: file.opcua.validate()?,
             kokonoe: match file.kokonoe {
                 Some(section) => section.validate()?,
                 None => None,
@@ -234,7 +252,7 @@ mod tests {
             format!("[edge]\nid = \"e\"\nsite = [\"{marker}\"]\n"),
             format!("[edge]\nid = \"e\"\n{marker} = true\n"),
             format!("[edge]\nid = \"e\"\nsite = \"{marker}\n"),
-            format!("# é\r\n[edge]\r\nid = \"e\"\r\nsite = [\"{marker}\"]\r\n"),
+            format!("# Ã©\r\n[edge]\r\nid = \"e\"\r\nsite = [\"{marker}\"]\r\n"),
         ] {
             let error = Channels::parse(&text).unwrap_err();
             for rendered in [
@@ -251,12 +269,7 @@ mod tests {
         }
     }
 
-    const DEVICE: &str = r#"
-[[opcua.device]]
-id = "plc-a"
-endpoint = "opc.tcp://a:4840"
-security = { mode = "none", acknowledge_insecure = true }
-"#;
+    const DEVICE: &str = "";
 
     #[test]
     fn the_edge_id_comes_from_the_file() {
@@ -323,7 +336,7 @@ security = { mode = "none", acknowledge_insecure = true }
         std::fs::copy(&shipped, &path).unwrap();
         let channels = Channels::load(&path).unwrap();
         assert_eq!(channels.edge_id(None).unwrap().as_str(), "edge-dev");
-        assert_eq!(channels.opcua.devices[0].id.as_str(), "opc-plc");
+        assert!(channels.installed.connections.is_empty());
     }
 
     #[test]

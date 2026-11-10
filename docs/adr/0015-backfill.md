@@ -1,5 +1,11 @@
 # ADR 0015: Backfill (M2c)
 
+> Task 004 amendment: the collector now uses independent installed-package
+> History sessions. The historical in-process collector tests named below were
+> retired with that reader path. Focused neutral recovery tests and the unchanged
+> package capability/WAL suite qualify the current implementation.
+
+
 > **Current reading (2026-11-08):** Native historical recovery, gap linkage and bounded pending-
 > key confirmation implemented; later admission amendment refines original eviction assumptions.
 > Source history capability and secure-history/hardware qualification are not universal.

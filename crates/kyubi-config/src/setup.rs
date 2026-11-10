@@ -156,6 +156,22 @@ pub fn declaration_json(
         .map_err(|_| SetupDocumentError::Invalid("descriptor schema is invalid".into()))?;
     admitted(declaration, bytes, max_bytes)
 }
+
+/// Admit setup metadata from a verified installed manifest through the same
+/// bounded codec and validation as independently supplied declarations.
+/// This does not authorize executing the package or activating a connection.
+pub fn installed_declaration(
+    adapter: SetupAdapter,
+    max_bytes: std::num::NonZeroUsize,
+) -> Result<Declaration, SetupDocumentError> {
+    let model = SetupDeclaration {
+        format_version: DECLARATION_VERSION,
+        adapter,
+    };
+    let bytes = serde_json::to_vec(&model)
+        .map_err(|_| SetupDocumentError::Invalid("descriptor cannot be encoded".into()))?;
+    declaration_json(&bytes, max_bytes)
+}
 /// Normalize CRLF to LF for portable metadata identity. All other bytes remain
 /// significant. This is not a package signature or execution permission.
 pub fn declaration_digest(bytes: &[u8]) -> Hash32 {

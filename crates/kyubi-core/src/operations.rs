@@ -2,7 +2,8 @@
 use crate::{DeviceId, SeqId, TimestampMs};
 use std::time::Duration;
 /// Adapter-observed transport/session state; idle values do not change this state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LinkState {
     /// A connection attempt is in progress.
     Connecting,

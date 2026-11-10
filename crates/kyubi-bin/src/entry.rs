@@ -13,6 +13,7 @@ mod demo_plant;
 mod demo_reset;
 mod equipment_templates;
 mod inspect;
+mod kokonoe_config;
 mod log_view;
 mod mapping_bundle;
 mod mapping_commit;
@@ -32,18 +33,18 @@ mod run;
 mod run_alarms;
 mod run_backfill;
 mod run_business;
+mod run_history;
+mod run_kokonoe;
+mod run_recovery;
 mod run_reload;
 mod run_sources;
-mod run_kokonoe;
 mod settings;
 mod state;
 mod style;
-mod kokonoe_config;
 mod workspace;
 mod workspace_context;
 
 use std::process::ExitCode;
-use std::time::Duration;
 
 use clap::{CommandFactory as _, FromArgMatches};
 use cli::{
@@ -63,6 +64,98 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+// Only composition constructs the concrete package host. Application workers
+// receive the segregated factory port and own their mutable source sessions.
+fn package_factory(
+    config: &std::path::Path,
+    edge: kyubi_core::EdgeId,
+    policy: kyubi_core::configuration::ConfigurationPolicy,
+) -> anyhow::Result<std::sync::Arc<kyubi_source_process::Factory>> {
+    use kyubi_core::{SourceError, adapter_source::*};
+    use std::{ffi::OsString, sync::Arc};
+    let state = std::path::absolute(state::dir(config))?;
+    let admission = Arc::new(kyubi_process::Admission::new(
+        policy.runtime.max_source_workers,
+    )?);
+    Ok(Arc::new(kyubi_source_process::Factory::new(
+        move |instance, draft, purpose| {
+            let prepare = || -> anyhow::Result<kyubi_source_process::Host> {
+                let id = kyubi_core::DeviceId::new(&instance.id)?;
+                let launch = kyubi_config::installed_sources::resolve_instance(
+                    &state,
+                    instance,
+                    policy.packages,
+                    policy.admission.max_capacity,
+                )
+                .map_err(anyhow::Error::msg)?;
+                let directory = state
+                    .join("adapter-data")
+                    .join(&launch.package.manifest.id)
+                    .join(id.as_str());
+                let mut environment =
+                    kyubi_config::installed_sources::environment(&directory.join("temporary"))
+                        .map_err(anyhow::Error::msg)?;
+                environment.insert(COLLECTOR_ID_ENV.into(), OsString::from(edge.as_str()));
+                environment.insert(SOURCE_ID_ENV.into(), OsString::from(id.as_str()));
+                environment.insert(DATA_DIRECTORY_ENV.into(), directory.into_os_string());
+                environment.insert(
+                    SECURITY_POLICY_ENV.into(),
+                    serde_json::to_string(&instance.security)?.into(),
+                );
+                environment.insert(
+                    MANIFEST_BYTES_ENV.into(),
+                    policy.packages.document_bytes.to_string().into(),
+                );
+                let p = &instance.policy;
+                let credentials = if purpose == kyubi_source_process::InvocationPurpose::Setup {
+                    None
+                } else {
+                    Some(kyubi_security::credentials::capture(
+                        &launch.package.manifest.credentials,
+                        draft.ok_or_else(|| {
+                            anyhow::anyhow!("Package operation requires captured settings")
+                        })?,
+                        &kyubi_security::credentials::EnvironmentCredentials,
+                        p.request_bytes,
+                    )?)
+                };
+                let host = kyubi_source_process::Host::new(
+                    kyubi_process::ProcessSpec {
+                        executable: launch.executable,
+                        arguments: launch.arguments,
+                        environment,
+                    },
+                    launch.package,
+                    kyubi_source_process::Limits {
+                        request_timeout_ms: p.request_timeout_ms,
+                        close_timeout_ms: p.close_timeout_ms,
+                        request_bytes: p.request_bytes,
+                        response_bytes: p.response_bytes,
+                        io_buffer_bytes: p.io_buffer_bytes,
+                        channels: p.channels,
+                        values: p.values,
+                        payload_bytes: p.payload_bytes,
+                        cursor_bytes: p.cursor_bytes,
+                    },
+                    admission.clone(),
+                )?;
+                Ok(match credentials {
+                    Some(values) => host.with_credentials(values),
+                    None => host,
+                })
+            };
+            // Do not propagate executable paths, endpoint strings or credential
+            // provider diagnostics through a shared source-error message.
+            prepare().map_err(|_| {
+                SourceError::Configuration(
+                    "Package preparation failed; review the pinned runtime, package and settings"
+                        .into(),
+                )
+            })
+        },
+    )))
 }
 
 /// An error for a person: the message and its causes on one line, without the operating system's
@@ -106,30 +199,32 @@ fn run() -> anyhow::Result<()> {
     if let Some(dir) = &cli.state {
         state::set_override(dir.clone());
     }
-    // Only commands that open OPC UA sessions leave those folders, and only they clean up: a
-    // read-only command removes nothing.
-    if matches!(
-        cli.command,
-        Some(
-            Command::Open { .. }
-                | Command::Browse(_)
-                | Command::Run(_)
-                | Command::Mapping(MappingCommand::Export(_))
-                | Command::Workspace(cli::WorkspaceCommand::Open { .. })
-        )
-    ) {
-        let policy = settings::load(&cli.config)?.policy.presentation;
-        remove_stale_insecure_folders(Duration::from_millis(policy.stale_temp_ms.get()));
-    }
     match &cli.command {
-        Some(Command::Connections(args)) => connections::command(&cli.config, args),
+        Some(Command::Connections(args)) => {
+            connections::command(&cli.config, args, |config, edge, policy| {
+                let factory = package_factory(config, edge, policy)?;
+                Ok(connections::ProbeServices {
+                    source: factory.clone(),
+                    browse: factory.clone(),
+                    setup: factory,
+                })
+            })
+        }
         Some(Command::Adapters(args)) => adapters::command(&cli.config, args),
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
         Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
         Some(Command::Status { json }) => operations::status(&cli.config, *json),
-        Some(Command::Open { by, setup_draft }) => {
-            workspace::ui::open_with_setup(&cli.config, by.clone(), setup_draft.as_deref())
-        }
+        Some(Command::Open { by, setup_draft }) => workspace::ui::open_with_setup(
+            &cli.config,
+            by.clone(),
+            setup_draft.as_deref(),
+            |edge, policy| {
+                package_factory(&cli.config, edge, policy).map(|factory| workspace::ui::Services {
+                    browse: factory.clone(),
+                    setup: factory,
+                })
+            },
+        ),
         Some(Command::Export { file }) => workspace::ui::export_book(&cli.config, file),
         Some(Command::ExportParquet {
             log,
@@ -164,7 +259,12 @@ fn run() -> anyhow::Result<()> {
             workspace::ui::import_book(&cli.config, args)
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Open { by })) => {
-            workspace::ui::open(&cli.config, by.clone())
+            workspace::ui::open(&cli.config, by.clone(), |edge, policy| {
+                package_factory(&cli.config, edge, policy).map(|factory| workspace::ui::Services {
+                    browse: factory.clone(),
+                    setup: factory,
+                })
+            })
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Export { out })) => {
             workspace::export(&cli.config, out)
@@ -175,17 +275,32 @@ fn run() -> anyhow::Result<()> {
         Some(Command::Workspace(cli::WorkspaceCommand::Settings(command))) => {
             workspace::component_settings_command(&cli.config, command)
         }
-        Some(Command::Workspace(cli::WorkspaceCommand::AddConnection {
-            proposal,
-            confirm_base,
-        })) => workspace::ui::add_first_connection(&cli.config, proposal, confirm_base.as_deref()),
-        Some(Command::Browse(args)) => browse::run(&cli.config, args),
-        Some(Command::Run(args)) => run::run(&cli.config, args),
+        Some(Command::Browse(args)) => browse::run(&cli.config, args, |edge, policy| {
+            package_factory(&cli.config, edge, policy).map(|factory| {
+                factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
+            })
+        }),
+        Some(Command::Run(args)) => run::run(&cli.config, args, |config, edge, policy| {
+            package_factory(config, edge, policy).map(|factory| run::ReadServices {
+                source: factory.clone(),
+                history: factory,
+            })
+        }),
         Some(Command::Read(args)) => log_view::read(&cli.config, args),
         Some(Command::Verify(args)) => log_view::verify(&cli.config, args),
-        Some(Command::Cert(CertCommand::Create(args))) => cert::create(&cli.config, args),
+        Some(Command::Cert(CertCommand::Create(args))) => {
+            cert::create(&cli.config, args, |edge, policy| {
+                package_factory(&cli.config, edge, policy).map(|factory| {
+                    factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>
+                })
+            })
+        }
         Some(Command::Mapping(MappingCommand::Export(args))) => {
-            mapping_export::run(&cli.config, args)
+            mapping_export::run(&cli.config, args, |edge, policy| {
+                package_factory(&cli.config, edge, policy).map(|factory| {
+                    factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
+                })
+            })
         }
         Some(Command::Mapping(MappingCommand::Check(args))) => {
             mapping_import::check(&cli.config, args)
@@ -212,21 +327,5 @@ fn run() -> anyhow::Result<()> {
             eprintln!("{}", Cli::command().render_help());
             std::process::exit(2);
         }
-    }
-}
-
-fn remove_stale_insecure_folders(max_age: Duration) {
-    let done = kyubi_connectors::opcua::remove_stale_insecure_folders(max_age);
-    for path in &done.removed {
-        tracing::info!(
-            "removed a stale OPC UA certificate folder: {}",
-            path.display()
-        );
-    }
-    for (path, error) in &done.failed {
-        tracing::warn!(
-            "cannot remove a stale OPC UA certificate folder {}: {error}",
-            path.display()
-        );
     }
 }

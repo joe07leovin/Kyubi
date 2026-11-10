@@ -1,2 +1,5 @@
 crates/kyubi-connectors/src/opcua/setup.toml text eol=lf
+crates/kyubi-connectors/src/opcua/setup-base.toml text eol=lf
+crates/kyubi-connectors/src/opcua/sdk-activation.txt text eol=lf
+crates/kyubi-opcua-common/src/native-sdk-policy.toml text eol=lf
 crates/kyubi-connectors/tests/fixtures/setup-pre-sdk-sharing.toml text eol=lf
