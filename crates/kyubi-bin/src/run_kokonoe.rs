@@ -36,21 +36,21 @@ use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
 use kyubi_core::{
-    ChannelId, ChannelMapping, EdgeId, LogId, MappingVersion, PayloadEncoding, PointPath,
-    SourceChannel, SparkplugFace, SparkplugId, SparkplugMap, SparkplugPoint, TopicMap, TopicTree,
-    UnitOfMeasure, KokonoeProjection, KokonoeTransport,
+    ChannelId, ChannelMapping, EdgeId, KokonoeProjection, KokonoeTransport, LogId, MappingVersion,
+    PayloadEncoding, PointPath, SourceChannel, SparkplugFace, SparkplugId, SparkplugMap,
+    SparkplugPoint, TopicMap, TopicTree, UnitOfMeasure,
 };
+use kyubi_core::{LogReplay, LogReplaySource};
 use kyubi_mqtt::{
-    Credentials, FaceReport, FaceTiming, JsonStart, MqttKokonoeTransport, MqttKokonoeTransportBuilder,
-    PositionFile, PublisherConfig, SparkplugPublisher, StateSizes, TlsOptions, KokonoePublisher,
-    run_json_face, run_sparkplug_face,
+    Credentials, FaceReport, FaceTiming, JsonStart, KokonoePublisher, MqttKokonoeTransport,
+    MqttKokonoeTransportBuilder, PositionFile, PublisherConfig, SparkplugPublisher, StateSizes,
+    TlsOptions, run_json_face, run_sparkplug_face,
 };
-use kyubi_wal::WalReader;
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::channels::Channels;
-use crate::kokonoe_config::{Selection, KokonoeConfig};
+use crate::kokonoe_config::{KokonoeConfig, Selection};
 
 /// The folder under the state folder.
 pub(crate) const DIR: &str = "kokonoe";
@@ -63,7 +63,8 @@ const SET_END: &str = "end";
 
 type FaceFuture = Pin<Box<dyn Future<Output = FaceReport> + Send>>;
 /// Starts one face, given its own log reader and the shutdown token.
-pub(crate) type Launch = Box<dyn FnOnce(WalReader, CancellationToken) -> FaceFuture + Send>;
+pub(crate) type Launch =
+    Box<dyn FnOnce(Box<dyn LogReplay>, CancellationToken) -> FaceFuture + Send>;
 
 /// The faces to start, built before the runtime starts.
 pub(crate) struct Prepared {
@@ -388,11 +389,12 @@ fn json_face_with_settings<T: KokonoeTransport + 'static>(
     policy: kyubi_core::configuration::PublishingPolicy,
     settings: kyubi_mqtt::MqttSettings,
 ) -> anyhow::Result<Launch> {
-    let publisher =
-        KokonoePublisher::open_with_settings(transport, projection, position, log, config, settings)
-            .map_err(|e| anyhow!("kokonoe json: {e}"))?
-            .with_status(status_topic)
-            .with_idle_ack(policy.idle_ack_ms);
+    let publisher = KokonoePublisher::open_with_settings(
+        transport, projection, position, log, config, settings,
+    )
+    .map_err(|e| anyhow!("kokonoe json: {e}"))?
+    .with_status(status_topic)
+    .with_idle_ack(policy.idle_ack_ms);
     Ok(Box::new(move |reader, stop| {
         Box::pin(run_json_face(
             publisher,
@@ -442,6 +444,9 @@ fn sparkplug_face_with_settings<T: KokonoeTransport + 'static>(
         SparkplugPublisher::open_with_settings(transport, face, position, log, config, settings)
             .map_err(|e| anyhow!("kokonoe sparkplug: {e}"))?
             .with_idle_ack(policy.idle_ack_ms);
+    // Birth timestamps are wall-clock metadata; deterministic in transport fixtures.
+    #[cfg(test)]
+    let publisher = publisher.with_clock(|| kyubi_core::TimestampMs::new(0));
     Ok(Box::new(move |reader, stop| {
         Box::pin(run_sparkplug_face(
             publisher,
@@ -464,6 +469,7 @@ pub(crate) struct Pinned {
     mappings: Vec<ChannelMapping>,
     metrics: Option<Arc<crate::ops_metrics::Metrics>>,
     policy: kyubi_core::configuration::PublishingPolicy,
+    positions: Option<PathBuf>,
 }
 impl Pinned {
     pub fn capture_startup(
@@ -486,6 +492,7 @@ impl Pinned {
                     .flatten()
                     .and_then(|n| n.parse().ok()),
                 mappings: Vec::new(),
+                positions: None,
                 metrics: None,
                 policy: Default::default(),
             }
@@ -510,9 +517,15 @@ impl Pinned {
             path: path.into(),
             current,
             mappings,
+            positions: None,
             metrics: None,
             policy: Default::default(),
         })
+    }
+    /// A distinct publisher state root, without changing mapping lookup.
+    pub fn with_positions(mut self, directory: PathBuf) -> Self {
+        self.positions = Some(directory);
+        self
     }
     pub fn with_policy(mut self, policy: kyubi_core::configuration::PublishingPolicy) -> Self {
         self.policy = policy;
@@ -531,7 +544,10 @@ impl Pinned {
         let config_path = self.path.as_path();
         let current = self.current;
         let mappings = self.mappings.clone();
-        let dir = crate::state::dir(config_path).join(DIR);
+        let dir = self
+            .positions
+            .clone()
+            .unwrap_or_else(|| crate::state::dir(config_path).join(DIR));
         std::fs::create_dir_all(&dir)?;
         let store = crate::state::store(config_path);
         let pts = points(configured, &mappings);
@@ -632,7 +648,10 @@ fn on_born(
         if let Some((path, version)) = version {
             match write_version(&path, version) {
                 Ok(()) => {
-                    tracing::info!(version, "kokonoe recorded the mapping version of this birth");
+                    tracing::info!(
+                        version,
+                        "kokonoe recorded the mapping version of this birth"
+                    );
                 }
                 Err(e) => tracing::warn!("kokonoe could not record the mapping version: {e:#}"),
             }
@@ -713,13 +732,13 @@ pub(crate) struct KokonoeTasks {
 impl KokonoeTasks {
     /// Starts every face, each in its own task with its own reader. A
     /// panic is logged when it happens and never reaches ingest.
-    pub fn spawn(prepared: Prepared, reader: &WalReader) -> Self {
+    pub fn spawn(prepared: Prepared, reader: &dyn LogReplaySource) -> Self {
         let stop = CancellationToken::new();
         let faces = prepared
             .faces
             .into_iter()
             .map(|(name, launch)| {
-                let inner = tokio::spawn(launch(reader.clone(), stop.clone()));
+                let inner = tokio::spawn(launch(reader.reader(), stop.clone()));
                 let abort = inner.abort_handle();
                 let outer = tokio::spawn(async move {
                     match inner.await {

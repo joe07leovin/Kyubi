@@ -44,6 +44,12 @@ pub struct Cli {
 /// A one-off task.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Import acknowledged sealed evidence into a local replica.
+    #[command(subcommand)]
+    Replica(ReplicaCommand),
+    /// Publish sealed evidence without starting collection or command execution.
+    #[command(subcommand)]
+    Kokonoe(KokonoeCommand),
     /// Review installed-source connections and runtime profiles in the existing workspace revision.
     #[command(subcommand)]
     Connections(ConnectionsCommand),
@@ -1005,4 +1011,24 @@ mod interface_removal_tests {
             assert!(Cli::try_parse_from(command).is_ok());
         }
     }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ReplicaCommand {
+    /// Verify and import through the source ACKED head. Re-sends are idempotent.
+    Import {
+        #[arg(long)]
+        from: PathBuf,
+        #[arg(long)]
+        to: PathBuf,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum KokonoeCommand {
+    /// Run configured publishing faces from a verified, acknowledged local replica.
+    Run {
+        #[arg(long)]
+        replica: PathBuf,
+    },
 }

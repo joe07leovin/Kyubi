@@ -203,7 +203,7 @@ struct Totals {
 }
 
 /// Cancels `stop` on Ctrl+C or SIGTERM.
-async fn stop_on_signal(stop: CancellationToken) {
+pub(crate) async fn stop_on_signal(stop: CancellationToken) {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};

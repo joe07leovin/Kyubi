@@ -29,6 +29,7 @@ mod ontology_show;
 mod operations;
 mod ops_metrics;
 mod parquet_export;
+mod replica;
 mod run;
 mod run_alarms;
 mod run_backfill;
@@ -178,7 +179,7 @@ fn run() -> anyhow::Result<()> {
     }
     if !explicit_config
         && cli.command.is_some()
-        && !matches!(cli.command, Some(Command::ExportParquet { .. }))
+        && !matches!(cli.command, Some(Command::ExportParquet { .. } | Command::Replica(_)))
     {
         workspace_context::resolve(&mut cli)?;
     }
@@ -200,6 +201,12 @@ fn run() -> anyhow::Result<()> {
         state::set_override(dir.clone());
     }
     match &cli.command {
+        Some(Command::Replica(cli::ReplicaCommand::Import { from, to })) => {
+            replica::import_command(&cli.config, from, to)
+        }
+        Some(Command::Kokonoe(cli::KokonoeCommand::Run { replica })) => {
+            replica::run_command(&cli.config, replica)
+        }
         Some(Command::Connections(args)) => {
             connections::command(&cli.config, args, |config, edge, policy| {
                 let factory = package_factory(config, edge, policy)?;

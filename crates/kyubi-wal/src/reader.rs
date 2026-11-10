@@ -82,6 +82,18 @@ impl WalReader {
     /// up to the head recorded in `ACKED`.
     pub fn open_detached(config: WalConfig) -> Result<Self, OpenError> {
         let recovered = open_read_only(&config)?.recovered;
+        Ok(Self::from_detached(config, recovered))
+    }
+
+    /// Verify a complete import-mode replica before serving its ACKED range.
+    /// Unlike a live detached read, incomplete tails and missing ACKED are errors.
+    /// No files are repaired, truncated or quarantined.
+    pub fn open_replica(config: WalConfig) -> Result<Self, OpenError> {
+        let recovered = crate::recovery::open_replica_read_only(&config)?.recovered;
+        Ok(Self::from_detached(config, recovered))
+    }
+
+    fn from_detached(config: WalConfig, recovered: crate::Recovered) -> Self {
         let published = Published {
             segment_bytes: recovered
                 .segments
@@ -92,12 +104,12 @@ impl WalReader {
             index: recovered.index,
             acked: None,
         };
-        Ok(Self {
+        Self {
             inner: Arc::new(Inner {
                 config,
                 source: Source::Detached(Mutex::new(published)),
             }),
-        })
+        }
     }
 
     /// The log this reader serves.
@@ -368,5 +380,11 @@ impl LogReplay for WalReader {
 
     fn head(&self) -> Option<ChainHead> {
         self.durable_head().ok().flatten()
+    }
+}
+
+impl kyubi_core::LogReplaySource for WalReader {
+    fn reader(&self) -> Box<dyn kyubi_core::LogReplay> {
+        Box::new(self.clone())
     }
 }

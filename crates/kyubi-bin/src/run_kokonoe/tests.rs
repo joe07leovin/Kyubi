@@ -280,9 +280,219 @@ fn head(wal: &WalWriter<Sealing>) -> Option<SeqId> {
     wal.head().map(|h| h.id())
 }
 
+/// Both production face launchers consume the same read port, with byte-identical
+/// output from sealing and import storage. Only birth wall-clock time is fixed
+/// by the transport fixture; the sealed source times and evidence are unchanged.
+async fn publish_snapshot(
+    reader: &dyn kyubi_core::LogReplaySource,
+    last: SeqId,
+) -> Vec<Vec<(String, Vec<u8>, bool)>> {
+    let state = tempfile::tempdir().unwrap();
+    let json = Fake::new(Mode::Ok);
+    let spb = Fake::new(Mode::Ok);
+    let tasks = KokonoeTasks::spawn(
+        prepared(vec![
+            (
+                "json",
+                json_launch(json.clone(), state.path(), JsonStart::default()),
+            ),
+            ("sparkplug", spb_launch(spb.clone(), state.path())),
+        ]),
+        reader,
+    );
+    until("both faces persist the snapshot", || {
+        ["json.position", "sparkplug.position"].iter().all(|name| {
+            matches!(PositionFile::new(state.path().join(name)).load(&raw_log()), PositionLoad::Restored(Some(p)) if p == last)
+        })
+    }).await;
+    let reports = tasks.finish().await;
+    assert_eq!(reports.len(), 2);
+    for (_, report) in reports {
+        let report = report.unwrap();
+        assert!(report.drained && report.offline_acked);
+        assert_eq!(report.position, Some(last));
+    }
+    vec![json.sent(), spb.sent()]
+}
+
+#[tokio::test]
+async fn live_and_imported_replica_publish_identical_json_and_sparkplug_messages() {
+    let source = tempfile::tempdir().unwrap();
+    let replica = tempfile::tempdir().unwrap();
+    let mut wal = open_log(source.path()).await;
+    let envelopes = wal
+        .append(vec![
+            reading(&channel("A"), 1),
+            reading(&channel("A"), 2),
+            reading(&channel("A"), 3),
+        ])
+        .await
+        .unwrap();
+    wal.record_acked_head().await.unwrap();
+    let policy = crate::settings::bootstrap();
+    let imported = crate::replica::import(source.path(), replica.path(), policy, quiet())
+        .await
+        .unwrap();
+    assert_eq!(imported.imported, envelopes.len());
+    let repeated = crate::replica::import(source.path(), replica.path(), policy, quiet())
+        .await
+        .unwrap();
+    assert_eq!(repeated.imported, 0);
+    assert_eq!(repeated.already_present, envelopes.len());
+    let reader = crate::replica::open(replica.path(), policy).unwrap();
+    let last = envelopes.last().unwrap().id();
+    let live_messages = publish_snapshot(&wal.reader(), last).await;
+    let replica_messages = publish_snapshot(&reader, last).await;
+    assert_eq!(live_messages, replica_messages);
+    assert!(
+        live_messages[0]
+            .iter()
+            .any(|(t, _, _)| t.ends_with("/state"))
+    );
+    assert!(
+        live_messages[1]
+            .iter()
+            .any(|(t, _, _)| t.contains("/DDATA/"))
+    );
+    wal.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn replica_publish_and_import_stop_at_the_acknowledged_head() {
+    use kyubi_core::LogImport as _;
+    let source = tempfile::tempdir().unwrap();
+    let replica = tempfile::tempdir().unwrap();
+    let mut wal = open_log(source.path()).await;
+    let first = wal.append(vec![reading(&channel("A"), 1)]).await.unwrap();
+    wal.record_acked_head().await.unwrap();
+    let acked = std::fs::read(source.path().join(kyubi_wal::names::ACKED_FILE)).unwrap();
+    let tail = wal.append(vec![reading(&channel("A"), 99)]).await.unwrap();
+    wal.close().await.unwrap();
+    std::fs::write(source.path().join(kyubi_wal::names::ACKED_FILE), &acked).unwrap();
+    let policy = crate::settings::bootstrap();
+    assert_eq!(
+        crate::replica::import(source.path(), replica.path(), policy, quiet())
+            .await
+            .unwrap()
+            .imported,
+        1
+    );
+    let mut imported = kyubi_wal::WalWriter::<kyubi_wal::Importing>::open(
+        WalConfig::builder(replica.path(), raw_log(), LogMode::Import, quiet())
+            .build()
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    imported.import(tail).await.unwrap();
+    imported.close().await.unwrap();
+    std::fs::write(replica.path().join(kyubi_wal::names::ACKED_FILE), acked).unwrap();
+    let reader = crate::replica::open(replica.path(), policy).unwrap();
+    let messages = publish_snapshot(&reader, first[0].id()).await;
+    assert_eq!(reader.head().unwrap().id(), first[0].id());
+    let baseline_dir = tempfile::tempdir().unwrap();
+    let mut baseline = open_log(baseline_dir.path()).await;
+    baseline
+        .append(vec![reading(&channel("A"), 1)])
+        .await
+        .unwrap();
+    assert_eq!(
+        messages,
+        publish_snapshot(&baseline.reader(), first[0].id()).await
+    );
+    baseline.close().await.unwrap();
+}
+
 const NDEATH: &str = "spBv1.0/g/NDEATH/n";
 const NBIRTH: &str = "spBv1.0/g/NBIRTH/n";
 const STATUS: &str = "kokonoe-meta/e/_status";
+
+#[tokio::test]
+async fn replica_startup_refuses_missing_acked_and_damaged_segments_without_repair() {
+    let source = tempfile::tempdir().unwrap();
+    let mut wal = open_log(source.path()).await;
+    wal.append(vec![reading(&channel("A"), 1)]).await.unwrap();
+    wal.close().await.unwrap();
+    let policy = crate::settings::bootstrap();
+    for damage in ["missing ACKED", "tampered segment", "incomplete tail"] {
+        let destination = tempfile::tempdir().unwrap();
+        crate::replica::import(source.path(), destination.path(), policy, quiet())
+            .await
+            .unwrap();
+        let acked = destination.path().join(kyubi_wal::names::ACKED_FILE);
+        let segment = destination
+            .path()
+            .join(kyubi_wal::names::segment_file_name(SeqId::FIRST));
+        match damage {
+            "missing ACKED" => std::fs::remove_file(acked).unwrap(),
+            "tampered segment" => {
+                let mut bytes = std::fs::read(&segment).unwrap();
+                *bytes.last_mut().unwrap() ^= 1;
+                std::fs::write(&segment, bytes).unwrap();
+            }
+            _ => {
+                use std::io::Write as _;
+                std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&segment)
+                    .unwrap()
+                    .write_all(b"incomplete")
+                    .unwrap();
+            }
+        }
+        let snapshot = || -> std::collections::BTreeMap<_, _> {
+            std::fs::read_dir(destination.path())
+                .unwrap()
+                .map(|entry| {
+                    let path = entry.unwrap().path();
+                    (path.clone(), std::fs::read(path).unwrap())
+                })
+                .collect()
+        };
+        let before = snapshot();
+        assert!(
+            crate::replica::open(destination.path(), policy).is_err(),
+            "{damage}"
+        );
+        assert_eq!(before, snapshot(), "read-only startup repaired {damage}");
+    }
+}
+
+#[tokio::test]
+async fn local_replica_import_refuses_and_alarms_a_fork() {
+    let destination = tempfile::tempdir().unwrap();
+    let policy = crate::settings::bootstrap();
+    let alarms = Arc::new(kyubi_core::testing::RecordingAlarms::new());
+    for value in [1, 2] {
+        let source = tempfile::tempdir().unwrap();
+        let mut wal = open_log(source.path()).await;
+        wal.append(vec![reading(&channel("A"), value)])
+            .await
+            .unwrap();
+        wal.close().await.unwrap();
+        let result =
+            crate::replica::import(source.path(), destination.path(), policy, alarms.clone()).await;
+        if value == 1 {
+            assert_eq!(result.unwrap().imported, 1);
+        } else {
+            assert!(result.is_err());
+            assert!(
+                alarms
+                    .alarms()
+                    .iter()
+                    .any(|a| matches!(a.kind, kyubi_core::AlarmKind::Fork { .. }))
+            );
+        }
+    }
+    assert_eq!(
+        crate::replica::open(destination.path(), policy)
+            .unwrap()
+            .head()
+            .unwrap()
+            .id(),
+        SeqId::FIRST
+    );
+}
 
 /// Mandatory 1: a face that panics stops alone; ingest keeps its pace and
 /// the other face keeps publishing.

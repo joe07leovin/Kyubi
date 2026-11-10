@@ -130,6 +130,14 @@ impl fmt::Display for CorruptionKind {
 /// Why a WAL directory could not be opened.
 #[derive(Debug, thiserror::Error)]
 pub enum OpenError {
+    /// Replica publishing must never fall back to a partial or unacknowledged log.
+    #[error("replica {} cannot start: {reason}", dir.display())]
+    IncompleteReplica {
+        /// Replica directory; nothing was repaired.
+        dir: PathBuf,
+        /// Why a complete acknowledged import could not be opened.
+        reason: &'static str,
+    },
     /// Recovery needs a larger reviewed allowance; this does not establish corruption.
     #[error("WAL {} recovery tail needs {bytes} bytes, above configured batch allowance {max}; nothing was changed; review the prior writer budget and reopen with a sufficient allowance",dir.display())]
     RecoveryBudget {
@@ -535,6 +543,20 @@ pub fn open(config: WalConfig) -> Result<OpenedWal, OpenError> {
 /// repairs nothing, and leaves out a torn tail the writer may still be writing.
 /// Damage is reported as an error; alarms are left to the writer.
 pub fn open_read_only(config: &WalConfig) -> Result<ReadOnlyWal, OpenError> {
+    read_only(config, false)
+}
+
+pub(crate) fn open_replica_read_only(config: &WalConfig) -> Result<ReadOnlyWal, OpenError> {
+    if config.mode != LogMode::Import {
+        return Err(OpenError::IncompleteReplica {
+            dir: config.dir.clone(),
+            reason: "import mode required",
+        });
+    }
+    read_only(config, true)
+}
+
+fn read_only(config: &WalConfig, replica: bool) -> Result<ReadOnlyWal, OpenError> {
     let dir = &config.dir;
     let names = match config.storage.list_dir(dir) {
         Ok(names) => names,
@@ -575,6 +597,12 @@ pub fn open_read_only(config: &WalConfig) -> Result<ReadOnlyWal, OpenError> {
             dir: dir.clone(),
             acknowledged: acked.id,
             recovered: scan.recovered.head.map(|h| h.id()),
+        });
+    }
+    if replica && (acked.is_none() || scan.torn.is_some()) {
+        return Err(OpenError::IncompleteReplica {
+            dir: config.dir.clone(),
+            reason: "ACKED and complete verified segments required; no partial fallback",
         });
     }
     let mut recovered = scan.recovered;

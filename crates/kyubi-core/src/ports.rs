@@ -91,6 +91,25 @@ pub trait LogReplay: Send {
     fn head(&self) -> Option<ChainHead>;
 }
 
+/// Supplies independent read handles to concurrent consumers of one log.
+/// Storage ownership and handle sharing remain in the storage adapter.
+pub trait LogReplaySource: Send + Sync {
+    /// A reader with the same verified visibility as this source.
+    fn reader(&self) -> Box<dyn LogReplay>;
+}
+
+impl<T: LogReplay + ?Sized> LogReplay for Box<T> {
+    fn log(&self) -> &LogId {
+        (**self).log()
+    }
+    fn replay(&self, from: SeqId) -> BoxStream<'_, Result<Envelope, LogStoreError>> {
+        (**self).replay(from)
+    }
+    fn head(&self) -> Option<ChainHead> {
+        (**self).head()
+    }
+}
+
 /// Sealing mode: append records and let the store chain them.
 ///
 /// Used for logs this process seals: an edge's raw log, a cloud derived log.

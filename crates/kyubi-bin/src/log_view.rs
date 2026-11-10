@@ -196,7 +196,7 @@ pub struct Shown {
 }
 
 /// The log's manifest: which log the folder holds.
-fn manifest_of(dir: &Path) -> anyhow::Result<Manifest> {
+pub(crate) fn manifest_of(dir: &Path) -> anyhow::Result<Manifest> {
     let bytes = match std::fs::read(dir.join(MANIFEST_FILE)) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

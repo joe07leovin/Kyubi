@@ -134,7 +134,7 @@ pub use mapping_rules::{MappingProblem, MappingProblemKind, RawMappingRow, check
 pub use mapping_schema::{Group, Required, Standard, Standards};
 pub use ports::{
     AlarmSink, BoxFuture, BoxStream, Check, DraftSave, KokonoeTransport, LogImport, LogReplay,
-    LogStore, MappingApply, RowReader, Sink, Source,
+    LogReplaySource, LogStore, MappingApply, RowReader, Sink, Source,
 };
 pub use reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,
