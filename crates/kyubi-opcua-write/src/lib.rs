@@ -6,7 +6,7 @@
 )]
 use futures_core::Stream;
 use kyubi_command::{NativeStatus, NativeWrite, NotSentReason, WriteDriver, WriteOutcome};
-use kyubi_core::{BoxFuture, Protocol, SourceChannel};
+use kyubi_core::{BoxFuture, SourceChannel};
 use kyubi_opcua_common::{
     Namespaces, NodeAddress, native_sdk::SdkLimits, write_settings::WriteSettings,
 };
@@ -83,7 +83,7 @@ impl OpcUaWriteDriver {
             .map_err(|_| DriverConfigError)?;
         if !valid
             || !acknowledge
-            || target.protocol != Protocol::OpcUa
+            || target.adapter != "opcua"
             || address.to_string() != target.address.as_str()
         {
             return Err(DriverConfigError);
@@ -248,7 +248,23 @@ impl WriteDriver for OpcUaWriteDriver {
 mod tests {
     use super::*;
     use kyubi_command::WriteTimeout;
-    use kyubi_core::testing::command as f;
+    mod f {
+        pub fn target() -> kyubi_core::SourceChannel {
+            let mut target = kyubi_core::testing::command::target();
+            target.adapter = "opcua".into();
+            target
+        }
+        pub fn request(id: &str) -> kyubi_core::command::CommandRequest {
+            let original = kyubi_core::testing::command::request(id);
+            kyubi_core::command::CommandRequest::new(
+                kyubi_core::command::CommandId::new(id).unwrap(),
+                target(),
+                original.value(),
+                original.context().clone(),
+            )
+            .unwrap()
+        }
+    }
     #[test]
     fn simulator_profile_requires_literal_loopback_consent_and_exact_target() {
         for url in [

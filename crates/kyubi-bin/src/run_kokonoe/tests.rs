@@ -10,14 +10,14 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use kyubi_core::{
     AlarmSink, BatchRole, BrokerAddr, ChannelAddress, DeviceId, Isa95Path, Isa95Segment, LogReplay,
-    LogStore, MonoNs, Payload, Protocol, PublishToken, RawReading, Record, RunId, SeqId,
-    TimestampMs, WeftTransportError,
+    LogStore, MonoNs, Payload, PublishToken, RawReading, Record, RunId, SeqId,
+    TimestampMs, KokonoeTransportError,
 };
 use kyubi_mqtt::PositionLoad;
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 
 use super::*;
-use crate::weft_config::PathPrefix;
+use crate::kokonoe_config::PathPrefix;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -60,12 +60,12 @@ impl Fake {
 }
 
 #[async_trait]
-impl WeftTransport for Fake {
-    async fn connect(&mut self) -> Result<(), WeftTransportError> {
+impl KokonoeTransport for Fake {
+    async fn connect(&mut self) -> Result<(), KokonoeTransportError> {
         tokio::task::yield_now().await;
         match self.mode {
-            Mode::Panic => panic!("weft face panic (test)"),
-            Mode::FailConnect => Err(WeftTransportError::AllBrokersUnreachable),
+            Mode::Panic => panic!("kokonoe face panic (test)"),
+            Mode::FailConnect => Err(KokonoeTransportError::AllBrokersUnreachable),
             Mode::Ok | Mode::FailPublish => {
                 self.connected = true;
                 Ok(())
@@ -78,7 +78,7 @@ impl WeftTransport for Fake {
     fn try_next_session(&mut self) -> Option<bool> {
         None
     }
-    async fn disconnect(&mut self) -> Result<(), WeftTransportError> {
+    async fn disconnect(&mut self) -> Result<(), KokonoeTransportError> {
         self.connected = false;
         Ok(())
     }
@@ -87,10 +87,10 @@ impl WeftTransport for Fake {
         topic: &str,
         payload: Vec<u8>,
         retain: bool,
-    ) -> Result<PublishToken, WeftTransportError> {
+    ) -> Result<PublishToken, KokonoeTransportError> {
         tokio::task::yield_now().await;
         if !self.connected || self.mode == Mode::FailPublish {
-            return Err(WeftTransportError::NotConnected);
+            return Err(KokonoeTransportError::NotConnected);
         }
         let token = PublishToken(self.next);
         self.next += 1;
@@ -129,7 +129,7 @@ fn quiet() -> Arc<dyn AlarmSink> {
 fn channel(tag: &str) -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("plc").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "opcua".into(),
         address: ChannelAddress::new(format!("ns=2;s={tag}")).unwrap(),
         encoding: PayloadEncoding::U8,
     }
@@ -198,12 +198,12 @@ fn mapped_points() -> Vec<ChannelPoint> {
     points(std::slice::from_ref(&a), &[mapping(&a, "tk-201", "level")])
 }
 
-fn json_launch<T: WeftTransport + 'static>(t: T, dir: &Path, start: JsonStart) -> Launch {
+fn json_launch<T: KokonoeTransport + 'static>(t: T, dir: &Path, start: JsonStart) -> Launch {
     let map = json_map(&mapped_points(), Some(&Selection::default())).unwrap();
     let status = map.tree().status(&edge()).as_str().to_owned();
     json_face(
         t,
-        WeftProjection::new(raw_log(), map, Some(MappingVersion::new(1))),
+        KokonoeProjection::new(raw_log(), map, Some(MappingVersion::new(1))),
         status,
         PositionFile::new(dir.join("json.position")),
         raw_log(),
@@ -215,7 +215,7 @@ fn json_launch<T: WeftTransport + 'static>(t: T, dir: &Path, start: JsonStart) -
     .unwrap()
 }
 
-fn spb_launch<T: WeftTransport + 'static>(t: T, dir: &Path) -> Launch {
+fn spb_launch<T: KokonoeTransport + 'static>(t: T, dir: &Path) -> Launch {
     let map = sparkplug_map(
         &mapped_points(),
         &Selection::default(),
@@ -282,12 +282,12 @@ fn head(wal: &WalWriter<Sealing>) -> Option<SeqId> {
 
 const NDEATH: &str = "spBv1.0/g/NDEATH/n";
 const NBIRTH: &str = "spBv1.0/g/NBIRTH/n";
-const STATUS: &str = "weft-meta/e/_status";
+const STATUS: &str = "kokonoe-meta/e/_status";
 
 /// Mandatory 1: a face that panics stops alone; ingest keeps its pace and
 /// the other face keeps publishing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_weft_face_panic_does_not_stop_or_slow_ingest() {
+async fn a_kokonoe_face_panic_does_not_stop_or_slow_ingest() {
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let mut wal = open_log(dir.path()).await;
@@ -296,7 +296,7 @@ async fn a_weft_face_panic_does_not_stop_or_slow_ingest() {
 
     let reader = crate::log_view::open(dir.path()).unwrap();
     let spb = Fake::new(Mode::Ok);
-    let tasks = WeftTasks::spawn(
+    let tasks = KokonoeTasks::spawn(
         prepared(vec![
             (
                 "json",
@@ -345,7 +345,7 @@ async fn a_hung_or_dead_broker_never_blocks_ingest_or_shutdown() {
         }
     });
     let transport = |port: u16, id: &str| {
-        MqttWeftTransportBuilder::new(id)
+        MqttKokonoeTransportBuilder::new(id)
             .broker(BrokerAddr::new("127.0.0.1", port, false).unwrap())
             .connect_timeout(Duration::from_millis(200))
             .build()
@@ -358,7 +358,7 @@ async fn a_hung_or_dead_broker_never_blocks_ingest_or_shutdown() {
     let reader = crate::log_view::open(dir.path()).unwrap();
     for (json_port, spb_port) in [(hung_port, dead), (dead, hung_port)] {
         let state = tempfile::tempdir().unwrap();
-        let tasks = WeftTasks::spawn(
+        let tasks = KokonoeTasks::spawn(
             prepared(vec![
                 (
                     "json",
@@ -409,7 +409,7 @@ async fn clean_shutdown_drains_persists_both_positions_and_publishes_both_offlin
     append_timed(&mut wal, &a, 1, 20).await;
     let reader = crate::log_view::open(dir.path()).unwrap();
     let (json, spb) = (Fake::new(Mode::Ok), Fake::new(Mode::Ok));
-    let tasks = WeftTasks::spawn(
+    let tasks = KokonoeTasks::spawn(
         prepared(vec![
             (
                 "json",
@@ -458,21 +458,21 @@ fn status_online() -> Vec<u8> {
     kyubi_core::status_json(true).into_bytes()
 }
 
-/// Mandatory 4: no `[weft]`, or `enabled = false`, gives no Weft config,
+/// Mandatory 4: no `[kokonoe]`, or `enabled = false`, gives no Kokonoe config,
 /// so `run` prepares nothing and spawns no task.
 #[tokio::test]
-async fn weft_disabled_means_no_weft_task_and_no_behaviour_change() {
+async fn kokonoe_disabled_means_no_kokonoe_task_and_no_behaviour_change() {
     let device = "[[opcua.device]]\nid = \"plc\"\nendpoint = \"opc.tcp://a:4840\"\nsecurity = { mode = \"none\", acknowledge_insecure = true }\n";
     let without = Channels::parse_for_tests(&format!("[edge]\nid = \"e\"\n{device}"));
-    assert!(without.weft.is_none());
+    assert!(without.kokonoe.is_none());
     let off = Channels::parse_for_tests(&format!(
-        "[edge]\nid = \"e\"\n{device}[weft]\nenabled = false\n[[weft.broker]]\nhost = \"h\"\n"
+        "[edge]\nid = \"e\"\n{device}[kokonoe]\nenabled = false\n[[kokonoe.broker]]\nhost = \"h\"\n"
     ));
-    assert!(off.weft.is_none());
+    assert!(off.kokonoe.is_none());
     let dir = tempfile::tempdir().unwrap();
     let wal = open_log(dir.path()).await;
     let reader = crate::log_view::open(dir.path()).unwrap();
-    let tasks = WeftTasks::spawn(prepared(Vec::new()), &reader);
+    let tasks = KokonoeTasks::spawn(prepared(Vec::new()), &reader);
     assert_eq!(tasks.len(), 0);
     assert!(tasks.finish().await.is_empty());
     wal.close().await.unwrap();
@@ -491,7 +491,7 @@ async fn one_face_failing_does_not_stop_the_other() {
     for (json_mode, spb_mode) in [(Mode::FailConnect, Mode::Ok), (Mode::Ok, Mode::FailPublish)] {
         let state = tempfile::tempdir().unwrap();
         let (json, spb) = (Fake::new(json_mode), Fake::new(spb_mode));
-        let tasks = WeftTasks::spawn(
+        let tasks = KokonoeTasks::spawn(
             prepared(vec![
                 (
                     "json",
@@ -549,10 +549,10 @@ fn a_rename_plans_clears_of_the_vacated_topics_in_both_trees_only() {
         Ok(old)
     });
     assert!(
-        clears.contains(&"weft/gis/pbg/salts/u200/tk-201/level/state".to_owned()),
+        clears.contains(&"kokonoe/gis/pbg/salts/u200/tk-201/level/state".to_owned()),
         "{clears:?}"
     );
-    assert!(clears.contains(&"weft-meta/gis/pbg/salts/u200/tk-201/level/_recovery".to_owned()));
+    assert!(clears.contains(&"kokonoe-meta/gis/pbg/salts/u200/tk-201/level/_recovery".to_owned()));
     assert!(clears.iter().all(|t| !t.contains("/temp/")), "{clears:?}");
     assert!(clears.iter().all(|t| !t.contains("tk-202")));
     // Same bundle, no stored version, or no bundle at all: nothing to clear.
@@ -595,7 +595,7 @@ async fn clear_on_start_after_a_rename_clears_then_births_then_records_the_versi
         "state, _recovery and the equipment _meta: {clears:?}"
     );
     let json = Fake::new(Mode::Ok);
-    let tasks = WeftTasks::spawn(
+    let tasks = KokonoeTasks::spawn(
         prepared(vec![(
             "json",
             json_launch(
@@ -649,7 +649,7 @@ async fn a_corrupt_version_file_means_no_clears_and_is_rewritten_after_birth() {
     });
     assert!(clears.is_empty());
     let json = Fake::new(Mode::Ok);
-    let tasks = WeftTasks::spawn(
+    let tasks = KokonoeTasks::spawn(
         prepared(vec![(
             "json",
             json_launch(
@@ -706,9 +706,9 @@ const TK202: &str = "gis/pbg/salts/u200/tk-202";
 /// The three topics tk-202's point owns, in both trees.
 fn tk202_topics() -> Vec<String> {
     vec![
-        "weft-meta/gis/pbg/salts/u200/tk-202/_meta".to_owned(),
-        "weft-meta/gis/pbg/salts/u200/tk-202/temp/_recovery".to_owned(),
-        "weft/gis/pbg/salts/u200/tk-202/temp/state".to_owned(),
+        "kokonoe-meta/gis/pbg/salts/u200/tk-202/_meta".to_owned(),
+        "kokonoe-meta/gis/pbg/salts/u200/tk-202/temp/_recovery".to_owned(),
+        "kokonoe/gis/pbg/salts/u200/tk-202/temp/state".to_owned(),
     ]
 }
 
@@ -784,7 +784,7 @@ async fn a_crash_before_the_set_file_write_redoes_the_clears() {
     // Start 1: the clears and the birth go out; the process dies before the
     // file is written (no `on_born`).
     let first = Fake::new(Mode::Ok);
-    let tasks = WeftTasks::spawn(
+    let tasks = KokonoeTasks::spawn(
         prepared(vec![(
             "json",
             json_launch(
@@ -813,7 +813,7 @@ async fn a_crash_before_the_set_file_write_redoes_the_clears() {
     let again = plan_set_clears(&read_set(&set_file), &narrowed);
     assert_eq!(again, clears);
     let second = Fake::new(Mode::Ok);
-    let tasks = WeftTasks::spawn(
+    let tasks = KokonoeTasks::spawn(
         prepared(vec![(
             "json",
             json_launch(
@@ -855,7 +855,7 @@ async fn a_corrupt_set_file_clears_nothing_does_not_block_start_and_is_rewritten
     for bad in [
         b"\x00garbage".as_slice(),
         // Truncated: no `end` line.
-        b"kyubi-weft-published-set 1\nweft/x/state\n".as_slice(),
+        b"kyubi-kokonoe-published-set 1\nkokonoe/x/state\n".as_slice(),
     ] {
         std::fs::write(&set_file, bad).unwrap();
         let stored = read_set(&set_file);
@@ -863,7 +863,7 @@ async fn a_corrupt_set_file_clears_nothing_does_not_block_start_and_is_rewritten
         let clears = plan_set_clears(&stored, &narrowed);
         assert!(clears.is_empty());
         let json = Fake::new(Mode::Ok);
-        let tasks = WeftTasks::spawn(
+        let tasks = KokonoeTasks::spawn(
             prepared(vec![(
                 "json",
                 json_launch(

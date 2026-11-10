@@ -1,19 +1,19 @@
-//! Soak (`#[ignore]`): `kyubi run` with Weft on (both faces) for
-//! `WEFT_SOAK_SECS` seconds (default 600) while a chaos loop restarts,
+//! Soak (`#[ignore]`): `kyubi run` with Kokonoe on (both faces) for
+//! `KOKONOE_SOAK_SECS` seconds (default 600) while a chaos loop restarts,
 //! pauses and (optionally) kills the broker and stops and restarts
 //! `opc-plc` at random. Never run in the gate.
 //!
 //! ```text
-//! WEFT_SOAK_SECS=3600 caffeinate -s cargo test -p kyubi-bin --test weft_run_soak -- --ignored --nocapture
+//! KOKONOE_SOAK_SECS=3600 caffeinate -s cargo test -p kyubi-bin --test kokonoe_run_soak -- --ignored --nocapture
 //! ```
 //!
-//! `WEFT_SOAK_SEED` replays a run (printed at the start). `WEFT_SOAK_KILL=1`
+//! `KOKONOE_SOAK_SEED` replays a run (printed at the start). `KOKONOE_SOAK_KILL=1`
 //! adds SIGKILL to the broker chaos; a killed broker drops its persistent
 //! subscriber's queue, so then the missing seqs are printed, not asserted.
 //!
 //! Every 30 s it prints the JSON and Sparkplug positions, the log head, the
 //! lag in records and the time since each position last advanced. After the
-//! chaos it waits up to `WEFT_SOAK_CATCHUP_SECS` (default 600) for both
+//! chaos it waits up to `KOKONOE_SOAK_CATCHUP_SECS` (default 600) for both
 //! positions to reach the head, then stops `run` with SIGTERM. Every check
 //! below is evaluated and the test fails once, listing every failure:
 //!
@@ -40,18 +40,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use common::process::kyubi;
-use common::weft::{
-    A, B, Broker, Collector, Edge, FAST, Point, RANDOM, STEP_UP, WeftCfg, ensure_container_up,
+use common::kokonoe::{
+    A, B, Broker, Collector, Edge, FAST, KokonoeCfg, Point, RANDOM, STEP_UP, ensure_container_up,
     payload_seq,
 };
+use common::process::kyubi;
 use kyubi_connectors::opcua::{OpcUaDevice, ReadOnlySession};
 use kyubi_core::{EdgeId, SeqId};
 use rand::rngs::StdRng;
 use rand::{Rng as _, SeedableRng as _};
 use rumqttc::{AsyncClient, Event, Incoming, MqttOptions};
 
-const JSON_TREES: [&str; 2] = ["weft/#", "weft-meta/#"];
+const JSON_TREES: [&str; 2] = ["kokonoe/#", "kokonoe-meta/#"];
 
 /// A third point, on the fast node.
 const C: Point = Point {
@@ -220,14 +220,14 @@ fn open_gaps(edge: &Edge) -> usize {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "soak: needs Docker (Mosquitto, opc-plc); length from WEFT_SOAK_SECS"]
-async fn weft_run_soak() {
-    let secs: u64 = env("WEFT_SOAK_SECS", 600);
-    let seed: u64 = env("WEFT_SOAK_SEED", rand::random());
-    let kill = env("WEFT_SOAK_KILL", 0_u8) == 1;
-    let catchup: u64 = env("WEFT_SOAK_CATCHUP_SECS", 600);
+#[ignore = "soak: needs Docker (Mosquitto, opc-plc); length from KOKONOE_SOAK_SECS"]
+async fn kokonoe_run_soak() {
+    let secs: u64 = env("KOKONOE_SOAK_SECS", 600);
+    let seed: u64 = env("KOKONOE_SOAK_SEED", rand::random());
+    let kill = env("KOKONOE_SOAK_KILL", 0_u8) == 1;
+    let catchup: u64 = env("KOKONOE_SOAK_CATCHUP_SECS", 600);
     println!(
-        "WEFT_SOAK_SECS={secs} WEFT_SOAK_SEED={seed} kill={kill} WEFT_SOAK_CATCHUP_SECS={catchup}"
+        "KOKONOE_SOAK_SECS={secs} KOKONOE_SOAK_SEED={seed} kill={kill} KOKONOE_SOAK_CATCHUP_SECS={catchup}"
     );
     let _limit = support::limit::time_limit_of(Duration::from_secs(secs + catchup + 1_200));
     let Some(plc) = support::opc_plc::private() else {
@@ -237,7 +237,7 @@ async fn weft_run_soak() {
     let edge = Edge::new(plc.addr(), broker.port());
     edge.write_config(
         &[(STEP_UP, "u32be"), (RANDOM, "i32be"), (FAST, "u32be")],
-        &WeftCfg::default(),
+        &KokonoeCfg::default(),
     );
     edge.import(&[A, B, C]);
 
@@ -245,7 +245,7 @@ async fn weft_run_soak() {
     let into = seen.clone();
     let subscriber = Collector::start_with(
         broker.port(),
-        "weft-run-soak",
+        "kokonoe-run-soak",
         &JSON_TREES,
         true,
         false,
@@ -350,9 +350,9 @@ async fn weft_run_soak() {
         tokio::time::sleep(Duration::from_secs(5)).await;
     }
 
-    // ADR 0013: 5 s session close + 3t+1 s Weft + 5 s local drain.
-    let stop_bound =
-        Duration::from_secs(5 + 5 + 1) + Duration::from_millis(WeftCfg::default().shutdown_ms * 3);
+    // ADR 0013: 5 s session close + 3t+1 s Kokonoe + 5 s local drain.
+    let stop_bound = Duration::from_secs(5 + 5 + 1)
+        + Duration::from_millis(KokonoeCfg::default().shutdown_ms * 3);
     let (code, took, forced) = run.terminate_bounded(stop_bound);
     if forced || took > stop_bound {
         failures.push(format!(

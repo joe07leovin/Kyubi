@@ -1,4 +1,4 @@
-//! Weft step 7: Sparkplug B beside JSON (ADR 0018). Protobuf checked against
+//! Kokonoe step 7: Sparkplug B beside JSON (ADR 0018). Protobuf checked against
 //! the vendored `sparkplug_b.proto`; pinned payload bytes in
 //! `fixtures/sparkplug/*.hex` (a change is a change to the published format);
 //! birth, seq, rebirth after reconnect, will bdSeq, bdSeq across restarts.
@@ -10,14 +10,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use kyubi_core::kokonoe_sparkplug::Payload;
 use kyubi_core::testing::{InMemoryLogStore, sample_log};
-use kyubi_core::weft_sparkplug::Payload;
 use kyubi_core::{
     BdSeq, ChannelAddress, DataGap, DeviceId, Envelope, GapCause, Isa95Path, Isa95Segment,
-    LateDelivery, LogStore, MappingVersion, MonoNs, Payload as Bytes, PayloadEncoding, PointPath,
-    Protocol, PublishToken, RawReading, Record, RecordRef, RunId, SeqId, SourceChannel,
-    SparkplugFace, SparkplugId, SparkplugMap, SparkplugPoint, TimestampMs, UnitOfMeasure,
-    WeftTransport, WeftTransportError,
+    KokonoeTransport, KokonoeTransportError, LateDelivery, LogStore, MappingVersion, MonoNs,
+    Payload as Bytes, PayloadEncoding, PointPath, PublishToken, RawReading, Record, RecordRef,
+    RunId, SeqId, SourceChannel, SparkplugFace, SparkplugId, SparkplugMap, SparkplugPoint,
+    TimestampMs, UnitOfMeasure,
 };
 use kyubi_mqtt::sparkplug_proto::{self, metric};
 use kyubi_mqtt::{BdSeqFile, PositionFile, PublisherConfig, SparkplugPublisher};
@@ -40,7 +40,7 @@ fn pool() -> DescriptorPool {
 fn ch(address: &str, encoding: PayloadEncoding) -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("plc").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "fixture-a".into(),
         address: ChannelAddress::new(address).unwrap(),
         encoding,
     }
@@ -278,7 +278,7 @@ async fn birth_contains_every_published_metric_and_gap_is_bad_null() {
     assert_eq!(props[0].key, "quality");
     assert_eq!(
         props[0].value,
-        kyubi_core::weft_sparkplug::PropertyValue::String(Some("bad".into()))
+        kyubi_core::kokonoe_sparkplug::PropertyValue::String(Some("bad".into()))
     );
 }
 
@@ -322,7 +322,7 @@ impl Fake {
 
 /// Just what the tests read back: seq, bdSeq (as long), historical flags.
 fn from_proto(p: &sparkplug_proto::Payload) -> Payload {
-    use kyubi_core::weft_sparkplug::{DataType, Metric, MetricValue};
+    use kyubi_core::kokonoe_sparkplug::{DataType, Metric, MetricValue};
     Payload {
         timestamp: p.timestamp,
         seq: p.seq,
@@ -347,14 +347,14 @@ fn from_proto(p: &sparkplug_proto::Payload) -> Payload {
 
 fn bd_of(p: &Payload) -> u64 {
     match p.metrics[0].value {
-        Some(kyubi_core::weft_sparkplug::MetricValue::Long(v)) => v,
+        Some(kyubi_core::kokonoe_sparkplug::MetricValue::Long(v)) => v,
         _ => panic!("no bdSeq"),
     }
 }
 
 #[async_trait]
-impl WeftTransport for Fake {
-    async fn connect(&mut self) -> Result<(), WeftTransportError> {
+impl KokonoeTransport for Fake {
+    async fn connect(&mut self) -> Result<(), KokonoeTransportError> {
         let mut b = self.broker.lock().unwrap();
         let will = b.will.clone().unwrap().1;
         b.wills.push(will);
@@ -367,7 +367,7 @@ impl WeftTransport for Fake {
     fn try_next_session(&mut self) -> Option<bool> {
         self.broker.lock().unwrap().sessions.pop_front()
     }
-    async fn disconnect(&mut self) -> Result<(), WeftTransportError> {
+    async fn disconnect(&mut self) -> Result<(), KokonoeTransportError> {
         self.broker.lock().unwrap().disconnects += 1;
         Ok(())
     }
@@ -376,7 +376,7 @@ impl WeftTransport for Fake {
         topic: &str,
         payload: Vec<u8>,
         retain: bool,
-    ) -> Result<PublishToken, WeftTransportError> {
+    ) -> Result<PublishToken, KokonoeTransportError> {
         let token = PublishToken(self.next);
         self.next += 1;
         let mut b = self.broker.lock().unwrap();

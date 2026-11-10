@@ -360,7 +360,7 @@ pub fn plan_pending<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
     use crate::gap::GapCause;
     use crate::gap_recovery::{GapRecovery, RecoveryOutcome};
     use crate::id::SeqId;
@@ -390,7 +390,7 @@ mod tests {
     fn channel_id() -> ChannelId {
         SourceChannel {
             device: DeviceId::new("plc1").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new("ns=2;s=A").unwrap(),
             encoding: PayloadEncoding::F32Be,
         }

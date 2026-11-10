@@ -1,7 +1,7 @@
 //! Read-only installed-source identities and process messages (ADR 0037).
 //! Source-v1 uses one bounded UTF-8 JSON document plus LF per frame, independently
 //! of the platform's console encoding. Business-v1 framing remains unchanged.
-use crate::{ChannelAddress, Hash32, Protocol, ValueError, connection_setup::SetupDraft};
+use crate::{ChannelAddress, Hash32, ValueError, connection_setup::SetupDraft};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -9,8 +9,6 @@ use sha2::{Digest, Sha256};
 pub const SOURCE_VERSION: u32 = 1;
 /// Opt-in credential-aware source exchange; v1 bytes and meaning remain unchanged.
 pub const CREDENTIAL_SOURCE_VERSION: u32 = 2;
-const ADDRESS_VERSION: &str = "v1:";
-
 fn namespace(value: &str) -> bool {
     !value.is_empty()
         && value
@@ -18,44 +16,18 @@ fn namespace(value: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'))
 }
 
-/// Preserve exact native addresses while unambiguously separating an external namespace.
-pub fn external_address(protocol: &str, address: &str) -> Result<ChannelAddress, ValueError> {
-    if !namespace(protocol) || address.is_empty() {
-        return Err(ValueError::InvalidExternalAddress);
-    }
-    ChannelAddress::new(format!(
-        "{ADDRESS_VERSION}{}:{protocol}{address}",
-        protocol.len()
-    ))
-}
-
-/// Decode the canonical boundary; colons and UTF-8 inside the native address remain exact.
-pub fn split_external_address(address: &str) -> Result<(&str, &str), ValueError> {
-    let invalid = || ValueError::InvalidExternalAddress;
-    let rest = address.strip_prefix(ADDRESS_VERSION).ok_or_else(invalid)?;
-    let (length, rest) = rest.split_once(':').ok_or_else(invalid)?;
-    if length.is_empty() || length.starts_with('0') || !length.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(invalid());
-    }
-    let length: usize = length.parse().map_err(|_| invalid())?;
-    let (protocol, native) = rest.split_at_checked(length).ok_or_else(invalid)?;
-    if !namespace(protocol) || native.is_empty() {
-        return Err(invalid());
-    }
-    Ok((protocol, native))
-}
-
 /// Installed-source ownership is distinct from a native implementation at the same endpoint.
-/// Does not change channel IDs or the frozen native source-origin encoding.
+/// Binds an adapter identity, endpoint, package and exact configuration.
 pub fn installed_origin(
-    protocol: Protocol,
+    adapter: &str,
     endpoint: &str,
     package: Hash32,
     configuration: Hash32,
 ) -> Hash32 {
     let mut digest = Sha256::new();
     digest.update(b"kyubi/installed-source-origin/v1\0");
-    digest.update([protocol.code()]);
+    digest.update((adapter.len() as u64).to_be_bytes());
+    digest.update(adapter.as_bytes());
     digest.update((endpoint.len() as u64).to_be_bytes());
     digest.update(endpoint.as_bytes());
     digest.update(package.as_bytes());
@@ -69,16 +41,14 @@ pub fn installed_origin(
 pub struct WireProtocol {
     /// Package-declared canonical namespace, independent of implementation identity.
     pub namespace: String,
-    /// Frozen Protocol code; new namespaces use External without a host vendor switch.
-    pub code: u8,
 }
 impl WireProtocol {
-    /// Validate the namespace and decode its frozen representation, without selecting a driver.
-    pub fn representation(&self) -> Result<Protocol, ValueError> {
+    /// Validate the open namespace without selecting a driver.
+    pub fn representation(&self) -> Result<&str, ValueError> {
         if !namespace(&self.namespace) {
             return Err(ValueError::InvalidAdapterSource);
         }
-        Protocol::from_code(self.code).ok_or(ValueError::InvalidAdapterSource)
+        Ok(&self.namespace)
     }
 }
 
@@ -99,18 +69,13 @@ impl WireChannel {
         &self,
         device: &crate::DeviceId,
     ) -> Result<crate::SourceChannel, ValueError> {
-        let protocol = self.protocol.representation()?;
+        let adapter = self.protocol.representation()?.to_owned();
         let encoding = crate::PayloadEncoding::from_name(&self.encoding)
             .ok_or(ValueError::InvalidAdapterSource)?;
-        let address = if protocol == Protocol::External {
-            external_address(&self.protocol.namespace, &self.address)?
-        } else {
-            ChannelAddress::new(&self.address)?
-        };
         Ok(crate::SourceChannel {
             device: device.clone(),
-            protocol,
-            address,
+            adapter,
+            address: ChannelAddress::new(&self.address)?,
             encoding,
         })
     }

@@ -19,9 +19,7 @@ use std::time::Duration;
 use kyubi_connectors::Clock as _;
 use kyubi_connectors::opcua::{HistoryCapabilities, HistoryError, OpcUaDevice, RawHistoryQuery};
 use kyubi_core::TimestampMs;
-use kyubi_core::{
-    ChannelAddress, DeviceId, HistorySupport, PayloadEncoding, Protocol, SourceChannel,
-};
+use kyubi_core::{ChannelAddress, DeviceId, HistorySupport, PayloadEncoding, SourceChannel};
 use opcua::client::HistoryReadAction;
 use opcua::client::{ClientBuilder, IdentityToken};
 use opcua::crypto::SecurityPolicy;
@@ -244,7 +242,7 @@ async fn opc_plc_tags_are_detected_as_no_history() {
                 .unwrap();
         let channel = SourceChannel {
             device: DeviceId::new("opc-plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new(address.to_string()).unwrap(),
             encoding: PayloadEncoding::Json,
         };

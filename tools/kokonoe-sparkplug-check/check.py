@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Independent Sparkplug B check of what Weft publishes on spBv1.0/#.
+"""Independent Sparkplug B check of what Kokonoe publishes on spBv1.0/#.
 
 The decoder is generated at start from the Eclipse Tahu `sparkplug_b.proto`
 next to this file (fetched from github.com/eclipse/tahu, `sparkplug_b/`),
 NOT from the copy Kyubi vendors for its own tests. So a disagreement
-between this script and Weft's encoder is a bug in one of them, to be
+between this script and Kokonoe's encoder is a bug in one of them, to be
 looked at, never papered over.
 
 Checks, per edge node, on the messages in the order they arrive:
@@ -22,7 +22,7 @@ Checks, per edge node, on the messages in the order they arrive:
 
 Run (Mosquitto on localhost, `kyubi run` publishing, Ctrl+C `run` to end):
 
-  pip install -q paho-mqtt protobuf grpcio-tools && python3 tools/weft-sparkplug-check/check.py --host 127.0.0.1 --port 1883 --ndeaths 1
+  pip install -q paho-mqtt protobuf grpcio-tools && python3 tools/kokonoe-sparkplug-check/check.py --host 127.0.0.1 --port 1883 --ndeaths 1
 
 Exit 0 only if no check failed and at least one NBIRTH was seen.
 """
@@ -100,9 +100,9 @@ class Checker:
         self.counts[kind] += 1
         self.qos[kind].add(msg.qos)
         if msg.retain:
-            self.error(f"{msg.topic}: retained (Weft never retains Sparkplug)")
+            self.error(f"{msg.topic}: retained (Kokonoe never retains Sparkplug)")
         if kind in ("NCMD", "DCMD", "STATE", "DDEATH"):
-            self.error(f"{msg.topic}: Weft must never publish {kind}")
+            self.error(f"{msg.topic}: Kokonoe must never publish {kind}")
             return
         payload = self.pb.Payload()
         try:
@@ -254,9 +254,9 @@ def main():
             done.set()
 
     try:
-        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="weft-sparkplug-check")
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="kokonoe-sparkplug-check")
     except AttributeError:  # paho-mqtt 1.x
-        client = mqtt.Client(client_id="weft-sparkplug-check")
+        client = mqtt.Client(client_id="kokonoe-sparkplug-check")
     if args.username:
         client.username_pw_set(args.username, args.password)
     client.on_connect = on_connect

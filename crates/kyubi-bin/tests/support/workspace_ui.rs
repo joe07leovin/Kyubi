@@ -2436,7 +2436,7 @@ fn changed_publisher_config_can_be_reviewed_without_bypassing_run_or_stale_draft
     let draft_path = backend.path.clone();
     drop(backend);
     let text = std::fs::read_to_string(&config).unwrap();
-    std::fs::write(&config, format!("{text}\n[weft]\nenabled = true\npublish_unmapped = false\nsparkplug_group = \"plant\"\nsparkplug_edge_node = \"test-edge\"\n[[weft.broker]]\nhost = \"127.0.0.1\"\nport = 18830\n")).unwrap();
+    std::fs::write(&config, format!("{text}\n[kokonoe]\nenabled = true\npublish_unmapped = false\nsparkplug_group = \"plant\"\nsparkplug_edge_node = \"test-edge\"\n[[kokonoe.broker]]\nhost = \"127.0.0.1\"\nport = 18830\n")).unwrap();
     assert!(
         load(&config)
             .unwrap_err()
@@ -2980,7 +2980,7 @@ fn retained_pre_batch_component_override_reopens_without_rewriting_it() {
     let (_dir, config) = fixture();
     let owner = kyubi_mqtt::MqttSettingsOwner;
     use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
-    let mut old = owner.read("[weft.tuning]\nwindow=7\npoll_ms=13\n").unwrap();
+    let mut old = owner.read("[kokonoe.tuning]\nwindow=7\npoll_ms=13\n").unwrap();
     old.values.remove("view_rebuild_records");
     let old_bytes = serde_json::to_vec(&old).unwrap();
     let mut collection = capture(&config, &crate::state::store(&config)).unwrap();

@@ -523,7 +523,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
 | Float, Double | `F32Be`, `F64Be` (bit patterns kept, NaN included) |
 | String (not null) | `Utf8` |
 | ByteString (not null) | `Bytes` |
-| anything else: arrays, DateTime, Guid, LocalizedText, structures, null strings, no value | `OpcUaBinary` |
+| anything else: arrays, DateTime, Guid, LocalizedText, structures, null strings, no value | `Bytes` |
 
 - **Implemented in `opcua/mapping.rs`** as a pure function
   (`map_data_value`): value, configured channel, receive stamps and the
@@ -539,8 +539,8 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
     at the device;
   - goes on with the stream.
 - **The encoding is recorded per reading.** The configured encoding is what
-  the channel is expected to carry. A value that does not fit it is stored
-  as `OpcUaBinary`, so nothing is lost or misread. This covers a server that
+  the channel is expected to carry. A scalar that does not fit it is stored in its actual neutral encoding;
+  other values are stored as opaque `Bytes`, so nothing is lost or misread. This covers a server that
   changed the variable's type, and a Bad value with no value at all (the
   null Variant, one byte `0x00`). The `ChannelId` is the same either way.
   A type change is logged as a warning once per channel per session and
@@ -553,7 +553,7 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
   releases them if it stops early. Stops at `max_depth` (default 10) and
   `max_nodes` (default 10 000), and says it stopped.
 - Reads each Variable's `DataType` and `ValueRank` to suggest an encoding:
-  the table above for scalars, `OpcUaBinary` for arrays.
+  the table above for scalars, `Bytes` for arrays.
 - Addresses are returned in `nsu=` form.
 - **Browse never subscribes.** Only channels listed in `channels.toml` are
   subscribed. `kyubi-bin browse --device <id>` prints a `channels.toml`
@@ -581,8 +581,8 @@ All gaps are `ConnectorEvent::Gap` (ADR 0007), one per affected channel.
     `Enumeration` and its subtypes are `i32be`. Any other type is decided by
     its nearest built-in supertype, found by browsing `HasSubtype` backwards
     (`Duration` is `f64be`, `LocaleId` is `utf8`, `UtcTime` is
-    `opcua_binary`). Abstract and structured types, and every non-scalar
-    `ValueRank`, are `opcua_binary`.
+    `bytes`). Abstract and structured types, and every non-scalar
+    `ValueRank`, are `bytes`.
   - **Variables whose `DataType` or `ValueRank` cannot be read** are left out
     and listed in the snippet's header. `opc-plc` has two that need a
     secured channel.

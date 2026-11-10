@@ -12,11 +12,11 @@
 //! - no gap sits between two values that follow each other exactly.
 //!
 //! Pure: it reads records, any source's, from any log. Chaos and soak runs
-//! (ADR 0013) check their replayed logs with it; so will the Modbus source.
+//! (ADR 0013) check their replayed logs with it; so will the secondary source source.
 //!
 //! [`ViolationKind::Duplicate`] holds for sawtooth channels only. On other
 //! signals a value may repeat legitimately (a polled source reads the same
-//! value again; OPC UA reports a status change with an unchanged value), so
+//! value again; source reports a status change with an unchanged value), so
 //! a repeat is no fault there and this oracle is not meant for them.
 
 use std::fmt;
@@ -427,7 +427,7 @@ impl fmt::Display for ViolationKind {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::channel::{ChannelAddress, DeviceId, Protocol, SourceChannel};
+    use crate::channel::{ChannelAddress, DeviceId, SourceChannel};
     use crate::gap::GapCause;
     use crate::reading::Payload;
     use crate::time::{MonoNs, RunId};
@@ -435,7 +435,7 @@ mod tests {
     fn channel(address: &str) -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new(address).unwrap(),
             encoding: PayloadEncoding::U32Be,
         }
@@ -772,7 +772,7 @@ mod tests {
     fn a_bad_reading_without_a_value_counts_as_present() {
         use crate::reading::SourceQuality;
         let mut null = step_up();
-        null.encoding = PayloadEncoding::OpcUaBinary;
+        null.encoding = PayloadEncoding::Bytes;
         let valueless = |t: i64, class: QualityClass| {
             Record::RawPayload(RawReading {
                 channel: null.clone(),

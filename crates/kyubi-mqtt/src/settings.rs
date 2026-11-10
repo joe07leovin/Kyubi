@@ -209,7 +209,7 @@ impl MqttSettings {
             || legacy.shutdown_timeout_ms.is_some()
             || legacy.keepalive_s.is_some();
         if tuning.is_some() && any_legacy {
-            return Err("Use either legacy publishing tuning fields or weft.tuning, not both; review a single requested policy".into());
+            return Err("Use either legacy publishing tuning fields or kokonoe.tuning, not both; review a single requested policy".into());
         }
         let policy = if let Some(policy) = tuning {
             policy
@@ -238,10 +238,12 @@ impl MqttSettings {
     }
     /// Legacy file scalars or the declared tuning table; conflicting authorities fail.
     pub fn from_document(document: &toml::Value) -> Result<Self, String> {
-        let Some(weft) = document.get("weft") else {
+        let Some(kokonoe) = document.get("kokonoe") else {
             return Ok(Self::default());
         };
-        let table = weft.as_table().ok_or("Invalid publishing settings table")?;
+        let table = kokonoe
+            .as_table()
+            .ok_or("Invalid publishing settings table")?;
         let legacy = [
             "window",
             "ack_timeout_ms",
@@ -307,7 +309,7 @@ impl ConfigurationSettingsOwner for MqttSettingsOwner {
             .as_table_mut()
             .ok_or("Invalid captured configuration root")?;
         let section = root
-            .entry("weft")
+            .entry("kokonoe")
             .or_insert_with(|| toml::Value::Table(Default::default()));
         let section = section
             .as_table_mut()
@@ -357,11 +359,13 @@ mod tests {
         let owner = MqttSettingsOwner;
         assert!(
             owner
-                .read("[weft]\nenabled=true\n[weft.tuning]\nclean_session=false\n")
+                .read("[kokonoe]\nenabled=true\n[kokonoe.tuning]\nclean_session=false\n")
                 .is_err()
         );
         let draft = owner
-            .read("[weft]\nenabled=true\nsparkplug=false\n[weft.tuning]\nclean_session=false\n")
+            .read(
+                "[kokonoe]\nenabled=true\nsparkplug=false\n[kokonoe.tuning]\nclean_session=false\n",
+            )
             .unwrap();
         assert_eq!(draft.values["clean_session"], "false");
     }
@@ -376,7 +380,7 @@ mod tests {
         })
         .unwrap();
         saved.as_table_mut().unwrap().remove("view_rebuild_records");
-        let original = format!("[weft.tuning]\n{}", toml::to_string(&saved).unwrap());
+        let original = format!("[kokonoe.tuning]\n{}", toml::to_string(&saved).unwrap());
         let mut draft = owner.read(&original).unwrap();
         assert_eq!(draft.values["view_rebuild_records"], "1024");
         assert_eq!(draft.values["window"], "7");
@@ -402,7 +406,7 @@ mod tests {
     #[test]
     fn legacy_values_migrate_only_in_memory_and_competing_authorities_fail() {
         let owner = MqttSettingsOwner;
-        let original = "[edge]\nid='edge'\n[weft]\nwindow=7\nack_timeout_ms=20\npassword_env='DO_NOT_RESOLVE'\n";
+        let original = "[edge]\nid='edge'\n[kokonoe]\nwindow=7\nack_timeout_ms=20\npassword_env='DO_NOT_RESOLVE'\n";
         let before = owner.read(original).unwrap();
         assert_eq!(before.values["poll_ms"], "20");
         assert_eq!(before.values["window"], "7");
@@ -411,17 +415,17 @@ mod tests {
         let overlay = owner.overlay(original, &requested).unwrap();
         let parsed: toml::Value = toml::from_str(&overlay).unwrap();
         assert_eq!(
-            parsed["weft"]["password_env"].as_str(),
+            parsed["kokonoe"]["password_env"].as_str(),
             Some("DO_NOT_RESOLVE")
         );
-        assert!(parsed["weft"].get("window").is_none());
+        assert!(parsed["kokonoe"].get("window").is_none());
         assert_eq!(owner.read(&overlay).unwrap(), requested);
         assert!(
             owner
-                .read(&format!("{original}[weft.tuning]\nwindow=9\n"))
+                .read(&format!("{original}[kokonoe.tuning]\nwindow=9\n"))
                 .is_err()
         );
-        assert!(owner.read("[weft.tuning]\nwindow=0\n").is_err());
-        assert!(owner.read("[weft.tuning]\nunknown=1\n").is_err());
+        assert!(owner.read("[kokonoe.tuning]\nwindow=0\n").is_err());
+        assert!(owner.read("[kokonoe.tuning]\nunknown=1\n").is_err());
     }
 }

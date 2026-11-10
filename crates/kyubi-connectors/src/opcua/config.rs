@@ -11,7 +11,7 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel, TimestampMs};
+use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel, TimestampMs};
 use serde::Deserialize;
 
 use super::certificate::read_client_certificate;
@@ -218,7 +218,7 @@ impl OpcUaChannel {
     pub fn source_channel(&self, device: &DeviceId) -> SourceChannel {
         SourceChannel {
             device: device.clone(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: self.address.clone(),
             encoding: self.encoding,
         }

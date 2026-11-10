@@ -261,8 +261,8 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         SourceHistory, SourceLifecycle, SourceTransition, source_origin,
     };
     use kyubi_core::{
-        DeviceId, EdgeId, Hash32, Limit, LogId, LogStore as _, MonoNs, Payload, Protocol,
-        QualityClass, RawReading, Record, RunId, SourceQuality,
+        DeviceId, EdgeId, Hash32, Limit, LogId, LogStore as _, MonoNs, Payload, QualityClass,
+        RawReading, Record, RunId, SourceQuality,
     };
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalReader, WalWriter};
     use std::{
@@ -432,7 +432,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         .append(vec![Record::SourceLifecycle(SourceLifecycle {
             by: ActorId::new("fixture-source").unwrap(),
             device: DeviceId::new("opc-plc").unwrap(),
-            origin: source_origin(Protocol::OpcUa, &endpoint),
+            origin: source_origin("opcua", &endpoint),
             selected: Hash32::from_bytes([1; 32]),
             history: SourceHistory::ThisEpoch,
             at: now(),

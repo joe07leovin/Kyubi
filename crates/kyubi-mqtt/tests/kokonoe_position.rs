@@ -1,4 +1,4 @@
-//! Weft step 4: persisted position, resume, at-least-once (ADR 0018).
+//! Kokonoe step 4: persisted position, resume, at-least-once (ADR 0018).
 #![allow(clippy::unwrap_used)] // Test-only file: fixtures are valid by construction.
 
 use std::collections::{BTreeSet, VecDeque};
@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use kyubi_core::testing::{InMemoryLogStore, sample_log, sample_records};
 use kyubi_core::{
-    Envelope, LogId, LogStore, PublishToken, SeqId, WeftPosition, WeftTransport, WeftTransportError,
+    Envelope, KokonoePosition, KokonoeTransport, KokonoeTransportError, LogId, LogStore,
+    PublishToken, SeqId,
 };
-use kyubi_mqtt::{OutgoingMessage, PositionFile, PositionLoad, PublisherConfig, WeftPublisher};
+use kyubi_mqtt::{KokonoePublisher, OutgoingMessage, PositionFile, PositionLoad, PublisherConfig};
 
 /// What the fake broker saw, shared with the test.
 #[derive(Debug, Default)]
@@ -60,11 +61,11 @@ impl FakeTransport {
 }
 
 #[async_trait]
-impl WeftTransport for FakeTransport {
-    async fn connect(&mut self) -> Result<(), WeftTransportError> {
+impl KokonoeTransport for FakeTransport {
+    async fn connect(&mut self) -> Result<(), KokonoeTransportError> {
         Ok(())
     }
-    async fn disconnect(&mut self) -> Result<(), WeftTransportError> {
+    async fn disconnect(&mut self) -> Result<(), KokonoeTransportError> {
         Ok(())
     }
     async fn publish(
@@ -72,10 +73,10 @@ impl WeftTransport for FakeTransport {
         _topic: &str,
         payload: Vec<u8>,
         _retain: bool,
-    ) -> Result<PublishToken, WeftTransportError> {
+    ) -> Result<PublishToken, KokonoeTransportError> {
         let mut b = self.broker.lock().unwrap();
         if b.down {
-            return Err(WeftTransportError::NotConnected);
+            return Err(KokonoeTransportError::NotConnected);
         }
         let seq: u64 = String::from_utf8(payload).unwrap().parse().unwrap();
         let token = PublishToken(self.next);
@@ -106,7 +107,7 @@ impl WeftTransport for FakeTransport {
 /// Publishes every record; payload is its seq, as a subscriber dedups by.
 fn encoder(envelope: &Envelope) -> Option<OutgoingMessage> {
     Some(OutgoingMessage {
-        topic: "weft/t/state".into(),
+        topic: "kokonoe/t/state".into(),
         payload: envelope.id().get().to_string().into_bytes(),
         retain: true,
     })
@@ -138,8 +139,8 @@ async fn log_with(n: u64) -> InMemoryLogStore {
     log
 }
 
-fn open(t: &FakeTransport, file: &PositionFile, enc: Enc) -> WeftPublisher<FakeTransport, Enc> {
-    WeftPublisher::open(t.clone(), enc, file.clone(), sample_log(), config()).unwrap()
+fn open(t: &FakeTransport, file: &PositionFile, enc: Enc) -> KokonoePublisher<FakeTransport, Enc> {
+    KokonoePublisher::open(t.clone(), enc, file.clone(), sample_log(), config()).unwrap()
 }
 
 fn s(n: u64) -> SeqId {
@@ -149,7 +150,7 @@ fn s(n: u64) -> SeqId {
 #[tokio::test]
 async fn position_advances_only_over_a_contiguous_acked_run() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(5).await;
     let t = FakeTransport::default();
     let mut p = open(&t, &file, encoder);
@@ -173,7 +174,7 @@ async fn position_advances_only_over_a_contiguous_acked_run() {
 #[tokio::test]
 async fn unpublished_records_advance_with_their_neighbours() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(5).await;
     let t = FakeTransport::default();
     let mut p = open(&t, &file, even_encoder);
@@ -193,7 +194,7 @@ async fn unpublished_records_advance_with_their_neighbours() {
 #[tokio::test]
 async fn crash_between_publish_and_persist_republishes_never_skips() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(12).await;
     let t = FakeTransport::default();
 
@@ -237,7 +238,7 @@ async fn crash_between_publish_and_persist_republishes_never_skips() {
 async fn failed_persist_keeps_the_old_position_and_republishes() {
     let dir = tempfile::tempdir().unwrap();
     let missing_dir = dir.path().join("gone");
-    let file = PositionFile::new(missing_dir.join("weft.pos"));
+    let file = PositionFile::new(missing_dir.join("kokonoe.pos"));
     let mut log = log_with(3).await;
     let t = FakeTransport::default();
     let mut p = open(&t, &file, encoder);
@@ -254,7 +255,7 @@ async fn failed_persist_keeps_the_old_position_and_republishes() {
 #[tokio::test]
 async fn corrupt_missing_or_foreign_file_resumes_from_the_first_record() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("weft.pos");
+    let path = dir.path().join("kokonoe.pos");
     let file = PositionFile::new(&path);
     let mut log = log_with(3).await;
     let other = LogId::raw(kyubi_core::EdgeId::new("other-edge").unwrap());
@@ -263,7 +264,7 @@ async fn corrupt_missing_or_foreign_file_resumes_from_the_first_record() {
         ("missing", None),
         ("truncated", Some(vec![1, 2, 3])),
         ("bit flip", {
-            let mut b = WeftPosition::new(&sample_log(), Some(s(2)))
+            let mut b = KokonoePosition::new(&sample_log(), Some(s(2)))
                 .to_bytes()
                 .to_vec();
             b[40] ^= 0x01;
@@ -271,7 +272,7 @@ async fn corrupt_missing_or_foreign_file_resumes_from_the_first_record() {
         }),
         (
             "other log",
-            Some(WeftPosition::new(&other, Some(s(2))).to_bytes().to_vec()),
+            Some(KokonoePosition::new(&other, Some(s(2))).to_bytes().to_vec()),
         ),
     ];
     for (name, bytes) in cases {
@@ -293,7 +294,7 @@ async fn corrupt_missing_or_foreign_file_resumes_from_the_first_record() {
 #[tokio::test]
 async fn stalled_acks_republish_from_the_position() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(3).await;
     let t = FakeTransport::default();
     let mut p = open(&t, &file, encoder);
@@ -314,7 +315,7 @@ async fn stalled_acks_republish_from_the_position() {
 #[tokio::test]
 async fn window_bounds_in_flight_publishes() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(20).await;
     let t = FakeTransport::default();
     let mut p = open(&t, &file, encoder);
@@ -358,7 +359,7 @@ async fn broker_down_never_blocks_or_slows_ingest() {
 
     let t = FakeTransport::default();
     t.broker.lock().unwrap().down = true;
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut publisher = open(&t, &file, encoder);
     let mut reader = writer.reader();
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();

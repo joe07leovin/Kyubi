@@ -52,7 +52,7 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
     };
     let kept = kept_file(config, args);
     let schema = MappingSchema::current().for_standards(&channels.standards);
-    let (existing, mut rule_lines) = match &kept {
+    let (mut existing, mut rule_lines) = match &kept {
         Some(path) => {
             let data = read_state_context(&schema, path)?;
             if let Some(export) = &data.export {
@@ -124,6 +124,8 @@ pub fn run(config: &Path, args: &MappingExportArgs) -> anyhow::Result<()> {
         .filter(|line| line.status == MappingStatus::Confirmed)
         .map(|line| line.rule.clone())
         .collect();
+    let configured = crate::mapping_import::configured_channels(&channels, args.demo_plant)?;
+    crate::adapter_names::Names::new(&configured).supply(&mut existing);
     let known = Known::from_rows(&existing);
     let every_rule: Vec<SiteRule> = rule_lines.iter().map(|l| l.rule.clone()).collect();
     let proposals = propose_rules(&existing, &every_rule);
@@ -568,7 +570,7 @@ fn merge(
         };
         let guess = Prefill::new(suggest.ontology, suggest.rules, suggest.known).guess(
             &variable.path,
-            &variable.node.to_string(),
+            kyubi_connectors::opcua::tag_name(&variable.node.to_string()),
             (!uom.is_empty()).then_some(uom.as_str()),
             base,
         );
@@ -610,6 +612,7 @@ fn merge(
                 .as_ref()
                 .map_or_else(String::new, |why| format!("Suggest No: {why}")),
             display_name: own_name.to_owned(),
+            tag_name: kyubi_connectors::opcua::tag_name(&variable.node.to_string()).to_owned(),
             ..RawMappingRow::default()
         };
         // Nothing here is confirmed: the export remembers what it guessed, so the workbook can show

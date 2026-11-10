@@ -1,4 +1,4 @@
-//! The `WeftTransport` implementation over `rumqttc` (ADR 0018).
+//! The `KokonoeTransport` implementation over `rumqttc` (ADR 0018).
 
 use kyubi_core::operations::{LinkState, PublishObserver};
 use std::collections::{HashMap, VecDeque};
@@ -7,7 +7,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use async_trait::async_trait;
-use kyubi_core::{BrokerAddr, PublishToken, WeftTransport, WeftTransportError};
+use kyubi_core::{BrokerAddr, KokonoeTransport, KokonoeTransportError, PublishToken};
 use rumqttc::{
     AsyncClient, Event, EventLoop, Incoming, LastWill, MqttOptions, Outgoing, QoS,
     TlsConfiguration, Transport,
@@ -16,7 +16,7 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
-use crate::builder::{MqttWeftTransportBuilder, TlsOptions};
+use crate::builder::{MqttKokonoeTransportBuilder, TlsOptions};
 
 /// Maps MQTT packet ids to [`PublishToken`]s (M6 step 4).
 ///
@@ -95,15 +95,15 @@ impl Drop for PublishReservation {
     }
 }
 
-/// MQTT adapter for [`WeftTransport`] (ADR 0014, ADR 0018).
+/// MQTT adapter for [`KokonoeTransport`] (ADR 0014, ADR 0018).
 ///
-/// Built with [`MqttWeftTransportBuilder`]. `connect` tries each broker in
+/// Built with [`MqttKokonoeTransportBuilder`]. `connect` tries each broker in
 /// the configured failover list in order, over TLS where the broker calls
 /// for it, moving to the next broker after `failover_after` consecutive
 /// failures, and keeps the connection alive with a background task once one
 /// accepts; that task rotates through the list the same way when
 /// reconnecting.
-pub struct MqttWeftTransport {
+pub struct MqttKokonoeTransport {
     settings: crate::MqttSettings,
     client_id: String,
     brokers: Vec<BrokerAddr>,
@@ -123,14 +123,14 @@ pub struct MqttWeftTransport {
     next_token: u64,
 }
 
-impl MqttWeftTransport {
+impl MqttKokonoeTransport {
     /// Adds optional nonblocking session/PUBACK measurements; no payloads or credentials leave the adapter.
     pub fn with_observer(self, observer: Arc<dyn PublishObserver>) -> Self {
         lock(&self.shared).observer = Some(observer);
         self
     }
 
-    pub(crate) fn from_builder(builder: MqttWeftTransportBuilder) -> Self {
+    pub(crate) fn from_builder(builder: MqttKokonoeTransportBuilder) -> Self {
         Self {
             settings: builder.settings,
             client_id: builder.client_id,
@@ -165,19 +165,23 @@ impl MqttWeftTransport {
         lock(&self.shared).broker.and_then(|i| self.brokers.get(i))
     }
 
-    fn mqtt_options(&self, broker: &BrokerAddr) -> Result<MqttOptions, WeftTransportError> {
+    fn mqtt_options(&self, broker: &BrokerAddr) -> Result<MqttOptions, KokonoeTransportError> {
         let mut options = MqttOptions::new(self.client_id.clone(), broker.host(), broker.port());
         options.set_keep_alive(self.keepalive);
         options.set_clean_session(self.settings.clean_session);
         options.set_inflight(u16::try_from(self.settings.inflight_limit).map_err(|_| {
-            WeftTransportError::InvalidConfig("MQTT in-flight limit exceeds packet ID space")
+            KokonoeTransportError::InvalidConfig("MQTT in-flight limit exceeds packet ID space")
         })?);
         options.set_max_packet_size(
             usize::try_from(self.settings.incoming_packet_bytes).map_err(|_| {
-                WeftTransportError::InvalidConfig("Incoming MQTT budget exceeds platform capacity")
+                KokonoeTransportError::InvalidConfig(
+                    "Incoming MQTT budget exceeds platform capacity",
+                )
             })?,
             usize::try_from(self.settings.outgoing_packet_bytes).map_err(|_| {
-                WeftTransportError::InvalidConfig("Outgoing MQTT budget exceeds platform capacity")
+                KokonoeTransportError::InvalidConfig(
+                    "Outgoing MQTT budget exceeds platform capacity",
+                )
             })?,
         );
         options.set_pending_throttle(Duration::from_millis(self.settings.pending_throttle_ms));
@@ -195,7 +199,7 @@ impl MqttWeftTransport {
 
         if broker.tls() {
             let tls = self.tls.as_ref().ok_or_else(|| {
-                WeftTransportError::Tls(
+                KokonoeTransportError::Tls(
                     format!("broker {broker} is configured for TLS but no TLS material is set")
                         .into(),
                 )
@@ -212,8 +216,8 @@ impl MqttWeftTransport {
 }
 
 #[async_trait]
-impl WeftTransport for MqttWeftTransport {
-    async fn connect(&mut self) -> Result<(), WeftTransportError> {
+impl KokonoeTransport for MqttKokonoeTransport {
+    async fn connect(&mut self) -> Result<(), KokonoeTransportError> {
         if self.is_connected() {
             return Ok(());
         }
@@ -234,7 +238,7 @@ impl WeftTransport for MqttWeftTransport {
             observer.link(LinkState::Connecting);
         }
         if self.brokers.is_empty() {
-            return Err(WeftTransportError::NoBrokers);
+            return Err(KokonoeTransportError::NoBrokers);
         }
 
         // Every usable broker, in failover order starting at `current`.
@@ -256,7 +260,7 @@ impl WeftTransport for MqttWeftTransport {
                 let (client, mut eventloop) = AsyncClient::new(
                     options.clone(),
                     usize::try_from(self.settings.request_capacity).map_err(|_| {
-                        WeftTransportError::InvalidConfig(
+                        KokonoeTransportError::InvalidConfig(
                             "MQTT request budget exceeds platform capacity",
                         )
                     })?,
@@ -270,7 +274,7 @@ impl WeftTransport for MqttWeftTransport {
                 if self.settings.tcp_send_buffer_bytes != 0 {
                     eventloop.network_options.set_tcp_send_buffer_size(
                         u32::try_from(self.settings.tcp_send_buffer_bytes).map_err(|_| {
-                            WeftTransportError::InvalidConfig(
+                            KokonoeTransportError::InvalidConfig(
                                 "TCP send buffer exceeds platform capacity",
                             )
                         })?,
@@ -279,7 +283,7 @@ impl WeftTransport for MqttWeftTransport {
                 if self.settings.tcp_recv_buffer_bytes != 0 {
                     eventloop.network_options.set_tcp_recv_buffer_size(
                         u32::try_from(self.settings.tcp_recv_buffer_bytes).map_err(|_| {
-                            WeftTransportError::InvalidConfig(
+                            KokonoeTransportError::InvalidConfig(
                                 "TCP receive buffer exceeds platform capacity",
                             )
                         })?,
@@ -287,7 +291,7 @@ impl WeftTransport for MqttWeftTransport {
                 }
                 match timeout(self.connect_timeout, eventloop.poll()).await {
                     Ok(Ok(Event::Incoming(Incoming::ConnAck(ack)))) => {
-                        tracing::info!(%broker, session_present = ack.session_present, "weft transport connected");
+                        tracing::info!(%broker, session_present = ack.session_present, "kokonoe transport connected");
                         if let Some(observer) = &lock(&self.shared).observer {
                             observer.broker(broker);
                             observer.link(LinkState::Up);
@@ -340,7 +344,7 @@ impl WeftTransport for MqttWeftTransport {
         if let Some(observer) = &lock(&self.shared).observer {
             observer.link(LinkState::Down);
         }
-        Err(WeftTransportError::AllBrokersUnreachable)
+        Err(KokonoeTransportError::AllBrokersUnreachable)
     }
 
     fn set_will(&mut self, topic: &str, payload: Vec<u8>) {
@@ -351,7 +355,7 @@ impl WeftTransport for MqttWeftTransport {
         lock(&self.shared).pending_session.take()
     }
 
-    async fn disconnect(&mut self) -> Result<(), WeftTransportError> {
+    async fn disconnect(&mut self) -> Result<(), KokonoeTransportError> {
         {
             let mut shared = lock(&self.shared);
             shared.sent.clear();
@@ -370,7 +374,7 @@ impl WeftTransport for MqttWeftTransport {
             client
                 .disconnect()
                 .await
-                .map_err(|err| WeftTransportError::Disconnect(Box::new(err)))?;
+                .map_err(|err| KokonoeTransportError::Disconnect(Box::new(err)))?;
         }
         if let Some(mut driver) = self.driver.take() {
             // `client.disconnect()` only queues the request: the driver must
@@ -394,50 +398,54 @@ impl WeftTransport for MqttWeftTransport {
         topic: &str,
         payload: Vec<u8>,
         retain: bool,
-    ) -> Result<PublishToken, WeftTransportError> {
+    ) -> Result<PublishToken, KokonoeTransportError> {
         let client = self
             .client
             .as_ref()
-            .ok_or(WeftTransportError::NotConnected)?;
+            .ok_or(KokonoeTransportError::NotConnected)?;
         let token = PublishToken(self.next_token);
         self.next_token =
             self.next_token
                 .checked_add(1)
-                .ok_or(WeftTransportError::InvalidConfig(
+                .ok_or(KokonoeTransportError::InvalidConfig(
                     "Publish token space exhausted; recreate transport",
                 ))?;
         if !rumqttc::valid_topic(topic) {
-            return Err(WeftTransportError::InvalidConfig(
+            return Err(KokonoeTransportError::InvalidConfig(
                 "Invalid MQTT publish topic",
             ));
         }
         let deadline = Instant::now()
             .checked_add(Duration::from_millis(self.settings.ack_timeout_ms))
-            .ok_or(WeftTransportError::InvalidConfig(
+            .ok_or(KokonoeTransportError::InvalidConfig(
                 "Invalid MQTT request deadline",
             ))?;
         let mut payload = payload;
         loop {
             if Instant::now() >= deadline {
-                return Err(WeftTransportError::Publish(Box::new(std::io::Error::new(
-                    std::io::ErrorKind::WouldBlock,
-                    "MQTT request capacity deadline reached; retry without advancing delivery",
-                ))));
+                return Err(KokonoeTransportError::Publish(Box::new(
+                    std::io::Error::new(
+                        std::io::ErrorKind::WouldBlock,
+                        "MQTT request capacity deadline reached; retry without advancing delivery",
+                    ),
+                )));
             }
             {
                 let mut shared = lock(&self.shared);
                 if shared.outstanding >= self.settings.ack_capacity as usize {
-                    return Err(WeftTransportError::Publish(Box::new(std::io::Error::new(
-                        std::io::ErrorKind::WouldBlock,
-                        "MQTT acknowledgement budget exhausted; consume acknowledgements before publishing",
-                    ))));
+                    return Err(KokonoeTransportError::Publish(Box::new(
+                        std::io::Error::new(
+                            std::io::ErrorKind::WouldBlock,
+                            "MQTT acknowledgement budget exhausted; consume acknowledgements before publishing",
+                        ),
+                    )));
                 }
                 shared.outstanding += 1;
                 // Observation storage has its own hard cap; dropped timing never blocks publication.
                 if shared.observer.is_some()
                     && shared.sent.len()
                         < usize::try_from(self.settings.measurement_capacity).map_err(|_| {
-                            WeftTransportError::InvalidConfig(
+                            KokonoeTransportError::InvalidConfig(
                                 "MQTT measurement budget exceeds platform capacity",
                             )
                         })?
@@ -463,12 +471,12 @@ impl WeftTransport for MqttWeftTransport {
                         .as_ref()
                         .is_none_or(|driver| driver.is_finished())
                     {
-                        return Err(WeftTransportError::Publish(Box::new(error)));
+                        return Err(KokonoeTransportError::Publish(Box::new(error)));
                     }
                     let rumqttc::ClientError::TryRequest(rumqttc::Request::Publish(request)) =
                         error
                     else {
-                        return Err(WeftTransportError::Publish(Box::new(error)));
+                        return Err(KokonoeTransportError::Publish(Box::new(error)));
                     };
                     payload = request.payload.to_vec();
                     let left = deadline.saturating_duration_since(Instant::now());
@@ -500,7 +508,7 @@ impl WeftTransport for MqttWeftTransport {
 
 /// The driver's failover state: usable brokers in order, the one in use,
 /// and the consecutive failures before moving on.
-impl Drop for MqttWeftTransport {
+impl Drop for MqttKokonoeTransport {
     fn drop(&mut self) {
         if let Some(driver) = self.driver.take() {
             driver.abort();
@@ -585,7 +593,7 @@ fn spawn_driver(
                     failures = 0;
                     tracing::info!(
                         session_present = ack.session_present,
-                        "weft transport reconnected"
+                        "kokonoe transport reconnected"
                     );
                     let mut shared = lock(&shared);
                     shared.session_present = Some(ack.session_present);
@@ -624,14 +632,14 @@ fn spawn_driver(
                         observer.link(LinkState::Down);
                     }
                     failures = failures.saturating_add(1);
-                    tracing::warn!(error = %err, failures, "weft transport connection lost, reconnecting");
+                    tracing::warn!(error = %err, failures, "kokonoe transport connection lost, reconnecting");
                     if failures >= failover.after && failover.candidates.len() > 1 {
                         failover.at = (failover.at + 1) % failover.candidates.len();
                         eventloop.mqtt_options = failover.candidates[failover.at].1.clone();
                         failures = 0;
                         tracing::warn!(
                             broker = failover.candidates[failover.at].0,
-                            "weft transport moving to the next broker"
+                            "kokonoe transport moving to the next broker"
                         );
                     }
                     tokio::time::sleep(Duration::from_millis(settings.reconnect_delay_ms)).await;
@@ -648,7 +656,7 @@ mod tests {
     use kyubi_core::BrokerAddr;
 
     use super::*;
-    use crate::builder::MqttWeftTransportBuilder;
+    use crate::builder::MqttKokonoeTransportBuilder;
 
     #[test]
     fn correlator_maps_new_pkids_to_tokens_in_publish_order() {
@@ -691,7 +699,7 @@ mod tests {
 
     #[tokio::test]
     async fn admitted_budget_rejects_without_handoff_and_cancel_releases_reservation() {
-        let mut transport = MqttWeftTransportBuilder::new("budget-test")
+        let mut transport = MqttKokonoeTransportBuilder::new("budget-test")
             .settings(crate::MqttSettings {
                 window: 1,
                 ack_capacity: 1,
@@ -735,7 +743,7 @@ mod tests {
 
     #[tokio::test]
     async fn cancellation_after_client_capacity_opens_cannot_leave_an_untracked_request() {
-        let mut transport = MqttWeftTransportBuilder::new("cancel-handoff")
+        let mut transport = MqttKokonoeTransportBuilder::new("cancel-handoff")
             .broker(BrokerAddr::new("127.0.0.1", 1, false).unwrap())
             .build()
             .unwrap();
@@ -770,7 +778,7 @@ mod tests {
     #[tokio::test]
     async fn a_request_queue_smaller_than_the_window_drains_without_an_async_send_hook() {
         let (port, connect) = responder(false).await;
-        let mut transport = MqttWeftTransportBuilder::new("small-request-queue")
+        let mut transport = MqttKokonoeTransportBuilder::new("small-request-queue")
             .settings(crate::MqttSettings {
                 window: 3,
                 ack_capacity: 3,
@@ -843,7 +851,7 @@ mod tests {
     #[tokio::test]
     async fn repeated_live_connect_keeps_one_driver_and_one_broker_session() {
         let (port, connect) = responder(false).await;
-        let mut transport = MqttWeftTransportBuilder::new("single-driver")
+        let mut transport = MqttKokonoeTransportBuilder::new("single-driver")
             .broker(BrokerAddr::new("127.0.0.1", port, false).unwrap())
             .build()
             .unwrap();
@@ -861,12 +869,12 @@ mod tests {
 
     #[tokio::test]
     async fn publish_before_connect_is_refused() {
-        let mut transport = MqttWeftTransportBuilder::new("edge-1")
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(BrokerAddr::new("127.0.0.1", 1, false).unwrap())
             .build()
             .unwrap();
         let err = transport.publish("t", vec![], true).await.unwrap_err();
-        assert!(matches!(err, WeftTransportError::NotConnected));
+        assert!(matches!(err, KokonoeTransportError::NotConnected));
         assert_eq!(transport.session_present(), None);
         assert_eq!(transport.try_next_ack(), None);
     }
@@ -874,14 +882,14 @@ mod tests {
     #[tokio::test]
     async fn connect_fails_with_tls_configured_broker_but_no_tls_material() {
         let broker = BrokerAddr::new("localhost", 8883, true).unwrap();
-        let mut transport = MqttWeftTransportBuilder::new("edge-1")
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(broker)
             .connect_timeout(Duration::from_millis(200))
             .build()
             .unwrap();
 
         let err = transport.connect().await.unwrap_err();
-        assert!(matches!(err, WeftTransportError::AllBrokersUnreachable));
+        assert!(matches!(err, KokonoeTransportError::AllBrokersUnreachable));
         assert!(!transport.is_connected());
     }
 
@@ -899,7 +907,7 @@ mod tests {
         let also_down_port = also_down.local_addr().unwrap().port();
         drop(also_down);
 
-        let mut transport = MqttWeftTransportBuilder::new("edge-1")
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(BrokerAddr::new("127.0.0.1", down_port, false).unwrap())
             .broker(BrokerAddr::new("127.0.0.1", also_down_port, false).unwrap())
             .connect_timeout(Duration::from_millis(500))
@@ -907,7 +915,7 @@ mod tests {
             .unwrap();
 
         let err = transport.connect().await.unwrap_err();
-        assert!(matches!(err, WeftTransportError::AllBrokersUnreachable));
+        assert!(matches!(err, KokonoeTransportError::AllBrokersUnreachable));
         assert!(!transport.is_connected());
     }
 
@@ -938,7 +946,7 @@ mod tests {
             }
         });
 
-        let mut transport = MqttWeftTransportBuilder::new("edge-1")
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(BrokerAddr::new(addr.ip().to_string(), addr.port(), false).unwrap())
             .connect_timeout(Duration::from_secs(2))
             .build()
@@ -988,7 +996,7 @@ mod tests {
         let dead = dead_port();
         let (live, _connect) = responder(false).await;
         let second = BrokerAddr::new("127.0.0.1", live, false).unwrap();
-        let mut transport = MqttWeftTransportBuilder::new("edge-1")
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(BrokerAddr::new("127.0.0.1", dead, false).unwrap())
             .broker(second.clone())
             .failover_after(2)
@@ -1028,7 +1036,7 @@ mod tests {
         let (b_port, b_connect) = responder(false).await;
         let a = BrokerAddr::new("127.0.0.1", a_port, false).unwrap();
         let b = BrokerAddr::new("127.0.0.1", b_port, false).unwrap();
-        let mut transport = MqttWeftTransportBuilder::new("edge-1")
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(a.clone())
             .broker(b.clone())
             .failover_after(2)
@@ -1089,12 +1097,12 @@ mod tests {
             let _ = seen.send(clean);
         });
 
-        let mut transport = MqttWeftTransportBuilder::new("edge-1")
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(BrokerAddr::new(addr.ip().to_string(), addr.port(), false).unwrap())
             .connect_timeout(Duration::from_secs(2))
             .build()
             .unwrap();
-        transport.set_will("weft-meta/e/_status", b"offline".to_vec());
+        transport.set_will("kokonoe-meta/e/_status", b"offline".to_vec());
         transport.connect().await.unwrap();
         transport.disconnect().await.unwrap();
         let clean = timeout(Duration::from_secs(5), got).await.unwrap().unwrap();
@@ -1107,11 +1115,11 @@ mod tests {
     #[tokio::test]
     async fn the_will_is_registered_retained_at_qos_1_on_connect() {
         let (port, connect) = responder(true).await;
-        let mut transport = MqttWeftTransportBuilder::new("edge-1")
+        let mut transport = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(BrokerAddr::new("127.0.0.1", port, false).unwrap())
             .build()
             .unwrap();
-        transport.set_will("weft-meta/e/_status", b"offline".to_vec());
+        transport.set_will("kokonoe-meta/e/_status", b"offline".to_vec());
         transport.connect().await.unwrap();
         let bytes = connect.await.unwrap();
         // Fixed header (1 byte + 1-byte length here), "\0\x04MQTT", level, flags.
@@ -1119,7 +1127,11 @@ mod tests {
         assert_eq!(flags & 0b0000_0100, 0b100, "will flag");
         assert_eq!((flags >> 3) & 0b11, 1, "will QoS 1");
         assert_eq!(flags & 0b0010_0000, 0b10_0000, "will retain");
-        assert!(bytes.windows(19).any(|w| w == b"weft-meta/e/_status"));
+        assert!(
+            bytes
+                .windows(b"kokonoe-meta/e/_status".len())
+                .any(|w| w == b"kokonoe-meta/e/_status")
+        );
         // The first connect's session is reported once.
         assert_eq!(transport.try_next_session(), Some(true));
         assert_eq!(transport.try_next_session(), None);
@@ -1173,7 +1185,7 @@ mod tests {
             assert_eq!(packet(&mut socket).await.0, 0xe0);
         });
         let observed = Arc::new(Observed::default());
-        let mut transport = MqttWeftTransportBuilder::new("observed")
+        let mut transport = MqttKokonoeTransportBuilder::new("observed")
             .broker(BrokerAddr::new("127.0.0.1", port, false).unwrap())
             .build()
             .unwrap()
@@ -1181,7 +1193,7 @@ mod tests {
         transport.connect().await.unwrap();
         assert!(observed.0.lock().unwrap().1.is_empty());
         let token = transport
-            .publish("weft/test", vec![1], false)
+            .publish("kokonoe/test", vec![1], false)
             .await
             .unwrap();
         assert_eq!(

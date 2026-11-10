@@ -438,7 +438,7 @@ mod tests {
     use kyubi_core::testing::RecordingAlarms;
     use kyubi_core::{
         ChannelAddress, DedupeMatch, DedupeWindow, EdgeId, LateDelivery, LogStore as _, MonoNs,
-        Payload, PayloadEncoding, Protocol, RawReading, SourceChannel,
+        Payload, PayloadEncoding, RawReading, SourceChannel,
     };
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 
@@ -449,7 +449,7 @@ mod tests {
     fn channel() -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
             encoding: PayloadEncoding::U32Be,
         }

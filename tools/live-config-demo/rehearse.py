@@ -29,10 +29,10 @@ def run(out,binary,python,check_operations=False):
     out=out.resolve();out.mkdir(parents=True,exist_ok=False)
     plc_port,broker_port=port(),port();demo=batch.prepare(out/"demo",1,plc_port,broker_port)
     config=demo/"channels.toml";text=config.read_text().replace("publish_unmapped = false","publish_unmapped = true")
-    index=text.index("\n[weft]")
+    index=text.index("\n[kokonoe]")
     text=text[:index]+'\n[[opcua.device.channel]]\nnode = "nsu=urn:kyubi:demo:batch;s=U200.TK-201.feed_level"\nencoding = "f64be"\n'+text[index:]
     if check_operations:
-        index=text.index("\n[weft]")
+        index=text.index("\n[kokonoe]")
         idle=f'''
 [[opcua.device]]
 id="idle-plc"
@@ -48,7 +48,7 @@ encoding="f64be"
         text=text[:index]+idle+text[index:]
     config.write_text(text)
     passwd=out/"passwd";subprocess.run([command.tool("mosquitto_passwd"),"-c","-b",str(passwd),"kyubi","isolated-live-demo"],check=True,capture_output=True)
-    acl=out/"acl";acl.write_text("user kyubi\ntopic readwrite weft/#\ntopic readwrite weft-meta/#\ntopic readwrite spBv1.0/#\n")
+    acl=out/"acl";acl.write_text("user kyubi\ntopic readwrite kokonoe/#\ntopic readwrite kokonoe-meta/#\ntopic readwrite spBv1.0/#\n")
     broker=out/"mosquitto.conf";broker.write_text(f"listener {broker_port} 127.0.0.1\nallow_anonymous false\npassword_file {passwd}\nacl_file {acl}\npersistence false\n")
     env=dict(os.environ,KYUBI_MQTT_PASSWORD="isolated-live-demo",NO_COLOR="1")
     processes=[];files=[];messages=queue.Queue();seen=[]
@@ -91,7 +91,7 @@ encoding="f64be"
         until(lambda:"READY:" in (out/"simulator.log").read_text(),"simulator")
         start("broker",[command.tool("mosquitto"),"-c",str(broker),"-v"])
         until(lambda:"running" in (out/"broker.log").read_text(),"broker")
-        sub=subprocess.Popen([command.tool("mosquitto_sub"),"-h","127.0.0.1","-p",str(broker_port),"-u","kyubi","-P","isolated-live-demo","-t","weft/#","-q","1","-F","%t %p"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True);processes.append(sub)
+        sub=subprocess.Popen([command.tool("mosquitto_sub"),"-h","127.0.0.1","-p",str(broker_port),"-u","kyubi","-P","isolated-live-demo","-t","kokonoe/#","-q","1","-F","%t %p"],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True);processes.append(sub)
         def pump():
             for line in sub.stdout:
                 try:

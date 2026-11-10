@@ -113,6 +113,14 @@ impl Process {
     }
 }
 
+// Disposable test children must not survive a failed assertion.
+impl Drop for Process {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
 /// Runs `kyubi args` to the end; it must exit 0. Returns stdout.
 pub fn kyubi(args: &[&str]) -> String {
     let output = Command::new(KYUBI).args(args).output().unwrap();

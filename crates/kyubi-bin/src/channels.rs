@@ -40,8 +40,8 @@ pub struct Channels {
     pub dedupe_override: bool,
     /// The OPC UA devices.
     pub opcua: OpcUaConfig,
-    /// `[weft]` when `enabled = true` (ADR 0018); `None` means Weft is off.
-    pub weft: Option<crate::weft_config::WeftConfig>,
+    /// `[kokonoe]` when `enabled = true` (ADR 0018); `None` means Kokonoe is off.
+    pub kokonoe: Option<crate::kokonoe_config::KokonoeConfig>,
 }
 
 /// The raw log's folder when neither `--log` nor `[edge] log_dir` says.
@@ -55,7 +55,7 @@ struct ChannelsFile {
     backfill: BackfillSection,
     #[serde(default)]
     opcua: OpcUaSection,
-    weft: Option<crate::weft_config::WeftSection>,
+    kokonoe: Option<crate::kokonoe_config::KokonoeSection>,
 }
 
 /// `[backfill]`.
@@ -175,7 +175,7 @@ impl Channels {
                     Duration::from_millis(u64::from(ms))
                 }),
             opcua: file.opcua.validate()?,
-            weft: match file.weft {
+            kokonoe: match file.kokonoe {
                 Some(section) => section.validate()?,
                 None => None,
             },

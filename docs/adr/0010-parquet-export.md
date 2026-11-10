@@ -110,7 +110,6 @@ null; a gap's four are all null.
 | `U64Be` | `value_i64` when it is at most `i64::MAX`; otherwise `value_text` in decimal, so it is never wrapped |
 | `Bool` | `value_bool` |
 | `Utf8`, `Json` | `value_text` |
-| `OpcUaBinary` | by the Variant's scalar type, with the same rules: `Double`, `Float` → `value_f64`; `SByte` to `Int64`, `Byte` to `UInt32` → `value_i64`; `UInt64` as `U64Be`; `Boolean` → `value_bool`; `String` → `value_text`. Other types: open question 1 |
 | `Bytes` | none; `record` points to the payload |
 
 A NaN's payload bits are kept in the log, not in the file: a file holds a

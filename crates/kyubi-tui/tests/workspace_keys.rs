@@ -234,13 +234,13 @@ fn ten_thousand_rows_render_in_fixed_terminal_buffer_and_keep_hidden_selection_e
     use kyubi_core::mapping_revision::ExportMetadata;
     use kyubi_core::mapping_schema::MappingSchema;
     use kyubi_core::mapping_workspace::{MappingWorkspace, WorkspaceBase};
-    use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+    use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
     let mut sources = Vec::new();
     let mut rows = Vec::new();
     for i in 0..10000 {
         let c = SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new(format!("nsu=urn:line;s=u{}.{}", i / 2, i)).unwrap(),
             encoding: PayloadEncoding::F64Be,
         };

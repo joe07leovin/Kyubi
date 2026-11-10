@@ -1,4 +1,4 @@
-//! Weft's publisher: the first [`Sink`] (ADR 0011, ADR 0018; M6 step 4).
+//! Kokonoe's publisher: the first [`Sink`] (ADR 0011, ADR 0018; M6 step 4).
 //!
 //! Reads sealed records through [`LogReplay`] after the persisted position,
 //! publishes them at QoS 1 in `seq` order, and advances the position only
@@ -16,7 +16,7 @@
 //! reports a new session (`session_present` false), not on a reconnect
 //! that kept the session.
 //!
-//! Step 6: [`WeftProjection`] is the encoder (topic map + JSON payload).
+//! Step 6: [`KokonoeProjection`] is the encoder (topic map + JSON payload).
 //! A gap becomes the retained latest; a backfilled value is published but
 //! retained only forward in source time; a `GapRecovery` goes to the
 //! signal's `_recovery`, never retained.
@@ -29,9 +29,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_core::Stream;
 use kyubi_core::{
-    AckTracker, BoxFuture, CompactedView, Envelope, Latest, LogId, LogReplay, LogStoreError,
-    MessageKind, Projected, Projection, PublishToken, Record, SeqId, Sink, SinkError, WeftPosition,
-    WeftProjection, WeftTransport, status_json,
+    AckTracker, BoxFuture, CompactedView, Envelope, KokonoePosition, KokonoeProjection,
+    KokonoeTransport, Latest, LogId, LogReplay, LogStoreError, MessageKind, Projected, Projection,
+    PublishToken, Record, SeqId, Sink, SinkError, status_json,
 };
 use tokio::time::{Instant, sleep, timeout};
 
@@ -53,7 +53,7 @@ pub struct OutgoingMessage {
 /// Turns a sealed record into its message, or `None` if it is not
 /// published (it then counts as delivered at once).
 #[async_trait]
-pub trait WeftEncoder: Send {
+pub trait KokonoeEncoder: Send {
     /// The message for `envelope`, if any.
     fn encode(&mut self, envelope: &Envelope) -> Option<OutgoingMessage>;
 
@@ -78,7 +78,7 @@ pub trait WeftEncoder: Send {
     }
 }
 
-impl<F> WeftEncoder for F
+impl<F> KokonoeEncoder for F
 where
     F: FnMut(&Envelope) -> Option<OutgoingMessage> + Send,
 {
@@ -91,7 +91,7 @@ where
 /// retained (the view decides); a `_recovery` message never is. A recovery
 /// whose gap is unknown is logged and not published.
 #[async_trait]
-impl WeftEncoder for WeftProjection {
+impl KokonoeEncoder for KokonoeProjection {
     fn encode(&mut self, envelope: &Envelope) -> Option<OutgoingMessage> {
         outgoing(envelope, self.project(envelope))
     }
@@ -122,7 +122,7 @@ impl WeftEncoder for WeftProjection {
     }
 
     fn delivered(&mut self, through: SeqId) {
-        WeftProjection::delivered(self, through);
+        KokonoeProjection::delivered(self, through);
     }
 
     fn gap_entries(&self) -> usize {
@@ -139,7 +139,7 @@ fn outgoing(envelope: &Envelope, projection: Projection) -> Option<OutgoingMessa
         }),
         Projection::NotPublished => None,
         Projection::UnknownGap(gap) => {
-            tracing::warn!(seq = envelope.id().get(), gap = %gap, "weft: recovery of an unknown gap; not published");
+            tracing::warn!(seq = envelope.id().get(), gap = %gap, "kokonoe: recovery of an unknown gap; not published");
             None
         }
     }
@@ -241,8 +241,8 @@ impl Default for PublisherConfig {
     }
 }
 
-/// Weft's publisher over a [`WeftTransport`].
-pub struct WeftPublisher<T, E> {
+/// Kokonoe's publisher over a [`KokonoeTransport`].
+pub struct KokonoePublisher<T, E> {
     transport: T,
     encoder: E,
     file: PositionFile,
@@ -262,7 +262,7 @@ pub struct WeftPublisher<T, E> {
     status: Option<String>,
 }
 
-impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
+impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
     /// A publisher for `log`, resuming from `file` (a missing or untrusted
     /// file resumes from the first record and says so). Fails if `config`
     /// is out of range.
@@ -319,7 +319,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         })
     }
 
-    /// Publishes `_status` to `topic` (`weft-meta/<edge>/_status`): online,
+    /// Publishes `_status` to `topic` (`kokonoe-meta/<edge>/_status`): online,
     /// retained, at each birth, and registers offline as the transport's
     /// Capture host acknowledgement polling without changing transport protocol policy.
     pub fn with_idle_ack(mut self, interval: std::num::NonZeroU64) -> Self {
@@ -380,7 +380,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         let batch = match read_batch(log, self.tracker.next_to_read(), room).await {
             Ok(batch) => batch,
             Err(err) => {
-                tracing::warn!(error = %err, "weft could not read the log; retrying");
+                tracing::warn!(error = %err, "kokonoe could not read the log; retrying");
                 return 0;
             }
         };
@@ -389,7 +389,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
             let seq = envelope.id();
             let published = match self.encoder.encode_from_log(&envelope, log, false).await {
                 Err(err) => {
-                    tracing::warn!(error = %err, seq = seq.get(), "weft could not read projection evidence; retrying");
+                    tracing::warn!(error = %err, seq = seq.get(), "kokonoe could not read projection evidence; retrying");
                     break;
                 }
                 Ok(None) => false,
@@ -415,7 +415,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
                             true
                         }
                         Err(err) => {
-                            tracing::warn!(error = %err, seq = seq.get(), "weft publish failed; retrying");
+                            tracing::warn!(error = %err, seq = seq.get(), "kokonoe publish failed; retrying");
                             break;
                         }
                     }
@@ -438,7 +438,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
             let batch = match read_batch(log, from, self.view_rebuild_records).await {
                 Ok(batch) => batch,
                 Err(err) => {
-                    tracing::warn!(error = %err, "weft could not rebuild its view; retrying");
+                    tracing::warn!(error = %err, "kokonoe could not rebuild its view; retrying");
                     return false;
                 }
             };
@@ -453,7 +453,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
                     }
                     Ok(None) => {}
                     Err(err) => {
-                        tracing::warn!(error = %err, "weft could not rebuild its view; retrying");
+                        tracing::warn!(error = %err, "kokonoe could not rebuild its view; retrying");
                         return false;
                     }
                 }
@@ -507,7 +507,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         if !ok {
             return false;
         }
-        tracing::info!(topics = self.view.len(), "weft birth published");
+        tracing::info!(topics = self.view.len(), "kokonoe birth published");
         true
     }
 
@@ -548,7 +548,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         tracing::warn!(
             in_flight = self.tracker.unacked(),
             position = ?self.tracker.position().map(SeqId::get),
-            "weft acknowledgements stalled; republishing from the position"
+            "kokonoe acknowledgements stalled; republishing from the position"
         );
         self.rewind();
         true
@@ -574,7 +574,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         if position == self.persisted {
             return;
         }
-        match self.file.save(&WeftPosition::new(&self.log, position)) {
+        match self.file.save(&KokonoePosition::new(&self.log, position)) {
             Ok(()) => {
                 self.persisted = position;
                 if let Some(position) = position {
@@ -582,7 +582,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
                 }
             }
             Err(err) => {
-                tracing::warn!(error = %err, path = %self.file.path().display(), "weft could not persist its position; will retry");
+                tracing::warn!(error = %err, path = %self.file.path().display(), "kokonoe could not persist its position; will retry");
             }
         }
     }
@@ -633,7 +633,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
         )
         .await;
         if ok {
-            tracing::info!(cleared = topics.len(), "weft cleared vacated topics");
+            tracing::info!(cleared = topics.len(), "kokonoe cleared vacated topics");
         }
         ok
     }
@@ -681,16 +681,18 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
                     )
                     .await;
                 }
-                Err(err) => tracing::warn!(error = %err, "weft could not publish _status offline"),
+                Err(err) => {
+                    tracing::warn!(error = %err, "kokonoe could not publish _status offline")
+                }
             }
         }
         if !acked {
-            tracing::warn!("weft _status offline not acknowledged; disconnecting anyway");
+            tracing::warn!("kokonoe _status offline not acknowledged; disconnecting anyway");
         }
         match timeout(max, self.transport.disconnect()).await {
             Ok(Ok(())) => {}
-            Ok(Err(err)) => tracing::warn!(error = %err, "weft disconnect failed"),
-            Err(_) => tracing::warn!("weft disconnect timed out"),
+            Ok(Err(err)) => tracing::warn!(error = %err, "kokonoe disconnect failed"),
+            Err(_) => tracing::warn!("kokonoe disconnect timed out"),
         }
         acked
     }
@@ -698,7 +700,7 @@ impl<T: WeftTransport, E: WeftEncoder> WeftPublisher<T, E> {
 
 /// Bounded administrative publication with one deadline for the whole operation.
 /// Birth/clear acknowledgements never advance the sealed-data position.
-pub(crate) async fn publish_bounded<T: WeftTransport>(
+pub(crate) async fn publish_bounded<T: KokonoeTransport>(
     transport: &mut T,
     messages: impl IntoIterator<Item = (String, Vec<u8>, bool)>,
     config: &PublisherConfig,
@@ -748,7 +750,7 @@ pub(crate) async fn publish_bounded<T: WeftTransport>(
 
 /// Waits up to `max` until every token in `pending` is acknowledged;
 /// other acknowledgements go to `other`. Returns whether all arrived.
-pub(crate) async fn wait_tokens<T: WeftTransport>(
+pub(crate) async fn wait_tokens<T: KokonoeTransport>(
     transport: &mut T,
     mut pending: HashSet<PublishToken>,
     max: Duration,
@@ -798,7 +800,7 @@ pub(crate) async fn read_batch(
 }
 
 #[async_trait]
-impl<T: WeftTransport, E: WeftEncoder> Sink for WeftPublisher<T, E> {
+impl<T: KokonoeTransport, E: KokonoeEncoder> Sink for KokonoePublisher<T, E> {
     fn position(&self) -> Option<SeqId> {
         self.persisted
     }

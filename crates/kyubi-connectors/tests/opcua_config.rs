@@ -15,7 +15,7 @@ use kyubi_connectors::opcua::{
     Problem, QUEUE_SIZE_CAP, QueueSizeOrigin, Security, create_client_certificate,
     delivery_queue_minimum, queue_size_for, values_per_publish,
 };
-use kyubi_core::{EdgeId, PayloadEncoding, Protocol, TimestampMs};
+use kyubi_core::{EdgeId, PayloadEncoding, TimestampMs};
 use serde::Deserialize;
 
 /// The file around the section, as `kyubi-bin` will read it.
@@ -387,12 +387,12 @@ fn a_channel_is_an_opc_ua_source_channel_with_its_canonical_address() {
     let device = OpcUaDevice::builder("plc-1", "opc.tcp://plc-1:4840")
         .channel(
             "nsu=http://opcfoundation.org/UA/;i=2258",
-            PayloadEncoding::OpcUaBinary,
+            PayloadEncoding::Bytes,
         )
         .build()
         .unwrap();
     let channel = device.channels[0].source_channel(&device.id);
-    assert_eq!(channel.protocol, Protocol::OpcUa);
+    assert_eq!(channel.adapter, "opcua");
     assert_eq!(channel.address.as_str(), "i=2258");
     assert_eq!(channel.device, device.id);
 }

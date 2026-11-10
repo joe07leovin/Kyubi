@@ -34,7 +34,7 @@ for line in sys.stdin:
     assert "KYUBI_CREDENTIAL_FIXTURE" not in os.environ
     if kind == "describe":
         result = {"kind": "described", "id": "credential-source-fixture", "version": "2.0.0",
-                  "capabilities": ["read"], "protocols": [{"namespace": "fixture", "code": 4}],
+                  "capabilities": ["read"], "protocols": [{"namespace": "fixture"}],
                   "credentials": requirements}
         if mode == "identity":
             result["id"] = "wrong-identity"

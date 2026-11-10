@@ -133,7 +133,7 @@ impl HistoryCapabilities {
 
 #[cfg(test)]
 mod tests {
-    use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+    use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 
     use super::*;
 
@@ -182,7 +182,7 @@ mod tests {
         let caps = HistoryCapabilities::default();
         let id = SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new("nsu=urn:plc;s=Level").unwrap(),
             encoding: PayloadEncoding::Json,
         }

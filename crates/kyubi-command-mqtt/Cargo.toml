@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-command-mqtt"
-description = "MQTT command intake and result transport, separate from Weft."
+description = "MQTT command intake and result transport, separate from Kokonoe."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

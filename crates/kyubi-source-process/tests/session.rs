@@ -70,7 +70,6 @@ fn selected() -> WireChannel {
     WireChannel {
         protocol: WireProtocol {
             namespace: "fixture".into(),
-            code: 4,
         },
         address: "channel:é".into(),
         encoding: "u64be".into(),

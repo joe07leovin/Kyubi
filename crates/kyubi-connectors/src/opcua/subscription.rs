@@ -273,7 +273,7 @@ impl DeviceSubscription {
     }
 
     /// Values whose type did not fit the channel's encoding, stored as
-    /// `OpcUaBinary` (ADR 0008, "Mapping").
+    /// `Bytes` (ADR 0008, "Mapping").
     pub fn type_mismatches(&self) -> u64 {
         self.type_mismatches
     }
@@ -377,7 +377,7 @@ impl DeviceSubscription {
                             channel = %channel.source.address.as_str(),
                             expected = channel.source.encoding.name(),
                             found,
-                            "a value does not fit the channel's encoding; stored as opcua_binary"
+                            "a value does not fit the configured encoding; stored in its actual neutral encoding"
                         );
                     }
                 }
@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn monitored_items_report_every_change_of_status_or_value() {
         let device = OpcUaDevice::builder("plc-1", "opc.tcp://localhost:4840")
-            .channel("i=2258", PayloadEncoding::OpcUaBinary)
+            .channel("i=2258", PayloadEncoding::Bytes)
             .channel("i=2259", PayloadEncoding::I32Be)
             .build()
             .unwrap();

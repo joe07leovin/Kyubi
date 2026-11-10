@@ -26,6 +26,7 @@ fn make_row(i: usize, status: &str) -> RawMappingRow {
         batch_role: String::new(),
         status: status.into(),
         display_name: String::new(),
+        tag_name: String::new(),
         equipment_class: "tank".into(),
         signal_property: String::new(),
         instrument_tag: String::new(),

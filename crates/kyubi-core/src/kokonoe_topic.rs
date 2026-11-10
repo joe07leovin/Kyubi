@@ -1,6 +1,6 @@
-//! Weft's topic tree (ADR 0018, M6 step 2): where each point is published.
+//! Kokonoe's topic tree (ADR 0018, M6 step 2): where each point is published.
 //! It is broker-agnostic and holds no MQTT type, so a second transport
-//! behind `WeftTransport` reuses it unchanged.
+//! behind `KokonoeTransport` reuses it unchanged.
 //!
 //! - Values: `<values>/<enterprise>/<site>/<area>/<unit>/<equipment>/<signal>/state`.
 //! - Unmapped: `<values>/_unmapped/<device>/<address>/state`. The device
@@ -56,7 +56,7 @@ pub enum TopicError {
     },
 }
 
-/// The first levels of a tree, e.g. `weft` or `weft-meta`. It holds no
+/// The first levels of a tree, e.g. `kokonoe` or `kokonoe-meta`. It holds no
 /// empty level, no `+` or `#`, and does not start with `$`. A trailing `/`
 /// is dropped.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -79,14 +79,14 @@ impl TopicRoot {
         }
     }
 
-    /// The default root of the value tree, `weft`.
+    /// The default root of the value tree, `kokonoe`.
     pub fn values() -> Self {
-        Self("weft".to_owned())
+        Self("kokonoe".to_owned())
     }
 
-    /// The default root of the meta tree, `weft-meta`.
+    /// The default root of the meta tree, `kokonoe-meta`.
     pub fn meta() -> Self {
-        Self("weft-meta".to_owned())
+        Self("kokonoe-meta".to_owned())
     }
 
     /// The root as text, without a trailing `/`.
@@ -353,15 +353,15 @@ mod tests {
         let p = path("tk-201", "level");
         assert_eq!(
             tree.state(&p).as_str(),
-            "weft/gis/pbg/salts/u200/tk-201/level/state"
+            "kokonoe/gis/pbg/salts/u200/tk-201/level/state"
         );
         assert_eq!(
             tree.recovery(&p).as_str(),
-            "weft-meta/gis/pbg/salts/u200/tk-201/level/_recovery"
+            "kokonoe-meta/gis/pbg/salts/u200/tk-201/level/_recovery"
         );
         assert_eq!(
             tree.equipment_meta(&p).unwrap().as_str(),
-            "weft-meta/gis/pbg/salts/u200/tk-201/_meta"
+            "kokonoe-meta/gis/pbg/salts/u200/tk-201/_meta"
         );
         assert!(p.is_mapped());
     }
@@ -372,11 +372,11 @@ mod tests {
         let p = unmapped("PLC Salts_01", "ns=2;s=Tk201/Level");
         assert_eq!(
             tree.state(&p).as_str(),
-            "weft/_unmapped/plc-salts-01/ns-2-s-tk201-level/state"
+            "kokonoe/_unmapped/plc-salts-01/ns-2-s-tk201-level/state"
         );
         assert_eq!(
             tree.recovery(&p).as_str(),
-            "weft-meta/_unmapped/plc-salts-01/ns-2-s-tk201-level/_recovery"
+            "kokonoe-meta/_unmapped/plc-salts-01/ns-2-s-tk201-level/_recovery"
         );
         assert_eq!(tree.equipment_meta(&p), None);
         assert!(!p.is_mapped());
@@ -387,7 +387,7 @@ mod tests {
         let tree = TopicTree::default();
         let p = unmapped("$SYS/+", "a/#/+ b$");
         let t = tree.state(&p);
-        assert_eq!(t.as_str(), "weft/_unmapped/sys/a-b/state");
+        assert_eq!(t.as_str(), "kokonoe/_unmapped/sys/a-b/state");
         assert!(!t.as_str().contains(['+', '#', '$']));
         assert!(t.as_str().split('/').all(|level| !level.is_empty()));
     }
@@ -419,20 +419,20 @@ mod tests {
         let edge = EdgeId::new("pbg-salts-edge01").unwrap();
         assert_eq!(
             TopicTree::default().status(&edge).as_str(),
-            "weft-meta/pbg-salts-edge01/_status"
+            "kokonoe-meta/pbg-salts-edge01/_status"
         );
     }
 
     #[test]
     fn custom_roots_are_used_and_a_trailing_slash_dropped() {
         let tree = TopicTree::new(
-            TopicRoot::new("plant/weft/").unwrap(),
+            TopicRoot::new("plant/kokonoe/").unwrap(),
             TopicRoot::new("plant/meta").unwrap(),
         );
         let p = path("tk-201", "level");
         assert_eq!(
             tree.state(&p).as_str(),
-            "plant/weft/gis/pbg/salts/u200/tk-201/level/state"
+            "plant/kokonoe/gis/pbg/salts/u200/tk-201/level/state"
         );
         assert_eq!(
             tree.equipment_meta(&p).unwrap().as_str(),
@@ -443,11 +443,19 @@ mod tests {
     #[test]
     fn root_rejects_wildcards_dollar_and_empty_levels() {
         for bad in [
-            "", "/", "$SYS", "weft/+", "weft/#", "a#b", "a//b", "/weft", "weft//",
+            "",
+            "/",
+            "$SYS",
+            "kokonoe/+",
+            "kokonoe/#",
+            "a#b",
+            "a//b",
+            "/kokonoe",
+            "kokonoe//",
         ] {
             assert!(TopicRoot::new(bad).is_err(), "{bad:?}");
         }
-        for ok in ["weft", "weft-meta", "plant/weft", "weft/"] {
+        for ok in ["kokonoe", "kokonoe-meta", "plant/kokonoe", "kokonoe/"] {
             assert!(TopicRoot::new(ok).is_ok(), "{ok:?}");
         }
     }
@@ -471,7 +479,7 @@ mod tests {
         assert_eq!(
             err,
             TopicError::Collision {
-                topic: "weft/_unmapped/plc/ns-2-s-a-b/state".to_owned(),
+                topic: "kokonoe/_unmapped/plc/ns-2-s-a-b/state".to_owned(),
                 first: ch(1),
                 second: ch(2),
             }
@@ -490,11 +498,11 @@ mod tests {
         .unwrap();
         assert_eq!(
             map.state(&ch(1)).unwrap().as_str(),
-            "weft/gis/pbg/salts/u200/tk-201/level/state"
+            "kokonoe/gis/pbg/salts/u200/tk-201/level/state"
         );
         assert_eq!(
             map.state(&ch(2)).unwrap().as_str(),
-            "weft/_unmapped/plc/x/state"
+            "kokonoe/_unmapped/plc/x/state"
         );
         assert_eq!(map.state(&ch(3)), None);
         assert_eq!(map.point(&ch(2)), Some(&unmapped("plc", "x")));
@@ -522,8 +530,8 @@ mod tests {
         assert_eq!(
             topics(&TopicMap::rename_clears(&old, &new)),
             [
-                "weft-meta/_unmapped/plc/lvl/_recovery",
-                "weft/_unmapped/plc/lvl/state"
+                "kokonoe-meta/_unmapped/plc/lvl/_recovery",
+                "kokonoe/_unmapped/plc/lvl/state"
             ]
         );
     }
@@ -550,8 +558,8 @@ mod tests {
         assert_eq!(
             topics(&TopicMap::rename_clears(&old, &one_moved)),
             [
-                "weft-meta/gis/pbg/salts/u200/tk-201/level/_recovery",
-                "weft/gis/pbg/salts/u200/tk-201/level/state",
+                "kokonoe-meta/gis/pbg/salts/u200/tk-201/level/_recovery",
+                "kokonoe/gis/pbg/salts/u200/tk-201/level/state",
             ]
         );
         // Both move: tk-201's `_meta` is vacated too.
@@ -566,7 +574,7 @@ mod tests {
         assert!(
             TopicMap::rename_clears(&old, &both_moved)
                 .iter()
-                .any(|t| t.as_str() == "weft-meta/gis/pbg/salts/u200/tk-201/_meta")
+                .any(|t| t.as_str() == "kokonoe-meta/gis/pbg/salts/u200/tk-201/_meta")
         );
     }
 
@@ -601,9 +609,9 @@ mod tests {
         assert_eq!(
             topics(&TopicMap::rename_clears(&old, &new)),
             [
-                "weft-meta/gis/pbg/salts/u200/tk-201/_meta",
-                "weft-meta/gis/pbg/salts/u200/tk-201/level/_recovery",
-                "weft/gis/pbg/salts/u200/tk-201/level/state",
+                "kokonoe-meta/gis/pbg/salts/u200/tk-201/_meta",
+                "kokonoe-meta/gis/pbg/salts/u200/tk-201/level/_recovery",
+                "kokonoe/gis/pbg/salts/u200/tk-201/level/state",
             ]
         );
     }

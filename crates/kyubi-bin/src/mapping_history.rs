@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, anyhow};
 use kyubi_core::mapping_diff::MappingChanges;
-use kyubi_core::mapping_prefill::tag_of_address;
 use kyubi_core::mapping_rules::RawMappingRow;
 use kyubi_core::{ActorId, ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Record};
 use kyubi_mapping_xlsx::{APPROVED_VIA, RuleLine};
@@ -59,7 +58,7 @@ pub fn approvals(
         if !touched.contains(&(row.device.as_str(), row.address.as_str())) {
             continue;
         }
-        let tag = tag_of_address(&row.address).to_lowercase();
+        let tag = row.source_name().to_lowercase();
         if row.reason == APPROVED_VIA {
             approved.equipment_summary += 1;
         } else if needles.iter().any(|n| tag.contains(n.as_str())) {

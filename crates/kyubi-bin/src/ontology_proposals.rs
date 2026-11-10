@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, anyhow};
 use kyubi_core::TimestampMs;
 use kyubi_core::mapping_ontology::{OntologyField, OntologyWarning};
-use kyubi_core::mapping_prefill::tag_of_address;
 
 use crate::cli::OntologyProposalsArgs;
 use crate::style::{self, Stream, Tone};
@@ -52,7 +51,7 @@ pub fn from_warnings_with_limit(
     let mut found: Vec<Proposal> = Vec::new();
     for w in warnings {
         let kind = kind_of(w.field);
-        let tag = tag_of_address(&w.address).to_owned();
+        let tag = w.address.as_str().to_owned();
         match found
             .iter_mut()
             .find(|p| p.word == w.value && p.kind == kind)

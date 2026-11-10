@@ -1,5 +1,5 @@
-//! Weft's projection (ADR 0018, M6 step 6): a sealed record becomes its
-//! topic ([`TopicMap`]) and its JSON message ([`crate::weft_payload`]).
+//! Kokonoe's projection (ADR 0018, M6 step 6): a sealed record becomes its
+//! topic ([`TopicMap`]) and its JSON message ([`crate::kokonoe_payload`]).
 //! Broker-agnostic, no I/O.
 //!
 //! | Record | Topic |
@@ -15,7 +15,7 @@
 //! (another log, or not a gap) is [`Projection::UnknownGap`], for the caller
 //! to log. A channel with no point in the map is not published.
 //!
-//! The table is pruned by [`WeftProjection::delivered`]: a gap whose
+//! The table is pruned by [`KokonoeProjection::delivered`]: a gap whose
 //! recovery is `Full` or `NotRecoverable` is dropped once that recovery is
 //! at or below the persisted position. Not at projection time: the view
 //! rebuild and the replay both project the same recovery, and the second
@@ -23,7 +23,7 @@
 //! recovery of it still routes.
 //!
 //! Whether a message is retained is the compacted view's call
-//! ([`crate::weft_view`]): a gap and a live value become the retained latest,
+//! ([`crate::kokonoe_view`]): a gap and a live value become the retained latest,
 //! a late value only forward in source time, and a `_recovery` message never.
 
 use std::collections::{BTreeMap, HashMap};
@@ -32,18 +32,18 @@ use crate::channel::ChannelId;
 use crate::envelope::Envelope;
 use crate::gap_recovery::RecoveryOutcome;
 use crate::id::SeqId;
+use crate::kokonoe_payload::{KokonoeMessage, MappingVersion, MessageKind, PayloadContext, encode};
+use crate::kokonoe_topic::{Topic, TopicMap};
 use crate::log::{LogId, RecordRef};
 use crate::record::Record;
-use crate::weft_payload::{MappingVersion, MessageKind, PayloadContext, WeftMessage, encode};
-use crate::weft_topic::{Topic, TopicMap};
 
 /// A message ready to publish.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Projected {
     /// Where it goes.
     pub topic: Topic,
-    /// The JSON message; its [`WeftMessage::kind`] says which topic.
-    pub message: WeftMessage,
+    /// The JSON message; its [`KokonoeMessage::kind`] says which topic.
+    pub message: KokonoeMessage,
 }
 
 /// What a record projects to.
@@ -60,7 +60,7 @@ pub enum Projection {
 /// Turns sealed records of one log into topics and messages under one
 /// mapping bundle.
 #[derive(Debug, Clone)]
-pub struct WeftProjection {
+pub struct KokonoeProjection {
     log: LogId,
     map: TopicMap,
     mapping_version: Option<MappingVersion>,
@@ -70,7 +70,7 @@ pub struct WeftProjection {
     closed: HashMap<SeqId, SeqId>,
 }
 
-impl WeftProjection {
+impl KokonoeProjection {
     /// A projection of `log` through `map`, named by bundle
     /// `mapping_version` (`None` before any bundle exists).
     pub fn new(log: LogId, map: TopicMap, mapping_version: Option<MappingVersion>) -> Self {
@@ -185,13 +185,13 @@ impl WeftProjection {
 mod tests {
     use super::*;
     use crate::chain::Chain;
-    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
     use crate::gap::{DataGap, GapCause};
     use crate::gap_recovery::{GapRecovery, RecoveryOutcome};
+    use crate::kokonoe_topic::{PointPath, TopicTree};
     use crate::log::EdgeId;
     use crate::reading::{LateDelivery, Payload, RawReading};
     use crate::time::{MonoNs, RunId, TimestampMs};
-    use crate::weft_topic::{PointPath, TopicTree};
 
     fn sample_log() -> LogId {
         LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
@@ -200,7 +200,7 @@ mod tests {
     fn channel(address: &str) -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new(address).unwrap(),
             encoding: PayloadEncoding::U8,
         }
@@ -253,10 +253,10 @@ mod tests {
             .collect()
     }
 
-    fn projection(mapped: &SourceChannel) -> WeftProjection {
+    fn projection(mapped: &SourceChannel) -> KokonoeProjection {
         let point = PointPath::unmapped(&mapped.device, &mapped.address).unwrap();
         let map = TopicMap::build(TopicTree::default(), [(mapped.id(), point)]).unwrap();
-        WeftProjection::new(sample_log(), map, Some(MappingVersion::new(4)))
+        KokonoeProjection::new(sample_log(), map, Some(MappingVersion::new(4)))
             .with_kind(mapped.id(), "tank")
     }
 
@@ -279,13 +279,13 @@ mod tests {
         let mut p = projection(&a);
         let out: Vec<Projection> = sealed(records).iter().map(|e| p.project(e)).collect();
         let [v, g, b, r] = <[Projection; 4]>::try_from(out).unwrap();
-        assert_eq!(topic(v), "weft/_unmapped/plc/a/state");
-        assert_eq!(topic(g), "weft/_unmapped/plc/a/state");
-        assert_eq!(topic(b), "weft/_unmapped/plc/a/state");
+        assert_eq!(topic(v), "kokonoe/_unmapped/plc/a/state");
+        assert_eq!(topic(g), "kokonoe/_unmapped/plc/a/state");
+        assert_eq!(topic(b), "kokonoe/_unmapped/plc/a/state");
         let Projection::Publish(r) = r else {
             panic!("recovery not published")
         };
-        assert_eq!(r.topic.as_str(), "weft-meta/_unmapped/plc/a/_recovery");
+        assert_eq!(r.topic.as_str(), "kokonoe-meta/_unmapped/plc/a/_recovery");
         assert_eq!(r.message.kind(), MessageKind::Recovery);
         let json: serde_json::Value = serde_json::from_str(r.message.as_str()).unwrap();
         assert_eq!(json["recovery"]["gapRecord"], at(2).to_string());

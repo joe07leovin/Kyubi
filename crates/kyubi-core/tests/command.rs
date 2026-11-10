@@ -264,14 +264,14 @@ fn command_records_round_trip_and_reject_truncation_unknown_tags_and_tampering()
 
 #[test]
 fn shared_review_is_independent_of_wire_protocol_and_address_syntax() {
-    use kyubi_core::{ChannelAddress, PayloadEncoding, Protocol};
+    use kyubi_core::{ChannelAddress, PayloadEncoding};
     for (protocol, address) in [
-        (Protocol::OpcUa, "nsu=urn:demo;s=Setpoint"),
-        (Protocol::Modbus, "holding:40001"),
-        (Protocol::Mqtt, "plant/p201/setpoint"),
+        ("fixture-a", "nsu=urn:demo;s=Setpoint"),
+        ("fixture-b", "holding:40001"),
+        ("mqtt", "plant/p201/setpoint"),
     ] {
         let mut target = f::target();
-        target.protocol = protocol;
+        target.adapter = protocol.into();
         target.address = ChannelAddress::new(address).unwrap();
         target.encoding = PayloadEncoding::I16Be;
         let policy = CommandPolicy::new(

@@ -1,4 +1,4 @@
-//! Weft's Sparkplug B publisher (ADR 0018, M6 step 7): the second face.
+//! Kokonoe's Sparkplug B publisher (ADR 0018, M6 step 7): the second face.
 //!
 //! Its own connection (an MQTT connection has one Last Will: here NDEATH
 //! with bdSeq), clean session, persisted position and bdSeq file. It only
@@ -23,8 +23,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use kyubi_core::{
-    AckTracker, BdSeq, BoxFuture, Envelope, LogId, LogReplay, PublishToken, SeqId, Sink, SinkError,
-    SparkplugFace, TimestampMs, WeftPosition, WeftTransport,
+    AckTracker, BdSeq, BoxFuture, Envelope, KokonoePosition, KokonoeTransport, LogId, LogReplay,
+    PublishToken, SeqId, Sink, SinkError, SparkplugFace, TimestampMs,
 };
 use tokio::time::{Instant, sleep, timeout};
 
@@ -66,7 +66,7 @@ impl BdSeqFile {
             Ok(b) => b,
             Err(e) => {
                 if e.kind() != io::ErrorKind::NotFound {
-                    tracing::warn!(path = %self.path.display(), error = %e, "weft bdSeq file unreadable; starting at 0");
+                    tracing::warn!(path = %self.path.display(), error = %e, "kokonoe bdSeq file unreadable; starting at 0");
                 }
                 return None;
             }
@@ -76,7 +76,7 @@ impl BdSeqFile {
             && bytes[4] == VERSION
             && bytes[6..10] == crc32c::crc32c(&bytes[..6]).to_le_bytes();
         if !ok {
-            tracing::warn!(path = %self.path.display(), "weft bdSeq file corrupt; starting at 0");
+            tracing::warn!(path = %self.path.display(), "kokonoe bdSeq file corrupt; starting at 0");
             return None;
         }
         Some(BdSeq::new(bytes[5]))
@@ -111,7 +111,7 @@ fn system_now() -> TimestampMs {
     TimestampMs::new(ms)
 }
 
-/// Weft's Sparkplug B face over its own [`WeftTransport`].
+/// Kokonoe's Sparkplug B face over its own [`KokonoeTransport`].
 pub struct SparkplugPublisher<T> {
     transport: T,
     face: SparkplugFace,
@@ -135,7 +135,7 @@ pub struct SparkplugPublisher<T> {
     clock: fn() -> TimestampMs,
 }
 
-impl<T: WeftTransport> SparkplugPublisher<T> {
+impl<T: KokonoeTransport> SparkplugPublisher<T> {
     /// A publisher resuming from `file`; its bdSeq file sits beside it and
     /// the next connect uses the stored bdSeq + 1 (0 if none). The
     /// transport must not be connected yet: the publisher connects it.
@@ -240,7 +240,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
             let batch = match read_batch(log, from, self.view_rebuild_records).await {
                 Ok(b) => b,
                 Err(err) => {
-                    tracing::warn!(error = %err, "weft sparkplug could not rebuild its view; retrying");
+                    tracing::warn!(error = %err, "kokonoe sparkplug could not rebuild its view; retrying");
                     return false;
                 }
             };
@@ -267,13 +267,13 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
         }
         let bd = self.next_bd;
         if let Err(err) = self.bd_file.save(bd) {
-            tracing::warn!(error = %err, path = %self.bd_file.path().display(), "weft could not persist bdSeq; not connecting");
+            tracing::warn!(error = %err, path = %self.bd_file.path().display(), "kokonoe could not persist bdSeq; not connecting");
             return false;
         }
         let will = self.face.death(bd);
         self.transport.set_will(&will.topic, encode(&will.payload));
         if let Err(err) = self.transport.connect().await {
-            tracing::warn!(error = %err, "weft sparkplug connect failed; retrying");
+            tracing::warn!(error = %err, "kokonoe sparkplug connect failed; retrying");
             return false;
         }
         // The session of this connect; later ones are reconnects.
@@ -290,7 +290,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
     /// Disconnects cleanly; the next turn connects under the next bdSeq.
     async fn drop_connection(&mut self) {
         if let Err(err) = self.transport.disconnect().await {
-            tracing::warn!(error = %err, "weft sparkplug disconnect failed");
+            tracing::warn!(error = %err, "kokonoe sparkplug disconnect failed");
         }
         self.connected = false;
         self.rewind();
@@ -321,7 +321,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
         {
             return false;
         }
-        tracing::info!(bd_seq = bd.get(), "weft sparkplug birth published");
+        tracing::info!(bd_seq = bd.get(), "kokonoe sparkplug birth published");
         true
     }
 
@@ -334,7 +334,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
         let batch = match read_batch(log, self.tracker.next_to_read(), room).await {
             Ok(b) => b,
             Err(err) => {
-                tracing::warn!(error = %err, "weft sparkplug could not read the log; retrying");
+                tracing::warn!(error = %err, "kokonoe sparkplug could not read the log; retrying");
                 return 0;
             }
         };
@@ -354,7 +354,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
                     }
                     Err(err) => {
                         // A seq was spent: reconnect and rebirth.
-                        tracing::warn!(error = %err, seq = seq.get(), "weft sparkplug publish failed; reconnecting");
+                        tracing::warn!(error = %err, seq = seq.get(), "kokonoe sparkplug publish failed; reconnecting");
                         self.broken = true;
                         break;
                     }
@@ -377,10 +377,10 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
         if position == self.persisted {
             return;
         }
-        match self.file.save(&WeftPosition::new(&self.log, position)) {
+        match self.file.save(&KokonoePosition::new(&self.log, position)) {
             Ok(()) => self.persisted = position,
             Err(err) => {
-                tracing::warn!(error = %err, path = %self.file.path().display(), "weft sparkplug could not persist its position; will retry");
+                tracing::warn!(error = %err, path = %self.file.path().display(), "kokonoe sparkplug could not persist its position; will retry");
             }
         }
     }
@@ -432,7 +432,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
             if self.last_progress.elapsed() >= self.config.ack_timeout && self.tracker.unacked() > 0
             {
                 tracing::warn!(
-                    "weft sparkplug acknowledgements stalled; republishing from the position"
+                    "kokonoe sparkplug acknowledgements stalled; republishing from the position"
                 );
                 self.rewind();
             }
@@ -496,17 +496,17 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
                 .await
             }
             Err(err) => {
-                tracing::warn!(error = %err, "weft sparkplug could not publish NDEATH");
+                tracing::warn!(error = %err, "kokonoe sparkplug could not publish NDEATH");
                 false
             }
         };
         if !acked {
-            tracing::warn!("weft sparkplug NDEATH not acknowledged; disconnecting anyway");
+            tracing::warn!("kokonoe sparkplug NDEATH not acknowledged; disconnecting anyway");
         }
         match timeout(max, self.transport.disconnect()).await {
             Ok(Ok(())) => {}
-            Ok(Err(err)) => tracing::warn!(error = %err, "weft sparkplug disconnect failed"),
-            Err(_) => tracing::warn!("weft sparkplug disconnect timed out"),
+            Ok(Err(err)) => tracing::warn!(error = %err, "kokonoe sparkplug disconnect failed"),
+            Err(_) => tracing::warn!("kokonoe sparkplug disconnect timed out"),
         }
         self.connected = false;
         acked
@@ -514,7 +514,7 @@ impl<T: WeftTransport> SparkplugPublisher<T> {
 }
 
 #[async_trait]
-impl<T: WeftTransport> Sink for SparkplugPublisher<T> {
+impl<T: KokonoeTransport> Sink for SparkplugPublisher<T> {
     fn position(&self) -> Option<SeqId> {
         self.persisted
     }

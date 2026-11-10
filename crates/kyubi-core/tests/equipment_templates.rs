@@ -6,12 +6,12 @@ use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::mapping_schema::MappingSchema;
 use kyubi_core::mapping_template::*;
 use kyubi_core::mapping_workspace::*;
-use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 fn workspace() -> MappingWorkspace {
     let channels = (0..4)
         .map(|i| SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new(format!("nsu=urn:line;s={i}")).unwrap(),
             encoding: PayloadEncoding::F64Be,
         })
@@ -173,7 +173,7 @@ fn ten_thousand_catalog_rows_keep_selection_and_pattern_scoped_to_one_equipment(
         let name = if i % 2 == 0 { "level" } else { "temperature" };
         let source = SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new(format!("nsu=urn:line;s={unit}.{name}")).unwrap(),
             encoding: PayloadEncoding::F64Be,
         };

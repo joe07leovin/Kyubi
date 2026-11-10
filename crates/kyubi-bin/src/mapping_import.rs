@@ -15,11 +15,10 @@ use anyhow::{Context as _, anyhow};
 use kyubi_core::mapping_diff::{MappingChanges, diff_mappings};
 use kyubi_core::mapping_equipment::disagreements;
 use kyubi_core::mapping_ontology::{OntologyField, check_ontology};
-use kyubi_core::mapping_prefill::tag_of_address;
 use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::mapping_schema::MappingSchema;
 use kyubi_core::{
-    ChannelAddress, DeviceId, Isa95Segment, MappingProblem, Protocol, SourceChannel, Standard,
+    ChannelAddress, DeviceId, Isa95Segment, MappingProblem, SourceChannel, Standard,
     check_mapping,
 };
 use kyubi_mapping_csv::{read_mapping, write_mapping};
@@ -185,7 +184,13 @@ fn process(
             "this workbook carries collection intent; use workspace import-book so collection choices cannot be silently ignored"
         ));
     }
-    let (rows, rules, answers) = (data.rows, data.rules, data.bulk);
+    let (mut rows, rules, answers) = (data.rows, data.rules, data.bulk);
+    // Commit the submitted metadata, exactly as review/apply does. Adapter names
+    // enrich the diagnostic and diff view below, not the reviewed CSV bytes.
+    let bytes = write_mapping(&rows)?;
+    let configured = configured_channels(&channels, args.demo_plant)?;
+    let names = crate::adapter_names::Names::new(&configured);
+    names.supply(&mut rows);
     let preview_head = crate::mapping_commit::head_digest(&store)?;
     if export.is_none() {
         writeln!(
@@ -246,7 +251,7 @@ fn process(
                 format!(
                     "warning: row {} (PLC tag {}): {header} \"{}\" is not in the ontology; it is kept and proposed as a new word.",
                     warning.row,
-                    tag_of_address(&warning.address),
+                    names.at(&warning.device, &warning.address),
                     warning.value
                 )
             )
@@ -296,7 +301,6 @@ fn process(
             ));
         }
     };
-    let configured = configured_channels(&channels, args.demo_plant)?;
     // The full validation report: the red cells in the workbook are only a first check.
     let checked = check_mapping(&channels.standards, &enterprise, &configured, &mapped);
     if let Err(found) = &checked {
@@ -319,7 +323,7 @@ fn process(
             writeln!(
                 problems,
                 "{}",
-                style::paint(Stream::Err, Tone::Bad, plain(&schema, problem, workbook))
+                style::paint(Stream::Err, Tone::Bad, plain(&schema, problem, workbook, names.at(&problem.device, &problem.address)))
             )?;
         }
         let outcome = match mode {
@@ -344,7 +348,8 @@ fn process(
         )
     )?;
 
-    let old_rows = stored_rows(&held.mapping, problems)?;
+    let mut old_rows = stored_rows(&held.mapping, problems)?;
+    names.supply(&mut old_rows);
     let old_mapped: Vec<RawMappingRow> = old_rows
         .iter()
         .filter(|r| status_of(r) == Some(MappingStatus::Confirmed))
@@ -353,7 +358,6 @@ fn process(
     let changes = diff_mappings(&schema, &old_mapped, &mapped);
     write_changes(out, &held.mapping, &changes)?;
 
-    let bytes = write_mapping(&rows)?;
     let expected_base = export
         .as_ref()
         .map_or(preview_head.as_str(), |m| m.base_digest.as_str());
@@ -501,7 +505,7 @@ fn write_equipment_answers(
 
 /// One problem in plain English: the row, the PLC tag, and the column by the header the engineer
 /// sees in the workbook.
-fn plain(schema: &MappingSchema, problem: &MappingProblem, workbook: bool) -> String {
+fn plain(schema: &MappingSchema, problem: &MappingProblem, workbook: bool, tag: &str) -> String {
     let mut text = problem.kind.to_string();
     if workbook {
         for column in schema.flat_columns() {
@@ -515,7 +519,7 @@ fn plain(schema: &MappingSchema, problem: &MappingProblem, workbook: bool) -> St
     format!(
         "{place} {} (PLC tag {}): {text}",
         problem.row,
-        tag_of_address(&problem.address)
+        tag
     )
 }
 
@@ -533,7 +537,7 @@ pub(crate) fn configured_channels(
             .map(|v| {
                 Ok(SourceChannel {
                     device: device.clone(),
-                    protocol: Protocol::OpcUa,
+                    adapter: "opcua".into(),
                     address: ChannelAddress::new(v.node.to_string()).map_err(|e| anyhow!("{e}"))?,
                     encoding: v.suggested,
                 })
@@ -543,12 +547,7 @@ pub(crate) fn configured_channels(
     if let Some(catalog) = &channels.mapping_catalog {
         return Ok(catalog.clone());
     }
-    Ok(channels
-        .opcua
-        .devices
-        .iter()
-        .flat_map(|d| d.channels.iter().map(|c| c.source_channel(&d.id)))
-        .collect())
+    Ok(crate::workspace::sources(channels))
 }
 
 /// The rows of the stored mapping; none if there is no file. A stored file that cannot be read is
@@ -593,7 +592,7 @@ fn write_rule_previews(
         let needle = line.rule.contains.to_lowercase();
         let hits: Vec<&str> = rows
             .iter()
-            .map(|r| tag_of_address(&r.address))
+            .map(|r| r.source_name())
             .filter(|tag| tag.to_lowercase().contains(&needle))
             .collect();
         let applied = if line.status == MappingStatus::Confirmed {

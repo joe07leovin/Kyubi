@@ -24,15 +24,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use async_trait::async_trait;
-use kyubi_core::testing::sawtooth::Sawtooth;
-use kyubi_core::{
-    ChannelAddress, DeviceId, EdgeId, GapCause, LogId, PayloadEncoding, Protocol, Record,
-    RecoveryOutcome, SeqId, SourceChannel,
-};
-use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+use kyubi_core::EdgeId;
 use opcua::crypto::SecurityPolicy;
 use opcua::server::address_space::{AccessLevel, AddressSpace, DataTypeBuilder, VariableBuilder};
 use opcua::server::diagnostics::NamespaceMetadata;
@@ -54,8 +49,6 @@ use opcua::types::{
     TimestampsToReturn,
 };
 use support::proxy::RecordingProxy;
-
-use common::process::{Process, all_recovered, kyubi};
 
 const NAMESPACE: &str = "urn:kyubi-history-test";
 
@@ -339,94 +332,25 @@ impl HistoryServer {
         }
     }
 
+    #[cfg(unix)]
     fn history_reads(&self) -> u32 {
         *self.manager.inner().reads.lock().unwrap()
     }
 
     /// `HistoryRead` requests that carried a continuation point.
+    #[cfg(unix)]
     fn continued_reads(&self) -> u32 {
         *self.manager.inner().continued.lock().unwrap()
     }
 
     /// From now on, at most `page` values per answer (`None`: as many as asked), so a read of a
     /// long gap takes many requests (each continuation request waits for the client's rate limit).
+    #[cfg(unix)]
     fn set_page(&self, page: Option<usize>) {
         self.manager
             .inner()
             .page
             .store(page.unwrap_or(0), Ordering::SeqCst);
-    }
-}
-
-/// Every envelope of the raw log in `log_dir`, the log opened again (no `kyubi` running).
-async fn sealed(log_dir: &Path) -> Vec<kyubi_core::Envelope> {
-    let log = LogId::raw(EdgeId::new("edge-history").unwrap());
-    let wal = WalWriter::<Sealing>::open(
-        WalConfig::builder(
-            log_dir,
-            log,
-            LogMode::Sealing,
-            Arc::new(kyubi_core::testing::RecordingAlarms::new()),
-        )
-        .build()
-        .unwrap(),
-    )
-    .await
-    .unwrap();
-    let envelopes = common::replay_all(&wal).await;
-    wal.close().await.unwrap();
-    envelopes
-}
-
-/// The longest `Disconnected` gap of the `Saw` channel: the outage's own gap.
-fn outage_gap(envelopes: &[kyubi_core::Envelope]) -> (SeqId, kyubi_core::DataGap) {
-    let channel = saw_channel().id();
-    envelopes
-        .iter()
-        .filter_map(|e| match e.record() {
-            Record::DataGap(g) if g.channel == channel && g.cause == GapCause::Disconnected => {
-                Some((e.id(), g.clone()))
-            }
-            _ => None,
-        })
-        .max_by_key(|(_, g)| g.detected_at.get() - g.last_seen.get())
-        .expect("the cut left a Disconnected gap")
-}
-
-/// Every `GapRecovery` in the log, with its id.
-fn links(envelopes: &[kyubi_core::Envelope]) -> Vec<(SeqId, kyubi_core::GapRecovery)> {
-    envelopes
-        .iter()
-        .filter_map(|e| match e.record() {
-            Record::GapRecovery(r) => Some((e.id(), r.clone())),
-            _ => None,
-        })
-        .collect()
-}
-
-/// Waits (at most `within`) until `read --gaps` shows every gap recovered.
-async fn until_all_recovered(config: &str, run: &Process, within: Duration) {
-    let limit = Instant::now() + within;
-    loop {
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        let shown = kyubi(&["read", "--gaps", "--last", "100000", "--config", config]);
-        if all_recovered(&shown) {
-            return;
-        }
-        assert!(
-            Instant::now() < limit,
-            "not every gap was recovered in time\n{shown}\nstderr: {}",
-            run.stderr()
-        );
-    }
-}
-
-fn saw_channel() -> SourceChannel {
-    SourceChannel {
-        device: DeviceId::new("plc").unwrap(),
-        protocol: Protocol::OpcUa,
-        address: ChannelAddress::new(format!("nsu={NAMESPACE};s=Saw")).unwrap(),
-        encoding: PayloadEncoding::U32Be,
     }
 }
 
@@ -472,7 +396,6 @@ fn history_fixture_serializes_portable_isolated_paths() {
 }
 
 /// The seconds the network stays cut.
-const CUT: Duration = Duration::from_secs(20);
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn read_limits_reach_native_source_and_multiple_tag_wire_requests() {
@@ -573,7 +496,7 @@ minimum_probe_interval_ms = 100
             .find(|channel| channel.address.as_str().ends_with(";s=Typed"))
             .unwrap()
             .encoding,
-        kyubi_core::PayloadEncoding::OpcUaBinary
+        kyubi_core::PayloadEncoding::Bytes
     );
     let mut deeper_device = device;
     deeper_device.read_limits.browse_supertype_depth = std::num::NonZeroU32::new(2).unwrap();
@@ -687,297 +610,384 @@ minimum_probe_interval_ms = 100
     assert!(history >= 3);
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_gap_is_filled_from_the_servers_history() {
-    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
-    let server = HistoryServer::start(&dir.path().join("pki-server")).await;
-    let proxy = RecordingProxy::start(server.addr).await.unwrap();
-    let config = write_config(dir.path(), &proxy.url());
-    // The normal CLI uses a tiny pending-key budget and non-default request
-    // settings against this history-capable loopback fixture.
-    let mut text = std::fs::read_to_string(&config).unwrap();
-    text.push_str("\n[opcua.device.history]\nchunk_values = 17\nmax_requests_per_s = 10\nmax_values_per_chunk = 2048\nretry_after_ms = 1000\npause_poll_ms = 5\nrequest_timeout_ms = 5000\noverall_timeout_ms = 15000\nemitted_key_capacity = 3\n");
-    text.push_str("\n[opcua.device.read_limits]\nsource_output_capacity = 1\nsource_control_capacity = 1\nmonitored_items_per_call = 1\nhistory_tags_per_read = 1\nmax_notifications_per_publish = 7\n");
-    std::fs::write(&config, text).unwrap();
-    let config = config.to_str().unwrap().to_owned();
+// These CLI scenarios explicitly exercise POSIX SIGTERM. The native service/history
+// and portable-path tests above run on every platform.
+#[cfg(unix)]
+mod cli_signal_scenarios {
+    use super::*;
+    use common::process::{Process, all_recovered, kyubi};
+    use kyubi_core::testing::sawtooth::Sawtooth;
+    use kyubi_core::{
+        ChannelAddress, DeviceId, GapCause, LogId, PayloadEncoding, Record, RecoveryOutcome, SeqId,
+        SourceChannel,
+    };
+    use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+    use std::time::Instant;
+    const CUT: Duration = Duration::from_secs(20);
+    /// Every envelope of the raw log in `log_dir`, the log opened again (no `kyubi` running).
+    async fn sealed(log_dir: &Path) -> Vec<kyubi_core::Envelope> {
+        let log = LogId::raw(EdgeId::new("edge-history").unwrap());
+        let wal = WalWriter::<Sealing>::open(
+            WalConfig::builder(
+                log_dir,
+                log,
+                LogMode::Sealing,
+                Arc::new(kyubi_core::testing::RecordingAlarms::new()),
+            )
+            .build()
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+        let envelopes = common::replay_all(&wal).await;
+        wal.close().await.unwrap();
+        envelopes
+    }
 
-    let mut run = Process::start(&["run", "--config", &config]);
-    tokio::time::sleep(Duration::from_secs(8)).await;
-    proxy.cut();
-    tokio::time::sleep(CUT).await;
-    proxy.restore();
-    // Reconnect (backoff), subscribe, detect history, read the gap, seal.
-    let limit = Instant::now() + Duration::from_secs(90);
-    let log_dir = dir.path().join("raw");
-    loop {
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        let shown = kyubi(&["read", "--gaps", "--config", &config]);
-        if all_recovered(&shown) {
-            break;
+    /// The longest `Disconnected` gap of the `Saw` channel: the outage's own gap.
+    fn outage_gap(envelopes: &[kyubi_core::Envelope]) -> (SeqId, kyubi_core::DataGap) {
+        let channel = saw_channel().id();
+        envelopes
+            .iter()
+            .filter_map(|e| match e.record() {
+                Record::DataGap(g) if g.channel == channel && g.cause == GapCause::Disconnected => {
+                    Some((e.id(), g.clone()))
+                }
+                _ => None,
+            })
+            .max_by_key(|(_, g)| g.detected_at.get() - g.last_seen.get())
+            .expect("the cut left a Disconnected gap")
+    }
+
+    /// Every `GapRecovery` in the log, with its id.
+    fn links(envelopes: &[kyubi_core::Envelope]) -> Vec<(SeqId, kyubi_core::GapRecovery)> {
+        envelopes
+            .iter()
+            .filter_map(|e| match e.record() {
+                Record::GapRecovery(r) => Some((e.id(), r.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Waits (at most `within`) until `read --gaps` shows every gap recovered.
+    async fn until_all_recovered(config: &str, run: &Process, within: Duration) {
+        let limit = Instant::now() + within;
+        loop {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let shown = kyubi(&["read", "--gaps", "--last", "100000", "--config", config]);
+            if all_recovered(&shown) {
+                return;
+            }
+            assert!(
+                Instant::now() < limit,
+                "not every gap was recovered in time\n{shown}\nstderr: {}",
+                run.stderr()
+            );
         }
-        assert!(
-            Instant::now() < limit,
-            "no gap was recovered in time\n{shown}\nstderr: {}",
+    }
+
+    fn saw_channel() -> SourceChannel {
+        SourceChannel {
+            device: DeviceId::new("plc").unwrap(),
+            adapter: "opcua".into(),
+            address: ChannelAddress::new(format!("nsu={NAMESPACE};s=Saw")).unwrap(),
+            encoding: PayloadEncoding::U32Be,
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_gap_is_filled_from_the_servers_history() {
+        let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let server = HistoryServer::start(&dir.path().join("pki-server")).await;
+        let proxy = RecordingProxy::start(server.addr).await.unwrap();
+        let config = write_config(dir.path(), &proxy.url());
+        // The normal CLI uses a tiny pending-key budget and non-default request
+        // settings against this history-capable loopback fixture.
+        let mut text = std::fs::read_to_string(&config).unwrap();
+        text.push_str("\n[opcua.device.history]\nchunk_values = 17\nmax_requests_per_s = 10\nmax_values_per_chunk = 2048\nretry_after_ms = 1000\npause_poll_ms = 5\nrequest_timeout_ms = 5000\noverall_timeout_ms = 15000\nemitted_key_capacity = 3\n");
+        text.push_str("\n[opcua.device.read_limits]\nsource_output_capacity = 1\nsource_control_capacity = 1\nmonitored_items_per_call = 1\nhistory_tags_per_read = 1\nmax_notifications_per_publish = 7\n");
+        std::fs::write(&config, text).unwrap();
+        let config = config.to_str().unwrap().to_owned();
+
+        let mut run = Process::start(&["run", "--config", &config]);
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        proxy.cut();
+        tokio::time::sleep(CUT).await;
+        proxy.restore();
+        // Reconnect (backoff), subscribe, detect history, read the gap, seal.
+        let limit = Instant::now() + Duration::from_secs(90);
+        let log_dir = dir.path().join("raw");
+        loop {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            let shown = kyubi(&["read", "--gaps", "--config", &config]);
+            if all_recovered(&shown) {
+                break;
+            }
+            assert!(
+                Instant::now() < limit,
+                "no gap was recovered in time\n{shown}\nstderr: {}",
+                run.stderr.lock().unwrap()
+            );
+        }
+        // A few more live values after the recovery.
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(
+            run.terminate(),
+            Some(0),
+            "stderr: {}",
             run.stderr.lock().unwrap()
         );
-    }
-    // A few more live values after the recovery.
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    assert_eq!(
-        run.terminate(),
-        Some(0),
-        "stderr: {}",
-        run.stderr.lock().unwrap()
-    );
-    assert!(
-        server.history_reads() >= 1,
-        "no HistoryRead reached the server"
-    );
-    assert!(
-        server
-            .manager
-            .inner()
-            .requested_batches
-            .lock()
-            .unwrap()
-            .contains(&17),
-        "the configured page batch must reach the wire request"
-    );
-
-    // The log: opened again, in order.
-    let edge = EdgeId::new("edge-history").unwrap();
-    let log = LogId::raw(edge);
-    let wal = WalWriter::<Sealing>::open(
-        WalConfig::builder(
-            &log_dir,
-            log,
-            LogMode::Sealing,
-            Arc::new(kyubi_core::testing::RecordingAlarms::new()),
-        )
-        .build()
-        .unwrap(),
-    )
-    .await
-    .unwrap();
-    let envelopes = common::replay_all(&wal).await;
-    wal.close().await.unwrap();
-
-    let channel = saw_channel().id();
-    let recoveries: Vec<_> = envelopes
-        .iter()
-        .filter_map(|e| match e.record() {
-            Record::GapRecovery(r) => Some((e.id(), r.clone())),
-            _ => None,
-        })
-        .collect();
-    let outage_gaps: Vec<_> = envelopes
-        .iter()
-        .filter_map(|e| match e.record() {
-            Record::DataGap(g) if g.channel == channel && g.cause == GapCause::Disconnected => {
-                Some((e.id(), g.clone()))
-            }
-            _ => None,
-        })
-        .collect();
-    assert!(!outage_gaps.is_empty(), "the cut left no Disconnected gap");
-    // The outage's own gap: the longest Disconnected one. It has exactly one link, Full, with
-    // values. (The cut also leaves small gaps, e.g. Overflow ones from the server's queue; each
-    // has at most one link, and none ends in anything but Full on a server with history.)
-    let outage = outage_gaps
-        .iter()
-        .max_by_key(|(_, g)| g.detected_at.get() - g.last_seen.get())
-        .unwrap();
-    assert!(
-        outage.1.detected_at.get() - outage.1.last_seen.get() >= 15_000,
-        "the outage's gap is shorter than the cut: {outage:?}"
-    );
-    let links_of_outage: Vec<_> = recoveries
-        .iter()
-        .filter(|(_, r)| r.gap.seq == outage.0)
-        .collect();
-    assert_eq!(
-        links_of_outage.len(),
-        1,
-        "one GapRecovery for the outage gap, all: {recoveries:?}"
-    );
-    let (link_at, link) = links_of_outage[0];
-    assert_eq!(link.outcome, RecoveryOutcome::Full, "{link:?}");
-    // The sawtooth never repeats a source time with another value: no conflicts, recorded as 0.
-    assert_eq!(
-        link.dedupe
-            .as_ref()
-            .map(kyubi_core::DedupeSummary::conflict_count),
-        Some(0),
-        "{link:?}"
-    );
-    assert!(
-        link.recovered.is_some_and(|v| v.count.get() >= 100),
-        "20 s at 100 ms is about 200 values: {link:?}"
-    );
-    assert!(link.gap.seq < *link_at, "the link follows its gap");
-    for (_, r) in &recoveries {
-        assert_eq!(r.outcome, RecoveryOutcome::Full, "{r:?}");
-        assert_eq!(
-            recoveries.iter().filter(|(_, o)| o.gap == r.gap).count(),
-            1,
-            "a gap has one link: {r:?}"
-        );
-    }
-
-    // The sawtooth, in source-time order: every value once, none missing.
-    let mut readings: Vec<_> = envelopes
-        .iter()
-        .filter_map(|e| match e.record() {
-            Record::RawPayload(r) if r.channel.id() == channel => Some(r),
-            _ => None,
-        })
-        .collect();
-    let late = readings.iter().filter(|r| r.late.is_some()).count();
-    assert!(late > 100, "{late} recovered values; 20 s is about 200");
-    readings.sort_by_key(|r| r.t_origin);
-    let ordered: Vec<Record> = readings
-        .iter()
-        .map(|r| Record::RawPayload((*r).clone()))
-        .collect();
-    let numbered: Vec<(SeqId, &Record)> = ordered
-        .iter()
-        .enumerate()
-        .map(|(i, r)| (SeqId::new(i as u64 + 1).unwrap(), r))
-        .collect();
-    let report = Sawtooth::counter().check(channel, numbered);
-    eprintln!("{report}");
-    assert!(
-        report.is_clean(),
-        "the recovered log is not a clean sawtooth: {report}"
-    );
-
-    // `read --gaps` shows the recovery and its conflict count.
-    let shown = kyubi(&["read", "--gaps", "--config", &config]);
-    let prefix = format!("RECOVERED: gap record {}: Full", link.gap.seq.get());
-    assert!(
-        shown
-            .lines()
-            .any(|l| l.contains(&prefix) && l.ends_with(", 0 conflicts")),
-        "{shown}"
-    );
-}
-
-/// Values per `HistoryRead` answer in the shutdown test: the outage's ~120 values take ~24
-/// requests, paced at 2 per second, so the job is still paging when the stop comes.
-const SMALL_PAGE: usize = 5;
-
-/// The network cut in the shutdown test.
-const SHORT_CUT: Duration = Duration::from_secs(12);
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_shutdown_mid_backfill_stops_cleanly_and_the_next_run_recovers_the_gap() {
-    let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
-    let server = HistoryServer::start(&dir.path().join("pki-server")).await;
-    server.set_page(Some(SMALL_PAGE));
-    let proxy = RecordingProxy::start(server.addr).await.unwrap();
-    let config = write_config(dir.path(), &proxy.url());
-    let config = config.to_str().unwrap().to_owned();
-    let log_dir = dir.path().join("raw");
-
-    // First run: an outage, then stopped while its gap is being read page by page.
-    let mut first = Process::start(&["run", "--config", &config]);
-    tokio::time::sleep(Duration::from_secs(6)).await;
-    proxy.cut();
-    tokio::time::sleep(SHORT_CUT).await;
-    proxy.restore();
-    let limit = Instant::now() + Duration::from_secs(60);
-    while server.continued_reads() < 6 {
         assert!(
-            Instant::now() < limit,
-            "no backfill read paged through history; stderr: {}",
-            first.stderr()
+            server.history_reads() >= 1,
+            "no HistoryRead reached the server"
         );
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    assert_eq!(first.terminate(), Some(0), "stderr: {}", first.stderr());
-    assert!(!first.stderr().contains("panicked"), "{}", first.stderr());
+        assert!(
+            server
+                .manager
+                .inner()
+                .requested_batches
+                .lock()
+                .unwrap()
+                .contains(&17),
+            "the configured page batch must reach the wire request"
+        );
 
-    // The job was cut off (the outage's gap, or the cut's first, shorter one before it): no
-    // link, so its gap is still pending, not abandoned. The jobs after it never ran.
-    let after_first = sealed(&log_dir).await;
-    let first_head = after_first.last().unwrap().id();
-    let (outage_at, outage) = outage_gap(&after_first);
-    assert!(
-        outage.detected_at.get() - outage.last_seen.get() >= 8_000,
-        "the outage's gap is shorter than the cut: {outage:?}"
-    );
-    let closed_first: Vec<SeqId> = links(&after_first).iter().map(|(_, r)| r.gap.seq).collect();
-    assert!(
-        !closed_first.contains(&outage_at),
-        "a stopped job must not close its gap: {closed_first:?}"
-    );
-    let saw = saw_channel().id();
-    let pending: Vec<SeqId> = after_first
-        .iter()
-        .filter(|e| matches!(e.record(), Record::DataGap(g) if g.channel == saw))
-        .map(kyubi_core::Envelope::id)
-        .filter(|at| !closed_first.contains(at))
-        .collect();
-    assert!(pending.contains(&outage_at), "{pending:?}");
+        // The log: opened again, in order.
+        let edge = EdgeId::new("edge-history").unwrap();
+        let log = LogId::raw(edge);
+        let wal = WalWriter::<Sealing>::open(
+            WalConfig::builder(
+                &log_dir,
+                log,
+                LogMode::Sealing,
+                Arc::new(kyubi_core::testing::RecordingAlarms::new()),
+            )
+            .build()
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+        let envelopes = common::replay_all(&wal).await;
+        wal.close().await.unwrap();
 
-    // Second run: the pending gap is read again and closed in full (whole answers now, so the
-    // many small gaps of the cut are quick).
-    server.set_page(None);
-    let mut second = Process::start(&["run", "--config", &config]);
-    until_all_recovered(&config, &second, Duration::from_secs(120)).await;
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    assert_eq!(second.terminate(), Some(0), "stderr: {}", second.stderr());
-
-    let envelopes = sealed(&log_dir).await;
-    assert_eq!(outage_gap(&envelopes).0, outage_at);
-    let all = links(&envelopes);
-    // Every gap the first run left pending, the stopped job's included, is closed once, in full,
-    // by the second run.
-    for at in &pending {
-        let of_gap: Vec<_> = all.iter().filter(|(_, r)| r.gap.seq == *at).collect();
-        assert_eq!(of_gap.len(), 1, "one link for gap {at}: {all:?}");
-        let (link_at, link) = of_gap[0];
-        assert!(*link_at > first_head, "sealed by the second run: {link:?}");
-        assert_eq!(link.outcome, RecoveryOutcome::Full, "{link:?}");
-    }
-    let outage_link = &all.iter().find(|(_, r)| r.gap.seq == outage_at).unwrap().1;
-    assert!(
-        outage_link.recovered.is_some_and(|v| v.count.get() >= 50),
-        "12 s at 100 ms is about 120 values: {outage_link:?}"
-    );
-    for (_, r) in &all {
-        assert_eq!(r.outcome, RecoveryOutcome::Full, "{r:?}");
+        let channel = saw_channel().id();
+        let recoveries: Vec<_> = envelopes
+            .iter()
+            .filter_map(|e| match e.record() {
+                Record::GapRecovery(r) => Some((e.id(), r.clone())),
+                _ => None,
+            })
+            .collect();
+        let outage_gaps: Vec<_> = envelopes
+            .iter()
+            .filter_map(|e| match e.record() {
+                Record::DataGap(g) if g.channel == channel && g.cause == GapCause::Disconnected => {
+                    Some((e.id(), g.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(!outage_gaps.is_empty(), "the cut left no Disconnected gap");
+        // The outage's own gap: the longest Disconnected one. It has exactly one link, Full, with
+        // values. (The cut also leaves small gaps, e.g. Overflow ones from the server's queue; each
+        // has at most one link, and none ends in anything but Full on a server with history.)
+        let outage = outage_gaps
+            .iter()
+            .max_by_key(|(_, g)| g.detected_at.get() - g.last_seen.get())
+            .unwrap();
+        assert!(
+            outage.1.detected_at.get() - outage.1.last_seen.get() >= 15_000,
+            "the outage's gap is shorter than the cut: {outage:?}"
+        );
+        let links_of_outage: Vec<_> = recoveries
+            .iter()
+            .filter(|(_, r)| r.gap.seq == outage.0)
+            .collect();
         assert_eq!(
-            all.iter().filter(|(_, o)| o.gap == r.gap).count(),
+            links_of_outage.len(),
             1,
-            "a gap has one link: {r:?}"
+            "one GapRecovery for the outage gap, all: {recoveries:?}"
+        );
+        let (link_at, link) = links_of_outage[0];
+        assert_eq!(link.outcome, RecoveryOutcome::Full, "{link:?}");
+        // The sawtooth never repeats a source time with another value: no conflicts, recorded as 0.
+        assert_eq!(
+            link.dedupe
+                .as_ref()
+                .map(kyubi_core::DedupeSummary::conflict_count),
+            Some(0),
+            "{link:?}"
+        );
+        assert!(
+            link.recovered.is_some_and(|v| v.count.get() >= 100),
+            "20 s at 100 ms is about 200 values: {link:?}"
+        );
+        assert!(link.gap.seq < *link_at, "the link follows its gap");
+        for (_, r) in &recoveries {
+            assert_eq!(r.outcome, RecoveryOutcome::Full, "{r:?}");
+            assert_eq!(
+                recoveries.iter().filter(|(_, o)| o.gap == r.gap).count(),
+                1,
+                "a gap has one link: {r:?}"
+            );
+        }
+
+        // The sawtooth, in source-time order: every value once, none missing.
+        let mut readings: Vec<_> = envelopes
+            .iter()
+            .filter_map(|e| match e.record() {
+                Record::RawPayload(r) if r.channel.id() == channel => Some(r),
+                _ => None,
+            })
+            .collect();
+        let late = readings.iter().filter(|r| r.late.is_some()).count();
+        assert!(late > 100, "{late} recovered values; 20 s is about 200");
+        readings.sort_by_key(|r| r.t_origin);
+        let ordered: Vec<Record> = readings
+            .iter()
+            .map(|r| Record::RawPayload((*r).clone()))
+            .collect();
+        let numbered: Vec<(SeqId, &Record)> = ordered
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (SeqId::new(i as u64 + 1).unwrap(), r))
+            .collect();
+        let report = Sawtooth::counter().check(channel, numbered);
+        eprintln!("{report}");
+        assert!(
+            report.is_clean(),
+            "the recovered log is not a clean sawtooth: {report}"
+        );
+
+        // `read --gaps` shows the recovery and its conflict count.
+        let shown = kyubi(&["read", "--gaps", "--config", &config]);
+        let prefix = format!("RECOVERED: gap record {}: Full", link.gap.seq.get());
+        assert!(
+            shown
+                .lines()
+                .any(|l| l.contains(&prefix) && l.ends_with(", 0 conflicts")),
+            "{shown}"
         );
     }
 
-    // Both runs together, in source-time order: every value once, none missing. Whatever the
-    // first run sealed before the stop was not sealed again.
-    let channel = saw_channel().id();
-    let mut readings: Vec<_> = envelopes
-        .iter()
-        .filter_map(|e| match e.record() {
-            Record::RawPayload(r) if r.channel.id() == channel => Some(r),
-            _ => None,
-        })
-        .collect();
-    readings.sort_by_key(|r| r.t_origin);
-    let ordered: Vec<Record> = readings
-        .iter()
-        .map(|r| Record::RawPayload((*r).clone()))
-        .collect();
-    let numbered: Vec<(SeqId, &Record)> = ordered
-        .iter()
-        .enumerate()
-        .map(|(i, r)| (SeqId::new(i as u64 + 1).unwrap(), r))
-        .collect();
-    let report = Sawtooth::counter().check(channel, numbered);
-    eprintln!("{report}");
-    assert!(
-        report.is_clean(),
-        "the log after the resumed backfill is not a clean sawtooth: {report}"
-    );
+    /// Values per `HistoryRead` answer in the shutdown test: the outage's ~120 values take ~24
+    /// requests, paced at 2 per second, so the job is still paging when the stop comes.
+    const SMALL_PAGE: usize = 5;
+
+    /// The network cut in the shutdown test.
+    const SHORT_CUT: Duration = Duration::from_secs(12);
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_shutdown_mid_backfill_stops_cleanly_and_the_next_run_recovers_the_gap() {
+        let dir = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let server = HistoryServer::start(&dir.path().join("pki-server")).await;
+        server.set_page(Some(SMALL_PAGE));
+        let proxy = RecordingProxy::start(server.addr).await.unwrap();
+        let config = write_config(dir.path(), &proxy.url());
+        let config = config.to_str().unwrap().to_owned();
+        let log_dir = dir.path().join("raw");
+
+        // First run: an outage, then stopped while its gap is being read page by page.
+        let mut first = Process::start(&["run", "--config", &config]);
+        tokio::time::sleep(Duration::from_secs(6)).await;
+        proxy.cut();
+        tokio::time::sleep(SHORT_CUT).await;
+        proxy.restore();
+        let limit = Instant::now() + Duration::from_secs(60);
+        while server.continued_reads() < 6 {
+            assert!(
+                Instant::now() < limit,
+                "no backfill read paged through history; stderr: {}",
+                first.stderr()
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(first.terminate(), Some(0), "stderr: {}", first.stderr());
+        assert!(!first.stderr().contains("panicked"), "{}", first.stderr());
+
+        // The job was cut off (the outage's gap, or the cut's first, shorter one before it): no
+        // link, so its gap is still pending, not abandoned. The jobs after it never ran.
+        let after_first = sealed(&log_dir).await;
+        let first_head = after_first.last().unwrap().id();
+        let (outage_at, outage) = outage_gap(&after_first);
+        assert!(
+            outage.detected_at.get() - outage.last_seen.get() >= 8_000,
+            "the outage's gap is shorter than the cut: {outage:?}"
+        );
+        let closed_first: Vec<SeqId> = links(&after_first).iter().map(|(_, r)| r.gap.seq).collect();
+        assert!(
+            !closed_first.contains(&outage_at),
+            "a stopped job must not close its gap: {closed_first:?}"
+        );
+        let saw = saw_channel().id();
+        let pending: Vec<SeqId> = after_first
+            .iter()
+            .filter(|e| matches!(e.record(), Record::DataGap(g) if g.channel == saw))
+            .map(kyubi_core::Envelope::id)
+            .filter(|at| !closed_first.contains(at))
+            .collect();
+        assert!(pending.contains(&outage_at), "{pending:?}");
+
+        // Second run: the pending gap is read again and closed in full (whole answers now, so the
+        // many small gaps of the cut are quick).
+        server.set_page(None);
+        let mut second = Process::start(&["run", "--config", &config]);
+        until_all_recovered(&config, &second, Duration::from_secs(120)).await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(second.terminate(), Some(0), "stderr: {}", second.stderr());
+
+        let envelopes = sealed(&log_dir).await;
+        assert_eq!(outage_gap(&envelopes).0, outage_at);
+        let all = links(&envelopes);
+        // Every gap the first run left pending, the stopped job's included, is closed once, in full,
+        // by the second run.
+        for at in &pending {
+            let of_gap: Vec<_> = all.iter().filter(|(_, r)| r.gap.seq == *at).collect();
+            assert_eq!(of_gap.len(), 1, "one link for gap {at}: {all:?}");
+            let (link_at, link) = of_gap[0];
+            assert!(*link_at > first_head, "sealed by the second run: {link:?}");
+            assert_eq!(link.outcome, RecoveryOutcome::Full, "{link:?}");
+        }
+        let outage_link = &all.iter().find(|(_, r)| r.gap.seq == outage_at).unwrap().1;
+        assert!(
+            outage_link.recovered.is_some_and(|v| v.count.get() >= 50),
+            "12 s at 100 ms is about 120 values: {outage_link:?}"
+        );
+        for (_, r) in &all {
+            assert_eq!(r.outcome, RecoveryOutcome::Full, "{r:?}");
+            assert_eq!(
+                all.iter().filter(|(_, o)| o.gap == r.gap).count(),
+                1,
+                "a gap has one link: {r:?}"
+            );
+        }
+
+        // Both runs together, in source-time order: every value once, none missing. Whatever the
+        // first run sealed before the stop was not sealed again.
+        let channel = saw_channel().id();
+        let mut readings: Vec<_> = envelopes
+            .iter()
+            .filter_map(|e| match e.record() {
+                Record::RawPayload(r) if r.channel.id() == channel => Some(r),
+                _ => None,
+            })
+            .collect();
+        readings.sort_by_key(|r| r.t_origin);
+        let ordered: Vec<Record> = readings
+            .iter()
+            .map(|r| Record::RawPayload((*r).clone()))
+            .collect();
+        let numbered: Vec<(SeqId, &Record)> = ordered
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (SeqId::new(i as u64 + 1).unwrap(), r))
+            .collect();
+        let report = Sawtooth::counter().check(channel, numbered);
+        eprintln!("{report}");
+        assert!(
+            report.is_clean(),
+            "the log after the resumed backfill is not a clean sawtooth: {report}"
+        );
+    }
 }

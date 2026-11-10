@@ -58,6 +58,13 @@ pub mod gap;
 pub mod gap_recovery;
 pub mod id;
 pub mod import;
+pub mod kokonoe_payload;
+pub mod kokonoe_position;
+pub mod kokonoe_projection;
+pub mod kokonoe_sparkplug;
+pub mod kokonoe_topic;
+pub mod kokonoe_transport;
+pub mod kokonoe_view;
 pub mod log;
 pub mod mapping;
 pub mod mapping_asset;
@@ -80,13 +87,6 @@ pub mod record;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod time;
-pub mod weft_payload;
-pub mod weft_position;
-pub mod weft_projection;
-pub mod weft_sparkplug;
-pub mod weft_topic;
-pub mod weft_transport;
-pub mod weft_view;
 
 pub use alarm::{Alarm, AlarmKind, AlarmSite, Collapser, Delivery, Severity};
 pub use backfill::{
@@ -95,11 +95,12 @@ pub use backfill::{
     plan_backfill, plan_backfill_bounded, plan_pending, split_span,
 };
 pub use chain::{Chain, ChainHead, verify, verify_from};
-pub use channel::{ChannelAddress, ChannelId, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+pub use channel::{ChannelAddress, ChannelId, DeviceId, PayloadEncoding, SourceChannel};
 pub use envelope::Envelope;
 pub use error::{
-    AdapterError, ChainError, ChainFault, DecodeError, EnvelopeError, ImportError, LogStoreError,
-    MappingApplyError, ReadError, SinkError, SourceError, ValueError, WeftTransportError,
+    AdapterError, ChainError, ChainFault, DecodeError, EnvelopeError, ImportError,
+    KokonoeTransportError, LogStoreError, MappingApplyError, ReadError, SinkError, SourceError,
+    ValueError,
 };
 pub use event::SourceEvent;
 pub use gap::{DataGap, GapCause};
@@ -109,6 +110,19 @@ pub use gap_recovery::{
 };
 pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
+pub use kokonoe_payload::{
+    KokonoeMessage, Latest, MappingVersion, MessageKind, Origin, PayloadContext, replaces_latest,
+    status_json,
+};
+pub use kokonoe_position::{AckTracker, KokonoePosition, OutOfOrder, PositionError};
+pub use kokonoe_projection::{KokonoeProjection, Projected, Projection};
+pub use kokonoe_sparkplug::{
+    BdSeq, MetricDef, SparkplugError, SparkplugFace, SparkplugId, SparkplugMap, SparkplugMessage,
+    SparkplugPoint,
+};
+pub use kokonoe_topic::{PointPath, Topic, TopicError, TopicMap, TopicRoot, TopicTree};
+pub use kokonoe_transport::{BrokerAddr, PublishToken};
+pub use kokonoe_view::{CompactedView, ViewEntry};
 pub use log::{EdgeId, LogId, LogKind, RecordRef};
 pub use mapping::{
     BatchRole, ChannelMapping, EngineeringRange, Isa95Path, Isa95Segment, UnitOfMeasure,
@@ -117,27 +131,14 @@ pub use mapping_history::{ApprovedBy, MappingChange, Provenance};
 pub use mapping_rules::{MappingProblem, MappingProblemKind, RawMappingRow, check_mapping};
 pub use mapping_schema::{Group, Required, Standard, Standards};
 pub use ports::{
-    AlarmSink, BoxFuture, BoxStream, Check, DraftSave, LogImport, LogReplay, LogStore,
-    MappingApply, RowReader, Sink, Source, WeftTransport,
+    AlarmSink, BoxFuture, BoxStream, Check, DraftSave, KokonoeTransport, LogImport, LogReplay,
+    LogStore, MappingApply, RowReader, Sink, Source,
 };
 pub use reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,
 };
 pub use record::{ActorId, CheckId, CheckOutcome, Record, RecordType, TombstoneReason};
 pub use time::{MonoNs, RunId, TimestampMs};
-pub use weft_payload::{
-    Latest, MappingVersion, MessageKind, Origin, PayloadContext, WeftMessage, replaces_latest,
-    status_json,
-};
-pub use weft_position::{AckTracker, OutOfOrder, PositionError, WeftPosition};
-pub use weft_projection::{Projected, Projection, WeftProjection};
-pub use weft_sparkplug::{
-    BdSeq, MetricDef, SparkplugError, SparkplugFace, SparkplugId, SparkplugMap, SparkplugMessage,
-    SparkplugPoint,
-};
-pub use weft_topic::{PointPath, Topic, TopicError, TopicMap, TopicRoot, TopicTree};
-pub use weft_transport::{BrokerAddr, PublishToken};
-pub use weft_view::{CompactedView, ViewEntry};
 
 pub mod runtime_config;
 

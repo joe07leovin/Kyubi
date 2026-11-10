@@ -496,7 +496,8 @@ mod tests {
         let bytes = write_mapping(&[row("plc", "ns=3;s=A,B")]).unwrap();
         let text = String::from_utf8(bytes).unwrap();
         assert!(text.starts_with("\u{feff}kyubi_mapping_schema,1.1\r\ndevice,address,site,"));
-        assert!(text.ends_with("plc,\"ns=3;s=A,B\",,,,,,,,,,,,,,,,,,,,\r\n"));
+        let empty_cells = ",".repeat(MappingSchema::current().flat_columns().len() - 2);
+        assert!(text.ends_with(&format!("plc,\"ns=3;s=A,B\"{empty_cells}\r\n")));
     }
     #[test]
     fn provenance_extends_only_the_version_record_and_survives_empty_exports() {

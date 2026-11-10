@@ -31,7 +31,7 @@ pub fn origin(
         .parse::<Hash32>()
         .map_err(|_| "Invalid installed package pin")?;
     Ok(kyubi_core::adapter_source::installed_origin(
-        kyubi_core::Protocol::External,
+        &connection.adapter,
         &connection.id,
         package,
         configuration,

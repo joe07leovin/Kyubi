@@ -272,7 +272,7 @@ The Explorer's Publish controls are not needed for this demo.
 Alternatively, open a fourth terminal tab for readable JSON messages:
 
 ```sh
-mosquitto_sub -h 127.0.0.1 -p 18830 -t 'weft/#' -v
+mosquitto_sub -h 127.0.0.1 -p 18830 -t 'kokonoe/#' -v
 ```
 
 Back in Terminal C, start Kyubi:
@@ -290,7 +290,7 @@ show the device connected and values sealed. Leave this tab running.
 In MQTT Explorer, expand:
 
 ```text
-weft / gis / pbg / mixing-area
+kokonoe / gis / pbg / mixing-area
   u200 / tk-201 / level / state
   u200 / tk-201 / temperature / state
   u300 / tk-301 / level / state
@@ -299,7 +299,7 @@ weft / gis / pbg / mixing-area
 
 Click a `state` topic to read its JSON. `spBv1.0` carries Sparkplug birth and data
 messages; their binary payloads may look unreadable in a generic MQTT viewer.
-`weft-meta` carries status and recovery information.
+`kokonoe-meta` carries status and recovery information.
 
 **Checkpoint:** the source, stored log and MQTT outputs now work together.
 
@@ -490,14 +490,14 @@ publishing_interval_ms = 1000
 browse = { root = "nsu=http://microsoft.com/Opc/OpcPlc/;s=Basic", max_depth = 4, max_nodes = 100 }
 timeouts = { connect_ms = 10000, session_ms = 30000, close_ms = 1000, session_close_ms = 5000, dead_session_ms = 15000 }
 
-[weft]
+[kokonoe]
 enabled = true
 publish_unmapped = false
 sparkplug_group = "plant"
 sparkplug_edge_node = "docker-demo"
 shutdown_timeout_ms = 3000
 
-[[weft.broker]]
+[[kokonoe.broker]]
 host = "127.0.0.1"
 port = 18830
 CONF
@@ -539,7 +539,7 @@ No password environment variable is required by this Docker configuration.
 MQTT Explorer should show four signals under:
 
 ```text
-weft / gis / pbg / simulation / basic / opc-simulator
+kokonoe / gis / pbg / simulation / basic / opc-simulator
 ```
 
 Our location/equipment labels describe a logical test group, rather than context

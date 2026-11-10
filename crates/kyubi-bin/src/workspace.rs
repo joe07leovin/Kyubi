@@ -794,7 +794,7 @@ pub(crate) fn validate_collection(config: &Path, bytes: &[u8]) -> anyhow::Result
 }
 
 /// Loads the current overlay. run holds the common transaction lock through
-/// startup, so mapping, collection, names and both Weft faces pin one bundle.
+/// startup, so mapping, collection, names and both Kokonoe faces pin one bundle.
 pub(crate) fn load(config: &Path) -> anyhow::Result<Channels> {
     let store = crate::state::store(config);
     mapping_commit::verify_active(&store)?;

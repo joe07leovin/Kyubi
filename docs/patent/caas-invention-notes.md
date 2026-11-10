@@ -77,7 +77,7 @@ classifier deferred pending the ML decision (T07).
 - [x] **C06 — Recovery/export foundations:** WAL-first delivery, business outbox
   mechanisms, gap/backfill recovery and Parquet projection exist. They do not prove
   a single fully migrated runtime for every adapter (T15).
-- [x] **C07 — Egress ports and publishers:** core `Sink` and `WeftTransport` exist;
+- [x] **C07 — Egress ports and publishers:** core `Sink` and `KokonoeTransport` exist;
   MQTT JSON and Sparkplug publishers implement `Sink`. Evidence: `ports.rs`,
   `kyubi-mqtt/src/publisher.rs`, `kyubi-mqtt/src/sparkplug.rs`.
 - [x] **C08 — Audited command machinery:** request/review/attempt/result records,

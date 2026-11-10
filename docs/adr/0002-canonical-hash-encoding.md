@@ -1,9 +1,14 @@
 # ADR 0002: Canonical hash encoding (v1)
 
-> **Current reading (2026-11-08):** Applied record vocabulary extends through BusinessExecution
-> (15). Two historical headings say Amendment 9; distinguish mapping approval (2026-11-02) from
-> command audit (2026-11-03). Do not renumber records or rewrite frozen identifiers.
-> See the [all-ADR reading guide](README.md) for source evidence and current scope.
+> **Current development format (2026-11-10, task 002):** channels and command targets
+> encode the adapter ID as length-prefixed UTF-8 text, replacing the closed protocol byte.
+> Source origins bind that same adapter text. Native value decoding belongs to adapters;
+> payload encodings are neutral and code 15 is not accepted. This is an intentional
+> development-format break: old logs/IDs are not migrated or accepted through aliases.
+> Independent reference fixtures were regenerated with `tools/kat/kat.py`.
+> Historical amendments below describe their original rationale; this note supersedes
+> their protocol-byte/native-payload representation.
+
 
 - **Status:** Accepted
 - **Date:** 2026-10-29
@@ -43,7 +48,7 @@ encoding can never fail.
 Each hash input starts with a length-prefixed domain tag, so an envelope hash
 can never equal a channel id hash.
 
-- **ChannelId:** `"\x73elvedge.channel.v1"`, device (text), protocol (`u8`), address (text).
+- **ChannelId:** `"\x73elvedge.channel.v1"`, device (text), adapter ID (text), address (text).
 - **Genesis** (the first envelope's `prev_hash`): `"\x73elvedge.genesis.v1"`, then the `LogId`.
 - **LogId:** edge id (text), log kind (`u8`).
 - **RecordRef:** `LogId`, then seq (`u64`).
@@ -52,7 +57,7 @@ can never equal a channel id hash.
 
 | Record (code) | Body |
 |---|---|
-| `RawPayload` (1) | device (text), protocol (`u8`), address (text), payload encoding (`u8`), payload (bytes), run (`u64`), t_wall (`i64`), t_mono (`u64`), t_origin (`Option<i64>`), source_id (`Option<text>`), source_quality (`Option<SourceQuality>`: class (`u8`), then native (`Option<u32>`)), late (`Option<LateDelivery>`: operator (text), then reason (text)) |
+| `RawPayload` (1) | device (text), adapter ID (text), address (text), payload encoding (`u8`), payload (bytes), run (`u64`), t_wall (`i64`), t_mono (`u64`), t_origin (`Option<i64>`), source_id (`Option<text>`), source_quality (`Option<SourceQuality>`: class (`u8`), then native (`Option<u32>`)), late (`Option<LateDelivery>`: operator (text), then reason (text)) |
 | `DataGap` (2) | channel id (32 bytes), cause (`u8`), last_seen (`i64`), detected_at (`i64`) |
 | `CheckResult` (3) | subject (`RecordRef`), check id (text), outcome (`u8`) |
 | `Tombstone` (4) | subject (`RecordRef`), reason (`u8`), actor (text), note (text) |
@@ -61,8 +66,7 @@ can never equal a channel id hash.
 
 | Enum | Codes |
 |---|---|
-| `Protocol` | OpcUa 1, Modbus 2, Mqtt 3 |
-| `PayloadEncoding` | F32Be 1, I16Be 2, U16Be 3, Json 4, Bytes 5, F64Be 6, I32Be 7, U32Be 8, I64Be 9, U64Be 10, I8 11, U8 12, Bool 13, Utf8 14, OpcUaBinary 15 |
+| `PayloadEncoding` | F32Be 1, I16Be 2, U16Be 3, Json 4, Bytes 5, F64Be 6, I32Be 7, U32Be 8, I64Be 9, U64Be 10, I8 11, U8 12, Bool 13, Utf8 14 |
 | `RecordType` | RawPayload 1, DataGap 2, CheckResult 3, Tombstone 4 |
 | `CheckOutcome` | Pass 1, Flagged 2 |
 | `TombstoneReason` | OperatorCorrection 1, ConfigError 2, DuplicateDelivery 3, TestData 4 |
@@ -216,7 +220,6 @@ once more:
    | 12 | `U8` | unsigned 8-bit integer |
    | 13 | `Bool` | one byte: `0x00` false, `0x01` true |
    | 14 | `Utf8` | UTF-8 text, no length prefix (the payload is already length-prefixed) |
-   | 15 | `OpcUaBinary` | an OPC UA Variant in OPC UA Binary encoding (Part 6), including its encoding byte; little-endian inside, as OPC UA defines |
 
 2. **`DataGap` gains a cause.** Its body becomes: channel id (32 bytes),
    cause (`u8`), last_seen (`i64`), detected_at (`i64`). `GapCause` codes:
@@ -236,7 +239,7 @@ negative zero) survive. Only the byte layout may differ: OPC UA sends a
 Double as eight little-endian bytes inside a Variant, and we store the same
 eight bytes big-endian as `F64Be`. Where no lossless scalar form exists
 (arrays, structures, dates, null values), the protocol's own bytes are
-stored (`OpcUaBinary`). A front-door JSON value is stored as given in its
+stored as opaque `Bytes`, interpreted only by the adapter. A front-door JSON value is stored as given in its
 declared encoding. Nothing is rounded, scaled or converted between types.
 
 **Reason.** OPC UA's most common types (Double, Int32, Boolean, String) had
@@ -372,7 +375,7 @@ record body starts with a command event subtype (`u8`):
 
 | Subtype | Body after subtype |
 |---|---|
-| Requested (1) | command ID (text), target device (text), protocol (`u8`), address (text), payload encoding (`u8`), native Int16 value represented as `i64`, requester (text), issued time (`i64`), expiry (`i64`), gateway receive time (`i64`), reason (text), requested policy digest (32 bytes) |
+| Requested (1) | command ID (text), target device (text), adapter ID (text), address (text), payload encoding (`u8`), native Int16 value represented as `i64`, requester (text), issued time (`i64`), expiry (`i64`), gateway receive time (`i64`), reason (text), requested policy digest (32 bytes) |
 | Approved (2) | command ID (text), request (`RecordRef` in Write log), approver (text), review time (`i64`), policy digest (32 bytes), observation (`RecordRef` in same edge's Raw log), observed channel ID (32 bytes), observed Int16 value represented as `i64`, observation receive time (`i64`) |
 | Rejected (3) | command ID (text), request (`RecordRef` in Write log), gateway actor (text), review time (`i64`), refusal (`u8`) |
 

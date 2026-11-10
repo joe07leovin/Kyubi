@@ -4,7 +4,7 @@ use std::num::NonZeroU64;
 
 use proptest::prelude::*;
 
-use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 use crate::gap::{DataGap, GapCause};
 use crate::gap_recovery::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
@@ -56,15 +56,15 @@ pub fn timestamp() -> impl Strategy<Value = TimestampMs> {
 
 /// Any source channel.
 pub fn channel() -> impl Strategy<Value = SourceChannel> {
-    let protocol = prop_oneof![
-        Just(Protocol::OpcUa),
-        Just(Protocol::Modbus),
-        Just(Protocol::Mqtt)
+    let adapter = prop_oneof![
+        Just("fixture-a".to_owned()),
+        Just("fixture-b".to_owned()),
+        Just("fixture-c".to_owned())
     ];
-    (text(), protocol, text(), payload_encoding()).prop_map(
-        |(device, protocol, address, encoding)| SourceChannel {
+    (text(), adapter, text(), payload_encoding()).prop_map(
+        |(device, adapter, address, encoding)| SourceChannel {
             device: DeviceId::new(device).unwrap(),
-            protocol,
+            adapter,
             address: ChannelAddress::new(address).unwrap(),
             encoding,
         },
@@ -73,7 +73,7 @@ pub fn channel() -> impl Strategy<Value = SourceChannel> {
 
 /// Any payload encoding.
 pub fn payload_encoding() -> impl Strategy<Value = PayloadEncoding> {
-    (1..=15u8).prop_map(|code| PayloadEncoding::from_code(code).unwrap())
+    proptest::sample::select(PayloadEncoding::ALL.to_vec())
 }
 
 /// Any raw reading, with a payload of up to 16 bytes.

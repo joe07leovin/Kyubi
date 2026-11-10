@@ -6,6 +6,11 @@
 > import/mapping remains roadmap work.
 > See the [all-ADR reading guide](README.md) for source evidence and current scope.
 
+> **Adapter-name contract (task 002):** `tag_name` is optional technical metadata
+> supplied by the source adapter. It is distinct from the human `display_name`.
+> Mapping suggestions, diffs and workbook keys consume that name; an absent name
+> falls back to the complete address. Shared mapping code never parses addresses.
+
 - **Status:** Proposed
 - **Date:** 2026-10-30
 - **Milestone:** M3 (spreadsheet export and import, context in the API);
@@ -520,7 +525,7 @@ sealed record.
 
 ### Decisions (2026-11-02)
 
-**Publish column.** A per-row `publish` column (yes or no; default yes for a mapped Yes row; a missing column in an old workbook is read as yes). Setting `publish = no` excludes the point from the Kyubi Host published set; on restart the published-set mechanism clears the vacated retained topic (ADR 0018). The `allow`/`deny` path-prefix filter in `[weft]` config (ADR 0018) stays as a coarser filter that can only narrow the published set further; it does not replace the per-row flag. A point leaving the published set through either mechanism is cleared by the same published-set cleanup.
+**Publish column.** A per-row `publish` column (yes or no; default yes for a mapped Yes row; a missing column in an old workbook is read as yes). Setting `publish = no` excludes the point from the Kyubi Host published set; on restart the published-set mechanism clears the vacated retained topic (ADR 0018). The `allow`/`deny` path-prefix filter in `[kokonoe]` config (ADR 0018) stays as a coarser filter that can only narrow the published set further; it does not replace the per-row flag. A point leaving the published set through either mechanism is cleared by the same published-set cleanup.
 
 **Approval basis and note.** Every approval record carries a basis (one of: P&ID, loop check, name and unit match only, vendor document, other) and an optional free-text note. "Verified on site" can be set only by a person and is never set by Kyubi. Evidence shown to the reviewer (name and unit match, observed range and quality) informs the review but is never counted as an approval; it is recorded alongside the approval, never in place of it. See ADR 0002 amendment 9 for the encoding.
 

@@ -1,4 +1,4 @@
-//! Weft payloads (ADR 0018, M6 step 3): the golden JSON in `fixtures/weft_payload/`
+//! Kokonoe payloads (ADR 0018, M6 step 3): the golden JSON in `fixtures/kokonoe_payload/`
 //! pins the format, and the rest of the rules are checked end to end on sealed
 //! envelopes. A change to a fixture is a change to the published format: bump
 //! `schemaVersion`.
@@ -10,15 +10,15 @@ use kyubi_core::gap_recovery::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
 };
+use kyubi_core::kokonoe_payload::encode;
 use kyubi_core::reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceQuality,
 };
-use kyubi_core::weft_payload::encode;
 use kyubi_core::{
     ChannelAddress, ChannelMapping, DataGap, DeviceId, EdgeId, Envelope, GapCause, Hash32,
     Isa95Path, Isa95Segment, LogId, MappingVersion, MessageKind, MonoNs, PayloadContext,
-    PayloadEncoding, PointPath, Protocol, Record, RecordRef, RunId, SeqId, SourceChannel,
-    TimestampMs, TopicTree,
+    PayloadEncoding, PointPath, Record, RecordRef, RunId, SeqId, SourceChannel, TimestampMs,
+    TopicTree,
 };
 
 const EDGE: &str = "pbg-salts-edge01";
@@ -46,7 +46,7 @@ fn mapped() -> PointPath {
 fn channel(encoding: PayloadEncoding) -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("plc-salts-01").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "fixture-a".into(),
         address: ChannelAddress::new("ns=2;s=Tk201.Level").unwrap(),
         encoding,
     }
@@ -92,7 +92,7 @@ fn context(point: &PointPath) -> PayloadContext<'_> {
     }
 }
 
-fn message(envelope: &Envelope) -> kyubi_core::WeftMessage {
+fn message(envelope: &Envelope) -> kyubi_core::KokonoeMessage {
     encode(&log(), envelope, &context(&mapped())).unwrap()
 }
 
@@ -103,7 +103,7 @@ fn json(envelope: &Envelope) -> serde_json::Value {
 /// The fixture is one line of compact JSON.
 fn golden(name: &str, got: &str) {
     let path = format!(
-        "{}/tests/fixtures/weft_payload/{name}.json",
+        "{}/tests/fixtures/kokonoe_payload/{name}.json",
         env!("CARGO_MANIFEST_DIR")
     );
     let want = std::fs::read_to_string(&path).unwrap();
@@ -495,22 +495,6 @@ fn nan_and_infinity_are_null_with_bad_quality() {
 }
 
 #[test]
-fn opc_ua_binary_value_is_null_uncertain_and_marked() {
-    let v = json(&seal(
-        73,
-        Record::RawPayload(reading(
-            PayloadEncoding::OpcUaBinary,
-            &[0x0a, 0, 0, 0xac, 0x41],
-        )),
-    ));
-    assert_eq!(v["value"], serde_json::Value::Null);
-    assert_eq!(v["quality"], "uncertain");
-    assert_eq!(v["valueEncoding"], "opcua-binary");
-    // `valueEncoding` only appears when the value is not plain JSON.
-    assert!(json(&value_envelope()).get("valueEncoding").is_none());
-}
-
-#[test]
 fn every_message_is_valid_json_and_keys_keep_their_order() {
     let keys =
         |e: &Envelope| -> Vec<String> { json(e).as_object().unwrap().keys().cloned().collect() };
@@ -586,7 +570,7 @@ fn every_encoding_gives_valid_json_whatever_the_bytes() {
         E::U8,
         E::Bool,
         E::Utf8,
-        E::OpcUaBinary,
+        E::Bytes,
     ] {
         for bytes in samples {
             let v = json(&seal(80, Record::RawPayload(reading(encoding, bytes))));
@@ -598,10 +582,9 @@ fn every_encoding_gives_valid_json_whatever_the_bytes() {
 proptest::proptest! {
     #[test]
     fn arbitrary_bytes_never_break_the_json(
-        code in 1u8..=15,
+        encoding in proptest::sample::select(PayloadEncoding::ALL.to_vec()),
         bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..40),
     ) {
-        let encoding = PayloadEncoding::from_code(code).unwrap();
         let envelope = seal(81, Record::RawPayload(reading(encoding, &bytes)));
         let text = message(&envelope).as_str().to_owned();
         let parsed: Result<serde_json::Value, _> = serde_json::from_str(&text);
@@ -634,8 +617,8 @@ fn json_encoded_value_is_embedded_as_the_document() {
 }
 
 #[test]
-fn weft_never_uses_channel_mapping_topic() {
-    // `ChannelMapping::topic()` (ADR 0006) is not what Weft publishes to; Weft's
+fn kokonoe_never_uses_channel_mapping_topic() {
+    // `ChannelMapping::topic()` (ADR 0006) is not what Kokonoe publishes to; Kokonoe's
     // builder is `TopicTree`. They agree on the path of a mapped channel...
     let edge = EdgeId::new(EDGE).unwrap();
     let path = Isa95Path::new(
@@ -660,23 +643,33 @@ fn weft_never_uses_channel_mapping_topic() {
     let state = tree.state(&PointPath::mapped(path));
     assert_eq!(
         state.as_str(),
-        format!("weft/{}/state", mapping.topic(&edge))
+        format!(
+            "kokonoe/{}/state",
+            mapping.topic(&edge, Some("Tk201.Level"))
+        )
     );
 
-    // ...and differ on purpose for an unmapped one: `weft/_unmapped/<device>/<address>/state`
+    // ...and differ on purpose for an unmapped one: `kokonoe/_unmapped/<device>/<address>/state`
     // against the old `<edge>/<device>/<tag>`.
     mapping.path = None;
+    assert_eq!(
+        mapping.topic(&edge, None),
+        "pbg-salts-edge01/plc-salts-01/ns-2-s-tk201-level"
+    );
     let unmapped = tree.state(&PointPath::unmapped(&mapping.device, &mapping.address).unwrap());
     assert_eq!(
         unmapped.as_str(),
-        "weft/_unmapped/plc-salts-01/ns-2-s-tk201-level/state"
+        "kokonoe/_unmapped/plc-salts-01/ns-2-s-tk201-level/state"
     );
     assert_eq!(
-        mapping.topic(&edge),
+        mapping.topic(&edge, Some("Tk201.Level")),
         "pbg-salts-edge01/plc-salts-01/tk201-level"
     );
     assert_ne!(
         unmapped.as_str(),
-        format!("weft/{}/state", mapping.topic(&edge))
+        format!(
+            "kokonoe/{}/state",
+            mapping.topic(&edge, Some("Tk201.Level"))
+        )
     );
 }

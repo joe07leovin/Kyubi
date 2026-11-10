@@ -10,17 +10,17 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use crate::mapping_prefill::tag_of_address;
 use crate::mapping_rules::RawMappingRow;
 use crate::mapping_schema::{MappingSchema, col};
 use crate::mapping_suggest::suggest_segment;
 
 /// Columns that say who and when, not what the mapping is.
-const NOT_MEANING: [&str; 7] = [
+const NOT_MEANING: [&str; 8] = [
     col::DEVICE,
     col::ADDRESS,
     col::STATUS,
     col::DISPLAY_NAME,
+    col::TAG_NAME,
     col::REASON,
     col::GUESSED,
     col::NOT_FOUND,
@@ -33,11 +33,13 @@ pub struct TagRef {
     pub device: String,
     /// The row's address.
     pub address: String,
+    /// Adapter-supplied display name, or the raw address.
+    pub name: String,
 }
 
 impl fmt::Display for TagRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} ({})", tag_of_address(&self.address), self.device)
+        write!(f, "{} ({})", self.name, self.device)
     }
 }
 
@@ -155,7 +157,11 @@ fn key(row: &RawMappingRow) -> (String, String) {
 
 fn tag_ref(row: &RawMappingRow) -> TagRef {
     let (device, address) = key(row);
-    TagRef { device, address }
+    TagRef {
+        device,
+        address,
+        name: row.source_name().to_owned(),
+    }
 }
 
 /// What importing `new` over `old` changes. Both are the mapped rows only (the caller has left out
@@ -222,6 +228,7 @@ mod tests {
         RawMappingRow {
             device: "plc".into(),
             address: format!("nsu=x;s={address}"),
+            tag_name: address.into(),
             site: "pbg".into(),
             area: "salts".into(),
             unit: "u200".into(),

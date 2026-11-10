@@ -114,7 +114,7 @@ fn compute_hash(id: SeqId, prev_hash: &Hash32, record: &Record) -> Hash32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
     use crate::gap::{DataGap, GapCause};
     use crate::log::{EdgeId, LogId, RecordRef};
     use crate::reading::{
@@ -127,7 +127,7 @@ mod tests {
         RawReading {
             channel: SourceChannel {
                 device: DeviceId::new("plc-salts-01").unwrap(),
-                protocol: Protocol::OpcUa,
+                adapter: "fixture-a".into(),
                 address: ChannelAddress::new("ns=2;s=Tank1.Level").unwrap(),
                 encoding: PayloadEncoding::F32Be,
             },
@@ -196,7 +196,7 @@ mod tests {
             ),
             (
                 "protocol",
-                Box::new(|r| r.channel.protocol = Protocol::Modbus),
+                Box::new(|r| r.channel.adapter = "fixture-b".into()),
             ),
             (
                 "address",

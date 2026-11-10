@@ -1,6 +1,6 @@
 // Sparkplug B payload definition, from Eclipse Tahu (sparkplug_b.proto),
-// Eclipse Public License 2.0. Vendored for Weft's round-trip test (ADR 0018,
-// M6 step 7); Weft's prost types in src/sparkplug_proto.rs follow it.
+// Eclipse Public License 2.0. Vendored for Kokonoe's round-trip test (ADR 0018,
+// M6 step 7); Kokonoe's prost types in src/sparkplug_proto.rs follow it.
 syntax = "proto2";
 
 package org.eclipse.tahu.protobuf;

@@ -53,7 +53,7 @@ pub fn run(config: &Path, args: &RunArgs) -> anyhow::Result<()> {
     })
 }
 
-/// Pin one revision while resolving sources, names and both Weft projections.
+/// Pin one revision while resolving sources, names and both Kokonoe projections.
 pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
@@ -107,13 +107,13 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
             .unwrap_or(settings.runtime.handover_timeout_ms.get()),
     );
     reload.observe_publication();
-    let weft = match &channels.weft {
+    let kokonoe = match &channels.kokonoe {
         None => None,
-        Some(weft) => {
+        Some(kokonoe) => {
             let configured = crate::workspace::sources(&channels);
             Some(
-                crate::run_weft::Pinned::capture_startup(
-                    weft,
+                crate::run_kokonoe::Pinned::capture_startup(
+                    kokonoe,
                     &channels,
                     &configured,
                     &edge,
@@ -171,7 +171,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
         } else {
             Duration::from_millis(settings.collector.default_dedupe_skew_ms)
         },
-        weft,
+        kokonoe,
         reload,
     };
     Ok(setup)
@@ -191,8 +191,8 @@ pub(crate) struct Setup {
     names: Names,
     /// `[backfill] dedupe_skew_ms`.
     dedupe_skew: std::time::Duration,
-    /// `[weft]`'s faces, when Weft is enabled (ADR 0018).
-    weft: Option<crate::run_weft::Prepared>,
+    /// `[kokonoe]`'s faces, when Kokonoe is enabled (ADR 0018).
+    kokonoe: Option<crate::run_kokonoe::Prepared>,
 }
 
 /// What a finished run counted.
@@ -357,7 +357,7 @@ async fn pipeline(
     let stats = Arc::new(RunStats {
         counters: counters.clone(),
         sizes: setup
-            .weft
+            .kokonoe
             .as_ref()
             .map(|w| w.sizes.clone())
             .unwrap_or_default(),
@@ -406,11 +406,11 @@ async fn pipeline(
             None
         }
     };
-    // Weft: its own tasks over the same detached reader; never on the ingest path.
-    let weft = match (setup.weft, &reader) {
-        (Some(prepared), Some(reader)) => Some(crate::run_weft::WeftTasks::spawn(prepared, reader)),
+    // Kokonoe: its own tasks over the same detached reader; never on the ingest path.
+    let kokonoe = match (setup.kokonoe, &reader) {
+        (Some(prepared), Some(reader)) => Some(crate::run_kokonoe::KokonoeTasks::spawn(prepared, reader)),
         (Some(_), None) => {
-            tracing::warn!("weft is off: the log cannot be read");
+            tracing::warn!("kokonoe is off: the log cannot be read");
             None
         }
         (None, _) => None,
@@ -455,7 +455,7 @@ async fn pipeline(
     let finish_reload = CancellationToken::new();
     let reload = Some(tokio::spawn(crate::run_reload::serve(
         setup.reload,
-        weft,
+        kokonoe,
         crate::run_reload::Services {
             reader: runtime_reader,
             sender: runtime_audit,
@@ -506,7 +506,7 @@ async fn pipeline(
         Ok(Err(e)) => Err(e),
         Err(e) => Err(e),
     };
-    // The log is closed: Weft drains to its head, goes offline, and stops,
+    // The log is closed: Kokonoe drains to its head, goes offline, and stops,
     // each face bounded; a hung broker cannot hold the exit.
     finish_reload.cancel();
     let reload_result = match reload {
@@ -623,7 +623,7 @@ impl SourceFactory {
                 crate::run_sources::Worker {
                     id,
                     origin: kyubi_core::source_lifecycle::source_origin(
-                        kyubi_core::Protocol::OpcUa,
+                        "opcua",
                         device.endpoint.as_str(),
                     ),
                     selected,
@@ -1339,11 +1339,11 @@ mod tests {
 
     #[test]
     fn a_device_is_down_after_a_disconnected_gap_and_connected_after_a_reading() {
-        use kyubi_core::{ChannelAddress, DataGap, PayloadEncoding, Protocol};
+        use kyubi_core::{ChannelAddress, DataGap, PayloadEncoding};
         let plc = DeviceId::new("plc").unwrap();
         let channel = SourceChannel {
             device: plc.clone(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
             encoding: PayloadEncoding::U32Be,
         }
@@ -1367,7 +1367,7 @@ mod tests {
     #[tokio::test]
     async fn an_oversized_record_becomes_a_loss_gap_between_its_neighbours() {
         use kyubi_core::{
-            Alarm, ChannelAddress, MonoNs, Payload, PayloadEncoding, Protocol, RawReading,
+            Alarm, ChannelAddress, MonoNs, Payload, PayloadEncoding, RawReading,
         };
         use kyubi_wal::{LogMode, WalConfig};
 
@@ -1389,7 +1389,7 @@ mod tests {
 
         let channel = SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
             encoding: PayloadEncoding::U32Be,
         };
@@ -1461,7 +1461,7 @@ mod tests {
     #[tokio::test]
     async fn backfilled_readings_sealed_late_do_not_move_the_downtime_gap_start_back() {
         use kyubi_core::{
-            ChannelAddress, GapRecovery, LateDelivery, MonoNs, Payload, PayloadEncoding, Protocol,
+            ChannelAddress, GapRecovery, LateDelivery, MonoNs, Payload, PayloadEncoding,
             RawReading, RecordRef, RecoveredValues, RecoveryOutcome,
         };
 
@@ -1474,7 +1474,7 @@ mod tests {
 
         let channel = |tag: &str| SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new(format!("nsu=urn:x;s={tag}")).unwrap(),
             encoding: PayloadEncoding::U32Be,
         };

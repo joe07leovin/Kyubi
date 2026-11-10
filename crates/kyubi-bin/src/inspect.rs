@@ -437,7 +437,7 @@ fn preview_with_policy(
             );
             fields.extend([
                 ("Device", r.channel.device.to_string()),
-                ("Protocol", format!("{:?}", r.channel.protocol)),
+                ("Adapter", format!("{:?}", r.channel.adapter)),
                 ("Address", clipped(&r.channel.address, policy)),
                 ("Encoding", format!("{:?}", r.channel.encoding)),
                 (
@@ -801,7 +801,7 @@ mod tests {
         Record::RawPayload(RawReading {
             channel: SourceChannel {
                 device: DeviceId::new("plc-a").unwrap(),
-                protocol: Protocol::OpcUa,
+                adapter: "opcua".into(),
                 address: ChannelAddress::new("nsu=urn:test;s=Level").unwrap(),
                 encoding: PayloadEncoding::F64Be,
             },

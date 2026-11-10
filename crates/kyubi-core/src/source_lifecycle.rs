@@ -1,15 +1,14 @@
 //! Protocol-neutral source origin and worker lifecycle evidence.
 use crate::encoding::{Decoder, Encoder};
-use crate::{
-    ActorId, DecodeError, DeviceId, Hash32, LogKind, Protocol, RecordRef, TimestampMs, ValueError,
-};
+use crate::{ActorId, DecodeError, DeviceId, Hash32, LogKind, RecordRef, TimestampMs, ValueError};
 use sha2::{Digest, Sha256};
 /// Identifies a protocol endpoint without interpreting its native syntax.
 /// Adapters supply the exact validated endpoint they connect to.
-pub fn source_origin(protocol: Protocol, endpoint: &str) -> Hash32 {
+pub fn source_origin(adapter: &str, endpoint: &str) -> Hash32 {
     let mut hash = Sha256::new();
     hash.update(b"\x73elvedge-source-origin-v1\0");
-    hash.update([protocol.code()]);
+    hash.update((adapter.len() as u64).to_be_bytes());
+    hash.update(adapter.as_bytes());
     hash.update((endpoint.len() as u64).to_be_bytes());
     hash.update(endpoint.as_bytes());
     Hash32::from_bytes(hash.finalize().into())

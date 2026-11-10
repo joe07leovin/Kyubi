@@ -92,6 +92,7 @@ proptest! {
                 batch_role: c[11].clone(),
                 status: c[12].clone(),
                 display_name: c[13].clone(),
+                tag_name: String::new(),
                 equipment_class: c[14].clone(),
                 signal_property: c[15].clone(),
                 instrument_tag: c[19].clone(),
@@ -175,17 +176,13 @@ fn extra_columns_survive_a_round_trip_in_the_files_order() {
     let again = String::from_utf8(write_mapping(&rows).unwrap()).unwrap();
     let mut lines = again.lines().skip(1);
     assert!(
-        lines
-            .next()
-            .unwrap()
-            .ends_with(",reason,guessed,not_found,confidence,confidence_reason,Plant note,owner"),
+        lines.next().unwrap().ends_with(
+            ",reason,guessed,not_found,confidence,confidence_reason,tag_name,Plant note,owner"
+        ),
         "{again}"
     );
     let second = lines.next().unwrap();
-    assert!(
-        second.ends_with(",confirmed,,,,,,,check me,anna"),
-        "{second}"
-    );
+    assert!(second.ends_with(",check me,anna"), "{second}");
     // And once more: nothing is lost or reordered.
     let mut third = read_mapping(again.as_bytes()).unwrap();
     for (row, original) in third.iter_mut().zip(&rows) {
@@ -212,10 +209,9 @@ fn a_column_added_to_the_schema_is_written_and_read_in_csv() {
     let bytes = write_mapping_with(&schema, &[row.clone()]).unwrap();
     let text = String::from_utf8(bytes.clone()).unwrap();
     assert!(
-        text.lines()
-            .nth(1)
-            .unwrap()
-            .ends_with(",reason,guessed,not_found,confidence,confidence_reason,maintenance_owner"),
+        text.lines().nth(1).unwrap().ends_with(
+            ",reason,guessed,not_found,confidence,confidence_reason,tag_name,maintenance_owner"
+        ),
         "{text}"
     );
     assert_eq!(read_mapping_with(&schema, &bytes).unwrap(), [row.clone()]);

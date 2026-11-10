@@ -57,8 +57,8 @@ use async_trait::async_trait;
 use futures_core::Stream;
 use kyubi_core::{
     Alarm, AlarmKind, AlarmSink, AlarmSite, BoxFuture, BoxStream, ChannelAddress, ChannelId,
-    DataGap, DeviceId, EdgeId, GapCause, HistorySupport, LogId, Protocol, RunId, Source,
-    SourceChannel, SourceError, SourceEvent, TimestampMs,
+    DataGap, DeviceId, EdgeId, GapCause, HistorySupport, LogId, RunId, Source, SourceChannel,
+    SourceError, SourceEvent, TimestampMs,
 };
 use opcua::client::{SessionActivity, SessionConnectMode, SessionPollResult, SubscriptionActivity};
 use tokio::sync::{mpsc, watch};
@@ -434,7 +434,7 @@ impl Source for OpcUaSource {
             .filter_map(|v| {
                 Some(SourceChannel {
                     device: self.device.id.clone(),
-                    protocol: Protocol::OpcUa,
+                    adapter: "opcua".into(),
                     address: ChannelAddress::new(v.node.to_string()).ok()?,
                     encoding: v.suggested,
                 })

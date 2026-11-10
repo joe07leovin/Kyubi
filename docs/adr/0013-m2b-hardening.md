@@ -326,7 +326,7 @@ One step per commit, each with its tests; the per-commit gate is unchanged.
   value by value against what the proxy rewrote (found by source
   timestamp): stored, never dropped and no gap in its place; quality class
   from the severity bits and the full status as `native`; a Bad value
-  without a value stored as the null Variant in `OpcUaBinary` (payload
+  without a value stored as the null Variant in adapter-owned opaque `Bytes` (payload
   `[0x00]`, ADR 0008 "Mapping", kept by decision); an `Overflow` gap right
   before the reading exactly when the InfoType is 01 or 00 (ADR 0008,
   finding 6), none for 10 or 11.
@@ -632,7 +632,7 @@ are handed over before and after close, then the closing gaps are emitted;
 feeders, sealing and final WAL checkpoint are not aborted to meet a timer.
 
 Full stop budget, with concurrent devices and Kyubi Host faces:
-`max(device.session_close_ms) + D + (3 * weft.shutdown_timeout_ms + 1000) + S`.
+`max(device.session_close_ms) + D + (3 * kokonoe.shutdown_timeout_ms + 1000) + S`.
 `D` is time to drain all already-received events/backfill and complete the
 WAL's pending appends and final checkpoint; `S` covers scheduling/alarms.
 Without Kyubi Host, omit its term. For the soak's bounded three-point workload,

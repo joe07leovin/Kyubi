@@ -18,10 +18,10 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use kyubi_core::{LogReplay, SeqId, WeftTransport};
+use kyubi_core::{KokonoeTransport, LogReplay, SeqId};
 use tokio::time::{sleep, timeout};
 
-use crate::publisher::{WeftEncoder, WeftPublisher};
+use crate::publisher::{KokonoeEncoder, KokonoePublisher};
 use crate::sparkplug::SparkplugPublisher;
 
 /// How long each phase may take.
@@ -86,21 +86,21 @@ struct SizesOnDrop(Arc<StateSizes>);
 impl Drop for SizesOnDrop {
     fn drop(&mut self) {
         let (view_entries, gap_entries) = self.0.snapshot();
-        tracing::info!(view_entries, gap_entries, "weft json state sizes");
+        tracing::info!(view_entries, gap_entries, "kokonoe json state sizes");
     }
 }
 
 /// Runs the JSON face until `shutdown`, then drains and goes offline.
 pub async fn run_json_face<T, E, L>(
-    mut publisher: WeftPublisher<T, E>,
+    mut publisher: KokonoePublisher<T, E>,
     mut log: L,
     start: JsonStart,
     shutdown: impl Future<Output = ()> + Send,
     timing: FaceTiming,
 ) -> FaceReport
 where
-    T: WeftTransport,
-    E: WeftEncoder,
+    T: KokonoeTransport,
+    E: KokonoeEncoder,
     L: LogReplay,
 {
     let sizes = start.sizes.clone().unwrap_or_default();
@@ -118,7 +118,7 @@ where
             () = &mut shutdown => return report,
             r = publisher.transport_mut().connect() => match r {
                 Ok(()) => break,
-                Err(err) => tracing::warn!(error = %err, "weft json connect failed; retrying"),
+                Err(err) => tracing::warn!(error = %err, "kokonoe json connect failed; retrying"),
             },
         }
         tokio::select! {
@@ -135,7 +135,7 @@ where
             ok = publisher.clear(&start.clears, timing.clear_timeout) => if !ok {
                 tracing::warn!(
                     topics = start.clears.len(),
-                    "weft clears not all acknowledged; stale retained topics may remain until the next start clears them"
+                    "kokonoe clears not all acknowledged; stale retained topics may remain until the next start clears them"
                 );
                 on_born = None;
             },
@@ -158,7 +158,7 @@ where
         .await
         .unwrap_or(false);
     if !report.drained {
-        tracing::warn!("weft json did not drain to the head before the shutdown timeout");
+        tracing::warn!("kokonoe json did not drain to the head before the shutdown timeout");
     }
     report.offline_acked = timeout(t * 2, publisher.go_offline(t))
         .await
@@ -177,7 +177,7 @@ pub async fn run_sparkplug_face<T, L>(
     timing: FaceTiming,
 ) -> FaceReport
 where
-    T: WeftTransport,
+    T: KokonoeTransport,
     L: LogReplay,
 {
     tokio::pin!(shutdown);
@@ -194,7 +194,7 @@ where
         .await
         .unwrap_or(false);
     if connected && !drained {
-        tracing::warn!("weft sparkplug did not drain to the head before the shutdown timeout");
+        tracing::warn!("kokonoe sparkplug did not drain to the head before the shutdown timeout");
     }
     let offline_acked = timeout(t * 2, publisher.go_offline(t))
         .await

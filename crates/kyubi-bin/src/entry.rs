@@ -1,5 +1,6 @@
 // CLI composition entry; shared application services remain in their modules.
 
+mod adapter_names;
 mod adapter_settings;
 mod adapters;
 mod browse;
@@ -33,11 +34,11 @@ mod run_backfill;
 mod run_business;
 mod run_reload;
 mod run_sources;
-mod run_weft;
+mod run_kokonoe;
 mod settings;
 mod state;
 mod style;
-mod weft_config;
+mod kokonoe_config;
 mod workspace;
 mod workspace_context;
 

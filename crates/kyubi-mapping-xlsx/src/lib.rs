@@ -41,7 +41,7 @@ use kyubi_core::mapping::BatchRole;
 use kyubi_core::mapping_asset::{AssetKey, normalise_part};
 use kyubi_core::mapping_equipment::disagreeing_columns;
 use kyubi_core::mapping_ontology::{Unit, unit_code, unit_display};
-use kyubi_core::mapping_prefill::{RuleMeans, RuleProposal, SiteRule, tag_of_address};
+use kyubi_core::mapping_prefill::{RuleMeans, RuleProposal, SiteRule};
 use kyubi_core::mapping_revision::{ExportMetadata, MetadataError};
 use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::mapping_schema::{
@@ -370,7 +370,7 @@ fn plc_tags(rows: &[RawMappingRow]) -> Vec<String> {
     let mut used: HashSet<String> = HashSet::new();
     rows.iter()
         .map(|row| {
-            let mut tag = tag_of_address(&row.address).to_owned();
+            let mut tag = row.source_name().to_owned();
             if tag.is_empty() || used.contains(&tag) {
                 tag.clone_from(&row.address);
             }
@@ -1049,7 +1049,7 @@ fn write_tags(
     sheet.write_string_with_format(
         EXAMPLE_ROW,
         0,
-        format!("Example: {}", tag_of_address(schema_example)),
+        format!("Example: {schema_example}"),
         &styles.example,
     )?;
     for (at, column) in (1u16..).zip(&columns) {

@@ -1,5 +1,10 @@
 # Known-answer values for the canonical encoding
 
+Current development contract (task 002, 2026-11-10): adapter IDs are encoded as
+length-prefixed text. The reference generator and expected vectors were updated
+for this intentional format break; no old-format decoder or migration is provided.
+The freeze guidance below applies after a format is released.
+
 `kat.py` is an independent implementation of canonical encoding v1
 (`docs/adr/0002-canonical-hash-encoding.md`). It computes the expected hashes
 used by `crates/kyubi-core/tests/known_answer.rs`, so the Rust encoder is

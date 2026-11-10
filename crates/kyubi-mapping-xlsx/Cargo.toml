@@ -13,6 +13,7 @@ rust_xlsxwriter.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+kyubi-connectors.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [lints]

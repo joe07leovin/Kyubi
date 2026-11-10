@@ -549,7 +549,7 @@ fn payload_shape(encoding: PayloadEncoding, bytes: &[u8]) -> bool {
     match encoding {
         // Protocol-specific contents stay adapter-owned. Text/JSON syntax checks
         // never decode/re-encode or replace the original accepted bytes.
-        PayloadEncoding::Bytes | PayloadEncoding::OpcUaBinary => true,
+        PayloadEncoding::Bytes => true,
         PayloadEncoding::Utf8 => std::str::from_utf8(bytes).is_ok(),
         PayloadEncoding::Json => {
             serde_json::from_slice::<&serde_json::value::RawValue>(bytes).is_ok()

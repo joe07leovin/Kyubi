@@ -1,8 +1,8 @@
 //! Deterministic command fixtures shared by canonical and WAL tests.
 use crate::command::*;
 use crate::{
-    ActorId, ChannelAddress, DeviceId, EdgeId, Hash32, LogId, PayloadEncoding, Protocol, Record,
-    RecordRef, SeqId, SourceChannel, TimestampMs,
+    ActorId, ChannelAddress, DeviceId, EdgeId, Hash32, LogId, PayloadEncoding, Record, RecordRef,
+    SeqId, SourceChannel, TimestampMs,
 };
 /// First fixture request time.
 pub const ISSUED: i64 = 1_761_739_200_000;
@@ -10,7 +10,7 @@ pub const ISSUED: i64 = 1_761_739_200_000;
 pub fn target() -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("opc-plc").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "fixture-a".into(),
         address: ChannelAddress::new(
             "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scalar_Static_Int16",
         )

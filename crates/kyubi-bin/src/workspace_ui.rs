@@ -3,7 +3,7 @@ use super::*;
 use kyubi_core::mapping_revision::ExportMetadata;
 use kyubi_core::mapping_workspace::{WorkspaceConnection, WorkspaceLoad};
 use kyubi_core::ports::{ConnectionPreviewDraft, ConnectionReview, WorkspaceIo};
-use kyubi_core::{ChannelAddress, DeviceId, Protocol};
+use kyubi_core::{ChannelAddress, DeviceId};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{
@@ -2064,7 +2064,7 @@ fn merge_discovery(
     for variable in &report.variables {
         let source = SourceChannel {
             device: id.clone(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new(variable.node.to_string())?,
             encoding: variable.suggested,
         };
@@ -2105,9 +2105,9 @@ fn merge_discovery(
             let node: kyubi_connectors::opcua::NodeAddress = row.address.parse()?;
             let source = SourceChannel {
                 device: id.clone(),
-                protocol: Protocol::OpcUa,
+                adapter: "opcua".into(),
                 address: ChannelAddress::new(node.to_string())?,
-                encoding: kyubi_core::PayloadEncoding::OpcUaBinary,
+                encoding: kyubi_core::PayloadEncoding::Bytes,
             };
             if !doc
                 .channels

@@ -1,10 +1,10 @@
-//! Builder for [`MqttWeftTransport`] (Design principles: Builder for config).
+//! Builder for [`MqttKokonoeTransport`] (Design principles: Builder for config).
 
 use std::time::Duration;
 
-use kyubi_core::{BrokerAddr, WeftTransportError};
+use kyubi_core::{BrokerAddr, KokonoeTransportError};
 
-use crate::transport::MqttWeftTransport;
+use crate::transport::MqttKokonoeTransport;
 
 /// Default consecutive connection failures before moving to the next broker.
 pub const DEFAULT_FAILOVER_AFTER: u32 = crate::DEFAULT_SETTINGS.failover_after as u32;
@@ -34,7 +34,7 @@ mod tls_debug_tests {
         let key = b"fixture-private-key".to_vec();
         let tls =
             TlsOptions::new(b"fixture-ca".to_vec()).with_client_auth(cert.clone(), key.clone());
-        let builder = MqttWeftTransportBuilder::new("fixture").tls(tls.clone());
+        let builder = MqttKokonoeTransportBuilder::new("fixture").tls(tls.clone());
         for diagnostic in [format!("{tls:?}"), format!("{builder:?}")] {
             assert!(!diagnostic.contains(&format!("{key:?}")));
             assert!(!diagnostic.contains(&format!("{cert:?}")));
@@ -108,9 +108,9 @@ impl std::fmt::Debug for Credentials {
     }
 }
 
-/// Builds an [`MqttWeftTransport`].
+/// Builds an [`MqttKokonoeTransport`].
 #[derive(Debug, Clone)]
-pub struct MqttWeftTransportBuilder {
+pub struct MqttKokonoeTransportBuilder {
     pub(crate) settings: crate::MqttSettings,
     pub(crate) client_id: String,
     pub(crate) brokers: Vec<BrokerAddr>,
@@ -122,7 +122,7 @@ pub struct MqttWeftTransportBuilder {
     pub(crate) credentials: Option<Credentials>,
 }
 
-impl MqttWeftTransportBuilder {
+impl MqttKokonoeTransportBuilder {
     /// Starts a builder for the given MQTT client id.
     pub fn new(client_id: impl Into<String>) -> Self {
         Self {
@@ -207,13 +207,13 @@ impl MqttWeftTransportBuilder {
 
     /// Builds the transport. Fails if the failover list is empty or
     /// `failover_after` is 0.
-    pub fn build(self) -> Result<MqttWeftTransport, WeftTransportError> {
+    pub fn build(self) -> Result<MqttKokonoeTransport, KokonoeTransportError> {
         self.settings
             .validate()
-            .map_err(|_| WeftTransportError::InvalidConfig("Invalid MQTT operating policy"))?;
+            .map_err(|_| KokonoeTransportError::InvalidConfig("Invalid MQTT operating policy"))?;
         // MQTT encodes keepalive as whole seconds in an unsigned 16-bit field.
         if self.keepalive.subsec_nanos() != 0 || self.keepalive.as_secs() > u64::from(u16::MAX) {
-            return Err(WeftTransportError::InvalidConfig(
+            return Err(KokonoeTransportError::InvalidConfig(
                 "Keepalive must fit whole MQTT wire seconds",
             ));
         }
@@ -222,19 +222,19 @@ impl MqttWeftTransportBuilder {
                 .checked_add(self.connect_timeout)
                 .is_none()
         {
-            return Err(WeftTransportError::InvalidConfig(
+            return Err(KokonoeTransportError::InvalidConfig(
                 "Invalid broker connect deadline",
             ));
         }
         if self.brokers.is_empty() {
-            return Err(WeftTransportError::NoBrokers);
+            return Err(KokonoeTransportError::NoBrokers);
         }
         if self.failover_after == 0 {
-            return Err(WeftTransportError::InvalidConfig(
+            return Err(KokonoeTransportError::InvalidConfig(
                 "failover_after must be at least 1",
             ));
         }
-        Ok(MqttWeftTransport::from_builder(self))
+        Ok(MqttKokonoeTransport::from_builder(self))
     }
 }
 
@@ -244,28 +244,28 @@ mod tests {
 
     #[test]
     fn rejects_an_empty_failover_list() {
-        let err = MqttWeftTransportBuilder::new("edge-1")
+        let err = MqttKokonoeTransportBuilder::new("edge-1")
             .build()
             .err()
             .unwrap();
-        assert!(matches!(err, WeftTransportError::NoBrokers));
+        assert!(matches!(err, KokonoeTransportError::NoBrokers));
     }
 
     #[test]
     fn rejects_failover_after_zero() {
-        let err = MqttWeftTransportBuilder::new("edge-1")
+        let err = MqttKokonoeTransportBuilder::new("edge-1")
             .broker(BrokerAddr::new("localhost", 1883, false).unwrap())
             .failover_after(0)
             .build()
             .err()
             .unwrap();
-        assert!(matches!(err, WeftTransportError::InvalidConfig(_)));
+        assert!(matches!(err, KokonoeTransportError::InvalidConfig(_)));
     }
 
     #[test]
     fn debug_never_shows_the_password() {
-        let b =
-            MqttWeftTransportBuilder::new("e").credentials(Credentials::new("kyubi", "s3cret-pw"));
+        let b = MqttKokonoeTransportBuilder::new("e")
+            .credentials(Credentials::new("kyubi", "s3cret-pw"));
         let text = format!("{b:?}");
         assert!(text.contains("kyubi"), "{text}");
         assert!(!text.contains("s3cret-pw"), "{text}");
@@ -275,7 +275,7 @@ mod tests {
     fn builds_with_at_least_one_broker() {
         let broker = BrokerAddr::new("localhost", 1883, false).unwrap();
         assert!(
-            MqttWeftTransportBuilder::new("edge-1")
+            MqttKokonoeTransportBuilder::new("edge-1")
                 .broker(broker)
                 .build()
                 .is_ok()

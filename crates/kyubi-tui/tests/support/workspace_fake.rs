@@ -5,14 +5,14 @@ use kyubi_core::mapping_rules::RawMappingRow;
 use kyubi_core::mapping_schema::MappingSchema;
 use kyubi_core::mapping_workspace::*;
 use kyubi_core::ports::WorkspaceIo;
-use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, Protocol, SourceChannel};
+use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 use std::sync::{Arc, Mutex};
 
 pub fn draft() -> MappingWorkspace {
     let sources = (0..4)
         .map(|i| SourceChannel {
             device: DeviceId::new("batch-plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new(format!(
                 "nsu=urn:line;s=U{}.TK201.{}",
                 if i < 2 { 200 } else { 300 },

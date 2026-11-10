@@ -254,7 +254,7 @@ impl Ontology {
             .map(|t| t.name.as_str())
     }
 
-    /// The class for an OPC UA type name or an equipment name, if sure: a type or name that is,
+    /// The class for an source type name or an equipment name, if sure: a type or name that is,
     /// or starts with, a class name (`TankType`, `Tank1`), or an equipment tag prefix that is one
     /// of a class's synonyms followed by digits (`TK-201`, `P101`).
     pub fn suggest_class(&self, type_name: Option<&str>, equipment_name: &str) -> Option<String> {

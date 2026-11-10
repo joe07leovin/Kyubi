@@ -1,24 +1,24 @@
 //! Soaks (`#[ignore]`): broker flaps mid-stream against a real Mosquitto
 //! (ADR 0018, Tests). Never run in the fast gate.
 //!
-//! Env (both): `WEFT_SOAK_HOST` (default 127.0.0.1), `WEFT_SOAK_PORT` (1883),
-//! `WEFT_SOAK_RECORDS` (20000), `WEFT_SOAK_SECS` (600, the time limit).
+//! Env (both): `KOKONOE_SOAK_HOST` (default 127.0.0.1), `KOKONOE_SOAK_PORT` (1883),
+//! `KOKONOE_SOAK_RECORDS` (20000), `KOKONOE_SOAK_SECS` (600, the time limit).
 //! Both pass only when the persisted position reaches the last record (every
 //! `seq` `PUBACK`ed, contiguous) and no append stalled (worst append under 1 s).
 //!
-//! # `weft_broker_flap_soak` (SIGKILL, no broker persistence)
+//! # `kokonoe_broker_flap_soak` (SIGKILL, no broker persistence)
 //!
 //! ```text
-//! docker run -d --name weft-mosq -p 1883:1883 eclipse-mosquitto:2 \
+//! docker run -d --name kokonoe-mosq -p 1883:1883 eclipse-mosquitto:2 \
 //!   mosquitto -c /mosquitto-no-auth.conf
 //! # in another shell, flap the broker while the test runs:
-//! while true; do sleep 7; docker kill weft-mosq; sleep 3; docker start weft-mosq; done
-//! caffeinate -s cargo test -p kyubi-mqtt --test weft_soak -- --ignored --nocapture weft_broker_flap_soak
+//! while true; do sleep 7; docker kill kokonoe-mosq; sleep 3; docker start kokonoe-mosq; done
+//! caffeinate -s cargo test -p kyubi-mqtt --test kokonoe_soak -- --ignored --nocapture kokonoe_broker_flap_soak
 //! ```
 //!
-//! # `weft_broker_graceful_restart_soak` (docker stop/start, persistence on)
+//! # `kokonoe_broker_graceful_restart_soak` (docker stop/start, persistence on)
 //!
-//! `weft-mosq.conf`:
+//! `kokonoe-mosq.conf`:
 //!
 //! ```text
 //! listener 1883
@@ -31,11 +31,11 @@
 //! ```
 //!
 //! ```text
-//! docker run -d --name weft-mosq-p -p 1883:1883 \
-//!   -v "$PWD/weft-mosq.conf:/mosquitto/config/mosquitto.conf:ro" \
-//!   -v weft-mosq-data:/mosquitto/data eclipse-mosquitto:2
-//! while true; do sleep 7; docker stop -t 5 weft-mosq-p; sleep 3; docker start weft-mosq-p; done
-//! caffeinate -s cargo test -p kyubi-mqtt --test weft_soak -- --ignored --nocapture weft_broker_graceful_restart_soak
+//! docker run -d --name kokonoe-mosq-p -p 1883:1883 \
+//!   -v "$PWD/kokonoe-mosq.conf:/mosquitto/config/mosquitto.conf:ro" \
+//!   -v kokonoe-mosq-data:/mosquitto/data eclipse-mosquitto:2
+//! while true; do sleep 7; docker stop -t 5 kokonoe-mosq-p; sleep 3; docker start kokonoe-mosq-p; done
+//! caffeinate -s cargo test -p kyubi-mqtt --test kokonoe_soak -- --ignored --nocapture kokonoe_broker_graceful_restart_soak
 //! ```
 //!
 //! Mosquitto writes its store on a graceful stop, so the QoS 1 subscriber's
@@ -51,7 +51,7 @@ use std::time::{Duration, Instant};
 use kyubi_core::testing::{RecordingAlarms, sample_log, sample_records};
 use kyubi_core::{BrokerAddr, Envelope, LogStore, SeqId, Sink};
 use kyubi_mqtt::{
-    MqttWeftTransportBuilder, OutgoingMessage, PositionFile, PublisherConfig, WeftPublisher,
+    KokonoePublisher, MqttKokonoeTransportBuilder, OutgoingMessage, PositionFile, PublisherConfig,
 };
 use kyubi_wal::{LogMode, WalConfig, WalWriter};
 use rumqttc::{AsyncClient, Event, Incoming, MqttOptions, QoS};
@@ -65,7 +65,7 @@ fn env<T: std::str::FromStr>(name: &str, default: T) -> T {
 
 fn encoder(envelope: &Envelope) -> Option<OutgoingMessage> {
     Some(OutgoingMessage {
-        topic: "weft/soak/state".into(),
+        topic: "kokonoe/soak/state".into(),
         payload: format!("{{\"seq\":{}}}", envelope.id().get()).into_bytes(),
         retain: false,
     })
@@ -89,17 +89,17 @@ fn missing(seen: &Seen, records: u64) -> Vec<u64> {
 }
 
 async fn run_soak(client_prefix: &str, check: SubscriberCheck) {
-    let host: String = env("WEFT_SOAK_HOST", "127.0.0.1".to_string());
-    let port: u16 = env("WEFT_SOAK_PORT", 1883);
-    let records: u64 = env("WEFT_SOAK_RECORDS", 20_000);
-    let limit = Duration::from_secs(env("WEFT_SOAK_SECS", 600));
+    let host: String = env("KOKONOE_SOAK_HOST", "127.0.0.1".to_string());
+    let port: u16 = env("KOKONOE_SOAK_PORT", 1883);
+    let records: u64 = env("KOKONOE_SOAK_RECORDS", 20_000);
+    let limit = Duration::from_secs(env("KOKONOE_SOAK_SECS", 600));
 
     // QoS 1 subscriber with a persistent session; counts every delivery.
     let seen: Seen = Arc::new(Mutex::new(BTreeMap::new()));
     let mut sub_opts = MqttOptions::new(format!("{client_prefix}-sub"), host.clone(), port);
     sub_opts.set_clean_session(false);
     let (sub, mut sub_loop) = AsyncClient::new(sub_opts, 64);
-    sub.subscribe("weft/soak/state", QoS::AtLeastOnce)
+    sub.subscribe("kokonoe/soak/state", QoS::AtLeastOnce)
         .await
         .unwrap();
     let seen_sub = seen.clone();
@@ -116,7 +116,7 @@ async fn run_soak(client_prefix: &str, check: SubscriberCheck) {
                     *seen_sub.lock().unwrap().entry(seq).or_insert(0) += 1;
                 }
                 Ok(Event::Incoming(Incoming::ConnAck(_))) => {
-                    let _ = sub.try_subscribe("weft/soak/state", QoS::AtLeastOnce);
+                    let _ = sub.try_subscribe("kokonoe/soak/state", QoS::AtLeastOnce);
                 }
                 Ok(_) => {}
                 Err(_) => tokio::time::sleep(Duration::from_millis(500)).await,
@@ -135,14 +135,14 @@ async fn run_soak(client_prefix: &str, check: SubscriberCheck) {
     .unwrap();
     let mut writer = WalWriter::open(cfg).await.unwrap();
 
-    let mut transport = MqttWeftTransportBuilder::new(format!("{client_prefix}-pub"))
+    let mut transport = MqttKokonoeTransportBuilder::new(format!("{client_prefix}-pub"))
         .broker(BrokerAddr::new(host, port, false).unwrap())
         .build()
         .unwrap();
-    use kyubi_core::WeftTransport;
+    use kyubi_core::KokonoeTransport;
     transport.connect().await.unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
-    let mut publisher = WeftPublisher::open(
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
+    let mut publisher = KokonoePublisher::open(
         transport,
         encoder as fn(&Envelope) -> Option<OutgoingMessage>,
         file,
@@ -174,7 +174,7 @@ async fn run_soak(client_prefix: &str, check: SubscriberCheck) {
 
     let last = SeqId::new(records).unwrap();
     let deadline = Instant::now() + limit;
-    let position_file = PositionFile::new(dir.path().join("weft.pos"));
+    let position_file = PositionFile::new(dir.path().join("kokonoe.pos"));
     loop {
         let position = position_file.load(&sample_log()).position();
         let seen_n = seen.lock().unwrap().len();
@@ -231,8 +231,8 @@ async fn run_soak(client_prefix: &str, check: SubscriberCheck) {
 /// subscriber's queue, so the subscriber count is printed, not asserted.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "soak: needs a real Mosquitto and a broker flap loop"]
-async fn weft_broker_flap_soak() {
-    run_soak("weft-soak", SubscriberCheck::Informational).await;
+async fn kokonoe_broker_flap_soak() {
+    run_soak("kokonoe-soak", SubscriberCheck::Informational).await;
 }
 
 /// Graceful flaps (`docker stop`/`start`) with Mosquitto persistence on and a
@@ -240,6 +240,6 @@ async fn weft_broker_flap_soak() {
 /// arrives at least once, none missing; duplicates counted and printed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "soak: needs a persistent Mosquitto and a graceful restart loop"]
-async fn weft_broker_graceful_restart_soak() {
-    run_soak("weft-soak-graceful", SubscriberCheck::EverySeq).await;
+async fn kokonoe_broker_graceful_restart_soak() {
+    run_soak("kokonoe-soak-graceful", SubscriberCheck::EverySeq).await;
 }

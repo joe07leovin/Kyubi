@@ -86,11 +86,6 @@ pub struct SiteRule {
     pub means: RuleMeans,
 }
 
-/// The part of an OPC UA address that names the tag: the text after `s=`, else the whole address.
-pub fn tag_of_address(address: &str) -> &str {
-    address.rsplit_once("s=").map_or(address, |(_, name)| name)
-}
-
 /// Splits a tag on `/`, `.`, `_`, `-` and spaces; empty pieces are dropped.
 pub fn split_tag(text: &str) -> Vec<String> {
     text.split(['/', '.', '_', '-', ' '])
@@ -242,22 +237,19 @@ impl<'a> Prefill<'a> {
         }
     }
 
-    /// Guesses the cells for a tag: its browse names (root first, the variable last), its address
+    /// Guesses the cells for a tag: its browse names (root first, the variable last), its adapter-supplied name
     /// and, if the server gave one, its engineering unit. `base` is what is already known (the
     /// browse tree's suggestions): a heuristic fills only what is blank, except that an equipment
     /// code in the name beats the folder the tree suggested. Site rules beat everything.
     pub fn guess<S: AsRef<str>>(
         &self,
         names: &[S],
-        address: &str,
+        tag_name: &str,
         uom: Option<&str>,
         base: TagGuess,
     ) -> TagGuess {
         let names: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
-        let own = names
-            .last()
-            .copied()
-            .unwrap_or_else(|| tag_of_address(address));
+        let own = names.last().copied().unwrap_or(tag_name);
         let mut guess = base;
         let mut equipment_found = false;
         // Tokens of the variable's own name that an equipment code or instrument tag used up.
@@ -358,7 +350,7 @@ impl<'a> Prefill<'a> {
         }
 
         // The site's own rules beat the built-in guesses.
-        let tag = [names.join("/"), tag_of_address(address).to_owned()]
+        let tag = [names.join("/"), tag_name.to_owned()]
             .join("/")
             .to_lowercase();
         for rule in self.rules {
@@ -561,7 +553,7 @@ pub fn propose_rules(rows: &[RawMappingRow], existing: &[SiteRule]) -> Vec<RuleP
         {
             continue;
         }
-        let tag = tag_of_address(&row.address);
+        let tag = row.source_name();
         let mut tokens: Vec<String> = split_tag(tag)
             .into_iter()
             .map(|t| t.to_lowercase())
@@ -644,7 +636,7 @@ mod tests {
         uom: Option<&str>,
     ) -> TagGuess {
         let ontology = ontology();
-        let address = format!("nsu=http://plant/;s={}", names.join("."));
+        let address = names.join(".");
         Prefill::new(&ontology, rules, known).guess(names, &address, uom, TagGuess::default())
     }
 
@@ -659,8 +651,6 @@ mod tests {
             ["TK", "201", "LT", "01", "PV"]
         );
         assert!(split_tag("--//").is_empty());
-        assert_eq!(tag_of_address("nsu=x;s=TK201.Level"), "TK201.Level");
-        assert_eq!(tag_of_address("plain"), "plain");
     }
 
     #[test]
@@ -805,6 +795,7 @@ mod tests {
     fn corrected(address: &str, class: &str) -> RawMappingRow {
         let mut row = RawMappingRow {
             address: format!("nsu=x;s={address}"),
+            tag_name: address.into(),
             equipment_class: "tank".into(),
             status: "confirmed".into(),
             ..RawMappingRow::default()

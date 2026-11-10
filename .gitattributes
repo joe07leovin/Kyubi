@@ -1,0 +1,2 @@
+crates/kyubi-connectors/src/opcua/setup.toml text eol=lf
+crates/kyubi-connectors/tests/fixtures/setup-pre-sdk-sharing.toml text eol=lf

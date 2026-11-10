@@ -44,16 +44,16 @@ timeouts = {{ connect_ms = 10000, session_ms = 30000, close_ms = 1000, session_c
     # Intentionally NO channel list: the workspace must choose collection.
     if mqtt_port is not None:
         (out / "user").write_text("kyubi\n")
-        config += f'''\n[weft]
+        config += f'''\n[kokonoe]
 enabled = true
 publish_unmapped = false
 sparkplug_group = "plant"
 sparkplug_edge_node = "batch-demo"
 shutdown_timeout_ms = 3000
-[[weft.broker]]
+[[kokonoe.broker]]
 host = "127.0.0.1"
 port = {mqtt_port}
-[weft.credentials]
+[kokonoe.credentials]
 username_file = {quote(str(out / 'user'))}
 password_env = "KYUBI_MQTT_PASSWORD"
 '''

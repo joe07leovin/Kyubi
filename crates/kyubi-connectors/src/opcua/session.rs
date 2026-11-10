@@ -1107,7 +1107,7 @@ mod tests {
 
     fn device(builder: OpcUaDeviceBuilder) -> OpcUaDevice {
         builder
-            .channel("i=2258", PayloadEncoding::OpcUaBinary)
+            .channel("i=2258", PayloadEncoding::Bytes)
             .build()
             .unwrap()
     }

@@ -1,6 +1,6 @@
-//! Weft in `kyubi run` (ADR 0018, M6 step 8).
+//! Kokonoe in `kyubi run` (ADR 0018, M6 step 8).
 //!
-//! Built from `[weft]` only when it is enabled; otherwise nothing here runs
+//! Built from `[kokonoe]` only when it is enabled; otherwise nothing here runs
 //! and `run` behaves as before. Each face (JSON, Sparkplug) is its own task
 //! over its own connection, reading the log through a detached reader: it
 //! never writes the log and never holds the writer, so a panic, a hung or a
@@ -8,7 +8,7 @@
 //! then the faces drain up to its head, publish their offline message and
 //! disconnect, in parallel, each phase bounded by `shutdown_timeout`.
 //!
-//! Files under the state folder's `weft/`: `json.position`,
+//! Files under the state folder's `kokonoe/`: `json.position`,
 //! `sparkplug.position` (+ `.bdseq`), `mapping-version`, `published-set`.
 //!
 //! `published-set` holds the topics (both trees) of the points the last JSON
@@ -38,11 +38,11 @@ use anyhow::{Context as _, anyhow};
 use kyubi_core::{
     ChannelId, ChannelMapping, EdgeId, LogId, MappingVersion, PayloadEncoding, PointPath,
     SourceChannel, SparkplugFace, SparkplugId, SparkplugMap, SparkplugPoint, TopicMap, TopicTree,
-    UnitOfMeasure, WeftProjection, WeftTransport,
+    UnitOfMeasure, KokonoeProjection, KokonoeTransport,
 };
 use kyubi_mqtt::{
-    Credentials, FaceReport, FaceTiming, JsonStart, MqttWeftTransport, MqttWeftTransportBuilder,
-    PositionFile, PublisherConfig, SparkplugPublisher, StateSizes, TlsOptions, WeftPublisher,
+    Credentials, FaceReport, FaceTiming, JsonStart, MqttKokonoeTransport, MqttKokonoeTransportBuilder,
+    PositionFile, PublisherConfig, SparkplugPublisher, StateSizes, TlsOptions, KokonoePublisher,
     run_json_face, run_sparkplug_face,
 };
 use kyubi_wal::WalReader;
@@ -50,15 +50,15 @@ use tokio::task::{AbortHandle, JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::channels::Channels;
-use crate::weft_config::{Selection, WeftConfig};
+use crate::kokonoe_config::{Selection, KokonoeConfig};
 
 /// The folder under the state folder.
-pub(crate) const DIR: &str = "weft";
+pub(crate) const DIR: &str = "kokonoe";
 const VERSION_FILE: &str = "mapping-version";
-const VERSION_MAGIC: &str = "kyubi-weft-mapping-version 1";
+const VERSION_MAGIC: &str = "kyubi-kokonoe-mapping-version 1";
 const SET_FILE: &str = "published-set";
-const SET_MAGIC: &str = "kyubi-weft-published-set 1";
-const LEGACY_SET_MAGIC: &str = "\x73elvedge-weft-published-set 1";
+const SET_MAGIC: &str = "kyubi-kokonoe-published-set 1";
+const LEGACY_SET_MAGIC: &str = "\x73elvedge-kokonoe-published-set 1";
 const SET_END: &str = "end";
 
 type FaceFuture = Pin<Box<dyn Future<Output = FaceReport> + Send>>;
@@ -115,7 +115,7 @@ pub(crate) fn points(
                 None => match PointPath::unmapped(&c.device, &c.address) {
                     Ok(p) => p,
                     Err(e) => {
-                        tracing::warn!(device = %c.device, "weft skips a channel: {e}");
+                        tracing::warn!(device = %c.device, "kokonoe skips a channel: {e}");
                         return None;
                     }
                 },
@@ -143,7 +143,7 @@ pub(crate) fn json_map(
             .filter(|p| selection.is_none_or(|s| s.json(&p.point)))
             .map(|p| (p.channel, p.point.clone())),
     )
-    .map_err(|e| anyhow!("weft topic map: {e}"))
+    .map_err(|e| anyhow!("kokonoe topic map: {e}"))
 }
 
 /// The Sparkplug map: mapped points `selection` lets through.
@@ -166,7 +166,7 @@ pub(crate) fn sparkplug_map(
                 unit: p.unit.clone(),
             }),
     )
-    .map_err(|e| anyhow!("weft sparkplug map: {e}"))
+    .map_err(|e| anyhow!("kokonoe sparkplug map: {e}"))
 }
 
 /// What `mapping-version` holds.
@@ -194,7 +194,7 @@ pub(crate) fn read_version(path: &Path) -> StoredVersion {
         lines.next(),
     ) {
         (Some(VERSION_MAGIC), Some(Ok(n)), None) => StoredVersion::At(n),
-        _ => StoredVersion::Corrupt("not a weft mapping-version file".into()),
+        _ => StoredVersion::Corrupt("not a kokonoe mapping-version file".into()),
     }
 }
 
@@ -228,7 +228,7 @@ pub(crate) fn read_set(path: &Path) -> StoredSet {
     if !matches!(lines.first().copied(), Some(SET_MAGIC | LEGACY_SET_MAGIC))
         || lines.pop() != Some(SET_END)
     {
-        return StoredSet::Corrupt("not a weft published-set file".into());
+        return StoredSet::Corrupt("not a kokonoe published-set file".into());
     }
     let topics: BTreeSet<String> = lines[1..].iter().map(|l| (*l).to_owned()).collect();
     if topics.iter().any(String::is_empty) {
@@ -264,13 +264,13 @@ pub(crate) fn plan_set_clears(stored: &StoredSet, new: &TopicMap) -> Vec<String>
     match stored {
         StoredSet::Missing => {
             tracing::warn!(
-                "weft has no published-set file; points removed from the published set before now are not cleared"
+                "kokonoe has no published-set file; points removed from the published set before now are not cleared"
             );
             Vec::new()
         }
         StoredSet::Corrupt(why) => {
             tracing::warn!(
-                "weft published-set is corrupt ({why}); not guessing, stale retained topics may remain"
+                "kokonoe published-set is corrupt ({why}); not guessing, stale retained topics may remain"
             );
             Vec::new()
         }
@@ -280,7 +280,7 @@ pub(crate) fn plan_set_clears(stored: &StoredSet, new: &TopicMap) -> Vec<String>
             if !clears.is_empty() {
                 tracing::info!(
                     topics = clears.len(),
-                    "weft published set narrowed; clearing topics that left it"
+                    "kokonoe published set narrowed; clearing topics that left it"
                 );
             }
             clears
@@ -316,7 +316,7 @@ pub(crate) fn plan_clears(
         StoredVersion::Missing => return Vec::new(),
         StoredVersion::Corrupt(why) => {
             tracing::warn!(
-                "weft mapping-version is corrupt ({why}); publishing with the current map, stale retained topics may remain"
+                "kokonoe mapping-version is corrupt ({why}); publishing with the current map, stale retained topics may remain"
             );
             return Vec::new();
         }
@@ -334,13 +334,13 @@ pub(crate) fn plan_clears(
                 from = old,
                 to = current,
                 topics = clears.len(),
-                "weft mapping changed; clearing vacated topics"
+                "kokonoe mapping changed; clearing vacated topics"
             );
             clears
         }
         Err(e) => {
             tracing::warn!(
-                "weft cannot rebuild the topic map of mapping bundle {old:04} ({e:#}); publishing with the current map, stale retained topics may remain"
+                "kokonoe cannot rebuild the topic map of mapping bundle {old:04} ({e:#}); publishing with the current map, stale retained topics may remain"
             );
             Vec::new()
         }
@@ -350,9 +350,9 @@ pub(crate) fn plan_clears(
 /// The JSON face, given its transport (not connected yet).
 #[allow(clippy::too_many_arguments)]
 #[cfg(test)]
-pub(crate) fn json_face<T: WeftTransport + 'static>(
+pub(crate) fn json_face<T: KokonoeTransport + 'static>(
     transport: T,
-    projection: WeftProjection,
+    projection: KokonoeProjection,
     status_topic: String,
     position: PositionFile,
     log: LogId,
@@ -376,9 +376,9 @@ pub(crate) fn json_face<T: WeftTransport + 'static>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn json_face_with_settings<T: WeftTransport + 'static>(
+fn json_face_with_settings<T: KokonoeTransport + 'static>(
     transport: T,
-    projection: WeftProjection,
+    projection: KokonoeProjection,
     status_topic: String,
     position: PositionFile,
     log: LogId,
@@ -389,8 +389,8 @@ fn json_face_with_settings<T: WeftTransport + 'static>(
     settings: kyubi_mqtt::MqttSettings,
 ) -> anyhow::Result<Launch> {
     let publisher =
-        WeftPublisher::open_with_settings(transport, projection, position, log, config, settings)
-            .map_err(|e| anyhow!("weft json: {e}"))?
+        KokonoePublisher::open_with_settings(transport, projection, position, log, config, settings)
+            .map_err(|e| anyhow!("kokonoe json: {e}"))?
             .with_status(status_topic)
             .with_idle_ack(policy.idle_ack_ms);
     Ok(Box::new(move |reader, stop| {
@@ -406,7 +406,7 @@ fn json_face_with_settings<T: WeftTransport + 'static>(
 
 /// The Sparkplug face, given its transport (not connected yet).
 #[cfg(test)]
-pub(crate) fn sparkplug_face<T: WeftTransport + 'static>(
+pub(crate) fn sparkplug_face<T: KokonoeTransport + 'static>(
     transport: T,
     face: SparkplugFace,
     position: PositionFile,
@@ -428,7 +428,7 @@ pub(crate) fn sparkplug_face<T: WeftTransport + 'static>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn sparkplug_face_with_settings<T: WeftTransport + 'static>(
+fn sparkplug_face_with_settings<T: KokonoeTransport + 'static>(
     transport: T,
     face: SparkplugFace,
     position: PositionFile,
@@ -440,7 +440,7 @@ fn sparkplug_face_with_settings<T: WeftTransport + 'static>(
 ) -> anyhow::Result<Launch> {
     let publisher =
         SparkplugPublisher::open_with_settings(transport, face, position, log, config, settings)
-            .map_err(|e| anyhow!("weft sparkplug: {e}"))?
+            .map_err(|e| anyhow!("kokonoe sparkplug: {e}"))?
             .with_idle_ack(policy.idle_ack_ms);
     Ok(Box::new(move |reader, stop| {
         Box::pin(run_sparkplug_face(
@@ -455,7 +455,7 @@ fn sparkplug_face_with_settings<T: WeftTransport + 'static>(
 /// Frozen publication inputs, independent of later edits to the desired pointer.
 #[derive(Clone)]
 pub(crate) struct Pinned {
-    config: WeftConfig,
+    config: KokonoeConfig,
     channels: Channels,
     configured: Vec<SourceChannel>,
     edge: EdgeId,
@@ -467,14 +467,14 @@ pub(crate) struct Pinned {
 }
 impl Pinned {
     pub fn capture_startup(
-        config: &WeftConfig,
+        config: &KokonoeConfig,
         channels: &Channels,
         configured: &[SourceChannel],
         edge: &EdgeId,
         path: &Path,
     ) -> Self {
         Self::capture(config, channels, configured, edge, path).unwrap_or_else(|e| {
-            tracing::warn!("weft publishes every channel as unmapped: {e:#}");
+            tracing::warn!("kokonoe publishes every channel as unmapped: {e:#}");
             Self {
                 config: config.clone(),
                 channels: channels.clone(),
@@ -492,7 +492,7 @@ impl Pinned {
         })
     }
     pub fn capture(
-        config: &WeftConfig,
+        config: &KokonoeConfig,
         channels: &Channels,
         configured: &[SourceChannel],
         edge: &EdgeId,
@@ -574,7 +574,7 @@ impl Pinned {
                 "json",
                 json_face_with_settings(
                     transport,
-                    WeftProjection::new(log.clone(), map, version),
+                    KokonoeProjection::new(log.clone(), map, version),
                     status,
                     PositionFile::new(dir.join("json.position")),
                     log.clone(),
@@ -632,28 +632,28 @@ fn on_born(
         if let Some((path, version)) = version {
             match write_version(&path, version) {
                 Ok(()) => {
-                    tracing::info!(version, "weft recorded the mapping version of this birth");
+                    tracing::info!(version, "kokonoe recorded the mapping version of this birth");
                 }
-                Err(e) => tracing::warn!("weft could not record the mapping version: {e:#}"),
+                Err(e) => tracing::warn!("kokonoe could not record the mapping version: {e:#}"),
             }
         }
         match write_set(&set.0, &set.1) {
-            Ok(()) => tracing::info!(topics = set.1.len(), "weft recorded the published set"),
-            Err(e) => tracing::warn!("weft could not record the published set: {e:#}"),
+            Ok(()) => tracing::info!(topics = set.1.len(), "kokonoe recorded the published set"),
+            Err(e) => tracing::warn!("kokonoe could not record the published set: {e:#}"),
         }
     })
 }
 
 /// The shared transport settings; each face sets its own client id.
 fn transport_builder(
-    config: &WeftConfig,
+    config: &KokonoeConfig,
     edge: &EdgeId,
-) -> anyhow::Result<MqttWeftTransportBuilder> {
+) -> anyhow::Result<MqttKokonoeTransportBuilder> {
     let id = config
         .client_id
         .clone()
         .unwrap_or_else(|| format!("kyubi-{edge}"));
-    let mut b = MqttWeftTransportBuilder::new(id)
+    let mut b = MqttKokonoeTransportBuilder::new(id)
         .settings(config.mqtt)
         .brokers(config.brokers.iter().cloned())
         .keepalive(config.keepalive)
@@ -667,7 +667,7 @@ fn transport_builder(
             (None, None) => {}
             _ => {
                 return Err(anyhow!(
-                    "[weft.tls] set both client_cert_file and client_key_file, or neither"
+                    "[kokonoe.tls] set both client_cert_file and client_key_file, or neither"
                 ));
             }
         }
@@ -675,19 +675,19 @@ fn transport_builder(
     }
     if let Some((user, password)) = &config.credentials {
         b = b.credentials(Credentials::new(
-            user.read().context("[weft.credentials] username")?,
-            password.read().context("[weft.credentials] password")?,
+            user.read().context("[kokonoe.credentials] username")?,
+            password.read().context("[kokonoe.credentials] password")?,
         ));
     }
     Ok(b)
 }
 
-fn with_id(builder: &MqttWeftTransportBuilder, face: &str) -> FaceBuilder {
+fn with_id(builder: &MqttKokonoeTransportBuilder, face: &str) -> FaceBuilder {
     FaceBuilder(builder.clone(), face.to_owned())
 }
 
 /// A face's transport builder: the shared settings, its own client id.
-struct FaceBuilder(MqttWeftTransportBuilder, String);
+struct FaceBuilder(MqttKokonoeTransportBuilder, String);
 
 impl FaceBuilder {
     fn will_retain(mut self, retain: bool) -> Self {
@@ -695,22 +695,22 @@ impl FaceBuilder {
         self
     }
 
-    fn build(self) -> anyhow::Result<MqttWeftTransport> {
+    fn build(self) -> anyhow::Result<MqttKokonoeTransport> {
         self.0
             .client_id_suffix(&self.1)
             .build()
-            .map_err(|e| anyhow!("weft transport: {e}"))
+            .map_err(|e| anyhow!("kokonoe transport: {e}"))
     }
 }
 
 /// The running faces.
-pub(crate) struct WeftTasks {
+pub(crate) struct KokonoeTasks {
     stop: CancellationToken,
     faces: Vec<(&'static str, JoinHandle<Option<FaceReport>>, AbortHandle)>,
     bound: Duration,
 }
 
-impl WeftTasks {
+impl KokonoeTasks {
     /// Starts every face, each in its own task with its own reader. A
     /// panic is logged when it happens and never reaches ingest.
     pub fn spawn(prepared: Prepared, reader: &WalReader) -> Self {
@@ -725,7 +725,7 @@ impl WeftTasks {
                     match inner.await {
                         Ok(report) => Some(report),
                         Err(e) => {
-                            tracing::error!("weft {name} face stopped: {e}; ingest goes on");
+                            tracing::error!("kokonoe {name} face stopped: {e}; ingest goes on");
                             None
                         }
                     }
@@ -758,7 +758,7 @@ impl WeftTasks {
                 Ok(Ok(report)) => report,
                 Ok(Err(_)) => None,
                 Err(_) => {
-                    tracing::warn!("weft {name} face did not stop in time; abandoned");
+                    tracing::warn!("kokonoe {name} face did not stop in time; abandoned");
                     abort.abort();
                     handle.abort();
                     None
@@ -770,7 +770,7 @@ impl WeftTasks {
                     drained = r.drained,
                     offline = r.offline_acked,
                     position = ?r.position.map(|s| s.get()),
-                    "weft face stopped"
+                    "kokonoe face stopped"
                 );
             }
             out.push((name, report));
@@ -784,7 +784,7 @@ mod tests;
 
 /// Read-only connectivity probe through the same builder as production publishing.
 pub(crate) fn probe_settings(config_path: &Path, channels: &Channels) -> anyhow::Result<String> {
-    let Some(config) = &channels.weft else {
+    let Some(config) = &channels.kokonoe else {
         return Ok(
             "Settings valid; publishing is disabled. No broker connection was attempted.".into(),
         );
@@ -812,7 +812,7 @@ pub(crate) fn probe_settings(config_path: &Path, channels: &Channels) -> anyhow:
             async {
                 transport.connect().await?;
                 transport.disconnect().await?;
-                Ok::<_, kyubi_core::WeftTransportError>(())
+                Ok::<_, kyubi_core::KokonoeTransportError>(())
             },
         )
         .await

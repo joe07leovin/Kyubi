@@ -84,7 +84,7 @@ Java from a package name. Fill the adapter's endpoint/timeout settings and decla
 its canonical addresses and lossless encodings in `connections.channels`, e.g.:
 
 ```toml
-channels = [{ protocol = { namespace = "modbus-tcp", code = 4 }, address = "4x00001:UINT", encoding = "u16be" }]
+channels = [{ protocol = { namespace = "modbus-tcp" }, address = "4x00001:UINT", encoding = "u16be" }]
 ```
 
 This example is fixture-specific, not a universal Modbus address prescription.

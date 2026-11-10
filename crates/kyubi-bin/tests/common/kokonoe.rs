@@ -1,4 +1,4 @@
-//! Weft end to end (ADR 0018, M6 step 9): a Mosquitto container, an MQTT
+//! Kokonoe end to end (ADR 0018, M6 step 9): a Mosquitto container, an MQTT
 //! collector that sees what a subscriber sees, and an edge folder with a
 //! `channels.toml`, a mapping and a `kyubi run` to point at them.
 //!
@@ -21,7 +21,7 @@ use tokio::task::JoinHandle;
 
 use super::process::{Process, kyubi};
 
-pub const EDGE: &str = "edge-weft-it";
+pub const EDGE: &str = "edge-kokonoe-it";
 pub const GROUP: &str = "plant";
 pub const NODE: &str = "edge-it";
 pub const STEP_UP: &str = "nsu=http://microsoft.com/Opc/OpcPlc/;s=StepUp";
@@ -29,9 +29,9 @@ pub const RANDOM: &str = "nsu=http://microsoft.com/Opc/OpcPlc/;s=RandomSignedInt
 pub const FAST: &str = "nsu=http://microsoft.com/Opc/OpcPlc/;s=FastUInt1";
 
 /// Point A (`StepUp`) and point B (`RandomSignedInt32`) as the mapping names them.
-pub const A_STATE: &str = "weft/gis/pbg/salts/u200/tk-201/level/state";
-pub const B_STATE: &str = "weft/gis/pbg/salts/u200/p-101/speed/state";
-pub const STATUS: &str = "weft-meta/edge-weft-it/_status";
+pub const A_STATE: &str = "kokonoe/gis/pbg/salts/u200/tk-201/level/state";
+pub const B_STATE: &str = "kokonoe/gis/pbg/salts/u200/p-101/speed/state";
+pub const STATUS: &str = "kokonoe-meta/edge-kokonoe-it/_status";
 
 const MOSQUITTO: &str = "eclipse-mosquitto:2";
 /// Persistence on and no queue limit: a graceful restart keeps retained
@@ -39,7 +39,7 @@ const MOSQUITTO: &str = "eclipse-mosquitto:2";
 const MOSQUITTO_CONF: &str = "listener 1883\nallow_anonymous true\npersistence true\n\
 persistence_location /mosquitto/data/\nautosave_interval 1\nautosave_on_changes false\n\
 max_queued_messages 0\n";
-const LABEL: &str = "kyubi-test=weft-mosquitto";
+const LABEL: &str = "kyubi-test=kokonoe-mosquitto";
 
 fn docker(args: &[&str]) -> String {
     let out = Command::new("docker").args(args).output().unwrap();
@@ -86,7 +86,7 @@ impl Broker {
             .port();
         let pid = std::process::id();
         let name = format!(
-            "kyubi-weft-mosq-{pid}-{}",
+            "kyubi-kokonoe-mosq-{pid}-{}",
             N.fetch_add(1, Ordering::Relaxed)
         );
         docker(&[
@@ -252,8 +252,8 @@ pub fn seqs(msgs: &[Msg]) -> std::collections::BTreeMap<u64, u64> {
 
 /// The `seq` of a value or recovery message; `None` for anything else.
 pub fn payload_seq(topic: &str, payload: &[u8]) -> Option<u64> {
-    if !(topic.starts_with("weft/") && topic.ends_with("/state")
-        || topic.starts_with("weft-meta/") && topic.ends_with("/_recovery"))
+    if !(topic.starts_with("kokonoe/") && topic.ends_with("/state")
+        || topic.starts_with("kokonoe-meta/") && topic.ends_with("/_recovery"))
     {
         return None;
     }
@@ -395,16 +395,16 @@ pub async fn plant(port: u16, topic: &str, payload: &str) {
     }
 }
 
-/// What `[weft]` gets besides the broker.
+/// What `[kokonoe]` gets besides the broker.
 #[derive(Clone)]
-pub struct WeftCfg {
+pub struct KokonoeCfg {
     pub shutdown_ms: u64,
     pub ack_ms: u64,
     pub allow: Vec<&'static str>,
     pub deny: Vec<&'static str>,
 }
 
-impl Default for WeftCfg {
+impl Default for KokonoeCfg {
     fn default() -> Self {
         Self {
             shutdown_ms: 3_000,
@@ -461,8 +461,8 @@ impl Edge {
         self.dir.path().join("state")
     }
 
-    /// Writes `channels.toml`: the tags (`address`, encoding), Weft on.
-    pub fn write_config(&self, tags: &[(&str, &str)], weft: &WeftCfg) {
+    /// Writes `channels.toml`: the tags (`address`, encoding), Kokonoe on.
+    pub fn write_config(&self, tags: &[(&str, &str)], kokonoe: &KokonoeCfg) {
         let list = |items: &[&str]| {
             items
                 .iter()
@@ -472,12 +472,12 @@ impl Edge {
         };
         let mut text = format!(
             "[edge]\nid = \"{EDGE}\"\nenterprise = \"gis\"\nsite = \"pbg\"\n\
-             log_dir = \"{}\"\nstate_dir = \"{}\"\n\n\
+             log_dir = {}\nstate_dir = {}\n\n\
              [[opcua.device]]\nid = \"plc\"\nendpoint = \"opc.tcp://{}\"\n\
              security = {{ mode = \"none\", acknowledge_insecure = true }}\n\
              publishing_interval_ms = 250\n",
-            self.dir.path().join("raw").display(),
-            self.state().display(),
+            toml::Value::String(self.dir.path().join("raw").display().to_string()),
+            toml::Value::String(self.state().display().to_string()),
             self.plc
         );
         for (node, encoding) in tags {
@@ -486,14 +486,14 @@ impl Edge {
             ));
         }
         text.push_str(&format!(
-            "\n[weft]\nenabled = true\nsparkplug_group = \"{GROUP}\"\n\
+            "\n[kokonoe]\nenabled = true\nsparkplug_group = \"{GROUP}\"\n\
              sparkplug_edge_node = \"{NODE}\"\nshutdown_timeout_ms = {}\n\
              ack_timeout_ms = {}\nallow = [{}]\ndeny = [{}]\n\n\
-             [[weft.broker]]\nhost = \"127.0.0.1\"\nport = {}\n",
-            weft.shutdown_ms,
-            weft.ack_ms,
-            list(&weft.allow),
-            list(&weft.deny),
+             [[kokonoe.broker]]\nhost = \"127.0.0.1\"\nport = {}\n",
+            kokonoe.shutdown_ms,
+            kokonoe.ack_ms,
+            list(&kokonoe.allow),
+            list(&kokonoe.deny),
             self.port
         ));
         std::fs::write(self.dir.path().join("channels.toml"), text).unwrap();
@@ -528,7 +528,7 @@ impl Edge {
             "--yes",
             "--allow-unprotected",
             "--by",
-            "weft-it",
+            "kokonoe-it",
             "--config",
             &self.config(),
         ]);
@@ -556,7 +556,7 @@ impl Edge {
             .collect()
     }
 
-    /// The record numbers Weft publishes with every point selected: values,
+    /// The record numbers Kokonoe publishes with every point selected: values,
     /// gaps and recoveries (a recovery shows as text under `other`).
     pub fn published_seqs(&self) -> BTreeSet<u64> {
         self.records()
@@ -596,9 +596,13 @@ impl Edge {
     /// A face's persisted position (`json` or `sparkplug`).
     pub fn position(&self, face: &str) -> Option<SeqId> {
         let log = LogId::raw(EdgeId::new(EDGE).unwrap());
-        PositionFile::new(self.state().join("weft").join(format!("{face}.position")))
-            .load(&log)
-            .position()
+        PositionFile::new(
+            self.state()
+                .join("kokonoe")
+                .join(format!("{face}.position")),
+        )
+        .load(&log)
+        .position()
     }
 }
 

@@ -24,6 +24,11 @@ impl MappingApply for Capture {
 
 #[test]
 fn reviewed_answers_apply_import_show_and_save_agree() {
+    reviewed_mapping_roundtrip("");
+    reviewed_mapping_roundtrip("adapter-provided-name");
+}
+
+fn reviewed_mapping_roundtrip(tag_name: &str) {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("channels.toml");
     let state = dir.path().join("state");
@@ -41,6 +46,8 @@ fn reviewed_answers_apply_import_show_and_save_agree() {
         row: 2,
         device: crate::demo_plant::DEVICE.into(),
         address: report.variables[0].node.to_string(),
+        tag_name: tag_name.into(),
+        display_name: "Human browse label".into(),
         site: "s1".into(),
         area: "old".into(),
         unit: "u200".into(),
@@ -91,6 +98,8 @@ fn reviewed_answers_apply_import_show_and_save_agree() {
     let held = crate::mapping_bundle::current(&store).unwrap();
     let bytes = std::fs::read(held.mapping).unwrap();
     assert_eq!(read_mapping(&bytes).unwrap()[0].status, "confirmed");
+    assert_eq!(read_mapping(&bytes).unwrap()[0].tag_name, tag_name);
+    assert_eq!(read_mapping(&bytes).unwrap()[0].display_name, "Human browse label");
     let change = captured.lock().unwrap().clone().unwrap();
     assert_eq!(change.approved.row, 1);
     let prepared = BinDraftSave(None).serialize(&app.session).unwrap();

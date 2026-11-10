@@ -254,7 +254,7 @@ fn rejection_reason(error: &anyhow::Error) -> &'static str {
 }
 struct Candidate {
     channels: crate::channels::Channels,
-    publication: Option<crate::run_weft::Pinned>,
+    publication: Option<crate::run_kokonoe::Pinned>,
 }
 fn fixed_config(config: &Path) -> Result<toml::Value> {
     let mut document: toml::Value = toml::from_str(&std::fs::read_to_string(config)?)?;
@@ -262,7 +262,7 @@ fn fixed_config(config: &Path) -> Result<toml::Value> {
         .as_table_mut()
         .ok_or_else(|| anyhow!("invalid configuration"))?;
     table.remove("opcua");
-    table.remove("weft");
+    table.remove("kokonoe");
     Ok(document)
 }
 fn selected_devices(
@@ -302,7 +302,7 @@ pub(crate) struct Watch {
     fixed: toml::Value,
     restart_settings: std::collections::BTreeMap<String, kyubi_core::connection_setup::SetupDraft>,
     pub readiness_timeout: Duration,
-    publication: Option<crate::run_weft::Pinned>,
+    publication: Option<crate::run_kokonoe::Pinned>,
     publishing: kyubi_core::configuration::PublishingPolicy,
 }
 impl Watch {
@@ -343,11 +343,11 @@ impl Watch {
                 let channels = crate::workspace::load(config)?;
                 let configured: Vec<_> = crate::workspace::sources(&channels);
                 channels
-                    .weft
+                    .kokonoe
                     .as_ref()
                     .map(|w| {
                         Ok::<_, anyhow::Error>(
-                            crate::run_weft::Pinned::capture_startup(
+                            crate::run_kokonoe::Pinned::capture_startup(
                                 w,
                                 &channels,
                                 &configured,
@@ -399,10 +399,10 @@ impl Watch {
         let held = crate::mapping_bundle::current(&self.store)?;
         crate::log_view::mappings_at(&held.mapping, &channels, &configured)?;
         let publication = channels
-            .weft
+            .kokonoe
             .as_ref()
             .map(|config| {
-                crate::run_weft::Pinned::capture(
+                crate::run_kokonoe::Pinned::capture(
                     config,
                     &channels,
                     &configured,
@@ -469,7 +469,7 @@ pub(crate) struct Services {
 }
 pub(crate) async fn serve(
     mut watch: Watch,
-    mut weft: Option<crate::run_weft::WeftTasks>,
+    mut kokonoe: Option<crate::run_kokonoe::KokonoeTasks>,
     services: Services,
 ) -> Result<()> {
     let Services {
@@ -518,13 +518,13 @@ pub(crate) async fn serve(
             let rollback:Vec<_>=old.iter().filter(|d|changed.contains(&d.id)).cloned().collect();
             let reason=format!("runtime handover prepared; {} devices affected, readiness {}ms",changed.len(),watch.readiness_timeout.as_millis());
             watch.audit(&snapshot,ActivationOutcome::Prepared,&reason,Some(watch.snapshot.digest),&sender,&stop).await?;
-            if let Some(previous)=weft.take() {previous.finish().await;}
+            if let Some(previous)=kokonoe.take() {previous.finish().await;}
             if stop.is_cancelled() {break;}
             let replacement_faces=match candidate.publication.as_ref().map(|p|p.build(sizes.clone())).transpose() {
                 Ok(prepared)=>prepared,
                 Err(_)=> {
                     watch.audit(&snapshot,ActivationOutcome::Rejected,"publication setup failed before source replacement; active source snapshot kept",Some(watch.snapshot.digest),&sender,&stop).await?;
-                    weft=match watch.publication.as_ref().map(|p|p.build(sizes.clone())).transpose() {Ok(old)=>old.map(|p|crate::run_weft::WeftTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("publication could not be restored; raw collection continues");None}};
+                    kokonoe=match watch.publication.as_ref().map(|p|p.build(sizes.clone())).transpose() {Ok(old)=>old.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("publication could not be restored; raw collection continues");None}};
                     continue;
                 }
             };
@@ -551,12 +551,12 @@ pub(crate) async fn serve(
                 if stop.is_cancelled() {break;}
                 let reason=if restored {"previous worker configuration restored and ready"} else {"previous worker configuration selected; readiness remains degraded"};
                 watch.audit(&snapshot,ActivationOutcome::Restored,reason,Some(watch.snapshot.digest),&sender,&stop).await?;
-                weft=match watch.publication.as_ref().map(|p|p.build(sizes.clone())).transpose() {Ok(old)=>old.map(|p|crate::run_weft::WeftTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("rollback publication unavailable; raw collection continues");None}};
+                kokonoe=match watch.publication.as_ref().map(|p|p.build(sizes.clone())).transpose() {Ok(old)=>old.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("rollback publication unavailable; raw collection continues");None}};
                 continue;
             }
             // Seal after readiness; the writer drains the already-enqueued first readings.
             let reference=watch.audit(&snapshot,ActivationOutcome::Activated,"workers ready; runtime selected; broker acknowledgement is separate",Some(watch.snapshot.digest),&sender,&stop).await?;
-            weft=replacement_faces.map(|p|crate::run_weft::WeftTasks::spawn(p,&reader));
+            kokonoe=replacement_faces.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader));
             watch.configured=crate::workspace::sources(&candidate.channels);
             watch.active=candidate.channels;watch.publication=candidate.publication;watch.snapshot=snapshot;
             drop(selection_lock);
@@ -568,8 +568,8 @@ pub(crate) async fn serve(
         stop.cancel();
     }
     finish.cancelled().await;
-    if let Some(weft) = weft {
-        weft.finish().await;
+    if let Some(kokonoe) = kokonoe {
+        kokonoe.finish().await;
     }
     result.or_else(|e| {
         if stop.is_cancelled() && e.to_string() == "run is stopping" {

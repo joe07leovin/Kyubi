@@ -14,7 +14,7 @@ use crate::{ChannelAddress, DeviceId, Isa95Segment, MappingProblem, SourceChanne
 pub struct SignalKey {
     /// Configured connection identifier.
     pub device: DeviceId,
-    /// Canonical source address, including namespace URI for OPC UA.
+    /// Canonical source address, including namespace URI for source.
     pub address: ChannelAddress,
 }
 

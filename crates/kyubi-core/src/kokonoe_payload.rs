@@ -1,5 +1,5 @@
-//! Weft's JSON payloads (ADR 0018, M6 step 3): one UTF-8 JSON object per
-//! sealed record, ready for a topic of [`crate::weft_topic`]. Broker-agnostic,
+//! Kokonoe's JSON payloads (ADR 0018, M6 step 3): one UTF-8 JSON object per
+//! sealed record, ready for a topic of [`crate::kokonoe_topic`]. Broker-agnostic,
 //! no I/O, no JSON dependency (the writer is hand-written; its output is
 //! checked against `serde_json` in the tests).
 //!
@@ -26,11 +26,11 @@ use crate::PayloadEncoding;
 use crate::envelope::Envelope;
 use crate::gap::GapCause;
 use crate::gap_recovery::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
+use crate::kokonoe_topic::PointPath;
 use crate::log::{LogId, RecordRef};
 use crate::reading::{LateDelivery, QualityClass, RawReading};
 use crate::record::Record;
 use crate::time::TimestampMs;
-use crate::weft_topic::PointPath;
 
 /// The payload schema version, the `schemaVersion` key.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -76,12 +76,12 @@ pub enum MessageKind {
 
 /// One encoded message.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WeftMessage {
+pub struct KokonoeMessage {
     kind: MessageKind,
     json: String,
 }
 
-impl WeftMessage {
+impl KokonoeMessage {
     /// Which topic it goes to.
     pub fn kind(&self) -> MessageKind {
         self.kind
@@ -111,12 +111,15 @@ impl WeftMessage {
 /// `Json` as the document itself, `Bytes` as lowercase hex
 /// (`valueEncoding:"hex"`). A value that cannot be decoded (wrong length,
 /// invalid UTF-8 or JSON, NaN or infinity) is `null` with `quality:"bad"`.
-/// An `OpcUaBinary` value is `null`, `quality` no better than `"uncertain"`
-/// and `valueEncoding:"opcua-binary"`, until a decoder exists. A reading
+/// A reading
 /// whose source gave no quality is `"uncertain"` with `status:null`: `"good"`
 /// only for an explicit Good. A gap's `sourceTime` is its start (`gap.from`);
 /// the detection time is `gap.detectedAt`.
-pub fn encode(log: &LogId, envelope: &Envelope, ctx: &PayloadContext<'_>) -> Option<WeftMessage> {
+pub fn encode(
+    log: &LogId,
+    envelope: &Envelope,
+    ctx: &PayloadContext<'_>,
+) -> Option<KokonoeMessage> {
     let record_ref = RecordRef {
         log: log.clone(),
         seq: envelope.id(),
@@ -133,7 +136,7 @@ pub fn encode(log: &LogId, envelope: &Envelope, ctx: &PayloadContext<'_>) -> Opt
         ),
         _ => return None,
     };
-    Some(WeftMessage { kind, json })
+    Some(KokonoeMessage { kind, json })
 }
 
 /// What the retained view holds for a point, as far as the forward-only rule
@@ -233,7 +236,7 @@ pub fn replaces_latest(current: Option<&Latest>, candidate: &Latest) -> bool {
     }
 }
 
-/// The retained `weft-meta/<edge>/_status` message (ADR 0018, Birth):
+/// The retained `kokonoe-meta/<edge>/_status` message (ADR 0018, Birth):
 /// `{"schemaVersion":1,"status":"online"}` at birth, `"offline"` as the will.
 pub fn status_json(online: bool) -> String {
     let status = if online { "online" } else { "offline" };
@@ -447,11 +450,6 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> Decoded {
                 floor: QualityClass::Good,
             }
         }
-        E::OpcUaBinary => Decoded {
-            json: "null".to_owned(),
-            marker: Some("opcua-binary"),
-            floor: QualityClass::Uncertain,
-        },
         _ => Decoded::bad(),
     }
 }
@@ -890,18 +888,6 @@ mod tests {
         assert_eq!(
             decoded(PayloadEncoding::Bytes, &[]),
             ("\"\"".to_owned(), QualityClass::Good, Some("hex"))
-        );
-    }
-
-    #[test]
-    fn opc_ua_binary_is_null_uncertain_and_marked() {
-        assert_eq!(
-            decoded(PayloadEncoding::OpcUaBinary, &[0x0a, 0, 0, 0xac, 0x41]),
-            (
-                "null".to_owned(),
-                QualityClass::Uncertain,
-                Some("opcua-binary")
-            )
         );
     }
 

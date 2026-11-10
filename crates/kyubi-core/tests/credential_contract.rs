@@ -42,7 +42,7 @@ fn credential_manifest_is_explicit_and_legacy_serialization_omits_new_fields() {
             .validate_credentials()
             .is_err()
     );
-    let wire = serde_json::json!({"version":1,"request_id":1,"result":{"kind":"described","id":"fixture","version":"1.0.0","capabilities":["read"],"protocols":[{"namespace":"fixture","code":4}]}});
+    let wire = serde_json::json!({"version":1,"request_id":1,"result":{"kind":"described","id":"fixture","version":"1.0.0","capabilities":["read"],"protocols":[{"namespace":"fixture"}]}});
     let reply: SourceReply = serde_json::from_value(wire.clone()).unwrap();
     assert_eq!(serde_json::to_value(reply).unwrap(), wire);
 }

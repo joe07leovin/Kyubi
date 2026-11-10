@@ -1,4 +1,4 @@
-//! Weft step 6: gaps and backfill through the real encoder (ADR 0018, Gaps):
+//! Kokonoe step 6: gaps and backfill through the real encoder (ADR 0018, Gaps):
 //! the gap is retained, a backfill moves the view only forward in source
 //! time, and the recovery goes to `_recovery`, never retained.
 #![allow(clippy::unwrap_used)] // Test-only file: fixtures are valid by construction.
@@ -10,16 +10,16 @@ use std::time::Duration;
 use async_trait::async_trait;
 use kyubi_core::testing::{InMemoryLogStore, sample_log};
 use kyubi_core::{
-    ChannelAddress, DataGap, DeviceId, GapCause, GapRecovery, LateDelivery, LogStore,
-    MappingVersion, MonoNs, Payload, PayloadEncoding, PointPath, Protocol, PublishToken,
-    RawReading, Record, RecordRef, RecoveryOutcome, RunId, SeqId, SourceChannel, TimestampMs,
-    TopicMap, TopicTree, WeftProjection, WeftTransport, WeftTransportError,
+    ChannelAddress, DataGap, DeviceId, GapCause, GapRecovery, KokonoeProjection, KokonoeTransport,
+    KokonoeTransportError, LateDelivery, LogStore, MappingVersion, MonoNs, Payload,
+    PayloadEncoding, PointPath, PublishToken, RawReading, Record, RecordRef, RecoveryOutcome,
+    RunId, SeqId, SourceChannel, TimestampMs, TopicMap, TopicTree,
 };
-use kyubi_mqtt::{PositionFile, PublisherConfig, WeftPublisher};
+use kyubi_mqtt::{KokonoePublisher, PositionFile, PublisherConfig};
 use serde_json::Value;
 
-const STATE: &str = "weft/_unmapped/plc/ns-2-s-t/state";
-const RECOVERY: &str = "weft-meta/_unmapped/plc/ns-2-s-t/_recovery";
+const STATE: &str = "kokonoe/_unmapped/plc/ns-2-s-t/state";
+const RECOVERY: &str = "kokonoe-meta/_unmapped/plc/ns-2-s-t/_recovery";
 
 #[derive(Clone, Default)]
 struct Fake {
@@ -36,15 +36,15 @@ impl Fake {
 }
 
 #[async_trait]
-impl WeftTransport for Fake {
-    async fn connect(&mut self) -> Result<(), WeftTransportError> {
+impl KokonoeTransport for Fake {
+    async fn connect(&mut self) -> Result<(), KokonoeTransportError> {
         Ok(())
     }
     fn set_will(&mut self, _topic: &str, _payload: Vec<u8>) {}
     fn try_next_session(&mut self) -> Option<bool> {
         None
     }
-    async fn disconnect(&mut self) -> Result<(), WeftTransportError> {
+    async fn disconnect(&mut self) -> Result<(), KokonoeTransportError> {
         Ok(())
     }
     async fn publish(
@@ -52,7 +52,7 @@ impl WeftTransport for Fake {
         topic: &str,
         payload: Vec<u8>,
         retain: bool,
-    ) -> Result<PublishToken, WeftTransportError> {
+    ) -> Result<PublishToken, KokonoeTransportError> {
         let token = PublishToken(self.next);
         self.next += 1;
         let json = serde_json::from_slice(&payload).unwrap();
@@ -81,7 +81,7 @@ impl WeftTransport for Fake {
 fn channel() -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("plc").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "fixture-a".into(),
         address: ChannelAddress::new("ns=2;s=T").unwrap(),
         encoding: PayloadEncoding::U8,
     }
@@ -130,23 +130,27 @@ fn recovery(gap: u64) -> Record {
     })
 }
 
-fn projection() -> WeftProjection {
+fn projection() -> KokonoeProjection {
     let c = channel();
     let point = PointPath::unmapped(&c.device, &c.address).unwrap();
     let map = TopicMap::build(TopicTree::default(), [(c.id(), point)]).unwrap();
-    WeftProjection::new(sample_log(), map, Some(MappingVersion::new(1)))
+    KokonoeProjection::new(sample_log(), map, Some(MappingVersion::new(1)))
 }
 
-fn open(t: &Fake, file: &PositionFile) -> WeftPublisher<Fake, WeftProjection> {
+fn open(t: &Fake, file: &PositionFile) -> KokonoePublisher<Fake, KokonoeProjection> {
     let config = PublisherConfig {
         window: 8,
         poll: Duration::from_millis(2),
         ack_timeout: Duration::from_millis(50),
     };
-    WeftPublisher::open(t.clone(), projection(), file.clone(), sample_log(), config).unwrap()
+    KokonoePublisher::open(t.clone(), projection(), file.clone(), sample_log(), config).unwrap()
 }
 
-async fn turns(p: &mut WeftPublisher<Fake, WeftProjection>, log: &mut InMemoryLogStore, n: usize) {
+async fn turns(
+    p: &mut KokonoePublisher<Fake, KokonoeProjection>,
+    log: &mut InMemoryLogStore,
+    n: usize,
+) {
     for _ in 0..n {
         p.turn(log).await;
     }
@@ -162,7 +166,7 @@ fn summary(sent: &[(String, Value, bool)]) -> Vec<(&str, u64, bool)> {
 #[tokio::test]
 async fn gap_retained_backfill_forward_only_recovery_on_its_topic() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = InMemoryLogStore::new(sample_log());
     let t = Fake::default();
     let mut p = open(&t, &file);
@@ -213,7 +217,7 @@ async fn gap_retained_backfill_forward_only_recovery_on_its_topic() {
 #[tokio::test]
 async fn a_restart_births_the_gap_not_an_older_backfill_and_routes_the_recovery() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = InMemoryLogStore::new(sample_log());
     log.append(vec![
         value(1000, 1, None),
@@ -243,7 +247,7 @@ async fn a_restart_births_the_gap_not_an_older_backfill_and_routes_the_recovery(
 #[tokio::test]
 async fn a_recovery_after_a_restart_past_its_gap_is_published_on_recovery() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = InMemoryLogStore::new(sample_log());
     const GAPS: u64 = 256;
     log.append((1..=GAPS).map(|seq| gap(seq as i64)).collect())

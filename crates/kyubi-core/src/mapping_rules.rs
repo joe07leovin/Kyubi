@@ -46,6 +46,8 @@ pub struct RawMappingRow {
     pub status: String,
     /// `display_name` column: the original browse name.
     pub display_name: String,
+    /// Adapter-supplied source tag name, independent of its human browse label.
+    pub tag_name: String,
     /// `equipment_class` column: an ontology class (ONT-001).
     pub equipment_class: String,
     /// `signal_property` column: an ontology property (ONT-001).
@@ -71,6 +73,15 @@ pub struct RawMappingRow {
 }
 
 impl RawMappingRow {
+    /// Adapter-supplied name, with exact raw address as the neutral fallback.
+    pub fn source_name(&self) -> &str {
+        if self.tag_name.is_empty() {
+            &self.address
+        } else {
+            &self.tag_name
+        }
+    }
+
     /// The cell of column `name` (any case): a field of this struct, else an extra cell; empty if
     /// the row has neither.
     pub fn cell(&self, name: &str) -> &str {
@@ -116,6 +127,7 @@ impl RawMappingRow {
             col::BATCH_ROLE => &self.batch_role,
             col::STATUS => &self.status,
             col::DISPLAY_NAME => &self.display_name,
+            col::TAG_NAME => &self.tag_name,
             col::EQUIPMENT_CLASS => &self.equipment_class,
             col::SIGNAL_PROPERTY => &self.signal_property,
             col::INSTRUMENT_TAG => &self.instrument_tag,
@@ -144,6 +156,7 @@ impl RawMappingRow {
             col::BATCH_ROLE => &mut self.batch_role,
             col::STATUS => &mut self.status,
             col::DISPLAY_NAME => &mut self.display_name,
+            col::TAG_NAME => &mut self.tag_name,
             col::EQUIPMENT_CLASS => &mut self.equipment_class,
             col::SIGNAL_PROPERTY => &mut self.signal_property,
             col::INSTRUMENT_TAG => &mut self.instrument_tag,
@@ -497,7 +510,7 @@ pub fn check_mapping(
                 }
             }
         }
-        // The ISA-95 path exists only with ISA-95 on; without it Weft falls back to
+        // The ISA-95 path exists only with ISA-95 on; without it Kokonoe falls back to
         // `edge/device/tag` (`ChannelMapping::topic`).
         let path = match parts.as_slice() {
             [
@@ -664,14 +677,14 @@ pub fn check_mapping(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::channel::{PayloadEncoding, Protocol};
+    use crate::channel::PayloadEncoding;
 
     fn channel(device: &str, address: &str) -> SourceChannel {
         SourceChannel {
             device: DeviceId::new(device).unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new(address).unwrap(),
-            encoding: PayloadEncoding::OpcUaBinary,
+            encoding: PayloadEncoding::Bytes,
         }
     }
 
@@ -967,7 +980,10 @@ mod tests {
             check_mapping(&Standards::new([Isa51]), &enterprise, &configured(), &rows).unwrap();
         assert_eq!(got[0].path, None);
         let edge = crate::EdgeId::new("edge-7").unwrap();
-        assert_eq!(got[0].topic(&edge), "edge-7/plc-salts-01/tk201-level");
+        assert_eq!(
+            got[0].topic(&edge, Some("TK201.Level")),
+            "edge-7/plc-salts-01/tk201-level"
+        );
         let full = check_mapping(
             &Standards::all(),
             &enterprise,
@@ -975,6 +991,26 @@ mod tests {
             &[row(2, "ns=3;s=TK201.Level", "u200", "tk-201", "level")],
         )
         .unwrap();
-        assert_eq!(full[0].topic(&edge), "gis/pbg/salts/u200/tk-201/level");
+        assert_eq!(
+            full[0].topic(&edge, Some("TK201.Level")),
+            "gis/pbg/salts/u200/tk-201/level"
+        );
+    }
+}
+
+#[cfg(test)]
+mod source_name_tests {
+    use super::*;
+    #[test]
+    fn name_is_adapter_supplied_or_the_exact_address() {
+        let mut row = RawMappingRow {
+            address: "nsu=plant;s=Pump.Speed".into(),
+            ..Default::default()
+        };
+        assert_eq!(row.source_name(), row.address);
+        row.display_name = "A human label".into();
+        assert_eq!(row.source_name(), row.address);
+        row.tag_name = "Pump speed".into();
+        assert_eq!(row.source_name(), "Pump speed");
     }
 }

@@ -11,7 +11,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::mapping_prefill::tag_of_address;
 use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::{
     Alarm, AlarmSink, ChannelId, DataGap, Envelope, GapCause, Isa95Segment, Limit, PayloadEncoding,
@@ -320,7 +319,7 @@ impl Names {
         let held = crate::mapping_bundle::current(&store)?;
         for mapping in mappings_at(&held.mapping, channels, configured)? {
             let name = mapping.path.as_ref().map_or_else(
-                || tag_of_address(mapping.address.as_str()).to_owned(),
+                || mapping.address.as_str().to_owned(),
                 ToString::to_string,
             );
             self.mapped.insert(
@@ -357,7 +356,7 @@ impl Names {
                 format!(
                     "{}/{}",
                     channel.device.as_str(),
-                    tag_of_address(channel.address.as_str())
+                    crate::adapter_names::name(channel)
                 ),
                 None,
             ),
@@ -470,7 +469,7 @@ impl Line {
                         plc: format!(
                             "{} {}",
                             reading.channel.device.as_str(),
-                            tag_of_address(reading.channel.address.as_str())
+                            crate::adapter_names::name(&reading.channel)
                         ),
                         value: decode_value_with_policy(
                             reading.channel.encoding,
@@ -692,7 +691,6 @@ fn decode_value_with_policy(
                     json,
                 })
         }
-        PayloadEncoding::OpcUaBinary => opcua_scalar(bytes),
         PayloadEncoding::Bytes => None,
     };
     decoded.unwrap_or_else(|| {
@@ -711,50 +709,6 @@ fn decode_value_with_policy(
             text,
         }
     })
-}
-
-/// A scalar OPC UA Variant (Part 6: the encoding byte, then the value, little-endian) of a common
-/// built-in type; arrays and the rest are left to the hex form.
-fn opcua_scalar(bytes: &[u8]) -> Option<Value> {
-    let (&kind, body) = bytes.split_first()?;
-    let int = |n: i128| {
-        Some(Value {
-            text: n.to_string(),
-            json: i64::try_from(n).map_or_else(|_| n.to_string().into(), Into::into),
-        })
-    };
-    let float = |f: f64| {
-        Some(Value {
-            text: f.to_string(),
-            json: serde_json::Number::from_f64(f)
-                .map_or_else(|| f.to_string().into(), serde_json::Value::Number),
-        })
-    };
-    match (kind, body) {
-        (1, [b]) => Some(Value {
-            text: (*b != 0).to_string(),
-            json: (*b != 0).into(),
-        }),
-        (2, [b]) => int(i128::from(i8::from_le_bytes([*b]))),
-        (3, [b]) => int(i128::from(*b)),
-        (4, b) => int(i128::from(i16::from_le_bytes(b.try_into().ok()?))),
-        (5, b) => int(i128::from(u16::from_le_bytes(b.try_into().ok()?))),
-        (6, b) => int(i128::from(i32::from_le_bytes(b.try_into().ok()?))),
-        (7, b) => int(i128::from(u32::from_le_bytes(b.try_into().ok()?))),
-        (8, b) => int(i128::from(i64::from_le_bytes(b.try_into().ok()?))),
-        (9, b) => int(i128::from(u64::from_le_bytes(b.try_into().ok()?))),
-        (10, b) => float(f64::from(f32::from_le_bytes(b.try_into().ok()?))),
-        (11, b) => float(f64::from_le_bytes(b.try_into().ok()?)),
-        (12, b) if b.len() >= 4 => {
-            let len = i32::from_le_bytes(b[..4].try_into().ok()?);
-            let text = std::str::from_utf8(b.get(4..4 + usize::try_from(len).ok()?)?).ok()?;
-            Some(Value {
-                text: text.to_owned(),
-                json: text.into(),
-            })
-        }
-        _ => None,
-    }
 }
 
 /// Reads the log as the selection says, writes the lines, and says where it got to.
@@ -1143,7 +1097,7 @@ mod tests {
     fn channel(tag: &str, encoding: PayloadEncoding) -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc-1").unwrap(),
-            protocol: kyubi_core::Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new(format!("nsu=urn:x;s={tag}")).unwrap(),
             encoding,
         }
@@ -1361,7 +1315,7 @@ mod tests {
         // OPC UA Variant: a Double (type 11), little-endian.
         let mut double = vec![11];
         double.extend_from_slice(&2.5_f64.to_le_bytes());
-        assert_eq!(v(PayloadEncoding::OpcUaBinary, &double), "2.5");
+        assert_eq!(v(PayloadEncoding::Bytes, &double), "0x0b0000000000000440");
         assert_eq!(v(PayloadEncoding::Bytes, &[0xde, 0xad]), "0xdead");
         assert_eq!(
             time_text(TimestampMs::new(1_761_908_462_345)),

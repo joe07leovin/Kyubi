@@ -21,7 +21,7 @@ def main():
             or result["capabilities"] != ["read"]):
         raise ValueError("Describe reply does not match this package")
     protocols = result["protocols"]
-    if not protocols or any(p["code"] != 4 for p in protocols):
+    if not protocols or any(set(p) != {"namespace"} for p in protocols):
         raise ValueError("Unexpected wire protocol representation")
     namespaces = sorted(p["namespace"] for p in protocols)
     if len(set(namespaces)) != len(namespaces):

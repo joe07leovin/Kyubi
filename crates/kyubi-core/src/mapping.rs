@@ -256,15 +256,14 @@ pub struct ChannelMapping {
 }
 
 impl ChannelMapping {
-    /// The Weft topic of this channel (ADR 0006, 0009): the ISA-95 path when there is one, else
-    /// `edge/device/tag`, where the tag is the address's own name (the text after `s=`, or the
-    /// whole address) made into a valid segment.
-    pub fn topic(&self, edge: &crate::log::EdgeId) -> String {
+    /// The Kokonoe topic of this channel (ADR 0006, 0009): the ISA-95 path when there is one, else
+    /// `edge/device/tag`, using an adapter-supplied name or the whole raw address.
+    pub fn topic(&self, edge: &crate::log::EdgeId, tag_name: Option<&str>) -> String {
         if let Some(path) = &self.path {
             return path.to_string();
         }
         let address = self.address.as_str();
-        let name = address.rsplit_once("s=").map_or(address, |(_, name)| name);
+        let name = tag_name.filter(|name| !name.is_empty()).unwrap_or(address);
         let tag = crate::mapping_suggest::suggest_segment(name).unwrap_or_else(|| "tag".to_owned());
         format!("{}/{}/{}", edge.as_str(), self.device.as_str(), tag)
     }

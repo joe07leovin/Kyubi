@@ -98,23 +98,13 @@ impl QualityClass {
             _ => None,
         }
     }
-
-    /// The class of an OPC UA `StatusCode`, from its two severity bits:
-    /// `00` Good, `01` Uncertain, `10` Bad (`11` is reserved; treated as Bad).
-    pub const fn from_opc_ua_status(status: u32) -> Self {
-        match status >> 30 {
-            0 => Self::Good,
-            1 => Self::Uncertain,
-            _ => Self::Bad,
-        }
-    }
 }
 
 /// What the source reported about a value's quality.
 ///
 /// `native` keeps the source's own code, unchanged, for traceability. Its
 /// meaning depends on the channel's protocol, which the reading records: an
-/// OPC UA `StatusCode` for OPC UA, a Modbus exception code for Modbus, the
+/// Adapter-native status, or the
 /// optional `status` of a front-door message. A reading whose source said
 /// nothing has no `SourceQuality` at all, which is distinct from every value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -294,25 +284,5 @@ mod tests {
         }
         assert_eq!(QualityClass::from_code(0), None);
         assert_eq!(QualityClass::from_code(4), None);
-    }
-
-    #[test]
-    fn opc_ua_status_codes_map_by_severity_bits() {
-        assert_eq!(
-            QualityClass::from_opc_ua_status(0x0000_0000),
-            QualityClass::Good
-        );
-        assert_eq!(
-            QualityClass::from_opc_ua_status(0x4000_0000),
-            QualityClass::Uncertain
-        );
-        assert_eq!(
-            QualityClass::from_opc_ua_status(0x8034_0000),
-            QualityClass::Bad
-        );
-        assert_eq!(
-            QualityClass::from_opc_ua_status(0xC000_0000),
-            QualityClass::Bad
-        );
     }
 }

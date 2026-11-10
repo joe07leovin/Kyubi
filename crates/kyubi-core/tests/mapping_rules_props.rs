@@ -5,8 +5,8 @@
 #![allow(clippy::unwrap_used)]
 
 use kyubi_core::{
-    ChannelAddress, DeviceId, Isa95Segment, MappingProblemKind, PayloadEncoding, Protocol,
-    RawMappingRow, SourceChannel, Standards, check_mapping,
+    ChannelAddress, DeviceId, Isa95Segment, MappingProblemKind, PayloadEncoding, RawMappingRow,
+    SourceChannel, Standards, check_mapping,
 };
 use proptest::prelude::*;
 
@@ -14,9 +14,9 @@ fn channels(n: usize) -> Vec<SourceChannel> {
     (0..n)
         .map(|i| SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new(format!("ns=2;s=T{i}")).unwrap(),
-            encoding: PayloadEncoding::OpcUaBinary,
+            encoding: PayloadEncoding::Bytes,
         })
         .collect()
 }

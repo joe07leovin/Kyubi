@@ -93,8 +93,8 @@ stale edits, and confirmation binds the exact submitted bytes. File and TUI use
 the same declared validation and immutable collection revision action. The
 original channels.toml stays unchanged; a reviewed component override takes
 precedence over its bound base settings. Review restoring the base values to
-remove that override. Legacy `[weft]` tuning scalars remain supported; use either
-those scalars or `[weft.tuning]`, not both. Partial tuning tables inherit the
+remove that override. Legacy `[kokonoe]` tuning scalars remain supported; use either
+those scalars or `[kokonoe.tuning]`, not both. Partial tuning tables inherit the
 adapter's declared defaults; exported candidates contain every field.
 
 Values are captured per worker, with no per-reading settings-file/database reads.

@@ -94,6 +94,7 @@ fn generate_rows(n: usize) -> Vec<RawMappingRow> {
                 max: String::new(),
                 batch_role: String::new(),
                 status: status.to_owned(),
+                tag_name: address.clone(),
                 display_name: address,
                 equipment_class: cls.to_owned(),
                 signal_property: String::new(),

@@ -32,7 +32,7 @@ pub struct Mapped {
     /// The reading, with the encoding actually used.
     pub reading: RawReading,
     /// The value has a type that does not fit the configured encoding, so it
-    /// was stored as `OpcUaBinary`. Names the OPC UA type found. The
+    /// was stored as `Bytes`. Names the OPC UA type found. The
     /// connector logs it once per channel per session and counts it.
     pub type_mismatch: Option<&'static str>,
     /// The server set the overflow bit: it discarded values of this channel
@@ -51,16 +51,16 @@ pub enum MappingError {
 /// Maps `value`, received on `channel`, to a reading.
 ///
 /// - **Payload:** the value exactly as received, in the configured encoding
-///   if its type fits it, otherwise as `OpcUaBinary` (ADR 0002, amendment 3).
+///   if its type fits it, otherwise as `Bytes` (ADR 0002, amendment 3).
 ///   No value at all (a Bad status, an empty Variant, a null string) is the
-///   null Variant or the null value in `OpcUaBinary`; that is not a type
+///   null Variant or the null value in `Bytes`; that is not a type
 ///   mismatch.
 /// - **Quality:** class from the two severity bits, `native` the full status
 ///   code. No status is Good (`0`), as OPC UA defines.
 /// - **`t_origin`:** the source timestamp in Unix milliseconds, rounded
 ///   down. None if absent or null. The server timestamp is never used.
 ///
-/// `ctx` is the session's encoding context, used for `OpcUaBinary`.
+/// `ctx` is the session's encoding context, used for `Bytes`.
 pub fn map_data_value(
     value: &DataValue,
     channel: &SourceChannel,
@@ -69,14 +69,22 @@ pub fn map_data_value(
 ) -> Result<Mapped, MappingError> {
     let variant = value.value.as_ref().unwrap_or(&Variant::Empty);
     let (encoding, payload, type_mismatch) = match scalar(variant) {
-        Some((encoding, bytes)) if encoding == channel.encoding => (encoding, bytes, None),
+        Some((encoding, bytes)) => (
+            encoding,
+            bytes,
+            if encoding == channel.encoding || channel.encoding == PayloadEncoding::Bytes {
+                None
+            } else {
+                type_name(variant)
+            },
+        ),
         _ => {
             let mismatch = match channel.encoding {
-                PayloadEncoding::OpcUaBinary => None,
+                PayloadEncoding::Bytes => None,
                 _ => type_name(variant),
             };
             (
-                PayloadEncoding::OpcUaBinary,
+                PayloadEncoding::Bytes,
                 opc_ua_binary(variant, ctx)?,
                 mismatch,
             )
@@ -99,7 +107,7 @@ pub fn map_data_value(
                 .map(|t| unix_ms(t.ticks())),
             source_id: None,
             source_quality: Some(SourceQuality {
-                class: QualityClass::from_opc_ua_status(status),
+                class: quality_from_status(status),
                 native: Some(status),
             }),
             late: None,
@@ -110,7 +118,7 @@ pub fn map_data_value(
 }
 
 /// The scalar encodings of ADR 0008's table, or `None` for a type that only
-/// fits `OpcUaBinary` (including null strings and byte strings).
+/// fits `Bytes` (including null strings and byte strings).
 fn scalar(variant: &Variant) -> Option<(PayloadEncoding, Vec<u8>)> {
     use PayloadEncoding as E;
     Some(match variant {
@@ -193,9 +201,18 @@ fn overflow_bit(status: u32) -> bool {
     status & 0x80 != 0 && info_type <= 0b01
 }
 
+/// OPC UA Part 4 status severity is interpreted only by this adapter.
+pub const fn quality_from_status(status: u32) -> QualityClass {
+    match status >> 30 {
+        0 => QualityClass::Good,
+        1 => QualityClass::Uncertain,
+        _ => QualityClass::Bad,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use kyubi_core::{ChannelAddress, DeviceId, Protocol};
+    use kyubi_core::{ChannelAddress, DeviceId};
     use opcua::types::{
         ByteString, ContextOwned, DateTime, StatusCode, UAString, VariantScalarTypeId,
     };
@@ -206,7 +223,7 @@ mod tests {
     fn channel(encoding: PayloadEncoding) -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("opc-plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new("nsu=http://microsoft.com/Opc/OpcPlc/;s=StepUp").unwrap(),
             encoding,
         }
@@ -294,15 +311,8 @@ mod tests {
     #[test]
     fn a_type_that_does_not_fit_is_stored_whole_and_flagged() {
         let mapped = map(of(Variant::Double(8.0)), PayloadEncoding::F32Be);
-        assert_eq!(
-            mapped.reading.channel.encoding,
-            PayloadEncoding::OpcUaBinary
-        );
-        assert_eq!(
-            mapped.reading.payload.as_bytes(),
-            [0x0b, 0, 0, 0, 0, 0, 0, 0x20, 0x40],
-            "Double encoding byte, then 8.0 little-endian (spike finding 7)"
-        );
+        assert_eq!(mapped.reading.channel.encoding, PayloadEncoding::F64Be);
+        assert_eq!(mapped.reading.payload.as_bytes(), 8.0f64.to_be_bytes());
         assert_eq!(mapped.type_mismatch, Some("Double"));
         assert_eq!(
             mapped.reading.channel.id(),
@@ -315,17 +325,14 @@ mod tests {
     fn arrays_and_structured_types_are_opc_ua_binary() {
         let array = Variant::from((VariantScalarTypeId::Double, vec![1.0f64, 2.0]));
         let mapped = map(of(array.clone()), PayloadEncoding::F64Be);
-        assert_eq!(
-            mapped.reading.channel.encoding,
-            PayloadEncoding::OpcUaBinary
-        );
+        assert_eq!(mapped.reading.channel.encoding, PayloadEncoding::Bytes);
         assert_eq!(mapped.reading.payload.as_bytes(), binary(&array));
         assert_eq!(mapped.type_mismatch, Some("Array"));
 
         let date = Variant::from(DateTime::from(134_377_709_247_762_360i64));
-        let mapped = map(of(date.clone()), PayloadEncoding::OpcUaBinary);
+        let mapped = map(of(date.clone()), PayloadEncoding::Bytes);
         assert_eq!(mapped.reading.payload.as_bytes(), binary(&date));
-        assert_eq!(mapped.type_mismatch, None, "configured as OpcUaBinary");
+        assert_eq!(mapped.type_mismatch, None, "configured as Bytes");
     }
 
     #[test]
@@ -335,10 +342,7 @@ mod tests {
             ..DataValue::null()
         };
         let mapped = map(bad, PayloadEncoding::F64Be);
-        assert_eq!(
-            mapped.reading.channel.encoding,
-            PayloadEncoding::OpcUaBinary
-        );
+        assert_eq!(mapped.reading.channel.encoding, PayloadEncoding::Bytes);
         assert_eq!(
             mapped.reading.payload.as_bytes(),
             [0x00],
@@ -358,10 +362,7 @@ mod tests {
             ),
         ] {
             let mapped = map(of(variant.clone()), encoding);
-            assert_eq!(
-                mapped.reading.channel.encoding,
-                PayloadEncoding::OpcUaBinary
-            );
+            assert_eq!(mapped.reading.channel.encoding, PayloadEncoding::Bytes);
             assert_eq!(mapped.reading.payload.as_bytes(), binary(&variant));
             assert_eq!(mapped.type_mismatch, None, "{variant:?}");
         }
@@ -516,5 +517,17 @@ mod tests {
             let back = (ms + OPC_UA_EPOCH_TO_UNIX_MS) * TICKS_PER_MS;
             prop_assert!(back <= ticks && ticks - back < TICKS_PER_MS);
         }
+    }
+}
+
+#[cfg(test)]
+mod severity_tests {
+    use super::*;
+    #[test]
+    fn opc_ua_status_codes_map_by_severity_bits() {
+        assert_eq!(quality_from_status(0x0000_0000), QualityClass::Good);
+        assert_eq!(quality_from_status(0x4000_0000), QualityClass::Uncertain);
+        assert_eq!(quality_from_status(0x8034_0000), QualityClass::Bad);
+        assert_eq!(quality_from_status(0xC000_0000), QualityClass::Bad);
     }
 }

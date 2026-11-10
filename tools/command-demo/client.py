@@ -26,7 +26,7 @@ if __name__ == "__main__":
     if a.action=="watch":
         args=[tool("mosquitto_sub"),*connection,"-v","-t",f"kyubi-result/{config['edge']}/#"]
         if a.actor=="observer":
-            args += ["-t","weft/#"]
+            args += ["-t","kokonoe/#"]
         subprocess.run(args,check=True)
     else:
         identity=a.id or str(uuid.uuid4())

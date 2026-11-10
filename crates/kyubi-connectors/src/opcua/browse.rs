@@ -502,7 +502,7 @@ async fn describe(
             let encoding = encodings
                 .get(&data_type)
                 .copied()
-                .unwrap_or(PayloadEncoding::OpcUaBinary);
+                .unwrap_or(PayloadEncoding::Bytes);
             BrowsedVariable {
                 node: found.address.clone(),
                 path: found.path.clone(),
@@ -554,7 +554,7 @@ async fn data_type_names(
 
 /// The encoding for values of `data_type`: its own if it is a built-in
 /// type, otherwise its nearest built-in supertype's, found by browsing
-/// `HasSubtype` backwards. `OpcUaBinary` if there is none.
+/// `HasSubtype` backwards. `Bytes` if there is none.
 async fn type_encoding(
     session: &ReadOnlySession,
     data_type: &NodeId,
@@ -597,13 +597,13 @@ async fn type_encoding(
             None => break,
         }
     }
-    cache.insert(data_type.clone(), PayloadEncoding::OpcUaBinary);
-    Ok(PayloadEncoding::OpcUaBinary)
+    cache.insert(data_type.clone(), PayloadEncoding::Bytes);
+    Ok(PayloadEncoding::Bytes)
 }
 
 /// The encoding of a built-in data type of namespace 0, or `None` for a
 /// type whose supertype decides. Abstract and structured types, whose
-/// values vary, are `OpcUaBinary`.
+/// values vary, are `Bytes`.
 fn builtin_encoding(data_type: &NodeId) -> Option<PayloadEncoding> {
     use PayloadEncoding as E;
     use opcua::types::DataTypeId as T;
@@ -645,18 +645,18 @@ fn builtin_encoding(data_type: &NodeId) -> Option<PayloadEncoding> {
         | T::Number
         | T::Integer
         | T::UInteger
-        | T::Decimal => E::OpcUaBinary,
+        | T::Decimal => E::Bytes,
         _ => return None,
     })
 }
 
 /// The suggestion for a Variable: its type's encoding for scalars,
-/// `OpcUaBinary` for arrays and "scalar or array".
+/// `Bytes` for arrays and "scalar or array".
 fn suggest(type_encoding: PayloadEncoding, rank: ValueRank) -> PayloadEncoding {
     if rank.is_scalar() {
         type_encoding
     } else {
-        PayloadEncoding::OpcUaBinary
+        PayloadEncoding::Bytes
     }
 }
 
@@ -783,11 +783,11 @@ mod tests {
             (DataTypeId::String, E::Utf8),
             (DataTypeId::ByteString, E::Bytes),
             (DataTypeId::Enumeration, E::I32Be),
-            (DataTypeId::DateTime, E::OpcUaBinary),
-            (DataTypeId::LocalizedText, E::OpcUaBinary),
-            (DataTypeId::Structure, E::OpcUaBinary),
-            (DataTypeId::BaseDataType, E::OpcUaBinary),
-            (DataTypeId::Number, E::OpcUaBinary),
+            (DataTypeId::DateTime, E::Bytes),
+            (DataTypeId::LocalizedText, E::Bytes),
+            (DataTypeId::Structure, E::Bytes),
+            (DataTypeId::BaseDataType, E::Bytes),
+            (DataTypeId::Number, E::Bytes),
         ] {
             assert_eq!(builtin_encoding(&ns0(id)), Some(encoding), "{id:?}");
         }
@@ -807,7 +807,7 @@ mod tests {
         use PayloadEncoding as E;
         assert_eq!(suggest(E::U32Be, ValueRank::SCALAR), E::U32Be);
         for rank in [0, 1, 2, -2, -3] {
-            assert_eq!(suggest(E::U32Be, ValueRank(rank)), E::OpcUaBinary);
+            assert_eq!(suggest(E::U32Be, ValueRank(rank)), E::Bytes);
         }
     }
 

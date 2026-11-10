@@ -67,14 +67,14 @@ ratatui = "0.29"
 unicode-width = "=0.2.0"
 crossterm = "0.28"
 tui-textarea = { version = "0.7", features = ["ratatui"] }
-# MQTT client for Weft's MQTT face (ADR 0014, ADR 0018); TLS via rustls,
-# one broker-facing adapter behind the WeftTransport port.
+# MQTT client for Kokonoe's MQTT face (ADR 0014, ADR 0018); TLS via rustls,
+# one broker-facing adapter behind the KokonoeTransport port.
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }
 # Exact pin: the connector works around this version's behaviour (ADR 0008).
 async-opcua-types = { version = "=0.19.0", default-features = false }
 async-opcua = { version = "=0.19.0", default-features = false }
 anyhow = "1"
-# Sparkplug B protobuf (Weft step 7, ADR 0018); protox and prost-reflect are
+# Sparkplug B protobuf (Kokonoe step 7, ADR 0018); protox and prost-reflect are
 # test-only, to check the encoding against the vendored sparkplug_b.proto.
 prost = "0.14"
 protox = "0.10"
@@ -90,6 +90,7 @@ nix = { version = "0.31", default-features = false, features = ["fs"] }
 futures-core = { version = "0.3", default-features = false, features = ["alloc"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 proptest = "1"
+regex = "1"
 # Tests only: certificates with validity to the second, which async-opcua's
 # own builder cannot make. The versions async-opcua already uses.
 rand = "0.8"

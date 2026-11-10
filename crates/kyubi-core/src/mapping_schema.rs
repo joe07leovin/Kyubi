@@ -47,6 +47,8 @@ pub mod col {
     pub const STATUS: &str = "status";
     /// The variable's original browse name.
     pub const DISPLAY_NAME: &str = "display_name";
+    /// Adapter-supplied tag name; the address and human browse label remain separate.
+    pub const TAG_NAME: &str = "tag_name";
     /// Why a row is ignored.
     pub const REASON: &str = "reason";
     /// The cells the export guessed, as `column=value` pairs (see `RawMappingRow::is_guess`).
@@ -459,7 +461,7 @@ impl MappingSchema {
             Column::text(col::STATUS, sheet, position, width, description)
                 .from_list(AllowedSource::MappingStatus)
         };
-        Self::described(
+        let mut schema = Self::described(
             SchemaVersion::CURRENT,
             vec![
                 Column::text(
@@ -642,7 +644,24 @@ impl MappingSchema {
                     "a summary for review. `ignore` here ignores every signal of the equipment; it does not confirm its signals.",
                 ),
             ],
-        )
+        );
+        if let Some(mut name) = schema.column(col::DISPLAY_NAME, Some(S)).cloned() {
+            name.name = col::TAG_NAME.into();
+            name.header = "Source tag name".into();
+            name.description =
+                "Adapter-supplied source name; no address syntax is interpreted by the mapping."
+                    .into();
+            name.position = schema
+                .columns
+                .iter()
+                .filter(|c| c.sheet == S)
+                .map(|c| c.position)
+                .max()
+                .unwrap_or_default()
+                .saturating_add(1);
+            schema.columns.push(name);
+        }
+        schema
     }
 
     /// The same schema with one more column, after the others of its sheet if `column.position`
@@ -865,7 +884,8 @@ mod tests {
                 "guessed",
                 "not_found",
                 "confidence",
-                "confidence_reason"
+                "confidence_reason",
+                "tag_name"
             ]
         );
     }
@@ -912,7 +932,8 @@ mod tests {
                 "guessed",
                 "not_found",
                 "confidence",
-                "confidence_reason"
+                "confidence_reason",
+                "tag_name"
             ]
         );
     }

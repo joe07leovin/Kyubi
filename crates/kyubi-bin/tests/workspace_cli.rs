@@ -256,7 +256,7 @@ fn inspection_policy_changes_actual_cli_opaque_preview_and_preserves_wal() {
         let first = Record::RawPayload(RawReading {
             channel: SourceChannel {
                 device: DeviceId::new("fixture").unwrap(),
-                protocol: Protocol::OpcUa,
+                adapter: "opcua".into(),
                 address: ChannelAddress::new("nsu=urn:test;s=Opaque").unwrap(),
                 encoding: PayloadEncoding::Bytes,
             },

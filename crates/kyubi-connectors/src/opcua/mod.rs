@@ -80,3 +80,17 @@ pub use subscription::{DeviceSubscription, RejectedChannel, Rejection};
 /// This metadata grants neither trust nor permission to activate a connection.
 pub const SETUP_DECLARATION: &str =
     include_str!(concat!(env!("OUT_DIR"), "/connection_declaration.toml"));
+
+/// Adapter-owned tag name; the caller retains the complete canonical address.
+pub fn tag_name(address: &str) -> &str {
+    address.rsplit_once("s=").map_or(address, |(_, name)| name)
+}
+
+#[cfg(test)]
+mod tag_name_tests {
+    #[test]
+    fn extracts_string_identifier_and_keeps_other_addresses() {
+        assert_eq!(super::tag_name("nsu=plant;s=Pump.Speed"), "Pump.Speed");
+        assert_eq!(super::tag_name("i=85"), "i=85");
+    }
+}

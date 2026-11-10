@@ -58,7 +58,7 @@ def genesis(edge, kind):
     return sha(bs(b"\x73elvedge.genesis.v1") + log_id(edge, kind))
 
 def channel_id(device, proto, address):
-    return sha(bs(b"\x73elvedge.channel.v1") + tx(device) + u8(proto) + tx(address))
+    return sha(bs(b"\x73elvedge.channel.v1") + tx(device) + tx(proto) + tx(address))
 
 def envelope_hash(id_, prev, body):
     return sha(bs(b"\x73elvedge.envelope.v1") + u64(id_) + prev + body)
@@ -69,29 +69,29 @@ def stored(id_, prev, body, digest):
 
 EDGE = "pbg-salts-edge01"
 DEV, ADDR = "plc-salts-01", "ns=2;s=Tank1.Level"
-OPCUA, F32BE, F64BE = 1, 1, 6
+ADAPTER, F32BE, F64BE = "fixture-a", 1, 6
 
 g_raw = genesis(EDGE, RAW)
 print("genesis_raw", g_raw.hex())
 print("genesis_derived", genesis(EDGE, DERIVED).hex())
-cid = channel_id(DEV, OPCUA, ADDR)
+cid = channel_id(DEV, ADAPTER, ADDR)
 print("channel_id", cid.hex())
 
 # One envelope of each record kind, chained in log pbg-salts-edge01/raw,
 # then a raw payload with every optional field absent, then a late raw payload
 # in F64Be (amendment 3).
 MSG = "018f6b2e-7c4a-7d1e-9a3b-5f2c1e0d4b6a"
-raw = (u8(1) + tx(DEV) + u8(OPCUA) + tx(ADDR) + u8(F32BE)
+raw = (u8(1) + tx(DEV) + tx(ADAPTER) + tx(ADDR) + u8(F32BE)
        + bs(bytes([0x41, 0x20, 0, 0])) + u64(3) + i64(1_761_739_200_000)
        + u64(5_000_000) + opt(i64(1_761_739_199_990))
        + opt(tx(MSG)) + opt(quality(UNCERTAIN, 0x40890000))
        + opt(None))
-raw_absent = (u8(1) + tx(DEV) + u8(OPCUA) + tx(ADDR) + u8(F32BE)
+raw_absent = (u8(1) + tx(DEV) + tx(ADAPTER) + tx(ADDR) + u8(F32BE)
               + bs(bytes([0x41, 0x24, 0, 0])) + u64(3) + i64(1_761_739_201_000)
               + u64(6_000_000) + opt(None)
               + opt(None) + opt(None) + opt(None))
 MSG_LATE = "018f6b2e-7c4a-7d1e-9a3b-5f2c1e0d4b6b"
-raw_late = (u8(1) + tx(DEV) + u8(OPCUA) + tx(ADDR) + u8(F64BE)
+raw_late = (u8(1) + tx(DEV) + tx(ADAPTER) + tx(ADDR) + u8(F64BE)
             + bs(struct.pack(">d", 12.5)) + u64(3) + i64(1_761_739_202_000)
             + u64(7_000_000) + opt(None)
             + opt(tx(MSG_LATE)) + opt(None)
@@ -106,7 +106,7 @@ tomb = u8(4) + record_ref(EDGE, DERIVED, 3) + u8(2) + tx("op-1") + tx("wrong sca
 # Amendment 6: a backfilled raw payload (late tag 2, gap = envelope 2), then two
 # GapRecovery records (RecordType 6) closing that gap: Partial/CutShort with
 # values, and NotRecoverable/NoHistory with none.
-raw_backfill = (u8(1) + tx(DEV) + u8(OPCUA) + tx(ADDR) + u8(F32BE)
+raw_backfill = (u8(1) + tx(DEV) + tx(ADAPTER) + tx(ADDR) + u8(F32BE)
                 + bs(bytes([0x41, 0x28, 0, 0])) + u64(4) + i64(1_761_739_300_000)
                 + u64(8_000_000) + opt(i64(1_761_739_230_000))
                 + opt(None) + opt(quality(GOOD, 0))
@@ -163,7 +163,7 @@ WRITE = 4
 command_address = "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scalar_Static_Int16"
 command_policy = bytes([0x11]) * 32
 command_time = 1_761_739_200_000
-command_target = tx("opc-plc") + u8(OPCUA) + tx(command_address) + u8(2) # I16Be
+command_target = tx("opc-plc") + tx(ADAPTER) + tx(command_address) + u8(2) # I16Be
 
 def command_request(command_id):
     return (u8(9) + u8(1) + tx(command_id) + command_target + i64(20_847)
@@ -172,7 +172,7 @@ def command_request(command_id):
 
 command_approved = (u8(9) + u8(2) + tx("demo-0001") + record_ref(EDGE, WRITE, 1)
                     + tx("operator-b") + i64(command_time + 20) + command_policy
-                    + record_ref(EDGE, RAW, 12) + channel_id("opc-plc", OPCUA, command_address) + i64(20_846) + i64(command_time + 10))
+                    + record_ref(EDGE, RAW, 12) + channel_id("opc-plc", ADAPTER, command_address) + i64(20_846) + i64(command_time + 10))
 command_rejected = (u8(9) + u8(3) + tx("demo-0002") + record_ref(EDGE, WRITE, 3)
                     + tx("gateway") + i64(command_time + 20) + u8(1)) # kill switch
 command_prev = genesis(EDGE, WRITE)
@@ -186,7 +186,7 @@ for n, body in enumerate([command_request("demo-0001"), command_approved,
 
 # Amendment 10: execution intent/result/read-back; extends, never rewrites, v1 vectors.
 def command_observation(seq, value, at):
-    return record_ref(EDGE, RAW, seq) + channel_id("opc-plc", OPCUA, command_address) + i64(value) + i64(at)
+    return record_ref(EDGE, RAW, seq) + channel_id("opc-plc", ADAPTER, command_address) + i64(value) + i64(at)
 execution_bodies = [
     u8(10) + tx("gateway") + i64(command_time+20) + u8(1) + tx("demo-0001") + record_ref(EDGE,WRITE,2) + command_observation(12,20846,command_time+10),
     u8(10) + tx("gateway") + i64(command_time+30) + u8(2) + tx("demo-0001") + record_ref(EDGE,WRITE,5) + u8(1) + u32(0) + tx("accepted"),
@@ -212,9 +212,9 @@ for number,outcome in enumerate([1,2,3,4,5,6],1):
 
 # Amendment 12: origin-bound source epochs and reconfiguration gaps.
 def source_origin(protocol,endpoint):
-    return hashlib.sha256(b"\x73elvedge-source-origin-v1\0"+u8(protocol)+u64(len(endpoint.encode()))+endpoint.encode()).digest()
-source_a=source_origin(OPCUA,"opc.tcp://127.0.0.1:50000")
-source_b=source_origin(OPCUA,"opc.tcp://127.0.0.1:50001")
+    return hashlib.sha256(b"\x73elvedge-source-origin-v1\0"+tx(protocol)+u64(len(endpoint.encode()))+endpoint.encode()).digest()
+source_a=source_origin(ADAPTER,"opc.tcp://127.0.0.1:50000")
+source_b=source_origin(ADAPTER,"opc.tcp://127.0.0.1:50001")
 print("source_origin_a",source_a.hex())
 def source_body(origin,selected,history,at,transition):
     return u8(12)+tx("run")+tx("opc-plc")+origin+bytes([selected])*32+history+i64(command_time+at)+transition
@@ -223,7 +223,7 @@ source_bodies=[source_body(source_a,0x55,u8(0),1,u8(1)),
     source_body(source_b,0x66,u8(1),3,u8(1)),
     source_body(source_b,0x66,u8(1),4,u8(3)+record_ref(EDGE,RAW,3)),
     source_body(source_b,0x77,u8(2)+record_ref(EDGE,RAW,3),5,u8(1)),
-    u8(2)+channel_id("opc-plc",OPCUA,command_address)+u8(6)+i64(command_time+5)+i64(command_time+6)]
+    u8(2)+channel_id("opc-plc",ADAPTER,command_address)+u8(6)+i64(command_time+5)+i64(command_time+6)]
 source_previous=genesis(EDGE,RAW)
 for number,body in enumerate(source_bodies,1):
     digest=envelope_hash(number,source_previous,body)

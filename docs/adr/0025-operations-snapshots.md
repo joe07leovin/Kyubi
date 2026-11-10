@@ -67,7 +67,7 @@ this cache. No per-second metrics records are appended to the WAL.
   fresh broker session/disconnect. Out-of-order PUBACKs use existing token/packet
   correlation. Dropping a transport aborts its driver so it cannot orphan tasks.
 - A face's persisted contiguous position is decoded using the existing canonical
-  WeftPosition implementation. Raw head minus position is **raw records**, not MQTT
+  KokonoePosition implementation. Raw head minus position is **raw records**, not MQTT
   message count or seconds. Missing/corrupt/foreign/oversized positions are unknown,
   not zero backlog. Head and position are sampled independently; incomparable
   positions yield unknown. This is persisted progress, not every in-memory PUBACK.

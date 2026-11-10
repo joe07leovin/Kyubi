@@ -21,8 +21,9 @@ thiserror.workspace = true
 proptest = { workspace = true, optional = true }
 
 [dev-dependencies]
+regex.workspace = true
 proptest.workspace = true
-# Tests only: checks the hand-written Weft payload writer; core itself has no JSON dependency.
+# Tests only: checks the hand-written Kokonoe payload writer; core itself has no JSON dependency.
 serde_json.workspace = true
 # Enables test-support for this crate's own integration tests.
 kyubi-core = { path = ".", features = ["test-support"] }

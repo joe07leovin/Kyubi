@@ -1,7 +1,7 @@
-//! `[weft]` in `channels.toml` (ADR 0018, Config; M6 step 8).
+//! `[kokonoe]` in `channels.toml` (ADR 0018, Config; M6 step 8).
 //!
-//! Weft is off unless `enabled = true`. Each face has its own flag (`json`,
-//! `sparkplug`, both on by default once Weft is enabled). Credentials are
+//! Kokonoe is off unless `enabled = true`. Each face has its own flag (`json`,
+//! `sparkplug`, both on by default once Kokonoe is enabled). Credentials are
 //! never written in this file: it names an environment variable or a file
 //! for each of username and password, read when `run` starts and never
 //! logged.
@@ -16,10 +16,10 @@ use serde::Deserialize;
 /// Default MQTT port without and with TLS.
 const PORT: u16 = 1883;
 const TLS_PORT: u16 = 8883;
-/// `[weft]` as written.
+/// `[kokonoe]` as written.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct WeftSection {
+pub(crate) struct KokonoeSection {
     #[serde(default)]
     enabled: bool,
     #[serde(default = "yes")]
@@ -51,7 +51,7 @@ fn yes() -> bool {
     true
 }
 
-/// `[[weft.broker]]`.
+/// `[[kokonoe.broker]]`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BrokerSection {
@@ -61,7 +61,7 @@ struct BrokerSection {
     tls: bool,
 }
 
-/// `[weft.tls]`.
+/// `[kokonoe.tls]`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TlsSection {
@@ -73,7 +73,7 @@ pub(crate) struct TlsSection {
     pub client_key_file: Option<PathBuf>,
 }
 
-/// `[weft.credentials]`: for each of username and password exactly one of
+/// `[kokonoe.credentials]`: for each of username and password exactly one of
 /// `_env` (a variable name) or `_file` (a path).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -98,7 +98,7 @@ impl SecretSource {
         match (env, file) {
             (Some(e), None) if !e.is_empty() => Ok(Self::Env(e)),
             (None, Some(f)) => Ok(Self::File(f)),
-            _ => bail!("[weft.credentials] set exactly one of {what}_env or {what}_file"),
+            _ => bail!("[kokonoe.credentials] set exactly one of {what}_env or {what}_file"),
         }
     }
 
@@ -149,7 +149,7 @@ pub(crate) struct Selection {
     pub allow: Vec<PathPrefix>,
     /// Never mapped points under one of these; wins over `allow`.
     pub deny: Vec<PathPrefix>,
-    /// Unmapped channels publish under `weft/_unmapped/...` (JSON only).
+    /// Unmapped channels publish under `kokonoe/_unmapped/...` (JSON only).
     pub publish_unmapped: bool,
 }
 
@@ -181,9 +181,9 @@ impl Selection {
     }
 }
 
-/// `[weft]`, validated. Present only when `enabled = true`.
+/// `[kokonoe]`, validated. Present only when `enabled = true`.
 #[derive(Debug, Clone)]
-pub(crate) struct WeftConfig {
+pub(crate) struct KokonoeConfig {
     pub mqtt: kyubi_mqtt::MqttSettings,
     pub json: bool,
     /// Group and edge node, when the Sparkplug face is on.
@@ -200,34 +200,34 @@ pub(crate) struct WeftConfig {
     pub selection: Selection,
 }
 
-impl WeftSection {
-    /// The validated config, or `None` when Weft is off.
-    pub fn validate(self) -> anyhow::Result<Option<WeftConfig>> {
+impl KokonoeSection {
+    /// The validated config, or `None` when Kokonoe is off.
+    pub fn validate(self) -> anyhow::Result<Option<KokonoeConfig>> {
         if !self.enabled {
             return Ok(None);
         }
         if !self.json && !self.sparkplug {
-            bail!("[weft] is enabled but both faces are off; set json or sparkplug to true");
+            bail!("[kokonoe] is enabled but both faces are off; set json or sparkplug to true");
         }
         if self.broker.is_empty() {
-            bail!("[weft] is enabled but has no [[weft.broker]]");
+            bail!("[kokonoe] is enabled but has no [[kokonoe.broker]]");
         }
         let brokers = self
             .broker
             .into_iter()
             .map(|b| {
                 let port = b.port.unwrap_or(if b.tls { TLS_PORT } else { PORT });
-                BrokerAddr::new(b.host, port, b.tls).map_err(|e| anyhow!("[[weft.broker]]: {e}"))
+                BrokerAddr::new(b.host, port, b.tls).map_err(|e| anyhow!("[[kokonoe.broker]]: {e}"))
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         if brokers.iter().any(BrokerAddr::tls) && self.tls.is_none() {
-            bail!("[[weft.broker]] has tls = true but [weft.tls] ca_file is not set");
+            bail!("[[kokonoe.broker]] has tls = true but [kokonoe.tls] ca_file is not set");
         }
         let sparkplug = if self.sparkplug {
             let id = |name: &str, v: Option<String>| -> anyhow::Result<SparkplugId> {
                 let v =
-                    v.ok_or_else(|| anyhow!("[weft] {name} is needed for the Sparkplug face"))?;
-                SparkplugId::new(v).map_err(|e| anyhow!("[weft] {name}: {e}"))
+                    v.ok_or_else(|| anyhow!("[kokonoe] {name} is needed for the Sparkplug face"))?;
+                SparkplugId::new(v).map_err(|e| anyhow!("[kokonoe] {name}: {e}"))
             };
             Some((
                 id("sparkplug_group", self.sparkplug_group)?,
@@ -247,7 +247,7 @@ impl WeftSection {
             .transpose()?;
         let prefixes = |what: &str, list: Vec<String>| -> anyhow::Result<Vec<PathPrefix>> {
             list.iter()
-                .map(|p| PathPrefix::parse(p).map_err(|e| anyhow!("[weft] {what}: {e}")))
+                .map(|p| PathPrefix::parse(p).map_err(|e| anyhow!("[kokonoe] {what}: {e}")))
                 .collect()
         };
         let mqtt = kyubi_mqtt::MqttSettings::resolve(
@@ -271,7 +271,7 @@ impl WeftSection {
         let failover_after = u32::try_from(mqtt.failover_after)
             .map_err(|_| anyhow!("Failover attempts exceed their declared representation"))?;
         let shutdown_timeout = Duration::from_millis(mqtt.shutdown_timeout_ms);
-        let config = WeftConfig {
+        let config = KokonoeConfig {
             mqtt,
             json: self.json,
             sparkplug,
@@ -293,12 +293,12 @@ impl WeftSection {
         config
             .publisher()
             .validate_with_settings(mqtt)
-            .map_err(|e| anyhow!("[weft] {e}"))?;
+            .map_err(|e| anyhow!("[kokonoe] {e}"))?;
         Ok(Some(config))
     }
 }
 
-impl WeftConfig {
+impl KokonoeConfig {
     /// The publisher tuning: window and ack timeout from the file; poll
     /// 200 ms or the ack timeout if shorter.
     pub fn publisher(&self) -> kyubi_mqtt::PublisherConfig {
@@ -314,14 +314,14 @@ impl WeftConfig {
 mod tests {
     use super::*;
 
-    fn parse(text: &str) -> anyhow::Result<Option<WeftConfig>> {
-        toml::from_str::<WeftSection>(text)?.validate()
+    fn parse(text: &str) -> anyhow::Result<Option<KokonoeConfig>> {
+        toml::from_str::<KokonoeSection>(text)?.validate()
     }
 
     const ON: &str = "enabled = true\nsparkplug_group = \"gis\"\nsparkplug_edge_node = \"edge-1\"\n[[broker]]\nhost = \"localhost\"\n";
 
     #[test]
-    fn weft_is_off_by_default() {
+    fn kokonoe_is_off_by_default() {
         assert!(parse("").unwrap().is_none());
         assert!(
             parse("json = true\n[[broker]]\nhost = \"h\"\n")

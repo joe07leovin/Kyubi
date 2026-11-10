@@ -1,4 +1,4 @@
-//! Weft step 5: compacted view, retain rule, birth, `_status` (ADR 0018).
+//! Kokonoe step 5: compacted view, retain rule, birth, `_status` (ADR 0018).
 #![allow(clippy::unwrap_used)] // Test-only file: fixtures are valid by construction.
 
 use std::collections::VecDeque;
@@ -8,16 +8,16 @@ use std::time::Duration;
 use async_trait::async_trait;
 use kyubi_core::testing::{InMemoryLogStore, sample_log};
 use kyubi_core::{
-    ChannelAddress, DataGap, DeviceId, Envelope, GapCause, LogStore, MonoNs, Payload,
-    PayloadEncoding, Protocol, PublishToken, RawReading, Record, RunId, SourceChannel, TimestampMs,
-    WeftTransport, WeftTransportError, status_json,
+    ChannelAddress, DataGap, DeviceId, Envelope, GapCause, KokonoeTransport, KokonoeTransportError,
+    LogStore, MonoNs, Payload, PayloadEncoding, PublishToken, RawReading, Record, RunId,
+    SourceChannel, TimestampMs, status_json,
 };
 use kyubi_mqtt::{
-    OutgoingMessage, PositionFile, PublisherConfig, PublisherConfigError, WeftPublisher,
+    KokonoePublisher, OutgoingMessage, PositionFile, PublisherConfig, PublisherConfigError,
 };
 
-const STATE: &str = "weft/t/state";
-const STATUS: &str = "weft-meta/e/_status";
+const STATE: &str = "kokonoe/t/state";
+const STATUS: &str = "kokonoe-meta/e/_status";
 
 #[derive(Debug, Default)]
 struct Broker {
@@ -60,8 +60,8 @@ impl Fake {
 }
 
 #[async_trait]
-impl WeftTransport for Fake {
-    async fn connect(&mut self) -> Result<(), WeftTransportError> {
+impl KokonoeTransport for Fake {
+    async fn connect(&mut self) -> Result<(), KokonoeTransportError> {
         Ok(())
     }
     fn set_will(&mut self, topic: &str, payload: Vec<u8>) {
@@ -70,7 +70,7 @@ impl WeftTransport for Fake {
     fn try_next_session(&mut self) -> Option<bool> {
         self.broker.lock().unwrap().sessions.pop_front()
     }
-    async fn disconnect(&mut self) -> Result<(), WeftTransportError> {
+    async fn disconnect(&mut self) -> Result<(), KokonoeTransportError> {
         Ok(())
     }
     async fn publish(
@@ -78,14 +78,14 @@ impl WeftTransport for Fake {
         topic: &str,
         payload: Vec<u8>,
         retain: bool,
-    ) -> Result<PublishToken, WeftTransportError> {
+    ) -> Result<PublishToken, KokonoeTransportError> {
         let token = PublishToken(self.next);
         self.next += 1;
         let mut b = self.broker.lock().unwrap();
         if b.ack_limit.is_some_and(|limit| b.acks.len() >= limit) {
-            return Err(WeftTransportError::Publish(Box::new(std::io::Error::from(
-                std::io::ErrorKind::WouldBlock,
-            ))));
+            return Err(KokonoeTransportError::Publish(Box::new(
+                std::io::Error::from(std::io::ErrorKind::WouldBlock),
+            )));
         }
         b.sent.push((
             topic.to_owned(),
@@ -115,7 +115,7 @@ impl WeftTransport for Fake {
 fn channel() -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("plc").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "fixture-a".into(),
         address: ChannelAddress::new("ns=2;s=T").unwrap(),
         encoding: PayloadEncoding::U8,
     }
@@ -178,8 +178,8 @@ async fn log_with(n: i64) -> InMemoryLogStore {
     log
 }
 
-fn open(t: &Fake, file: &PositionFile) -> WeftPublisher<Fake, Enc> {
-    WeftPublisher::open(
+fn open(t: &Fake, file: &PositionFile) -> KokonoePublisher<Fake, Enc> {
+    KokonoePublisher::open(
         t.clone(),
         encoder as Enc,
         file.clone(),
@@ -189,7 +189,7 @@ fn open(t: &Fake, file: &PositionFile) -> WeftPublisher<Fake, Enc> {
     .unwrap()
 }
 
-async fn turns(p: &mut WeftPublisher<Fake, Enc>, log: &mut InMemoryLogStore, n: usize) {
+async fn turns(p: &mut KokonoePublisher<Fake, Enc>, log: &mut InMemoryLogStore, n: usize) {
     for _ in 0..n {
         p.turn(log).await;
     }
@@ -199,7 +199,7 @@ async fn turns(p: &mut WeftPublisher<Fake, Enc>, log: &mut InMemoryLogStore, n: 
 async fn resume_from_record_1_does_not_move_the_retained_value_backwards() {
     let dir = tempfile::tempdir().unwrap();
     // No position file: resume from record 1 although 1..=3 are in the log.
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(3).await;
     let t = Fake::default();
     let mut p = open(&t, &file);
@@ -226,7 +226,7 @@ async fn resume_from_record_1_does_not_move_the_retained_value_backwards() {
 #[tokio::test]
 async fn a_redelivery_after_the_ack_timeout_is_never_retained() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(0).await;
     let t = Fake::default();
     let mut p = open(&t, &file);
@@ -249,7 +249,7 @@ async fn a_redelivery_after_the_ack_timeout_is_never_retained() {
 #[tokio::test]
 async fn birth_on_a_new_session_only_and_status_online_with_offline_will() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(2).await;
     let t = Fake::default();
     let mut p = open(&t, &file).with_status(STATUS);
@@ -276,7 +276,7 @@ async fn birth_on_a_new_session_only_and_status_online_with_offline_will() {
 #[tokio::test]
 async fn a_fresh_process_births_at_startup_even_with_the_session_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(2).await;
     let t = Fake::default();
     // The broker kept the session: the first connect reports `true`.
@@ -291,7 +291,7 @@ async fn a_fresh_process_births_at_startup_even_with_the_session_kept() {
 #[tokio::test]
 async fn a_gap_as_the_newest_event_is_what_the_rebuilt_view_publishes() {
     let dir = tempfile::tempdir().unwrap();
-    let file = PositionFile::new(dir.path().join("weft.pos"));
+    let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut log = log_with(2).await;
     log.append(vec![gap(3000)]).await.unwrap();
     let t = Fake::default();
@@ -348,10 +348,10 @@ async fn birth_and_clearing_many_topics_fit_a_single_unconsumed_acknowledgement(
         ack_capacity: 1,
         ..Default::default()
     };
-    let mut p = WeftPublisher::open_with_settings(
+    let mut p = KokonoePublisher::open_with_settings(
         t.clone(),
         encoder as Enc,
-        PositionFile::new(dir.path().join("weft.pos")),
+        PositionFile::new(dir.path().join("kokonoe.pos")),
         sample_log(),
         PublisherConfig {
             window: 1,
@@ -401,7 +401,7 @@ async fn json_rebuild_uses_the_captured_history_batch() {
         view_rebuild_records: 2,
         ..Default::default()
     };
-    let mut publisher = WeftPublisher::open_with_settings(
+    let mut publisher = KokonoePublisher::open_with_settings(
         fake.clone(),
         encoder as Enc,
         file,

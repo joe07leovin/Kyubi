@@ -5,8 +5,8 @@ use kyubi_core::source_lifecycle::{
 };
 use kyubi_core::testing::command as f;
 use kyubi_core::{
-    ActorId, Chain, DataGap, DeviceId, Envelope, GapCause, Hash32, LogId, Protocol, Record,
-    RecordRef, SeqId, TimestampMs,
+    ActorId, Chain, DataGap, DeviceId, Envelope, GapCause, Hash32, LogId, Record, RecordRef, SeqId,
+    TimestampMs,
 };
 #[test]
 fn origin_epoch_history_and_gap_encodings_match_independent_python() {
@@ -15,8 +15,8 @@ fn origin_epoch_history_and_gap_encodings_match_independent_python() {
         log: log.clone(),
         seq: SeqId::new(n).unwrap(),
     };
-    let a = source_origin(Protocol::OpcUa, "opc.tcp://127.0.0.1:50000");
-    let b = source_origin(Protocol::OpcUa, "opc.tcp://127.0.0.1:50001");
+    let a = source_origin("fixture-a", "opc.tcp://127.0.0.1:50000");
+    let b = source_origin("fixture-a", "opc.tcp://127.0.0.1:50001");
     let fixtures = include_str!("fixtures/source-v1.txt");
     let get = |name: String| {
         fixtures
@@ -29,10 +29,7 @@ fn origin_epoch_history_and_gap_encodings_match_independent_python() {
             .unwrap()
     };
     assert_eq!(a.to_string(), get("source_origin_a".into()));
-    assert_ne!(
-        a,
-        source_origin(Protocol::Modbus, "opc.tcp://127.0.0.1:50000")
-    );
+    assert_ne!(a, source_origin("fixture-b", "opc.tcp://127.0.0.1:50000"));
     let items = [
         (a, 0x55, SourceHistory::Legacy, SourceTransition::Opened),
         (

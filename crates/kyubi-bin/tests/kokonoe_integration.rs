@@ -1,15 +1,15 @@
-//! Weft end to end (ADR 0018, M6 step 9): the real `kyubi run` against a
+//! Kokonoe end to end (ADR 0018, M6 step 9): the real `kyubi run` against a
 //! Mosquitto and an `opc-plc`, both in Docker; a subscriber sees what a
 //! consumer sees. Every test but the fixture check is `#[ignore]`.
 //!
 //! ```text
-//! cargo test -p kyubi-bin --test weft_integration -- --ignored --nocapture --test-threads=1
+//! cargo test -p kyubi-bin --test kokonoe_integration -- --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! One test: `... -- --ignored --nocapture <name>`. Needs Docker (images
 //! `eclipse-mosquitto:2` and the pinned `opc-plc`); each test starts its own
 //! broker, so nothing is left running. The independent Sparkplug decode is
-//! `tools/weft-sparkplug-check/` and is run against a broker while `run`
+//! `tools/kokonoe-sparkplug-check/` and is run against a broker while `run`
 //! publishes.
 
 // Test-only file: a failed fixture or Docker step should fail the test.
@@ -22,27 +22,27 @@ mod common;
 
 use std::time::Duration;
 
-use common::process::kyubi;
-use common::weft::{
-    A, A_STATE, B, B_STATE, Broker, Collector, EDGE, Edge, GROUP, NODE, Point, RANDOM, STATUS,
-    STEP_UP, WeftCfg, count, fresh_id, payload_seq, plant, retained, seqs, spb_count, status_count,
+use common::kokonoe::{
+    A, A_STATE, B, B_STATE, Broker, Collector, EDGE, Edge, GROUP, KokonoeCfg, NODE, Point, RANDOM,
+    STATUS, STEP_UP, count, fresh_id, payload_seq, plant, retained, seqs, spb_count, status_count,
 };
+use common::process::kyubi;
 use kyubi_core::SeqId;
 
 const TAGS: [(&str, &str); 2] = [(STEP_UP, "u32be"), (RANDOM, "i32be")];
-const ALL: [&str; 3] = ["weft/#", "weft-meta/#", "spBv1.0/#"];
-const JSON_TREES: [&str; 2] = ["weft/#", "weft-meta/#"];
+const ALL: [&str; 3] = ["kokonoe/#", "kokonoe-meta/#", "spBv1.0/#"];
+const JSON_TREES: [&str; 2] = ["kokonoe/#", "kokonoe-meta/#"];
 const PATIENCE: Duration = Duration::from_secs(90);
 const SETTLE: Duration = Duration::from_millis(1_500);
 
 const A_DEVICE: &str = "gis-pbg-salts-u200-tk-201";
-const A_RECOVERY: &str = "weft-meta/gis/pbg/salts/u200/tk-201/level/_recovery";
-const A_META: &str = "weft-meta/gis/pbg/salts/u200/tk-201/_meta";
-const B_RECOVERY: &str = "weft-meta/gis/pbg/salts/u200/p-101/speed/_recovery";
-const B_META: &str = "weft-meta/gis/pbg/salts/u200/p-101/_meta";
+const A_RECOVERY: &str = "kokonoe-meta/gis/pbg/salts/u200/tk-201/level/_recovery";
+const A_META: &str = "kokonoe-meta/gis/pbg/salts/u200/tk-201/_meta";
+const B_RECOVERY: &str = "kokonoe-meta/gis/pbg/salts/u200/p-101/speed/_recovery";
+const B_META: &str = "kokonoe-meta/gis/pbg/salts/u200/p-101/_meta";
 
-/// An edge with A and B mapped and Weft on, and its broker.
-fn edge_with(plc: std::net::SocketAddr, cfg: &WeftCfg) -> (Broker, Edge) {
+/// An edge with A and B mapped and Kokonoe on, and its broker.
+fn edge_with(plc: std::net::SocketAddr, cfg: &KokonoeCfg) -> (Broker, Edge) {
     let broker = Broker::start();
     let edge = Edge::new(plc, broker.port());
     edge.write_config(&TAGS, cfg);
@@ -64,7 +64,7 @@ fn docker_step(step: impl FnOnce()) {
 #[test]
 fn the_fixture_config_and_mapping_import_and_name_the_points() {
     let edge = Edge::new("127.0.0.1:50000".parse().unwrap(), 1883);
-    edge.write_config(&TAGS, &WeftCfg::default());
+    edge.write_config(&TAGS, &KokonoeCfg::default());
     edge.import(&[A, B]);
     let model = kyubi(&["model", "show", "--json", "--config", &edge.config()]);
     assert!(
@@ -88,7 +88,7 @@ fn renamed() -> Point {
     }
 }
 
-/// 1. Live values appear on `weft/` (JSON) and `spBv1.0/` (Sparkplug), with
+/// 1. Live values appear on `kokonoe/` (JSON) and `spBv1.0/` (Sparkplug), with
 /// the expected topics and fields.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs Docker: Mosquitto and opc-plc"]
@@ -97,7 +97,7 @@ async fn live_values_appear_on_both_trees() {
     let Some(plc) = support::opc_plc::shared() else {
         return;
     };
-    let (broker, edge) = edge_with(plc.addr(), &WeftCfg::default());
+    let (broker, edge) = edge_with(plc.addr(), &KokonoeCfg::default());
     let seen = Collector::start(broker.port(), &fresh_id("live"), &ALL, false);
     let mut run = edge.run();
     let ddata = format!("spBv1.0/{GROUP}/DDATA/{NODE}/{A_DEVICE}");
@@ -195,8 +195,8 @@ async fn a_broker_restart_loses_no_seq() {
     let Some(plc) = support::opc_plc::shared() else {
         return;
     };
-    let (broker, edge) = edge_with(plc.addr(), &WeftCfg::default());
-    let seen = Collector::start(broker.port(), "weft-it-persistent", &JSON_TREES, true);
+    let (broker, edge) = edge_with(plc.addr(), &KokonoeCfg::default());
+    let seen = Collector::start(broker.port(), "kokonoe-it-persistent", &JSON_TREES, true);
     let mut run = edge.run();
     seen.until(PATIENCE, "values before the restart", |m| {
         count(m, A_STATE) >= 5
@@ -238,7 +238,7 @@ async fn a_restart_resumes_from_the_persisted_position() {
     let Some(plc) = support::opc_plc::shared() else {
         return;
     };
-    let (broker, edge) = edge_with(plc.addr(), &WeftCfg::default());
+    let (broker, edge) = edge_with(plc.addr(), &KokonoeCfg::default());
     let seen = Collector::start(broker.port(), &fresh_id("resume"), &ALL, false);
     let mut first = edge.run();
     seen.until(PATIENCE, "values from the first run", |m| {
@@ -303,7 +303,7 @@ async fn a_mapping_change_clears_old_topics_in_both_trees() {
     let Some(plc) = support::opc_plc::shared() else {
         return;
     };
-    let (broker, edge) = edge_with(plc.addr(), &WeftCfg::default());
+    let (broker, edge) = edge_with(plc.addr(), &KokonoeCfg::default());
     let port = broker.port();
     let mut first = edge.run();
     let seen = Collector::start(port, &fresh_id("before"), &ALL, false);
@@ -311,7 +311,7 @@ async fn a_mapping_change_clears_old_topics_in_both_trees() {
         count(m, A_STATE) >= 1 && count(m, B_STATE) >= 1
     })
     .await;
-    // Weft retains nothing in `weft-meta/` but `_status`; plant what a
+    // Kokonoe retains nothing in `kokonoe-meta/` but `_status`; plant what a
     // retained `_recovery` and `_meta` would be, so the clear is checked there.
     plant(port, A_RECOVERY, "stale").await;
     plant(port, A_META, "stale").await;
@@ -320,7 +320,7 @@ async fn a_mapping_change_clears_old_topics_in_both_trees() {
 
     let moved = renamed();
     edge.import(&[moved, B]);
-    let new_state = "weft/gis/pbg/salts/u200/tk-202/fill-level/state";
+    let new_state = "kokonoe/gis/pbg/salts/u200/tk-202/fill-level/state";
     let seen = Collector::start(port, &fresh_id("after"), &ALL, false);
     let mut second = edge.run();
     seen.until(PATIENCE, "the renamed point", |m| count(m, new_state) >= 1)
@@ -354,7 +354,7 @@ async fn a_source_outage_shows_a_gap_then_a_recovery_without_rewinding_the_view(
     let Some(plc) = support::opc_plc::private() else {
         return;
     };
-    let (broker, edge) = edge_with(plc.addr(), &WeftCfg::default());
+    let (broker, edge) = edge_with(plc.addr(), &KokonoeCfg::default());
     let seen = Collector::start(broker.port(), &fresh_id("outage"), &JSON_TREES, false);
     let mut run = edge.run();
     seen.until(PATIENCE, "values before the outage", |m| {
@@ -440,7 +440,7 @@ async fn a_clean_shutdown_goes_offline_once_and_a_hung_broker_cannot_hold_run() 
 
     // Healthy broker: one offline, one NDEATH, quickly.
     let timeout_ms = 3_000;
-    let (broker, edge) = edge_with(plc.addr(), &WeftCfg::default());
+    let (broker, edge) = edge_with(plc.addr(), &KokonoeCfg::default());
     let seen = Collector::start(broker.port(), &fresh_id("down"), &ALL, false);
     let mut run = edge.run();
     seen.until(PATIENCE, "the birth", |m| {
@@ -467,9 +467,9 @@ async fn a_clean_shutdown_goes_offline_once_and_a_hung_broker_cannot_hold_run() 
     // the drain (t) and the offline ack (t), each at most the shutdown
     // timeout, the disconnect flush (2 s), and 3 s for the rest of `run`.
     let t = Duration::from_millis(2_000);
-    let cfg = WeftCfg {
+    let cfg = KokonoeCfg {
         shutdown_ms: 2_000,
-        ..WeftCfg::default()
+        ..KokonoeCfg::default()
     };
     let (broker, edge) = edge_with(plc.addr(), &cfg);
     let seen = Collector::start(broker.port(), &fresh_id("hung"), &ALL, false);
@@ -491,7 +491,7 @@ async fn a_clean_shutdown_goes_offline_once_and_a_hung_broker_cannot_hold_run() 
 }
 
 /// 7. Narrowing: B leaves the published set (allow list, or a deny entry);
-/// B's retained topics in `weft/` and `weft-meta/` are cleared, A's remain.
+/// B's retained topics in `kokonoe/` and `kokonoe-meta/` are cleared, A's remain.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs Docker: Mosquitto and opc-plc"]
 async fn narrowing_clears_b_by_allow_list_and_by_deny_entry() {
@@ -504,9 +504,9 @@ async fn narrowing_clears_b_by_allow_list_and_by_deny_entry() {
 }
 
 async fn narrow(plc: std::net::SocketAddr, how: &str) {
-    let (broker, edge) = edge_with(plc, &WeftCfg::default());
+    let (broker, edge) = edge_with(plc, &KokonoeCfg::default());
     let port = broker.port();
-    // Weft retains nothing in `weft-meta/` but `_status`; plant B's `_meta`
+    // Kokonoe retains nothing in `kokonoe-meta/` but `_status`; plant B's `_meta`
     // and `_recovery` so the clear is checked in that tree too.
     plant(port, B_META, "stale").await;
     plant(port, B_RECOVERY, "stale").await;
@@ -527,13 +527,13 @@ async fn narrow(plc: std::net::SocketAddr, how: &str) {
     }
 
     let narrowed = match how {
-        "allow" => WeftCfg {
+        "allow" => KokonoeCfg {
             allow: vec!["gis/pbg/salts/u200/tk-201"],
-            ..WeftCfg::default()
+            ..KokonoeCfg::default()
         },
-        _ => WeftCfg {
+        _ => KokonoeCfg {
             deny: vec!["gis/pbg/salts/u200/p-101"],
-            ..WeftCfg::default()
+            ..KokonoeCfg::default()
         },
     };
     edge.write_config(&TAGS, &narrowed);
@@ -559,8 +559,8 @@ async fn narrow(plc: std::net::SocketAddr, how: &str) {
     let for_b = retained(
         port,
         &[
-            "weft/gis/pbg/salts/u200/p-101/#",
-            "weft-meta/gis/pbg/salts/u200/p-101/#",
+            "kokonoe/gis/pbg/salts/u200/p-101/#",
+            "kokonoe-meta/gis/pbg/salts/u200/p-101/#",
         ],
         SETTLE,
     )

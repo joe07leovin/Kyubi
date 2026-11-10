@@ -70,8 +70,7 @@ impl Observations {
                             self.epochs.remove(&event.device);
                             if config.points.iter().any(|p| {
                                 p.device == event.device.as_str()
-                                    && source_origin(kyubi_core::Protocol::OpcUa, &p.endpoint)
-                                        == event.origin
+                                    && source_origin("opcua", &p.endpoint) == event.origin
                             }) {
                                 self.epochs.insert(
                                     event.device.clone(),
@@ -159,7 +158,8 @@ mod tests {
     #[tokio::test]
     async fn readback_is_bound_to_the_configured_endpoint_and_open_epoch_across_restart() {
         let temp = tempfile::tempdir().unwrap();
-        let target = kyubi_core::testing::command::target();
+        let mut target = kyubi_core::testing::command::target();
+        target.adapter = "opcua".into();
         let config = Config {
             resolved_operating: None,
             edge: "test-edge".into(),
@@ -202,7 +202,7 @@ mod tests {
             Record::SourceLifecycle(SourceLifecycle {
                 by: ActorId::new("run").unwrap(),
                 device: DeviceId::new("opc-plc").unwrap(),
-                origin: source_origin(kyubi_core::Protocol::OpcUa, endpoint),
+                origin: source_origin("opcua", endpoint),
                 selected: Hash32::from_bytes([1; 32]),
                 history: SourceHistory::Legacy,
                 at: TimestampMs::new(100),

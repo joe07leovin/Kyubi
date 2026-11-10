@@ -684,9 +684,7 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use kyubi_core::{
-        ChannelAddress, DeviceId, EdgeId, LogId, MonoNs, PayloadEncoding, Protocol, SeqId,
-    };
+    use kyubi_core::{ChannelAddress, DeviceId, EdgeId, LogId, MonoNs, PayloadEncoding, SeqId};
     use opcua::types::{DateTime, StatusCode, Variant};
 
     use super::*;
@@ -698,7 +696,7 @@ mod tests {
     fn source_channel() -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc1").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new("ns=2;s=A").unwrap(),
             encoding: PayloadEncoding::F32Be,
         }

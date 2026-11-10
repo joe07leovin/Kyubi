@@ -1,7 +1,7 @@
 //! Status cache adapter and sampler. Dedicated thread: no filesystem work on ingest.
 use anyhow::{Result, anyhow, ensure};
 use kyubi_core::operations::*;
-use kyubi_core::{DeviceId, LogReplay, SeqId, TimestampMs, WeftPosition};
+use kyubi_core::{DeviceId, LogReplay, SeqId, TimestampMs, KokonoePosition};
 use kyubi_wal::WalReader;
 use serde_json::{Value, json};
 use std::{
@@ -323,11 +323,11 @@ impl Inputs {
             .faces()
             .into_iter()
             .map(|(name, sample)| {
-                let path = self.state.join("weft").join(format!("{name}.position"));
+                let path = self.state.join("kokonoe").join(format!("{name}.position"));
                 let maximum = self.counters.runtime_policy().position_max_bytes.get();
                 let (acknowledged, diagnostic) = match bounded(&path, maximum as u64) {
                     Ok(bytes) if bytes.len() <= maximum => {
-                        match WeftPosition::from_bytes(&bytes, self.reader.log()) {
+                        match KokonoePosition::from_bytes(&bytes, self.reader.log()) {
                             Ok(position) => (position.acked(), None),
                             Err(e) => (None, Some(format!("untrusted position: {e}"))),
                         }
@@ -780,8 +780,8 @@ mod tests {
             inputs.capture(Phase::Running).faces[0].puback,
             Some(Duration::from_micros(234))
         );
-        std::fs::create_dir(dir.path().join("weft")).unwrap();
-        std::fs::write(dir.path().join("weft/json.position"), b"bad").unwrap();
+        std::fs::create_dir(dir.path().join("kokonoe")).unwrap();
+        std::fs::write(dir.path().join("kokonoe/json.position"), b"bad").unwrap();
         assert!(
             inputs.capture(Phase::Running).faces[0]
                 .diagnostic

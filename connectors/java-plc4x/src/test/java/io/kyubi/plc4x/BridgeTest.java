@@ -40,7 +40,7 @@ class BridgeTest {
     @Test void actualPlc4xSimulatedDriverReadsThroughSourceContractAndCloses() throws Exception {
         String input = """
             {"version":1,"request_id":1,"operation":{"kind":"describe"}}
-            {"version":1,"request_id":2,"operation":{"kind":"open","settings":{"adapter":"kyubi-plc4x-java","values":{"endpoint":"simulated://localhost","request_timeout_ms":"2000"}},"channels":[{"protocol":{"namespace":"simulated","code":4},"address":"RANDOM/value:INT","encoding":"i16be"}]}}
+            {"version":1,"request_id":2,"operation":{"kind":"open","settings":{"adapter":"kyubi-plc4x-java","values":{"endpoint":"simulated://localhost","request_timeout_ms":"2000"}},"channels":[{"protocol":{"namespace":"simulated"},"address":"RANDOM/value:INT","encoding":"i16be"}]}}
             {"version":1,"request_id":3,"operation":{"kind":"read","limit":1}}
             {"version":1,"request_id":4,"operation":{"kind":"close"}}
             """;

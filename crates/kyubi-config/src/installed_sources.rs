@@ -191,7 +191,6 @@ mod tests {
                 channels: vec![WireChannel {
                     protocol: WireProtocol {
                         namespace: "fixture".into(),
-                        code: 4,
                     },
                     address: "a".into(),
                     encoding: "u16be".into(),

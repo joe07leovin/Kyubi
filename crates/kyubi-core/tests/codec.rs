@@ -7,8 +7,8 @@ use kyubi_core::testing::sample_log;
 use kyubi_core::testing::strategies::{record, records};
 use kyubi_core::{
     Chain, ChannelAddress, CheckId, CheckOutcome, DataGap, DecodeError, DeviceId, Envelope,
-    EnvelopeError, GapCause, MonoNs, Payload, PayloadEncoding, Protocol, RawReading, Record,
-    RecordRef, RunId, SeqId, SourceChannel, TimestampMs, ValueError,
+    EnvelopeError, GapCause, MonoNs, Payload, PayloadEncoding, RawReading, Record, RecordRef,
+    RunId, SeqId, SourceChannel, TimestampMs, ValueError,
 };
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -192,7 +192,7 @@ fn invalid_option_tag_is_rejected() {
     let record = Record::RawPayload(RawReading {
         channel: SourceChannel {
             device: DeviceId::new("d").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new("a").unwrap(),
             encoding: PayloadEncoding::Bytes,
         },
@@ -234,7 +234,7 @@ fn raw_with_source_fields() -> Vec<u8> {
     let record = Record::RawPayload(RawReading {
         channel: SourceChannel {
             device: DeviceId::new("d").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new("a").unwrap(),
             encoding: PayloadEncoding::F32Be,
         },
@@ -258,7 +258,7 @@ fn unknown_gap_cause_is_named() {
     let gap = Record::DataGap(DataGap {
         channel: SourceChannel {
             device: DeviceId::new("d").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new("a").unwrap(),
             encoding: PayloadEncoding::F64Be,
         }

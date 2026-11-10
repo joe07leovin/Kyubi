@@ -13,7 +13,7 @@
 //! - **with its quality**: the class from the status's severity bits and
 //!   the full status as the native code;
 //! - **a Bad value with no value** is stored as the null Variant in
-//!   `OpcUaBinary` (ADR 0008, "Mapping"), quality and code kept;
+//!   the actual neutral encoding (ADR 0008, "Mapping"), quality and code kept;
 //! - **the overflow bit** gives an `Overflow` gap right before the reading
 //!   when the InfoType is 01 or 00 (ADR 0008, finding 6), and none when it
 //!   is reserved;
@@ -207,7 +207,7 @@ async fn bad_quality_values_are_all_stored_with_their_quality() {
         }
         let (encoding, payload) = (reading.channel.encoding, reading.payload.as_bytes());
         let as_expected = if rw.nulled {
-            encoding == PayloadEncoding::OpcUaBinary && payload == [0]
+            encoding == PayloadEncoding::Bytes && payload == [0]
         } else {
             encoding == PayloadEncoding::U32Be
                 && rw

@@ -1,4 +1,4 @@
-//! Weft's broker-facing seam (ADR 0014, ADR 0018): a thin, MQTT-agnostic
+//! Kokonoe's broker-facing seam (ADR 0014, ADR 0018): a thin, MQTT-agnostic
 //! port. The topic tree, payload encoding and offset tracking (later M6
 //! steps) depend only on this port and hold no MQTT type, so a different
 //! broker becomes a second adapter behind it, not a rewrite.

@@ -25,7 +25,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use common::process::{Process, all_recovered, kyubi};
 use kyubi_core::{
     ChannelAddress, DeviceId, EdgeId, GapCause, LogId, NotRecoverableReason, PayloadEncoding,
-    Protocol, Record, RecoveryOutcome, SeqId, SourceChannel,
+    Record, RecoveryOutcome, SeqId, SourceChannel,
 };
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use support::proxy::{RecordingProxy, Request};
@@ -40,7 +40,7 @@ const CUT: Duration = Duration::from_secs(4);
 fn step_up() -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("plc").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "opcua".into(),
         address: ChannelAddress::new(STEP_UP).unwrap(),
         encoding: PayloadEncoding::U32Be,
     }

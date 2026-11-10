@@ -2099,6 +2099,7 @@ dependencies = [
  "futures-core",
  "kyubi-core",
  "proptest",
+ "regex",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -2183,6 +2184,7 @@ name = "kyubi-mapping-xlsx"
 version = "0.1.0"
 dependencies = [
  "calamine",
+ "kyubi-connectors",
  "kyubi-core",
  "rust_xlsxwriter",
  "thiserror",

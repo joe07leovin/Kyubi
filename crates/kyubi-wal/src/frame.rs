@@ -151,13 +151,13 @@ mod tests {
     #[test]
     fn oversized_envelope_is_refused_and_nothing_is_written() {
         use kyubi_core::{
-            ChannelAddress, DeviceId, Hash32, MonoNs, Payload, PayloadEncoding, Protocol,
-            RawReading, Record, RunId, SeqId, SourceChannel, TimestampMs,
+            ChannelAddress, DeviceId, Hash32, MonoNs, Payload, PayloadEncoding, RawReading, Record,
+            RunId, SeqId, SourceChannel, TimestampMs,
         };
         let reading = RawReading {
             channel: SourceChannel {
                 device: DeviceId::new("d").unwrap(),
-                protocol: Protocol::OpcUa,
+                adapter: "fixture-a".into(),
                 address: ChannelAddress::new("a").unwrap(),
                 encoding: PayloadEncoding::Bytes,
             },

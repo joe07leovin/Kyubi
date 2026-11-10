@@ -1,7 +1,7 @@
 use anyhow::{Result, ensure};
 use kyubi_core::command::{CommandLimits, CommandPolicy};
 use kyubi_core::{
-    ActorId, ChannelAddress, DeviceId, EdgeId, Hash32, PayloadEncoding, Protocol, SourceChannel,
+    ActorId, ChannelAddress, DeviceId, EdgeId, Hash32, PayloadEncoding, SourceChannel,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -51,7 +51,7 @@ impl Point {
     pub fn target(&self) -> Result<SourceChannel> {
         Ok(SourceChannel {
             device: DeviceId::new(&self.device)?,
-            protocol: Protocol::OpcUa,
+            adapter: "opcua".into(),
             address: ChannelAddress::new(&self.address)?,
             encoding: PayloadEncoding::I16Be,
         })

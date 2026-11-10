@@ -1,4 +1,4 @@
-//! Weft's Sparkplug B face (ADR 0018, M6 step 7): the model and the state
+//! Kokonoe's Sparkplug B face (ADR 0018, M6 step 7): the model and the state
 //! of one edge node. Broker-agnostic, no I/O, no protobuf type: the MQTT
 //! adapter encodes [`Payload`] with `prost`.
 //!
@@ -21,16 +21,16 @@ use crate::PayloadEncoding;
 use crate::channel::ChannelId;
 use crate::envelope::Envelope;
 use crate::id::SeqId;
+use crate::kokonoe_payload::{
+    Latest, MappingVersion, Origin, cause_name, is_valid_json, quality_name, replaces_latest, worst,
+};
+use crate::kokonoe_topic::PointPath;
 use crate::log::{LogId, RecordRef};
 use crate::mapping::UnitOfMeasure;
 use crate::mapping_suggest::suggest_segment;
 use crate::reading::{LateDelivery, QualityClass, RawReading};
 use crate::record::Record;
 use crate::time::TimestampMs;
-use crate::weft_payload::{
-    Latest, MappingVersion, Origin, cause_name, is_valid_json, quality_name, replaces_latest, worst,
-};
-use crate::weft_topic::PointPath;
 
 /// The Sparkplug B topic namespace.
 pub const NAMESPACE: &str = "spBv1.0";
@@ -260,7 +260,7 @@ impl SparkplugMap {
     }
 }
 
-/// A Sparkplug message type Weft publishes.
+/// A Sparkplug message type Kokonoe publishes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MessageType {
     /// Edge node birth.
@@ -285,7 +285,7 @@ impl MessageType {
     }
 }
 
-/// Sparkplug B datatypes Weft uses (codes from `sparkplug_b.proto`).
+/// Sparkplug B datatypes Kokonoe uses (codes from `sparkplug_b.proto`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(missing_docs)]
 pub enum DataType {
@@ -339,7 +339,7 @@ impl DataType {
             E::U64Be => Self::UInt64,
             E::Bool => Self::Boolean,
             E::Utf8 | E::Json => Self::String,
-            E::Bytes | E::OpcUaBinary => Self::Bytes,
+            E::Bytes => Self::Bytes,
         }
     }
 }
@@ -763,7 +763,6 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> (Option<MetricValue>, Qual
             _ => bad,
         },
         E::Bytes => good(V::Bytes(bytes.to_vec())),
-        E::OpcUaBinary => (None, QualityClass::Uncertain),
     }
 }
 
@@ -771,7 +770,7 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> (Option<MetricValue>, Qual
 mod tests {
     use super::*;
     use crate::chain::Chain;
-    use crate::channel::{ChannelAddress, DeviceId, Protocol, SourceChannel};
+    use crate::channel::{ChannelAddress, DeviceId, SourceChannel};
     use crate::gap::{DataGap, GapCause};
     use crate::log::EdgeId;
     use crate::mapping::{Isa95Path, Isa95Segment};
@@ -785,7 +784,7 @@ mod tests {
     fn channel(address: &str) -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new(address).unwrap(),
             encoding: PayloadEncoding::U8,
         }

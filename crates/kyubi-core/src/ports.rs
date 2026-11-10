@@ -17,17 +17,17 @@ use crate::chain::ChainHead;
 use crate::channel::SourceChannel;
 use crate::envelope::Envelope;
 use crate::error::{
-    ImportError, LogStoreError, MappingApplyError, ReadError, SinkError, SourceError,
-    WeftTransportError,
+    ImportError, KokonoeTransportError, LogStoreError, MappingApplyError, ReadError, SinkError,
+    SourceError,
 };
 use crate::event::SourceEvent;
 use crate::id::{Limit, SeqId};
 use crate::import::ImportReceipt;
+use crate::kokonoe_transport::PublishToken;
 use crate::log::LogId;
 use crate::mapping_history::MappingChange;
 use crate::record::{CheckId, Record};
 use crate::time::TimestampMs;
-use crate::weft_transport::PublishToken;
 
 /// A boxed, sendable stream, as returned by the ports.
 pub type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + Send + 'a>>;
@@ -164,7 +164,7 @@ pub trait AlarmSink: Send + Sync {
     fn raise(&self, alarm: Alarm);
 }
 
-/// Data out, to an external MQTT broker: Weft's only broker-facing seam
+/// Data out, to an external MQTT broker: Kokonoe's only broker-facing seam
 /// (ADR 0014, ADR 0018). The topic tree, payload encoding and offset
 /// tracking (later M6 steps) depend only on this port and hold no MQTT
 /// type, so a different broker becomes a second adapter, not a rewrite.
@@ -176,11 +176,11 @@ pub trait AlarmSink: Send + Sync {
 /// of each (re)connect (`try_next_session`). **This shape is final for
 /// M6** (README M6 row).
 #[async_trait]
-pub trait WeftTransport: Send {
+pub trait KokonoeTransport: Send {
     /// Connects, trying each broker in the adapter's failover list in
     /// order, moving to the next after the adapter's configured number of
     /// consecutive failures. Fails only once every broker has failed.
-    async fn connect(&mut self) -> Result<(), WeftTransportError>;
+    async fn connect(&mut self) -> Result<(), KokonoeTransportError>;
 
     /// Registers the will: `payload` published retained at QoS 1 to
     /// `topic` by the broker on an ungraceful drop (ADR 0018, Birth).
@@ -195,7 +195,7 @@ pub trait WeftTransport: Send {
     fn try_next_session(&mut self) -> Option<bool>;
 
     /// Closes the connection gracefully. A no-op if not connected.
-    async fn disconnect(&mut self) -> Result<(), WeftTransportError>;
+    async fn disconnect(&mut self) -> Result<(), KokonoeTransportError>;
 
     /// Publishes `payload` to `topic` at QoS 1 (ADR 0018, Delivery) and
     /// returns its token. The adapter resends unacknowledged publishes
@@ -205,7 +205,7 @@ pub trait WeftTransport: Send {
         topic: &str,
         payload: Vec<u8>,
         retain: bool,
-    ) -> Result<PublishToken, WeftTransportError>;
+    ) -> Result<PublishToken, KokonoeTransportError>;
 
     /// The next acknowledged token, if one is waiting. Never blocks.
     fn try_next_ack(&mut self) -> Option<PublishToken>;
@@ -221,7 +221,7 @@ pub trait WeftTransport: Send {
 }
 
 /// Data out: takes sealed records out of the log to another system
-/// (ADR 0011). Defined with the first Sink, Weft (M6 step 4).
+/// (ADR 0011). Defined with the first Sink, Kokonoe (M6 step 4).
 ///
 /// A Sink reads through [`LogReplay`] only and keeps its own position
 /// outside the log; it never writes the log, so a failing Sink cannot slow
@@ -578,7 +578,7 @@ mod tests {
         assert_send::<dyn Check>();
         assert_send::<dyn RowReader>();
         assert_sync::<dyn RowReader>();
-        assert_send::<dyn WeftTransport>();
+        assert_send::<dyn KokonoeTransport>();
         assert_send::<dyn Sink>();
         assert_send::<dyn MappingApply>();
         assert_send::<dyn DraftSave>();

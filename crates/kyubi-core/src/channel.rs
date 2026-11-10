@@ -6,38 +6,6 @@ use crate::encoding::{CHANNEL_TAG, Decoder, Encoder};
 use crate::error::DecodeError;
 use crate::id::Hash32;
 
-/// Wire protocol a channel is read over. Codes are part of the hash encoding and are never reused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum Protocol {
-    /// OPC UA subscription.
-    OpcUa = 1,
-    /// Modbus polling.
-    Modbus = 2,
-    /// MQTT / Sparkplug B subscription.
-    Mqtt = 3,
-    /// Adapter-owned protocol namespace, with a canonical external address envelope.
-    External = 4,
-}
-
-impl Protocol {
-    /// Returns the stable code used in hash encodings.
-    pub const fn code(self) -> u8 {
-        self as u8
-    }
-
-    /// Returns the variant with this code, if any.
-    pub const fn from_code(code: u8) -> Option<Self> {
-        match code {
-            1 => Some(Self::OpcUa),
-            2 => Some(Self::Modbus),
-            3 => Some(Self::Mqtt),
-            4 => Some(Self::External),
-            _ => None,
-        }
-    }
-}
-
 /// How a channel's payload bytes are to be decoded. Codes are part of the hash encoding and are never reused.
 ///
 /// A payload holds the value exactly as the source sent it, re-encoded
@@ -74,9 +42,6 @@ pub enum PayloadEncoding {
     Bool = 13,
     /// UTF-8 text, without a length prefix.
     Utf8 = 14,
-    /// An OPC UA Variant in OPC UA Binary encoding (Part 6), including its
-    /// encoding byte; little-endian inside, as OPC UA defines.
-    OpcUaBinary = 15,
 }
 
 /// Primitive value decoded from a canonical scalar payload.
@@ -121,7 +86,7 @@ impl PayloadEncoding {
                 [ENCODED_TRUE] => Boolean(true),
                 _ => return None,
             },
-            Self::Json | Self::Utf8 | Self::Bytes | Self::OpcUaBinary => return None,
+            Self::Json | Self::Utf8 | Self::Bytes => return None,
         })
     }
 
@@ -147,13 +112,12 @@ impl PayloadEncoding {
             12 => Some(Self::U8),
             13 => Some(Self::Bool),
             14 => Some(Self::Utf8),
-            15 => Some(Self::OpcUaBinary),
             _ => None,
         }
     }
 
     /// Every encoding, in code order.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 14] = [
         Self::F32Be,
         Self::I16Be,
         Self::U16Be,
@@ -168,7 +132,6 @@ impl PayloadEncoding {
         Self::U8,
         Self::Bool,
         Self::Utf8,
-        Self::OpcUaBinary,
     ];
 
     /// The stable name used in configuration and messages, e.g. `f32be`.
@@ -188,7 +151,6 @@ impl PayloadEncoding {
             Self::U8 => "u8",
             Self::Bool => "bool",
             Self::Utf8 => "utf8",
-            Self::OpcUaBinary => "opcua_binary",
         }
     }
 
@@ -205,12 +167,12 @@ text_id!(
 );
 
 text_id!(
-    /// Protocol-specific address within a device: an OPC UA node id, a Modbus register, or an MQTT topic.
+    /// Adapter-owned address within a device.
     ChannelAddress,
     "channel address"
 );
 
-/// Stable identity of a channel: a domain-tagged SHA-256 of device, protocol and address.
+/// Stable identity of a channel: a domain-tagged SHA-256 of device, adapter and address.
 ///
 /// The payload encoding is deliberately not part of the identity, so fixing a
 /// misconfigured encoding keeps the same `ChannelId`. Changing the address
@@ -241,8 +203,8 @@ impl fmt::Display for ChannelId {
 pub struct SourceChannel {
     /// Device the channel belongs to.
     pub device: DeviceId,
-    /// Protocol the channel is read over.
-    pub protocol: Protocol,
+    /// Open adapter identity, independent of device and address.
+    pub adapter: String,
     /// Address within the device.
     pub address: ChannelAddress,
     /// How the payload bytes are encoded.
@@ -250,25 +212,30 @@ pub struct SourceChannel {
 }
 
 impl SourceChannel {
-    /// Validate the additive external identity envelope; native address rules stay adapter-owned.
+    /// Validate adapter identity; address syntax stays adapter-owned.
     pub fn validate(&self) -> Result<(), crate::ValueError> {
-        if self.protocol == Protocol::External {
-            crate::adapter_source::split_external_address(self.address.as_str())?;
+        if self.adapter.is_empty()
+            || !self
+                .adapter
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+        {
+            return Err(crate::ValueError::InvalidAdapterSource);
         }
         Ok(())
     }
-    /// Computes this channel's stable identity from device, protocol and address.
+    /// Computes this channel's stable identity from device, adapter and address.
     pub fn id(&self) -> ChannelId {
         let mut enc = Encoder::new(CHANNEL_TAG);
         enc.text(self.device.as_str())
-            .u8(self.protocol.code())
+            .text(&self.adapter)
             .text(self.address.as_str());
         ChannelId(enc.finish())
     }
 
     pub(crate) fn encode(&self, enc: &mut Encoder) {
         enc.text(self.device.as_str())
-            .u8(self.protocol.code())
+            .text(&self.adapter)
             .text(self.address.as_str())
             .u8(self.encoding.code());
     }
@@ -276,7 +243,7 @@ impl SourceChannel {
     pub(crate) fn decode(dec: &mut Decoder<'_>) -> Result<Self, DecodeError> {
         let channel = Self {
             device: DeviceId::new(dec.text()?)?,
-            protocol: dec.code("protocol", Protocol::from_code)?,
+            adapter: dec.text()?.to_owned(),
             address: ChannelAddress::new(dec.text()?)?,
             encoding: dec.code("payload encoding", PayloadEncoding::from_code)?,
         };
@@ -316,7 +283,7 @@ mod tests {
     fn channel() -> SourceChannel {
         SourceChannel {
             device: DeviceId::new("plc-salts-01").unwrap(),
-            protocol: Protocol::OpcUa,
+            adapter: "fixture-a".into(),
             address: ChannelAddress::new("ns=2;s=Tank1.Level").unwrap(),
             encoding: PayloadEncoding::F32Be,
         }
@@ -330,10 +297,6 @@ mod tests {
 
     #[test]
     fn codes_are_fixed() {
-        assert_eq!(
-            [Protocol::OpcUa, Protocol::Modbus, Protocol::Mqtt].map(Protocol::code),
-            [1, 2, 3]
-        );
         assert_eq!(
             [
                 PayloadEncoding::F32Be,
@@ -350,33 +313,27 @@ mod tests {
                 PayloadEncoding::U8,
                 PayloadEncoding::Bool,
                 PayloadEncoding::Utf8,
-                PayloadEncoding::OpcUaBinary,
             ]
             .map(PayloadEncoding::code),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
         );
     }
 
     #[test]
     fn from_code_inverts_code() {
         for code in 0..=u8::MAX {
-            if let Some(p) = Protocol::from_code(code) {
-                assert_eq!(p.code(), code);
-            }
             if let Some(e) = PayloadEncoding::from_code(code) {
                 assert_eq!(e.code(), code);
             }
         }
-        assert_eq!((1..=3).filter_map(Protocol::from_code).count(), 3);
-        assert_eq!((1..=15).filter_map(PayloadEncoding::from_code).count(), 15);
-        assert_eq!(Protocol::from_code(0), None);
+        assert_eq!((1..=14).filter_map(PayloadEncoding::from_code).count(), 14);
         assert_eq!(PayloadEncoding::from_code(16), None);
     }
 
     #[test]
     fn encoding_names_are_unique_and_invert() {
         assert_eq!(PayloadEncoding::ALL.map(PayloadEncoding::code), {
-            let mut codes = [0u8; 15];
+            let mut codes = [0u8; 14];
             for (i, c) in codes.iter_mut().enumerate() {
                 *c = i as u8 + 1;
             }
@@ -401,7 +358,7 @@ mod tests {
         c.device = DeviceId::new("plc-salts-02").unwrap();
         assert_ne!(c.id(), base);
         let mut c = channel();
-        c.protocol = Protocol::Modbus;
+        c.adapter = "fixture-b".into();
         assert_ne!(c.id(), base);
         let mut c = channel();
         c.address = ChannelAddress::new("ns=2;s=Tank2.Level").unwrap();

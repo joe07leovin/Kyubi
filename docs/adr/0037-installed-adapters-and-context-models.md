@@ -22,8 +22,9 @@ browser, real install/connect behavior and explicitly selected company models.
 Extend [0001](0001-hexagonal-architecture.md)/[0011](0011-sources-and-sinks.md),
 [0020](0020-connection-workspace.md), [0029](0029-business-connector-platform.md),
 [0033](0033-local-runtime-policy.md) and [0036](0036-web-primary-operator-interface.md)
-only as below. Propose additive identity vocabulary under
-[0002](0002-canonical-hash-encoding.md); retain its old bytes/codes.
+only as below. Task 002 (2026-11-10) replaces the closed identity vocabulary under
+[0002](0002-canonical-hash-encoding.md) with adapter text IDs as an intentional
+development-format break; no old-format alias or address envelope is retained.
 Retain [0022](0022-command-adapter-boundaries.md) write isolation,
 [0023](0023-runtime-mapping-activation.md)/[0024](0024-source-handover.md) sealed
 handover, [0031](0031-shared-certificate-preparation.md) trust profiles,
@@ -45,20 +46,14 @@ handover, [0031](0031-shared-certificate-preparation.md) trust profiles,
    with correlated bounded describe/open/browse/read/close frames, Rust-owned
    scheduling/admission/supervision and Source events. A Java PLC4X bridge is a
    real implementation behind this contract, not a new core protocol dependency.
-4. Preserve existing OPC UA/Modbus/MQTT channel identity codes and canonical addresses.
-   For protocols outside those fixed codes, reserve additive `External = 4`, with
-   canonical address text `v1:<length>:<protocol-id><address>`. Length is the canonical
-   unsigned decimal UTF-8 byte length of protocol-id, without leading zeroes;
-   protocol-id is a nonempty lowercase ASCII namespace using letters/digits/dot/hyphen;
-   address is the remaining exact nonempty adapter-canonical address. The length
-   boundary, not delimiter splitting inside an address, separates the two. Keep
-   the existing bounded ChannelAddress envelope. Reject ambiguous/noncanonical forms.
-   Do not include adapter implementation ID
-   in ChannelId. Old encodings/hashes remain byte-identical. Readers lacking the new
-   code fail explicitly; independent known-answer vectors must prove the extension.
-   New external origin binding includes package/config identity so unqualified
-   replacement observations cannot satisfy a legacy gateway's readback binding.
-   Native origins remain unchanged; no implicit write permission follows.
+4. Every channel has a device, an open adapter-declared text identifier, an exact
+   adapter-canonical address and a neutral payload encoding. Channel IDs and source
+   origins hash length-prefixed adapter text rather than a host protocol code.
+   There is no special external-address envelope. Adapters interpret their own
+   names, quality codes and native values; shared consumers receive neutral data.
+   Installed origin binding additionally includes package/configuration identity;
+   no implicit write permission follows from registration or collection.
+
 5. Add pure versioned ContextModel/ContextBinding contracts with stable entity/field
    IDs, typed constraints, units and relationships. First interoperable import is
    the strict documented JSON Schema subset in r2; unsupported semantics are refused.

@@ -1,4 +1,4 @@
-//! Weft's compacted view (ADR 0018, M6 step 5): per state topic, the latest
+//! Kokonoe's compacted view (ADR 0018, M6 step 5): per state topic, the latest
 //! sealed value or gap, rebuilt from the log. Broker-agnostic, no I/O.
 //!
 //! The view decides `retain`. A record is retained only when it becomes the
@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use crate::id::SeqId;
-use crate::weft_payload::{Latest, replaces_latest};
+use crate::kokonoe_payload::{Latest, replaces_latest};
 
 /// The latest message of one state topic.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,8 +116,8 @@ impl CompactedView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kokonoe_payload::Origin;
     use crate::time::TimestampMs;
-    use crate::weft_payload::Origin;
 
     fn s(n: u64) -> SeqId {
         SeqId::new(n).unwrap_or_else(|_| unreachable!())
@@ -137,7 +137,7 @@ mod tests {
         }
     }
 
-    const T: &str = "weft/a/state";
+    const T: &str = "kokonoe/a/state";
 
     #[test]
     fn resume_from_record_1_does_not_move_the_retained_value_backwards() {
@@ -159,8 +159,8 @@ mod tests {
         let mut view = CompactedView::new();
         view.observe(T, s(5), Some(live(50)), b"5");
         // Another topic's record 4, redelivered after record 5 was seen.
-        assert!(!view.retains("weft/b/state", s(4), &live(40)));
-        assert!(view.retains("weft/b/state", s(6), &live(40)));
+        assert!(!view.retains("kokonoe/b/state", s(4), &live(40)));
+        assert!(view.retains("kokonoe/b/state", s(6), &live(40)));
     }
 
     #[test]

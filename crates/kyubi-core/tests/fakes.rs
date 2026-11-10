@@ -10,14 +10,14 @@ use kyubi_core::testing::{
 };
 use kyubi_core::{
     BoxFuture, ChannelAddress, DataGap, DeviceId, GapCause, Limit, LogReplay, LogStore, MonoNs,
-    Payload, PayloadEncoding, Protocol, RawReading, Record, RowReader, RunId, SeqId, Source,
-    SourceChannel, SourceError, SourceEvent, TimestampMs,
+    Payload, PayloadEncoding, RawReading, Record, RowReader, RunId, SeqId, Source, SourceChannel,
+    SourceError, SourceEvent, TimestampMs,
 };
 
 fn channel() -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("plc-salts-01").unwrap(),
-        protocol: Protocol::Modbus,
+        adapter: "fixture-b".into(),
         address: ChannelAddress::new("40001").unwrap(),
         encoding: PayloadEncoding::U16Be,
     }

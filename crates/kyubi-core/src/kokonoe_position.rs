@@ -1,4 +1,4 @@
-//! Weft's persisted position (ADR 0018, Delivery; M6 step 4).
+//! Kokonoe's persisted position (ADR 0018, Delivery; M6 step 4).
 //!
 //! The position is the highest `seq` whose whole prefix has been handled:
 //! published and `PUBACK`ed, or not published at all. It advances only over
@@ -45,14 +45,14 @@ pub enum PositionError {
     WrongLog,
 }
 
-/// Weft's position in one log.
+/// Kokonoe's position in one log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WeftPosition {
+pub struct KokonoePosition {
     log_fingerprint: Hash32,
     acked: Option<SeqId>,
 }
 
-impl WeftPosition {
+impl KokonoePosition {
     /// The position in `log` after `acked` (`None`: nothing handled yet).
     pub fn new(log: &LogId, acked: Option<SeqId>) -> Self {
         Self {
@@ -163,7 +163,7 @@ impl AckTracker {
         self.inflight.iter().filter(|(_, acked)| !acked).count()
     }
 
-    /// Registers `seq` as read. `published` is false for a record Weft does
+    /// Registers `seq` as read. `published` is false for a record Kokonoe does
     /// not publish, which counts as acknowledged at once. Ids must rise;
     /// gaps between them are allowed (an id the log does not hold).
     pub fn register(&mut self, seq: SeqId, published: bool) -> Result<(), OutOfOrder> {
@@ -219,16 +219,16 @@ mod tests {
     fn round_trips() {
         let log = sample_log();
         for acked in [None, Some(s(1)), Some(s(u64::MAX))] {
-            let p = WeftPosition::new(&log, acked);
-            assert_eq!(WeftPosition::from_bytes(&p.to_bytes(), &log), Ok(p));
+            let p = KokonoePosition::new(&log, acked);
+            assert_eq!(KokonoePosition::from_bytes(&p.to_bytes(), &log), Ok(p));
         }
     }
 
     #[test]
     fn resume_is_after_the_position() {
         let log = sample_log();
-        assert_eq!(WeftPosition::new(&log, None).resume_from(), SeqId::FIRST);
-        assert_eq!(WeftPosition::new(&log, Some(s(7))).resume_from(), s(8));
+        assert_eq!(KokonoePosition::new(&log, None).resume_from(), SeqId::FIRST);
+        assert_eq!(KokonoePosition::new(&log, Some(s(7))).resume_from(), s(8));
     }
 
     #[test]

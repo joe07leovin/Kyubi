@@ -1,6 +1,6 @@
 [package]
 name = "kyubi-mqtt"
-description = "MQTT adapter for Weft (WeftTransport over rumqttc, ADR 0018)."
+description = "MQTT adapter for Kokonoe (KokonoeTransport over rumqttc, ADR 0018)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

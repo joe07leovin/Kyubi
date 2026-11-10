@@ -69,7 +69,7 @@ def run(out, binary, gateway):
             except OSError:
                 return False
         until(broker_ready, "broker")
-        sub = subprocess.Popen([tool("mosquitto_sub"), *connection("observer"), "-q", "1", "-t", "kyubi-result/#", "-t", "weft/#", "-F", "%t %p"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        sub = subprocess.Popen([tool("mosquitto_sub"), *connection("observer"), "-q", "1", "-t", "kyubi-result/#", "-t", "kokonoe/#", "-F", "%t %p"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         processes.append(sub)
         def pump():
             for line in sub.stdout:
@@ -80,7 +80,7 @@ def run(out, binary, gateway):
                     pass
         threading.Thread(target=pump, daemon=True).start()
         start("collector", [str(binary), "--config", str(out/"channels.toml"), "run"])
-        baseline = receive(lambda t,d: t.startswith("weft/") and d.get("quality") == "good" and "value" in d, "first durable Source/Weft value")
+        baseline = receive(lambda t,d: t.startswith("kokonoe/") and d.get("quality") == "good" and "value" in d, "first durable Source/Kokonoe value")
         original = int(baseline["value"])
         digest = json.loads(subprocess.check_output([str(gateway), "--config", str(out/"gateway.toml"), "--describe"],env=env,text=True))["policyDigest"]
         start("gateway", [str(gateway), "--config", str(out/"gateway.toml")])
@@ -100,15 +100,15 @@ def run(out, binary, gateway):
         approvals = "\n".join(json.dumps(dict(id=i,policy_digest=digest)) for i in ("roundtrip-1","competing-2"))+"\n"
         subprocess.run([tool("mosquitto_pub"), *connection("operator-b"), "-q", "1", "-t", "kyubi-command/return-demo/operator-b/approve", "-l"], input=approvals, text=True, capture_output=True, check=True, timeout=5)
         # Consume interleaved receipts without depending on scheduler ordering.
-        got_busy, got_confirmed, got_weft = False,False,False
+        got_busy, got_confirmed, got_kokonoe = False,False,False
         deadline = time.monotonic()+20
-        while not (got_busy and got_confirmed and got_weft):
+        while not (got_busy and got_confirmed and got_kokonoe):
             data = receive(lambda t,d: True, "confirmation and Busy", timeout=max(.1,deadline-time.monotonic()))
             got_busy |= data.get("id")=="competing-2" and data.get("state")=="Refused(TargetBusy)"
             got_confirmed |= data.get("id")=="roundtrip-1" and data.get("state")=="Confirmed"
-            got_weft |= str(data.get("value"))==str(value) and data.get("quality")=="good"
+            got_kokonoe |= str(data.get("value"))==str(value) and data.get("quality")=="good"
             if time.monotonic()>deadline:
-                raise TimeoutError(f"roundtrip states {(got_busy,got_confirmed,got_weft)}")
+                raise TimeoutError(f"roundtrip states {(got_busy,got_confirmed,got_kokonoe)}")
         changed = True
         publish("consumer-a","request",first)
         duplicate=receive(lambda t,d:d.get("id")=="roundtrip-1" and d.get("duplicate")==True, "idempotent duplicate")
@@ -134,7 +134,7 @@ def run(out, binary, gateway):
             (out/f"verify-{kind}.txt").write_text(check.stdout+check.stderr)
             check.check_returncode()
         (out/"messages.json").write_text(json.dumps(seen,indent=2))
-        print(f"PASS: MQTT -> audited approval -> OPC UA -> raw WAL -> Weft -> MQTT confirmation; competing user Busy; duplicate no rewrite; live retained refused; restored {original}; both logs verify. Evidence: {out}")
+        print(f"PASS: MQTT -> audited approval -> OPC UA -> raw WAL -> Kokonoe -> MQTT confirmation; competing user Busy; duplicate no rewrite; live retained refused; restored {original}; both logs verify. Evidence: {out}")
     finally:
         for p in reversed(processes):
             if p.poll() is None:

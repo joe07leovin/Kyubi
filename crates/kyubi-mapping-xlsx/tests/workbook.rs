@@ -75,6 +75,7 @@ fn row(
         batch_role: String::new(),
         status: status.into(),
         display_name: format!("Orig {signal}"),
+        tag_name: kyubi_connectors::opcua::tag_name(address).to_owned(),
         equipment_class: if equipment.starts_with("pump") {
             "pump".into()
         } else {
@@ -139,6 +140,7 @@ fn sample() -> Vec<RawMappingRow> {
             row: 9,
             device: "opc-plc".into(),
             address: "nsu=x;s=E".into(),
+            tag_name: "E".into(),
             status: "suggested".into(),
             ..RawMappingRow::default()
         },

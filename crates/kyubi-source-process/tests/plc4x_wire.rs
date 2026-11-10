@@ -80,7 +80,6 @@ async fn actual_plc4x_modbus_driver_through_rust_host_matches_independent_regist
     let channel = WireChannel {
         protocol: WireProtocol {
             namespace: "modbus-tcp".into(),
-            code: 4,
         },
         address: "4x00001:UINT".into(),
         encoding: "u16be".into(),

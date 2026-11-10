@@ -88,7 +88,7 @@ def run(binary, out):
     os.chown(broker,-1,pwd.getpwuid(os.stat(broker).st_uid).pw_gid)
     subprocess.run([commands["mosquitto_passwd"], "-c", "-b", str(passwd), "kyubi", "kyubi-dev"], check=True)
     subprocess.run([commands["mosquitto_passwd"], "-b", str(passwd), "kairos", "kairos-dev"], check=True)
-    shutil.copyfile(ROOT/"docs/weft/acl", broker/"acl")
+    shutil.copyfile(ROOT/"docs/kokonoe/acl", broker/"acl")
     config = broker/"mosquitto.conf"
     config.write_text(f"listener {broker_port} 127.0.0.1\nallow_anonymous false\npassword_file {passwd}\nacl_file {broker/'acl'}\npersistence false\n")
     env = dict(os.environ, TERM="xterm-256color", LANG="en_US.UTF-8", NO_COLOR="1", KYUBI_MQTT_PASSWORD="kyubi-dev")
@@ -170,7 +170,7 @@ def run(binary, out):
         assert "unit u200" in tree and "unit u300" in tree
         sub_master,sub_slave=pty.openpty()
         tty.setraw(sub_slave)
-        subscriber = subprocess.Popen([commands["mosquitto_sub"], "-d", "-h", "127.0.0.1", "-p", str(broker_port), "-u", "kairos", "-P", "kairos-dev", "-t", "weft/#", "-t", "spBv1.0/plant/#", "-F", "%t %p"], stdout=sub_slave, stderr=sub_slave)
+        subscriber = subprocess.Popen([commands["mosquitto_sub"], "-d", "-h", "127.0.0.1", "-p", str(broker_port), "-u", "kairos", "-P", "kairos-dev", "-t", "kokonoe/#", "-t", "spBv1.0/plant/#", "-F", "%t %p"], stdout=sub_slave, stderr=sub_slave)
         os.close(sub_slave)
         subscriber.stdout=os.fdopen(sub_master,"rb",buffering=0)
         ready(subscriber, b"SUBACK", out/"subscriber-start.log")
@@ -208,7 +208,7 @@ def run(binary, out):
         topics = set()
         phases = set()
         for line in raw.splitlines():
-            if line.startswith(b"weft/"):
+            if line.startswith(b"kokonoe/"):
                 topic, _, payload = line.partition(b" ")
                 json.loads(payload)
                 topics.add(topic.decode())

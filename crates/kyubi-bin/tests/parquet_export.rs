@@ -3,8 +3,7 @@
 
 use kyubi_core::{
     ChannelAddress, DataGap, DeviceId, GapCause, LogStore, MonoNs, Payload, PayloadEncoding,
-    Protocol, QualityClass, RawReading, Record, RunId, SeqId, SourceChannel, SourceQuality,
-    TimestampMs,
+    QualityClass, RawReading, Record, RunId, SeqId, SourceChannel, SourceQuality, TimestampMs,
     testing::{RecordingAlarms, sample_log},
 };
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter, framed_len, header::SEGMENT_HEADER_LEN};
@@ -31,7 +30,7 @@ async fn exports_only_acknowledged_sealed_segments_and_rebuilds_the_same_file() 
     let log = temp.path().join("raw");
     let channel = SourceChannel {
         device: DeviceId::new("fixture").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "opcua".into(),
         address: ChannelAddress::new("s=temperature").unwrap(),
         encoding: PayloadEncoding::I64Be,
     };

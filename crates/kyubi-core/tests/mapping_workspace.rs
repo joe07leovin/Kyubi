@@ -6,14 +6,12 @@ use kyubi_core::mapping_revision::ExportMetadata;
 use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::mapping_schema::{MappingSchema, Standard, Standards};
 use kyubi_core::mapping_workspace::*;
-use kyubi_core::{
-    ChannelAddress, DeviceId, Isa95Segment, PayloadEncoding, Protocol, SourceChannel,
-};
+use kyubi_core::{ChannelAddress, DeviceId, Isa95Segment, PayloadEncoding, SourceChannel};
 
 fn channel(unit: &str, signal: &str) -> SourceChannel {
     SourceChannel {
         device: DeviceId::new("batch-plc").unwrap(),
-        protocol: Protocol::OpcUa,
+        adapter: "fixture-a".into(),
         address: ChannelAddress::new(format!("nsu=urn:batch;s={unit}.{signal}")).unwrap(),
         encoding: PayloadEncoding::F64Be,
     }

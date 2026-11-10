@@ -89,8 +89,8 @@ impl CommandContext {
 }
 
 /// One protocol-neutral Int16 command. The first value type is intentionally
-/// narrow; adapters validate and encode native addresses and values. No OPC UA
-/// namespace, MQTT topic or Modbus register syntax is interpreted here.
+/// narrow; adapters validate and encode native addresses and values. No source
+/// namespace, MQTT topic or secondary source register syntax is interpreted here.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CommandRequest {
     id: CommandId,

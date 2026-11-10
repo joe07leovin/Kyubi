@@ -18,7 +18,7 @@ for line in sys.stdin:
     if kind == "describe":
         result = {"kind": "described", "id": "source-fixture", "version": "1.0.0",
                   "capabilities": ["read", "browse"],
-                  "protocols": [{"namespace": "fixture", "code": 4}]}
+                  "protocols": [{"namespace": "fixture"}]}
     elif kind == "open":
         channels = operation["channels"]
         result = {"kind": "opened"}

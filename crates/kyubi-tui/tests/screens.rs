@@ -260,7 +260,7 @@ fn header_counts_labels_and_responsive_columns_are_consistent() {
         assert!(text.contains(label), "{label}");
     }
     for old in [
-        "WEFT",
+        "KOKONOE",
         "Sources > Mapping",
         "suggested",
         "approved",

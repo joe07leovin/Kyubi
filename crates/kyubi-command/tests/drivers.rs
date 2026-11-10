@@ -2,18 +2,17 @@
 #![allow(clippy::unwrap_used)]
 use kyubi_command::*;
 use kyubi_core::testing::command as f;
-use kyubi_core::{BoxFuture, DeviceId, Protocol};
+use kyubi_core::{BoxFuture, DeviceId};
 struct FakeDriver {
     device: DeviceId,
-    protocol: Protocol,
+    adapter: String,
     outcome: WriteOutcome,
     calls: usize,
 }
 impl WriteDriver for FakeDriver {
     fn write<'a>(&'a mut self, command: &'a NativeWrite) -> BoxFuture<'a, WriteOutcome> {
         Box::pin(async move {
-            if command.target().device != self.device || command.target().protocol != self.protocol
-            {
+            if command.target().device != self.device || command.target().adapter != self.adapter {
                 return WriteOutcome::NotSent(NotSentReason::UnsupportedTarget);
             }
             self.calls += 1;
@@ -27,13 +26,13 @@ async fn interchangeable_drivers_have_independent_failures_and_receive_no_coordi
         NativeWrite::from_request(&f::request("id"), WriteTimeout::from_millis(500).unwrap());
     let mut failing = FakeDriver {
         device: f::target().device,
-        protocol: Protocol::OpcUa,
+        adapter: f::target().adapter,
         outcome: WriteOutcome::Uncertain,
         calls: 0,
     };
     let mut other_target = f::target();
     other_target.device = DeviceId::new("healthy-device").unwrap();
-    other_target.protocol = Protocol::Modbus;
+    other_target.adapter = "modbus".into();
     let request = kyubi_core::command::CommandRequest::new(
         kyubi_core::command::CommandId::new("other").unwrap(),
         other_target.clone(),
@@ -45,7 +44,7 @@ async fn interchangeable_drivers_have_independent_failures_and_receive_no_coordi
         NativeWrite::from_request(&request, WriteTimeout::from_millis(500).unwrap());
     let mut healthy = FakeDriver {
         device: other_target.device,
-        protocol: Protocol::Modbus,
+        adapter: "modbus".into(),
         outcome: WriteOutcome::Accepted(NativeStatus::new(0)),
         calls: 0,
     };
@@ -69,7 +68,7 @@ async fn a_driver_rejects_foreign_targets_without_a_native_attempt() {
         NativeWrite::from_request(&f::request("id"), WriteTimeout::from_millis(1).unwrap());
     let mut driver = FakeDriver {
         device: DeviceId::new("other-device").unwrap(),
-        protocol: Protocol::Modbus,
+        adapter: "modbus".into(),
         outcome: WriteOutcome::Accepted(NativeStatus::new(0)),
         calls: 0,
     };

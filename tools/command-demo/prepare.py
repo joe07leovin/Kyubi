@@ -39,10 +39,10 @@ def prepare(out, broker_port=18840, plc_port=50000):
     (out / "env.sh").chmod(0o600)
     (out / "kill-switch").write_text("off\n")
     (out / "user").write_text("reader\n")
-    acl = "user gateway\ntopic read kyubi-command/return-demo/+/+\ntopic write kyubi-result/return-demo/+\n\nuser reader\ntopic write weft/#\ntopic write weft-meta/#\ntopic write spBv1.0/#\ntopic read spBv1.0/plant/NCMD/return-demo\n"
+    acl = "user gateway\ntopic read kyubi-command/return-demo/+/+\ntopic write kyubi-result/return-demo/+\n\nuser reader\ntopic write kokonoe/#\ntopic write kokonoe-meta/#\ntopic write spBv1.0/#\ntopic read spBv1.0/plant/NCMD/return-demo\n"
     for user in ("consumer-a", "consumer-c"):
         acl += f"\nuser {user}\ntopic write kyubi-command/return-demo/{user}/request\ntopic read kyubi-result/return-demo/{user}\n"
-    acl += "\nuser operator-b\ntopic write kyubi-command/return-demo/operator-b/approve\ntopic read kyubi-result/return-demo/#\n\nuser observer\ntopic read kyubi-result/return-demo/#\ntopic read weft/#\ntopic read weft-meta/#\n"
+    acl += "\nuser operator-b\ntopic write kyubi-command/return-demo/operator-b/approve\ntopic read kyubi-result/return-demo/#\n\nuser observer\ntopic read kyubi-result/return-demo/#\ntopic read kokonoe/#\ntopic read kokonoe-meta/#\n"
     (out / "acl").write_text(acl)
     (out / "mosquitto.conf").write_text(f"listener {broker_port} 127.0.0.1\nallow_anonymous false\npassword_file {out/'passwd'}\nacl_file {out/'acl'}\npersistence false\n")
     (out / "channels.toml").write_text(f'''[edge]
@@ -60,15 +60,15 @@ publishing_interval_ms = 1000
 [[opcua.device.channel]]
 node = {q(ADDRESS)}
 encoding = "i16be"
-[weft]
+[kokonoe]
 enabled = true
 publish_unmapped = true
 sparkplug_group = "plant"
 sparkplug_edge_node = "return-demo"
-[[weft.broker]]
+[[kokonoe.broker]]
 host = "127.0.0.1"
 port = {broker_port}
-[weft.credentials]
+[kokonoe.credentials]
 username_file = {q(str(out/'user'))}
 password_env = "KYUBI_MQTT_PASSWORD"
 ''')

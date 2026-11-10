@@ -19,7 +19,7 @@ pub struct Delivery {
 #[derive(Debug, thiserror::Error)]
 #[error("command MQTT transport failed")]
 pub struct TransportError;
-/// Independent gateway connection, separate from all Weft publishers.
+/// Independent gateway connection, separate from all Kokonoe publishers.
 pub struct CommandMqtt {
     client: AsyncClient,
     events: EventLoop,

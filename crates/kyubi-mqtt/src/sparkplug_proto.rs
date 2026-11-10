@@ -1,9 +1,9 @@
 //! Sparkplug B protobuf types (ADR 0018, M6 step 7), hand-derived with
 //! `prost` from `sparkplug_b.proto` (Eclipse Tahu; vendored in
-//! `tests/fixtures/sparkplug/`). Only the fields Weft writes are declared;
+//! `tests/fixtures/sparkplug/`). Only the fields Kokonoe writes are declared;
 //! the rest (metadata, datasets, templates, extensions) are skipped on decode.
 
-use kyubi_core::weft_sparkplug::{self as sp, MetricValue, PropertyValue as SpProp};
+use kyubi_core::kokonoe_sparkplug::{self as sp, MetricValue, PropertyValue as SpProp};
 use prost::Message;
 
 /// `Payload`.
@@ -114,7 +114,7 @@ pub struct PropertyValue {
 
 /// `Payload.PropertyValue` nested types.
 pub mod property_value {
-    /// The `value` oneof (the variants Weft writes).
+    /// The `value` oneof (the variants Kokonoe writes).
     #[derive(Clone, PartialEq, prost::Oneof)]
     pub enum Value {
         /// `int_value`.

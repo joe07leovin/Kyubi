@@ -19,7 +19,6 @@ import org.apache.plc4x.java.api.types.PlcResponseCode;
 /** A read-only driver bridge. No WAL, host retry, credentials or command engine. */
 public final class Main implements AutoCloseable {
     static final int SOURCE_VERSION = 1;
-    static final int EXTERNAL_PROTOCOL = 4;
     static final int QUALITY_GOOD = 1;
     private final Frames frames;
     private final PlcDriverManager drivers = PlcDriverManager.getDefault();
@@ -64,7 +63,7 @@ public final class Main implements AutoCloseable {
             result.putArray("capabilities").add("read");
             var protocols = result.putArray("protocols");
             for (String code : drivers.getProtocolCodes().stream().sorted().toList()) {
-                protocols.addObject().put("namespace", code).put("code", EXTERNAL_PROTOCOL);
+                protocols.addObject().put("namespace", code);
             }
             return result;
         }
@@ -90,11 +89,8 @@ public final class Main implements AutoCloseable {
             var addresses = new HashSet<String>();
             for (JsonNode channel : channels) {
                 fields(channel, Set.of("protocol", "address", "encoding"));
-                fields(channel.path("protocol"), Set.of("namespace", "code"));
+                fields(channel.path("protocol"), Set.of("namespace"));
                 if (!channel.path("protocol").path("namespace").asText().equals(namespace)
-                    || !channel.path("protocol").path("code").isIntegralNumber()
-                    || !channel.path("protocol").path("code").canConvertToInt()
-                    || channel.path("protocol").path("code").intValue() != EXTERNAL_PROTOCOL
                     || !channel.path("address").isTextual()
                     || channel.path("address").asText().isBlank()
                     || !addresses.add(channel.path("address").asText())) {

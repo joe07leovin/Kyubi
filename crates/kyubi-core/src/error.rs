@@ -6,9 +6,6 @@ use crate::log::LogId;
 /// A value rejected when constructing a domain newtype.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValueError {
-    /// External protocol/address boundary is malformed or noncanonical.
-    #[error("invalid external protocol address")]
-    InvalidExternalAddress,
     /// Source declaration uses an unknown representation or malformed namespace.
     #[error("invalid installed source declaration")]
     InvalidAdapterSource,
@@ -309,9 +306,9 @@ pub enum ReadError {
     Corrupt(#[from] EnvelopeError),
 }
 
-/// Failure of a [`WeftTransport`](crate::ports::WeftTransport) (ADR 0018).
+/// Failure of a [`KokonoeTransport`](crate::ports::KokonoeTransport) (ADR 0018).
 #[derive(Debug, thiserror::Error)]
-pub enum WeftTransportError {
+pub enum KokonoeTransportError {
     /// The adapter's broker failover list is empty.
     #[error("no broker configured")]
     NoBrokers,

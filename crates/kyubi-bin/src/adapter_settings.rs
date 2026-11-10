@@ -145,7 +145,7 @@ pub(crate) fn collection_settings() -> Result<std::collections::BTreeMap<String,
         RegisteredSettings {
             file: None,
             owner: Box::new(kyubi_mqtt::MqttSettingsOwner),
-            probe: crate::run_weft::probe_settings,
+            probe: crate::run_kokonoe::probe_settings,
         },
         RegisteredSettings {
             file: None,
