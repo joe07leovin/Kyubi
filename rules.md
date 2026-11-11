@@ -2,6 +2,8 @@
 
 1. Read WANT.md and your task file in tasks/. Work only on that task.
 2. Make the smallest change that works. No new docs, stories or diagrams unless the task says so.
+   The old story/design/approval process (AI_PLAYBOOK, long AGENTS.md) is retired; ignore any copy.
+   The task Brief is the design; start building once its status is BRIEF or REDO.
 3. Never break the "Never break" list in WANT.md.
 4. Windows/PowerShell, pinned toolchain. Set CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2,
    KYUBI_SKIP_DOCKER_TESTS=1, KYUBI_TEST_PLUGIN_PYTHON=<path to python.exe>. Run cargo fmt --check, clippy -D warnings on touched crates,
