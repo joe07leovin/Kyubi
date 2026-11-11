@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: STUCK
+Status: REDO
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -114,3 +114,15 @@ Recommended decision (one more build, data and scorer only):
    shows (which path segment is the area, the unit, the equipment), compared after the same
    normalisation the mapping uses. Coverage terms apply only to machine, quantity and unit.
 2. Keep the r2 styles and Rieth as they are. Regenerate baseline.json and gaps.txt.
+
+Owner decision (r3, 2026-11-11): approved, REDO. Do the two recommended steps above and
+nothing else:
+1. Place and asset answers = the spelling that set shows for that tag, compared after the
+   mapping's own normalisation; the scored question is which path segment is the area, the
+   unit and the equipment. A flat-path style has no place answer: leave those cells unlabelled.
+   Coverage terms are used only for machine, quantity and unit; remove the place and asset
+   entries from coverage.toml. Mess (typo, abbreviation, second language) changes the shown
+   spelling, and the answer follows the shown spelling.
+2. Keep the r2 styles and Rieth. Regenerate baseline.json and gaps.txt. Tests: a style that
+   renames a place still scores right when the pre-fill returns the shown name in the right
+   field, and wrong when it puts it in another field. All Checks unchanged.
