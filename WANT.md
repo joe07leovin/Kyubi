@@ -79,6 +79,12 @@ reading the value back.
     Foundation nodesets, MS OPC PLC, DEXPI if it has instrument tags; never SWaT/WADI, HAI,
     BATADAL). Schema, naming and dictionary are scored together (right / wrong / unsure),
     including all-empty; a baseline and a gap list come out
+2a3a3a. Context, fill the gaps: the bench splits its sets into study and unseen (another seed,
+    at least one style and one world nobody reads while filling; no gap tokens are printed for
+    unseen sets). Missing machine kinds, measures, place spellings and signal words from the
+    study gap list go into a draft naming pack and a draft dictionary beside the shipped ones
+    (shipped files and their goldens unchanged). Proof: on the unseen sets right goes up and
+    wrong does not. Everything added stays DRAFT until the OT review in 2a3a4
 2a3a3b. Context, dictionary as data: the dictionary becomes packs like schema and naming
     (ONT-001 is only a sample). One small sentence grammar, every word from tables: `<kind>
     <verb> <what> [if it has <part or measure>]`, plus `is a` and `has part`; verbs must have /
