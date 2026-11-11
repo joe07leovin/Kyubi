@@ -309,36 +309,12 @@ pub enum ReadError {
     Corrupt(#[from] EnvelopeError),
 }
 
-/// Failure of a [`KokonoeTransport`](crate::ports::KokonoeTransport) (ADR 0018).
-#[derive(Debug, thiserror::Error)]
-pub enum KokonoeTransportError {
-    /// The adapter's broker failover list is empty.
-    #[error("no broker configured")]
-    NoBrokers,
-    /// A transport setting is out of range.
-    #[error("invalid transport config: {0}")]
-    InvalidConfig(&'static str),
-    /// Every broker in the failover list refused the connection.
-    #[error("every broker in the failover list refused the connection")]
-    AllBrokersUnreachable,
-    /// A broker in the failover list is configured for TLS but the adapter
-    /// has no TLS material, or the broker rejected it.
-    #[error("TLS configuration rejected")]
-    Tls(#[source] AdapterError),
-    /// Closing the connection failed.
-    #[error("disconnect failed")]
-    Disconnect(#[source] AdapterError),
-    /// `publish` was called before `connect` or after `disconnect`.
-    #[error("not connected")]
-    NotConnected,
-    /// The adapter could not queue the publish.
-    #[error("publish failed")]
-    Publish(#[source] AdapterError),
-}
-
 /// Failure of a [`Sink`](crate::ports::Sink) that it cannot recover from.
 #[derive(Debug, thiserror::Error)]
 pub enum SinkError {
+    /// Destination did not confirm an orderly delivery or shutdown.
+    #[error("destination confirmation failed")]
+    Delivery(#[source] AdapterError),
     /// The Sink's own position store failed beyond retrying.
     #[error("sink position store failed")]
     Position(#[source] AdapterError),

@@ -18,7 +18,8 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use kyubi_core::{KokonoeTransport, LogReplay, SeqId};
+use crate::KokonoeTransport;
+use kyubi_core::{LogReplay, SeqId};
 use tokio::time::{sleep, timeout};
 
 use crate::publisher::{KokonoeEncoder, KokonoePublisher};

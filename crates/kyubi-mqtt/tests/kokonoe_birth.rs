@@ -8,13 +8,13 @@ use std::time::Duration;
 use async_trait::async_trait;
 use kyubi_core::testing::{InMemoryLogStore, sample_log};
 use kyubi_core::{
-    ChannelAddress, DataGap, DeviceId, Envelope, GapCause, KokonoeTransport, KokonoeTransportError,
-    LogStore, MonoNs, Payload, PayloadEncoding, PublishToken, RawReading, Record, RunId,
-    SourceChannel, TimestampMs, status_json,
+    ChannelAddress, DataGap, DeviceId, Envelope, GapCause, LogStore, MonoNs, Payload,
+    PayloadEncoding, RawReading, Record, RunId, SourceChannel, TimestampMs,
 };
 use kyubi_mqtt::{
     KokonoePublisher, OutgoingMessage, PositionFile, PublisherConfig, PublisherConfigError,
 };
+use kyubi_mqtt::{KokonoeTransport, KokonoeTransportError, PublishToken, status_json};
 
 const STATE: &str = "kokonoe/t/state";
 const STATUS: &str = "kokonoe-meta/e/_status";

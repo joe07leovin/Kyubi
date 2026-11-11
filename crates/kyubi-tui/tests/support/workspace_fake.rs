@@ -12,7 +12,7 @@ pub fn draft() -> MappingWorkspace {
     let sources = (0..4)
         .map(|i| SourceChannel {
             device: DeviceId::new("batch-plc").unwrap(),
-            adapter: "opcua".into(),
+            adapter: "fixture-adapter".into(),
             address: ChannelAddress::new(format!(
                 "nsu=urn:line;s=U{}.TK201.{}",
                 if i < 2 { 200 } else { 300 },
@@ -355,7 +355,7 @@ impl WorkspaceIo for Fake {
             .unwrap_or_else(|| {
                 vec![WorkspaceConnection {
                     id: DeviceId::new("batch-plc").unwrap(),
-                    description: "OPC UA configured".into(),
+                    description: "Fixture adapter configured".into(),
                 }]
             })
     }

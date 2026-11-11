@@ -62,7 +62,7 @@ pub fn snapshot() -> Snapshot {
         faces: vec![
             FaceStatus {
                 name: "json".into(),
-                broker: Some(BrokerAddr::new("127.0.0.1", 18830, false).unwrap()),
+                broker: Some("fixture-destination".into()),
                 link: Some(LinkSample {
                     state: LinkState::Up,
                     at,
@@ -74,7 +74,7 @@ pub fn snapshot() -> Snapshot {
                 diagnostic: None,
             },
             FaceStatus {
-                name: "sparkplug".into(),
+                name: "secondary".into(),
                 broker: None,
                 link: Some(LinkSample {
                     state: LinkState::Connecting,

@@ -23,3 +23,6 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.kyubi]
+package = true

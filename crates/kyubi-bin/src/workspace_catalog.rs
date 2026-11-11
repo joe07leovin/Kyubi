@@ -186,6 +186,7 @@ pub(super) fn fixture() -> (tempfile::TempDir, std::path::PathBuf, Collection) {
         settings: [("opaque-option".into(), format!("option-for-{address}"))].into(),
     };
     let source = InstalledConnection {
+        resource: kyubi_core::adapter::ResourceKind::Signals,
         id: "package-source".into(),
         adapter: "catalogue-fixture".into(),
         version: "1.0.0".into(),

@@ -69,6 +69,7 @@ async fn iec104_package_passes_unchanged_shared_suite() {
     };
     let definition = SourceDefinition {
         connection: InstalledConnection {
+            resource: kyubi_core::adapter::ResourceKind::Signals,
             id: "reference-104".into(),
             adapter: manifest.id,
             version: manifest.version,

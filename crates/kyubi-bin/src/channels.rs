@@ -37,7 +37,7 @@ pub struct Channels {
     pub dedupe_skew: Duration,
     /// Whether the existing connection file explicitly owns this override.
     pub dedupe_override: bool,
-    /// `[kokonoe]` when `enabled = true` (ADR 0018); `None` means Kokonoe is off.
+    /// Enabled installed delivery connections; `None` means publishing is off.
     pub kokonoe: Option<crate::kokonoe_config::KokonoeConfig>,
 }
 
@@ -57,7 +57,6 @@ struct ChannelsFile {
     json_ingress: Option<kyubi_ingest_json::server_settings::JsonIngressSettings>,
     #[serde(default)]
     backfill: BackfillSection,
-    kokonoe: Option<crate::kokonoe_config::KokonoeSection>,
 }
 
 /// `[backfill]`.
@@ -174,6 +173,7 @@ impl Channels {
             .into_iter()
             .flatten()
             .collect();
+        let kokonoe = crate::kokonoe_config::destinations(&installed);
         Ok(Self {
             installed,
             installed_channels,
@@ -193,10 +193,7 @@ impl Channels {
                 .map_or(DEFAULT_DEDUPE_SKEW, |ms| {
                     Duration::from_millis(u64::from(ms))
                 }),
-            kokonoe: match file.kokonoe {
-                Some(section) => section.validate()?,
-                None => None,
-            },
+            kokonoe,
         })
     }
 

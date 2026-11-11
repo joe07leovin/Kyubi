@@ -111,6 +111,11 @@ fn show(
     }
     for source in &review.desired.connections {
         if let Some(launch) = launches.iter().find(|l| l.connection.id == source.id) {
+            for field in &launch.package.manifest.setup.fields {
+                if !matches!(field.kind,kyubi_core::connection_setup::SetupValueKind::Reference) {
+                    println!("  {}: {}",field.label,source.settings.values.get(&field.id).map(String::as_str).unwrap_or("not configured"));
+                }
+            }
             for credential in &launch.package.manifest.credentials {
                 println!(
                     "Credential field {}: {} Â· {:?} Â· at most {} value bytes (value hidden)",
@@ -125,6 +130,14 @@ fn show(
                     credential.value_max_bytes
                 );
             }
+        }
+        if source.resource==kyubi_core::adapter::ResourceKind::Sink {
+            println!("Destination {}: {} / {} | requested: {} | package SHA-256: {}",source.id,source.adapter,source.version,source.enabled,source.digest);
+            if let Some(policy)=launches.iter().find(|launch|launch.connection.id==source.id).and_then(|launch|launch.package.manifest.sink.as_ref()).map(|sink|&sink.policy) {
+                println!("  Batch: {} sealed records | in flight: {} | confirmation: {} ms | retry: {} ms | idle maintenance: {} ms",policy.batch_records,policy.in_flight,policy.ack_timeout_ms,policy.retry_ms,policy.idle_ms);
+                println!("  Frame bytes: request {}, response {} | JSON depth {}",policy.request_bytes,policy.response_bytes,policy.json_depth);
+            }
+            continue;
         }
         println!(
             "Source {}: {} / {} Â· {} selected Â· collection {} Â· poll {} ms",
@@ -216,6 +229,7 @@ async fn probe(
     config: &Path,
     launches: Vec<kyubi_config::installed_sources::Launch>,
     trust: bool,
+    credentials: &dyn kyubi_core::credentials::CredentialProvider,
     discovery: Option<(&str, Option<String>)>,
     build: impl FnOnce(
         &Path,
@@ -240,9 +254,21 @@ async fn probe(
     );
     let (alarms, counts, finish, task) =
         crate::run_alarms::start_with_policy(crate::log_view::now, policy.runtime);
+    let admission=Arc::new(kyubi_process::Admission::new(policy.runtime.max_source_workers)?);
     let result = async {
         let mut found = false;
         for launch in launches {
+            if launch.connection.resource == kyubi_core::adapter::ResourceKind::Sink {
+                ensure!(discovery.is_none(), "Delivery packages expose settings validation, not source discovery");
+                if launch.connection.enabled {
+                    let id=launch.connection.id.clone();
+                    let root=std::path::absolute(crate::state::dir(config).join(crate::run_kokonoe::DIR))?;
+                    let (host,_)=crate::run_kokonoe::host(config,launch,credentials,&root,vec![],admission.clone())?;
+                    host.validate().await?;
+                    println!("Validated destination {id}; no records delivered or progress changed.");
+                }
+                continue;
+            }
             if let Some((id, _)) = &discovery {
                 if launch.connection.id != *id { continue; }
                 found = true;
@@ -396,6 +422,7 @@ pub(crate) fn command(
                 kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)
                     .map_err(anyhow::Error::new)?;
             candidate.connections.push(InstalledConnection {
+        resource: package.manifest.resources,
                 id: id.clone(),
                 adapter: adapter.clone(),
                 version: version.clone(),
@@ -432,7 +459,7 @@ pub(crate) fn command(
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?
-                .block_on(probe(config, launches, *trust_runtime, None, build))?;
+                .block_on(probe(config, launches, *trust_runtime, credentials, None, build))?;
         }
         ConnectionsCommand::Discover {
             file,
@@ -448,6 +475,7 @@ pub(crate) fn command(
                     config,
                     launches,
                     *trust_runtime,
+                    credentials,
                     Some((id, cursor.clone())),
                     build,
                 ))?;
@@ -549,7 +577,7 @@ pub(crate) fn command(
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?
-                .block_on(probe(config, launches, *trust_runtime, None, build))?;
+                .block_on(probe(config, launches, *trust_runtime, credentials, None, build))?;
             let (final_review, _, final_text) = review(config, file, credentials)?;
             ensure!(
                 final_review.digest == approved.digest && final_text == text,

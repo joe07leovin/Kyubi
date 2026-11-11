@@ -1,7 +1,7 @@
 //! HTTPS trust import profile for the shared certificate lifecycle.
 use kyubi_security::{CertificateProfile, Encoding, Error, Material};
 use std::path::{Path, PathBuf};
-/// Connection-scoped CA trust, distinct from an exact OPC UA leaf.
+/// Connection-scoped CA trust, distinct from an exact source leaf.
 pub struct HttpsCaProfile {
     binding: String,
     directory: PathBuf,

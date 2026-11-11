@@ -27,6 +27,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
         protocols: vec!["fixture".into()],
         platforms: vec!["portable".into()],
         resources: ResourceKind::Signals,
+        sink: None,
         capabilities: vec![ReadCapability::Read],
         setup: SetupAdapter {
             id: id.into(),
@@ -704,5 +705,124 @@ fn workspace_source_settings_require_exact_review(root: &Path) {
     assert!(
         !root.join("raw").exists(),
         "disabled package must not execute during configuration review"
+    );
+}
+
+#[test]
+fn installed_destination_uses_existing_review_test_apply_and_export_without_engine_registration() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    workspace(root);
+    let package = candidate(root, "delivery-fixture");
+    let script = include_bytes!("../../../testdata/sink_fixture.py");
+    fs::write(package.join("bridge.jar"), script).unwrap();
+    let path = package.join(MANIFEST_FILE);
+    let mut manifest: AdapterManifest =
+        toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    manifest.format_version = kyubi_core::adapter::CREDENTIAL_PACKAGE_VERSION;
+    manifest.contract = kyubi_core::adapter_sink::CONTRACT.into();
+    manifest.resources = ResourceKind::Sink;
+    manifest.capabilities.clear();
+    manifest.sink = Some(kyubi_core::adapter_sink::Declaration {
+        capabilities: [
+            kyubi_core::adapter_sink::Capability::Validate,
+            kyubi_core::adapter_sink::Capability::Deliver,
+        ]
+        .into_iter()
+        .collect(),
+        policy: toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap(),
+    });
+    manifest.files[0].sha256 =
+        kyubi_core::Hash32::from_bytes(Sha256::digest(script).into()).to_string();
+    manifest.files[0].bytes = script.len() as u64;
+    fs::write(path, toml::to_string(&manifest).unwrap()).unwrap();
+    let review: serde_json::Value = serde_json::from_str(&invoke(
+        root,
+        &["review", package.to_str().unwrap(), "--json"],
+        true,
+    ))
+    .unwrap();
+    invoke(
+        root,
+        &[
+            "install",
+            package.to_str().unwrap(),
+            "--confirm",
+            review["review"].as_str().unwrap(),
+            "--trust-code",
+        ],
+        true,
+    );
+    let candidate = root.join("destination.toml");
+    let program = std::env::var("KYUBI_TEST_PLUGIN_PYTHON").unwrap();
+    let connection = |args: &[&str], success| invoke_command(root, "connections", args, success);
+    connection(
+        &[
+            "template",
+            candidate.to_str().unwrap(),
+            "--adapter",
+            "delivery-fixture",
+            "--version",
+            "1.0.0",
+            "--id",
+            "destination",
+            "--program",
+            &program,
+        ],
+        true,
+    );
+    let mut desired: kyubi_core::installed_sources::SourceCandidate =
+        toml::from_str(&fs::read_to_string(&candidate).unwrap()).unwrap();
+    assert_eq!(desired.connections[0].resource, ResourceKind::Sink);
+    desired.connections[0]
+        .settings
+        .values
+        .insert("endpoint".into(), "fixture://destination".into());
+    fs::write(&candidate, toml::to_string(&desired).unwrap()).unwrap();
+    let reviewed = connection(&["review", candidate.to_str().unwrap()], true);
+    let digest = reviewed
+        .lines()
+        .find_map(|line| line.strip_prefix("Review digest: "))
+        .unwrap();
+    assert!(
+        connection(
+            &["test", candidate.to_str().unwrap(), "--trust-runtime"],
+            true
+        )
+        .contains("Validated destination destination")
+    );
+    assert!(
+        !root.join("raw").exists(),
+        "validation never starts ingestion"
+    );
+    connection(
+        &[
+            "apply",
+            candidate.to_str().unwrap(),
+            "--confirm",
+            digest,
+            "--trust-runtime",
+            "--by",
+            "fixture-operator",
+        ],
+        true,
+    );
+    let reopened = root.join("reopened.toml");
+    connection(&["export", reopened.to_str().unwrap()], true);
+    let saved: kyubi_core::installed_sources::SourceCandidate =
+        toml::from_str(&fs::read_to_string(reopened).unwrap()).unwrap();
+    assert_eq!(saved.connections, desired.connections);
+    assert!(
+        connection(
+            &[
+                "apply",
+                candidate.to_str().unwrap(),
+                "--confirm",
+                digest,
+                "--trust-runtime"
+            ],
+            false
+        )
+        .contains("stale")
     );
 }

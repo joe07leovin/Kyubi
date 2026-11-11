@@ -268,7 +268,7 @@ fn shared_review_is_independent_of_wire_protocol_and_address_syntax() {
     for (protocol, address) in [
         ("fixture-a", "nsu=urn:demo;s=Setpoint"),
         ("fixture-b", "holding:40001"),
-        ("mqtt", "plant/p201/setpoint"),
+        ("fixture-c", "plant/p201/setpoint"),
     ] {
         let mut target = f::target();
         target.adapter = protocol.into();

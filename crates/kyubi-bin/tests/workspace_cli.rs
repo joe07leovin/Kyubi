@@ -83,16 +83,34 @@ fn short_commands_expose_existing_save_and_apply_semantics() {
 }
 
 #[test]
-fn component_settings_file_review_binds_exact_bytes_and_rejects_stale_or_invalid_updates() {
-    check_component_file(
-        "kyubi-mqtt-native",
-        &[
-            ("poll_ms", "200", "73"),
-            ("view_rebuild_records", "1024", "2"),
-        ],
-        ("ack_capacity", "256", "1"),
-        "200 → 73 ms",
+fn unavailable_component_cannot_be_used_as_configuration_authority() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("channels.toml");
+    let base = format!(
+        "[edge]\nid='component-file'\nstate_dir={:?}\n",
+        dir.path().join("state")
     );
+    std::fs::write(&config, &base).unwrap();
+    let candidate = dir.path().join("candidate.toml");
+    let output = invoke(
+        dir.path(),
+        dir.path(),
+        &[
+            "--config",
+            config.to_str().unwrap(),
+            "workspace",
+            "settings",
+            "export",
+            "--owner",
+            "uninstalled-delivery",
+            "--out",
+            candidate.to_str().unwrap(),
+        ],
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Settings owner is unavailable"));
+    assert!(!candidate.exists());
+    assert_eq!(std::fs::read_to_string(config).unwrap(), base);
 }
 #[test]
 fn ingress_component_file_uses_shared_review_reopen_and_stale_protection() {

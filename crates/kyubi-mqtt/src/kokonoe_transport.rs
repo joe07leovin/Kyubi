@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use crate::error::ValueError;
+use kyubi_core::error::ValueError;
 
 /// One broker in the adapter's ordered failover list (ADR 0018, Config).
 #[derive(Debug, Clone, PartialEq, Eq)]

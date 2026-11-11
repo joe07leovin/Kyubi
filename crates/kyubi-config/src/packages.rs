@@ -537,6 +537,7 @@ mod tests {
             protocols: vec!["fixture".into()],
             platforms: vec!["portable".into()],
             resources: ResourceKind::Signals,
+            sink: None,
             capabilities: vec![ReadCapability::Read],
             setup: SetupAdapter {
                 id: id.into(),

@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use std::time::Instant;
 
+use crate::{BrokerAddr, KokonoeTransport, KokonoeTransportError, PublishToken};
 use async_trait::async_trait;
-use kyubi_core::{BrokerAddr, KokonoeTransport, KokonoeTransportError, PublishToken};
 use rumqttc::{
     AsyncClient, Event, EventLoop, Incoming, LastWill, MqttOptions, Outgoing, QoS,
     TlsConfiguration, Transport,
@@ -293,7 +293,7 @@ impl KokonoeTransport for MqttKokonoeTransport {
                     Ok(Ok(Event::Incoming(Incoming::ConnAck(ack)))) => {
                         tracing::info!(%broker, session_present = ack.session_present, "kokonoe transport connected");
                         if let Some(observer) = &lock(&self.shared).observer {
-                            observer.broker(broker);
+                            observer.broker(&broker.to_string());
                             observer.link(LinkState::Up);
                         }
                         self.current = index;
@@ -603,7 +603,7 @@ fn spawn_driver(
                         let (host, port) = eventloop.mqtt_options.broker_address();
                         let tls = matches!(eventloop.mqtt_options.transport(), Transport::Tls(_));
                         if let Ok(broker) = BrokerAddr::new(host, port, tls) {
-                            observer.broker(&broker);
+                            observer.broker(&broker.to_string());
                         }
                         observer.link(LinkState::Up);
                     }
@@ -653,7 +653,7 @@ fn spawn_driver(
 mod tests {
     use std::net::TcpListener;
 
-    use kyubi_core::BrokerAddr;
+    use crate::BrokerAddr;
 
     use super::*;
     use crate::builder::MqttKokonoeTransportBuilder;

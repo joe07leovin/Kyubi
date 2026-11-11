@@ -1,0 +1,98 @@
+//! Exercise the native server codec, independently of a package backend.
+#![allow(clippy::unwrap_used)]
+use async_trait::async_trait;
+use kyubi_core::{
+    Envelope, LogId, SeqId,
+    adapter_sink::{DeliveryPolicy, MappingRow, Outcome, Reply},
+    connection_setup::SetupDraft,
+    credentials::CredentialValues,
+};
+use kyubi_sink_process::{
+    Error,
+    server::{self, Backend},
+};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+#[derive(Default)]
+struct Native {
+    opened: bool,
+    maintained: bool,
+    closed: bool,
+}
+#[async_trait]
+impl Backend for Native {
+    async fn validate(&mut self, _: SetupDraft) -> Result<(), Error> {
+        Ok(())
+    }
+    async fn open(
+        &mut self,
+        _: LogId,
+        settings: SetupDraft,
+        _: Vec<MappingRow>,
+        credentials: CredentialValues,
+    ) -> Result<(), Error> {
+        assert_eq!(settings.values["token"], "fixture:token");
+        assert!(
+            credentials
+                .get("token")
+                .is_some_and(|secret| secret.expose() == "PRIVATE-CREDENTIAL-CANARY")
+        );
+        self.opened = true;
+        Ok(())
+    }
+    async fn deliver(&mut self, _: Vec<Envelope>) -> Result<SeqId, Error> {
+        Err(Error::Protocol)
+    }
+    async fn maintain(&mut self) -> Result<(), Error> {
+        self.maintained = true;
+        Ok(())
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        self.closed = true;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn native_server_accepts_private_open_and_correlated_lifecycle_without_echoing_credentials() {
+    let policy: DeliveryPolicy = toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
+    let (client, package) = tokio::io::duplex(4096);
+    let (input, output) = tokio::io::split(package);
+    let task = tokio::spawn(async move {
+        let mut native = Native::default();
+        let result = server::serve(input, output, &mut native, policy).await;
+        (result, native)
+    });
+    let (input, mut output) = tokio::io::split(client);
+    let mut input = BufReader::new(input);
+    let settings = serde_json::json!({"adapter":"fixture", "values":{"token":"fixture:token"}});
+    let operations = [
+        serde_json::json!({"op":"validate", "settings":settings}),
+        serde_json::json!({"op":"open", "log":kyubi_core::testing::sample_log().to_string(), "settings":settings, "mappings":[], "credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}}),
+        serde_json::json!({"op":"maintain"}),
+        serde_json::json!({"op":"close"}),
+    ];
+    let outcomes = [
+        Outcome::Valid {},
+        Outcome::Opened {},
+        Outcome::Maintained {},
+        Outcome::Closed {},
+    ];
+    for (index, (operation, outcome)) in operations.into_iter().zip(outcomes).enumerate() {
+        let id = index as u64 + 1;
+        let request = serde_json::json!({"version":1, "request_id":id, "operation":operation});
+        output
+            .write_all(format!("{request}\n").as_bytes())
+            .await
+            .unwrap();
+        let mut line = String::new();
+        assert!(input.read_line(&mut line).await.unwrap() > 0);
+        assert!(!line.contains("PRIVATE-CREDENTIAL-CANARY"));
+        let reply: Reply = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply.request_id, id);
+        assert_eq!(reply.outcome, outcome);
+    }
+    let (result, native) = task.await.unwrap();
+    result.unwrap();
+    assert!(native.opened && native.maintained && native.closed);
+}

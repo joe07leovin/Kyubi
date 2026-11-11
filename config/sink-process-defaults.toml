@@ -1,0 +1,9 @@
+# Operator-owned ceilings; packages declare their own budgets within these limits.
+batch_records = 1024
+request_bytes = 16777216
+response_bytes = 65536
+in_flight = 1024
+ack_timeout_ms = 120000
+retry_ms = 60000
+idle_ms = 10000
+json_depth = 64

@@ -1,7 +1,7 @@
 //! Status cache adapter and sampler. Dedicated thread: no filesystem work on ingest.
 use anyhow::{Result, anyhow, ensure};
 use kyubi_core::operations::*;
-use kyubi_core::{DeviceId, LogReplay, SeqId, TimestampMs, KokonoePosition};
+use kyubi_core::{DeviceId, LogReplay, SeqId, TimestampMs};
 use kyubi_wal::WalReader;
 use serde_json::{Value, json};
 use std::{
@@ -103,7 +103,7 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
     "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
-    "faces":s.faces.iter().map(|f|json!({"name":f.name,"broker":f.broker.as_ref().map(|b|json!({"host":b.host(),"port":b.port(),"tls":b.tls()})),"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
+    "faces":s.faces.iter().map(|f|json!({"name":f.name,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
 }
 fn number(v: &Value, k: &str) -> Result<u64> {
     v[k].as_u64()
@@ -249,19 +249,13 @@ fn decode(v: &Value) -> Result<Snapshot> {
             .iter()
             .map(|f| {
                 let name = text(f, "name")?;
-                ensure!(matches!(name, "json" | "sparkplug"), "invalid face");
+                ensure!(!name.is_empty() && !name.chars().any(char::is_control), "invalid destination");
                 Ok(FaceStatus {
                     name: name.into(),
                     broker: if f["broker"].is_null() {
                         None
                     } else {
-                        Some(kyubi_core::BrokerAddr::new(
-                            text(&f["broker"], "host")?,
-                            u16::try_from(number(&f["broker"], "port")?)?,
-                            f["broker"]["tls"]
-                                .as_bool()
-                                .ok_or_else(|| anyhow!("invalid TLS flag"))?,
-                        )?)
+                        Some(f["broker"].as_str().ok_or_else(|| anyhow!("invalid destination address"))?.to_owned())
                     },
                     link: link(&f["link"])?,
                     acknowledged: opt_number(f, "acknowledged")?.map(SeqId::new).transpose()?,
@@ -323,18 +317,10 @@ impl Inputs {
             .faces()
             .into_iter()
             .map(|(name, sample)| {
-                let path = self.state.join("kokonoe").join(format!("{name}.position"));
-                let maximum = self.counters.runtime_policy().position_max_bytes.get();
-                let (acknowledged, diagnostic) = match bounded(&path, maximum as u64) {
-                    Ok(bytes) if bytes.len() <= maximum => {
-                        match KokonoePosition::from_bytes(&bytes, self.reader.log()) {
-                            Ok(position) => (position.acked(), None),
-                            Err(e) => (None, Some(format!("untrusted position: {e}"))),
-                        }
-                    }
-                    Ok(_) => (None, Some("position exceeds configured byte budget".into())),
-                    Err(e) => (None, Some(format!("position unavailable: {e}"))),
-                };
+                let acknowledged=sample.acknowledged;
+                let diagnostic = acknowledged.is_none().then(|| {
+                    "No destination-confirmed position observed".to_owned()
+                });
                 let backlog_records = if diagnostic.is_none() {
                     raw_head.and_then(|h| h.get().checked_sub(acknowledged.map_or(0, SeqId::get)))
                 } else {
@@ -766,9 +752,9 @@ mod tests {
         assert_eq!(decode(&encode(&s)).unwrap(), s);
     }
     #[test]
-    fn missing_and_corrupt_face_position_are_not_zero_backlog() {
-        let (dir, _writer, inputs) = fixture();
-        let face = inputs.metrics.face("json");
+    fn unobserved_destination_position_is_not_zero_backlog() {
+        let (_dir, _writer, inputs) = fixture();
+        let face = inputs.metrics.face("destination");
         face.link(LinkState::Up);
         assert_eq!(
             inputs.capture(Phase::Running).faces[0].backlog_records,
@@ -780,15 +766,16 @@ mod tests {
             inputs.capture(Phase::Running).faces[0].puback,
             Some(Duration::from_micros(234))
         );
-        std::fs::create_dir(dir.path().join("kokonoe")).unwrap();
-        std::fs::write(dir.path().join("kokonoe/json.position"), b"bad").unwrap();
         assert!(
             inputs.capture(Phase::Running).faces[0]
                 .diagnostic
                 .as_ref()
                 .unwrap()
-                .contains("untrusted")
+                .contains("No destination-confirmed position")
         );
+        face.delivered(Some(SeqId::FIRST));
+        assert_eq!(inputs.capture(Phase::Running).faces[0].acknowledged, Some(SeqId::FIRST));
+        assert_eq!(inputs.capture(Phase::Running).faces[0].diagnostic, None);
         face.link(LinkState::Down);
         assert_eq!(inputs.capture(Phase::Running).faces[0].puback, None);
     }

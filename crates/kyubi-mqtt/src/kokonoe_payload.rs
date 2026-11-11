@@ -22,21 +22,21 @@
 //! retained view (ADR 0018, Gaps): a gap always replaces the latest; a
 //! backfilled value replaces it only if its source time is at or after it.
 
-use crate::PayloadEncoding;
-use crate::envelope::Envelope;
-use crate::gap::GapCause;
-use crate::gap_recovery::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
 use crate::kokonoe_topic::PointPath;
-use crate::log::{LogId, RecordRef};
-use crate::reading::{LateDelivery, QualityClass, RawReading};
-use crate::record::Record;
-use crate::time::TimestampMs;
+use kyubi_core::PayloadEncoding;
+use kyubi_core::envelope::Envelope;
+use kyubi_core::gap::GapCause;
+use kyubi_core::gap_recovery::{GapRecovery, NotRecoverableReason, PartialReason, RecoveryOutcome};
+use kyubi_core::log::{LogId, RecordRef};
+use kyubi_core::reading::{LateDelivery, QualityClass, RawReading};
+use kyubi_core::record::Record;
+use kyubi_core::time::TimestampMs;
 
 /// The payload schema version, the `schemaVersion` key.
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// The deepest nesting accepted in a `Json`-encoded value.
-const MAX_JSON_DEPTH: usize = 128;
+const MAX_JSON_DEPTH: usize = crate::settings::PAYLOAD_JSON_DEPTH;
 
 /// The number of the mapping bundle (NNNN, ADR 0009) that named a topic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -416,7 +416,7 @@ impl Decoded {
 }
 
 fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> Decoded {
-    use crate::channel::ScalarValue;
+    use kyubi_core::channel::ScalarValue;
     if let Some(value) = encoding.decode_scalar(bytes) {
         return match value {
             ScalarValue::Float32(value) => {

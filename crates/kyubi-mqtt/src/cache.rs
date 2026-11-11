@@ -1,0 +1,125 @@
+//! Bounded incremental restart evidence. Transactions precede destination acknowledgements.
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_sink_process::Error;
+use rusqlite::{Connection, params};
+use std::{collections::BTreeMap, path::Path};
+pub(crate) struct Cache {
+    connection: Connection,
+    records: usize,
+}
+impl Cache {
+    pub(crate) fn open(
+        path: &Path,
+        log: &LogId,
+        records: usize,
+        bytes: u64,
+    ) -> Result<Self, Error> {
+        let connection = Connection::open(path).map_err(|_| Error::Io)?;
+        connection
+            .pragma_update(None, "synchronous", "FULL")
+            .map_err(|_| Error::Io)?;
+        let page_size: i64 = connection
+            .pragma_query_value(None, "page_size", |row| row.get(0))
+            .map_err(|_| Error::Io)?;
+        let pages = i64::try_from(bytes)
+            .map_err(|_| Error::Protocol)?
+            .checked_div(page_size)
+            .filter(|n| *n > 0)
+            .ok_or(Error::Protocol)?;
+        let actual: i64 = connection
+            .pragma_query_value(None, "page_count", |row| row.get(0))
+            .map_err(|_| Error::Io)?;
+        if actual > pages {
+            return Err(Error::Protocol);
+        }
+        connection
+            .pragma_update(None, "max_page_count", pages)
+            .map_err(|_| Error::Io)?;
+        connection
+            .set_limit(
+                rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
+                i32::try_from(bytes).map_err(|_| Error::Protocol)?,
+            )
+            .map_err(|_| Error::Protocol)?;
+        connection.execute_batch("CREATE TABLE IF NOT EXISTS identity (log TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS evidence (seq BLOB PRIMARY KEY, encoded BLOB NOT NULL);").map_err(|_|Error::Io)?;
+        connection
+            .execute(
+                "INSERT INTO identity (log) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM identity)",
+                [log.to_string()],
+            )
+            .map_err(|_| Error::Io)?;
+        let identity: String = connection
+            .query_row("SELECT log FROM identity", [], |row| row.get(0))
+            .map_err(|_| Error::Io)?;
+        if identity != log.to_string() {
+            return Err(Error::Protocol);
+        }
+        let count: i64 = connection
+            .query_row("SELECT count(*) FROM evidence", [], |row| row.get(0))
+            .map_err(|_| Error::Io)?;
+        if count > i64::try_from(records).map_err(|_| Error::Protocol)? {
+            return Err(Error::Protocol);
+        }
+        Ok(Self {
+            connection,
+            records,
+        })
+    }
+    pub(crate) fn load(&self) -> Result<BTreeMap<SeqId, Envelope>, Error> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT seq,encoded FROM evidence ORDER BY seq")
+            .map_err(|_| Error::Io)?;
+        let mut rows = statement.query([]).map_err(|_| Error::Io)?;
+        let mut entries = BTreeMap::new();
+        while let Some(row) = rows.next().map_err(|_| Error::Io)? {
+            let key: Vec<u8> = row.get(0).map_err(|_| Error::Io)?;
+            let bytes: Vec<u8> = row.get(1).map_err(|_| Error::Io)?;
+            let envelope = Envelope::decode(&bytes).map_err(|_| Error::Protocol)?;
+            if key != envelope.id().get().to_be_bytes()
+                || entries.insert(envelope.id(), envelope).is_some()
+            {
+                return Err(Error::Protocol);
+            }
+        }
+        Ok(entries)
+    }
+    pub(crate) fn stage(&mut self, envelopes: &[Envelope]) -> Result<(), Error> {
+        let transaction = self.connection.transaction().map_err(|_| Error::Io)?;
+        {
+            let mut statement=transaction.prepare_cached("INSERT INTO evidence (seq,encoded) VALUES (?1,?2) ON CONFLICT(seq) DO UPDATE SET encoded=excluded.encoded WHERE evidence.encoded=excluded.encoded").map_err(|_|Error::Io)?;
+            for envelope in envelopes {
+                let count = statement
+                    .execute(params![
+                        envelope.id().get().to_be_bytes().as_slice(),
+                        envelope.to_bytes()
+                    ])
+                    .map_err(|_| Error::Io)?;
+                if count != 1 {
+                    return Err(Error::Protocol);
+                }
+            }
+        }
+        let count: i64 = transaction
+            .query_row("SELECT count(*) FROM evidence", [], |row| row.get(0))
+            .map_err(|_| Error::Io)?;
+        if count > i64::try_from(self.records).map_err(|_| Error::Protocol)? {
+            return Err(Error::Protocol);
+        }
+        transaction.commit().map_err(|_| Error::Io)
+    }
+    pub(crate) fn remove(&mut self, sequences: &[SeqId]) -> Result<(), Error> {
+        let transaction = self.connection.transaction().map_err(|_| Error::Io)?;
+        {
+            let mut statement = transaction
+                .prepare_cached("DELETE FROM evidence WHERE seq=?1")
+                .map_err(|_| Error::Io)?;
+            for sequence in sequences {
+                statement
+                    .execute([sequence.get().to_be_bytes().as_slice()])
+                    .map_err(|_| Error::Io)?;
+            }
+        }
+        transaction.commit().map_err(|_| Error::Io)
+    }
+}

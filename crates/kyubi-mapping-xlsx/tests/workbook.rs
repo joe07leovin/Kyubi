@@ -75,7 +75,7 @@ fn row(
         batch_role: String::new(),
         status: status.into(),
         display_name: format!("Orig {signal}"),
-        tag_name: kyubi_connectors::opcua::tag_name(address).to_owned(),
+        tag_name: address.to_owned(),
         equipment_class: if equipment.starts_with("pump") {
             "pump".into()
         } else {

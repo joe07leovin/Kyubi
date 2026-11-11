@@ -69,6 +69,7 @@ pub fn encode_private<T: serde::Serialize>(
 }
 
 /// Reviewed launch specification; inbound data never supplies a shell command.
+#[derive(Clone)]
 pub struct ProcessSpec {
     /// Explicit absolute executable or runtime path.
     pub executable: PathBuf,

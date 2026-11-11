@@ -83,6 +83,30 @@ pub fn validate(
             })
             .ok_or("Pinned adapter package is not installed")?;
         package.manifest.validate_credentials()?;
+        if package.manifest.resources != connection.resource {
+            return Err("Connection resource does not match its pinned package".into());
+        }
+        if connection.resource == ResourceKind::Sink {
+            if package.manifest.contract != kyubi_core::adapter_sink::CONTRACT
+                || !connection.channels.is_empty()
+            {
+                return Err(
+                    "Delivery connections require sealed evidence, not selected source channels"
+                        .into(),
+                );
+            }
+            let sink = package
+                .manifest
+                .sink
+                .as_ref()
+                .ok_or("Package delivery declaration missing")?;
+            sink.validate().map_err(str::to_owned)?;
+            package
+                .manifest
+                .setup
+                .validate_draft_details(&connection.settings)?;
+            continue;
+        }
         if !matches!(
             package.manifest.contract.as_str(),
             "source-v3" | "source-v4"

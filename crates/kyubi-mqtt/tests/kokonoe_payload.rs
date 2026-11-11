@@ -10,16 +10,16 @@ use kyubi_core::gap_recovery::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
 };
-use kyubi_core::kokonoe_payload::encode;
 use kyubi_core::reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceQuality,
 };
 use kyubi_core::{
     ChannelAddress, ChannelMapping, DataGap, DeviceId, EdgeId, Envelope, GapCause, Hash32,
-    Isa95Path, Isa95Segment, LogId, MappingVersion, MessageKind, MonoNs, PayloadContext,
-    PayloadEncoding, PointPath, Record, RecordRef, RunId, SeqId, SourceChannel, TimestampMs,
-    TopicTree,
+    Isa95Path, Isa95Segment, LogId, MonoNs, PayloadEncoding, Record, RecordRef, RunId, SeqId,
+    SourceChannel, TimestampMs,
 };
+use kyubi_mqtt::kokonoe_payload::encode;
+use kyubi_mqtt::{MappingVersion, MessageKind, PayloadContext, PointPath, TopicTree};
 
 const EDGE: &str = "pbg-salts-edge01";
 const T0: i64 = 1_700_000_000_123; // 2023-11-14T22:13:20.123Z
@@ -92,7 +92,7 @@ fn context(point: &PointPath) -> PayloadContext<'_> {
     }
 }
 
-fn message(envelope: &Envelope) -> kyubi_core::KokonoeMessage {
+fn message(envelope: &Envelope) -> kyubi_mqtt::KokonoeMessage {
     encode(&log(), envelope, &context(&mapped())).unwrap()
 }
 

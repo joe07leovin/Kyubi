@@ -1,0 +1,125 @@
+id = "kyubi-mqtt-json"
+label = "MQTT JSON"
+description = "Sealed evidence with broker-confirmed delivery"
+actions = []
+[[fields]]
+id = "host"
+label = "Broker host"
+help = "Hostname or address, without credentials"
+required = true
+max_bytes = 253
+[[fields]]
+id = "port"
+label = "Broker port"
+help = "Listener port supplied by the broker owner"
+required = true
+max_bytes = 5
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 65535
+unit = "port"
+[[fields]]
+id = "client_id"
+label = "Client identity"
+help = "Unique broker session identity; replica sessions receive an independent suffix"
+required = true
+max_bytes = 1024
+[[fields]]
+id = "tls"
+label = "Use TLS"
+help = "Enable encrypted, authenticated broker transport"
+required = true
+max_bytes = 5
+default = "true"
+[fields.kind]
+type = "boolean"
+[[fields]]
+id = "ca_file"
+label = "CA certificate file"
+help = "Absolute public CA certificate path when TLS is enabled"
+required = false
+max_bytes = 4096
+[[fields]]
+id = "username"
+label = "Username reference"
+help = "Registered provider:name reference; never an inline value"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "Registered provider:name reference; never an inline value"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "cache_records"
+label = "Compacted evidence capacity"
+help = "Latest states, unresolved gaps and unconfirmed batch evidence; delivery stops at capacity rather than dropping evidence"
+required = true
+max_bytes = 20
+default = "100000"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 1000000
+unit = "records"
+[[fields]]
+id = "cache_bytes"
+label = "Compacted evidence byte budget"
+help = "Maximum package-owned restart database bytes, including database pages"
+required = true
+max_bytes = 20
+default = "67108864"
+[fields.kind]
+type = "unsigned"
+min = 1
+max = 1073741824
+unit = "bytes"
+
+[[fields]]
+id = "publish_unmapped"
+label = "Publish unmapped signals"
+help = "Explicitly opt in to publishing collected signals without an approved contextual path; only applies to JSON"
+required = true
+max_bytes = 5
+default = "false"
+[fields.kind]
+type = "boolean"
+[[fields]]
+id = "allow"
+label = "Allowed path prefixes"
+help = "Optional comma-separated canonical path prefixes; empty allows every mapped point"
+required = false
+max_bytes = 16384
+[[fields]]
+id = "deny"
+label = "Excluded path prefixes"
+help = "Optional comma-separated canonical path prefixes; exclusion wins over allowance"
+required = false
+max_bytes = 16384
+
+[[fields]]
+id = "failover_brokers"
+label = "Additional brokers in failover order"
+help = "Optional comma-separated mqtt://host:port or mqtts://host:port addresses; never include credentials"
+required = false
+max_bytes = 16384
+[[fields]]
+id = "client_cert_file"
+label = "Client certificate file"
+help = "Optional absolute public client certificate path for mutual TLS; pair with a private key reference"
+required = false
+max_bytes = 4096
+[[fields]]
+id = "client_key"
+label = "Client private key reference"
+help = "Optional provider:name reference containing the PEM private key; never inline key material"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"

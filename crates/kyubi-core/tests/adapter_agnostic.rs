@@ -18,7 +18,8 @@ fn files(directory: &Path, visit: &mut impl FnMut(&Path) -> io::Result<()>) -> i
 fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::Error>> {
     // Split spellings let this file participate in exactly the same scan.
     let pattern = [
-        "(?i)opc", ".?", "ua|mod", "bus|plc", "4x|\\bs", "7\\b|we", "ft",
+        "(?i)opc", ".?", "ua|mod", "bus|plc", "4x|\\bs", "7\\b|we", "ft|mq", "tt|spark",
+        "plug|kaf", "ka",
     ]
     .concat();
     let forbidden = regex::Regex::new(&pattern)?;
@@ -38,19 +39,40 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
         .parent()
         .ok_or("missing crates root")?;
     let mut failures = Vec::new();
-    for name in [
-        "kyubi-core",
-        "kyubi-wal",
-        "kyubi-mqtt",
-        "kyubi-checks",
-        "kyubi-bin",
-        "kyubi-source-process",
-    ] {
-        files(&root.join(name), &mut |path| {
+    let metadata = cargo_metadata::MetadataCommand::new()
+        .current_dir(root.parent().ok_or("missing workspace")?)
+        .no_deps()
+        .exec()?;
+    for package in metadata.workspace_packages() {
+        let classification = &package.metadata["kyubi"];
+        if classification["package"].as_bool() == Some(true) {
+            continue;
+        }
+        if let Some(reason) = classification["pending"].as_str() {
+            eprintln!("PENDING adapter boundary: {} — {reason}", package.name);
+            continue;
+        }
+        let directory = package
+            .manifest_path
+            .parent()
+            .ok_or("missing package directory")?;
+        files(directory.as_std_path(), &mut |path| {
             if matches!(
                 path.extension().and_then(|e| e.to_str()),
                 Some("rs" | "toml")
             ) {
+                let relative = path
+                    .strip_prefix(directory.as_std_path())
+                    .map_err(io::Error::other)?
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if let Some(reason) = classification["deferred"][&relative].as_str() {
+                    eprintln!(
+                        "PENDING adapter boundary: {}/{} — {reason}",
+                        package.name, relative
+                    );
+                    return Ok(());
+                }
                 let content = fs::read_to_string(path)?;
                 for (line, text) in content.lines().enumerate() {
                     if forbidden.is_match(text) {

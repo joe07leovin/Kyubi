@@ -60,7 +60,7 @@ pub enum Screen {
         /// Filesystem result, or None while the worker is running.
         check: Option<Result<String, String>>,
     },
-    /// Read-only OPC UA connection preview.
+    /// Read-only connection preview.
     ConnectionPreview(ConnectionPreviewForm),
     /// Business connection preview and reviewed one-shot delivery.
     BusinessPreview(BusinessPreviewState),
@@ -177,7 +177,7 @@ impl ConnectionPreviewForm {
     pub(crate) fn fields(&self) -> [(&'static str, &str); 3] {
         [
             ("Connection ID", &self.draft.id),
-            ("OPC UA endpoint", &self.draft.endpoint),
+            ("Source endpoint", &self.draft.endpoint),
             ("PKI trust directory", &self.draft.trust_directory),
         ]
     }

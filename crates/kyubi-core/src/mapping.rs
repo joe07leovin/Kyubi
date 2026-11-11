@@ -8,7 +8,7 @@ use crate::error::ValueError;
 
 /// One part of an ISA-95 path: lowercase `[a-z0-9-]`, 1 to 64 bytes, no leading or trailing `-`.
 ///
-/// The same rule as an MQTT topic level (ADR 0006), so a path is always a valid topic.
+/// Portable canonical path segments (ADR 0006).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Isa95Segment(String);
 

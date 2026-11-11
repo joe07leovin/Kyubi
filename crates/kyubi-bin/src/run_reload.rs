@@ -2,7 +2,6 @@
 use anyhow::{Result, anyhow, ensure};
 use kyubi_core::runtime_config::{ActivationOutcome, RuntimeConfigChange};
 use kyubi_core::{ActorId, EdgeId, Hash32, Limit, Record, RecordRef, SeqId, SourceChannel};
-use kyubi_mqtt::StateSizes;
 use kyubi_wal::WalReader;
 use sha2::{Digest, Sha256};
 use std::{
@@ -495,7 +494,6 @@ impl Watch {
 pub(crate) struct Services {
     pub reader: WalReader,
     pub sender: mpsc::Sender<AuditRequest>,
-    pub sizes: Arc<StateSizes>,
     pub stop: CancellationToken,
     pub finish: CancellationToken,
     pub sources: crate::run_sources::Handle,
@@ -509,7 +507,6 @@ pub(crate) async fn serve(
     let Services {
         reader,
         sender,
-        sizes,
         stop,
         finish,
         sources,
@@ -544,7 +541,7 @@ pub(crate) async fn serve(
             };
             // Construct/check transports before disturbing an active face. Position files are
             // opened again after the drain, using the frozen mapping and current checkpoints.
-            if candidate.publication.as_ref().map(|p|p.build(sizes.clone())).transpose().is_err() {
+            if candidate.publication.as_ref().map(|p|p.build()).transpose().is_err() {
                 watch.audit(&snapshot,ActivationOutcome::Rejected,"publication validation failed; active snapshot kept",Some(watch.snapshot.digest),&sender,&stop).await?;continue;
             }
             let changed=affected_packages(&watch.definitions,&candidate.definitions)?;
@@ -558,11 +555,11 @@ pub(crate) async fn serve(
             watch.audit(&snapshot,ActivationOutcome::Prepared,&reason,Some(watch.snapshot.digest),&sender,&stop).await?;
             if let Some(previous)=kokonoe.take() {previous.finish().await;}
             if stop.is_cancelled() {break;}
-            let replacement_faces=match candidate.publication.as_ref().map(|p|p.build(sizes.clone())).transpose() {
+            let replacement_faces=match candidate.publication.as_ref().map(|p|p.build()).transpose() {
                 Ok(prepared)=>prepared,
                 Err(_)=> {
                     watch.audit(&snapshot,ActivationOutcome::Rejected,"publication setup failed before source replacement; active source snapshot kept",Some(watch.snapshot.digest),&sender,&stop).await?;
-                    kokonoe=match watch.publication.as_ref().map(|p|p.build(sizes.clone())).transpose() {Ok(old)=>old.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("publication could not be restored; raw collection continues");None}};
+                    kokonoe=match watch.publication.as_ref().map(|p|p.build()).transpose() {Ok(old)=>old.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("publication could not be restored; raw collection continues");None}};
                     continue;
                 }
             };
@@ -587,7 +584,7 @@ pub(crate) async fn serve(
                 if stop.is_cancelled() {break;}
                 let reason=if restored {"previous worker configuration restored and ready"} else {"previous worker configuration selected; readiness remains degraded"};
                 watch.audit(&snapshot,ActivationOutcome::Restored,reason,Some(watch.snapshot.digest),&sender,&stop).await?;
-                kokonoe=match watch.publication.as_ref().map(|p|p.build(sizes.clone())).transpose() {Ok(old)=>old.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("rollback publication unavailable; raw collection continues");None}};
+                kokonoe=match watch.publication.as_ref().map(|p|p.build()).transpose() {Ok(old)=>old.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader)),Err(_)=>{tracing::error!("rollback publication unavailable; raw collection continues");None}};
                 continue;
             }
             // Seal after readiness; the writer drains the already-enqueued first readings.
@@ -636,6 +633,7 @@ mod tests {
             arguments: vec!["{artifact}".into()],
         };
         let connection = |id: &str, runtime: &str| InstalledConnection {
+        resource: kyubi_core::adapter::ResourceKind::Signals,
             id: id.into(),
             adapter: "independent-package".into(),
             version: "1.0.0".into(),
@@ -701,20 +699,6 @@ mod tests {
         assert!(rejection_reason(&restart).contains("restart the collector"));
         let untrusted = anyhow::anyhow!("PRIVATE_SUBMITTED_CONFIGURATION");
         assert!(!rejection_reason(&untrusted).contains("PRIVATE_SUBMITTED_CONFIGURATION"));
-    }
-    #[test]
-    fn mqtt_component_policy_still_uses_live_worker_validation() {
-        use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
-        let (_dir, watch) = fixture();
-        mapping(&watch, "level");
-        let original = std::fs::read_to_string(&watch.config).unwrap();
-        let owner = kyubi_mqtt::MqttSettingsOwner;
-        let mut draft = owner.read(&original).unwrap();
-        draft.values.insert("poll_ms".into(), "73".into());
-        std::fs::write(&watch.config, owner.overlay(&original, &draft).unwrap()).unwrap();
-        let candidate = Snapshot::capture(&watch.config, &watch.store).unwrap();
-        assert!(watch.prepare(&candidate).is_ok());
-        assert!(!watch.restart_settings.contains_key("kyubi-mqtt-native"));
     }
     #[test]
     fn unavailable_source_runtime_rejects_activation_and_keeps_active_snapshot() {
@@ -787,12 +771,7 @@ mod tests {
             restarted.restart_settings[kyubi_ingest_json::server_settings::OWNER_ID].values["header_max_bytes"],
             "256"
         );
-        let mqtt = kyubi_mqtt::MqttSettingsOwner;
-        assert_eq!(
-            mqtt.activation(),
-            kyubi_core::connection_setup::SettingsActivation::ReviewedWorkerReplacement
-        );
-        assert!(!restarted.restart_settings.contains_key("kyubi-mqtt-native"));
+
     }
     #[test]
     fn desired_runtime_policy_requires_restart_but_ui_edits_do_not_change_active_identity() {
@@ -896,6 +875,7 @@ mod tests {
             .install(package.to_str().unwrap(), &reviewed.review)
             .unwrap();
         let connection = InstalledConnection {
+        resource: kyubi_core::adapter::ResourceKind::Signals,
             id: "plc".into(),
             adapter: installed.manifest.id.clone(),
             version: installed.manifest.version.clone(),

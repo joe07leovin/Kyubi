@@ -1,0 +1,57 @@
+id = "kyubi-kafka-native"
+label = "Kafka"
+description = "Ordered sealed evidence; idempotent producer; broker-confirmed delivery"
+actions = []
+[[fields]]
+id = "brokers"
+label = "Bootstrap brokers"
+help = "Comma-separated host:port addresses; no credentials in the address"
+required = true
+max_bytes = 4096
+[[fields]]
+id = "topic"
+label = "Topic"
+help = "Existing destination topic; keyed by source channel identity"
+required = true
+max_bytes = 249
+[[fields]]
+id = "security_protocol"
+label = "Connection security"
+help = "Choose TLS for production; plaintext is for explicitly isolated fixtures"
+required = true
+max_bytes = 32
+default = "ssl"
+[fields.kind]
+type = "choice"
+options = [{value="plaintext",label="Plaintext"},{value="ssl",label="TLS"},{value="sasl_ssl",label="TLS and SASL"},{value="sasl_plaintext",label="SASL without TLS"}]
+[[fields]]
+id = "ca_file"
+label = "CA certificate file"
+help = "Absolute public CA certificate path on the package host"
+required = false
+max_bytes = 4096
+[[fields]]
+id = "sasl_mechanism"
+label = "SASL mechanism"
+help = "Required for SASL connections"
+required = false
+max_bytes = 32
+[fields.kind]
+type = "choice"
+options = [{value="PLAIN",label="PLAIN"},{value="SCRAM-SHA-256",label="SCRAM SHA-256"},{value="SCRAM-SHA-512",label="SCRAM SHA-512"}]
+[[fields]]
+id = "username"
+label = "Username reference"
+help = "Registered provider:name reference, never an inline username"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "Registered provider:name reference, never an inline password"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"

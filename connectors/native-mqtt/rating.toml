@@ -1,0 +1,4 @@
+values_per_second = 1000
+warmup_ms = 1000
+measurement_ms = 5000
+conditions = "Local broker with QoS 1 acknowledgement, fixed schema and bounded compacted view; qualification target"

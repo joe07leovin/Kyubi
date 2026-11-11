@@ -23,9 +23,11 @@ pub trait LinkObserver: Send + Sync + std::fmt::Debug {
 }
 /// Optional publish acknowledgement observations; durations include client queuing/retries.
 pub trait PublishObserver: LinkObserver {
+    /// Contiguous destination-confirmed progress, after durable storage.
+    fn delivered(&self, _through: Option<SeqId>) {}
     /// Last broker actually connected; excludes credentials and client secrets.
-    fn broker(&self, _address: &crate::BrokerAddr) {}
-    /// A correlated QoS 1 PUBACK, measured from publish submission with a monotonic clock.
+    fn broker(&self, _address: &str) {}
+    /// A correlated destination confirmation, measured from publish submission with a monotonic clock.
     fn acknowledged(&self, elapsed: Duration);
 }
 /// Last observed adapter state and local observation time.
@@ -93,10 +95,10 @@ pub struct SourceStatus {
 /// One observed publication face in this process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FaceStatus {
-    /// Stable face label (json or sparkplug).
+    /// Stable destination identity.
     pub name: String,
     /// Last connected broker host/port; absent before connection.
-    pub broker: Option<crate::BrokerAddr>,
+    pub broker: Option<String>,
     /// Actual adapter connection evidence.
     pub link: Option<LinkSample>,
     /// Persisted contiguous acknowledged position; None if unavailable or untrusted.

@@ -165,24 +165,11 @@ pub(crate) fn run_command(
         reader.log() == &kyubi_core::LogId::raw(edge.clone()),
         "replica log must match the configured collector raw log"
     );
-    let mut face_config = channels
+    let face_config = channels
         .kokonoe
         .clone()
-        .context("no enabled Kokonoe faces configured")?;
-    ensure!(
-        face_config.json || face_config.sparkplug.is_some(),
-        "no enabled Kokonoe faces configured"
-    );
+        .context("No enabled installed destinations configured")?;
     let positions = positions(config, directory)?;
-    // A replica must not evict the plant's MQTT session when both are publishing.
-    use sha2::{Digest as _, Sha256};
-    let identity = kyubi_core::Hash32::from_bytes(
-        Sha256::digest(positions.as_os_str().as_encoded_bytes()).into(),
-    );
-    face_config.client_id = Some(format!(
-        "{}-replica-{identity}",
-        face_config.client_id.as_deref().unwrap_or(edge.as_str())
-    ));
     let pinned = crate::run_kokonoe::Pinned::capture_startup(
         &face_config,
         &channels,
@@ -195,7 +182,7 @@ pub(crate) fn run_command(
     .with_positions(positions.clone());
     // Existing file lock prevents two replay processes racing the same positions.
     let _lock = crate::mapping_export::lock_destination(&positions.join("publisher"))?;
-    let prepared = pinned.build(Arc::default())?;
+    let prepared = pinned.build()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -236,6 +223,7 @@ fn positions(config: &Path, replica: &Path) -> anyhow::Result<PathBuf> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use kyubi_wal::Sealing;
 
     #[test]
     fn replica_positions_are_isolated_and_cannot_alias_plant_positions() {
@@ -266,5 +254,174 @@ mod tests {
         assert!(positions(&config, &state).is_err());
         assert!(positions(&config, &state.join(crate::run_kokonoe::DIR)).is_err());
         assert_eq!(std::fs::read(sentinel).unwrap(), b"plant cursor");
+    }
+
+    use kyubi_core::{
+        ChannelAddress, DeviceId, EdgeId, LogId, LogStore as _, MonoNs, Payload, PayloadEncoding,
+        RawReading, Record, RunId, SourceChannel, TimestampMs,
+    };
+
+    fn edge() -> EdgeId {
+        EdgeId::new("e").unwrap()
+    }
+
+    fn raw_log() -> LogId {
+        LogId::raw(edge())
+    }
+
+    fn quiet() -> Arc<dyn AlarmSink> {
+        Arc::new(kyubi_core::testing::RecordingAlarms::new())
+    }
+
+    fn channel(tag: &str) -> SourceChannel {
+        SourceChannel {
+            device: DeviceId::new("plc").unwrap(),
+            adapter: "fixture".into(),
+            address: ChannelAddress::new(format!("ns=2;s={tag}")).unwrap(),
+            encoding: PayloadEncoding::U8,
+        }
+    }
+
+    fn reading(c: &SourceChannel, t: i64) -> Record {
+        Record::RawPayload(RawReading {
+            channel: c.clone(),
+            payload: Payload::from(vec![u8::try_from(t % 200).unwrap()]),
+            run: RunId::new(1),
+            t_wall: TimestampMs::new(t),
+            t_mono: MonoNs::new(u64::try_from(t).unwrap()),
+            t_origin: Some(TimestampMs::new(t)),
+            source_id: None,
+            source_quality: None,
+            late: None,
+        })
+    }
+
+    async fn open_log(dir: &Path) -> WalWriter<Sealing> {
+        let config = WalConfig::builder(dir, raw_log(), LogMode::Sealing, quiet())
+            .build()
+            .unwrap();
+        WalWriter::<Sealing>::open(config).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn replica_startup_refuses_missing_acked_and_damaged_segments_without_repair() {
+        let source = tempfile::tempdir().unwrap();
+        let mut wal = open_log(source.path()).await;
+        wal.append(vec![reading(&channel("A"), 1)]).await.unwrap();
+        wal.close().await.unwrap();
+        let policy = crate::settings::bootstrap();
+        for damage in ["missing ACKED", "tampered segment", "incomplete tail"] {
+            let destination = tempfile::tempdir().unwrap();
+            crate::replica::import(source.path(), destination.path(), policy, quiet())
+                .await
+                .unwrap();
+            let acked = destination.path().join(kyubi_wal::names::ACKED_FILE);
+            let segment = destination
+                .path()
+                .join(kyubi_wal::names::segment_file_name(SeqId::FIRST));
+            match damage {
+                "missing ACKED" => std::fs::remove_file(acked).unwrap(),
+                "tampered segment" => {
+                    let mut bytes = std::fs::read(&segment).unwrap();
+                    *bytes.last_mut().unwrap() ^= 1;
+                    std::fs::write(&segment, bytes).unwrap();
+                }
+                _ => {
+                    use std::io::Write as _;
+                    std::fs::OpenOptions::new()
+                        .append(true)
+                        .open(&segment)
+                        .unwrap()
+                        .write_all(b"incomplete")
+                        .unwrap();
+                }
+            }
+            let snapshot = || -> std::collections::BTreeMap<_, _> {
+                std::fs::read_dir(destination.path())
+                    .unwrap()
+                    .map(|entry| {
+                        let path = entry.unwrap().path();
+                        (path.clone(), std::fs::read(path).unwrap())
+                    })
+                    .collect()
+            };
+            let before = snapshot();
+            assert!(
+                crate::replica::open(destination.path(), policy).is_err(),
+                "{damage}"
+            );
+            assert_eq!(before, snapshot(), "read-only startup repaired {damage}");
+        }
+    }
+
+    #[tokio::test]
+    async fn local_replica_import_refuses_and_alarms_a_fork() {
+        let destination = tempfile::tempdir().unwrap();
+        let policy = crate::settings::bootstrap();
+        let alarms = Arc::new(kyubi_core::testing::RecordingAlarms::new());
+        for value in [1, 2] {
+            let source = tempfile::tempdir().unwrap();
+            let mut wal = open_log(source.path()).await;
+            wal.append(vec![reading(&channel("A"), value)])
+                .await
+                .unwrap();
+            wal.close().await.unwrap();
+            let result =
+                crate::replica::import(source.path(), destination.path(), policy, alarms.clone())
+                    .await;
+            if value == 1 {
+                assert_eq!(result.unwrap().imported, 1);
+            } else {
+                assert!(result.is_err());
+                assert!(
+                    alarms
+                        .alarms()
+                        .iter()
+                        .any(|a| matches!(a.kind, kyubi_core::AlarmKind::Fork { .. }))
+                );
+            }
+        }
+        assert_eq!(
+            crate::replica::open(destination.path(), policy)
+                .unwrap()
+                .head()
+                .unwrap()
+                .id(),
+            SeqId::FIRST
+        );
+    }
+
+    #[tokio::test]
+    async fn replica_publish_and_import_stop_at_the_acknowledged_head() {
+        use kyubi_core::LogImport as _;
+        let source = tempfile::tempdir().unwrap();
+        let replica = tempfile::tempdir().unwrap();
+        let mut wal = open_log(source.path()).await;
+        let first = wal.append(vec![reading(&channel("A"), 1)]).await.unwrap();
+        wal.record_acked_head().await.unwrap();
+        let acked = std::fs::read(source.path().join(kyubi_wal::names::ACKED_FILE)).unwrap();
+        let tail = wal.append(vec![reading(&channel("A"), 99)]).await.unwrap();
+        wal.close().await.unwrap();
+        std::fs::write(source.path().join(kyubi_wal::names::ACKED_FILE), &acked).unwrap();
+        let policy = crate::settings::bootstrap();
+        assert_eq!(
+            crate::replica::import(source.path(), replica.path(), policy, quiet())
+                .await
+                .unwrap()
+                .imported,
+            1
+        );
+        let mut imported = kyubi_wal::WalWriter::<kyubi_wal::Importing>::open(
+            WalConfig::builder(replica.path(), raw_log(), LogMode::Import, quiet())
+                .build()
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+        imported.import(tail).await.unwrap();
+        imported.close().await.unwrap();
+        std::fs::write(replica.path().join(kyubi_wal::names::ACKED_FILE), acked).unwrap();
+        let reader = crate::replica::open(replica.path(), policy).unwrap();
+        assert_eq!(reader.head().unwrap().id(), first[0].id());
     }
 }

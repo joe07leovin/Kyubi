@@ -18,10 +18,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::channel::{ChannelAddress, ChannelId, DeviceId};
-use crate::log::EdgeId;
-use crate::mapping::Isa95Path;
-use crate::mapping_suggest::suggest_segment;
+use kyubi_core::channel::{ChannelAddress, ChannelId, DeviceId};
+use kyubi_core::log::EdgeId;
+use kyubi_core::mapping::Isa95Path;
+use kyubi_core::mapping_suggest::suggest_segment;
 
 /// The level that holds every unmapped channel. A mapped segment cannot
 /// contain `_`.
@@ -316,11 +316,16 @@ impl TopicMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::id::Hash32;
-    use crate::mapping::Isa95Segment;
+    use kyubi_core::id::Hash32;
+    use kyubi_core::mapping::Isa95Segment;
 
     fn ch(n: u8) -> ChannelId {
-        ChannelId::from_hash(Hash32::from_bytes([n; 32]))
+        kyubi_core::adapter_sink::MappingRow {
+            channel: Hash32::from_bytes([n; 32]).to_string(),
+            fields: Default::default(),
+        }
+        .channel_id()
+        .unwrap()
     }
 
     fn path(equipment: &str, signal: &str) -> PointPath {

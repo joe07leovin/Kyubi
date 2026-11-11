@@ -197,11 +197,6 @@ pub(crate) fn collection_settings() -> Result<std::collections::BTreeMap<String,
     let registrations = [
         RegisteredSettings {
             file: None,
-            owner: Box::new(kyubi_mqtt::MqttSettingsOwner),
-            probe: crate::run_kokonoe::probe_settings,
-        },
-        RegisteredSettings {
-            file: None,
             owner: Box::new(kyubi_ingest_json::server_settings::JsonIngressSettingsOwner),
             probe: crate::run_business::probe_settings,
         },

@@ -1,0 +1,182 @@
+//! Installed publisher executable. The collector never constructs a broker transport.
+use async_trait::async_trait;
+use kyubi_core::{
+    Envelope, LogId, SeqId, adapter_sink::MappingRow, connection_setup::SetupDraft,
+    credentials::CredentialValues,
+};
+use kyubi_mqtt::{
+    BrokerAddr, Credentials, MqttKokonoeTransport, MqttKokonoeTransportBuilder, TlsOptions,
+    package::{self, Format, Package},
+};
+use kyubi_sink_process::{Error, server::Backend};
+use std::path::PathBuf;
+struct Native {
+    format: Format,
+    package: Option<Package<MqttKokonoeTransport>>,
+    directory: PathBuf,
+}
+#[async_trait]
+impl Backend for Native {
+    async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
+        package::validate_settings(self.format, &settings)
+    }
+    async fn open(
+        &mut self,
+        log: LogId,
+        settings: SetupDraft,
+        mappings: Vec<MappingRow>,
+        mut credentials: CredentialValues,
+    ) -> Result<(), Error> {
+        use sha2::{Digest, Sha256};
+        self.validate(settings.clone()).await?;
+        let value = |key: &str| {
+            settings
+                .values
+                .get(key)
+                .map(String::as_str)
+                .ok_or(Error::Protocol)
+        };
+        let brokers = package::brokers(&settings)?;
+        let encrypted = brokers.iter().any(BrokerAddr::tls);
+        let suffix = kyubi_core::Hash32::from_bytes(
+            Sha256::digest(self.directory.as_os_str().as_encoded_bytes()).into(),
+        )
+        .to_string();
+        let mut builder =
+            MqttKokonoeTransportBuilder::new(format!("{}-{suffix}", value("client_id")?))
+                .brokers(brokers);
+        if matches!(self.format, Format::Sparkplug) {
+            builder = builder
+                .will_retain(false)
+                .settings(kyubi_mqtt::MqttSettings {
+                    clean_session: true,
+                    ..kyubi_mqtt::DEFAULT_SETTINGS
+                });
+        }
+        if encrypted {
+            let policy = package::policy().map_err(|_| Error::Protocol)?;
+            let read = |name: &str| -> Result<Vec<u8>, Error> {
+                use std::io::Read as _;
+                let file = std::fs::File::open(value(name)?).map_err(|_| Error::Io)?;
+                let mut bytes = Vec::new();
+                file.take(policy.request_bytes.get() as u64 + 1)
+                    .read_to_end(&mut bytes)
+                    .map_err(|_| Error::Io)?;
+                if bytes.len() > policy.request_bytes.get() {
+                    return Err(Error::Protocol);
+                }
+                Ok(bytes)
+            };
+            let mut options = TlsOptions::new(read("ca_file")?);
+            if let Some(key) = credentials.remove("client_key") {
+                options = options
+                    .with_client_auth(read("client_cert_file")?, key.expose().as_bytes().to_vec());
+            }
+            builder = builder.tls(options);
+        }
+        match (
+            credentials.remove("username"),
+            credentials.remove("password"),
+        ) {
+            (Some(username), Some(password)) => {
+                builder = builder.credentials(Credentials::new(username, password))
+            }
+            (None, None) => {}
+            _ => return Err(Error::Protocol),
+        }
+        if !credentials.is_empty() {
+            return Err(Error::Protocol);
+        }
+        let transport = builder.build().map_err(|_| Error::Protocol)?;
+        let mut package = Package::new(
+            self.format,
+            package::policy().map_err(|_| Error::Protocol)?,
+            self.directory.clone(),
+            Some(transport),
+        );
+        package
+            .open(log, settings, mappings, CredentialValues::new())
+            .await?;
+        self.package = Some(package);
+        Ok(())
+    }
+    async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        self.package
+            .as_mut()
+            .ok_or(Error::Protocol)?
+            .deliver(envelopes)
+            .await
+    }
+    async fn maintain(&mut self) -> Result<(), Error> {
+        self.package
+            .as_mut()
+            .ok_or(Error::Protocol)?
+            .maintain()
+            .await
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        if let Some(package) = &mut self.package {
+            package.close().await?;
+        }
+        self.package = None;
+        Ok(())
+    }
+}
+fn run() -> Result<(), String> {
+    let mut args: Vec<_> = std::env::args().skip(1).collect();
+    if args.len() < 2 || args[0] != "--format" {
+        return Err("Explicit package format required".into());
+    }
+    let format = match args[1].as_str() {
+        "json" => Format::Json,
+        "sparkplug" => Format::Sparkplug,
+        _ => return Err("Unknown package format".into()),
+    };
+    args.drain(..2);
+    if args.first().is_some_and(|arg| arg == "--package-manifest") {
+        if args.len() != 4 {
+            return Err("Invalid artifact inventory".into());
+        }
+        print!(
+            "{}",
+            toml::to_string(&package::manifest(
+                format,
+                args[1].clone(),
+                args[2].clone(),
+                args[3].parse().map_err(|_| "Invalid artifact length")?
+            )?)
+            .map_err(|_| "Invalid manifest")?
+        );
+        return Ok(());
+    }
+    if !args.is_empty() {
+        return Err("Unexpected package arguments".into());
+    }
+    let directory = std::env::var_os(kyubi_core::adapter_source::DATA_DIRECTORY_ENV)
+        .map(PathBuf::from)
+        .ok_or("Package data directory missing")?;
+    let mut native = Native {
+        format,
+        package: None,
+        directory,
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| "Runtime unavailable")?
+        .block_on(kyubi_sink_process::server::serve(
+            tokio::io::stdin(),
+            tokio::io::stdout(),
+            &mut native,
+            package::policy()?,
+        ))
+        .map_err(|_| "Package stopped".into())
+}
+fn main() -> std::process::ExitCode {
+    if run().is_ok() {
+        std::process::ExitCode::SUCCESS
+    } else {
+        eprintln!("Publisher package stopped; details withheld");
+        std::process::ExitCode::FAILURE
+    }
+}

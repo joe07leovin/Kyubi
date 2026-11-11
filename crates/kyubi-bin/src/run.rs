@@ -126,7 +126,7 @@ pub(crate) fn prepare_setup(
                 .with_credentials(credentials.clone())?
                 .with_policy(settings.publishing)
                 .observed(reload.metrics.clone())
-                .build(Arc::new(kyubi_mqtt::StateSizes::default()))
+                .build()
                 .context("Kyubi Host could not be set up")?,
             )
         }
@@ -261,17 +261,13 @@ impl Counters {
 /// Statistics remain reportable independently of slow device teardown.
 struct RunStats {
     counters: Arc<Counters>,
-    sizes: Arc<kyubi_mqtt::StateSizes>,
 }
 
 impl RunStats {
     fn report(&self, phase: &'static str) {
-        let (view_entries, gap_entries) = self.sizes.snapshot();
         tracing::info!(
             phase,
             worst_append_ms = self.counters.worst_append_ms.load(Ordering::Relaxed),
-            view_entries,
-            gap_entries,
             "run statistics"
         );
     }
@@ -358,11 +354,7 @@ async fn pipeline(
     let counters = Arc::new(Counters::with_settings(&setup.settings));
     let stats = Arc::new(RunStats {
         counters: counters.clone(),
-        sizes: setup
-            .kokonoe
-            .as_ref()
-            .map(|w| w.sizes.clone())
-            .unwrap_or_default(),
+
     });
     let (to_log, from_sources) = mpsc::channel::<Record>(runtime_policy.live_queue.get());
     let business_task = business_listener.map(|(listener, policy)| {
@@ -460,7 +452,6 @@ async fn pipeline(
         crate::run_reload::Services {
             reader: runtime_reader,
             sender: runtime_audit,
-            sizes: stats.sizes.clone(),
             stop: stop.clone(),
             finish: finish_reload.clone(),
             sources: source_control,
@@ -1175,7 +1166,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn statistics_survive_error_scope_exit_and_include_all_three_fields() {
+    fn engine_statistics_survive_error_scope_exit() {
         use std::io::Write;
         use std::sync::Mutex;
         #[derive(Clone)]
@@ -1199,7 +1190,6 @@ mod tests {
         tracing::subscriber::with_default(subscriber, || {
             let stats = RunStats {
                 counters: Arc::default(),
-                sizes: Arc::default(),
             };
             stats.counters.worst_append_ms.store(42, Ordering::Relaxed);
             stats.report("before source close");
@@ -1217,8 +1207,6 @@ mod tests {
         assert!(text.contains("run statistics scope ended"));
         for line in text.lines() {
             assert!(line.contains("worst_append_ms=42"), "{line}");
-            assert!(line.contains("view_entries=0"), "{line}");
-            assert!(line.contains("gap_entries=0"), "{line}");
         }
     }
 

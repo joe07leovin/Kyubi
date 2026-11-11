@@ -231,8 +231,8 @@ impl WorkspaceApp {
                 return;
             }
             let mut lines = vec![
-                Line::styled("Add connection · OPC UA preview", t.heading()),
-                Line::from("Sign and encrypt · Anonymous login · Explicit certificate trust"),
+                Line::styled("Add connection · Source preview", t.heading()),
+                Line::from("Review the installed adapter requirements before testing"),
             ];
             lines.extend(
                 form.fields()

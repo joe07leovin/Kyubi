@@ -157,7 +157,7 @@ fn arbitrary_business_fields_test_and_confirm_through_normal_configure_entry() {
     assert!(text(&mut shell, 100, 28).contains("Business fixture"));
     shell.key(key(KeyCode::Enter));
     assert!(text(&mut shell, 100, 28).contains("Tenant reference"));
-    assert!(!text(&mut shell, 100, 28).contains("OPC UA endpoint"));
+    assert!(!text(&mut shell, 100, 28).contains("Source endpoint"));
     shell.key(key(KeyCode::Enter));
     assert!(state.lock().unwrap().setup_tested.is_none());
     for ch in "plant".chars() {

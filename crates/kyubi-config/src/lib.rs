@@ -1031,3 +1031,6 @@ mod compatibility_tests {
         assert_eq!(retained, original);
     }
 }
+
+/// Installed delivery host policy ceilings, captured at activation.
+pub mod installed_sinks;

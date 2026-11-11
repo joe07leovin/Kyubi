@@ -1,4 +1,4 @@
-//! Reviewed installed-source configuration. No runtime, filesystem or driver dependency.
+//! Reviewed installed connection configuration. No runtime, filesystem or driver dependency.
 use crate::{
     DeviceId, Hash32, SourceChannel, adapter_source::WireChannel, configuration::AdmissionPolicy,
     connection_setup::SetupDraft,
@@ -160,6 +160,9 @@ impl RuntimeProfile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InstalledConnection {
+    /// Explicit resource capability; source declarations from earlier versions default to signals.
+    #[serde(default)]
+    pub resource: crate::adapter::ResourceKind,
     /// Stable source/device identity, independent of protocol or adapter identity.
     pub id: String,
     /// Adapter implementation ID.
@@ -222,7 +225,7 @@ pub struct InstalledSources {
     /// Reviewed runtime profiles.
     #[serde(rename = "runtime")]
     pub runtimes: Vec<RuntimeProfile>,
-    /// Reviewed source connections.
+    /// Reviewed connections; each declares its independent resource capability.
     #[serde(rename = "source")]
     pub connections: Vec<InstalledConnection>,
     /// Exact submitted UTF-8 candidate text for this immutable revision's evidence.
@@ -240,7 +243,7 @@ pub struct SourceCandidate {
     /// Desired complete runtime catalogue.
     #[serde(default, rename = "runtime")]
     pub runtimes: Vec<RuntimeProfile>,
-    /// Desired complete package-source catalogue, serialized as `[[source]]`.
+    /// Desired installed connection catalogue, serialized as `[[source]]` for existing callers.
     #[serde(rename = "source")]
     pub connections: Vec<InstalledConnection>,
 }
@@ -264,6 +267,7 @@ impl InstalledSources {
     ) -> Result<Vec<crate::adapter_capabilities::SourceDefinition>, String> {
         self.connections
             .iter()
+            .filter(|connection| connection.resource == crate::adapter::ResourceKind::Signals)
             .map(|connection| {
                 let runtime_profile = connection
                     .runtime

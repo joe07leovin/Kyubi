@@ -17,20 +17,20 @@
 
 use std::collections::BTreeMap;
 
-use crate::PayloadEncoding;
-use crate::channel::ChannelId;
-use crate::envelope::Envelope;
-use crate::id::SeqId;
 use crate::kokonoe_payload::{
     Latest, MappingVersion, Origin, cause_name, is_valid_json, quality_name, replaces_latest, worst,
 };
 use crate::kokonoe_topic::PointPath;
-use crate::log::{LogId, RecordRef};
-use crate::mapping::UnitOfMeasure;
-use crate::mapping_suggest::suggest_segment;
-use crate::reading::{LateDelivery, QualityClass, RawReading};
-use crate::record::Record;
-use crate::time::TimestampMs;
+use kyubi_core::PayloadEncoding;
+use kyubi_core::channel::ChannelId;
+use kyubi_core::envelope::Envelope;
+use kyubi_core::id::SeqId;
+use kyubi_core::log::{LogId, RecordRef};
+use kyubi_core::mapping::UnitOfMeasure;
+use kyubi_core::mapping_suggest::suggest_segment;
+use kyubi_core::reading::{LateDelivery, QualityClass, RawReading};
+use kyubi_core::record::Record;
+use kyubi_core::time::TimestampMs;
 
 /// The Sparkplug B topic namespace.
 pub const NAMESPACE: &str = "spBv1.0";
@@ -769,13 +769,13 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> (Option<MetricValue>, Qual
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chain::Chain;
-    use crate::channel::{ChannelAddress, DeviceId, SourceChannel};
-    use crate::gap::{DataGap, GapCause};
-    use crate::log::EdgeId;
-    use crate::mapping::{Isa95Path, Isa95Segment};
-    use crate::reading::Payload as Bytes;
-    use crate::time::{MonoNs, RunId};
+    use kyubi_core::chain::Chain;
+    use kyubi_core::channel::{ChannelAddress, DeviceId, SourceChannel};
+    use kyubi_core::gap::{DataGap, GapCause};
+    use kyubi_core::log::EdgeId;
+    use kyubi_core::mapping::{Isa95Path, Isa95Segment};
+    use kyubi_core::reading::Payload as Bytes;
+    use kyubi_core::time::{MonoNs, RunId};
 
     fn log() -> LogId {
         LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())

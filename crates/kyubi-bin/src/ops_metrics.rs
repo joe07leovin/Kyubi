@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Sample {
-    pub broker: Option<kyubi_core::BrokerAddr>,
+    pub broker: Option<String>,
+    pub acknowledged: Option<kyubi_core::SeqId>,
     pub link: Option<LinkSample>,
     pub puback: Option<Duration>,
     pub puback_at: Option<kyubi_core::TimestampMs>,
@@ -34,8 +35,14 @@ impl LinkObserver for LinkMetrics {
     }
 }
 impl PublishObserver for LinkMetrics {
-    fn broker(&self, address: &kyubi_core::BrokerAddr) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).broker = Some(address.clone());
+    fn delivered(&self, through: Option<kyubi_core::SeqId>) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .acknowledged = through;
+    }
+    fn broker(&self, address: &str) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).broker = Some(address.to_owned());
     }
     fn acknowledged(&self, elapsed: Duration) {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -47,11 +54,27 @@ impl PublishObserver for LinkMetrics {
 pub(crate) struct Metrics {
     faces: Mutex<BTreeMap<String, (u64, Arc<LinkMetrics>)>>,
     next: std::sync::atomic::AtomicU64,
+    generations: Mutex<BTreeMap<String, std::sync::Weak<std::sync::atomic::AtomicU64>>>,
 }
 impl Metrics {
     // Register only actual connection attempts; validation-only builders cannot replace active metrics.
     pub fn face(self: &Arc<Self>, name: &str) -> Arc<dyn PublishObserver> {
+        let current = {
+            let mut generations = self
+                .generations
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            generations.retain(|_, state| state.strong_count() > 0);
+            if let Some(current) = generations.get(name).and_then(std::sync::Weak::upgrade) {
+                current
+            } else {
+                let current = Arc::new(std::sync::atomic::AtomicU64::new(0));
+                generations.insert(name.into(), Arc::downgrade(&current));
+                current
+            }
+        };
         Arc::new(Face {
+            current,
             name: name.into(),
             generation: self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             owner: self.clone(),
@@ -73,19 +96,23 @@ struct Face {
     generation: u64,
     owner: Arc<Metrics>,
     sample: Arc<LinkMetrics>,
+    current: Arc<std::sync::atomic::AtomicU64>,
 }
 impl LinkObserver for Face {
     fn link(&self, state: LinkState) {
         self.sample.link(state);
-        if matches!(self.name.as_str(), "json" | "sparkplug") {
+        self.current
+            .fetch_max(self.generation, std::sync::atomic::Ordering::AcqRel);
+        {
             let mut faces = self
                 .owner
                 .faces
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            if faces
-                .get(&self.name)
-                .is_none_or(|(generation, _)| *generation <= self.generation)
+            if self.current.load(std::sync::atomic::Ordering::Acquire) == self.generation
+                && faces
+                    .get(&self.name)
+                    .is_none_or(|(generation, _)| *generation <= self.generation)
             {
                 faces.insert(self.name.clone(), (self.generation, self.sample.clone()));
             }
@@ -93,7 +120,10 @@ impl LinkObserver for Face {
     }
 }
 impl PublishObserver for Face {
-    fn broker(&self, address: &kyubi_core::BrokerAddr) {
+    fn delivered(&self, through: Option<kyubi_core::SeqId>) {
+        self.sample.delivered(through);
+    }
+    fn broker(&self, address: &str) {
         self.sample.broker(address);
     }
     fn acknowledged(&self, elapsed: Duration) {
@@ -117,5 +147,52 @@ mod tests {
         let sample = &metrics.faces()[0].1;
         assert_eq!(sample.link.unwrap().state, LinkState::Up);
         assert_eq!(sample.puback, Some(Duration::from_micros(4)));
+    }
+}
+
+impl Drop for Face {
+    fn drop(&mut self) {
+        let mut faces = self
+            .owner
+            .faces
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if faces
+            .get(&self.name)
+            .is_some_and(|(generation, _)| *generation == self.generation)
+        {
+            faces.remove(&self.name);
+        }
+    }
+}
+
+#[cfg(test)]
+mod retirement_tests {
+    use super::*;
+    #[test]
+    fn arbitrary_destination_names_are_retired_and_stale_observers_cannot_resurrect_them() {
+        let metrics = Arc::new(Metrics::default());
+        let old = metrics.face("destination");
+        old.link(LinkState::Up);
+        let new = metrics.face("destination");
+        new.link(LinkState::Up);
+        drop(new);
+        old.link(LinkState::Up);
+        assert!(metrics.faces().is_empty());
+        drop(old);
+        for index in 0..64 {
+            let face = metrics.face(&format!("destination-{index}"));
+            face.link(LinkState::Down);
+            drop(face);
+            assert!(metrics.faces().is_empty());
+        }
+        assert!(
+            metrics
+                .generations
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .len()
+                <= 1
+        );
     }
 }

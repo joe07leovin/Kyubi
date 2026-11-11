@@ -1,0 +1,521 @@
+//! Installed delivery host. No protocol implementation or mutable log port exists here.
+mod framing;
+pub mod package;
+mod position;
+pub mod server;
+use async_trait::async_trait;
+use futures_util::StreamExt;
+use kyubi_core::{
+    LogId, LogReplay, SeqId, Sink, SinkError,
+    adapter_sink::{
+        DeliveryPolicy, MappingRow, Operation, Outcome, PositionStore, Reply, Request, VERSION,
+    },
+    connection_setup::SetupDraft,
+    credentials::CredentialValues,
+};
+use kyubi_process::{Admission, ManagedChild, ProcessSpec};
+pub use position::FilePositions;
+use serde::Serialize;
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use tokio::io::AsyncWriteExt;
+
+/// Fixed diagnostics never contain package input, settings or destination exceptions.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Child or pipe unavailable.
+    #[error("delivery process connection closed")]
+    Io,
+    /// Invalid, uncorrelated or oversized exchange.
+    #[error("delivery contract rejected")]
+    Protocol,
+    /// Destination did not confirm before its captured deadline.
+    #[error("delivery confirmation deadline exceeded")]
+    Timeout,
+    /// Package reported failure; no vendor diagnostic is exposed.
+    #[error("destination did not confirm delivery")]
+    Destination,
+    /// Resources could not be released.
+    #[error("delivery resource shutdown failed")]
+    Shutdown,
+}
+
+/// Private settings captured at activation, not fetched from ambient state by a child.
+pub struct Configuration {
+    /// Exact reviewed package declaration, captured by the installed artifact resolver.
+    pub package: kyubi_core::adapter::InstalledAdapter,
+    /// Reviewed launch specification and explicit environment.
+    pub process: ProcessSpec,
+    /// Exact package-owned delivery budgets.
+    pub policy: DeliveryPolicy,
+    /// Reviewed adapter settings with credential references only.
+    pub settings: SetupDraft,
+    /// Approved context passed unchanged to the package.
+    pub mappings: Vec<MappingRow>,
+    /// Resolved transient values, cleared on drop, never persisted by the host.
+    pub credentials: CredentialValues,
+}
+
+/// Small injected session capability also used by the common conformance fixture.
+#[async_trait]
+pub trait Delivery: Send {
+    /// Confirm the whole batch at the destination, or fail without advancing progress.
+    async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error>;
+    /// Maintain adapter session obligations at an idle sealed head.
+    async fn maintain(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+    /// Release destination resources.
+    async fn close(&mut self) -> Result<(), Error>;
+}
+/// Session factory; each destination and retry owns a separate mutable session.
+#[async_trait]
+pub trait DeliveryFactory: Send + Sync {
+    /// Open a session for exactly this sealed log.
+    async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error>;
+}
+
+/// Reviewed child factory shared across sessions; mutable resources remain session-owned.
+pub struct Host {
+    configuration: Configuration,
+    admission: Arc<Admission>,
+}
+impl Host {
+    /// Capture package budgets only after checking the operator's ceilings.
+    pub fn new(
+        configuration: Configuration,
+        ceiling: &DeliveryPolicy,
+        admission: Arc<Admission>,
+    ) -> Result<Self, Error> {
+        configuration
+            .policy
+            .within(ceiling)
+            .map_err(|_| Error::Protocol)?;
+        let manifest = &configuration.package.manifest;
+        manifest
+            .validate_credentials()
+            .map_err(|_| Error::Protocol)?;
+        if manifest.resources != kyubi_core::adapter::ResourceKind::Sink
+            || manifest.contract != kyubi_core::adapter_sink::CONTRACT
+            || manifest.sink.as_ref().map(|s| &s.policy) != Some(&configuration.policy)
+        {
+            return Err(Error::Protocol);
+        }
+        manifest
+            .setup
+            .validate_draft_details(&configuration.settings)
+            .map_err(|_| Error::Protocol)?;
+        let mut expected = std::collections::BTreeSet::new();
+        for requirement in &manifest.credentials {
+            if configuration
+                .settings
+                .values
+                .get(&requirement.field)
+                .is_some_and(|reference| !reference.is_empty())
+            {
+                let value = configuration
+                    .credentials
+                    .get(&requirement.field)
+                    .ok_or(Error::Protocol)?;
+                if value.expose().len() > requirement.value_max_bytes.get() {
+                    return Err(Error::Protocol);
+                }
+                expected.insert(&requirement.field);
+            }
+        }
+        if configuration
+            .credentials
+            .keys()
+            .collect::<std::collections::BTreeSet<_>>()
+            != expected
+        {
+            return Err(Error::Protocol);
+        }
+
+        if !configuration.process.executable.is_absolute() {
+            return Err(Error::Protocol);
+        }
+        Ok(Self {
+            configuration,
+            admission,
+        })
+    }
+    /// Validate using the same reviewed artifact without delivering or altering progress.
+    pub async fn validate(&self) -> Result<(), Error> {
+        let mut session = self.spawn(None)?;
+        if !matches!(
+            session
+                .exchange(
+                    Operation::Validate {
+                        settings: self.configuration.settings.clone()
+                    },
+                    None
+                )
+                .await?,
+            Outcome::Valid {}
+        ) {
+            return Err(Error::Protocol);
+        }
+        session.close().await
+    }
+    fn spawn(&self, log: Option<&LogId>) -> Result<Session, Error> {
+        let mut specification = self.configuration.process.clone();
+        if let Some(log) = log
+            && let Some(root) = specification.environment.get(std::ffi::OsStr::new(
+                kyubi_core::adapter_source::DATA_DIRECTORY_ENV,
+            ))
+        {
+            let root = std::path::PathBuf::from(root);
+            if !root.is_absolute() {
+                return Err(Error::Protocol);
+            }
+            let directory = root.join(log.genesis().to_string());
+            kyubi_fs::create_dir_durable(&directory).map_err(|_| Error::Io)?;
+            kyubi_fs::private_directory(&directory).map_err(|_| Error::Io)?;
+            specification.environment.insert(
+                kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
+                directory.into_os_string(),
+            );
+        }
+        let permit = self.admission.acquire().map_err(|_| Error::Io)?;
+        let mut child = ManagedChild::spawn(&specification, permit).map_err(|_| Error::Io)?;
+        let stdin = child
+            .get()
+            .map_err(|_| Error::Io)?
+            .stdin
+            .take()
+            .ok_or(Error::Io)?;
+        let stdout = child
+            .get()
+            .map_err(|_| Error::Io)?
+            .stdout
+            .take()
+            .ok_or(Error::Io)?;
+        Ok(Session {
+            child,
+            stdin,
+            input: framing::PrivateInput::new(stdout, self.configuration.policy.response_bytes),
+            next: 1,
+            policy: self.configuration.policy.clone(),
+        })
+    }
+}
+#[async_trait]
+impl DeliveryFactory for Host {
+    async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
+        let mut session = self.spawn(Some(log))?;
+        let outcome = session
+            .exchange(
+                Operation::Open {
+                    log: log.to_string(),
+                    settings: self.configuration.settings.clone(),
+                    mappings: self.configuration.mappings.clone(),
+                },
+                Some(&self.configuration.credentials),
+            )
+            .await?;
+        if !matches!(outcome, Outcome::Opened {}) {
+            return Err(Error::Protocol);
+        }
+        Ok(Box::new(session))
+    }
+}
+struct Session {
+    child: ManagedChild,
+    stdin: tokio::process::ChildStdin,
+    input: framing::PrivateInput<tokio::process::ChildStdout>,
+    next: u64,
+    policy: DeliveryPolicy,
+}
+#[derive(Serialize)]
+struct PrivateOperation<'a> {
+    #[serde(flatten)]
+    operation: Operation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    credentials: Option<BTreeMap<&'a str, &'a str>>,
+}
+#[derive(Serialize)]
+struct PrivateRequest<'a> {
+    version: u32,
+    request_id: u64,
+    operation: PrivateOperation<'a>,
+}
+impl Session {
+    async fn exchange(
+        &mut self,
+        operation: Operation,
+        credentials: Option<&CredentialValues>,
+    ) -> Result<Outcome, Error> {
+        let request = PrivateRequest {
+            version: VERSION,
+            request_id: self.next,
+            operation: PrivateOperation {
+                operation,
+                credentials: credentials
+                    .map(|v| v.iter().map(|(k, v)| (k.as_str(), v.expose())).collect()),
+            },
+        };
+        let bytes = kyubi_process::encode_private(&request, self.policy.request_bytes.get())
+            .map_err(|_| Error::Protocol)?;
+        let reply = tokio::time::timeout(
+            Duration::from_millis(self.policy.ack_timeout_ms.get()),
+            async {
+                self.stdin.write_all(&bytes).await.map_err(|_| Error::Io)?;
+                self.stdin.flush().await.map_err(|_| Error::Io)?;
+                let frame = self.input.frame().await?;
+                if !framing::within_depth(frame, self.policy.json_depth.get()) {
+                    return Err(Error::Protocol);
+                }
+                let reply: Reply = serde_json::from_slice(frame).map_err(|_| Error::Protocol)?;
+                self.input.clear_frame();
+                Ok(reply)
+            },
+        )
+        .await
+        .map_err(|_| Error::Timeout)??;
+        if reply.version != VERSION || reply.request_id != self.next {
+            return Err(Error::Protocol);
+        }
+        self.next = self.next.checked_add(1).ok_or(Error::Protocol)?;
+        match reply.outcome {
+            Outcome::Failed {} => Err(Error::Destination),
+            outcome => Ok(outcome),
+        }
+    }
+}
+#[async_trait]
+impl Delivery for Session {
+    async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
+        kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
+            .map_err(|_| Error::Protocol)?;
+        match self
+            .exchange(Operation::Deliver { envelopes }, None)
+            .await?
+        {
+            Outcome::Delivered { through } => SeqId::new(through).map_err(|_| Error::Protocol),
+            _ => Err(Error::Protocol),
+        }
+    }
+    async fn maintain(&mut self) -> Result<(), Error> {
+        if matches!(
+            self.exchange(Operation::Maintain {}, None).await?,
+            Outcome::Maintained {}
+        ) {
+            Ok(())
+        } else {
+            Err(Error::Protocol)
+        }
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        if !matches!(
+            self.exchange(Operation::Close {}, None).await?,
+            Outcome::Closed {}
+        ) {
+            return Err(Error::Protocol);
+        }
+        self.stdin.shutdown().await.map_err(|_| Error::Io)?;
+        let status = tokio::time::timeout(
+            Duration::from_millis(self.policy.ack_timeout_ms.get()),
+            self.child.get().map_err(|_| Error::Io)?.wait(),
+        )
+        .await
+        .map_err(|_| Error::Timeout)?
+        .map_err(|_| Error::Io)?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(Error::Shutdown)
+        }
+    }
+}
+
+/// One independent, durable destination. Failure never owns or locks the ingestion writer.
+pub struct ProcessSink {
+    destination: String,
+    policy: DeliveryPolicy,
+    factory: Arc<dyn DeliveryFactory>,
+    positions: Arc<dyn PositionStore>,
+    position: Option<SeqId>,
+    observer: Option<Arc<dyn kyubi_core::operations::PublishObserver>>,
+    log: Option<LogId>,
+}
+impl ProcessSink {
+    /// Bind the injected factory and position store to one declared destination identity.
+    pub fn new(
+        destination: String,
+        policy: DeliveryPolicy,
+        factory: Arc<dyn DeliveryFactory>,
+        positions: Arc<dyn PositionStore>,
+    ) -> Result<Self, Error> {
+        if destination.is_empty() || destination.chars().any(char::is_control) {
+            return Err(Error::Protocol);
+        }
+        Ok(Self {
+            destination,
+            policy,
+            factory,
+            positions,
+            position: None,
+            observer: None,
+            log: None,
+        })
+    }
+    /// Observe only actual destination progress, never speculative configuration status.
+    pub fn observed(mut self, observer: Arc<dyn kyubi_core::operations::PublishObserver>) -> Self {
+        self.observer = Some(observer);
+        self
+    }
+    async fn finish(
+        &mut self,
+        log: &mut dyn LogReplay,
+        session: &mut dyn Delivery,
+    ) -> Result<(), SinkError> {
+        let head = log.head().map(|head| head.id());
+        let result = tokio::time::timeout(
+            Duration::from_millis(self.policy.ack_timeout_ms.get()),
+            async {
+                while self.position < head {
+                    if !self.turn(log, session).await? {
+                        return Err(Error::Protocol);
+                    }
+                }
+                session.close().await
+            },
+        )
+        .await
+        .map_err(|_| SinkError::Delivery(Box::new(Error::Timeout)))?;
+        result.map_err(|error| SinkError::Delivery(Box::new(error)))
+    }
+    /// Deliver one bounded sealed prefix. Save only a complete, exact confirmation.
+    pub async fn turn(
+        &mut self,
+        log: &mut dyn LogReplay,
+        session: &mut dyn Delivery,
+    ) -> Result<bool, Error> {
+        if let Some(bound) = &self.log {
+            if bound != log.log() {
+                return Err(Error::Protocol);
+            }
+        } else {
+            self.position = self
+                .positions
+                .load(&self.destination, log.log())
+                .map_err(|_| Error::Io)?;
+            self.log = Some(log.log().clone());
+            if self.position > log.head().map(|head| head.id()) {
+                self.position = None;
+            }
+            if let Some(observer) = &self.observer {
+                observer.delivered(self.position);
+            }
+        }
+        let from = match self.position {
+            Some(id) => id.next().map_err(|_| Error::Protocol)?,
+            None => SeqId::FIRST,
+        };
+        let mut replay = log.replay(from);
+        let mut batch = Vec::new();
+        let mut through = None;
+        // Reserve the exact empty frame and longest correlation spelling once.
+        // Each encoded byte-array adds its own length and, after the first, one comma.
+        let empty = Request {
+            version: VERSION,
+            request_id: u64::MAX,
+            operation: Operation::Deliver { envelopes: vec![] },
+        };
+        let mut used = kyubi_process::encode_private(&empty, self.policy.request_bytes.get())
+            .map_err(|_| Error::Protocol)?
+            .len();
+        while batch.len() < self.policy.batch_records.get() {
+            let Some(next) = replay.next().await else {
+                break;
+            };
+            let envelope = next.map_err(|_| Error::Io)?;
+            let id = envelope.id();
+            if id != through.and_then(|id: SeqId| id.next().ok()).unwrap_or(from) {
+                return Err(Error::Protocol);
+            }
+            let bytes = envelope.to_bytes();
+            let comma = usize::from(!batch.is_empty());
+            let remaining = self
+                .policy
+                .request_bytes
+                .get()
+                .saturating_sub(used)
+                .saturating_sub(comma);
+            let encoded = match kyubi_process::encode_bounded(&bytes, remaining) {
+                Ok(encoded) => encoded,
+                Err(_) if batch.is_empty() => return Err(Error::Protocol),
+                Err(_) => break,
+            };
+            used += comma + encoded.len();
+            batch.push(bytes);
+            through = Some(id);
+        }
+        let Some(through) = through else {
+            session.maintain().await?;
+            return Ok(false);
+        };
+        kyubi_core::adapter_sink::decode_batch(&batch, &self.policy)
+            .map_err(|_| Error::Protocol)?;
+        let started = std::time::Instant::now();
+        let ack = session.deliver(batch).await?;
+        if ack != through {
+            return Err(Error::Protocol);
+        }
+        self.positions
+            .save(&self.destination, log.log(), ack)
+            .map_err(|_| Error::Io)?;
+        self.position = Some(ack);
+        if let Some(observer) = &self.observer {
+            observer.delivered(Some(ack));
+            observer.link(kyubi_core::operations::LinkState::Up);
+            observer.acknowledged(started.elapsed());
+        }
+        Ok(true)
+    }
+}
+#[async_trait]
+impl Sink for ProcessSink {
+    fn position(&self) -> Option<SeqId> {
+        self.position
+    }
+    async fn run(
+        &mut self,
+        log: &mut dyn LogReplay,
+        mut shutdown: kyubi_core::BoxFuture<'static, ()>,
+    ) -> Result<(), SinkError> {
+        self.position = self
+            .positions
+            .load(&self.destination, log.log())
+            .map_err(SinkError::Position)?;
+        loop {
+            if let Some(observer) = &self.observer {
+                observer.link(kyubi_core::operations::LinkState::Connecting);
+            }
+            let opened = tokio::select! { _=&mut shutdown=>return Ok(()), opened=self.factory.open(log.log())=>opened };
+            if let Ok(mut session) = opened {
+                loop {
+                    let result = tokio::select! {
+                        _=&mut shutdown=> {return self.finish(log,&mut *session).await;},
+                        result=tokio::time::timeout(Duration::from_millis(self.policy.ack_timeout_ms.get()),self.turn(log,&mut *session))=>result,
+                    };
+                    match result {
+                        Ok(Ok(true)) => {}
+                        Ok(Ok(false)) => {
+                            tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=tokio::time::sleep(Duration::from_millis(self.policy.idle_ms.get()))=>{}}
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            if let Some(observer) = &self.observer {
+                observer.link(kyubi_core::operations::LinkState::Down);
+            }
+            tokio::select! {_=&mut shutdown=>return Ok(()),_=tokio::time::sleep(Duration::from_millis(self.policy.retry_ms.get()))=>{}}
+        }
+    }
+}
+
+/// Common destination qualification scenarios; absent from production builds.
+#[cfg(feature = "test-support")]
+pub mod conformance;

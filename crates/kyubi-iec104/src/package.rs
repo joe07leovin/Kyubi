@@ -60,6 +60,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
             std::env::consts::ARCH
         )],
         resources: ResourceKind::Signals,
+        sink: None,
         capabilities: capabilities(),
         performance: Some(
             toml::from_str(include_str!(

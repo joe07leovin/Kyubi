@@ -6,6 +6,8 @@ members = [
     "crates/kyubi-integration",
     "crates/kyubi-process",
     "crates/kyubi-source-process",
+    "crates/kyubi-sink-process",
+    "crates/kyubi-kafka",
     "crates/kyubi-iec104",
     "crates/kyubi-fins",
     "crates/kyubi-ingest-json",
@@ -51,6 +53,7 @@ kyubi-config = { path = "crates/kyubi-config" }
 kyubi-integration = { path = "crates/kyubi-integration" }
 kyubi-process = { path = "crates/kyubi-process" }
 kyubi-source-process = { path = "crates/kyubi-source-process" }
+kyubi-sink-process = { path = "crates/kyubi-sink-process" }
 kyubi-ingest-json = { path = "crates/kyubi-ingest-json" }
 kyubi-wal = { path = "crates/kyubi-wal" }
 kyubi-parquet = { path = "crates/kyubi-parquet" }

@@ -122,6 +122,7 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
     let ms = |n| NonZeroU64::new(n).unwrap();
     SourceDefinition {
         connection: InstalledConnection {
+            resource: kyubi_core::adapter::ResourceKind::Signals,
             id: "independent-device".into(),
             adapter: "source-fixture".into(),
             version: "1.0.0".into(),

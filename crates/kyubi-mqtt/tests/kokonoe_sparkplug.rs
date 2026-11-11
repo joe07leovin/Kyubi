@@ -10,16 +10,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use kyubi_core::kokonoe_sparkplug::Payload;
 use kyubi_core::testing::{InMemoryLogStore, sample_log};
 use kyubi_core::{
-    BdSeq, ChannelAddress, DataGap, DeviceId, Envelope, GapCause, Isa95Path, Isa95Segment,
-    KokonoeTransport, KokonoeTransportError, LateDelivery, LogStore, MappingVersion, MonoNs,
-    Payload as Bytes, PayloadEncoding, PointPath, PublishToken, RawReading, Record, RecordRef,
-    RunId, SeqId, SourceChannel, SparkplugFace, SparkplugId, SparkplugMap, SparkplugPoint,
-    TimestampMs, UnitOfMeasure,
+    ChannelAddress, DataGap, DeviceId, Envelope, GapCause, Isa95Path, Isa95Segment, LateDelivery,
+    LogStore, MonoNs, Payload as Bytes, PayloadEncoding, RawReading, Record, RecordRef, RunId,
+    SeqId, SourceChannel, TimestampMs, UnitOfMeasure,
 };
+use kyubi_mqtt::kokonoe_sparkplug::Payload;
 use kyubi_mqtt::sparkplug_proto::{self, metric};
+use kyubi_mqtt::{
+    BdSeq, KokonoeTransport, KokonoeTransportError, MappingVersion, PointPath, PublishToken,
+    SparkplugFace, SparkplugId, SparkplugMap, SparkplugPoint,
+};
 use kyubi_mqtt::{BdSeqFile, PositionFile, PublisherConfig, SparkplugPublisher};
 use prost::Message;
 use prost_reflect::{DescriptorPool, DynamicMessage, Value};
@@ -278,7 +280,7 @@ async fn birth_contains_every_published_metric_and_gap_is_bad_null() {
     assert_eq!(props[0].key, "quality");
     assert_eq!(
         props[0].value,
-        kyubi_core::kokonoe_sparkplug::PropertyValue::String(Some("bad".into()))
+        kyubi_mqtt::kokonoe_sparkplug::PropertyValue::String(Some("bad".into()))
     );
 }
 
@@ -322,7 +324,7 @@ impl Fake {
 
 /// Just what the tests read back: seq, bdSeq (as long), historical flags.
 fn from_proto(p: &sparkplug_proto::Payload) -> Payload {
-    use kyubi_core::kokonoe_sparkplug::{DataType, Metric, MetricValue};
+    use kyubi_mqtt::kokonoe_sparkplug::{DataType, Metric, MetricValue};
     Payload {
         timestamp: p.timestamp,
         seq: p.seq,
@@ -347,7 +349,7 @@ fn from_proto(p: &sparkplug_proto::Payload) -> Payload {
 
 fn bd_of(p: &Payload) -> u64 {
     match p.metrics[0].value {
-        Some(kyubi_core::kokonoe_sparkplug::MetricValue::Long(v)) => v,
+        Some(kyubi_mqtt::kokonoe_sparkplug::MetricValue::Long(v)) => v,
         _ => panic!("no bdSeq"),
     }
 }

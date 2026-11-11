@@ -1,15 +1,8 @@
-//! MQTT adapter for Kokonoe's `KokonoeTransport` port (ADR 0014, ADR 0018).
+//! Installed Kokonoe MQTT JSON and Sparkplug B publishing packages.
 //!
-//! M6 step 1: an ordered broker failover list, connect over plain TCP or
-//! TLS per broker, using `rumqttc`. Step 4: QoS 1 publish with packet-id to
-//! token correlation, and the publisher ([`KokonoePublisher`], the first
-//! `Sink`) with its atomically replaced position file. Step 5: compacted
-//! view and retain rule, birth, will and `_status`, failover after N
-//! consecutive failures; the port shape is final. Step 7: Sparkplug B
-//! ([`SparkplugPublisher`], its own connection, position and bdSeq file;
-//! `prost` types in [`sparkplug_proto`]). Step 8: credentials, start-up
-//! rename clears, clean-shutdown offline publishes, and the face runners
-//! ([`run_json_face`], [`run_sparkplug_face`]) that `kyubi run` spawns.
+//! [`package::Package`] owns protocol lifecycle and bounded restart evidence.
+//! The package executable supplies [`MqttKokonoeTransport`]; the collector
+//! communicates only through the shared sealed-delivery process contract.
 
 mod builder;
 mod settings;
@@ -34,3 +27,31 @@ pub use runner::{
 };
 pub use sparkplug::{BdSeqFile, SparkplugPublisher};
 pub use transport::MqttKokonoeTransport;
+
+pub mod kokonoe_payload;
+pub mod kokonoe_projection;
+pub mod kokonoe_sparkplug;
+pub mod kokonoe_topic;
+pub mod kokonoe_transport;
+pub mod kokonoe_view;
+pub use kokonoe_payload::{
+    KokonoeMessage, Latest, MappingVersion, MessageKind, Origin, PayloadContext, replaces_latest,
+    status_json,
+};
+pub use kokonoe_projection::{KokonoeProjection, Projected, Projection};
+pub use kokonoe_sparkplug::{
+    BdSeq, MetricDef, SparkplugError, SparkplugFace, SparkplugId, SparkplugMap, SparkplugMessage,
+    SparkplugPoint,
+};
+pub use kokonoe_topic::{PointPath, Topic, TopicError, TopicMap, TopicRoot, TopicTree};
+pub use kokonoe_transport::{BrokerAddr, PublishToken};
+pub use kokonoe_view::{CompactedView, ViewEntry};
+mod port;
+pub use port::{KokonoeTransport, KokonoeTransportError};
+
+/// Installed delivery package lifecycle and declarations.
+pub mod package;
+
+mod cache;
+
+mod selection;

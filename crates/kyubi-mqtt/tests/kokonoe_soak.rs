@@ -49,7 +49,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use kyubi_core::testing::{RecordingAlarms, sample_log, sample_records};
-use kyubi_core::{BrokerAddr, Envelope, LogStore, SeqId, Sink};
+use kyubi_core::{Envelope, LogStore, SeqId, Sink};
+use kyubi_mqtt::BrokerAddr;
 use kyubi_mqtt::{
     KokonoePublisher, MqttKokonoeTransportBuilder, OutgoingMessage, PositionFile, PublisherConfig,
 };
@@ -139,7 +140,7 @@ async fn run_soak(client_prefix: &str, check: SubscriberCheck) {
         .broker(BrokerAddr::new(host, port, false).unwrap())
         .build()
         .unwrap();
-    use kyubi_core::KokonoeTransport;
+    use kyubi_mqtt::KokonoeTransport;
     transport.connect().await.unwrap();
     let file = PositionFile::new(dir.path().join("kokonoe.pos"));
     let mut publisher = KokonoePublisher::open(

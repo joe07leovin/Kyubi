@@ -14,7 +14,7 @@ Disk usage · configured WAL volume───────────────
                                                                                                                                                                 
 ╭ Sources ────────────────────────────────╮ Kyubi Host / publishers ─────────────────────── Selected connection ────────────────────────────────────────────────
 │ > ● Up        batch-plc                 │   ● Up        json                              SOURCE SESSION                                                      
-│   ● Up        idle-plc                  │   ◐ Connecting sparkplug                        batch-plc                                                           
+│   ● Up        idle-plc                  │   ◐ Connecting secondary                        batch-plc                                                           
 │   ● Down      offline-plc               │                                                 Evidence: Up                                                        
 │                                         │                                                 Observed: 0.0s ago                                                  
 │                                         │                                                 Worker epoch: 1                                                     

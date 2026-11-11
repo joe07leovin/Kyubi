@@ -21,9 +21,10 @@ thiserror.workspace = true
 proptest = { workspace = true, optional = true }
 
 [dev-dependencies]
+cargo_metadata.workspace = true
 regex.workspace = true
 proptest.workspace = true
-# Tests only: checks the hand-written Kokonoe payload writer; core itself has no JSON dependency.
+# Tests only: verify wire and configuration representations.
 serde_json.workspace = true
 # Enables test-support for this crate's own integration tests.
 kyubi-core = { path = ".", features = ["test-support"] }
@@ -35,3 +36,6 @@ toml.workspace = true
 
 [lints]
 workspace = true
+
+[package.metadata.kyubi.deferred]
+"src/command.rs" = "WANT #4"

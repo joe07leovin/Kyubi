@@ -28,14 +28,17 @@ pub enum ReadCapability {
     BusinessPages,
 }
 
-/// Resource class determines which existing ingestion contract applies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Resource capability determines which installed contract applies.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResourceKind {
     /// Typed observations and source status/gap events.
+    #[default]
     Signals,
     /// Resource observations with business identities and revisions.
     Business,
+    /// Sealed-record delivery, with no source or command authority.
+    Sink,
 }
 
 /// Installed code entry point. No shell expansion or post-install script exists.
@@ -123,7 +126,7 @@ pub struct AdapterManifest {
     pub version: String,
     /// Claimed publisher, shown as unverified unless independently authenticated.
     pub publisher: String,
-    /// Read-protocol contract: source-v3 or business-v1.
+    /// Exact versioned installed capability contract.
     pub contract: String,
     /// Protocol namespaces; distinct from this implementation's identity.
     pub protocols: Vec<String>,
@@ -133,6 +136,9 @@ pub struct AdapterManifest {
     pub resources: ResourceKind,
     /// Actual implemented read capabilities; these grant no write authority.
     pub capabilities: Vec<ReadCapability>,
+    /// Delivery contract and budgets, required only for sink packages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sink: Option<crate::adapter_sink::Declaration>,
     /// Required for signal packages at installation; absent for business packages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub performance: Option<SourceRating>,
@@ -231,7 +237,7 @@ impl AdapterManifest {
             || !text(&self.publisher)
             || self.protocols.is_empty()
             || self.platforms.is_empty()
-            || self.capabilities.is_empty()
+            || (self.capabilities.is_empty() && self.resources != ResourceKind::Sink)
             || self
                 .protocols
                 .iter()
@@ -247,6 +253,7 @@ impl AdapterManifest {
         match (&self.resources, &self.performance) {
             (ResourceKind::Signals, Some(rating)) => rating.validate()?,
             (ResourceKind::Business, None) => {}
+            (ResourceKind::Sink, Some(rating)) => rating.validate()?,
             _ => {
                 return Err(
                     "Signal packages require their own reference performance declaration".into(),
@@ -259,6 +266,7 @@ impl AdapterManifest {
             }
             ResourceKind::Signals => "source-v3",
             ResourceKind::Business => "business-v1",
+            ResourceKind::Sink => crate::adapter_sink::CONTRACT,
         };
         if self.contract != expected_contract
             || (self.resources == ResourceKind::Signals
@@ -267,6 +275,19 @@ impl AdapterManifest {
                 && !self.capabilities.contains(&ReadCapability::BusinessPages))
         {
             return Err("Package resource and read contract do not match".into());
+        }
+        if self.resources == ResourceKind::Sink {
+            if !self.capabilities.is_empty() || self.channel_setup.is_some() || self.sink.is_none()
+            {
+                return Err("Delivery packages require only their delivery contract".into());
+            }
+            self.sink
+                .as_ref()
+                .ok_or("Delivery contract missing")?
+                .validate()
+                .map_err(str::to_owned)?;
+        } else if self.sink.is_some() {
+            return Err("Source packages cannot declare delivery authority".into());
         }
         let unique = |items: &[String]| items.iter().collect::<BTreeSet<_>>().len() == items.len();
         if !unique(&self.protocols)
@@ -326,9 +347,12 @@ impl AdapterManifest {
                 || !self.credentials.is_empty()
                 || (self.resources == ResourceKind::Signals && self.contract != "source-v3")))
             || (v2
-                && (self.resources != ResourceKind::Signals
-                    || self.contract != "source-v4"
-                    || self.credentials.is_empty()))
+                && ((self.resources != ResourceKind::Signals
+                    && self.resources != ResourceKind::Sink)
+                    || (self.resources == ResourceKind::Signals
+                        && (self.contract != "source-v4" || self.credentials.is_empty()))
+                    || (self.resources == ResourceKind::Sink
+                        && self.contract != crate::adapter_sink::CONTRACT)))
         {
             return Err("Unsupported credential manifest or contract".into());
         }

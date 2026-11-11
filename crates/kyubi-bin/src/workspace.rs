@@ -324,6 +324,7 @@ fn parse_collection_document(
             .validate(policy.admission)
             .map_err(anyhow::Error::msg)?;
         channels.installed = installed.clone();
+        channels.kokonoe = crate::kokonoe_config::destinations(installed);
         channels.installed_channels.clear();
         let catalog = collection.package_catalog(policy.admission.max_capacity)?;
         for source in &installed.connections {

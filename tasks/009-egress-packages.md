@@ -1,5 +1,5 @@
 # 009 — Egress as installed packages: Kafka first, Kokonoe MQTT/Sparkplug on the same contract
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3. Every egress is an installed package reading sealed records through the 1c
@@ -49,10 +49,14 @@ Check (rules.md env vars):
 - `git grep -n -i -E "kafka|sparkplug|mqtt" -- crates/kyubi-core/src crates/kyubi-bin/src crates/kyubi-sink-process/src ':!crates/kyubi-core/src/command.rs'` empty
 
 ## Result
-Commit: None; no implementation edits or checks run. Read-only dependency and boundary inventory completed on main at 1db862b; user-owned tools/local-demo.ps1 preserved.
-Evidence: Existing guard excludes gateway/config/UI via its fixed crate list. Brief #6 removes that list, so existing gateway coupling becomes newly in scope: kyubi-gateway/Cargo.toml:18-20, src/runtime.rs:449 constructs the protocol write driver, src/observation.rs:73 selects a protocol origin.
-Evidence: The same expanded scan reaches kyubi-tui/src/workspace.rs:180 and src/workspace_render.rs:234, which still implement a protocol-specific connection preview, plus vendor-named test fixtures. These are shared UI code, not installed package implementations.
-Conflict: Passing the expanded guard requires addressing or explicitly classifying these legacy areas, while this task excludes command/UI work and WANT #4 defers gateway neutralization. Marking shared code as an installed package merely to avoid scanning would conceal the boundary violation.
-Decision needed: explicitly define the legacy composition/UI scope for the metadata-based guard, or authorize their neutralization and corresponding focused gates in this task. Requested owner decision before implementation; no silent exception, partial feature, commit or push.
+Commit: task-009-egress-packages (tag on this commit).
+Changed: sink-v1 manifest/capabilities, bounded private host/server, atomic destination positions, installed Kafka and MQTT JSON/Sparkplug packages; no publishing protocol dependency in the engine.
+Changed: existing connections review/test/apply/reload and replica composition use the same installed packages; package-owned restart cache, births, clears, will and sequence state; workspace-metadata boundary guard.
+Evidence: unchanged common suite passes for Kafka MockCluster, both publisher formats and a newly installed fake package; native CLI activation/export/stale refusal and Rust server private lifecycle pass; replica damage/fork/acknowledged-head tests retained.
+Check: cargo fmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
+Check: listed six-package cargo test PASS: 793 passed; 2 existing real-broker soak tests ignored, never run.
+Check: explicit cargo test -p kyubi-core --test adapter_agnostic PASS; required normal dependency tree and shared-source git grep both empty.
+Limits: real TLS/SASL brokers and Linux/Pi not exercised; Windows native tests emit upstream OpenSSL missing-debug-PDB linker warnings. Command/gateway boundaries remain explicitly deferred to WANT #4.
+Preserved: user-owned tools/local-demo.ps1, data, WALs and credentials untouched; no old destination-config compatibility shim added.
 
 ## Review

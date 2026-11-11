@@ -33,6 +33,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("Missing historical rebuild batch")?;
     let historical =
         format!("pub(crate) const LEGACY_VIEW_REBUILD_RECORDS: u64 = {historical_batch};\n");
+    let payload_asset = "../../connectors/native-mqtt/payload.toml";
+    println!("cargo:rerun-if-changed={payload_asset}");
+    let payload: toml::Table = toml::from_str(&std::fs::read_to_string(payload_asset)?)?;
+    let payload_depth = payload["json_depth"]
+        .as_integer()
+        .filter(|depth| *depth > 0)
+        .ok_or("Invalid payload parser budget")?;
+    let historical =
+        format!("{historical}pub(crate) const PAYLOAD_JSON_DEPTH: usize = {payload_depth};\n");
     std::fs::write(
         std::path::PathBuf::from(std::env::var("OUT_DIR")?).join("mqtt_defaults.rs"),
         format!(

@@ -28,14 +28,14 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::channel::ChannelId;
-use crate::envelope::Envelope;
-use crate::gap_recovery::RecoveryOutcome;
-use crate::id::SeqId;
 use crate::kokonoe_payload::{KokonoeMessage, MappingVersion, MessageKind, PayloadContext, encode};
 use crate::kokonoe_topic::{Topic, TopicMap};
-use crate::log::{LogId, RecordRef};
-use crate::record::Record;
+use kyubi_core::channel::ChannelId;
+use kyubi_core::envelope::Envelope;
+use kyubi_core::gap_recovery::RecoveryOutcome;
+use kyubi_core::id::SeqId;
+use kyubi_core::log::{LogId, RecordRef};
+use kyubi_core::record::Record;
 
 /// A message ready to publish.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,14 +184,14 @@ impl KokonoeProjection {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chain::Chain;
-    use crate::channel::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
-    use crate::gap::{DataGap, GapCause};
-    use crate::gap_recovery::{GapRecovery, RecoveryOutcome};
     use crate::kokonoe_topic::{PointPath, TopicTree};
-    use crate::log::EdgeId;
-    use crate::reading::{LateDelivery, Payload, RawReading};
-    use crate::time::{MonoNs, RunId, TimestampMs};
+    use kyubi_core::chain::Chain;
+    use kyubi_core::channel::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
+    use kyubi_core::gap::{DataGap, GapCause};
+    use kyubi_core::gap_recovery::{GapRecovery, RecoveryOutcome};
+    use kyubi_core::log::EdgeId;
+    use kyubi_core::reading::{LateDelivery, Payload, RawReading};
+    use kyubi_core::time::{MonoNs, RunId, TimestampMs};
 
     fn sample_log() -> LogId {
         LogId::raw(EdgeId::new("pbg-salts-edge01").unwrap())
@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn final_recovery_prunes_its_gap_once_delivered_not_before() {
-        use crate::gap_recovery::NotRecoverableReason;
+        use kyubi_core::gap_recovery::NotRecoverableReason;
         let a = channel("a");
         let records = vec![
             gap(&a, 1000),
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn a_partial_recovery_keeps_the_gap_so_a_later_one_resolves() {
-        use crate::gap_recovery::PartialReason;
+        use kyubi_core::gap_recovery::PartialReason;
         let a = channel("a");
         let records = vec![
             gap(&a, 1000),

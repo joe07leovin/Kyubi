@@ -30,7 +30,7 @@ kyubi-checks.workspace = true
 kyubi-api.workspace = true
 kyubi-mapping-csv.workspace = true
 kyubi-mapping-xlsx.workspace = true
-kyubi-mqtt.workspace = true
+kyubi-sink-process.workspace = true
 kyubi-tui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -49,7 +49,6 @@ indicatif.workspace = true
 kyubi-wal = { workspace = true, features = ["test-support"] }
 crossterm.workspace = true
 proptest.workspace = true
-rumqttc.workspace = true
 kyubi-core = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "test-util"] }

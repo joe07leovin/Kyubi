@@ -1,0 +1,521 @@
+//! Installed publisher lifecycle. Compacted evidence and broker state remain package-owned.
+use crate::*;
+use async_trait::async_trait;
+use futures_util::stream;
+use kyubi_core::{
+    BoxStream, ChainHead, ChannelId, Envelope, LogId, LogReplay, LogStoreError, Record, SeqId,
+    adapter_sink::{DeliveryPolicy, MappingRow},
+    connection_setup::{SetupAdapter, SetupDraft},
+    credentials::CredentialValues,
+};
+use kyubi_sink_process::{Error, server::Backend};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+/// Package-selected wire face. The host does not interpret these identities.
+#[derive(Clone, Copy)]
+pub enum Format {
+    /// Contextual JSON topics.
+    Json,
+    /// Sparkplug birth/data/death lifecycle.
+    Sparkplug,
+}
+/// The same policy is emitted into the reviewed manifest and captured by the server.
+pub fn policy() -> Result<DeliveryPolicy, String> {
+    toml::from_str(include_str!(
+        "../../../connectors/native-mqtt/delivery.toml"
+    ))
+    .map_err(|_| "Invalid delivery policy".into())
+}
+/// Adapter-owned settings, independent of host UI or protocol knowledge.
+pub fn declaration(format: Format) -> Result<SetupAdapter, String> {
+    toml::from_str(match format {
+        Format::Json => include_str!("../../../connectors/native-mqtt/json-setup.toml"),
+        Format::Sparkplug => include_str!("../../../connectors/native-mqtt/sparkplug-setup.toml"),
+    })
+    .map_err(|_| "Invalid setup declaration".into())
+}
+/// Exact artifact-bound installation inventory.
+pub fn manifest(
+    format: Format,
+    artifact: String,
+    hash: String,
+    bytes: u64,
+) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+    let mut manifest = kyubi_sink_process::package::manifest(
+        kyubi_core::adapter::PackageFile {
+            path: artifact,
+            sha256: hash,
+            bytes,
+        },
+        declaration(format)?,
+        policy()?,
+        toml::from_str(include_str!("../../../connectors/native-mqtt/rating.toml"))
+            .map_err(|_| "Invalid rating")?,
+        credentials()?,
+        match format {
+            Format::Json => vec!["mqtt".into()],
+            Format::Sparkplug => vec!["mqtt".into(), "sparkplug-b".into()],
+        },
+    )?;
+    if let kyubi_core::adapter::EntryPoint::Native { arguments, .. } = &mut manifest.entry {
+        arguments.extend([
+            "--format".into(),
+            match format {
+                Format::Json => "json",
+                Format::Sparkplug => "sparkplug",
+            }
+            .into(),
+        ]);
+    }
+    Ok(manifest)
+}
+enum Publisher<T: KokonoeTransport> {
+    Json(Box<KokonoePublisher<T, KokonoeProjection>>),
+    Sparkplug(Box<SparkplugPublisher<T>>),
+}
+/// Ordered sparse compacted replay plus the complete unconfirmed batch.
+struct Evidence {
+    log: LogId,
+    entries: BTreeMap<SeqId, Envelope>,
+}
+impl LogReplay for Evidence {
+    fn log(&self) -> &LogId {
+        &self.log
+    }
+    fn head(&self) -> Option<ChainHead> {
+        self.entries.last_key_value().map(|(_, e)| ChainHead::of(e))
+    }
+    fn replay(&self, from: SeqId) -> BoxStream<'_, Result<Envelope, LogStoreError>> {
+        Box::pin(stream::iter(
+            self.entries.range(from..).map(|(_, e)| Ok(e.clone())),
+        ))
+    }
+}
+/// Owned publisher backend; production injects the broker transport, tests inject a fake.
+pub struct Package<T: KokonoeTransport> {
+    format: Format,
+    policy: DeliveryPolicy,
+    directory: PathBuf,
+    transport: Option<T>,
+    publisher: Option<Publisher<T>>,
+    evidence: Option<Evidence>,
+    cache: Option<crate::cache::Cache>,
+    cache_records: usize,
+    cache_bytes: u64,
+}
+impl<T: KokonoeTransport> Package<T> {
+    /// Capture package-owned storage and optionally an injected test transport.
+    pub fn new(
+        format: Format,
+        policy: DeliveryPolicy,
+        directory: PathBuf,
+        transport: Option<T>,
+    ) -> Self {
+        Self {
+            format,
+            policy,
+            directory,
+            transport,
+            publisher: None,
+            evidence: None,
+            cache: None,
+            cache_records: 0,
+            cache_bytes: 0,
+        }
+    }
+    fn compact(&mut self, through: SeqId) -> Result<(), Error> {
+        let evidence = self.evidence.as_mut().ok_or(Error::Protocol)?;
+        let mut latest: BTreeMap<ChannelId, (SeqId, Latest)> = BTreeMap::new();
+        let mut gaps = BTreeSet::new();
+        for (seq, envelope) in &evidence.entries {
+            let channel = match envelope.record() {
+                Record::RawPayload(value) => Some(value.channel.id()),
+                Record::DataGap(gap) => {
+                    gaps.insert(*seq);
+                    Some(gap.channel)
+                }
+                Record::GapRecovery(recovery) => {
+                    if matches!(
+                        recovery.outcome,
+                        kyubi_core::RecoveryOutcome::Full
+                            | kyubi_core::RecoveryOutcome::NotRecoverable(_)
+                    ) && *seq <= through
+                    {
+                        gaps.remove(&recovery.gap.seq);
+                    }
+                    None
+                }
+                _ => None,
+            };
+            if let (Some(channel), Some(candidate)) = (channel, Latest::of(envelope.record()))
+                && replaces_latest(latest.get(&channel).map(|(_, l)| l), &candidate)
+            {
+                latest.insert(channel, (*seq, candidate));
+            }
+        }
+        let kept: BTreeSet<_> = latest.values().map(|(seq, _)| *seq).chain(gaps).collect();
+        let removed: Vec<_> = evidence
+            .entries
+            .keys()
+            .filter(|seq| **seq <= through && !kept.contains(seq))
+            .copied()
+            .collect();
+        self.cache
+            .as_mut()
+            .ok_or(Error::Protocol)?
+            .remove(&removed)?;
+        evidence
+            .entries
+            .retain(|seq, _| *seq > through || kept.contains(seq));
+        Ok(())
+    }
+}
+fn topic_maps(
+    mappings: &[MappingRow],
+    selection: &crate::selection::Selection,
+    structured: bool,
+) -> Result<(TopicMap, Vec<SparkplugPoint>), Error> {
+    let mut topics = vec![];
+    let mut points = vec![];
+    for row in mappings {
+        let channel = row.channel_id().map_err(|_| Error::Protocol)?;
+        let fields = &row.fields;
+        let field = |key: &str| fields.get(key).map(String::as_str).ok_or(Error::Protocol);
+        let path = match (
+            field("enterprise"),
+            field("site"),
+            field("area"),
+            field("unit"),
+            field("equipment"),
+            field("signal"),
+        ) {
+            (Ok(e), Ok(s), Ok(a), Ok(u), Ok(q), Ok(t)) => Some(kyubi_core::Isa95Path::new(
+                kyubi_core::Isa95Segment::new(e).map_err(|_| Error::Protocol)?,
+                kyubi_core::Isa95Segment::new(s).map_err(|_| Error::Protocol)?,
+                kyubi_core::Isa95Segment::new(a).map_err(|_| Error::Protocol)?,
+                kyubi_core::Isa95Segment::new(u).map_err(|_| Error::Protocol)?,
+                kyubi_core::Isa95Segment::new(q).map_err(|_| Error::Protocol)?,
+                kyubi_core::Isa95Segment::new(t).map_err(|_| Error::Protocol)?,
+            )),
+            _ => None,
+        };
+        let point = match path {
+            Some(path) => PointPath::mapped(path),
+            None => PointPath::unmapped(
+                &kyubi_core::DeviceId::new(field("device")?).map_err(|_| Error::Protocol)?,
+                &kyubi_core::ChannelAddress::new(field("address")?).map_err(|_| Error::Protocol)?,
+            )
+            .map_err(|_| Error::Protocol)?,
+        };
+        if !selection.admits(&point, structured) {
+            continue;
+        }
+        if let PointPath::Mapped(_) = &point {
+            points.push(SparkplugPoint {
+                channel,
+                point: point.clone(),
+                encoding: kyubi_core::PayloadEncoding::from_name(field("encoding")?)
+                    .ok_or(Error::Protocol)?,
+                unit: fields
+                    .get("uom")
+                    .map(|s| kyubi_core::UnitOfMeasure::new(s.clone()))
+                    .transpose()
+                    .map_err(|_| Error::Protocol)?,
+            });
+        }
+        topics.push((channel, point));
+    }
+    Ok((
+        TopicMap::build(TopicTree::default(), topics).map_err(|_| Error::Protocol)?,
+        points,
+    ))
+}
+
+#[async_trait]
+impl<T: KokonoeTransport> Backend for Package<T> {
+    async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
+        validate_settings(self.format, &settings)
+    }
+    async fn open(
+        &mut self,
+        log: LogId,
+        settings: SetupDraft,
+        mappings: Vec<MappingRow>,
+        _credentials: CredentialValues,
+    ) -> Result<(), Error> {
+        self.validate(settings.clone()).await?;
+        if !self.directory.is_absolute() {
+            return Err(Error::Protocol);
+        }
+        kyubi_fs::create_dir_durable(&self.directory).map_err(|_| Error::Io)?;
+        kyubi_fs::private_directory(&self.directory).map_err(|_| Error::Io)?;
+        self.cache_records = settings
+            .values
+            .get("cache_records")
+            .ok_or(Error::Protocol)?
+            .parse()
+            .map_err(|_| Error::Protocol)?;
+        self.cache_bytes = settings
+            .values
+            .get("cache_bytes")
+            .ok_or(Error::Protocol)?
+            .parse()
+            .map_err(|_| Error::Protocol)?;
+        let cache = crate::cache::Cache::open(
+            &self.directory.join("evidence.db"),
+            &log,
+            self.cache_records,
+            self.cache_bytes,
+        )?;
+        let entries = cache.load()?;
+        self.cache = Some(cache);
+        self.evidence = Some(Evidence {
+            log: log.clone(),
+            entries,
+        });
+        let selection = crate::selection::Selection::parse(&settings)?;
+        let (topics, points) = topic_maps(
+            &mappings,
+            &selection,
+            matches!(self.format, Format::Sparkplug),
+        )?;
+        let transport = self.transport.take().ok_or(Error::Protocol)?;
+        let config = PublisherConfig {
+            window: self.policy.in_flight.get(),
+            poll: Duration::from_millis(self.policy.idle_ms.get()),
+            ack_timeout: Duration::from_millis(self.policy.ack_timeout_ms.get()),
+        };
+        let position = PositionFile::new(self.directory.join("confirmed.position"));
+        self.publisher = Some(match self.format {
+            Format::Json => {
+                let owned: Vec<_> = topics
+                    .owned_topics()
+                    .into_iter()
+                    .map(|topic| topic.as_str().to_owned())
+                    .collect();
+                let previous_path = self.directory.join("published-topics.json");
+                let previous: Vec<String> = match std::fs::File::open(&previous_path) {
+                    Ok(file) => serde_json::from_reader(file.take(self.cache_bytes))
+                        .map_err(|_| Error::Protocol)?,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+                    Err(_) => return Err(Error::Io),
+                };
+                let clears: Vec<_> = previous
+                    .into_iter()
+                    .filter(|topic| !owned.contains(topic))
+                    .collect();
+                let status = topics.tree().status(&log.edge).as_str().to_owned();
+                let mut publisher = KokonoePublisher::open(
+                    transport,
+                    KokonoeProjection::new(log.clone(), topics, None),
+                    position,
+                    log.clone(),
+                    config,
+                )
+                .map_err(|_| Error::Protocol)?
+                .with_status(status);
+                publisher
+                    .transport_mut()
+                    .connect()
+                    .await
+                    .map_err(|_| Error::Destination)?;
+                if !publisher.clear(&clears, config.ack_timeout).await {
+                    return Err(Error::Destination);
+                }
+                let bytes = kyubi_process::encode_bounded(
+                    &owned,
+                    usize::try_from(self.cache_bytes).map_err(|_| Error::Protocol)?,
+                )
+                .map_err(|_| Error::Protocol)?;
+                // Clear receipts are durable before accepting the new owned topic set.
+                atomic(&previous_path, &bytes)?;
+                Publisher::Json(Box::new(publisher))
+            }
+            Format::Sparkplug => {
+                let group =
+                    SparkplugId::new(settings.values.get("group").ok_or(Error::Protocol)?.clone())
+                        .map_err(|_| Error::Protocol)?;
+                let node = SparkplugId::new(
+                    settings
+                        .values
+                        .get("edge_node")
+                        .ok_or(Error::Protocol)?
+                        .clone(),
+                )
+                .map_err(|_| Error::Protocol)?;
+                let map = SparkplugMap::build(group, node, points).map_err(|_| Error::Protocol)?;
+                Publisher::Sparkplug(Box::new(
+                    SparkplugPublisher::open(
+                        transport,
+                        SparkplugFace::new(log.clone(), map, None),
+                        position,
+                        log,
+                        config,
+                    )
+                    .map_err(|_| Error::Protocol)?,
+                ))
+            }
+        });
+        Ok(())
+    }
+    async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        let through = envelopes.last().ok_or(Error::Protocol)?.id();
+        self.cache
+            .as_mut()
+            .ok_or(Error::Protocol)?
+            .stage(&envelopes)?;
+        let evidence = self.evidence.as_mut().ok_or(Error::Protocol)?;
+        for envelope in envelopes {
+            evidence.entries.insert(envelope.id(), envelope);
+        }
+        let publisher = self.publisher.as_mut().ok_or(Error::Protocol)?;
+        let evidence = self.evidence.as_mut().ok_or(Error::Protocol)?;
+        tokio::time::timeout(
+            Duration::from_millis(self.policy.ack_timeout_ms.get()),
+            async {
+                loop {
+                    let position = match publisher {
+                        Publisher::Json(p) => {
+                            p.turn(evidence).await;
+                            p.persisted()
+                        }
+                        Publisher::Sparkplug(p) => {
+                            p.turn(evidence).await;
+                            p.persisted()
+                        }
+                    };
+                    if position >= Some(through) {
+                        return Ok::<_, Error>(());
+                    }
+                }
+            },
+        )
+        .await
+        .map_err(|_| Error::Timeout)??;
+        self.compact(through)?;
+        Ok(through)
+    }
+    async fn maintain(&mut self) -> Result<(), Error> {
+        let publisher = self.publisher.as_mut().ok_or(Error::Protocol)?;
+        let evidence = self.evidence.as_mut().ok_or(Error::Protocol)?;
+        match publisher {
+            Publisher::Json(p) => p.turn(evidence).await,
+            Publisher::Sparkplug(p) => p.turn(evidence).await,
+        }
+        Ok(())
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        if let Some(publisher) = self.publisher.as_mut() {
+            let max = Duration::from_millis(self.policy.ack_timeout_ms.get());
+            let done = match publisher {
+                Publisher::Json(p) => p.go_offline(max).await,
+                Publisher::Sparkplug(p) => p.go_offline(max).await,
+            };
+            if !done {
+                return Err(Error::Shutdown);
+            }
+        }
+        self.publisher = None;
+        self.evidence = None;
+        self.cache = None;
+        Ok(())
+    }
+}
+fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    let temporary = path.with_extension("next");
+    let mut file = std::fs::File::create(&temporary).map_err(|_| Error::Io)?;
+    file.write_all(bytes).map_err(|_| Error::Io)?;
+    file.sync_all().map_err(|_| Error::Io)?;
+    kyubi_fs::rename(&temporary, path).map_err(|_| Error::Io)?;
+    kyubi_fs::sync_dir(path.parent().ok_or(Error::Protocol)?).map_err(|_| Error::Io)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CredentialMetadata {
+    credentials: Vec<kyubi_core::credentials::CredentialDeclaration>,
+}
+fn credentials() -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
+    toml::from_str::<CredentialMetadata>(include_str!(
+        "../../../connectors/native-mqtt/credentials.toml"
+    ))
+    .map(|metadata| metadata.credentials)
+    .map_err(|_| "Invalid credential declaration".into())
+}
+
+/// Validate semantic connection settings without resolving secrets or contacting a destination.
+pub fn validate_settings(format: Format, settings: &SetupDraft) -> Result<(), Error> {
+    declaration(format)
+        .map_err(|_| Error::Protocol)?
+        .validate_draft_details(settings)
+        .map_err(|_| Error::Protocol)?;
+    crate::selection::Selection::parse(settings)?;
+    let value = |name: &str| settings.values.get(name).map(String::as_str).unwrap_or("");
+    if value("host").contains(['@', '/', '\\', '?', '#'])
+        || value("host").chars().any(char::is_whitespace)
+    {
+        return Err(Error::Protocol);
+    }
+    value("tls").parse::<bool>().map_err(|_| Error::Protocol)?;
+    let encrypted = brokers(settings)?.iter().any(BrokerAddr::tls);
+    if encrypted && !Path::new(value("ca_file")).is_absolute() {
+        return Err(Error::Protocol);
+    }
+    if value("client_cert_file").is_empty() != value("client_key").is_empty()
+        || (!value("client_cert_file").is_empty()
+            && (!encrypted || !Path::new(value("client_cert_file")).is_absolute()))
+    {
+        return Err(Error::Protocol);
+    }
+    if value("username").is_empty() != value("password").is_empty() {
+        return Err(Error::Protocol);
+    }
+    if matches!(format, Format::Sparkplug) {
+        SparkplugId::new(value("group")).map_err(|_| Error::Protocol)?;
+        SparkplugId::new(value("edge_node")).map_err(|_| Error::Protocol)?;
+    }
+    Ok(())
+}
+
+/// Decode the package-owned ordered failover declaration; the host never parses broker URLs.
+pub fn brokers(settings: &SetupDraft) -> Result<Vec<BrokerAddr>, Error> {
+    let value = |key: &str| settings.values.get(key).map(String::as_str).unwrap_or("");
+    let mut brokers = vec![
+        BrokerAddr::new(
+            value("host"),
+            value("port").parse().map_err(|_| Error::Protocol)?,
+            value("tls").parse().map_err(|_| Error::Protocol)?,
+        )
+        .map_err(|_| Error::Protocol)?,
+    ];
+    for endpoint in value("failover_brokers")
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let (scheme, authority) = endpoint.split_once("://").ok_or(Error::Protocol)?;
+        let tls = match scheme {
+            "mqtt" => false,
+            "mqtts" => true,
+            _ => return Err(Error::Protocol),
+        };
+        let (host, port) = authority.rsplit_once(':').ok_or(Error::Protocol)?;
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        if host.is_empty()
+            || host.contains(['@', '/', '\\', '?', '#'])
+            || host.chars().any(char::is_whitespace)
+        {
+            return Err(Error::Protocol);
+        }
+        brokers.push(
+            BrokerAddr::new(host, port.parse().map_err(|_| Error::Protocol)?, tls)
+                .map_err(|_| Error::Protocol)?,
+        );
+    }
+    Ok(brokers)
+}

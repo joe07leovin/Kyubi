@@ -1,0 +1,162 @@
+//! Package-side bounded dispatch; only a destination backend can confirm delivery.
+use crate::{
+    Error,
+    framing::{PrivateInput, within_depth},
+};
+use async_trait::async_trait;
+use kyubi_core::{
+    Envelope, LogId, SeqId,
+    adapter_sink::{DeliveryPolicy, MappingRow, Operation, Outcome, Reply, VERSION},
+    connection_setup::SetupDraft,
+    credentials::{CredentialValues, SecretValue},
+};
+use serde::Deserialize;
+use std::{collections::BTreeMap, num::NonZeroUsize};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+
+/// Small destination-specific lifecycle. No command execution or WAL append exists.
+#[async_trait]
+pub trait Backend: Send {
+    /// Validate adapter-owned fields; do not publish data or advance progress.
+    async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error>;
+    /// Open one destination with transient credentials and approved context.
+    async fn open(
+        &mut self,
+        log: LogId,
+        settings: SetupDraft,
+        mappings: Vec<MappingRow>,
+        credentials: CredentialValues,
+    ) -> Result<(), Error>;
+    /// Wait for all destination confirmations before returning the last sequence.
+    async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error>;
+    /// Perform session maintenance without advancing evidence progress.
+    async fn maintain(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+    /// Release resources on explicit close, protocol failure or parent EOF.
+    async fn close(&mut self) -> Result<(), Error>;
+}
+struct Transient(SecretValue);
+impl<'de> Deserialize<'de> for Transient {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(d)?;
+        SecretValue::new(value, NonZeroUsize::MAX)
+            .map(Self)
+            .map_err(|_| serde::de::Error::custom("invalid credential"))
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrivateRequest {
+    version: u32,
+    request_id: u64,
+    operation: PrivateOperation,
+}
+#[derive(Deserialize)]
+struct PrivateOperation {
+    #[serde(default)]
+    credentials: Option<BTreeMap<String, Transient>>,
+    #[serde(flatten)]
+    operation: Operation,
+}
+/// Serve until a confirmed close. Every exit releases package-owned resources.
+pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
+    input: R,
+    mut output: W,
+    backend: &mut dyn Backend,
+    policy: DeliveryPolicy,
+) -> Result<(), Error> {
+    let mut input = PrivateInput::new(input, policy.request_bytes);
+    let mut expected = 1_u64;
+    let mut opened = false;
+    let mut released = false;
+    let result = async {
+        loop {
+            let bytes = input.frame().await?;
+            if !within_depth(bytes, policy.json_depth.get()) {
+                return Err(Error::Protocol);
+            }
+            let request: PrivateRequest =
+                serde_json::from_slice(bytes).map_err(|_| Error::Protocol)?;
+            input.clear_frame();
+            if request.version != VERSION || request.request_id != expected {
+                return Err(Error::Protocol);
+            }
+            expected = expected.checked_add(1).ok_or(Error::Protocol)?;
+            let private = request.operation;
+            if private.credentials.is_some() && !matches!(private.operation, Operation::Open { .. })
+            {
+                return Err(Error::Protocol);
+            }
+            let closed = matches!(private.operation, Operation::Close {});
+            let outcome = match private.operation {
+                Operation::Validate { settings } if !opened => {
+                    backend.validate(settings).await.map(|()| Outcome::Valid {})
+                }
+                Operation::Open {
+                    log,
+                    settings,
+                    mappings,
+                } if !opened => {
+                    let credentials = private
+                        .credentials
+                        .ok_or(Error::Protocol)?
+                        .into_iter()
+                        .map(|(key, value)| (key, value.0))
+                        .collect();
+                    let log = log.parse::<LogId>().map_err(|_| Error::Protocol)?;
+                    backend
+                        .open(log, settings, mappings, credentials)
+                        .await
+                        .map(|()| {
+                            opened = true;
+                            Outcome::Opened {}
+                        })
+                }
+                Operation::Deliver { envelopes } if opened => {
+                    let decoded = kyubi_core::adapter_sink::decode_batch(&envelopes, &policy)
+                        .map_err(|_| Error::Protocol)?;
+                    let through = decoded.last().ok_or(Error::Protocol)?.id();
+                    backend.deliver(decoded).await.and_then(|ack| {
+                        if ack == through {
+                            Ok(Outcome::Delivered { through: ack.get() })
+                        } else {
+                            Err(Error::Protocol)
+                        }
+                    })
+                }
+                Operation::Maintain {} if opened => {
+                    backend.maintain().await.map(|()| Outcome::Maintained {})
+                }
+                Operation::Close {} => {
+                    released = true;
+                    backend.close().await.map(|()| Outcome::Closed {})
+                }
+                _ => return Err(Error::Protocol),
+            };
+            let failed = outcome.is_err();
+            let reply = Reply {
+                version: VERSION,
+                request_id: request.request_id,
+                outcome: outcome.unwrap_or(Outcome::Failed {}),
+            };
+            let bytes = kyubi_process::encode_private(&reply, policy.response_bytes.get())
+                .map_err(|_| Error::Protocol)?;
+            output.write_all(&bytes).await.map_err(|_| Error::Io)?;
+            output.flush().await.map_err(|_| Error::Io)?;
+            if failed {
+                return Err(Error::Destination);
+            }
+            if closed {
+                return Ok(());
+            }
+        }
+    }
+    .await;
+    if released {
+        result
+    } else {
+        let release = backend.close().await;
+        result.and(release)
+    }
+}

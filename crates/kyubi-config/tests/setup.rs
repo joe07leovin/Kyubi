@@ -245,9 +245,9 @@ fn endpoint_fields_do_not_accept_inline_credentials_or_secret_query_strings() {
     let adapter = &model.adapter;
     let mut draft = adapter.initial_draft().unwrap();
     for endpoint in [
-        "opc.tcp://127.0.0.1:4840/path",
+        "fixture.tcp://127.0.0.1:4840/path",
         "https://example.invalid/api",
-        "mqtts://[::1]:8883",
+        "fixture+tls://[::1]:8883",
     ] {
         draft.values.insert("connection".into(), endpoint.into());
         adapter.validate_draft_details(&draft).unwrap();

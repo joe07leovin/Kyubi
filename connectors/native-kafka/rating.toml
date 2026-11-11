@@ -1,0 +1,4 @@
+values_per_second = 1000
+warmup_ms = 1000
+measurement_ms = 5000
+conditions = "Local broker, one keyed topic, idempotence and all acknowledgements; qualification target, not a hardware-independent guarantee"

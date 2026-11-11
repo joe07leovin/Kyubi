@@ -3,7 +3,7 @@
 //! `tests/fixtures/sparkplug/`). Only the fields Kokonoe writes are declared;
 //! the rest (metadata, datasets, templates, extensions) are skipped on decode.
 
-use kyubi_core::kokonoe_sparkplug::{self as sp, MetricValue, PropertyValue as SpProp};
+use crate::kokonoe_sparkplug::{self as sp, MetricValue, PropertyValue as SpProp};
 use prost::Message;
 
 /// `Payload`.

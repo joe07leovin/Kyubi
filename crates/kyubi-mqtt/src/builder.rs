@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use kyubi_core::{BrokerAddr, KokonoeTransportError};
+use crate::{BrokerAddr, KokonoeTransportError};
 
 use crate::transport::MqttKokonoeTransport;
 

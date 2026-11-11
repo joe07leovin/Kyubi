@@ -82,6 +82,14 @@ fn invocation(
     runtime: Option<&RuntimeProfile>,
     policy: &SourcePolicy,
 ) -> Result<(PathBuf, Vec<OsString>), String> {
+    // Delivery frames are declared by the pinned package, independently of
+    // source read/recovery admission. Only the shared invocation tokens are used.
+    let mut policy = policy.clone();
+    if let Some(sink) = &package.manifest.sink {
+        policy.request_bytes = sink.policy.request_bytes;
+        policy.response_bytes = sink.policy.response_bytes;
+        policy.json_depth = sink.policy.json_depth;
+    }
     let (executable, mut argv, entry) = match &package.manifest.entry {
         EntryPoint::Native { arguments, .. } => {
             if runtime.is_some() {
@@ -103,12 +111,12 @@ fn invocation(
                 .ok_or("Required runtime profile is unavailable")?;
             (
                 PathBuf::from(&profile.executable),
-                arguments(&profile.arguments, artifact, policy)?,
+                arguments(&profile.arguments, artifact, &policy)?,
                 entry,
             )
         }
     };
-    argv.extend(arguments(entry, artifact, policy)?);
+    argv.extend(arguments(entry, artifact, &policy)?);
     Ok((executable, argv))
 }
 
@@ -308,6 +316,7 @@ mod tests {
             expected: "opening-head".into(),
             runtimes: vec![],
             connections: vec![InstalledConnection {
+                resource: kyubi_core::adapter::ResourceKind::Signals,
                 id: "source-a".into(),
                 adapter: package.manifest.id.clone(),
                 version: package.manifest.version.clone(),
