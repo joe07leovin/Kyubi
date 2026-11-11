@@ -89,3 +89,14 @@ cells are what was asked. One fix, data only:
    the styles differ in how they spell the same place.
 2. Regenerate baseline.json and gaps.txt. Lower place scores are the expected, honest result.
 Rieth: left out correctly (source still 403); it returns only if the owner supplies the header row.
+
+Owner note (2026-11-11), Rieth header supplied: the owner downloaded
+`TEP_FaultFree_Training.RData` from doi:10.7910/DVN/6C3JR1 (24,678,017 bytes, SHA-256
+12d1055b852763fac09ef36bd7c9612a800c8bf7b6f75f344d12119206f9e940). The reviewer read the
+data frame's `names` attribute from it: `faultNumber`, `simulationRun`, `sample`, then the 52
+process variables `xmeas_1` ... `xmeas_41` and `xmv_1` ... `xmv_11` (consecutive, lower case,
+underscore). So fix 3 for r2: add the Rieth set with exactly those 52 names as tags (no path,
+no unit, no values; the .RData file is not committed), SOURCE.md with the owner-verified
+public-domain terms and this hash. Answer key: the source gives no meanings, so label a cell
+only where a published variable description can be cited in SOURCE.md; otherwise leave it
+unlabelled. Opaque names scoring unsure is the expected result.
