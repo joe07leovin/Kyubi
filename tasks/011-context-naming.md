@@ -29,11 +29,22 @@ Check (rules.md env vars):
   -p kyubi-mapping-csv -p kyubi-mapping-xlsx -p kyubi-tui`
 - Golden: with the shipped packs the step-1 capture and `testdata/context-010` are byte-identical
 - Tests: no naming pack = all unsure, no error; company naming pack works with zero code edits
-- The 010 vocabulary grep, now with no exempt files and adding `batch|phase|spare|isa.?5`, is
-  empty over the src of kyubi-core, -context, -bin, -mqtt, -tui, -mapping-csv, -mapping-xlsx
-  (tests and Ratatui geometry excepted; report geometry count as in 010)
+- The 010 vocabulary grep (same pattern, plus `isa.?5`), now with no exempt files, is empty over
+  the src of kyubi-core, -context, -bin, -mqtt, -tui, -mapping-csv, -mapping-xlsx (tests and
+  Ratatui geometry excepted; report geometry count as in 010). No word-list gate beyond that:
+  the no-pack and company-pack tests are the proof that no naming word is left in code
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
+Capture: before production edits, captured 34 demo/messy cases from 361952b into testdata/context-011/{input,golden,capture}.json.
+Evidence: golden SHA-256 a0f8b0371f718034dfd432053ddc85eca8272914e3e1a4e58506193f2906188f; capture harness ran successfully against unchanged production code.
+Blocked: Check requires zero batch matches, but Don't preserves schema-pack format including SchemaPack.batch_at; source transport batching also matches independently of naming vocabulary.
+Decision needed: allow structural batching/lifecycle and existing schema-format keys, reported separately, while requiring zero naming vocabulary; or revise the task's scope/acceptance gate explicitly.
+State: no production implementation edits, no commit/push or completion claim; capture and this task record retained locally for resume. Existing owner edits untouched.
 
 ## Review
+Brief amended (2026-11-11), resume from the working tree: the `batch|phase|spare` grep was a
+brief error and is removed from Check. Transport batching, operation phases and existing
+schema-pack keys (`batch_at`) are structure, not naming; leave them. Still required: no naming
+word, letter or table as a literal in mapping_prefill.rs, mapping_suggest.rs or
+mapping_confidence.rs; the reviewer reads those three files. Keep the captured golden as is.
