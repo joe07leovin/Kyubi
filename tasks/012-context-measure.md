@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: BUILT
+Status: STUCK
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -100,3 +100,17 @@ no unit, no values; the .RData file is not committed), SOURCE.md with the owner-
 public-domain terms and this hash. Answer key: the source gives no meanings, so label a cell
 only where a published variable description can be cited in SOURCE.md; otherwise leave it
 unlabelled. Opaque names scoring unsure is the expected result.
+
+Verdict: STUCK (r3, 2026-11-11; second REDO did not pass, owner decides). Every Check passes
+here on ad2c597 (fmt, clippy, 393 tests, adapter_agnostic, tree, seed-1 twice identical), and
+Rieth is in correctly (52 names, 3 cited cells, 49 unlabelled). The place and asset scores are
+still not a measure, now in the other direction, and the cause is the reviewer's r2 wording:
+- The answer for a place or asset is still the canonical coverage term ("Unit 201", "TK-201")
+  while the tag shows that style's spelling ("Lager", "S201", "V201"). No guesser can output
+  "Unit 201" from "Lager", so area/unit are 0 right and asset is 858 "wrong" where the
+  pre-fill returned exactly the name on the tag. 1079 wrong is an artefact; r1's 47 was real.
+Recommended decision (one more build, data and scorer only):
+1. Places and assets are identities, not vocabulary. Their answer is the spelling that set
+   shows (which path segment is the area, the unit, the equipment), compared after the same
+   normalisation the mapping uses. Coverage terms apply only to machine, quantity and unit.
+2. Keep the r2 styles and Rieth as they are. Regenerate baseline.json and gaps.txt.
