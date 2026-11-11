@@ -1,5 +1,5 @@
 # 009 — Egress as installed packages: Kafka first, Kokonoe MQTT/Sparkplug on the same contract
-Status: BRIEF
+Status: STUCK
 
 ## Brief
 Goal: WANT.md Next #2a3. Every egress is an installed package reading sealed records through the 1c
@@ -28,12 +28,16 @@ Change:
    replica, operations, ops_metrics, adapter_settings. Births, compacted view, bdSeq, will, clears live
    in the package data folder. Dev phase: old position/config files may be dropped; no compat code.
 6. adapter_agnostic discovers shared crates from the workspace (every member not marked as a package
-   crate in its Cargo.toml metadata) instead of a hardcoded list.
+   crate in its Cargo.toml metadata) instead of a hardcoded list. Mark protocol crates (connectors,
+   opcua-common, opcua-write, iec104, fins, kafka, mqtt package/s) as package crates. kyubi-gateway and
+   kyubi-command get a visible `pending = "WANT #4"` marker the guard prints (decided 2026-11-11; #4
+   removes it; no gateway/write migration here). Neutralise the other hits: kyubi-tui OPC UA labels and
+   fake ids (use the manifest's display name), the kyubi-ingest-json comment, the kyubi-mapping-xlsx test.
 7. Tests: shared suite passed unchanged by Kafka, MQTT, Sparkplug and a fake package (no ack before the
    destination confirms; restart loses no seq; per-key order; independent positions; down destination
    doesn't stop ingest; no secret in state files/logs; fake package installs with zero engine edits).
    Kafka on rdkafka MockCluster (error then recovery); MQTT/Sparkplug on a fake transport, WAL and replica.
-Don't: commands into Kokonoe or command.rs (#4), WAL format/seal order, cloud/S3 (#5), Kafka consumer,
+Don't: commands into Kokonoe, command.rs, gateway write migration (#4), WAL format/seal order, cloud/S3 (#5), Kafka consumer,
 UI, default catalogue (2a4), GPL. Add no checks not listed. Don't stop at a partial slice.
 Build: CMake ships in VS 2022 BuildTools (Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin), not on
 PATH; add it for the build only.
@@ -45,5 +49,10 @@ Check (rules.md env vars):
 - `git grep -n -i -E "kafka|sparkplug|mqtt" -- crates/kyubi-core/src crates/kyubi-bin/src crates/kyubi-sink-process/src ':!crates/kyubi-core/src/command.rs'` empty
 
 ## Result
+Commit: None; no implementation edits or checks run. Read-only dependency and boundary inventory completed on main at 1db862b; user-owned tools/local-demo.ps1 preserved.
+Evidence: Existing guard excludes gateway/config/UI via its fixed crate list. Brief #6 removes that list, so existing gateway coupling becomes newly in scope: kyubi-gateway/Cargo.toml:18-20, src/runtime.rs:449 constructs the protocol write driver, src/observation.rs:73 selects a protocol origin.
+Evidence: The same expanded scan reaches kyubi-tui/src/workspace.rs:180 and src/workspace_render.rs:234, which still implement a protocol-specific connection preview, plus vendor-named test fixtures. These are shared UI code, not installed package implementations.
+Conflict: Passing the expanded guard requires addressing or explicitly classifying these legacy areas, while this task excludes command/UI work and WANT #4 defers gateway neutralization. Marking shared code as an installed package merely to avoid scanning would conceal the boundary violation.
+Decision needed: explicitly define the legacy composition/UI scope for the metadata-based guard, or authorize their neutralization and corresponding focused gates in this task. Requested owner decision before implementation; no silent exception, partial feature, commit or push.
 
 ## Review
