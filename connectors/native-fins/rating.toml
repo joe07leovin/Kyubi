@@ -1,0 +1,5 @@
+# Disposable loopback simulator; no field-hardware claim.
+values_per_second = 5
+warmup_ms = 500
+measurement_ms = 1500
+conditions = "One loopback FINS memory point, UDP or TCP, 100 ms polls, source-process default policy, exact raw bytes, warmed test build and disposable local NTFS WAL."

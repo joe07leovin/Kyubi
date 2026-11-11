@@ -1,0 +1,15 @@
+format_version=1
+[adapter]
+id="fins-security"
+label="Unprotected FINS transport"
+description="FINS has no authentication, signing or encryption"
+actions=[]
+
+[[adapter.fields]]
+id = "acknowledge_insecure"
+label = "Acknowledge unprotected transport"
+help = "Values and identity are not protected by signing or encryption. Required for both UDP and TCP; isolate this connection on the trusted controls network."
+required = true
+max_bytes = 5
+default = "false"
+kind = {type="boolean"}

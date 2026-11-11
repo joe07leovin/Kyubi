@@ -1,5 +1,5 @@
 # 008 — Omron FINS read as a native installed package
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a2. A clean-room Rust Omron FINS (UDP and TCP) polling client for CJ/CS/CP,
@@ -50,10 +50,15 @@ Check (rules.md env vars):
 - `git grep -n -i -E "fins =|omron" -- Cargo.toml 'crates/*/Cargo.toml'` empty
 
 ## Result
-Commit:
-Changed:
-Check output:
-Problems:
+Commit: task-008-fins-read (stable Git tag for this single task commit).
+Changed: Clean-room native source-v3/manifest-v1 FINS package; UDP and TCP node negotiation, strict route/command/SID correlation, bounded frames, read-only commands, declared connection/point Setup and mandatory insecure acknowledgement. No host/core/bin or engine catalogue changes.
+Changed: CIO/WR/HR/AR/DM/EM word/bit addressing, coalesced bounded reads and raw multiword reassembly; all-or-gap polls, no device time, timeout/end-code/drop/malformed-reply gaps for every selection before recovery; intake stop drains admitted events.
+Changed: Independent Browse session reads controller model/version and probes bounded ranges, pages importable successful words, and isolates per-word end-code refusals. Added packaging script, reference rating and README including NX/NJ via existing OPC UA (hardware proof remains an owner step).
+Check output: cargo fmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
+Check output: cargo test -p kyubi-fins -p kyubi-source-process -p kyubi-config PASS (104 passed, 0 ignored; 13 adapter tests plus package qualification/consumer suites).
+Check output: Unchanged shared conformance PASS with UDP and TCP cases supplied via KYUBI_SOURCE_CONFORMANCE_CASES; real installed executable, durable throughput above 5 values/s and independent sealed-WAL readback. Focused run measured UDP 9.65 / TCP 9.45 sealed values/s.
+Check output: cargo test -p kyubi-core --test adapter_agnostic PASS; forbidden dependency grep empty (exit 1). Logs: TEMP/kyubi-008-{fmt,clippy-2,scoped,boundary,adapter-2}.log.
+Problems: None blocking. Real CJ/CS/CP/NX/NJ hardware, external interop, Docker and non-Windows execution unverified/outside this task; default-release catalogue remains WANT 2a4.
 
 ## Review
 Verdict:

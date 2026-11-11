@@ -2007,6 +2007,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-fins"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-process",
+ "kyubi-security",
+ "kyubi-source-process",
+ "kyubi-wal",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-fs"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,41 @@
+format_version=1
+[adapter]
+id="fins-channel"
+label="FINS point"
+description="Raw memory bytes; type describes read extent without numeric conversion"
+actions=[]
+
+[[adapter.fields]]
+id = "area"
+label = "Memory area"
+help = "CIO, WR, HR, AR, DM, EM (current bank), or EM0 through EM24 (decimal bank number)."
+required = true
+max_bytes = 6
+default = "DM"
+kind = {type="text"}
+
+[[adapter.fields]]
+id = "address"
+label = "Word address"
+help = "Device-dependent legal ranges are checked by the controller; dword/real occupy two words."
+required = true
+max_bytes = 20
+kind = { type="unsigned", min=0, max=65535, unit="word" }
+
+[[adapter.fields]]
+id = "bit"
+label = "Bit (only for bit type)"
+help = "Blank for all word types. Bit type requires 0 through 15."
+required = false
+max_bytes = 2
+default = ""
+kind = {type="unsigned",min=0,max=15,unit="bit"}
+
+[[adapter.fields]]
+id = "type"
+label = "Point type"
+help = "bit reads one bit byte; word/signed/unsigned read one raw word; dword/real read two raw words. No value conversion or guessed word order."
+required = true
+max_bytes = 8
+default = "word"
+kind = {type="choice",options=[{value="bit",label="bit"},{value="word",label="word"},{value="dword",label="dword"},{value="signed",label="signed"},{value="unsigned",label="unsigned"},{value="real",label="real"}]}

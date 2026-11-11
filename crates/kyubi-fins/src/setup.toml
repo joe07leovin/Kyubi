@@ -1,0 +1,122 @@
+format_version=1
+[adapter]
+id="fins"
+label="FINS polling connection"
+description="Read-only UDP/TCP for CJ/CS/CP; no security is supplied by FINS"
+actions=[]
+
+[[adapter.fields]]
+id = "endpoint"
+label = "IPv4 endpoint"
+help = "IPv4 address with optional port; omitted port uses the FINS default 9600. No DNS or broadcast."
+required = true
+max_bytes = 64
+kind = {type="text"}
+
+[[adapter.fields]]
+id = "transport"
+label = "Transport"
+help = "TCP negotiates node addresses; UDP requires matching source/destination node configuration."
+required = true
+max_bytes = 3
+default = "udp"
+kind = {type="choice",options=[{value="udp",label="FINS/UDP"},{value="tcp",label="FINS/TCP"}]}
+
+[[adapter.fields]]
+id = "dna"
+label = "Destination network"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "0"
+kind = { type="unsigned", min=0, max=127, unit="network" }
+
+[[adapter.fields]]
+id = "da2"
+label = "Destination unit"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "0"
+kind = { type="unsigned", min=0, max=255, unit="unit" }
+
+[[adapter.fields]]
+id = "sna"
+label = "Source network"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "0"
+kind = { type="unsigned", min=0, max=127, unit="network" }
+
+[[adapter.fields]]
+id = "sa1"
+label = "Source node (0 is automatic)"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "0"
+kind = { type="unsigned", min=0, max=254, unit="node" }
+
+[[adapter.fields]]
+id = "timeout_ms"
+label = "Request/connection timeout"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "1000"
+kind = { type="unsigned", min=1, max=3600000, unit="ms" }
+
+[[adapter.fields]]
+id = "retries"
+label = "Additional timeout attempts"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "1"
+kind = { type="unsigned", min=0, max=20, unit="attempts" }
+
+[[adapter.fields]]
+id = "poll_ms"
+label = "Minimum poll interval"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "100"
+kind = { type="unsigned", min=1, max=3600000, unit="ms" }
+
+[[adapter.fields]]
+id = "max_words"
+label = "Maximum word span per request"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "200"
+kind = { type="unsigned", min=1, max=999, unit="words" }
+
+[[adapter.fields]]
+id = "browse_words"
+label = "Maximum total probe words"
+help = "Explicit adapter-owned policy; source-process request deadlines must cover the complete selected poll and retries."
+required = true
+max_bytes = 20
+default = "4096"
+kind = { type="unsigned", min=1, max=1000000, unit="words" }
+
+[[adapter.fields]]
+id = "da1"
+label = "Destination node (blank uses IPv4 last octet)"
+help = "TCP uses the negotiated server node when blank; an explicit node must match it."
+required = false
+max_bytes = 3
+default = ""
+kind = {type="unsigned",min=1,max=254,unit="node"}
+
+[[adapter.fields]]
+id = "browse_ranges"
+label = "Ranges to probe"
+help = "Comma-separated inclusive word ranges, e.g. DM0-199,CIO0-99,EM1:200-210. EM bank numbers are decimal. Blank probes no words."
+required = false
+max_bytes = 4096
+default = ""
+kind = {type="text"}
