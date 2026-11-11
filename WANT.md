@@ -47,6 +47,15 @@ reading the value back.
     1c port, keeps one position per destination, and gets secrets as references. First new
     one: Kafka (TLS/SASL, idempotent producer, ordered per key, nothing marked sent before the
     broker acknowledges). Kokonoe's MQTT/Sparkplug faces follow the same contract
+2a3b. NATS (JetStream, sent only after the server's ack) and RabbitMQ (AMQP 0-9-1, publisher
+    confirms) as installed egress packages on the 2a3 contract with zero engine edits; both pass
+    the shared egress suite. Permissive licences only
+2a3c. Adapter health and data, the same for every ingress and egress package (host-observed,
+    no protocol in shared code): the host seals adapter up/down, package crash/restart and
+    destination stalled/recovered as records, so every destination and later rules see them;
+    `kyubi status` shows per adapter its channels with last value, quality, time and rate, and
+    per destination the acknowledged position, records still to send and last ack time; one
+    metrics endpoint (Prometheus/OpenTelemetry) exports the same numbers. Read-only
 2a4. Ship the basics (see "Ships with" below): every row there installed by default and passing
     the shared conformance suite
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
@@ -86,7 +95,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
   EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
 - In, business: generic REST/JSON · SAP · eMaint / openMAINT (item 3)
-- Out: MQTT JSON ✅ · Sparkplug B ✅ · Kafka (2a3) · S3 / data lake as Parquet (5)
+- Out: MQTT JSON ✅ · Sparkplug B ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
 - Anything else is a package someone writes against the same contracts
 
 ## Targets (PLACEHOLDERS — owner to confirm)
