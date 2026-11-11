@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: BUILT
+Status: REDO
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -75,3 +75,17 @@ endorsement by Pacific Science & Engineering Group. So fix 3 changes: add Rieth 
 - SOURCE.md records the terms above as owner-verified on this date, with no endorsement wording.
 - Answer key DRAFT, written from the published variable descriptions, not from any pack.
 - Expected and fine: opaque names score unsure. The set is there to prove unsure, never wrong.
+
+Verdict: REDO (r2, 2026-11-11). Every Check passes here on f3cc5a2 (fmt, clippy, 390 tests,
+adapter_agnostic, tree, seed-1 twice identical). World size, sorts, PADIM set and the 47 wrong
+cells are what was asked. One fix, data only:
+1. The place answers are not independent of the shipped pack. All four styles spell every place
+   the same way, and every spelling is one the shipped naming patterns already match ("Area
+   Materials", "Zone Packaging", "Unit 301", "Line 601"), so production_block and workcell
+   score 1176/1176 and asset 1064/1176. Give each style its own place and asset naming habits
+   as data, written without looking at context/naming: e.g. coded or numeric places, another
+   language, building/bay words, no place words at all, and one style with a flat path. Apply
+   the mess rates (abbreviation, typo, second language) to places and assets too. A test asserts
+   the styles differ in how they spell the same place.
+2. Regenerate baseline.json and gaps.txt. Lower place scores are the expected, honest result.
+Rieth: left out correctly (source still 403); it returns only if the owner supplies the header row.
