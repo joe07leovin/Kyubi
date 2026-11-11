@@ -365,7 +365,7 @@ fn a_torn_tail_in_the_last_segment_is_quarantined_then_truncated() {
     );
     assert_eq!(alarms[0].severity(), Severity::Warning);
     assert_eq!(
-        alarms[0].site,
+        alarms[0].location,
         AlarmSite::Bytes {
             log: sample_log(),
             segment: SeqId::new(4).unwrap(),
@@ -613,7 +613,7 @@ fn a_broken_chain_is_fatal_with_its_place() {
     assert_eq!(alarms.len(), 1);
     assert!(matches!(alarms[0].kind, AlarmKind::ChainBroken { .. }));
     assert_eq!(
-        alarms[0].site,
+        alarms[0].location,
         AlarmSite::Record(RecordRef {
             log,
             seq: SeqId::new(2).unwrap()

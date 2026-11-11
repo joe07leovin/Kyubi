@@ -3,3 +3,8 @@ crates/kyubi-connectors/src/opcua/setup-base.toml text eol=lf
 crates/kyubi-connectors/src/opcua/sdk-activation.txt text eol=lf
 crates/kyubi-opcua-common/src/native-sdk-policy.toml text eol=lf
 crates/kyubi-connectors/tests/fixtures/setup-pre-sdk-sharing.toml text eol=lf
+
+# These fixtures pin exact pre-migration bytes, including CSV and topic line endings.
+testdata/context-010/* -text whitespace=cr-at-eol
+testdata/context-010/*.bin binary
+testdata/context-010/*.xlsx binary

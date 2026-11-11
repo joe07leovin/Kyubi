@@ -1,7 +1,7 @@
 //! Exact source hierarchy navigation. Display labels never become source identities.
 use crate::workspace::WorkspaceApp;
 use crossterm::event::{KeyCode, KeyEvent};
-use kyubi_core::mapping_rules::RawMappingRow;
+use kyubi_context::mapping_rules::RawMappingRow;
 use std::collections::BTreeMap;
 
 /// A complete ancestry path and its signal count.

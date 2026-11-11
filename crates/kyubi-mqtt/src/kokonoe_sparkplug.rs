@@ -3,7 +3,7 @@
 //! adapter encodes [`Payload`] with `prost`.
 //!
 //! - One edge node: `group` and `edge_node` come from config.
-//! - Device = the ISA-95 path above the signal, folded with the step 2
+//! - Device = the pack-resolved owning entity, folded with the step 2
 //!   escaper; metric = the signal. Unmapped channels are not published.
 //! - [`SparkplugFace::birth`] restarts `seq` at 0: NBIRTH (with `bdSeq`),
 //!   then one DBIRTH per device with every metric's current value.
@@ -21,13 +21,13 @@ use crate::kokonoe_payload::{
     Latest, MappingVersion, Origin, cause_name, is_valid_json, quality_name, replaces_latest, worst,
 };
 use crate::kokonoe_topic::PointPath;
+use kyubi_context::mapping::UnitOfMeasure;
+use kyubi_context::mapping_suggest::suggest_segment;
 use kyubi_core::PayloadEncoding;
 use kyubi_core::channel::ChannelId;
 use kyubi_core::envelope::Envelope;
 use kyubi_core::id::SeqId;
 use kyubi_core::log::{LogId, RecordRef};
-use kyubi_core::mapping::UnitOfMeasure;
-use kyubi_core::mapping_suggest::suggest_segment;
 use kyubi_core::reading::{LateDelivery, QualityClass, RawReading};
 use kyubi_core::record::Record;
 use kyubi_core::time::TimestampMs;
@@ -175,21 +175,21 @@ impl SparkplugMap {
             let PointPath::Mapped(path) = &p.point else {
                 continue;
             };
-            let equipment = format!(
-                "{}/{}/{}/{}/{}",
-                path.enterprise(),
-                path.site(),
-                path.area(),
-                path.unit(),
-                path.equipment()
-            );
-            let device = suggest_segment(&equipment)
-                .ok_or(SparkplugError::Unfoldable { path: equipment })?;
+            let owner = path.owner.as_ref().ok_or(SparkplugError::Unfoldable {
+                path: path.topic.clone(),
+            })?;
+            let device = suggest_segment(owner).ok_or_else(|| SparkplugError::Unfoldable {
+                path: owner.clone(),
+            })?;
             by_channel.insert(
                 p.channel,
                 (
                     device,
-                    path.signal().as_str().to_owned(),
+                    path.name
+                        .clone()
+                        .ok_or_else(|| SparkplugError::Unfoldable {
+                            path: path.topic.clone(),
+                        })?,
                     p.encoding,
                     p.unit.map(|u| u.as_str().to_owned()),
                 ),
@@ -769,11 +769,11 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> (Option<MetricValue>, Qual
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kyubi_context::mapping::{Isa95Path, Isa95Segment};
     use kyubi_core::chain::Chain;
     use kyubi_core::channel::{ChannelAddress, DeviceId, SourceChannel};
     use kyubi_core::gap::{DataGap, GapCause};
     use kyubi_core::log::EdgeId;
-    use kyubi_core::mapping::{Isa95Path, Isa95Segment};
     use kyubi_core::reading::Payload as Bytes;
     use kyubi_core::time::{MonoNs, RunId};
 

@@ -70,7 +70,7 @@ pub enum ValueError {
         /// The rejected value.
         value: String,
     },
-    /// An ISA-95 path segment outside the format: lowercase `[a-z0-9-]`, 1 to 64 bytes, no leading or trailing `-`.
+    /// A canonical identifier segment outside the format: lowercase `[a-z0-9-]`, 1 to 64 bytes, no leading or trailing `-`.
     #[error("invalid segment {value:?}: use lowercase letters, digits and dashes, e.g. \"tk-201\"")]
     InvalidSegment {
         /// The rejected value.

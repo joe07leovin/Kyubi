@@ -1,0 +1,59 @@
+id = "common"
+abstract = true
+
+[segment]
+pattern = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+max_bytes = 64
+slug = true
+
+[[columns]]
+name = "device"
+sheet = "Signals"
+position = 0
+width = 16
+description = "the device's id exactly as in channels.toml. Do not change it."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Device"
+example = "plc-salts-01"
+always_visible = true
+enabled_for = []
+required_always = true
+required_for = []
+order = 0
+
+[[columns]]
+name = "address"
+sheet = "Signals"
+position = 1
+width = 44
+description = "the channel's address exactly as in channels.toml. Do not change it."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "PLC tag"
+example = "nsu=http://plant/;s=TK201.Level"
+always_visible = true
+enabled_for = []
+required_always = true
+required_for = []
+order = 1
+
+[[columns]]
+view_order = 0
+name = "status"
+sheet = "Signals"
+position = 2
+width = 12
+description = "where the row stands in review (see status below). Only confirmed rows are mapped."
+kind = "Enum"
+allowed = "MappingStatus"
+group = "Decide"
+header = "Use it?"
+example = "confirmed"
+always_visible = true
+enabled_for = []
+required_always = true
+required_for = []
+order = 26

@@ -393,7 +393,9 @@ async fn a_damaged_frame_is_an_error_with_an_alarm_and_is_never_skipped() {
     assert_eq!(alarms.len(), 2, "one alarm per failed read: {alarms:?}");
     assert!(matches!(alarms[0].kind, AlarmKind::Corruption { .. }));
     assert_eq!(alarms[0].severity(), Severity::Critical);
-    assert!(matches!(alarms[0].site, AlarmSite::Bytes { segment, .. } if segment == SeqId::FIRST));
+    assert!(
+        matches!(alarms[0].location, AlarmSite::Bytes { segment, .. } if segment == SeqId::FIRST)
+    );
 }
 
 #[tokio::test]

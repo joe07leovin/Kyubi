@@ -1,7 +1,7 @@
 //! Rendering functions: dispatch to per-screen draw functions.
 
-use kyubi_core::mapping_confidence::Confidence;
-use kyubi_core::mapping_review::ReviewRow;
+use kyubi_context::mapping_confidence::Confidence;
+use kyubi_context::mapping_review::ReviewRow;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
@@ -201,7 +201,7 @@ fn columns(wide: bool, t: Theme) -> Vec<Column> {
     });
     // Status includes its icon, even when no row currently has that answer.
     columns[0].cap = t
-        .status_text(kyubi_core::mapping_rules::MappingStatus::Suggested)
+        .status_text(kyubi_context::mapping_rules::MappingStatus::Suggested)
         .width();
     columns
 }
@@ -296,7 +296,7 @@ fn render_list(frame: &mut Frame, app: &mut App) {
     );
     render_header(frame, app, chunks[0], &position);
     let counts = app.session.counts();
-    use kyubi_core::mapping_rules::MappingStatus::{Confirmed, Ignore, Suggested};
+    use kyubi_context::mapping_rules::MappingStatus::{Confirmed, Ignore, Suggested};
     frame.render_widget(
         Paragraph::new(format!(
             " {} {} | {} {} | {} {} | edited {}",

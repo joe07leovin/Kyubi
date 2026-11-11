@@ -427,6 +427,26 @@ impl MappingWorkspace {
         standards: &Standards,
         enterprise: &Isa95Segment,
     ) -> Result<WorkspaceRevision, WorkspaceError> {
+        self.prepare_checked(|catalog, mapped| {
+            crate::check_mapping(standards, enterprise, catalog, mapped)
+        })
+    }
+    /// Validate and assemble one draft against the captured active context.
+    pub fn prepare_context(
+        &self,
+        engine: &crate::schema_pack::Engine,
+    ) -> Result<WorkspaceRevision, WorkspaceError> {
+        self.prepare_checked(|catalog, mapped| {
+            crate::context_mapping::check(engine, catalog, mapped)
+        })
+    }
+    fn prepare_checked(
+        &self,
+        check: impl FnOnce(
+            &[SourceChannel],
+            &[crate::RawMappingRow],
+        ) -> Result<Vec<crate::ChannelMapping>, Vec<MappingProblem>>,
+    ) -> Result<WorkspaceRevision, WorkspaceError> {
         self.validate_rows()?;
         let mapping = self.review.snapshot();
         let mapped: Vec<_> = mapping
@@ -436,8 +456,7 @@ impl MappingWorkspace {
             .cloned()
             .collect();
         let catalog: Vec<_> = self.catalog.values().cloned().collect();
-        crate::check_mapping(standards, enterprise, &catalog, &mapped)
-            .map_err(WorkspaceError::InvalidMapping)?;
+        check(&catalog, &mapped).map_err(WorkspaceError::InvalidMapping)?;
         let mapped_keys: BTreeSet<_> = mapped
             .iter()
             .map(SignalKey::of_row)

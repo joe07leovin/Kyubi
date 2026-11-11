@@ -153,7 +153,7 @@ fn package_workspace_browse_uses_entry_host_preserves_edits_and_retains_omitted_
         .workspace
         .edit_row(
             &key,
-            kyubi_core::mapping_workspace::RowField::Signal,
+            kyubi_context::mapping_workspace::RowField::Signal,
             "engineer-name",
         )
         .unwrap();

@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::mapping_ontology::{Ontology, Term as CoreTerm, Unit};
+use kyubi_context::mapping_ontology::{Ontology, Term as CoreTerm, Unit};
 use kyubi_mapping_xlsx::{AllowedTerm, AllowedValues};
 use serde::Deserialize;
 
@@ -401,7 +401,7 @@ pub fn info(path: Option<&Path>) -> Option<OntologyInfo> {
 
 #[cfg(test)]
 mod tests {
-    use kyubi_core::mapping_ontology::unit_code;
+    use kyubi_context::mapping_ontology::unit_code;
 
     use super::*;
 

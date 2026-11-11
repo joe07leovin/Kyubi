@@ -6,6 +6,7 @@
 // Test-only file: fixtures are valid by construction.
 #![allow(clippy::unwrap_used)]
 
+use kyubi_context::{ChannelMapping, Isa95Path, Isa95Segment};
 use kyubi_core::gap_recovery::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
@@ -14,9 +15,8 @@ use kyubi_core::reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceQuality,
 };
 use kyubi_core::{
-    ChannelAddress, ChannelMapping, DataGap, DeviceId, EdgeId, Envelope, GapCause, Hash32,
-    Isa95Path, Isa95Segment, LogId, MonoNs, PayloadEncoding, Record, RecordRef, RunId, SeqId,
-    SourceChannel, TimestampMs,
+    ChannelAddress, DataGap, DeviceId, EdgeId, Envelope, GapCause, Hash32, LogId, MonoNs,
+    PayloadEncoding, Record, RecordRef, RunId, SeqId, SourceChannel, TimestampMs,
 };
 use kyubi_mqtt::kokonoe_payload::encode;
 use kyubi_mqtt::{MappingVersion, MessageKind, PayloadContext, PointPath, TopicTree};
@@ -632,12 +632,12 @@ fn kokonoe_never_uses_channel_mapping_topic() {
     let mut mapping = ChannelMapping {
         device: DeviceId::new("plc-salts-01").unwrap(),
         address: ChannelAddress::new("ns=2;s=Tk201.Level").unwrap(),
-        path: Some(path.clone()),
+        path: Some(path.clone().into()),
         display_name: None,
         uom: None,
         uom_ucum: None,
         range: None,
-        batch_role: kyubi_core::BatchRole::None,
+        batch_role: String::new(),
     };
     let tree = TopicTree::default();
     let state = tree.state(&PointPath::mapped(path));

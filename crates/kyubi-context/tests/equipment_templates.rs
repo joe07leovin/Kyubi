@@ -1,11 +1,11 @@
 //! Equipment patterns propose roles, never approvals, addresses or collection.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::mapping_review::ReviewSession;
-use kyubi_core::mapping_revision::ExportMetadata;
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::MappingSchema;
-use kyubi_core::mapping_template::*;
-use kyubi_core::mapping_workspace::*;
+use kyubi_context::mapping_review::ReviewSession;
+use kyubi_context::mapping_revision::ExportMetadata;
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_schema::MappingSchema;
+use kyubi_context::mapping_template::*;
+use kyubi_context::mapping_workspace::*;
 use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 fn workspace() -> MappingWorkspace {
     let channels = (0..4)
@@ -210,7 +210,7 @@ fn ten_thousand_catalog_rows_keep_selection_and_pattern_scoped_to_one_equipment(
     let target = key(&w, 9998);
     let proposal = propose(&w, &pattern, &target).unwrap();
     assert_eq!(w.accept_template(&proposal).unwrap(), 2);
-    w.select_filtered(&kyubi_core::mapping_review::ReviewFilter {
+    w.select_filtered(&kyubi_context::mapping_review::ReviewFilter {
         text: Some("u4999".into()),
         ..Default::default()
     });

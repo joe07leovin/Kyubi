@@ -11,7 +11,7 @@ use crate::id::{Hash32, SeqId};
 /// Identifies one Kyubi Edge installation, e.g. `pbg-salts-edge01`.
 ///
 /// Lowercase ASCII letters, digits and `-`; 1 to 64 characters; no leading or
-/// trailing `-`. By convention `site-area-edgeNN`. A reinstalled or replaced
+/// trailing `-`. Use a stable collector identity. A reinstalled or replaced
 /// edge gets a new `EdgeId`: a chain is never restarted.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EdgeId(String);

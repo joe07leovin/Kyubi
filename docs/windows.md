@@ -37,13 +37,23 @@ Kyubi is not, reopen PowerShell or run `& "$HOME\.cargo\bin\kyubi.exe" --help`.
 ```toml
 [edge]
 id = "windows-demo"
-enterprise = "gis"
-site = "pbg"
 state_dir = 'C:\Users\AnnaKozhushko\kyubi-demo\state'
 log_dir = 'C:\Users\AnnaKozhushko\kyubi-demo\state\raw'
+
+# Optional: select this only when it matches your organisation's schema.
+[context]
+directory = 'C:\Users\AnnaKozhushko\kyubi-demo\context\schema'
+packs = ["isa95"]
+[context.defaults]
+enterprise = "gis"
+site = "pbg"
 ```
 
-This is the edge section, not a complete source configuration. Install the
+Omit `[context]` to keep exact source addresses. To use the example hierarchy,
+copy the checkout's `context/schema` folder to the configured directory first.
+A company schema is another TOML pack in that directory, selected by its declared ID.
+
+This is the collector configuration, not a complete source configuration. Install the
 reviewed source package, then create a pinned candidate with `kyubi connections
 template <new-file> --adapter <installed-id> --version <version> --id <source>`.
 Complete its declared settings and use `connections review`, `test` and explicitly

@@ -4,5 +4,3 @@
 # No implicit source is enabled.
 [edge]
 id = "edge-dev"
-enterprise = "demo"
-site = "demo"

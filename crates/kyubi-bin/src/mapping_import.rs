@@ -12,16 +12,16 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::mapping_diff::{MappingChanges, diff_mappings};
-use kyubi_core::mapping_equipment::disagreements;
-use kyubi_core::mapping_ontology::{OntologyField, check_ontology};
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::MappingSchema;
-use kyubi_core::{
-    ChannelAddress, DeviceId, Isa95Segment, MappingProblem, SourceChannel, Standard,
-    check_mapping,
-};
-use kyubi_mapping_csv::{read_mapping, write_mapping};
+use kyubi_context::MappingProblem;
+use kyubi_context::mapping_diff::{MappingChanges, diff_mappings};
+use kyubi_context::mapping_equipment::disagreements;
+use kyubi_context::mapping_ontology::{OntologyField, check_ontology};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_schema::MappingSchema;
+use kyubi_core::{ChannelAddress, DeviceId, SourceChannel};
+use kyubi_mapping_csv::read_mapping;
+#[cfg(test)]
+use kyubi_mapping_csv::write_mapping;
 use kyubi_mapping_xlsx::{APPROVED_VIA, EquipmentAnswers, RuleLine};
 
 use crate::channels::Channels;
@@ -146,7 +146,7 @@ fn process(
         )),
         Mode::Check => None,
     };
-    let schema = MappingSchema::current().for_standards(&channels.standards);
+    let schema = channels.context.mapping_schema()?;
     let store = args
         .into
         .clone()
@@ -187,7 +187,7 @@ fn process(
     let (mut rows, rules, answers) = (data.rows, data.rules, data.bulk);
     // Commit the submitted metadata, exactly as review/apply does. Adapter names
     // enrich the diagnostic and diff view below, not the reviewed CSV bytes.
-    let bytes = write_mapping(&rows)?;
+    let bytes = kyubi_mapping_csv::write_mapping_with(&schema, &rows)?;
     let configured = configured_channels(&channels, args.demo_plant)?;
     let names = crate::adapter_names::Names::new(&configured);
     names.supply(&mut rows);
@@ -203,7 +203,7 @@ fn process(
         .file
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"));
-    // The workbook's Site rules sheet is stored in the same bundle as the mapping; a CSV has none
+    // The workbook's pattern rules sheet is stored in the same bundle as the mapping; a CSV has none
     // and carries the stored rules over as they are.
     let held = crate::mapping_bundle::current(&store)?;
     let rules_path = held.rules.clone();
@@ -289,21 +289,8 @@ fn process(
         }
     }
 
-    let enterprise = match (
-        &channels.enterprise,
-        channels.standards.has(Standard::Isa95),
-    ) {
-        (Some(enterprise), _) => enterprise.clone(),
-        (None, false) => Isa95Segment::new("none").map_err(|e| anyhow!("{e}"))?,
-        (None, true) => {
-            return Err(anyhow!(
-                "no enterprise: set `[edge] enterprise` in {} (the first part of every ISA-95 path)",
-                config.display()
-            ));
-        }
-    };
     // The full validation report: the red cells in the workbook are only a first check.
-    let checked = check_mapping(&channels.standards, &enterprise, &configured, &mapped);
+    let checked = kyubi_context::context_mapping::check(&channels.context, &configured, &mapped);
     if let Err(found) = &checked {
         writeln!(
             problems,
@@ -324,7 +311,16 @@ fn process(
             writeln!(
                 problems,
                 "{}",
-                style::paint(Stream::Err, Tone::Bad, plain(&schema, problem, workbook, names.at(&problem.device, &problem.address)))
+                style::paint(
+                    Stream::Err,
+                    Tone::Bad,
+                    plain(
+                        &schema,
+                        problem,
+                        workbook,
+                        names.at(&problem.device, &problem.address)
+                    )
+                )
             )?;
         }
         let outcome = match mode {
@@ -378,7 +374,7 @@ fn process(
     if new_rules.is_some() {
         writeln!(
             out,
-            "The Site rules sheet has {} rules ({} Yes); they are stored with the mapping as one new version.",
+            "The Pattern rules sheet has {} rules ({} Yes); they are stored with the mapping as one new version.",
             rules.len(),
             rules
                 .iter()
@@ -517,11 +513,7 @@ fn plain(schema: &MappingSchema, problem: &MappingProblem, workbook: bool, tag: 
         }
     }
     let place = if workbook { "Tags sheet, row" } else { "row" };
-    format!(
-        "{place} {} (PLC tag {}): {text}",
-        problem.row,
-        tag
-    )
+    format!("{place} {} (PLC tag {}): {text}", problem.row, tag)
 }
 
 /// The channels a mapped tag may be on: the configured ones, or the demo plant's tags.
@@ -678,7 +670,7 @@ fn confirmed(input: &mut dyn BufRead, out: &mut dyn Write) -> anyhow::Result<boo
 mod tests {
     use std::path::PathBuf;
 
-    use kyubi_core::mapping_schema::col;
+    use kyubi_context::mapping_schema::col;
 
     use super::*;
     use crate::cli::{MappingExportArgs, MappingFormat};
@@ -689,9 +681,13 @@ mod tests {
         if !path.exists() {
             std::fs::write(
                 &path,
-                format!(
-                    "[edge]\nid = \"edge-test\"\nenterprise = \"gis\"\nsite = \"pbg\"\nstandards = [\"isa95\", \"isa88\", \"isa51\"]\nstate_dir = {:?}\n",
-                    dir.display().to_string()
+                crate::context_fixture::with_schema(
+                    &format!(
+                        "[edge]\nid='edge-test'\nstate_dir={:?}\n",
+                        dir.display().to_string()
+                    ),
+                    &["isa95-isa88", "isa51"],
+                    &[("enterprise", "gis"), ("site", "pbg")],
                 ),
             )
             .unwrap();
@@ -714,7 +710,10 @@ mod tests {
             out: Some(file.to_owned()),
             keep: None,
         };
-        crate::mapping_export::run(&config_in(dir_of(file)), &args, |_, _| panic!("Demo export must not construct a package host")).unwrap();
+        crate::mapping_export::run(&config_in(dir_of(file)), &args, |_, _| {
+            panic!("Demo export must not construct a package host")
+        })
+        .unwrap();
     }
 
     fn import(
@@ -854,7 +853,8 @@ mod tests {
             "{error}"
         );
         assert!(
-            problems.contains("(PLC tag Salts Area.U200.P-205.Speed): `unit` is empty."),
+            problems
+                .contains("(PLC tag Salts Area.U200.P-205.Speed): `unit`: required value is empty"),
             "{problems}"
         );
         assert!(problems.contains("min 50 is above max 10."), "{problems}");
@@ -912,7 +912,10 @@ mod tests {
         let (result, _, problems) = check_file(&file, &store);
         let error = result.unwrap_err().to_string();
         assert!(error.contains("cannot be imported yet"), "{error}");
-        assert!(problems.contains("`unit` is empty."), "{problems}");
+        assert!(
+            problems.contains("`unit`: required value is empty"),
+            "{problems}"
+        );
         assert_eq!(names(), before, "a check creates no file, not even a lock");
     }
 
@@ -1058,8 +1061,8 @@ mod tests {
             })
             .collect();
         let expected = [
-            "mapping import by tester of demo.csv: 3 added, 0 changed, 0 removed; approved by 3 row, 0 equipment summary, 0 site rule; transaction ",
-            "mapping import by tester of demo.csv: 1 added, 0 changed, 1 removed; approved by 0 row, 1 equipment summary, 0 site rule; transaction ",
+            "mapping import by tester of demo.csv: 3 added, 0 changed, 0 removed; approved by 3 row, 0 equipment summary, 0 pattern rule; transaction ",
+            "mapping import by tester of demo.csv: 1 added, 0 changed, 1 removed; approved by 0 row, 1 equipment summary, 0 pattern rule; transaction ",
         ];
         assert_eq!(lines.len(), 2);
         for (line, start) in lines.iter().zip(expected) {
@@ -1119,18 +1122,18 @@ mod tests {
 
     #[test]
     fn the_site_rules_sheet_is_stored_on_import_and_applied_on_the_next_export() {
-        use kyubi_core::mapping_prefill::{RuleMeans, SiteRule};
+        use kyubi_context::mapping_prefill::{RuleMeans, SiteRule};
         use kyubi_mapping_xlsx::{RuleLine, WorkbookData, read_workbook, write_workbook};
 
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("demo.xlsx");
         let store = dir.path().join("mapping.csv");
         export_demo(&file, MappingFormat::Xlsx);
-        let schema = MappingSchema::current().for_standards(
-            &crate::channels::Channels::load(&config_in(dir.path()))
-                .unwrap()
-                .standards,
-        );
+        let schema = crate::channels::Channels::load(&config_in(dir.path()))
+            .unwrap()
+            .context
+            .mapping_schema()
+            .unwrap();
         let data = read_workbook(&schema, &std::fs::read(&file).unwrap()).unwrap();
         let rule = |contains: &str, status| RuleLine {
             rule: SiteRule {
@@ -1204,7 +1207,10 @@ mod tests {
             out: Some(out_file.clone()),
             keep: None,
         };
-        crate::mapping_export::run(&dir.path().join("channels.toml"), &args, |_, _| panic!("Demo export must not construct a package host")).unwrap();
+        crate::mapping_export::run(&dir.path().join("channels.toml"), &args, |_, _| {
+            panic!("Demo export must not construct a package host")
+        })
+        .unwrap();
         let rows = read_mapping(&std::fs::read(&out_file).unwrap()).unwrap();
         let area_of = |tag: &str| {
             rows.iter()
@@ -1369,7 +1375,7 @@ mod tests {
     }
     #[test]
     fn csv_provenance_accepts_excel_padding_and_does_not_change_tag_columns() {
-        let metadata = kyubi_core::mapping_revision::ExportMetadata {
+        let metadata = kyubi_context::mapping_revision::ExportMetadata {
             base_digest: "none".into(),
             captured_at: "2026-11-02 23:00 UTC".into(),
         };

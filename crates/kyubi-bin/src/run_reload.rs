@@ -616,7 +616,7 @@ pub(crate) async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kyubi_core::mapping_rules::RawMappingRow;
+    use kyubi_context::mapping_rules::RawMappingRow;
     use kyubi_core::{LogId, LogReplay, LogStore};
     use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
     #[test]
@@ -633,7 +633,7 @@ mod tests {
             arguments: vec!["{artifact}".into()],
         };
         let connection = |id: &str, runtime: &str| InstalledConnection {
-        resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_core::adapter::ResourceKind::Signals,
             id: id.into(),
             adapter: "independent-package".into(),
             version: "1.0.0".into(),
@@ -771,7 +771,6 @@ mod tests {
             restarted.restart_settings[kyubi_ingest_json::server_settings::OWNER_ID].values["header_max_bytes"],
             "256"
         );
-
     }
     #[test]
     fn desired_runtime_policy_requires_restart_but_ui_edits_do_not_change_active_identity() {
@@ -875,7 +874,7 @@ mod tests {
             .install(package.to_str().unwrap(), &reviewed.review)
             .unwrap();
         let connection = InstalledConnection {
-        resource: kyubi_core::adapter::ResourceKind::Signals,
+            resource: kyubi_core::adapter::ResourceKind::Signals,
             id: "plc".into(),
             adapter: installed.manifest.id.clone(),
             version: installed.manifest.version.clone(),
@@ -904,15 +903,18 @@ mod tests {
         let text = format!(
             r#"[edge]
 id="test-edge"
-enterprise="gis"
-site="pbg"
 state_dir={:?}
 log_dir={:?}
 "#,
             state,
             state.join("raw")
         );
-        let mut document: toml::Value = toml::from_str(&text).unwrap();
+        let mut document: toml::Value = toml::from_str(&crate::context_fixture::with_schema(
+            &text,
+            &["isa95"],
+            &[("enterprise", "gis"), ("site", "pbg")],
+        ))
+        .unwrap();
         document.as_table_mut().unwrap().insert(
             "source".into(),
             toml::Value::try_from(vec![connection]).unwrap(),

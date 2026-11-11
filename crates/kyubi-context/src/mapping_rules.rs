@@ -206,6 +206,13 @@ impl MappingStatus {
 /// What is wrong with a row.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MappingProblemKind {
+    /// A violation of the operator-selected data pack.
+    Context {
+        /// Declared field needing attention.
+        field: String,
+        /// Pack validation rule that failed.
+        reason: String,
+    },
     /// A required column is empty.
     Empty {
         /// The column's name.
@@ -318,6 +325,7 @@ impl fmt::Display for MappingProblem {
 impl fmt::Display for MappingProblemKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Context { field, reason } => write!(f, "`{field}`: {reason}"),
             Self::Empty { field } => write!(f, "`{field}` is empty."),
             Self::DeviceNotConfigured { device } => {
                 write!(f, "device {device:?} is not in channels.toml.")
@@ -386,7 +394,7 @@ impl fmt::Display for MappingProblemKind {
 }
 
 /// A UCUM code is printable ASCII without spaces, with balanced `()`, `[]` and `{}`.
-fn ucum_well_formed(code: &str) -> bool {
+pub(crate) fn ucum_well_formed(code: &str) -> bool {
     let mut stack = Vec::new();
     for c in code.chars() {
         if !c.is_ascii_graphic() {
@@ -657,12 +665,12 @@ pub fn check_mapping(
             mappings.push(ChannelMapping {
                 device,
                 address,
-                path,
+                path: path.map(Into::into),
                 display_name: None,
                 uom,
                 uom_ucum: (!raw.uom_ucum.is_empty()).then(|| raw.uom_ucum.clone()),
                 range,
-                batch_role,
+                batch_role: batch_role.to_string(),
             });
         }
     }

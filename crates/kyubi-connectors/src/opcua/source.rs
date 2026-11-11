@@ -110,7 +110,7 @@ pub struct OpcUaSource {
 #[derive(Clone)]
 struct CertificateAlarm {
     sink: Arc<dyn AlarmSink>,
-    site: AlarmSite,
+    location: AlarmSite,
     clock: Arc<dyn Clock>,
     raised: Arc<AtomicBool>,
     /// The client certificate alarms raised so far, by the certificate's
@@ -186,7 +186,7 @@ impl CertificateAlarm {
     fn raise(&self, kind: AlarmKind) {
         self.sink.raise(Alarm {
             kind,
-            site: self.site.clone(),
+            location: self.location.clone(),
             raised_at: self.clock.wall(),
         });
     }
@@ -214,7 +214,7 @@ impl OpcUaSource {
     ) -> Self {
         let certificate_alarm = CertificateAlarm {
             sink: alarms,
-            site: AlarmSite::Device {
+            location: AlarmSite::Device {
                 log: LogId::raw(edge.clone()),
                 device: device.id.clone(),
             },
@@ -1617,7 +1617,7 @@ mod tests {
         let edge = EdgeId::new("edge-1").unwrap();
         let alarm = CertificateAlarm {
             sink: Arc::new(sink.clone()),
-            site: AlarmSite::Device {
+            location: AlarmSite::Device {
                 log: LogId::raw(edge),
                 device: DeviceId::new("plc-1").unwrap(),
             },

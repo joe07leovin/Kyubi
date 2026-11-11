@@ -52,6 +52,8 @@ pub mod command;
 pub mod command_execution;
 pub mod configuration;
 pub mod connection_setup;
+pub mod context;
+pub mod context_audit;
 pub mod discovery;
 mod encoding;
 pub mod envelope;
@@ -63,21 +65,7 @@ pub mod id;
 pub mod import;
 pub mod kokonoe_position;
 pub mod log;
-pub mod mapping;
-pub mod mapping_asset;
-pub mod mapping_confidence;
-pub mod mapping_diff;
-pub mod mapping_equipment;
-pub mod mapping_history;
-pub mod mapping_ontology;
-pub mod mapping_prefill;
-pub mod mapping_review;
-pub mod mapping_revision;
-pub mod mapping_rules;
-pub mod mapping_schema;
-pub mod mapping_suggest;
-pub mod mapping_template;
-pub mod mapping_workspace;
+pub mod measurement;
 pub mod ports;
 pub mod reading;
 pub mod record;
@@ -93,6 +81,7 @@ pub use backfill::{
 };
 pub use chain::{Chain, ChainHead, verify, verify_from};
 pub use channel::{ChannelAddress, ChannelId, DeviceId, PayloadEncoding, SourceChannel};
+pub use context_audit::{ApprovedBy, MappingChange, Provenance};
 pub use envelope::Envelope;
 pub use error::{
     AdapterError, ChainError, ChainFault, DecodeError, EnvelopeError, ImportError, LogStoreError,
@@ -108,15 +97,10 @@ pub use id::{Hash32, Limit, SeqId};
 pub use import::{ImportPlan, ImportReceipt, plan_import};
 pub use kokonoe_position::{AckTracker, KokonoePosition, OutOfOrder, PositionError};
 pub use log::{EdgeId, LogId, LogKind, RecordRef};
-pub use mapping::{
-    BatchRole, ChannelMapping, EngineeringRange, Isa95Path, Isa95Segment, UnitOfMeasure,
-};
-pub use mapping_history::{ApprovedBy, MappingChange, Provenance};
-pub use mapping_rules::{MappingProblem, MappingProblemKind, RawMappingRow, check_mapping};
-pub use mapping_schema::{Group, Required, Standard, Standards};
+pub use measurement::{EngineeringRange, UnitOfMeasure};
 pub use ports::{
-    AlarmSink, BoxFuture, BoxStream, Check, DraftSave, LogImport, LogReplay, LogReplaySource,
-    LogStore, MappingApply, RowReader, Sink, Source,
+    AlarmSink, BoxFuture, BoxStream, Check, LogImport, LogReplay, LogReplaySource, LogStore,
+    MappingApply, RowReader, Sink, Source,
 };
 pub use reading::{
     LateDelivery, LateReason, Payload, QualityClass, RawReading, SourceMessageId, SourceQuality,

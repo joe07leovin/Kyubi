@@ -133,7 +133,7 @@ fn describe(delivery: &Delivery) -> String {
         "ALARM {:?}: {:?} at {:?}{repeats}",
         alarm.severity(),
         alarm.kind,
-        alarm.site
+        alarm.location
     )
 }
 
@@ -149,7 +149,7 @@ mod tests {
                 channel: kyubi_core::ChannelAddress::new("nsu=urn:x;s=A").unwrap(),
                 reason: "x".to_owned(),
             },
-            site: AlarmSite::Device {
+            location: AlarmSite::Device {
                 log: LogId::raw(EdgeId::new("e").unwrap()),
                 device: DeviceId::new("plc").unwrap(),
             },

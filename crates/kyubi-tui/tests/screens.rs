@@ -1,7 +1,7 @@
 //! Committed TestBackend snapshots include both text and every cell's style.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use kyubi_core::{
+use kyubi_context::{
     mapping_review::ReviewSession, mapping_rules::RawMappingRow, mapping_schema::MappingSchema,
 };
 use kyubi_tui::{App, app::Screen, render::plain_text};
@@ -65,7 +65,7 @@ fn committed_list_filter_help_and_monochrome_snapshots() {
             let mut app = app();
             if screen == "filter" {
                 app.screen = Screen::Filter {
-                    draft_status: Some(kyubi_core::mapping_rules::MappingStatus::Suggested),
+                    draft_status: Some(kyubi_context::mapping_rules::MappingStatus::Suggested),
                     draft_confidence: None,
                     draft_equipment: String::new(),
                     draft_area: "salts".into(),

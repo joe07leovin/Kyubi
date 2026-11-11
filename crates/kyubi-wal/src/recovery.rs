@@ -778,10 +778,10 @@ impl Damage {
     }
 }
 
-fn raise(config: &WalConfig, kind: AlarmKind, site: AlarmSite) {
+fn raise(config: &WalConfig, kind: AlarmKind, location: AlarmSite) {
     config.alarms.raise(Alarm {
         kind,
-        site,
+        location,
         raised_at: (config.clock)(),
     });
 }

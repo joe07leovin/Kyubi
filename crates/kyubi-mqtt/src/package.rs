@@ -186,26 +186,11 @@ fn topic_maps(
         let channel = row.channel_id().map_err(|_| Error::Protocol)?;
         let fields = &row.fields;
         let field = |key: &str| fields.get(key).map(String::as_str).ok_or(Error::Protocol);
-        let path = match (
-            field("enterprise"),
-            field("site"),
-            field("area"),
-            field("unit"),
-            field("equipment"),
-            field("signal"),
-        ) {
-            (Ok(e), Ok(s), Ok(a), Ok(u), Ok(q), Ok(t)) => Some(kyubi_core::Isa95Path::new(
-                kyubi_core::Isa95Segment::new(e).map_err(|_| Error::Protocol)?,
-                kyubi_core::Isa95Segment::new(s).map_err(|_| Error::Protocol)?,
-                kyubi_core::Isa95Segment::new(a).map_err(|_| Error::Protocol)?,
-                kyubi_core::Isa95Segment::new(u).map_err(|_| Error::Protocol)?,
-                kyubi_core::Isa95Segment::new(q).map_err(|_| Error::Protocol)?,
-                kyubi_core::Isa95Segment::new(t).map_err(|_| Error::Protocol)?,
-            )),
-            _ => None,
-        };
-        let point = match path {
-            Some(path) => PointPath::mapped(path),
+        let point = match fields.get("context") {
+            Some(serialized) => PointPath::mapped(
+                serde_json::from_str::<kyubi_core::context::ResolvedContext>(serialized)
+                    .map_err(|_| Error::Protocol)?,
+            ),
             None => PointPath::unmapped(
                 &kyubi_core::DeviceId::new(field("device")?).map_err(|_| Error::Protocol)?,
                 &kyubi_core::ChannelAddress::new(field("address")?).map_err(|_| Error::Protocol)?,
@@ -518,4 +503,50 @@ pub fn brokers(settings: &SetupDraft) -> Result<Vec<BrokerAddr>, Error> {
         );
     }
     Ok(brokers)
+}
+
+#[cfg(test)]
+mod resolved_context_tests {
+    use super::*;
+    #[test]
+    fn delivery_metadata_uses_the_host_projection_without_hierarchy_columns() {
+        let channel = kyubi_core::SourceChannel {
+            device: kyubi_core::DeviceId::new("d").unwrap(),
+            adapter: "fixture".into(),
+            address: kyubi_core::ChannelAddress::new("a").unwrap(),
+            encoding: kyubi_core::PayloadEncoding::Bytes,
+        };
+        let context = kyubi_core::context::ResolvedContext {
+            path: kyubi_core::context::Path::Levels(vec![kyubi_core::context::Level {
+                id: "company-level".into(),
+                segment: "value".into(),
+            }]),
+            topic: "company/value/member".into(),
+            owner: Some("company/value".into()),
+            name: Some("member".into()),
+            role: None,
+            edition: None,
+        };
+        let row = MappingRow {
+            channel: channel.id().to_string(),
+            fields: std::collections::BTreeMap::from([
+                ("device".into(), "d".into()),
+                ("address".into(), "a".into()),
+                ("encoding".into(), "bytes".into()),
+                ("context".into(), serde_json::to_string(&context).unwrap()),
+            ]),
+        };
+        let selection =
+            crate::selection::Selection::parse(&kyubi_core::connection_setup::SetupDraft {
+                adapter: "fixture".into(),
+                values: Default::default(),
+            })
+            .unwrap();
+        let (topics, points) = topic_maps(&[row], &selection, true).unwrap();
+        assert_eq!(points.len(), 1);
+        assert_eq!(
+            topics.state(&channel.id()).unwrap().as_str(),
+            "kokonoe/company/value/member/state"
+        );
+    }
 }

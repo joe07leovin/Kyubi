@@ -2,7 +2,7 @@
 //!
 //! The log is opened without its writer's lock and nothing is repaired or written: a detached
 //! [`WalReader`] serves only what is durable. Names come from the stored mapping when there is one
-//! (the ISA-95 path and the unit); a tag without a mapping shows the PLC's own name.
+//! (the resolved context path and the unit); a tag without a mapping shows the PLC's own name.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
@@ -11,13 +11,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::{
-    Alarm, AlarmSink, ChannelId, DataGap, Envelope, GapCause, Isa95Segment, Limit, PayloadEncoding,
-    QualityClass, Record, RecoveryOutcome, SeqId, SourceChannel, Standard, TimestampMs,
-    check_mapping,
+    Alarm, AlarmSink, ChannelId, DataGap, Envelope, GapCause, Limit, PayloadEncoding, QualityClass,
+    Record, RecoveryOutcome, SeqId, SourceChannel, TimestampMs,
 };
-use kyubi_mapping_csv::read_mapping;
+
 use kyubi_wal::names::MANIFEST_FILE;
 use kyubi_wal::{LogMode, Manifest, OpenError, WalConfig, WalReader, open_read_only};
 
@@ -268,7 +267,7 @@ fn broken_pipe(error: &anyhow::Error) -> bool {
 /// The names of channels: from the stored mapping where there is one, else the PLC's own.
 #[derive(Debug, Default)]
 pub struct Names {
-    /// `(device, address)` to the ISA-95 path and the unit, from the stored mapping.
+    /// `(device, address)` to the resolved context path and the unit, from the stored mapping.
     mapped: HashMap<(String, String), (String, Option<String>)>,
     /// The configured channels by identity, so a gap can be named.
     channels: HashMap<ChannelId, SourceChannel>,
@@ -373,28 +372,21 @@ pub(crate) fn mappings_at(
     file: &Path,
     channels: &Channels,
     configured: &[SourceChannel],
-) -> anyhow::Result<Vec<kyubi_core::ChannelMapping>> {
+) -> anyhow::Result<Vec<kyubi_context::ChannelMapping>> {
     let Ok(bytes) = std::fs::read(file) else {
         return Ok(Vec::new());
     };
-    let rows: Vec<RawMappingRow> = read_mapping(&bytes)
-        .with_context(|| format!("the stored mapping {} cannot be read", file.display()))?
-        .into_iter()
-        .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
-        .collect();
+    let rows: Vec<RawMappingRow> =
+        kyubi_mapping_csv::read_mapping_with(&channels.context.mapping_schema()?, &bytes)
+            .with_context(|| format!("the stored mapping {} cannot be read", file.display()))?
+            .into_iter()
+            .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
+            .collect();
     if rows.is_empty() {
         return Ok(Vec::new());
     }
-    let enterprise = match (
-        &channels.enterprise,
-        channels.standards.has(Standard::Isa95),
-    ) {
-        (Some(enterprise), _) => enterprise.clone(),
-        (None, false) => Isa95Segment::new("none").map_err(|e| anyhow!("{e}"))?,
-        (None, true) => return Err(anyhow!("the configuration has no [edge] enterprise")),
-    };
     let catalog = channels.mapping_catalog.as_deref().unwrap_or(configured);
-    let checked = check_mapping(&channels.standards, &enterprise, catalog, &rows).map_err(|found| {
+    let checked = kyubi_context::context_mapping::check(&channels.context, catalog, &rows).map_err(|found| {
         anyhow!(
             "the stored mapping no longer fits the configuration ({} problems; run `kyubi mapping check`)",
             found.len()

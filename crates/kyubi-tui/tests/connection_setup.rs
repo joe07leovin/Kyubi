@@ -67,7 +67,7 @@ fn existing_connection_edit_uses_declared_fields_and_keeps_identity_read_only() 
     };
     state.lock().unwrap().setup_adapters = vec![model];
     state.lock().unwrap().setup_edit = Some((draft, vec!["identity".into()]));
-    shell.configure.connections = vec![kyubi_core::mapping_workspace::WorkspaceConnection {
+    shell.configure.connections = vec![kyubi_context::mapping_workspace::WorkspaceConnection {
         id: kyubi_core::DeviceId::new("business").unwrap(),
         description: "Business source".into(),
     }];
@@ -104,7 +104,7 @@ fn existing_fixed_values_have_wrapped_scrollable_details_at_both_sizes() {
         };
         state.lock().unwrap().setup_adapters = vec![model];
         state.lock().unwrap().setup_edit = Some((draft, vec!["tenant".into()]));
-        shell.configure.connections = vec![kyubi_core::mapping_workspace::WorkspaceConnection {
+        shell.configure.connections = vec![kyubi_context::mapping_workspace::WorkspaceConnection {
             id: kyubi_core::DeviceId::new("business").unwrap(),
             description: "Business source".into(),
         }];
@@ -137,7 +137,7 @@ fn edit_mode_does_not_require_an_adapter_to_lock_a_visible_field() {
         },
         Vec::new(),
     ));
-    shell.configure.connections = vec![kyubi_core::mapping_workspace::WorkspaceConnection {
+    shell.configure.connections = vec![kyubi_context::mapping_workspace::WorkspaceConnection {
         id: kyubi_core::DeviceId::new("business").unwrap(),
         description: "Business source".into(),
     }];
@@ -862,7 +862,8 @@ fn multiline_test_status_preserves_distinct_lines() {
 
 #[test]
 fn confirmed_connection_focus_and_enter_target_the_new_connection() {
-    use kyubi_core::{DeviceId, mapping_workspace::WorkspaceConnection};
+    use kyubi_context::mapping_workspace::WorkspaceConnection;
+    use kyubi_core::DeviceId;
     let (mut shell, state) = shell();
     shell.key(key(KeyCode::Char('A')));
     shell.key(key(KeyCode::Enter));

@@ -1,0 +1,3 @@
+﻿kyubi_mapping_schema,1.1
+device,address,site,area,unit,equipment,equipment_class,signal,signal_property,uom,uom_ucum,min,max,status,display_name,reason,guessed,not_found,confidence,confidence_reason,tag_name
+fixture,temperature,pbg,salts,u200,tk-201,,level,,m,,,,confirmed,,,,,,,temperature

@@ -134,14 +134,14 @@ fn committed_workspace_screens_and_monochrome_styles() {
     "templates"=>Screen::Templates{key:app.current_key().unwrap(),names:vec!["tank-v1".into()],cursor:1},
     "capture-template"=>Screen::CaptureTemplate{key:app.current_key().unwrap(),name:"tank-v1".into()},
     "template-preview"=>{
-        let mut source=app.draft.as_ref().unwrap().clone();let key=kyubi_core::mapping_workspace::SignalKey::of_row(&source.review().entries()[0].row).unwrap();source.answer_row(&key,kyubi_core::mapping_rules::MappingStatus::Confirmed).unwrap();
-        let pattern=kyubi_core::mapping_template::capture(&source,&key,"tank-v1").unwrap();let target=kyubi_core::mapping_workspace::SignalKey::of_row(&app.draft.as_ref().unwrap().review().entries()[2].row).unwrap();let proposal=kyubi_core::mapping_template::propose(app.draft.as_ref().unwrap(),&pattern,&target).unwrap();let text=kyubi_tui::workspace::template_text(&proposal);Screen::TemplatePreview{proposal,text,scroll:0}
+        let mut source=app.draft.as_ref().unwrap().clone();let key=kyubi_context::mapping_workspace::SignalKey::of_row(&source.review().entries()[0].row).unwrap();source.answer_row(&key,kyubi_context::mapping_rules::MappingStatus::Confirmed).unwrap();
+        let pattern=kyubi_context::mapping_template::capture(&source,&key,"tank-v1").unwrap();let target=kyubi_context::mapping_workspace::SignalKey::of_row(&app.draft.as_ref().unwrap().review().entries()[2].row).unwrap();let proposal=kyubi_context::mapping_template::propose(app.draft.as_ref().unwrap(),&pattern,&target).unwrap();let text=kyubi_tui::workspace::template_text(&proposal);Screen::TemplatePreview{proposal,text,scroll:0}
     },
     "connections"=>{app.draft=None;app.browsed.clear();app.connection_focus=true;app.message="Choose a connection and press Enter to browse metadata. No live readings.".into();Screen::Review},
     "bulk"=>Screen::Bulk{action:5},
     "bulk-confirm"=>Screen::BulkConfirm{action:0},
-    "bulk-fields"=>{let mut f=kyubi_tui::bulk_form::BulkForm::default();f.fields[1].edit=kyubi_core::mapping_workspace::FieldEdit::Set("simulation".into());f.fields[3].edit=kyubi_core::mapping_workspace::FieldEdit::Set("opc-simulator".into());f.cursor=3;Screen::BulkFields(f)},
-    "bulk-fields-preview"=>{let mut f=kyubi_tui::bulk_form::BulkForm::default();f.fields[1].edit=kyubi_core::mapping_workspace::FieldEdit::Set("simulation".into());f.fields[3].edit=kyubi_core::mapping_workspace::FieldEdit::Set("opc-simulator".into());let plan=app.draft.as_ref().unwrap().preview_shared_edits(f.fields.clone()).unwrap();Screen::BulkFieldsConfirm{form:f,plan,scroll:0}},
+    "bulk-fields"=>{let mut f=kyubi_tui::bulk_form::BulkForm::default();f.fields[1].edit=kyubi_context::mapping_workspace::FieldEdit::Set("simulation".into());f.fields[3].edit=kyubi_context::mapping_workspace::FieldEdit::Set("opc-simulator".into());f.cursor=3;Screen::BulkFields(f)},
+    "bulk-fields-preview"=>{let mut f=kyubi_tui::bulk_form::BulkForm::default();f.fields[1].edit=kyubi_context::mapping_workspace::FieldEdit::Set("simulation".into());f.fields[3].edit=kyubi_context::mapping_workspace::FieldEdit::Set("opc-simulator".into());let plan=app.draft.as_ref().unwrap().preview_shared_edits(f.fields.clone()).unwrap();Screen::BulkFieldsConfirm{form:f,plan,scroll:0}},
     "apply"=>Screen::Apply{text:"Whole workspace: 4 rows (includes hidden rows)\nCollection: 4 enabled\nMapping: 4 Yes; publication: 4 eligible\nRestart required.".into(),scroll:0},
     "help"=>{app.help=true;Screen::Review},
     "problem"=>Screen::Problem{text:"Stored mapping changed. Tags that would be lost:\n  - TK201.Level\nNo revision was stored. Edits are retained. Esc: back".into(),scroll:0},

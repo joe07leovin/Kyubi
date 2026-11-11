@@ -85,7 +85,7 @@ pub fn run(config: &Path, args: &OntologyShowArgs) -> anyhow::Result<()> {
 /// How many mapped tags use each word of a column.
 fn counts<'a>(
     stored: &'a Stored,
-    cell: impl Fn(&'a kyubi_core::mapping_rules::RawMappingRow) -> &'a str,
+    cell: impl Fn(&'a kyubi_context::mapping_rules::RawMappingRow) -> &'a str,
 ) -> BTreeMap<&'a str, usize> {
     let mut counts = BTreeMap::new();
     for row in stored.mapped() {
@@ -178,7 +178,7 @@ pub fn render(
 
 #[cfg(test)]
 mod tests {
-    use kyubi_core::mapping_rules::RawMappingRow;
+    use kyubi_context::mapping_rules::RawMappingRow;
 
     use super::*;
 

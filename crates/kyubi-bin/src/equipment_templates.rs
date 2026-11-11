@@ -1,7 +1,7 @@
 //! Versioned semantic patterns contain no addresses, place, endpoints or credentials.
 use anyhow::{Context as _, anyhow};
+use kyubi_context::mapping_template::{EquipmentTemplate, TemplateField};
 use kyubi_core::PayloadEncoding;
-use kyubi_core::mapping_template::{EquipmentTemplate, TemplateField};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 #[derive(Serialize, Deserialize)]

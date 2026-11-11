@@ -1,7 +1,7 @@
 //! Staged shared-field form. Only the core preview can commit edits to a draft.
 use crate::workspace::{Screen, WorkspaceApp};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use kyubi_core::mapping_workspace::{FieldEdit, SharedChange, SharedEditPlan, SharedField};
+use kyubi_context::mapping_workspace::{FieldEdit, SharedChange, SharedEditPlan, SharedField};
 
 /// The same shared fields are available in the individual editor.
 pub const FIELDS: [SharedField; 5] = [

@@ -13,7 +13,7 @@ pub(crate) const STORE: &str = "mapping.csv";
 /// What used to live next to `channels.toml` and now lives in the state folder.
 pub(crate) const MOVED: [&str; 5] = [
     "mapping.csv",
-    "site-rules.csv",
+    kyubi_context::mapping_prefill::RULES_FILE,
     "mapping.csv.bundles",
     "mapping-history",
     "ontology-proposals.jsonl",

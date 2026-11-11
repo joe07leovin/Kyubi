@@ -2,7 +2,7 @@
 use crate::theme::Theme;
 use crate::workspace::ReferenceBrowser;
 use crate::workspace::{BULK_ACTIONS, ROW_FIELDS, Screen, WorkspaceApp};
-use kyubi_core::mapping_workspace::SignalKey;
+use kyubi_context::mapping_workspace::SignalKey;
 use kyubi_core::ports::WorkspaceReferenceKind;
 use ratatui::{
     Frame,

@@ -239,8 +239,8 @@ pub fn records(min: usize) -> impl Strategy<Value = Vec<Record>> {
 }
 
 /// Any mapping history entry.
-pub fn mapping_change() -> impl Strategy<Value = crate::mapping_history::MappingChange> {
-    use crate::mapping_history::{ApprovedBy, MappingChange, Provenance};
+pub fn mapping_change() -> impl Strategy<Value = crate::context_audit::MappingChange> {
+    use crate::context_audit::{ApprovedBy, MappingChange, Provenance};
     (
         text(),
         timestamp(),

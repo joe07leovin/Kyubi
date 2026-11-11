@@ -12,7 +12,6 @@ use std::fmt;
 
 use crate::mapping_rules::RawMappingRow;
 use crate::mapping_schema::{MappingSchema, col};
-use crate::mapping_suggest::suggest_segment;
 
 /// Columns that say who and when, not what the mapping is.
 const NOT_MEANING: [&str; 8] = [
@@ -128,29 +127,6 @@ impl MappingChanges {
 
 /// A cell the way it is stored, so two spellings of one value are not a change: names as their
 /// segment, numbers as numbers, everything else trimmed.
-fn stored_form(name: &str, value: &str) -> String {
-    let value = value.trim();
-    match name {
-        col::SITE | col::AREA | col::UNIT | col::EQUIPMENT | col::SIGNAL => {
-            suggest_segment(value).unwrap_or_else(|| value.to_owned())
-        }
-        col::MIN | col::MAX => value
-            .parse::<f64>()
-            .map_or_else(|_| value.to_owned(), |n| n.to_string()),
-        col::BATCH_ROLE if value == "none" => String::new(),
-        _ => value.to_owned(),
-    }
-}
-
-fn place_of(row: &RawMappingRow) -> String {
-    [col::SITE, col::AREA, col::UNIT, col::EQUIPMENT, col::SIGNAL]
-        .iter()
-        .map(|name| stored_form(name, row.cell(name)))
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
 fn key(row: &RawMappingRow) -> (String, String) {
     (row.device.trim().to_owned(), row.address.trim().to_owned())
 }
@@ -186,15 +162,15 @@ pub fn diff_mappings(
         let Some(before) = old_by_tag.get(&key(row)) else {
             changes.added.push(MappedTag {
                 tag: tag_ref(row),
-                place: place_of(row),
+                place: schema.place(row),
             });
             continue;
         };
         let fields: Vec<FieldChange> = columns
             .iter()
             .filter_map(|column| {
-                let was = stored_form(&column.name, before.cell(&column.name));
-                let now = stored_form(&column.name, row.cell(&column.name));
+                let was = schema.normalized(&column.name, before.cell(&column.name));
+                let now = schema.normalized(&column.name, row.cell(&column.name));
                 (was != now).then(|| FieldChange {
                     header: column.header.clone(),
                     before: was,
@@ -213,7 +189,7 @@ pub fn diff_mappings(
         if !new_tags.contains_key(&key(row)) {
             changes.removed.push(MappedTag {
                 tag: tag_ref(row),
-                place: place_of(row),
+                place: schema.place(row),
             });
         }
     }

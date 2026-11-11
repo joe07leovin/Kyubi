@@ -1,13 +1,13 @@
-//! The stored mapping and the site rules, kept together as one versioned bundle (ADR 0009).
+//! The stored mapping and the pattern rules, kept together as one versioned bundle (ADR 0009).
 //!
 //! Next to the store (`mapping.csv`) lives a folder `mapping.csv.bundles/`. Each import writes a
-//! new numbered folder (`0001`, `0002`, …) holding `mapping.csv` and `site-rules.csv`, then
+//! new numbered folder (`0001`, `0002`, …) holding `mapping.csv` and `pattern-rules.csv`, then
 //! switches the one-line file `current` to name it, by an atomic rename. The new folder's files
 //! and directory entries are flushed to disk before `current` is switched, so a crash never leaves
 //! `current` naming a bundle whose files are not there. Until that rename the previous bundle is
 //! the current one, whole; an import that stops half way leaves at worst an unused folder. Earlier
 //! bundles are kept. A store with no `current` file is the older layout
-//! (`mapping.csv` and `site-rules.csv` side by side) and is read as it is.
+//! (`mapping.csv` and `pattern-rules.csv` side by side) and is read as it is.
 
 use std::path::{Path, PathBuf};
 
@@ -19,8 +19,8 @@ use crate::mapping_export::{rules_file, write_atomically};
 const CURRENT: &str = "current";
 /// The mapping inside a bundle.
 const MAPPING: &str = "mapping.csv";
-/// The site rules inside a bundle.
-const RULES: &str = "site-rules.csv";
+/// The pattern rules inside a bundle.
+const RULES: &str = kyubi_context::mapping_prefill::RULES_FILE;
 
 /// Where the files of one bundle are. The files may not exist: a store with nothing imported yet,
 /// or a bundle with no rules.
@@ -28,7 +28,7 @@ const RULES: &str = "site-rules.csv";
 pub(crate) struct Bundle {
     /// The mapping CSV.
     pub mapping: PathBuf,
-    /// The site rules CSV.
+    /// The pattern rules CSV.
     pub rules: PathBuf,
 }
 

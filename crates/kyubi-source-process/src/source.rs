@@ -206,7 +206,7 @@ impl ProcessSource {
             match wall() {
                 Ok(raised_at) => sink.raise(kyubi_core::Alarm {
                     kind,
-                    site: kyubi_core::AlarmSite::Device {
+                    location: kyubi_core::AlarmSite::Device {
                         log: log.clone(),
                         device: self.device.clone(),
                     },

@@ -223,11 +223,12 @@ fn merge(
     existing.retain(|row| {
         !(row.device == id.as_str()
             && row.reason == "Configured source; not browsed"
-            && row.site.is_empty()
-            && row.area.is_empty()
-            && row.unit.is_empty()
-            && row.equipment.is_empty()
-            && row.signal.is_empty()
+            && channels.context.columns().all(|column| {
+                matches!(
+                    column.name.as_str(),
+                    "device" | "address" | "status" | "reason"
+                ) || row.cell(&column.name).is_empty()
+            })
             && row.status == "suggested")
     });
     // Omitted evidence cannot invent a readable protocol/encoding. Only an
@@ -263,11 +264,7 @@ fn merge(
         }
     }
     let mut draft = MappingWorkspace::new(
-        ReviewSession::new(
-            rows,
-            stored,
-            MappingSchema::current().for_standards(&channels.standards),
-        ),
+        ReviewSession::new(rows, stored, channels.context.mapping_schema()?),
         catalog.into_values().collect(),
         original,
         base,

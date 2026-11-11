@@ -1,0 +1,196 @@
+//! Transaction-wide mapping checks driven by one captured schema engine.
+use crate::schema_pack::Engine;
+use crate::{
+    ChannelMapping, EngineeringRange, MappingProblem, MappingProblemKind, RawMappingRow,
+    UnitOfMeasure,
+};
+use kyubi_core::{SourceChannel, context::ContextResolver};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Validate every requested row before admitting any mapping.
+pub fn check(
+    engine: &Engine,
+    configured: &[SourceChannel],
+    rows: &[RawMappingRow],
+) -> Result<Vec<ChannelMapping>, Vec<MappingProblem>> {
+    let selected = |name: &str| engine.columns().any(|column| column.name == name);
+    let mut problems = Vec::new();
+    let mut output = Vec::new();
+    let mut channels = BTreeMap::new();
+    let mut paths = BTreeMap::new();
+    let mut roles = BTreeMap::new();
+    let mut classes = BTreeMap::<String, (usize, String)>::new();
+    for row in rows {
+        let before = problems.len();
+        let mut problem = |field: &str, reason: String| {
+            problems.push(MappingProblem {
+                row: row.row,
+                device: row.device.clone(),
+                address: row.address.clone(),
+                kind: MappingProblemKind::Context {
+                    field: field.into(),
+                    reason,
+                },
+            })
+        };
+        let channel = configured
+            .iter()
+            .find(|c| c.device.as_str() == row.device && c.address.as_str() == row.address);
+        if channel.is_none() {
+            problem("address", "channel is not configured".into());
+        }
+        if let Some(first) = channels.insert((&row.device, &row.address), row.row) {
+            problem("address", format!("channel already mapped on row {first}"));
+        }
+        let mut fields = engine.defaults().clone();
+        let mut missing = BTreeSet::new();
+        for c in engine.columns() {
+            let value = row.cell(&c.name);
+            if !value.is_empty() {
+                fields.insert(c.name.clone(), value.into());
+            }
+            if (c.required_always || c.required_for.iter().any(|id| engine.active.contains(id)))
+                && fields.get(&c.name).is_none_or(|s| s.is_empty())
+            {
+                missing.insert(c.name.clone());
+                problem(&c.name, "required value is empty".into());
+            }
+            if c.kind == "Number"
+                && !value.is_empty()
+                && !value.parse::<f64>().is_ok_and(|n| n.is_finite())
+            {
+                problem(&c.name, "expected a finite number".into());
+            }
+        }
+        // Level and role fields may be defaults rather than visible columns.
+        for l in engine.pack.levels.as_deref().unwrap_or_default() {
+            let key = l.field.as_ref().unwrap_or(&l.id);
+            let value = row.cell(key);
+            if !value.is_empty() {
+                fields.insert(key.clone(), value.into());
+            }
+        }
+        if let Some(key) = &engine.pack.role_field {
+            fields.insert(key.clone(), row.cell(key).into());
+        }
+        fields.insert("device".into(), row.device.clone());
+        let context = match engine.resolve(&fields, &row.address) {
+            Ok(context) => Some(context),
+            Err(e) => {
+                if !missing.contains(&e.field) {
+                    problem(&e.field, e.reason);
+                }
+                None
+            }
+        };
+        if let Some(context) = &context {
+            // With no schema, the source device still qualifies a raw address's identity.
+            let key = match &context.path {
+                kyubi_core::context::Path::Raw(address) => format!("{}:{address}", row.device),
+                kyubi_core::context::Path::Levels(_) => context.path.to_string(),
+            };
+            if let Some(first) = paths.insert(key, row.row) {
+                problem("path", format!("path already assigned on row {first}"));
+            }
+            if let Some(role) = &context.role
+                && let Some(group) = &engine.pack.batch_at
+            {
+                let key = context
+                    .path
+                    .components()
+                    .iter()
+                    .take_while(|c| &c.id != group)
+                    .chain(context.path.components().iter().find(|c| &c.id == group))
+                    .map(|c| c.segment.as_str())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                if let Some(first) = roles.insert((key, role.clone()), row.row) {
+                    problem(
+                        "role",
+                        format!("group already has this role on row {first}"),
+                    );
+                }
+            }
+            if let Some(owner) = &context.owner
+                && !context.path.components().is_empty()
+                && selected("equipment_class")
+                && !row.equipment_class.is_empty()
+            {
+                let class = row.equipment_class.trim().to_lowercase();
+                if let Some((first, prior)) = classes.get(owner) {
+                    if prior != &class {
+                        problem(
+                            "equipment_class",
+                            format!("owner class conflicts with row {first}"),
+                        );
+                    }
+                } else {
+                    classes.insert(owner.clone(), (row.row, class));
+                }
+            }
+        }
+        let uom = if !selected("uom") || row.uom.is_empty() {
+            None
+        } else {
+            match UnitOfMeasure::new(row.uom.clone()) {
+                Ok(u) => Some(u),
+                Err(_) => {
+                    problem("uom", "invalid unit text".into());
+                    None
+                }
+            }
+        };
+        let range = if (!selected("min") && !selected("max"))
+            || (row.min.is_empty() && row.max.is_empty())
+        {
+            None
+        } else {
+            match (row.min.parse::<f64>(), row.max.parse::<f64>()) {
+                (Ok(low), Ok(high)) => match EngineeringRange::new(low, high) {
+                    Ok(range) => Some(range),
+                    Err(_) => {
+                        problem(
+                            "range",
+                            if low > high {
+                                format!("min {low} is above max {high}.")
+                            } else {
+                                "range must be finite".into()
+                            },
+                        );
+                        None
+                    }
+                },
+                _ => {
+                    problem("range", "supply both numeric endpoints".into());
+                    None
+                }
+            }
+        };
+        if selected("uom_ucum")
+            && !row.uom_ucum.is_empty()
+            && !crate::mapping_rules::ucum_well_formed(&row.uom_ucum)
+        {
+            problem("uom_ucum", "malformed unit expression".into());
+        }
+        if problems.len() == before
+            && let (Some(channel), Some(context)) = (channel, context)
+        {
+            output.push(ChannelMapping {
+                device: channel.device.clone(),
+                address: channel.address.clone(),
+                batch_role: context.role.clone().unwrap_or_default(),
+                path: Some(context),
+                display_name: None,
+                uom,
+                uom_ucum: (selected("uom_ucum") && !row.uom_ucum.is_empty())
+                    .then(|| row.uom_ucum.clone()),
+                range,
+            });
+        }
+    }
+    if problems.is_empty() {
+        Ok(output)
+    } else {
+        Err(problems)
+    }
+}

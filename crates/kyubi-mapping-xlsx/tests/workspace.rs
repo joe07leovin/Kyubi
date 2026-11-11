@@ -1,7 +1,7 @@
 //! Versioned workspace extension; existing workbook cells keep their vocabulary.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::mapping_rules::RawMappingRow;
-use kyubi_core::mapping_schema::MappingSchema;
+use kyubi_context::mapping_rules::RawMappingRow;
+use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_mapping_xlsx::workspace::{CollectionChoice, WorkspaceBook};
 use kyubi_mapping_xlsx::{AllowedValues, WorkbookData, read_workbook, write_workbook};
 fn data() -> WorkbookData {

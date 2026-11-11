@@ -1,10 +1,12 @@
 //! Connection-first controller. Domain changes delegate to MappingWorkspace.
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use kyubi_core::mapping_asset::AssetKey;
-use kyubi_core::mapping_review::ReviewFilter;
-use kyubi_core::mapping_rules::MappingStatus;
-use kyubi_core::mapping_workspace::{MappingWorkspace, RowField, SignalKey, WorkspaceConnection};
-use kyubi_core::ports::{WorkspaceIo, WorkspaceReference, WorkspaceReferenceKind};
+use kyubi_context::mapping_asset::AssetKey;
+use kyubi_context::mapping_review::ReviewFilter;
+use kyubi_context::mapping_rules::MappingStatus;
+use kyubi_context::mapping_workspace::{
+    MappingWorkspace, RowField, SignalKey, WorkspaceConnection,
+};
+use kyubi_context::ports::{WorkspaceIo, WorkspaceReference, WorkspaceReferenceKind};
 
 /// Selection and scroll state for a read-only Configure reference.
 #[derive(Debug, Clone)]
@@ -90,7 +92,7 @@ pub enum Screen {
         /// Form retained when returning from the preview.
         form: crate::bulk_form::BulkForm,
         /// Atomic domain preview.
-        plan: kyubi_core::mapping_workspace::SharedEditPlan,
+        plan: kyubi_context::mapping_workspace::SharedEditPlan,
         /// Scroll offset.
         scroll: u16,
     },
@@ -131,7 +133,7 @@ pub enum Screen {
     /// Read-only proposal preview; acceptance keeps every target Not sure.
     TemplatePreview {
         /// Immutable domain proposal and expected before-rows.
-        proposal: kyubi_core::mapping_template::TemplateProposal,
+        proposal: kyubi_context::mapping_template::TemplateProposal,
         /// Full field outcome list.
         text: String,
         /// Scroll offset.
@@ -1453,8 +1455,8 @@ impl WorkspaceApp {
 }
 
 /// Presentation only: every outcome comes from the pure domain matcher.
-pub fn template_text(proposal: &kyubi_core::mapping_template::TemplateProposal) -> String {
-    use kyubi_core::mapping_template::TemplateOutcome;
+pub fn template_text(proposal: &kyubi_context::mapping_template::TemplateProposal) -> String {
+    use kyubi_context::mapping_template::TemplateOutcome;
     let mut text = format!(
         "Pattern {} -> {} on {}\nSource identities and place stay unchanged.\n",
         proposal.name, proposal.target, proposal.device

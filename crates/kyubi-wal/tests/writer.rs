@@ -245,7 +245,9 @@ async fn a_failed_sync_stops_writes_raises_one_critical_alarm_and_acknowledges_n
     assert_eq!(alarms.len(), 1, "{alarms:?}");
     assert!(matches!(alarms[0].kind, AlarmKind::DurabilityLost { .. }));
     assert_eq!(alarms[0].severity(), Severity::Critical);
-    assert!(matches!(alarms[0].site, AlarmSite::Bytes { segment, .. } if segment == SeqId::FIRST));
+    assert!(
+        matches!(alarms[0].location, AlarmSite::Bytes { segment, .. } if segment == SeqId::FIRST)
+    );
 
     e.faults.clear_ops();
     let err = w.append(sample_records(3..4)).await.unwrap_err();

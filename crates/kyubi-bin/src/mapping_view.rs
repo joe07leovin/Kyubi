@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::Context as _;
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_mapping_csv::read_mapping;
 
 /// Every row of the stored mapping, with the engineer's decisions.

@@ -107,6 +107,10 @@ pub fn looks_like_area(name: &str) -> bool {
 /// letters transliterated (`ä` → `ae`, `ø` → `oe`), other characters become `-`, runs of `-`
 /// collapse, ends are trimmed. `None` if nothing is left.
 pub fn suggest_segment(text: &str) -> Option<String> {
+    suggest_segment_with_limit(text, Isa95Segment::MAX_LEN)
+}
+/// Apply the existing normalization with the segment budget supplied by the selected pack.
+pub fn suggest_segment_with_limit(text: &str, max_bytes: usize) -> Option<String> {
     let mut out = String::new();
     let mut push = |s: &str| {
         for c in s.chars() {
@@ -124,7 +128,7 @@ pub fn suggest_segment(text: &str) -> Option<String> {
         }
     }
     let out = out.trim_end_matches('-');
-    let out = &out[..out.len().min(Isa95Segment::MAX_LEN)];
+    let out = &out[..out.len().min(max_bytes)];
     let out = out.trim_end_matches('-');
     (!out.is_empty()).then(|| out.to_owned())
 }

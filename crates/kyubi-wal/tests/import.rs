@@ -198,7 +198,7 @@ async fn a_fork_is_rejected_with_an_error_log_and_a_critical_alarm_and_changes_n
     assert_eq!(alarms.len(), 1);
     assert_eq!(alarms[0].severity(), Severity::Critical);
     assert_eq!(
-        alarms[0].site,
+        alarms[0].location,
         AlarmSite::Record(RecordRef {
             log: sample_log(),
             seq: SeqId::new(3).unwrap()

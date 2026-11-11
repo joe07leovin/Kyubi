@@ -2,14 +2,8 @@
 //! It is broker-agnostic and holds no MQTT type, so a second transport
 //! behind `KokonoeTransport` reuses it unchanged.
 //!
-//! - Values: `<values>/<enterprise>/<site>/<area>/<unit>/<equipment>/<signal>/state`.
-//! - Unmapped: `<values>/_unmapped/<device>/<address>/state`. The device
-//!   and the whole address are folded to `[a-z0-9-]` (spaces and separators
-//!   become `-`). `_` never appears in a mapped segment, so the two cannot
-//!   collide.
-//! - Meta, a parallel tree that mirrors the value path: `<meta>/.../<equipment>/_meta`,
-//!   `<meta>/.../<signal>/_recovery`, `<meta>/<edge>/_status`.
-//! - The `cmd` sibling is reserved for M9 (ADR 0012), so no topic is ever built for it.
+//! Publication paths and owner grouping are resolved by the injected context engine.
+//! Transport roots, metadata suffixes and collision checks belong here.
 //!
 //! [`TopicMap::build`] rejects two channels that land on one topic.
 //! [`TopicMap::rename_clears`] lists the topics a mapping change vacates in
@@ -18,10 +12,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use kyubi_context::mapping_suggest::suggest_segment;
 use kyubi_core::channel::{ChannelAddress, ChannelId, DeviceId};
+use kyubi_core::context::ResolvedContext;
 use kyubi_core::log::EdgeId;
-use kyubi_core::mapping::Isa95Path;
-use kyubi_core::mapping_suggest::suggest_segment;
 
 /// The level that holds every unmapped channel. A mapped segment cannot
 /// contain `_`.
@@ -116,7 +110,7 @@ impl fmt::Display for Topic {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PointPath {
     /// From the M3a mapping (ADR 0009). Its segments are already `[a-z0-9-]`.
-    Mapped(Isa95Path),
+    Mapped(ResolvedContext),
     /// Not mapped yet. Both levels are folded to `[a-z0-9-]`.
     Unmapped {
         /// The folded device id.
@@ -128,8 +122,8 @@ pub enum PointPath {
 
 impl PointPath {
     /// A mapped point.
-    pub fn mapped(path: Isa95Path) -> Self {
-        Self::Mapped(path)
+    pub fn mapped(path: impl Into<ResolvedContext>) -> Self {
+        Self::Mapped(path.into())
     }
 
     /// An unmapped point. Its device id and its whole address are folded,
@@ -150,13 +144,20 @@ impl PointPath {
 
     /// Whether the point comes from the mapping.
     pub fn is_mapped(&self) -> bool {
-        matches!(self, Self::Mapped(_))
+        matches!(self, Self::Mapped(context) if matches!(context.path,kyubi_core::context::Path::Levels(_)))
     }
 
     /// The point's levels below the root, up to and including the signal.
     fn signal_levels(&self) -> String {
         match self {
-            Self::Mapped(path) => path.to_string(),
+            Self::Mapped(path) => match &path.path {
+                kyubi_core::context::Path::Raw(address) => format!(
+                    "_raw/{}/{}",
+                    path.owner.as_deref().map(escape).unwrap_or_default(),
+                    escape(address)
+                ),
+                kyubi_core::context::Path::Levels(_) => path.topic.clone(),
+            },
             Self::Unmapped { device, address } => format!("{UNMAPPED}/{device}/{address}"),
         }
     }
@@ -165,14 +166,7 @@ impl PointPath {
     /// point, which has no equipment.
     fn equipment_levels(&self) -> Option<String> {
         match self {
-            Self::Mapped(p) => Some(format!(
-                "{}/{}/{}/{}/{}",
-                p.enterprise(),
-                p.site(),
-                p.area(),
-                p.unit(),
-                p.equipment()
-            )),
+            Self::Mapped(p) => p.owner.clone(),
             Self::Unmapped { .. } => None,
         }
     }
@@ -258,6 +252,12 @@ impl TopicMap {
         let points: BTreeMap<ChannelId, PointPath> = points.into_iter().collect();
         let mut seen: BTreeMap<Topic, ChannelId> = BTreeMap::new();
         for (channel, point) in &points {
+            for levels in [Some(point.signal_levels()), point.equipment_levels()]
+                .into_iter()
+                .flatten()
+            {
+                TopicRoot::new(levels)?;
+            }
             let topic = tree.state(point);
             if let Some(first) = seen.get(&topic) {
                 return Err(TopicError::Collision {
@@ -313,11 +313,24 @@ impl TopicMap {
     }
 }
 
+// MQTT topic syntax is a transport concern. Encode raw identities reversibly, never slug them.
+fn escape(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kyubi_context::mapping::{Isa95Path, Isa95Segment};
     use kyubi_core::id::Hash32;
-    use kyubi_core::mapping::Isa95Segment;
 
     fn ch(n: u8) -> ChannelId {
         kyubi_core::adapter_sink::MappingRow {

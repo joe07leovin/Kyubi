@@ -123,7 +123,7 @@ pub(crate) fn raise(failure: &ReadFailure, log: &LogId, alarms: &dyn AlarmSink, 
     tracing::error!(log = %log, ?failure, "WAL read stopped at damaged data; nothing was skipped");
     alarms.raise(Alarm {
         kind,
-        site,
+        location: site,
         raised_at: clock(),
     });
 }

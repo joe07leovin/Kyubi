@@ -1,8 +1,9 @@
 //! Cross-component regression: session -> real apply transaction -> import -> model.
 use super::*;
-use kyubi_core::mapping_review::ReviewSession;
-use kyubi_core::mapping_schema::MappingSchema;
-use kyubi_core::ports::{DraftSave, MappingApply};
+use kyubi_context::mapping_review::ReviewSession;
+use kyubi_context::mapping_schema::MappingSchema;
+use kyubi_context::ports::{DraftSave, MappingApply};
+use kyubi_mapping_csv::write_mapping;
 use kyubi_tui::app::{DraftContext, Screen};
 use std::sync::{Arc, Mutex};
 
@@ -34,9 +35,13 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
     let state = dir.path().join("state");
     std::fs::write(
         &config,
-        format!(
-            "[edge]\nid = \"test-edge\"\nenterprise = \"test\"\nstate_dir = {:?}\n",
-            state.to_str().unwrap()
+        crate::context_fixture::with_schema(
+            &format!(
+                "[edge]\nid='test-edge'\nstate_dir={:?}\n",
+                state.to_str().unwrap()
+            ),
+            &["isa95"],
+            &[("enterprise", "test")],
         ),
     )
     .unwrap();
@@ -62,7 +67,15 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
     let meta = std::fs::metadata(&draft).unwrap();
     let captured = Arc::new(Mutex::new(None));
     let mut app = kyubi_tui::App::new_with_context(
-        ReviewSession::new(vec![row], vec![], MappingSchema::current()),
+        ReviewSession::new(
+            vec![row],
+            vec![],
+            crate::channels::Channels::load(&config)
+                .unwrap()
+                .context
+                .mapping_schema()
+                .unwrap(),
+        ),
         DraftContext {
             open_digest: "none".into(),
             draft_meta: (meta.modified().ok(), meta.len()),

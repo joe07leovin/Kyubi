@@ -4,8 +4,8 @@
 mod fake;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use fake::*;
-use kyubi_core::mapping_review::approval_counts;
-use kyubi_core::mapping_workspace::WorkspaceLoad;
+use kyubi_context::mapping_review::approval_counts;
+use kyubi_context::mapping_workspace::WorkspaceLoad;
 use kyubi_tui::workspace::Screen;
 fn press(app: &mut kyubi_tui::workspace::WorkspaceApp, code: KeyCode) {
     app.key(KeyEvent::new(code, KeyModifiers::NONE));
@@ -209,7 +209,7 @@ fn reviewed_pattern_capture_and_target_acceptance_keep_new_answers_not_sure() {
         .unwrap()
         .edit_row(
             &target,
-            kyubi_core::mapping_workspace::RowField::Signal,
+            kyubi_context::mapping_workspace::RowField::Signal,
             "unknown",
         )
         .unwrap();
@@ -223,17 +223,17 @@ fn reviewed_pattern_capture_and_target_acceptance_keep_new_answers_not_sure() {
     assert_eq!(w.review().counts().yes, 2);
     assert_eq!(
         w.review().entries()[2].status(),
-        kyubi_core::mapping_rules::MappingStatus::Suggested
+        kyubi_context::mapping_rules::MappingStatus::Suggested
     );
     assert!(w.collection().is_empty());
 }
 
 #[test]
 fn ten_thousand_rows_render_in_fixed_terminal_buffer_and_keep_hidden_selection_explicit() {
-    use kyubi_core::mapping_review::ReviewSession;
-    use kyubi_core::mapping_revision::ExportMetadata;
-    use kyubi_core::mapping_schema::MappingSchema;
-    use kyubi_core::mapping_workspace::{MappingWorkspace, WorkspaceBase};
+    use kyubi_context::mapping_review::ReviewSession;
+    use kyubi_context::mapping_revision::ExportMetadata;
+    use kyubi_context::mapping_schema::MappingSchema;
+    use kyubi_context::mapping_workspace::{MappingWorkspace, WorkspaceBase};
     use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
     let mut sources = Vec::new();
     let mut rows = Vec::new();
@@ -244,7 +244,7 @@ fn ten_thousand_rows_render_in_fixed_terminal_buffer_and_keep_hidden_selection_e
             address: ChannelAddress::new(format!("nsu=urn:line;s=u{}.{}", i / 2, i)).unwrap(),
             encoding: PayloadEncoding::F64Be,
         };
-        rows.push(kyubi_core::mapping_rules::RawMappingRow {
+        rows.push(kyubi_context::mapping_rules::RawMappingRow {
             row: i + 2,
             device: "plc".into(),
             address: c.address.to_string(),
@@ -346,7 +346,7 @@ fn inspector_is_scrollable_and_never_changes_review_or_collection() {
 
 #[test]
 fn bulk_form_explicit_clear_keep_and_cancelled_text_never_mutate_before_confirmation() {
-    use kyubi_core::mapping_workspace::FieldEdit;
+    use kyubi_context::mapping_workspace::FieldEdit;
     let (mut a, _) = app();
     a.key(key('*'));
     let before = a.draft.as_ref().unwrap().review().snapshot().rows;

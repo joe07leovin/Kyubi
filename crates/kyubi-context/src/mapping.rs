@@ -172,67 +172,7 @@ impl fmt::Display for BatchRole {
     }
 }
 
-/// An engineering range: both ends finite and `min <= max`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EngineeringRange {
-    min: f64,
-    max: f64,
-}
-
-impl EngineeringRange {
-    /// Creates a range. Fails if an end is not finite or `min` is above `max`.
-    pub fn new(min: f64, max: f64) -> Result<Self, ValueError> {
-        if min.is_finite() && max.is_finite() && min <= max {
-            Ok(Self { min, max })
-        } else {
-            Err(ValueError::InvalidRange {
-                min: min.to_string(),
-                max: max.to_string(),
-            })
-        }
-    }
-
-    /// The lower end.
-    pub fn min(&self) -> f64 {
-        self.min
-    }
-
-    /// The upper end.
-    pub fn max(&self) -> f64 {
-        self.max
-    }
-}
-
-/// A unit of measure as free text, for example `degC`, `bar`, `m3/h`: 1 to 32 characters.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct UnitOfMeasure(String);
-
-impl UnitOfMeasure {
-    /// The longest accepted text, in characters.
-    pub const MAX_CHARS: usize = 32;
-
-    /// Creates a unit of measure. Fails if empty or longer than [`Self::MAX_CHARS`].
-    pub fn new(value: impl Into<String>) -> Result<Self, ValueError> {
-        let value = value.into();
-        let chars = value.chars().count();
-        if (1..=Self::MAX_CHARS).contains(&chars) {
-            Ok(Self(value))
-        } else {
-            Err(ValueError::InvalidUnitOfMeasure { value })
-        }
-    }
-
-    /// Returns the text.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for UnitOfMeasure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+pub use kyubi_core::{EngineeringRange, UnitOfMeasure};
 
 /// What the plant calls one channel. Identified by its device and address, as in `channels.toml`.
 #[derive(Debug, Clone, PartialEq)]
@@ -242,7 +182,7 @@ pub struct ChannelMapping {
     /// The channel's address, as in `channels.toml`.
     pub address: ChannelAddress,
     /// The ISA-95 path; `None` when ISA-95 is not one of the edge's standards.
-    pub path: Option<Isa95Path>,
+    pub path: Option<kyubi_core::context::ResolvedContext>,
     /// The original name before it was turned into segments, kept for display.
     pub display_name: Option<String>,
     /// The unit of measure, free text.
@@ -252,7 +192,7 @@ pub struct ChannelMapping {
     /// The engineering range.
     pub range: Option<EngineeringRange>,
     /// The ISA-88 role this tag plays for its unit.
-    pub batch_role: BatchRole,
+    pub batch_role: String,
 }
 
 impl ChannelMapping {
@@ -266,6 +206,42 @@ impl ChannelMapping {
         let name = tag_name.filter(|name| !name.is_empty()).unwrap_or(address);
         let tag = crate::mapping_suggest::suggest_segment(name).unwrap_or_else(|| "tag".to_owned());
         format!("{}/{}/{}", edge.as_str(), self.device.as_str(), tag)
+    }
+}
+
+// Boundary for the existing naming suggester; publishers consume only the resolved projection.
+impl From<Isa95Path> for kyubi_core::context::ResolvedContext {
+    fn from(path: Isa95Path) -> Self {
+        use kyubi_core::context::{Level, Path};
+        let topic = path.to_string();
+        let owner = format!(
+            "{}/{}/{}/{}/{}",
+            path.enterprise, path.site, path.area, path.unit, path.equipment
+        );
+        let name = path.signal.to_string();
+        Self {
+            path: Path::Levels(
+                [
+                    ("enterprise", path.enterprise),
+                    ("site", path.site),
+                    ("area", path.area),
+                    ("unit", path.unit),
+                    ("equipment", path.equipment),
+                    ("signal", path.signal),
+                ]
+                .into_iter()
+                .map(|(id, segment)| Level {
+                    id: id.into(),
+                    segment: segment.to_string(),
+                })
+                .collect(),
+            ),
+            topic,
+            owner: Some(owner),
+            name: Some(name),
+            role: None,
+            edition: None,
+        }
     }
 }
 

@@ -1,0 +1,479 @@
+id = "isa88"
+extends = ["common"]
+topic_template = "{unit}/{equipment}/{signal}"
+owner_level = "equipment"
+member_template = "{signal}"
+role_field = "batch_role"
+batch_at = "unit"
+
+[[levels]]
+id = "unit"
+
+[[levels]]
+id = "equipment"
+
+[[levels]]
+id = "signal"
+
+[[roles]]
+id = "none"
+label = "None"
+description = "not a batch tag"
+empty = true
+
+[[roles]]
+id = "batch_id"
+label = "Batch ID"
+description = "the unit's current batch id"
+empty = false
+
+[[roles]]
+id = "recipe"
+label = "Recipe"
+description = "the current recipe"
+empty = false
+
+[[roles]]
+id = "procedure"
+label = "Procedure"
+description = "the current procedure"
+empty = false
+
+[[roles]]
+id = "unit_procedure"
+label = "Unit procedure"
+description = "the current unit procedure"
+empty = false
+
+[[roles]]
+id = "operation"
+label = "Operation"
+description = "the current operation"
+empty = false
+
+[[roles]]
+id = "phase"
+label = "Phase"
+description = "the current phase"
+empty = false
+
+[[columns]]
+name = "device"
+sheet = "Signals"
+position = 0
+width = 16
+description = "the device's id exactly as in channels.toml. Do not change it."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Device"
+example = "plc-salts-01"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = true
+required_for = ["isa95", "isa51", "isa88"]
+order = 0
+
+[[columns]]
+name = "address"
+sheet = "Signals"
+position = 1
+width = 44
+description = "the channel's address exactly as in channels.toml. Do not change it."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "PLC tag"
+example = "nsu=http://plant/;s=TK201.Level"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = true
+required_for = ["isa95", "isa51", "isa88"]
+order = 1
+
+[[columns]]
+name = "site"
+sheet = "Equipment"
+position = 0
+width = 14
+description = "the site, e.g. pbg. Type it as you normally write it."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Site"
+example = "pbg"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = ["isa95"]
+order = 2
+
+[[columns]]
+view_order = 7
+name = "unit"
+sheet = "Equipment"
+position = 1
+width = 14
+description = "the process unit the machine belongs to, e.g. U200. Type it as you normally write it."
+kind = "Text"
+allowed = "None"
+group = "Where"
+header = "Process unit"
+example = "U200"
+always_visible = false
+enabled_for = ["isa95", "isa88"]
+required_always = false
+required_for = ["isa95", "isa88"]
+order = 4
+
+[[columns]]
+view_order = 2
+name = "equipment"
+sheet = "Signals"
+position = 2
+width = 16
+description = "the machine this tag belongs to, e.g. TK-201. Type it as you normally write it."
+kind = "Text"
+allowed = "None"
+group = "Where"
+header = "Equipment"
+example = "TK-201"
+always_visible = false
+enabled_for = ["isa95", "isa88"]
+required_always = false
+required_for = ["isa95", "isa88"]
+order = 5
+
+[[columns]]
+view_order = 3
+name = "equipment_class"
+sheet = "Signals"
+position = 3
+width = 16
+description = "the kind of machine, e.g. tank or pump. A word that is not in the list is accepted with a warning and collected as a proposal."
+kind = "Enum"
+allowed = "OntologyClasses"
+group = "Where"
+header = "Machine type"
+example = "tank"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 6
+
+[[columns]]
+view_order = 4
+name = "signal"
+sheet = "Signals"
+position = 4
+width = 22
+description = "what the tag is on the machine, e.g. temperature, speed or running. Not the instrument's tag."
+kind = "Text"
+allowed = "None"
+group = "What"
+header = "Signal"
+example = "level"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = ["isa95"]
+order = 7
+
+[[columns]]
+view_order = 5
+name = "signal_property"
+sheet = "Signals"
+position = 5
+width = 16
+description = "what the tag measures. A word that is not in the list is accepted with a warning and collected as a proposal."
+kind = "Enum"
+allowed = "OntologyProperties"
+group = "What"
+header = "Measures"
+example = "level"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 8
+
+[[columns]]
+view_order = 9
+name = "uom"
+sheet = "Signals"
+position = 6
+width = 10
+description = "unit of measure, free text (degC, bar, m3/h)."
+kind = "Text"
+allowed = "None"
+group = "What"
+header = "Eng. units"
+example = "m"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 10
+
+[[columns]]
+name = "uom_ucum"
+sheet = "Signals"
+position = 7
+width = 12
+description = "the unit's UCUM code; optional."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "UCUM code"
+example = "m"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 11
+
+[[columns]]
+view_order = 10
+name = "min"
+sheet = "Signals"
+position = 8
+width = 10
+description = "the lower end of the engineering range, a number, not above the high end."
+kind = "Number"
+allowed = "None"
+group = "What"
+header = "Range low"
+example = "0"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 12
+
+[[columns]]
+view_order = 11
+name = "max"
+sheet = "Signals"
+position = 9
+width = 10
+description = "the upper end of the engineering range, a number, not below the low end."
+kind = "Number"
+allowed = "None"
+group = "What"
+header = "Range high"
+example = "5"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 13
+
+[[columns]]
+view_order = 12
+name = "batch_role"
+sheet = "Signals"
+position = 10
+width = 16
+description = "the part this tag plays for its unit's batch. A unit has at most one tag per part."
+kind = "Enum"
+allowed = "BatchRole"
+group = "Batch"
+header = "Batch tag?"
+example = "phase"
+always_visible = false
+enabled_for = ["isa88"]
+required_always = false
+required_for = []
+order = 14
+
+[[columns]]
+view_order = 0
+name = "status"
+sheet = "Signals"
+position = 11
+width = 12
+description = "where the row stands in review (see status below). Only confirmed rows are mapped."
+kind = "Enum"
+allowed = "MappingStatus"
+group = "Decide"
+header = "Use it?"
+example = "confirmed"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = true
+required_for = ["isa95", "isa51", "isa88"]
+order = 15
+
+[[columns]]
+name = "display_name"
+sheet = "Signals"
+position = 12
+width = 28
+description = "the variable's original browse name; for people, not stored."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Display name"
+example = "Level"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 16
+
+[[columns]]
+name = "reason"
+sheet = "Signals"
+position = 13
+width = 40
+description = "why a row was set to ignore."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Reason"
+example = ""
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 17
+
+[[columns]]
+name = "guessed"
+sheet = "Signals"
+position = 14
+width = 30
+description = "the cells the export filled in as guesses; leave it alone."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Guessed"
+example = ""
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 18
+
+[[columns]]
+name = "not_found"
+sheet = "Signals"
+position = 15
+width = 10
+description = "yes when the PLC no longer has the tag; the row is kept."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Not found"
+example = ""
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 19
+
+[[columns]]
+view_order = 1
+name = "confidence"
+sheet = "Signals"
+position = 16
+width = 12
+description = "how sure the export is about the suggested parts: High (every part matched a known pattern and the PLC gave the units), Medium or Low. Hover for the reason. For you to filter by; changing it does nothing."
+kind = "Text"
+allowed = "None"
+group = "Decide"
+header = "Confidence"
+example = "High"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 20
+
+[[columns]]
+name = "confidence_reason"
+sheet = "Signals"
+position = 17
+width = 40
+description = "why the confidence is what it is."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Confidence reason"
+example = ""
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 21
+
+[[columns]]
+view_order = 2
+name = "equipment"
+sheet = "Equipment"
+position = 2
+width = 22
+description = "the machine this tag belongs to, e.g. TK-201. Type it as you normally write it."
+kind = "Text"
+allowed = "None"
+group = "Where"
+header = "Equipment"
+example = "TK-201"
+always_visible = false
+enabled_for = ["isa95", "isa88"]
+required_always = false
+required_for = ["isa95", "isa88"]
+order = 22
+
+[[columns]]
+name = "display_name"
+sheet = "Equipment"
+position = 3
+width = 24
+description = "your own note; it is not stored."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Display name"
+example = "Level"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 23
+
+[[columns]]
+view_order = 0
+name = "status"
+sheet = "Equipment"
+position = 4
+width = 12
+description = "a summary for review. `ignore` here ignores every signal of the equipment; it does not confirm its signals."
+kind = "Enum"
+allowed = "MappingStatus"
+group = "Decide"
+header = "Use it?"
+example = "confirmed"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = true
+required_for = ["isa95", "isa51", "isa88"]
+order = 24
+
+[[columns]]
+name = "tag_name"
+sheet = "Signals"
+position = 18
+width = 28
+description = "Adapter-supplied source name; no address syntax is interpreted by the mapping."
+kind = "Text"
+allowed = "None"
+group = "Technical"
+header = "Source tag name"
+example = "Level"
+always_visible = true
+enabled_for = ["isa95", "isa51", "isa88"]
+required_always = false
+required_for = []
+order = 25

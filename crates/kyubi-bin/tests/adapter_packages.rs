@@ -565,9 +565,9 @@ fn workspace_source_settings_require_exact_review(root: &Path) {
     fs::write(
         &mapping,
         kyubi_mapping_csv::write_mapping_with_metadata(
-            &kyubi_core::mapping_schema::MappingSchema::current(),
+            &kyubi_context::mapping_schema::MappingSchema::current(),
             &[],
-            Some(&kyubi_core::mapping_revision::ExportMetadata {
+            Some(&kyubi_context::mapping_revision::ExportMetadata {
                 base_digest: opening("Mapping base: "),
                 captured_at: "Disposable review fixture".into(),
             }),

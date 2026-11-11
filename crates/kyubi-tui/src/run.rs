@@ -9,8 +9,8 @@ use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
-use kyubi_core::mapping_review::ReviewSession;
-use kyubi_core::ports::{DraftSave, MappingApply};
+use kyubi_context::mapping_review::ReviewSession;
+use kyubi_context::ports::{DraftSave, MappingApply};
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
@@ -35,7 +35,7 @@ impl DraftSave for NoSave {
     fn serialize(
         &self,
         _session: &ReviewSession,
-    ) -> Result<kyubi_core::mapping_review::SerializedReview, String> {
+    ) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
         Err("no draft file configured (run `mapping review` from the CLI)".to_owned())
     }
 }
@@ -238,7 +238,7 @@ fn event_loop(
 
 /// Connection-first event loop. Polling a worker completion is nonblocking;
 /// terminal events wake every 100ms so Esc remains responsive during discovery.
-pub fn run_workspace(io: Box<dyn kyubi_core::ports::WorkspaceIo>) -> io::Result<()> {
+pub fn run_workspace(io: Box<dyn kyubi_context::ports::WorkspaceIo>) -> io::Result<()> {
     let policy = crate::theme::default_ui_policy();
     let mut app = crate::workspace::WorkspaceApp::new(io);
     install_panic_hook();
@@ -295,7 +295,7 @@ pub fn run_workspace(io: Box<dyn kyubi_core::ports::WorkspaceIo>) -> io::Result<
 
 /// Read-only operations event loop. A bounded background reader cannot block terminal input.
 pub fn run_application(
-    io: Box<dyn kyubi_core::ports::WorkspaceIo>,
+    io: Box<dyn kyubi_context::ports::WorkspaceIo>,
     mut evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
     mut business_evidence: Box<dyn kyubi_core::inspect::EvidenceRead>,
     reader: Box<dyn kyubi_core::operations::StatusRead>,

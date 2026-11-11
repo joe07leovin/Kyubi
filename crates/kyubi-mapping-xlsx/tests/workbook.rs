@@ -6,10 +6,10 @@
 use std::io::{Cursor, Read as _};
 
 use calamine::{Data, Reader as _, Xlsx, open_workbook_from_rs};
-use kyubi_core::mapping_ontology::Unit;
-use kyubi_core::mapping_prefill::{RuleMeans, SiteRule};
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::{
+use kyubi_context::mapping_ontology::Unit;
+use kyubi_context::mapping_prefill::{RuleMeans, SiteRule};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_schema::{
     AllowedSource, Column, Group, MappingSchema, Required, SchemaVersion, Sheet, Standard,
     Standards,
 };
@@ -52,6 +52,7 @@ fn allowed() -> AllowedValues {
 fn row(
     number: usize,
     address: &str,
+    source_name: &str,
     unit: &str,
     equipment: &str,
     signal: &str,
@@ -75,7 +76,7 @@ fn row(
         batch_role: String::new(),
         status: status.into(),
         display_name: format!("Orig {signal}"),
-        tag_name: address.to_owned(),
+        tag_name: source_name.to_owned(),
         equipment_class: if equipment.starts_with("pump") {
             "pump".into()
         } else {
@@ -99,6 +100,7 @@ fn sample() -> Vec<RawMappingRow> {
         row(
             5,
             "nsu=x;s=A",
+            "A",
             "u200",
             "tk-201",
             "level",
@@ -109,6 +111,7 @@ fn sample() -> Vec<RawMappingRow> {
         row(
             6,
             "nsu=x;s=B",
+            "B",
             "u200",
             "tk-201",
             "temp",
@@ -119,6 +122,7 @@ fn sample() -> Vec<RawMappingRow> {
         row(
             7,
             "nsu=x;s=C",
+            "C",
             "u200",
             "pump-1",
             "flow",
@@ -129,6 +133,7 @@ fn sample() -> Vec<RawMappingRow> {
         row(
             8,
             "nsu=x;s=D",
+            "D",
             "u300",
             "pump-1",
             "flow",
@@ -1119,7 +1124,7 @@ fn a_yes_on_a_conflicted_machine_reaches_all_its_signals() {
 #[test]
 fn hidden_export_context_round_trips_even_without_tags_and_legacy_is_optional() {
     let schema = MappingSchema::current();
-    let metadata = kyubi_core::mapping_revision::ExportMetadata {
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
         base_digest: "none".into(),
         captured_at: "2026-11-02 23:00 UTC".into(),
     };

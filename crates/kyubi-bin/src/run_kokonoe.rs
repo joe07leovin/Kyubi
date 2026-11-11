@@ -1,8 +1,9 @@
 //! Composition of independently installed delivery packages over the sealed read port.
 use crate::{channels::Channels, kokonoe_config::KokonoeConfig};
 use anyhow::{Context as _, Result, ensure};
+use kyubi_context::ChannelMapping;
 use kyubi_core::{
-    ChannelMapping, EdgeId, LogReplaySource, Sink, SourceChannel,
+    EdgeId, LogReplaySource, Sink, SourceChannel,
     adapter::ResourceKind,
     adapter_sink::{DeliveryPolicy, MappingRow, PositionStore},
     credentials::CredentialProvider,
@@ -124,7 +125,7 @@ impl Pinned {
         )?);
         let mut sinks = vec![];
         let mut bound = Duration::from_millis(self.policy.shutdown_slack_ms.get());
-        let mappings = mapping_rows(&self.configured, &self.mappings);
+        let mappings = mapping_rows(&self.configured, &self.mappings, &self.channels.context)?;
         for launch in launches {
             let id = launch.connection.id.clone();
             let positions: Arc<dyn PositionStore> = Arc::new(
@@ -156,7 +157,11 @@ impl Pinned {
         Ok(Prepared { sinks, bound })
     }
 }
-fn mapping_rows(configured: &[SourceChannel], mappings: &[ChannelMapping]) -> Vec<MappingRow> {
+fn mapping_rows(
+    configured: &[SourceChannel],
+    mappings: &[ChannelMapping],
+    context: &kyubi_context::schema_pack::Engine,
+) -> Result<Vec<MappingRow>> {
     configured
         .iter()
         .map(|channel| {
@@ -170,25 +175,30 @@ fn mapping_rows(configured: &[SourceChannel], mappings: &[ChannelMapping]) -> Ve
                 .find(|m| m.device == channel.device && m.address == channel.address)
             {
                 if let Some(path) = &mapping.path {
-                    for (key, value) in [
-                        ("enterprise", path.enterprise()),
-                        ("site", path.site()),
-                        ("area", path.area()),
-                        ("unit", path.unit()),
-                        ("equipment", path.equipment()),
-                        ("signal", path.signal()),
-                    ] {
-                        fields.insert(key.into(), value.to_string());
-                    }
+                    fields.insert("context".into(), serde_json::to_string(path)?);
                 }
                 if let Some(unit) = &mapping.uom {
                     fields.insert("uom".into(), unit.to_string());
                 }
             }
-            MappingRow {
+            if !fields.contains_key("context")
+                && context
+                    .pack
+                    .levels
+                    .as_deref()
+                    .unwrap_or_default()
+                    .is_empty()
+            {
+                use kyubi_core::context::ContextResolver;
+                fields.insert(
+                    "context".into(),
+                    serde_json::to_string(&context.resolve(&fields, channel.address.as_str())?)?,
+                );
+            }
+            Ok(MappingRow {
                 channel: channel.id().to_string(),
                 fields,
-            }
+            })
         })
         .collect()
 }
@@ -363,3 +373,75 @@ impl Drop for KokonoeTasks {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod context_mapping_tests {
+    use super::*;
+    #[test]
+    fn installed_delivery_rows_carry_the_resolved_pack_and_raw_fallback() {
+        use kyubi_context::schema_pack::{Catalog, Engine, Selection};
+        let dir = tempfile::tempdir().unwrap();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::fs::copy(
+            root.join("context/schema/common.toml"),
+            dir.path().join("common.toml"),
+        )
+        .unwrap();
+        std::fs::copy(
+            root.join("testdata/context-010/company-schema.toml"),
+            dir.path().join("company.toml"),
+        )
+        .unwrap();
+        let limit = std::num::NonZeroUsize::new(1000000).unwrap();
+        let context = Catalog::load(dir.path(), limit)
+            .unwrap()
+            .select(&Selection {
+                packs: vec!["company".into()],
+                ..Default::default()
+            })
+            .unwrap();
+        let channel = SourceChannel {
+            device: kyubi_core::DeviceId::new("d").unwrap(),
+            adapter: "fixture".into(),
+            address: kyubi_core::ChannelAddress::new("raw/+/#").unwrap(),
+            encoding: kyubi_core::PayloadEncoding::Bytes,
+        };
+        let mut row = kyubi_context::RawMappingRow {
+            device: "d".into(),
+            address: channel.address.to_string(),
+            status: "confirmed".into(),
+            ..Default::default()
+        };
+        for (field, value) in [
+            ("plant", "north"),
+            ("building", "production"),
+            ("line", "mixing"),
+            ("cell", "reactor"),
+            ("station", "temperature"),
+        ] {
+            row.set_cell(field, value.into());
+        }
+        let mapped =
+            kyubi_context::context_mapping::check(&context, std::slice::from_ref(&channel), &[row])
+                .unwrap();
+        let rows = mapping_rows(std::slice::from_ref(&channel), &mapped, &context).unwrap();
+        let projection: kyubi_core::context::ResolvedContext =
+            serde_json::from_str(&rows[0].fields["context"]).unwrap();
+        assert_eq!(
+            projection.topic,
+            "north/production/mixing/reactor/temperature"
+        );
+        assert_eq!(
+            projection.owner.as_deref(),
+            Some("north/production/mixing/reactor")
+        );
+        let rows =
+            mapping_rows(std::slice::from_ref(&channel), &[], &Engine::empty(limit)).unwrap();
+        let projection: kyubi_core::context::ResolvedContext =
+            serde_json::from_str(&rows[0].fields["context"]).unwrap();
+        assert_eq!(
+            projection.path,
+            kyubi_core::context::Path::Raw(channel.address.to_string())
+        );
+    }
+}

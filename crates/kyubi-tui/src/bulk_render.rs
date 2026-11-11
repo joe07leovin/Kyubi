@@ -5,7 +5,7 @@ use crate::{
     workspace::WorkspaceApp,
     workspace_render::centered,
 };
-use kyubi_core::mapping_workspace::{FieldEdit, SignalKey};
+use kyubi_context::mapping_workspace::{FieldEdit, SignalKey};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},

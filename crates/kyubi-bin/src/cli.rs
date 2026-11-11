@@ -206,7 +206,7 @@ pub enum StateCommand {
 /// What to do with the plant model.
 #[derive(Debug, Subcommand)]
 pub enum ModelCommand {
-    /// Show the plant tree of the current mapping (site, area, unit, equipment, signals) and
+    /// Show the plant tree of the current mapping (pattern, scope, unit, equipment, signals) and
     /// summarise the tags that are not mapped. Read only.
     #[command(
         after_help = "Examples:\n  kyubi model show\n  kyubi model show --json\n  kyubi model show --class vessel"

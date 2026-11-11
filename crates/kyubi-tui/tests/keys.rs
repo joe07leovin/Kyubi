@@ -3,9 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use kyubi_core::mapping_review::ReviewSession;
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::MappingSchema;
+use kyubi_context::mapping_review::ReviewSession;
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_tui::App;
 use kyubi_tui::app::{Action, Screen};
 

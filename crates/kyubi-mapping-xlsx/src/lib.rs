@@ -37,18 +37,18 @@ use std::fmt;
 use std::io::Cursor;
 
 use calamine::{Data, Range, Reader as _, Xlsx, open_workbook_from_rs};
-use kyubi_core::mapping::BatchRole;
-use kyubi_core::mapping_asset::{AssetKey, normalise_part};
-use kyubi_core::mapping_equipment::disagreeing_columns;
-use kyubi_core::mapping_ontology::{Unit, unit_code, unit_display};
-use kyubi_core::mapping_prefill::{RuleMeans, RuleProposal, SiteRule};
-use kyubi_core::mapping_revision::{ExportMetadata, MetadataError};
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::{
+use kyubi_context::mapping_asset::{AssetKey, normalise_part};
+use kyubi_context::mapping_equipment::disagreeing_columns;
+use kyubi_context::mapping_ontology::{Unit, unit_code, unit_display};
+use kyubi_context::mapping_prefill::{RuleMeans, RuleProposal, SiteRule};
+use kyubi_context::mapping_revision::{ExportMetadata, MetadataError};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_schema::{
     AllowedSource, Column, ColumnType, Group, MappingSchema, SchemaVersion, SchemaVersionError,
     Sheet, col,
 };
-use kyubi_core::mapping_suggest::{readable_name, suggest_segment};
+use kyubi_context::mapping_suggest::{readable_name, suggest_segment};
+use kyubi_context::schema_pack::Role;
 use rust_xlsxwriter::{
     Color, ConditionalFormatFormula, DataValidation, DataValidationErrorStyle, Format, Formula,
     Note, ProtectionOptions, Workbook, Worksheet,
@@ -83,7 +83,7 @@ const CONFIDENCE_WORDS: [&str; 3] = ["High", "Medium", "Low"];
 /// How the export starts the Note of a spare or diagnostic tag it suggests saying No to.
 const SUGGEST_NO: &str = "Suggest No:";
 /// What a signal's reason says when a Yes on its machine approved it.
-pub const APPROVED_VIA: &str = kyubi_core::mapping_review::EQUIPMENT_SUMMARY_APPROVAL;
+pub const APPROVED_VIA: &str = kyubi_context::mapping_review::EQUIPMENT_SUMMARY_APPROVAL;
 /// What a signal's reason says when a No on its machine declined it.
 pub const DECLINED_VIA: &str = "declined via equipment summary";
 const ALLOWED: &str = "Allowed words";
@@ -313,26 +313,7 @@ const RULE_KINDS: [&str; 5] = [
     "process unit",
 ];
 
-/// The order of the columns after the PLC tag: the decision first, then what a person checks
-/// tag by tag. A column of the schema that is not named here follows, in its schema order.
-const TAG_ORDER: [&str; 13] = [
-    col::STATUS,
-    col::CONFIDENCE,
-    col::EQUIPMENT,
-    col::EQUIPMENT_CLASS,
-    col::SIGNAL,
-    col::SIGNAL_PROPERTY,
-    col::AREA,
-    col::UNIT,
-    col::INSTRUMENT_TAG,
-    col::UOM,
-    col::MIN,
-    col::MAX,
-    col::BATCH_ROLE,
-];
-
-/// The columns the Tags sheet shows after the PLC tag, each name once, in [`TAG_ORDER`]. Columns of
-/// the plumbing group live on the Technical sheet.
+/// Visible columns, ordered by the active pack and de-duplicated by field identity.
 fn tag_columns(schema: &MappingSchema) -> Vec<&Column> {
     let mut columns: Vec<&Column> = schema
         .columns()
@@ -341,10 +322,7 @@ fn tag_columns(schema: &MappingSchema) -> Vec<&Column> {
         .collect();
     columns.sort_by_key(|c| {
         (
-            TAG_ORDER
-                .iter()
-                .position(|name| *name == c.name)
-                .unwrap_or(TAG_ORDER.len()),
+            c.view_order,
             u8::from(c.sheet == Sheet::Signals),
             c.position,
         )
@@ -480,10 +458,10 @@ struct Block {
 }
 
 impl AllowedLayout {
-    fn new(allowed: &AllowedValues, equipment: usize) -> Self {
+    fn new(allowed: &AllowedValues, equipment: usize, roles: &[Role]) -> Self {
         let sources = [
             (ListKind::Properties, 3, allowed.signal_properties.len()),
-            (ListKind::BatchRole, 2, BatchRole::ALL.len()),
+            (ListKind::BatchRole, 2, roles.len()),
             (ListKind::UseIt, 2, ANSWERS.len()),
             (ListKind::Classes, 3, allowed.equipment_classes.len()),
             (ListKind::Equipment, 2, equipment),
@@ -588,9 +566,23 @@ pub fn write_workbook_with_policy(
     allowed: &AllowedValues,
     policy: kyubi_core::configuration::PresentationPolicy,
 ) -> Result<Vec<u8>, MappingXlsxError> {
+    write_workbook_with_properties(schema, data, allowed, policy, None)
+}
+/// Write with explicit document properties; absent properties retain the system creation clock.
+/// This does not alter any sheet or mapping representation.
+pub fn write_workbook_with_properties(
+    schema: &MappingSchema,
+    data: &WorkbookData,
+    allowed: &AllowedValues,
+    policy: kyubi_core::configuration::PresentationPolicy,
+    properties: Option<&rust_xlsxwriter::DocProperties>,
+) -> Result<Vec<u8>, MappingXlsxError> {
     let equipment = equipment_classes(&data.rows);
-    let layout = AllowedLayout::new(allowed, equipment.len());
+    let layout = AllowedLayout::new(allowed, equipment.len(), schema.roles());
     let mut workbook = Workbook::new();
+    if let Some(properties) = properties {
+        workbook.set_properties(properties);
+    }
     let styles = Styles::new(policy);
     write_how_to(workbook.add_worksheet(), schema, &styles)?;
     write_tags(
@@ -609,6 +601,7 @@ pub fn write_workbook_with_policy(
         &layout,
         allowed,
         &equipment,
+        schema.roles(),
         &styles,
     )?;
     write_technical(workbook.add_worksheet(), schema, &data.rows, &allowed.units)?;
@@ -866,18 +859,23 @@ fn write_number_or_text(
 /// What a Tags cell shows for `column` of `row`, in the words a person uses: the status as its plain
 /// word, the signal as readable words, the engineering unit as people write it, a batch role by its
 /// display name (`none` as nothing). A value that is not one of these forms is shown as it is.
-fn shown(column: &Column, row: &RawMappingRow, units: &[Unit]) -> String {
+fn shown(column: &Column, row: &RawMappingRow, units: &[Unit], roles: &[Role]) -> String {
     let value = row.cell(&column.name);
     match column.allowed {
         AllowedSource::MappingStatus => MappingStatus::parse(value)
             .unwrap_or(MappingStatus::Suggested)
             .plain()
             .to_owned(),
-        AllowedSource::BatchRole => match BatchRole::parse(value) {
-            Some(BatchRole::None) => String::new(),
-            Some(role) => role.display_name().to_owned(),
-            None => value.to_owned(),
-        },
+        AllowedSource::BatchRole => roles.iter().find(|r| r.id == value).map_or_else(
+            || value.to_owned(),
+            |r| {
+                if r.empty {
+                    String::new()
+                } else {
+                    r.label.clone()
+                }
+            },
+        ),
         _ if column.name == col::SIGNAL && suggest_segment(value).as_deref() == Some(value) => {
             readable_name(value)
         }
@@ -889,11 +887,12 @@ fn shown(column: &Column, row: &RawMappingRow, units: &[Unit]) -> String {
 /// What a Tags cell holds for the stored row: the reverse of [`shown`]. A signal typed as words
 /// becomes its segment, a unit written as people write it becomes its code, a batch role's display
 /// name becomes its code. Text that is none of these is kept as typed, so the import can report it.
-fn stored(column: &Column, value: String, units: &[Unit]) -> String {
+fn stored(column: &Column, value: String, units: &[Unit], roles: &[Role]) -> String {
     match column.allowed {
-        AllowedSource::BatchRole if !value.is_empty() => {
-            BatchRole::parse_display(&value).map_or(value, |role| role.as_str().to_owned())
-        }
+        AllowedSource::BatchRole if !value.is_empty() => roles
+            .iter()
+            .find(|r| r.label.eq_ignore_ascii_case(&value) || r.id == value)
+            .map_or(value, |r| r.id.clone()),
         _ if column.name == col::SIGNAL => suggest_segment(&value).unwrap_or(value),
         _ if column.name == col::UOM => unit_code(units, &value).to_owned(),
         _ => value,
@@ -1079,7 +1078,7 @@ fn write_tags(
     for (at, (row, tag)) in (FIRST_TAG_ROW..).zip(rows.iter().zip(&tags)) {
         sheet.write_string_with_format(at, 0, tag, &styles.tag)?;
         for (col_at, column) in (1u16..).zip(&columns) {
-            let value = shown(column, row, units);
+            let value = shown(column, row, units, schema.roles());
             if column.name == col::CONFIDENCE {
                 // For filtering only: locked, with the reason as hover text.
                 if !value.is_empty() {
@@ -1664,6 +1663,7 @@ fn write_allowed(
     layout: &AllowedLayout,
     allowed: &AllowedValues,
     equipment: &[(String, String)],
+    roles: &[Role],
     styles: &Styles,
 ) -> Result<(), MappingXlsxError> {
     sheet.set_name(ALLOWED)?;
@@ -1695,9 +1695,9 @@ fn write_allowed(
                 }
             }
             ListKind::BatchRole => {
-                for (row, role) in (1u32..).zip(BatchRole::ALL) {
-                    sheet.write_string(row, first, role.display_name())?;
-                    sheet.write_string(row, first + 1, role.description())?;
+                for (row, role) in (1u32..).zip(roles) {
+                    sheet.write_string(row, first, &role.label)?;
+                    sheet.write_string(row, first + 1, &role.description)?;
                 }
             }
             ListKind::Units => {
@@ -1751,7 +1751,7 @@ fn write_technical(
         let suggested: Vec<String> = visible
             .iter()
             .filter(|c| row.is_guess(&c.name))
-            .map(|c| (c.name.as_str(), shown(c, row, units)))
+            .map(|c| (c.name.as_str(), shown(c, row, units, schema.roles())))
             .filter(|(_, value)| !value.contains([';', '=']))
             .map(|(name, value)| format!("{name}={value}"))
             .collect();
@@ -2038,7 +2038,7 @@ fn read_tags(
                     Some(status) => status.as_str().to_owned(),
                     None => value,
                 },
-                _ => stored(column, value, units),
+                _ => stored(column, value, units, schema.roles()),
             };
             row.set_cell(&column.name, value);
         }

@@ -12,6 +12,7 @@ name = "kyubi"
 path = "src/main.rs"
 
 [dependencies]
+kyubi-context.workspace = true
 kyubi-fs.workspace = true
 kyubi-security.workspace = true
 kyubi-parquet.workspace = true

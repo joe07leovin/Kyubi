@@ -153,7 +153,7 @@ async fn a_rejected_server_certificate_raises_one_critical_alarm_per_device() {
     let alarm = &raised[0];
     assert_eq!(alarm.severity(), Severity::Critical);
     assert_eq!(
-        alarm.site,
+        alarm.location,
         AlarmSite::Device {
             log: LogId::raw(edge()),
             device: DeviceId::new("opc-plc").unwrap(),

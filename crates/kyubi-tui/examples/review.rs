@@ -2,9 +2,9 @@
 //!
 //! Run with: `cargo run -p kyubi-tui --example review`
 
-use kyubi_core::mapping_review::ReviewSession;
-use kyubi_core::mapping_rules::RawMappingRow;
-use kyubi_core::mapping_schema::MappingSchema;
+use kyubi_context::mapping_review::ReviewSession;
+use kyubi_context::mapping_rules::RawMappingRow;
+use kyubi_context::mapping_schema::MappingSchema;
 
 fn main() -> std::io::Result<()> {
     let rows = generate_rows(200);

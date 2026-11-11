@@ -1,10 +1,8 @@
 //! Numeric policy editor. Storage and validation remain behind WorkspaceIo.
 use crate::{theme::Theme, workspace_render::panel};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use kyubi_core::{
-    configuration::{SettingsEdit, SettingsView},
-    ports::WorkspaceIo,
-};
+use kyubi_context::ports::WorkspaceIo;
+use kyubi_core::configuration::{SettingsEdit, SettingsView};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},

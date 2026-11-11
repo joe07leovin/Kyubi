@@ -3,7 +3,8 @@
 // Test-only file: fixtures are valid by construction.
 #![allow(clippy::unwrap_used)]
 
-use kyubi_core::{EngineeringRange, Isa95Segment};
+use kyubi_context::Isa95Segment;
+use kyubi_core::EngineeringRange;
 use proptest::prelude::*;
 
 fn is_valid(s: &str) -> bool {

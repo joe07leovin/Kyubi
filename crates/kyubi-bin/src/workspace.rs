@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::mapping_review::{ReviewFilter, ReviewSession};
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::MappingSchema;
-use kyubi_core::mapping_workspace::{MappingWorkspace, SignalKey, WorkspaceBase};
-use kyubi_core::{Isa95Segment, SourceChannel};
+use kyubi_context::mapping_review::{ReviewFilter, ReviewSession};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_workspace::{MappingWorkspace, SignalKey, WorkspaceBase};
+use kyubi_core::SourceChannel;
+
 use serde::{Deserialize, Serialize};
 
 use crate::channels::Channels;
@@ -318,6 +318,7 @@ fn parse_collection_document(
     enabled_only: bool,
 ) -> anyhow::Result<Channels> {
     let mut channels = Channels::parse(&toml::to_string(document)?)?;
+    channels.load_context(config)?;
     if let Some(installed) = &collection.installed {
         let policy = crate::settings::effective(config)?;
         installed
@@ -659,7 +660,8 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     let bytes = std::fs::read(&args.mapping)?;
     let metadata = kyubi_mapping_csv::read_export_metadata(&bytes)?
         .ok_or_else(|| anyhow!("workspace apply requires an exported mapping base; re-export"))?;
-    let mut rows = kyubi_mapping_csv::read_mapping(&bytes)?;
+    let schema = active.context.mapping_schema()?;
+    let mut rows = kyubi_mapping_csv::read_mapping_with(&schema, &bytes)?;
     let catalog = active.mapping_catalog.clone().unwrap_or_default();
     // Collection without a mapping decision is explicit, not silently dropped.
     for source in catalog.iter().chain(sources(&previous).iter()) {
@@ -678,7 +680,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     }
     let held = mapping_bundle::current(&store)?;
     let stored = match std::fs::read(&held.mapping) {
-        Ok(b) => kyubi_mapping_csv::read_mapping(&b)?
+        Ok(b) => kyubi_mapping_csv::read_mapping_with(&schema, &b)?
             .into_iter()
             .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
             .collect(),
@@ -690,7 +692,6 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
         }
         Err(e) => return Err(e.into()),
     };
-    let schema = MappingSchema::current().for_standards(&active.standards);
     let mut workspace = MappingWorkspace::new(
         ReviewSession::new(rows, stored, schema),
         catalog,
@@ -707,11 +708,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
         workspace.select(SignalKey::of(&source), true)?;
     }
     workspace.collect_selected(true);
-    let enterprise = active
-        .enterprise
-        .clone()
-        .unwrap_or(Isa95Segment::new("none")?);
-    let revision = workspace.prepare(&active.standards, &enterprise)?;
+    let revision = workspace.prepare_context(&active.context)?;
     let prepared =
         crate::mapping_review::serialize(workspace.review(), None).map_err(anyhow::Error::msg)?;
     mapping_commit::check_base(

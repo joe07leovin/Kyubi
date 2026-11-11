@@ -194,6 +194,11 @@ pub struct ReviewSession {
 }
 
 impl ReviewSession {
+    /// Captured schema used for canonical serialization and activation checks.
+    pub fn schema(&self) -> &MappingSchema {
+        &self.schema
+    }
+
     /// Creates a session from the draft's rows and the stored mapping's mapped rows. The stored
     /// rows are the Yes rows currently in the stored mapping (before this review); they are used
     /// to compute the diff on confirm.

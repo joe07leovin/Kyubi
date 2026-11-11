@@ -1,5 +1,5 @@
 # 010 — Context engine: schema as data (ISA-95 becomes one pack)
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3a. Core knows no standard. Hierarchy, roles, columns and topics come from
@@ -32,5 +32,23 @@ Check (rules.md env vars):
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
+Commit: task-010-context-schema (tag for this task's single commit).
+Changed: neutral core context types/port; mapping modules moved to kyubi-context; bounded folder-discovered schema packs.
+Changed: explicit pack injection, pack-driven columns/checks/workbook/diffs, neutral delivery projection, arbitrary model hierarchy; empty selection retains raw addresses.
+Check output: cargo fmt --check PASS; explicit changed-file rustfmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
+Check output: required seven-crate cargo test command PASS — 853 passed, 2 ignored (not run); cargo test -p kyubi-core --test adapter_agnostic PASS.
+Proof: pre-change CSV, workbook, topics and Sparkplug births byte-identical; old sealed records reopen in a real disposable WAL (mqtt/tests/context_goldens.rs).
+Proof: company pack and no-pack native workbook/check/import/activated-bundle/model/status flows PASS; host-to-publisher projection and destination-confirmation contract PASS.
+Proof: shared pack contract covers shipped packs, company roles, inheritance/alignment, aliases, invalid catalogs and no-pack; vocabulary grep has only test/support matches.
+Problems: none outstanding in this Brief; verification is native Windows. Docker and ignored tests were not run. User data/WALs, credentials and tools/local-demo.ps1 untouched.
 
 ## Review
+Verdict: REDO (owner decision; not a real block — the E0432 moved to a new file each time).
+Fixes:
+1. Fix the last stale import: crates/kyubi-tui/tests/connection_setup.rs:865 (`kyubi_core::mapping_workspace`).
+2. Continue from the working tree as it is; do not restart. Finish every "Remaining" item: Brief
+   steps 3, 4, 5 and 6 in full. No partial slice.
+3. Run every Check line and report each one, including goldens against testdata/context-010/,
+   the company pack end to end, no-pack flow, old-WAL read and the vocabulary grep.
+4. rules.md #6 now says: same error in a different file is progress. Keep going on those.
+5. One commit at the end. Do not stage tools/local-demo.ps1 (rules.md #7).

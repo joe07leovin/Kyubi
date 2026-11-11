@@ -1,12 +1,13 @@
 //! Shared draft behaviour without a PLC, runtime, file serializer or terminal.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::mapping_asset::AssetKey;
-use kyubi_core::mapping_review::{ReviewFilter, ReviewSession, approval_counts};
-use kyubi_core::mapping_revision::ExportMetadata;
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::{MappingSchema, Standard, Standards};
-use kyubi_core::mapping_workspace::*;
-use kyubi_core::{ChannelAddress, DeviceId, Isa95Segment, PayloadEncoding, SourceChannel};
+use kyubi_context::Isa95Segment;
+use kyubi_context::mapping_asset::AssetKey;
+use kyubi_context::mapping_review::{ReviewFilter, ReviewSession, approval_counts};
+use kyubi_context::mapping_revision::ExportMetadata;
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_schema::{MappingSchema, Standard, Standards};
+use kyubi_context::mapping_workspace::*;
+use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 
 fn channel(unit: &str, signal: &str) -> SourceChannel {
     SourceChannel {

@@ -3,9 +3,9 @@
 use std::path::Path;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_core::{MappingApplyError, MappingChange};
-use kyubi_mapping_csv::{read_mapping, write_mapping};
+use kyubi_mapping_csv::read_mapping;
 
 use crate::cli::MappingReviewArgs;
 use crate::mapping_commit::head_digest;
@@ -28,8 +28,7 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
     }
 
     let channels = crate::workspace::load_for_edit(config)?;
-    let schema =
-        kyubi_core::mapping_schema::MappingSchema::current().for_standards(&channels.standards);
+    let schema = channels.context.mapping_schema()?;
     let store = args
         .into
         .clone()
@@ -65,7 +64,8 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
     let held = crate::mapping_bundle::current(&store)?;
     let stored_rows = read_stored_rows(&held.mapping)?;
 
-    let session = kyubi_core::mapping_review::ReviewSession::new(rows, stored_rows, schema.clone());
+    let session =
+        kyubi_context::mapping_review::ReviewSession::new(rows, stored_rows, schema.clone());
 
     let applier = BinMappingApply {
         config: config.to_owned(),
@@ -121,16 +121,15 @@ impl kyubi_core::ports::MappingApply for BinMappingApply {
         change: MappingChange,
     ) -> Result<usize, MappingApplyError> {
         // Parse and validate the draft.
-        let rows = read_mapping(draft).map_err(|e| MappingApplyError::Validation(e.to_string()))?;
-
         let channels = crate::workspace::load_for_edit(&self.config)
             .map_err(|e| MappingApplyError::Other(e.to_string()))?;
 
-        let enterprise = match channels.enterprise.clone() {
-            Some(e) => e,
-            None => kyubi_core::Isa95Segment::new("none")
-                .map_err(|e| MappingApplyError::Other(e.to_string()))?,
-        };
+        let schema = channels
+            .context
+            .mapping_schema()
+            .map_err(|e| MappingApplyError::Validation(e.to_string()))?;
+        let rows = kyubi_mapping_csv::read_mapping_with(&schema, draft)
+            .map_err(|e| MappingApplyError::Validation(e.to_string()))?;
 
         let configured = configured_channels(&channels, self.demo)
             .map_err(|e| MappingApplyError::Other(e.to_string()))?;
@@ -142,7 +141,7 @@ impl kyubi_core::ports::MappingApply for BinMappingApply {
             .collect();
 
         if let Err(problems) =
-            kyubi_core::check_mapping(&channels.standards, &enterprise, &configured, &mapped)
+            kyubi_context::context_mapping::check(&channels.context, &configured, &mapped)
         {
             let msgs: Vec<String> = problems.iter().map(|p| p.kind.to_string()).collect();
             return Err(MappingApplyError::Validation(msgs.join("; ")));
@@ -166,24 +165,24 @@ impl kyubi_core::ports::MappingApply for BinMappingApply {
     }
 }
 
-/// `kyubi-bin`'s implementation of [`DraftSave`](kyubi_core::ports::DraftSave): serialises rows to CSV bytes.
+/// `kyubi-bin`'s implementation of [`DraftSave`](kyubi_context::ports::DraftSave): serialises rows to CSV bytes.
 /// The App does the atomic file rename; this port only converts rows to bytes.
-struct BinDraftSave(Option<kyubi_core::mapping_revision::ExportMetadata>);
+struct BinDraftSave(Option<kyubi_context::mapping_revision::ExportMetadata>);
 
-impl kyubi_core::ports::DraftSave for BinDraftSave {
+impl kyubi_context::ports::DraftSave for BinDraftSave {
     fn serialize(
         &self,
-        session: &kyubi_core::mapping_review::ReviewSession,
-    ) -> Result<kyubi_core::mapping_review::SerializedReview, String> {
+        session: &kyubi_context::mapping_review::ReviewSession,
+    ) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
         serialize(session, self.0.as_ref())
     }
 }
 
 /// Existing CSV writer and import approval helper shared with workspace apply.
 pub(crate) fn serialize(
-    session: &kyubi_core::mapping_review::ReviewSession,
-    metadata: Option<&kyubi_core::mapping_revision::ExportMetadata>,
-) -> Result<kyubi_core::mapping_review::SerializedReview, String> {
+    session: &kyubi_context::mapping_review::ReviewSession,
+    metadata: Option<&kyubi_context::mapping_revision::ExportMetadata>,
+) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
     let snapshot = session.snapshot();
     let mapped: Vec<_> = snapshot
         .rows
@@ -192,17 +191,18 @@ pub(crate) fn serialize(
         .cloned()
         .collect();
     let approved = crate::mapping_history::approvals(&mapped, &snapshot.changes, &[]);
-    let mapping = write_mapping(&snapshot.rows).map_err(|e| e.to_string())?;
+    let mapping = kyubi_mapping_csv::write_mapping_with(session.schema(), &snapshot.rows)
+        .map_err(|e| e.to_string())?;
     let draft = match metadata {
         Some(metadata) => kyubi_mapping_csv::write_mapping_with_metadata(
-            &kyubi_core::mapping_schema::MappingSchema::current(),
+            session.schema(),
             &snapshot.rows,
             Some(metadata),
         )
         .map_err(|e| e.to_string())?,
         None => mapping.clone(),
     };
-    Ok(kyubi_core::mapping_review::SerializedReview {
+    Ok(kyubi_context::mapping_review::SerializedReview {
         mapping,
         draft,
         mapped: snapshot.mapped,
@@ -253,11 +253,11 @@ mod tests {
         let config = dir.path().join("channels.toml");
         std::fs::write(
             &config,
-            r#"[edge]
-id = "test-edge"
-enterprise = "test"
-
-"#,
+            crate::context_fixture::with_schema(
+                "[edge]\nid='test-edge'\n",
+                &["isa95"],
+                &[("enterprise", "test")],
+            ),
         )
         .unwrap();
         config
@@ -360,17 +360,17 @@ enterprise = "test"
     }
     #[test]
     fn saving_a_tui_draft_preserves_its_export_base_and_capture_time() {
-        let metadata = kyubi_core::mapping_revision::ExportMetadata {
+        let metadata = kyubi_context::mapping_revision::ExportMetadata {
             base_digest: "a".repeat(64),
             captured_at: "2026-11-02 23:00 UTC".into(),
         };
         let saver = BinDraftSave(Some(metadata.clone()));
-        let bytes = kyubi_core::ports::DraftSave::serialize(
+        let bytes = kyubi_context::ports::DraftSave::serialize(
             &saver,
-            &kyubi_core::mapping_review::ReviewSession::new(
+            &kyubi_context::mapping_review::ReviewSession::new(
                 vec![make_row(1, "i=85", "suggested")],
                 vec![],
-                kyubi_core::mapping_schema::MappingSchema::current(),
+                kyubi_context::mapping_schema::MappingSchema::current(),
             ),
         )
         .unwrap();

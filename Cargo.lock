@@ -1880,6 +1880,7 @@ dependencies = [
  "kyubi-api",
  "kyubi-checks",
  "kyubi-config",
+ "kyubi-context",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-ingest-json",
@@ -1984,6 +1985,21 @@ dependencies = [
  "tracing-core",
  "trybuild",
  "x509-cert",
+]
+
+[[package]]
+name = "kyubi-context"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -2136,6 +2152,7 @@ name = "kyubi-mapping-csv"
 version = "0.1.0"
 dependencies = [
  "csv",
+ "kyubi-context",
  "kyubi-core",
  "proptest",
  "thiserror",
@@ -2147,6 +2164,7 @@ version = "0.1.0"
 dependencies = [
  "calamine",
  "kyubi-connectors",
+ "kyubi-context",
  "kyubi-core",
  "rust_xlsxwriter",
  "thiserror",
@@ -2161,8 +2179,11 @@ dependencies = [
  "crc32c",
  "futures-core",
  "futures-util",
+ "kyubi-context",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-mapping-csv",
+ "kyubi-mapping-xlsx",
  "kyubi-process",
  "kyubi-sink-process",
  "kyubi-wal",
@@ -2172,6 +2193,7 @@ dependencies = [
  "protox",
  "rumqttc",
  "rusqlite",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -2292,6 +2314,7 @@ name = "kyubi-tui"
 version = "0.1.0"
 dependencies = [
  "crossterm 0.28.1",
+ "kyubi-context",
  "kyubi-core",
  "ratatui",
  "serde",

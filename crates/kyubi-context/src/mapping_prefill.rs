@@ -4,6 +4,8 @@
 //! site rules and confirmed rows. A cell stays blank when nothing is sure. A pre-filled cell is a
 //! guess (see [`RawMappingRow::record_guesses`]); it never confirms a row.
 
+/// Existing naming-rule file format, preserved across context migration.
+pub const RULES_FILE: &str = "site-rules.csv";
 use std::collections::{BTreeMap, HashMap};
 
 use crate::mapping::BatchRole;

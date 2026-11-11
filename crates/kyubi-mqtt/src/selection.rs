@@ -1,15 +1,16 @@
 use crate::PointPath;
-use kyubi_core::{Isa95Path, Isa95Segment, connection_setup::SetupDraft};
+use kyubi_core::connection_setup::SetupDraft;
+use kyubi_core::context::ResolvedContext;
 use kyubi_sink_process::Error;
 #[derive(Clone, Default)]
 pub(crate) struct Selection {
-    allow: Vec<Vec<Isa95Segment>>,
-    deny: Vec<Vec<Isa95Segment>>,
+    allow: Vec<Vec<String>>,
+    deny: Vec<Vec<String>>,
     publish_unmapped: bool,
 }
 impl Selection {
     pub(crate) fn parse(settings: &SetupDraft) -> Result<Self, Error> {
-        let prefixes = |key: &str| -> Result<Vec<Vec<Isa95Segment>>, Error> {
+        let prefixes = |key: &str| -> Result<Vec<Vec<String>>, Error> {
             settings
                 .values
                 .get(key)
@@ -22,13 +23,14 @@ impl Selection {
                         .trim()
                         .trim_matches('/')
                         .split('/')
-                        .map(|s| Isa95Segment::new(s).map_err(|_| Error::Protocol))
+                        .map(|s| {
+                            if s.is_empty() || s.contains(['+', '#', '\0']) {
+                                Err(Error::Protocol)
+                            } else {
+                                Ok(s.to_owned())
+                            }
+                        })
                         .collect::<Result<Vec<_>, _>>()?;
-                    // Six is the immutable canonical path shape, not a deployment count.
-                    const PATH_LEVELS: usize = 6;
-                    if segments.is_empty() || segments.len() > PATH_LEVELS {
-                        return Err(Error::Protocol);
-                    }
                     Ok(segments)
                 })
                 .collect()
@@ -45,17 +47,10 @@ impl Selection {
                 .map_err(|_| Error::Protocol)?,
         })
     }
-    fn mapped(&self, path: &Isa95Path) -> bool {
-        let segments = [
-            path.enterprise(),
-            path.site(),
-            path.area(),
-            path.unit(),
-            path.equipment(),
-            path.signal(),
-        ];
-        let matches = |prefix: &Vec<Isa95Segment>| {
-            prefix.len() <= segments.len() && prefix.iter().zip(segments).all(|(a, b)| a == b)
+    fn mapped(&self, path: &ResolvedContext) -> bool {
+        let segments: Vec<_> = path.topic.split('/').collect();
+        let matches = |prefix: &Vec<String>| {
+            prefix.len() <= segments.len() && prefix.iter().zip(&segments).all(|(a, b)| a == b)
         };
         (self.allow.is_empty() || self.allow.iter().any(matches)) && !self.deny.iter().any(matches)
     }
@@ -70,6 +65,7 @@ impl Selection {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use kyubi_context::{Isa95Path, Isa95Segment};
     #[test]
     fn unmapped_requires_explicit_opt_in_and_deny_wins_on_whole_segments() {
         let mut draft = SetupDraft {
@@ -92,7 +88,7 @@ mod tests {
             .values
             .insert("deny".into(), "company/site/area".into());
         let path = |area: &str| {
-            PointPath::Mapped(Isa95Path::new(
+            PointPath::mapped(Isa95Path::new(
                 Isa95Segment::new("company").unwrap(),
                 Isa95Segment::new("site").unwrap(),
                 Isa95Segment::new(area).unwrap(),

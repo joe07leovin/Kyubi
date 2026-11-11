@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::mapping_diff::MappingChanges;
-use kyubi_core::mapping_rules::RawMappingRow;
+use kyubi_context::mapping_diff::MappingChanges;
+use kyubi_context::mapping_rules::RawMappingRow;
 use kyubi_core::{ActorId, ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Record};
 use kyubi_mapping_xlsx::{APPROVED_VIA, RuleLine};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
@@ -33,7 +33,7 @@ pub fn who(by: Option<&str>) -> anyhow::Result<ActorId> {
 }
 
 /// How the Yes rows this import added or changed were approved. A row counts once, under the
-/// first that applies: its machine's Yes on the Equipment summary, a Yes site rule that matches its
+/// first that applies: its machine's Yes on the Equipment summary, a Yes pattern rule that matches its
 /// PLC tag, else its own answer.
 pub fn approvals(
     mapped: &[RawMappingRow],
@@ -49,7 +49,7 @@ pub fn approvals(
         .collect();
     let needles: Vec<String> = rules
         .iter()
-        .filter(|l| l.status == kyubi_core::mapping_rules::MappingStatus::Confirmed)
+        .filter(|l| l.status == kyubi_context::mapping_rules::MappingStatus::Confirmed)
         .map(|l| l.rule.contains.to_lowercase())
         .filter(|n| !n.is_empty())
         .collect();
@@ -131,7 +131,7 @@ pub fn last(dir: &Path) -> anyhow::Result<Option<MappingChange>> {
 pub fn describe(change: &MappingChange) -> String {
     let a = &change.approved;
     format!(
-        "mapping import by {} of {}: {} added, {} changed, {} removed; approved by {} row, {} equipment summary, {} site rule{}",
+        "mapping import by {} of {}: {} added, {} changed, {} removed; approved by {} row, {} equipment summary, {} pattern rule{}",
         change.by,
         change.file,
         change.added,

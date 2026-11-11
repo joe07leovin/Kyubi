@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use kyubi_core::mapping_rules::RawMappingRow;
+use kyubi_context::mapping_rules::RawMappingRow;
 
 /// Every path under `dir` with its bytes (`None` for a folder).
 fn snapshot(dir: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
@@ -124,7 +124,7 @@ fn read_only_commands_leave_the_legacy_layout_untouched_and_still_read_it() {
     assert!(shown.status.success(), "{shown:?}");
     let text = String::from_utf8(shown.stdout).unwrap();
     assert!(
-        text.contains("tk-201"),
+        text.contains("ns=3;s=TK201.Level"),
         "the legacy mapping is read: {text}"
     );
 }
@@ -143,7 +143,11 @@ fn state_migrate_moves_the_legacy_files_once_and_is_explicit() {
         "settings stay"
     );
     let shown = kyubi(dir.path(), &["model", "show", "--json"]);
-    assert!(String::from_utf8(shown.stdout).unwrap().contains("tk-201"));
+    assert!(
+        String::from_utf8(shown.stdout)
+            .unwrap()
+            .contains("ns=3;s=TK201.Level")
+    );
     // Nothing left to move: the second run changes nothing.
     let before = snapshot(dir.path());
     let again = kyubi(dir.path(), &["state", "migrate"]);

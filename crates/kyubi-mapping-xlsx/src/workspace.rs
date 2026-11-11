@@ -1,7 +1,7 @@
 //! Collection choices are independent of mapping answers; legacy books omit these sheets.
 use crate::{MappingXlsxError, cell_text};
 use calamine::{Data, Reader, Xlsx};
-use kyubi_core::mapping_rules::RawMappingRow;
+use kyubi_context::mapping_rules::RawMappingRow;
 use rust_xlsxwriter::{Color, DataValidation, Format, Workbook};
 use std::collections::BTreeSet;
 use std::io::{Read, Seek};

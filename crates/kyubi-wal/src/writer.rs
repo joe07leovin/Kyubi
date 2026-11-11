@@ -235,7 +235,7 @@ impl Core {
                 );
                 self.config.alarms.raise(Alarm {
                     kind: AlarmKind::Fork { stored, received },
-                    site: AlarmSite::Record(RecordRef {
+                    location: AlarmSite::Record(RecordRef {
                         log: log.clone(),
                         seq: id,
                     }),
@@ -427,7 +427,7 @@ impl Core {
                 kind: AlarmKind::DurabilityLost {
                     reason: reason.clone(),
                 },
-                site: AlarmSite::Bytes {
+                location: AlarmSite::Bytes {
                     log: self.config.log.clone(),
                     segment,
                     offset,

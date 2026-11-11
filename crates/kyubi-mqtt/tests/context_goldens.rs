@@ -1,0 +1,189 @@
+//! Byte-level contracts captured from main before the context migration.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use kyubi_context::{
+    RawMappingRow,
+    schema_pack::{Catalog, Engine, Selection},
+};
+use kyubi_core::{context::ContextResolver, *};
+use kyubi_mqtt::*;
+use std::{
+    collections::BTreeMap,
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(root().join("testdata/context-010").join(name)).unwrap()
+}
+fn engine() -> Engine {
+    Catalog::load(
+        &root().join("context/schema"),
+        NonZeroUsize::new(1000000).unwrap(),
+    )
+    .unwrap()
+    .select(&Selection {
+        packs: vec!["isa95".into()],
+        defaults: BTreeMap::from([("enterprise".into(), "gis".into())]),
+        ..Default::default()
+    })
+    .unwrap()
+}
+fn row() -> RawMappingRow {
+    RawMappingRow {
+        row: 1,
+        device: "fixture".into(),
+        address: "temperature".into(),
+        tag_name: "temperature".into(),
+        site: "pbg".into(),
+        area: "salts".into(),
+        unit: "u200".into(),
+        equipment: "tk-201".into(),
+        signal: "level".into(),
+        uom: "m".into(),
+        status: "confirmed".into(),
+        ..Default::default()
+    }
+}
+fn channel() -> SourceChannel {
+    SourceChannel {
+        device: DeviceId::new("fixture").unwrap(),
+        address: ChannelAddress::new("temperature").unwrap(),
+        adapter: "fixture".into(),
+        encoding: PayloadEncoding::F64Be,
+    }
+}
+#[test]
+fn selected_pack_preserves_csv_workbook_topics_and_birth_bytes() {
+    let engine = engine();
+    let row = row();
+    let channel = channel();
+    let schema = engine.mapping_schema().unwrap();
+    assert_eq!(
+        kyubi_mapping_csv::write_mapping_with(&schema, std::slice::from_ref(&row)).unwrap(),
+        fixture("mapping.csv")
+    );
+    let properties = String::from_utf8(fixture("workbook-properties.xml")).unwrap();
+    let timestamp = properties
+        .split("<dcterms:created xsi:type=\"dcterms:W3CDTF\">")
+        .nth(1)
+        .unwrap()
+        .split('<')
+        .next()
+        .unwrap();
+    let properties = rust_xlsxwriter::DocProperties::new()
+        .set_creation_datetime(&rust_xlsxwriter::ExcelDateTime::parse_from_str(timestamp).unwrap());
+    let workbook = kyubi_mapping_xlsx::write_workbook_with_properties(
+        &schema,
+        &kyubi_mapping_xlsx::WorkbookData {
+            rows: vec![row.clone()],
+            ..Default::default()
+        },
+        &Default::default(),
+        Default::default(),
+        Some(&properties),
+    )
+    .unwrap();
+    assert!(
+        workbook == fixture("mapping.xlsx"),
+        "workbook differs from pre-change bytes"
+    );
+    let mappings =
+        kyubi_context::context_mapping::check(&engine, std::slice::from_ref(&channel), &[row])
+            .unwrap();
+    let point = PointPath::mapped(mappings[0].path.clone().unwrap());
+    let map = TopicMap::build(TopicTree::default(), [(channel.id(), point.clone())]).unwrap();
+    assert_eq!(
+        format!(
+            "{}\n{}\n{}\n",
+            map.state(&channel.id()).unwrap(),
+            map.tree().recovery(&point),
+            map.tree().equipment_meta(&point).unwrap()
+        )
+        .as_bytes(),
+        fixture("topics.txt")
+    );
+    let map = SparkplugMap::build(
+        SparkplugId::new("gis").unwrap(),
+        SparkplugId::new("edge01").unwrap(),
+        [SparkplugPoint {
+            channel: channel.id(),
+            point,
+            encoding: channel.encoding,
+            unit: Some(UnitOfMeasure::new("m").unwrap()),
+        }],
+    )
+    .unwrap();
+    let mut face = SparkplugFace::new(testing::sample_log(), map, Some(MappingVersion::new(2)));
+    let births = face.birth(BdSeq::new(0), TimestampMs::new(1000));
+    assert_eq!(births.len(), 2);
+    for (index, message) in births.into_iter().enumerate() {
+        assert_eq!(
+            message.topic.as_bytes(),
+            fixture(&format!("birth-{index}.topic"))
+        );
+        assert_eq!(
+            sparkplug_proto::encode(&message.payload),
+            fixture(&format!("birth-{index}.bin"))
+        );
+    }
+}
+#[tokio::test]
+async fn old_sealed_records_reopen_from_a_real_disposable_wal() {
+    let source: Vec<_> = (1..=3)
+        .map(|i| Envelope::decode(&fixture(&format!("sealed-{i}.bin"))).unwrap())
+        .collect();
+    assert_eq!(source, testing::sealed_chain(&testing::sample_log(), 3));
+    let dir = tempfile::tempdir().unwrap();
+    let config = kyubi_wal::WalConfig::builder(
+        dir.path(),
+        testing::sample_log(),
+        kyubi_wal::LogMode::Import,
+        Arc::new(testing::RecordingAlarms::new()),
+    )
+    .build()
+    .unwrap();
+    let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Importing>::open(config.clone())
+        .await
+        .unwrap();
+    writer.import(source.clone()).await.unwrap();
+    writer.close().await.unwrap();
+    let writer = kyubi_wal::WalWriter::<kyubi_wal::Importing>::open(config)
+        .await
+        .unwrap();
+    assert_eq!(testing::replay_all(&writer, SeqId::FIRST).await, source);
+    writer.close().await.unwrap();
+}
+#[test]
+fn no_schema_retains_exact_raw_identity_and_supports_both_publishers() {
+    let engine = Engine::empty(NonZeroUsize::new(1000000).unwrap());
+    let raw = "ns=2;s=raw/+/#/ä";
+    let context = engine
+        .resolve(&BTreeMap::from([("device".into(), "fixture".into())]), raw)
+        .unwrap();
+    assert_eq!(context.path, kyubi_core::context::Path::Raw(raw.into()));
+    let point = PointPath::mapped(context);
+    let channel = channel();
+    let topics = TopicMap::build(TopicTree::default(), [(channel.id(), point.clone())]).unwrap();
+    let topic = topics.state(&channel.id()).unwrap();
+    assert!(!topic.as_str().contains(['+', '#']));
+    assert!(topic.as_str().contains("%2B%2F%23"));
+    let map = SparkplugMap::build(
+        SparkplugId::new("group").unwrap(),
+        SparkplugId::new("node").unwrap(),
+        [SparkplugPoint {
+            channel: channel.id(),
+            point,
+            encoding: channel.encoding,
+            unit: None,
+        }],
+    )
+    .unwrap();
+    assert!(
+        !SparkplugFace::new(testing::sample_log(), map, None)
+            .birth(BdSeq::new(0), TimestampMs::new(1))
+            .is_empty()
+    );
+}

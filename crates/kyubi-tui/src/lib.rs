@@ -1,6 +1,6 @@
 //! Terminal UI adapter for mapping review (ADR 0019, step 2).
 //!
-//! This crate is a thin rendering layer over [`ReviewSession`](kyubi_core::mapping_review::ReviewSession). All review logic
+//! This crate is a thin rendering layer over [`ReviewSession`](kyubi_context::mapping_review::ReviewSession). All review logic
 //! lives in `kyubi-core`; this crate only draws, handles keys, and calls the
 //! session's methods.
 //!

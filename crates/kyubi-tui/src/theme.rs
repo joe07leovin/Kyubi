@@ -1,7 +1,7 @@
 //! Terminal presentation policy: status vocabulary, ANSI colours and fallbacks.
 
-use kyubi_core::mapping_confidence::Confidence;
-use kyubi_core::mapping_rules::MappingStatus;
+use kyubi_context::mapping_confidence::Confidence;
+use kyubi_context::mapping_rules::MappingStatus;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::border;
 use unicode_width::UnicodeWidthStr;

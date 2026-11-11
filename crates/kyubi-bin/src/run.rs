@@ -354,7 +354,6 @@ async fn pipeline(
     let counters = Arc::new(Counters::with_settings(&setup.settings));
     let stats = Arc::new(RunStats {
         counters: counters.clone(),
-
     });
     let (to_log, from_sources) = mpsc::channel::<Record>(runtime_policy.live_queue.get());
     let business_task = business_listener.map(|(listener, policy)| {
@@ -700,7 +699,7 @@ fn terminal(
         kind: AlarmKind::DeviceFailed {
             reason: message.clone(),
         },
-        site: AlarmSite::Device {
+        location: AlarmSite::Device {
             log: log.clone(),
             device: state.id.clone(),
         },
@@ -1492,7 +1491,7 @@ mod tests {
             other => panic!("expected DeviceFailed, got {other:?}"),
         }
         assert!(matches!(
-            &raised[0].site,
+            &raised[0].location,
             AlarmSite::Device { device, .. } if device.as_str() == "plc"
         ));
         assert_eq!(state.word(), "failed");

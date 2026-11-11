@@ -1,12 +1,12 @@
 //! Log records: what an envelope carries.
 
 use crate::command::CommandAudit;
+use crate::context_audit::MappingChange;
 use crate::encoding::{Decoder, Encoder};
 use crate::error::DecodeError;
 use crate::gap::DataGap;
 use crate::gap_recovery::GapRecovery;
 use crate::log::RecordRef;
-use crate::mapping_history::MappingChange;
 use crate::reading::RawReading;
 
 text_id!(

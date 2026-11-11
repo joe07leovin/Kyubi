@@ -78,7 +78,7 @@ impl LogImport for InMemoryImportLog {
             }) => {
                 self.alarms.raise(Alarm {
                     kind: AlarmKind::Fork { stored, received },
-                    site: AlarmSite::Record(RecordRef {
+                    location: AlarmSite::Record(RecordRef {
                         log: log.clone(),
                         seq: id,
                     }),
@@ -312,7 +312,7 @@ pub async fn log_import_contract<F: LogImportFixture>(mut fixture: F) {
     let alarm = alarms.last().unwrap();
     assert_eq!(alarm.severity(), Severity::Critical);
     assert_eq!(
-        alarm.site,
+        alarm.location,
         AlarmSite::Record(RecordRef {
             log: log.clone(),
             seq: src[1].id(),

@@ -55,7 +55,7 @@ struct Pending {
     approved_row: u32,
     /// Rows approved by the Equipment summary.
     approved_equipment_summary: u32,
-    /// Rows approved by a site rule.
+    /// Rows approved by a pattern rule.
     approved_site_rule: u32,
 }
 
@@ -142,7 +142,7 @@ pub(crate) fn check_base(store: &Path, expected: &str, mapping: &[u8]) -> anyhow
         return Ok(());
     }
     let confirmed =
-        |bytes: &[u8]| -> anyhow::Result<Vec<kyubi_core::mapping_rules::RawMappingRow>> {
+        |bytes: &[u8]| -> anyhow::Result<Vec<kyubi_context::mapping_rules::RawMappingRow>> {
             Ok(kyubi_mapping_csv::read_mapping(bytes)?
                 .into_iter()
                 .filter(|r| r.status == "confirmed")
@@ -151,8 +151,8 @@ pub(crate) fn check_base(store: &Path, expected: &str, mapping: &[u8]) -> anyhow
     let held = mapping_bundle::current(store)?;
     let before = confirmed(&std::fs::read(&held.mapping)?)?;
     let after = confirmed(mapping)?;
-    let changes = kyubi_core::mapping_diff::diff_mappings(
-        &kyubi_core::mapping_schema::MappingSchema::current(),
+    let changes = kyubi_context::mapping_diff::diff_mappings(
+        &kyubi_context::mapping_schema::MappingSchema::current(),
         &before,
         &after,
     );
@@ -525,7 +525,7 @@ mod tests {
     }
     #[test]
     fn stale_commit_cannot_stage_activate_or_write_history() {
-        use kyubi_core::mapping_rules::RawMappingRow;
+        use kyubi_context::mapping_rules::RawMappingRow;
         let row = |address: &str| RawMappingRow {
             device: "plc".into(),
             address: address.into(),

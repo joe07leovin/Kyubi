@@ -219,7 +219,7 @@ impl Group {
 }
 
 /// When a cell must be filled in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Required {
     /// Never required.
     Never,
@@ -227,15 +227,20 @@ pub enum Required {
     Always,
     /// Required when any of these standards is on.
     IfAny(&'static [Standard]),
+    /// Required by one of the pack identifiers in this declaration.
+    Packs(Vec<String>),
 }
 
 impl Required {
     /// Whether the cell is required with `standards` on.
-    pub fn applies(self, standards: &Standards) -> bool {
+    pub fn applies(&self, standards: &Standards) -> bool {
         match self {
             Self::Never => false,
             Self::Always => true,
             Self::IfAny(list) => standards.has_any(list),
+            Self::Packs(list) => list
+                .iter()
+                .any(|id| standards.0.iter().any(|s| s.as_str() == id)),
         }
     }
 }
@@ -249,6 +254,8 @@ pub struct Column {
     pub sheet: Sheet,
     /// Its place among the columns of its sheet, from 0.
     pub position: u16,
+    /// Position in the human review form.
+    pub view_order: usize,
     /// What it means, for the instructions.
     pub description: String,
     /// What it holds.
@@ -265,6 +272,10 @@ pub struct Column {
     pub example: String,
     /// When a cell must be filled in.
     pub required: Required,
+    /// Pack identifiers that enable this column.
+    pub enabled_for: Vec<String>,
+    /// Whether this column is independent of optional schema layers.
+    pub always_visible: bool,
 }
 
 impl Column {
@@ -280,6 +291,7 @@ impl Column {
             name: name.into(),
             sheet,
             position,
+            view_order: usize::MAX,
             description: description.into(),
             kind: ColumnType::Text,
             allowed: AllowedSource::None,
@@ -288,6 +300,8 @@ impl Column {
             header: String::new(),
             example: String::new(),
             required: Required::Never,
+            enabled_for: Vec::new(),
+            always_visible: true,
         }
     }
 
@@ -392,6 +406,10 @@ pub struct MappingSchema {
     pub version: SchemaVersion,
     columns: Vec<Column>,
     standards: Standards,
+    roles: Vec<crate::schema_pack::Role>,
+    path_fields: Vec<String>,
+    segment_rule: Option<crate::schema_pack::SegmentRule>,
+    role_field: Option<String>,
 }
 
 impl MappingSchema {
@@ -402,266 +420,107 @@ impl MappingSchema {
             version,
             columns,
             standards: Standards::all(),
+            roles: Vec::new(),
+            path_fields: Vec::new(),
+            segment_rule: None,
+            role_field: None,
         }
     }
 
-    /// A schema of `columns`, each given its group, plain header, example and required-when rule.
-    fn described(version: SchemaVersion, columns: Vec<Column>) -> Self {
-        use Group::{Batch, Decide, Technical, What, Where};
-        use Required::{Always, IfAny, Never};
-        use Standard::{Isa88, Isa95};
-        let columns = columns
-            .into_iter()
-            .map(|c| {
-                let (group, header, example, required) = match c.name.as_str() {
-                    col::DEVICE => (Technical, "Device", "plc-salts-01", Always),
-                    col::ADDRESS => (
-                        Technical,
-                        "PLC tag",
-                        "nsu=http://plant/;s=TK201.Level",
-                        Always,
-                    ),
-                    col::SITE => (Technical, "Site", "pbg", IfAny(&[Isa95])),
-                    col::AREA => (Where, "Area", "Salts Area", IfAny(&[Isa95])),
-                    col::UNIT => (Where, "Process unit", "U200", IfAny(&[Isa95, Isa88])),
-                    col::EQUIPMENT => (Where, "Equipment", "TK-201", IfAny(&[Isa95, Isa88])),
-                    col::EQUIPMENT_CLASS => (Where, "Machine type", "tank", Never),
-                    col::SIGNAL => (What, "Signal", "level", IfAny(&[Isa95])),
-                    col::SIGNAL_PROPERTY => (What, "Measures", "level", Never),
-                    col::INSTRUMENT_TAG => (What, "Instrument tag", "LT-201", Never),
-                    col::UOM => (What, "Eng. units", "m", Never),
-                    col::UOM_UCUM => (Technical, "UCUM code", "m", Never),
-                    col::MIN => (What, "Range low", "0", Never),
-                    col::MAX => (What, "Range high", "5", Never),
-                    col::BATCH_ROLE => (Batch, "Batch tag?", "phase", Never),
-                    col::STATUS => (Decide, "Use it?", "confirmed", Always),
-                    col::DISPLAY_NAME => (Technical, "Display name", "Level", Never),
-                    col::REASON => (Technical, "Reason", "", Never),
-                    col::GUESSED => (Technical, "Guessed", "", Never),
-                    col::NOT_FOUND => (Technical, "Not found", "", Never),
-                    col::CONFIDENCE => (Decide, "Confidence", "High", Never),
-                    col::CONFIDENCE_REASON => (Technical, "Confidence reason", "", Never),
-                    _ => (Technical, "", "", Never),
-                };
-                let header = if header.is_empty() {
-                    c.name.clone()
-                } else {
-                    header.to_owned()
-                };
-                c.describe(group, &header, example, required)
-            })
-            .collect();
-        Self::new(version, columns)
-    }
-
-    /// The schema of this version: ADR 0009's columns.
+    /// Mapping-format metadata, stored as data. Active schemas are supplied by the composition root.
+    #[allow(
+        clippy::expect_used,
+        reason = "bundled format metadata is checked by the pack contract"
+    )]
     pub fn current() -> Self {
-        use Sheet::{Equipment as E, Signals as S};
-        let status = |sheet, position, width, description: &str| {
-            Column::text(col::STATUS, sheet, position, width, description)
-                .from_list(AllowedSource::MappingStatus)
-        };
-        let mut schema = Self::described(
-            SchemaVersion::CURRENT,
-            vec![
-                Column::text(
-                    col::DEVICE,
-                    S,
-                    0,
-                    16,
-                    "the device's id exactly as in channels.toml. Do not change it.",
-                ),
-                Column::text(
-                    col::ADDRESS,
-                    S,
-                    1,
-                    44,
-                    "the channel's address exactly as in channels.toml. Do not change it.",
-                ),
-                Column::text(
-                    col::SITE,
-                    E,
-                    0,
-                    14,
-                    "the site, e.g. pbg. Type it as you normally write it.",
-                ),
-                Column::text(
-                    col::AREA,
-                    E,
-                    1,
-                    16,
-                    "the part of the plant the machine is in, e.g. Salts Area. Type it as you normally write it.",
-                ),
-                Column::text(
-                    col::UNIT,
-                    E,
-                    2,
-                    14,
-                    "the process unit the machine belongs to, e.g. U200. Type it as you normally write it.",
-                ),
-                Column::text(
-                    col::EQUIPMENT,
-                    S,
-                    2,
-                    16,
-                    "the machine this tag belongs to, e.g. TK-201. Type it as you normally write it.",
-                ),
-                Column::text(
-                    col::EQUIPMENT_CLASS,
-                    S,
-                    3,
-                    16,
-                    "the kind of machine, e.g. tank or pump. A word that is not in the list is accepted with a warning and collected as a proposal.",
-                )
-                .from_list(AllowedSource::OntologyClasses),
-                Column::text(
-                    col::SIGNAL,
-                    S,
-                    4,
-                    22,
-                    "what the tag is on the machine, e.g. temperature, speed or running. Not the instrument's tag.",
-                ),
-                Column::text(
-                    col::SIGNAL_PROPERTY,
-                    S,
-                    5,
-                    16,
-                    "what the tag measures. A word that is not in the list is accepted with a warning and collected as a proposal.",
-                )
-                .from_list(AllowedSource::OntologyProperties),
-                Column::text(
-                    col::INSTRUMENT_TAG,
-                    S,
-                    6,
-                    16,
-                    "the instrument's tag (ISA-5.1), only when the PLC tag contains one, e.g. LT-201 or FIC-210.",
-                ),
-                Column::text(
-                    col::UOM,
-                    S,
-                    7,
-                    10,
-                    "unit of measure, free text (degC, bar, m3/h).",
-                ),
-                Column::text(
-                    col::UOM_UCUM,
-                    S,
-                    8,
-                    12,
-                    "the unit's UCUM code; optional.",
-                ),
-                Column::text(
-                    col::MIN,
-                    S,
-                    9,
-                    10,
-                    "the lower end of the engineering range, a number, not above the high end.",
-                )
-                .number(),
-                Column::text(
-                    col::MAX,
-                    S,
-                    10,
-                    10,
-                    "the upper end of the engineering range, a number, not below the low end.",
-                )
-                .number(),
-                Column::text(
-                    col::BATCH_ROLE,
-                    S,
-                    11,
-                    16,
-                    "the part this tag plays for its unit's batch. A unit has at most one tag per part.",
-                )
-                .from_list(AllowedSource::BatchRole),
-                status(
-                    S,
-                    12,
-                    12,
-                    "where the row stands in review (see status below). Only confirmed rows are mapped.",
-                ),
-                Column::text(
-                    col::DISPLAY_NAME,
-                    S,
-                    13,
-                    28,
-                    "the variable's original browse name; for people, not stored.",
-                ),
-                Column::text(
-                    col::REASON,
-                    S,
-                    14,
-                    40,
-                    "why a row was set to ignore.",
-                ),
-                Column::text(
-                    col::GUESSED,
-                    S,
-                    15,
-                    30,
-                    "the cells the export filled in as guesses; leave it alone.",
-                ),
-                Column::text(
-                    col::NOT_FOUND,
-                    S,
-                    16,
-                    10,
-                    "yes when the PLC no longer has the tag; the row is kept.",
-                ),
-                Column::text(
-                    col::CONFIDENCE,
-                    S,
-                    17,
-                    12,
-                    "how sure the export is about the suggested parts: High (every part matched a known pattern and the PLC gave the units), Medium or Low. Hover for the reason. For you to filter by; changing it does nothing.",
-                ),
-                Column::text(
-                    col::CONFIDENCE_REASON,
-                    S,
-                    18,
-                    40,
-                    "why the confidence is what it is.",
-                ),
-                // The Equipment sheet's own entries of names the Signals sheet has too.
-                Column::text(
-                    col::EQUIPMENT,
-                    E,
-                    3,
-                    22,
-                    "the machine this tag belongs to, e.g. TK-201. Type it as you normally write it.",
-                ),
-                Column::text(
-                    col::DISPLAY_NAME,
-                    E,
-                    5,
-                    24,
-                    "your own note; it is not stored.",
-                ),
-                status(
-                    E,
-                    6,
-                    12,
-                    "a summary for review. `ignore` here ignores every signal of the equipment; it does not confirm its signals.",
-                ),
-            ],
-        );
-        if let Some(mut name) = schema.column(col::DISPLAY_NAME, Some(S)).cloned() {
-            name.name = col::TAG_NAME.into();
-            name.header = "Source tag name".into();
-            name.description =
-                "Adapter-supplied source name; no address syntax is interpreted by the mapping."
-                    .into();
-            name.position = schema
-                .columns
-                .iter()
-                .filter(|c| c.sheet == S)
-                .map(|c| c.position)
-                .max()
-                .unwrap_or_default()
-                .saturating_add(1);
-            schema.columns.push(name);
+        let pack: crate::schema_pack::SchemaPack =
+            toml::from_str(include_str!("../../../context/schema/mapping-format.toml"))
+                .expect("valid bundled format metadata");
+        Self::from_columns(&pack.columns, &pack.roles, None)
+            .expect("valid bundled columns")
+            .bind(&pack)
+    }
+
+    /// Compile presentation data without selecting a standard by name.
+    pub fn from_columns(
+        columns: &[crate::schema_pack::Column],
+        roles: &[crate::schema_pack::Role],
+        active: Option<&std::collections::BTreeSet<String>>,
+    ) -> Result<Self, kyubi_core::context::ContextError> {
+        let mut compiled = Vec::new();
+        for column in columns {
+            let mut c = Column::try_from(column)?;
+            if let Some(active) = active {
+                c.required = if column.required_always
+                    || column.required_for.iter().any(|id| active.contains(id))
+                {
+                    Required::Always
+                } else {
+                    Required::Never
+                };
+            }
+            compiled.push(c);
         }
-        schema
+        let mut schema = Self::new(SchemaVersion::CURRENT, compiled);
+        schema.roles = roles.to_vec();
+        Ok(schema)
+    }
+
+    /// Attach pack-owned comparison and display semantics to every review/export consumer.
+    pub fn bind(mut self, pack: &crate::schema_pack::SchemaPack) -> Self {
+        self.path_fields = pack.mapping_path_fields.clone().unwrap_or_else(|| {
+            pack.levels
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .map(|l| l.field.as_ref().unwrap_or(&l.id).clone())
+                .collect()
+        });
+        self.segment_rule = pack.segment.clone();
+        self.role_field = pack.role_field.clone();
+        self
+    }
+    /// Canonical comparison form, independent of any built-in level or role name.
+    pub fn normalized(&self, name: &str, value: &str) -> String {
+        let value = value.trim();
+        if self.role_field.as_deref() == Some(name)
+            && self.roles.iter().any(|role| role.empty && role.id == value)
+        {
+            return String::new();
+        }
+        if self.path_fields.iter().any(|field| field == name)
+            && let Some(rule) = &self.segment_rule
+            && rule.slug
+        {
+            return crate::mapping_suggest::suggest_segment_with_limit(value, rule.max_bytes.get())
+                .unwrap_or_else(|| value.into());
+        }
+        if self
+            .column(name, None)
+            .is_some_and(|column| column.kind == ColumnType::Number)
+        {
+            return value
+                .parse::<f64>()
+                .map_or_else(|_| value.into(), |number| number.to_string());
+        }
+        value.into()
+    }
+    /// Pack-defined row path for previews; an unstructured schema keeps the exact address.
+    pub fn place(&self, row: &crate::RawMappingRow) -> String {
+        if self.path_fields.is_empty() {
+            return row.address.clone();
+        }
+        self.path_fields
+            .iter()
+            .map(|field| self.normalized(field, row.cell(field)))
+            .filter(|value| !value.is_empty())
+            .collect::<Vec<_>>()
+            .join("/")
+    }
+
+    /// Role declarations used by all export and import adapters.
+    pub fn roles(&self) -> &[crate::schema_pack::Role] {
+        &self.roles
     }
 
     /// The same schema with one more column, after the others of its sheet if `column.position`
@@ -676,15 +535,12 @@ impl MappingSchema {
     /// none (always shown), or a standard that is on requires it (ISA-88 alone still needs the
     /// unit and the equipment).
     pub fn is_shown(column: &Column, standards: &Standards) -> bool {
-        let own = match column.name.as_str() {
-            col::INSTRUMENT_TAG => Some(Standard::Isa51),
-            col::EQUIPMENT_CLASS => None,
-            _ => column.group.standard(),
-        };
-        match own {
-            Some(standard) => standards.has(standard) || column.required.applies(standards),
-            None => true,
-        }
+        column.always_visible
+            || column
+                .enabled_for
+                .iter()
+                .any(|id| standards.0.iter().any(|s| s.as_str() == id))
+            || column.required.applies(standards)
     }
 
     /// The same schema without the columns that `standards` leave out ([`Self::is_shown`]);
@@ -712,6 +568,10 @@ impl MappingSchema {
         }
         let mut schema = Self::new(self.version, kept);
         schema.standards = standards.clone();
+        schema.roles = self.roles.clone();
+        schema.path_fields = self.path_fields.clone();
+        schema.segment_rule = self.segment_rule.clone();
+        schema.role_field = self.role_field.clone();
         schema
     }
 
@@ -845,6 +705,59 @@ impl BatchRole {
             Self::Operation => "the current operation",
             Self::Phase => "the current phase",
         }
+    }
+}
+
+impl TryFrom<&crate::schema_pack::Column> for Column {
+    type Error = kyubi_core::context::ContextError;
+    fn try_from(c: &crate::schema_pack::Column) -> Result<Self, Self::Error> {
+        let bad = || Self::Error {
+            field: c.name.clone(),
+            reason: "unknown column presentation type".into(),
+        };
+        Ok(Self {
+            name: c.name.clone(),
+            sheet: match c.sheet.as_str() {
+                "Equipment" => Sheet::Equipment,
+                "Signals" => Sheet::Signals,
+                _ => return Err(bad()),
+            },
+            position: c.position,
+            view_order: c.view_order,
+            width: c.width,
+            description: c.description.clone(),
+            header: c.header.clone(),
+            example: c.example.clone(),
+            kind: match c.kind.as_str() {
+                "Text" => ColumnType::Text,
+                "Number" => ColumnType::Number,
+                "Enum" => ColumnType::Enum,
+                _ => return Err(bad()),
+            },
+            allowed: match c.allowed.as_str() {
+                "None" => AllowedSource::None,
+                "OntologyClasses" => AllowedSource::OntologyClasses,
+                "OntologyProperties" => AllowedSource::OntologyProperties,
+                "MappingStatus" => AllowedSource::MappingStatus,
+                "BatchRole" => AllowedSource::BatchRole,
+                _ => return Err(bad()),
+            },
+            group: match c.group.as_str() {
+                "Where" => Group::Where,
+                "What" => Group::What,
+                "Batch" => Group::Batch,
+                "Decide" => Group::Decide,
+                "Technical" => Group::Technical,
+                _ => return Err(bad()),
+            },
+            required: if c.required_always {
+                Required::Always
+            } else {
+                Required::Packs(c.required_for.clone())
+            },
+            enabled_for: c.enabled_for.clone(),
+            always_visible: c.always_visible,
+        })
     }
 }
 

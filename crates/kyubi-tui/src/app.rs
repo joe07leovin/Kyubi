@@ -4,11 +4,11 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use kyubi_core::mapping_confidence::Confidence;
-use kyubi_core::mapping_diff::MappingChanges;
-use kyubi_core::mapping_review::{ReviewFilter, ReviewSession};
-use kyubi_core::mapping_rules::MappingStatus;
-use kyubi_core::ports::{DraftSave, MappingApply};
+use kyubi_context::mapping_confidence::Confidence;
+use kyubi_context::mapping_diff::MappingChanges;
+use kyubi_context::mapping_review::{ReviewFilter, ReviewSession};
+use kyubi_context::mapping_rules::MappingStatus;
+use kyubi_context::ports::{DraftSave, MappingApply};
 use kyubi_core::{ActorId, MappingApplyError, MappingChange, TimestampMs};
 
 /// Which screen is currently displayed.
@@ -102,7 +102,7 @@ impl DraftSave for NoSave {
     fn serialize(
         &self,
         _session: &ReviewSession,
-    ) -> Result<kyubi_core::mapping_review::SerializedReview, String> {
+    ) -> Result<kyubi_context::mapping_review::SerializedReview, String> {
         Err("no draft file configured (run `mapping review` from the CLI)".to_owned())
     }
 }

@@ -1,0 +1,115 @@
+//! Neutral resolved context. Schema and vocabulary are supplied through a port.
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
+
+/// An ordered hierarchy component; neither name nor value implies a standard.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Level {
+    /// Identifier declared by a schema pack.
+    pub id: String,
+    /// Validated component value.
+    pub segment: String,
+}
+
+/// A structured hierarchy, or an exact source address when no schema is selected.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum Path {
+    /// Exact source identity, without inferred hierarchy.
+    Raw(String),
+    /// Ordered pack-defined levels.
+    Levels(Vec<Level>),
+}
+impl Path {
+    /// Admit a validated hierarchy without imposing any level or segment vocabulary.
+    pub fn levels(levels: Vec<Level>) -> Result<Self, ContextError> {
+        let mut ids = BTreeSet::new();
+        if levels.is_empty()
+            || levels
+                .iter()
+                .any(|part| part.id.is_empty() || part.segment.is_empty() || !ids.insert(&part.id))
+        {
+            return Err(ContextError {
+                field: String::new(),
+                reason: "empty or repeated hierarchy component".into(),
+            });
+        }
+        Ok(Self::Levels(levels))
+    }
+    /// Inspect components without selecting one by a built-in level name.
+    pub fn components(&self) -> &[Level] {
+        match self {
+            Self::Raw(_) => &[],
+            Self::Levels(parts) => parts,
+        }
+    }
+}
+impl fmt::Display for Path {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Raw(address) => f.write_str(address),
+            Self::Levels(parts) => {
+                for (index, part) in parts.iter().enumerate() {
+                    if index != 0 {
+                        f.write_str("/")?;
+                    }
+                    f.write_str(&part.segment)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Opaque edition identity; promotion and signing belong to a later capability.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ContextEditionId(pub String);
+
+/// Pack-resolved projection, independent of its publication protocol.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolvedContext {
+    /// Ordered hierarchy or raw-address fallback.
+    pub path: Path,
+    /// Rendered path template without a transport prefix or message suffix.
+    pub topic: String,
+    /// Pack-selected owning entity, when declared.
+    pub owner: Option<String>,
+    /// Pack-selected member label, when declared.
+    pub name: Option<String>,
+    /// Arbitrary declared role, never a built-in enumeration.
+    pub role: Option<String>,
+    /// Optional immutable context identity.
+    pub edition: Option<ContextEditionId>,
+}
+
+/// Actionable context validation; no source value is included in diagnostics.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("context field {field}: {reason}")]
+pub struct ContextError {
+    /// Declared field needing attention.
+    pub field: String,
+    /// Validation rule or missing capability.
+    pub reason: String,
+}
+
+/// Schema resolution seam consumed by collectors, publishing, rules and proposals.
+pub trait ContextResolver: Send + Sync {
+    /// Resolve captured fields using the injected schema; absence means raw identity.
+    fn resolve(
+        &self,
+        fields: &BTreeMap<String, String>,
+        address: &str,
+    ) -> Result<ResolvedContext, ContextError>;
+}
+
+impl fmt::Display for ResolvedContext {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.path.fmt(f)
+    }
+}

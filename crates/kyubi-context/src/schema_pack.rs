@@ -1,0 +1,544 @@
+//! Explicit, bounded schema-pack discovery and resolution. No pack is selected implicitly.
+use kyubi_core::context::{ContextError, ContextResolver, Level, Path, ResolvedContext};
+use regex::Regex;
+use serde::Deserialize;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Read,
+    num::NonZeroUsize,
+    path::{Path as FsPath, PathBuf},
+};
+
+/// Operator-selected context inputs. An empty selection keeps exact source addresses.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Selection {
+    /// Directory containing data packs, relative to the configuration file when not absolute.
+    pub directory: Option<PathBuf>,
+    /// Explicit active packs, composed in this order.
+    #[serde(default)]
+    pub packs: Vec<String>,
+    /// Captured defaults for levels that are not cells in the mapping file.
+    #[serde(default)]
+    pub defaults: BTreeMap<String, String>,
+}
+
+/// One pack-defined hierarchy component.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelRule {
+    /// Stable level identifier.
+    pub id: String,
+    /// Mapping column; absence means the identifier itself.
+    pub field: Option<String>,
+}
+/// Segment validation and normalization, owned by data rather than a named standard.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SegmentRule {
+    /// Full-match regular expression.
+    pub pattern: String,
+    /// Maximum encoded component bytes.
+    pub max_bytes: NonZeroUsize,
+    /// Normalize human names using the existing slug suggester before checking.
+    pub slug: bool,
+}
+/// An arbitrary role; names and meanings are not an engine enumeration.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Role {
+    /// Stored code.
+    pub id: String,
+    /// Operator label.
+    pub label: String,
+    /// Plain meaning.
+    pub description: String,
+    /// This choice means the absence of a role.
+    #[serde(default)]
+    pub empty: bool,
+}
+/// Optional, declarative correspondence to another schema.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Alignment {
+    /// Referenced pack identifier.
+    pub pack: String,
+    /// Local level to referenced level.
+    pub levels: BTreeMap<String, String>,
+}
+/// Complete presentation metadata of a mapping column.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Column {
+    /// Stable field identifier.
+    pub name: String,
+    /// Workbook sheet category.
+    pub sheet: String,
+    /// Column order in that sheet.
+    pub position: u16,
+    /// Stable order in a flat mapping file.
+    #[serde(default)]
+    pub order: usize,
+    /// Visible form order, independent of file ordering.
+    #[serde(default = "last_position")]
+    pub view_order: usize,
+    /// Width in characters.
+    pub width: u16,
+    /// Plain validation/help text.
+    pub description: String,
+    /// Structural cell type.
+    pub kind: String,
+    /// Declared allowed-value source.
+    pub allowed: String,
+    /// Presentation group.
+    pub group: String,
+    /// Visible label.
+    pub header: String,
+    /// Example cell.
+    pub example: String,
+    /// Visible without any optional layer.
+    pub always_visible: bool,
+    /// Layers making this field visible.
+    pub enabled_for: Vec<String>,
+    /// Required regardless of optional layers.
+    pub required_always: bool,
+    /// Layers requiring this field.
+    pub required_for: Vec<String>,
+}
+/// Schema pack as stored. Parent composition is resolved before any consumer sees it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SchemaPack {
+    /// Stable identifier, independent of its filename.
+    pub id: String,
+    /// Abstract metadata packs cannot be selected on their own.
+    #[serde(default, rename = "abstract")]
+    pub abstract_pack: bool,
+    /// Ordered parent identifiers.
+    #[serde(default)]
+    pub extends: Vec<String>,
+    /// Ordered level definitions.
+    pub levels: Option<Vec<LevelRule>>,
+    /// Optional file-format path projection; active hierarchies use their declared fields.
+    pub mapping_path_fields: Option<Vec<String>>,
+    /// Segment rules.
+    pub segment: Option<SegmentRule>,
+    /// Rendered publication path.
+    pub topic_template: Option<String>,
+    /// Owning entity level used for grouping.
+    pub owner_level: Option<String>,
+    /// Label template of a member on that entity.
+    pub member_template: Option<String>,
+    /// Field holding a declared role, when roles apply.
+    pub role_field: Option<String>,
+    /// Level at which role uniqueness is checked.
+    pub batch_at: Option<String>,
+    /// Role declarations.
+    #[serde(default)]
+    pub roles: Vec<Role>,
+    /// Explicit correspondence, never inferred from a pack name.
+    pub aligns: Option<Alignment>,
+    /// File and workbook columns.
+    #[serde(default)]
+    pub columns: Vec<Column>,
+}
+fn last_position() -> usize {
+    usize::MAX
+}
+fn invalid(field: impl Into<String>, reason: impl Into<String>) -> ContextError {
+    ContextError {
+        field: field.into(),
+        reason: reason.into(),
+    }
+}
+/// An immutable catalog captured at configuration load.
+#[derive(Clone, Debug)]
+pub struct Catalog {
+    packs: BTreeMap<String, SchemaPack>,
+    limit: NonZeroUsize,
+}
+impl Catalog {
+    /// Discover every regular TOML file under a total byte budget, without executing code.
+    pub fn load(directory: &FsPath, limit: NonZeroUsize) -> Result<Self, ContextError> {
+        let mut files = std::fs::read_dir(directory)
+            .map_err(|_| invalid("directory", "cannot read schema directory"))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| invalid("directory", "cannot list schema directory"))?;
+        files.sort_by_key(|entry| entry.file_name());
+        let mut packs = BTreeMap::new();
+        let mut remaining = limit.get();
+        for entry in files {
+            if entry.path().extension().and_then(|s| s.to_str()) != Some("toml") {
+                continue;
+            }
+            if !entry
+                .file_type()
+                .map_err(|_| invalid("directory", "cannot inspect schema file"))?
+                .is_file()
+            {
+                return Err(invalid("directory", "schema files must be regular files"));
+            }
+            let mut text = String::new();
+            std::fs::File::open(entry.path())
+                .map_err(|_| invalid("directory", "cannot open schema file"))?
+                .take((remaining as u64).saturating_add(1))
+                .read_to_string(&mut text)
+                .map_err(|_| invalid("directory", "cannot read schema file"))?;
+            remaining = remaining
+                .checked_sub(text.len())
+                .ok_or_else(|| invalid("directory", "schema byte budget exceeded"))?;
+            let pack: SchemaPack =
+                toml::from_str(&text).map_err(|_| invalid("pack", "invalid schema declaration"))?;
+            if pack.id.is_empty() || packs.insert(pack.id.clone(), pack).is_some() {
+                return Err(invalid("pack", "empty or repeated pack identifier"));
+            }
+        }
+        Ok(Self { packs, limit })
+    }
+    /// Resolve explicit selections. No selection does not consult any shipped fallback.
+    pub fn select(&self, selection: &Selection) -> Result<Engine, ContextError> {
+        if selection.packs.is_empty() {
+            return Ok(Engine::empty(self.limit));
+        }
+        let mut merged = SchemaPack::default();
+        let mut visited = BTreeSet::new();
+        let mut visiting = BTreeSet::new();
+        for selected in &selection.packs {
+            if self
+                .packs
+                .get(selected)
+                .ok_or_else(|| invalid(selected, "unknown schema pack"))?
+                .abstract_pack
+            {
+                return Err(invalid(selected, "abstract schema cannot be selected"));
+            }
+            let mut stack = vec![(selected.as_str(), false)];
+            while let Some((id, leave)) = stack.pop() {
+                if leave {
+                    visiting.remove(id);
+                    visited.insert(id.to_owned());
+                    let next = &self.packs[id];
+                    merged.id = next.id.clone();
+                    if let Some(levels) = &next.levels {
+                        merged.levels = Some(levels.clone());
+                    }
+                    if next.mapping_path_fields.is_some() {
+                        merged
+                            .mapping_path_fields
+                            .clone_from(&next.mapping_path_fields);
+                    }
+                    if next.segment.is_some() {
+                        merged.segment.clone_from(&next.segment);
+                    }
+                    if next.topic_template.is_some() {
+                        merged.topic_template.clone_from(&next.topic_template);
+                    }
+                    if next.owner_level.is_some() {
+                        merged.owner_level.clone_from(&next.owner_level);
+                    }
+                    if next.member_template.is_some() {
+                        merged.member_template.clone_from(&next.member_template);
+                    }
+                    if next.role_field.is_some() {
+                        merged.role_field.clone_from(&next.role_field);
+                    }
+                    if next.batch_at.is_some() {
+                        merged.batch_at.clone_from(&next.batch_at);
+                    }
+                    if next.aligns.is_some() {
+                        merged.aligns.clone_from(&next.aligns);
+                    }
+                    for column in &next.columns {
+                        if let Some(old) = merged
+                            .columns
+                            .iter_mut()
+                            .find(|c| c.name == column.name && c.sheet == column.sheet)
+                        {
+                            *old = column.clone();
+                        } else {
+                            merged.columns.push(column.clone());
+                        }
+                    }
+                    for role in &next.roles {
+                        if let Some(old) = merged.roles.iter_mut().find(|r| r.id == role.id) {
+                            *old = role.clone();
+                        } else {
+                            merged.roles.push(role.clone());
+                        }
+                    }
+                    continue;
+                }
+                if visited.contains(id) {
+                    continue;
+                }
+                if !visiting.insert(id) {
+                    return Err(invalid(id, "schema inheritance cycle"));
+                }
+                let pack = self
+                    .packs
+                    .get(id)
+                    .ok_or_else(|| invalid(id, "unknown parent schema"))?;
+                stack.push((id, true));
+                stack.extend(
+                    pack.extends
+                        .iter()
+                        .rev()
+                        .map(|parent| (parent.as_str(), false)),
+                );
+            }
+        }
+        merged.columns.sort_by_key(|column| column.order);
+        if let Some(aligns) = &merged.aligns {
+            let mut projected = self.clone();
+            for pack in projected.packs.values_mut() {
+                pack.aligns = None;
+            }
+            let target = projected.select(&Selection {
+                packs: vec![aligns.pack.clone()],
+                ..Default::default()
+            })?;
+            let source_levels = merged.levels.as_deref().unwrap_or_default();
+            let target_levels = target.pack.levels.as_deref().unwrap_or_default();
+            if aligns.levels.iter().any(|(from, to)| {
+                !source_levels.iter().any(|l| &l.id == from)
+                    || !target_levels.iter().any(|l| &l.id == to)
+            }) {
+                return Err(invalid("aligns", "unknown aligned level"));
+            }
+        }
+        Engine::new(merged, selection.defaults.clone(), visited, self.limit)
+    }
+}
+/// One captured schema; immutable and safe to share between readers.
+#[derive(Clone, Debug)]
+pub struct Engine {
+    /// Resolved metadata, including columns and declared roles.
+    pub pack: SchemaPack,
+    /// Complete active parent closure, for column applicability.
+    pub active: BTreeSet<String>,
+    defaults: BTreeMap<String, String>,
+    matcher: Option<Regex>,
+    limit: NonZeroUsize,
+}
+impl Engine {
+    /// Construct the explicit no-pack state without reading any catalog.
+    #[allow(
+        clippy::expect_used,
+        reason = "neutral file metadata is checked by pack tests"
+    )]
+    pub fn empty(limit: NonZeroUsize) -> Self {
+        Self {
+            pack: toml::from_str(include_str!("../../../context/schema/common.toml"))
+                .expect("valid neutral file metadata"),
+            active: BTreeSet::new(),
+            defaults: BTreeMap::new(),
+            matcher: None,
+            limit,
+        }
+    }
+    fn new(
+        pack: SchemaPack,
+        defaults: BTreeMap<String, String>,
+        active: BTreeSet<String>,
+        limit: NonZeroUsize,
+    ) -> Result<Self, ContextError> {
+        let levels = pack.levels.as_deref().unwrap_or_default();
+        let mut ids = BTreeSet::new();
+        if levels
+            .iter()
+            .any(|level| level.id.is_empty() || !ids.insert(&level.id))
+        {
+            return Err(invalid("levels", "empty or repeated level identifier"));
+        }
+        for reference in [pack.owner_level.as_ref(), pack.batch_at.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            if !ids.contains(reference) {
+                return Err(invalid(reference, "unknown grouping level"));
+            }
+        }
+        let matcher = if levels.is_empty() {
+            None
+        } else {
+            let rule = pack
+                .segment
+                .as_ref()
+                .ok_or_else(|| invalid("segment", "segment rule required"))?;
+            Some(
+                regex::RegexBuilder::new(&format!("^(?:{})$", rule.pattern))
+                    .size_limit(limit.get())
+                    .build()
+                    .map_err(|_| invalid("segment", "invalid or excessive segment expression"))?,
+            )
+        };
+        if !levels.is_empty() && pack.topic_template.is_none() {
+            return Err(invalid("topic_template", "publication template required"));
+        }
+        let engine = Self {
+            pack,
+            active,
+            defaults,
+            matcher,
+            limit,
+        };
+        engine.mapping_schema()?;
+        Ok(engine)
+    }
+    /// Applicable columns, ordered for stable mapping files.
+    pub fn columns(&self) -> impl Iterator<Item = &Column> {
+        self.pack
+            .columns
+            .iter()
+            .filter(|c| c.always_visible || c.enabled_for.iter().any(|id| self.active.contains(id)))
+    }
+    /// Compile the selected columns for import/export adapters.
+    pub fn mapping_schema(&self) -> Result<crate::mapping_schema::MappingSchema, ContextError> {
+        let columns: Vec<_> = self.columns().cloned().collect();
+        crate::mapping_schema::MappingSchema::from_columns(
+            &columns,
+            &self.pack.roles,
+            Some(&self.active),
+        )
+        .map(|schema| schema.bind(&self.pack))
+    }
+    /// Captured defaults; no level has privileged treatment.
+    pub fn defaults(&self) -> &BTreeMap<String, String> {
+        &self.defaults
+    }
+    fn render(
+        &self,
+        template: &str,
+        fields: &BTreeMap<String, String>,
+    ) -> Result<String, ContextError> {
+        let mut out = String::new();
+        let mut remaining = template;
+        while let Some((literal, tail)) = remaining.split_once('{') {
+            if literal.contains('}') {
+                return Err(invalid("template", "unexpected closing delimiter"));
+            }
+            let (key, rest) = tail
+                .split_once('}')
+                .ok_or_else(|| invalid("template", "unclosed placeholder"))?;
+            let value = fields
+                .get(key)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| invalid(key, "missing template value"))?;
+            if out
+                .len()
+                .checked_add(literal.len())
+                .and_then(|n| n.checked_add(value.len()))
+                .is_none_or(|n| n > self.limit.get())
+            {
+                return Err(invalid("template", "rendered context exceeds budget"));
+            }
+            out.push_str(literal);
+            out.push_str(value);
+            remaining = rest;
+        }
+        if remaining.contains('}') || out.len().saturating_add(remaining.len()) > self.limit.get() {
+            return Err(invalid("template", "invalid or excessive rendered context"));
+        }
+        out.push_str(remaining);
+        Ok(out)
+    }
+}
+impl ContextResolver for Engine {
+    fn resolve(
+        &self,
+        fields: &BTreeMap<String, String>,
+        address: &str,
+    ) -> Result<ResolvedContext, ContextError> {
+        let levels = self.pack.levels.as_deref().unwrap_or_default();
+        if levels.is_empty() {
+            return Ok(ResolvedContext {
+                path: Path::Raw(address.into()),
+                topic: address.into(),
+                owner: fields.get("device").cloned(),
+                name: Some(address.into()),
+                role: None,
+                edition: None,
+            });
+        }
+        let mut values = self.defaults.clone();
+        values.extend(fields.clone());
+        values.insert("address".into(), address.into());
+        let rule = self
+            .pack
+            .segment
+            .as_ref()
+            .ok_or_else(|| invalid("segment", "segment rule unavailable"))?;
+        let matcher = self
+            .matcher
+            .as_ref()
+            .ok_or_else(|| invalid("segment", "segment matcher unavailable"))?;
+        let mut path = Vec::new();
+        let mut normalized = BTreeMap::new();
+        for level in levels {
+            let key = level.field.as_ref().unwrap_or(&level.id);
+            let raw = values
+                .get(key)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| invalid(key, "required hierarchy component"))?;
+            let segment = if rule.slug {
+                crate::mapping_suggest::suggest_segment_with_limit(raw, rule.max_bytes.get())
+                    .ok_or_else(|| invalid(key, "cannot normalize component"))?
+            } else {
+                raw.clone()
+            };
+            if segment.len() > rule.max_bytes.get() || !matcher.is_match(&segment) {
+                return Err(invalid(key, "invalid hierarchy component"));
+            }
+            normalized.insert(level.id.clone(), segment.clone());
+            path.push(Level {
+                id: level.id.clone(),
+                segment,
+            });
+        }
+        let owner = self.pack.owner_level.as_ref().map(|owner| {
+            path.iter()
+                .take_while(|p| &p.id != owner)
+                .chain(path.iter().find(|p| &p.id == owner))
+                .map(|p| p.segment.as_str())
+                .collect::<Vec<_>>()
+                .join("/")
+        });
+        let role = if let Some(field) = &self.pack.role_field {
+            match values.get(field).filter(|s| !s.is_empty()) {
+                None => None,
+                Some(value) => {
+                    let role = self
+                        .pack
+                        .roles
+                        .iter()
+                        .find(|r| &r.id == value)
+                        .ok_or_else(|| invalid(field, "unknown declared role"))?;
+                    (!role.empty).then(|| role.id.clone())
+                }
+            }
+        } else {
+            None
+        };
+        // Resolve every source field and role before overlaying the canonical template names.
+        values.extend(normalized);
+        Ok(ResolvedContext {
+            topic: self.render(
+                self.pack
+                    .topic_template
+                    .as_deref()
+                    .ok_or_else(|| invalid("template", "publication template unavailable"))?,
+                &values,
+            )?,
+            owner,
+            name: self
+                .pack
+                .member_template
+                .as_deref()
+                .map(|s| self.render(s, &values))
+                .transpose()?,
+            path: Path::levels(path)?,
+            role,
+            edition: None,
+        })
+    }
+}

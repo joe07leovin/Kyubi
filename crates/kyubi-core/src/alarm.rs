@@ -167,7 +167,7 @@ pub struct Alarm {
     /// What happened.
     pub kind: AlarmKind,
     /// Where it happened; names the log.
-    pub site: AlarmSite,
+    pub location: AlarmSite,
     /// When it was raised.
     pub raised_at: TimestampMs,
 }
@@ -175,7 +175,7 @@ pub struct Alarm {
 impl Alarm {
     /// The log the alarm concerns.
     pub fn log(&self) -> &LogId {
-        self.site.log()
+        self.location.log()
     }
 
     /// How severe the alarm is.
@@ -203,7 +203,7 @@ struct Window {
     latest: Alarm,
 }
 
-/// Collapses repeats of the same alarm kind at the same site within a window.
+/// Collapses repeats of the same alarm kind at the same location within a window.
 ///
 /// Pure: it never reads a clock; callers pass the current time. The first
 /// occurrence is delivered at once. Repeats within `window` are counted, and
@@ -233,7 +233,7 @@ impl Collapser {
 
     /// Offers an alarm raised at `now`; returns what to deliver now.
     pub fn offer(&mut self, alarm: Alarm, now: TimestampMs) -> Vec<Delivery> {
-        let key = (discriminant(&alarm.kind), alarm.site.clone());
+        let key = (discriminant(&alarm.kind), alarm.location.clone());
         let mut out = Vec::new();
         if let Some(w) = self.open.get(&key) {
             if !self.expired(w, now) {
@@ -300,7 +300,7 @@ mod tests {
                 stored: Hash32::from_bytes([1; 32]),
                 received: Hash32::from_bytes([2; 32]),
             },
-            site: AlarmSite::Record(RecordRef {
+            location: AlarmSite::Record(RecordRef {
                 log: log(),
                 seq: SeqId::new(seq).unwrap(),
             }),
@@ -314,7 +314,7 @@ mod tests {
                 bytes: 10,
                 file: "q.torn".into(),
             },
-            site: AlarmSite::Bytes {
+            location: AlarmSite::Bytes {
                 log: log(),
                 segment: SeqId::FIRST,
                 offset,
@@ -329,7 +329,7 @@ mod tests {
                 thumbprint: "a1b2".into(),
                 file: "pki/rejected/server.der".into(),
             },
-            site: AlarmSite::Device {
+            location: AlarmSite::Device {
                 log: log(),
                 device: DeviceId::new(device).unwrap(),
             },
@@ -460,7 +460,7 @@ mod tests {
         assert_eq!(c.offer(torn_at(0, 0), t(0)).len(), 1, "other kind");
         assert_eq!(c.offer(torn_at(8, 0), t(0)).len(), 1, "other offset");
         let mut other_log = fork_at(1, 0);
-        other_log.site = AlarmSite::Record(RecordRef {
+        other_log.location = AlarmSite::Record(RecordRef {
             log: LogId::derived(log().edge),
             seq: SeqId::FIRST,
         });

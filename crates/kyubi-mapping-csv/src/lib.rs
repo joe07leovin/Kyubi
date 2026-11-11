@@ -4,10 +4,10 @@
 //! when the file is not comma-separated. Checking the rows is core's job (`check_mapping`); this
 //! crate only turns bytes into text cells and back.
 
-use kyubi_core::mapping_prefill::{RuleMeans, SiteRule};
-use kyubi_core::mapping_revision::{ExportMetadata, MetadataError};
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::{
+use kyubi_context::mapping_prefill::{RuleMeans, SiteRule};
+use kyubi_context::mapping_revision::{ExportMetadata, MetadataError};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_schema::{
     ColumnType, MappingSchema, SchemaVersion, SchemaVersionError, col,
 };
 
@@ -127,7 +127,14 @@ pub fn read_mapping_with(
             let value = record
                 .get(*at)
                 .map_or_else(String::new, |c| c.trim().to_owned());
-            row.extra.push((header.clone(), value));
+            row.set_cell(header, value.clone());
+            if !row
+                .extra
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(header))
+            {
+                row.extra.push((header.clone(), value));
+            }
         }
         rows.push(row);
     }

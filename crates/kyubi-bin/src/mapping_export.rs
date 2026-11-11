@@ -5,27 +5,23 @@
 //! exactly as they are, so exporting again after a change in the PLC does not lose the engineers'
 //! work; only variables not yet mapped are added, after them.
 //!
-//! New rows are `status = suggested`. The site comes from `[edge] site`, never from the browse
-//! tree; area and unit are suggested only when a folder name looks like one; the equipment class
-//! and signal property only when sure (ADR 0009, "Export").
+//! New rows remain suggestions. Schema defaults come from the captured context selection.
 
+use kyubi_context::mapping_export::{Suggest, merge};
 use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::adapter_capabilities::{BrowseFactory, BrowseIssue};
+use kyubi_context::mapping_ontology::check_ontology;
+use kyubi_context::mapping_prefill::{Known, SiteRule, propose_rules};
+use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
+use kyubi_context::mapping_schema::MappingSchema;
+use kyubi_core::adapter_capabilities::BrowseFactory;
 use kyubi_core::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
-use kyubi_core::mapping_confidence::assess;
-use kyubi_core::mapping_equipment::fill_from_confirmed;
-use kyubi_core::mapping_ontology::{Ontology, check_ontology, unit_code};
-use kyubi_core::mapping_prefill::{Known, Prefill, SiteRule, TagGuess, propose_rules};
-use kyubi_core::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_core::mapping_schema::{MappingSchema, Standard, col};
-use kyubi_core::mapping_suggest::{SuggestedPart, suggest_parts};
-use kyubi_mapping_csv::{
-    StoredRule, read_mapping, read_site_rules, write_mapping, write_site_rules,
-};
+#[cfg(test)]
+use kyubi_mapping_csv::read_mapping;
+use kyubi_mapping_csv::{StoredRule, read_site_rules, write_mapping, write_site_rules};
 use kyubi_mapping_xlsx::{EquipmentAnswers, RuleLine, SheetInfo, WorkbookData, read_workbook};
 
 use crate::cli::{MappingExportArgs, MappingFormat};
@@ -47,12 +43,12 @@ pub fn run(
     let store = crate::state::store(config);
     let base_digest = crate::mapping_commit::head_digest(&store)?;
     let captured_at = utc_text(std::time::SystemTime::now());
-    let metadata = kyubi_core::mapping_revision::ExportMetadata {
+    let metadata = kyubi_context::mapping_revision::ExportMetadata {
         base_digest: base_digest.clone(),
         captured_at: captured_at.clone(),
     };
     let kept = kept_file(config, args);
-    let schema = MappingSchema::current().for_standards(&channels.standards);
+    let schema = channels.context.mapping_schema()?;
     let (mut existing, mut rule_lines) = match &kept {
         Some(path) => {
             let data = read_state_context(&schema, path)?;
@@ -112,9 +108,9 @@ pub fn run(
         let snapshot = browsed?;
         (id.to_owned(), snapshot.report, snapshot.properties)
     };
-    let site = channels.site.as_ref().map_or("", |s| s.as_str());
+
     let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
-    // The site's rules are the Yes lines of the workbook's Site rules sheet (ADR 0009).
+    // The pattern's rules are the Yes lines of the workbook's pattern rules sheet (ADR 0009).
     let rules: Vec<SiteRule> = rule_lines
         .iter()
         .filter(|line| line.status == MappingStatus::Confirmed)
@@ -125,14 +121,8 @@ pub fn run(
     let known = Known::from_rows(&existing);
     let every_rule: Vec<SiteRule> = rule_lines.iter().map(|l| l.rule.clone()).collect();
     let proposals = propose_rules(&existing, &every_rule);
-    let suggest = Suggest {
-        site,
-        rules: &rules,
-        known: &known,
-        ontology: &ontology,
-        complete: report.limits_reached.is_empty(),
-    };
-    let merged = merge(
+    let suggest = Suggest::new(&rules, &known, &ontology, report.limits_reached.is_empty());
+    let mut merged = merge(
         existing,
         &device_id,
         &report.variables,
@@ -140,22 +130,12 @@ pub fn run(
         &properties,
         &suggest,
     );
-    let batch_like = merged
-        .rows
-        .iter()
-        .filter(|r| !r.batch_role.is_empty() && r.batch_role != "none")
-        .count();
-    if batch_like > 0 && !channels.standards.has(Standard::Isa88) {
-        eprintln!(
-            "{}",
-            style::paint(
-                Stream::Err,
-                Tone::Warn,
-                format!(
-                    "hint: {batch_like} tags look like batch tags (batch id, recipe, phase). Add \"isa88\" to [edge] standards in channels.toml to show the Batch column."
-                )
-            )
-        );
+    for row in &mut merged.rows {
+        for (field, value) in channels.context.defaults() {
+            if row.cell(field).is_empty() {
+                row.set_cell(field, value.clone());
+            }
+        }
     }
     for proposal in &proposals {
         eprintln!(
@@ -164,7 +144,7 @@ pub fn run(
                 Stream::Err,
                 Tone::Warn,
                 format!(
-                    "proposed site rule: a tag that contains {:?} means {} {:?} ({} corrected rows follow it)",
+                    "proposed pattern rule: a tag that contains {:?} means {} {:?} ({} corrected rows follow it)",
                     proposal.rule.contains,
                     proposal.rule.means.kind(),
                     proposal.rule.means.value(),
@@ -195,9 +175,9 @@ pub fn run(
                     rows: merged.rows.clone(),
                     rules: lines,
                     info: SheetInfo {
-                        site: site.to_owned(),
                         device: device_id.clone(),
                         exported_at: captured_at,
+                        ..Default::default()
                     },
                     bulk: EquipmentAnswers::default(),
                 },
@@ -379,7 +359,7 @@ fn resolve_format(args: &MappingExportArgs) -> anyhow::Result<MappingFormat> {
 }
 
 /// Reads a mapping file in the format its extension says (`.xlsx` is a workbook, anything else CSV):
-/// its rows, and the site rules of a workbook (a CSV has none).
+/// its rows, and the pattern rules of a workbook (a CSV has none).
 #[cfg(test)]
 pub(crate) fn read_state(
     schema: &MappingSchema,
@@ -411,20 +391,20 @@ pub(crate) fn read_state_context(
     } else {
         Ok(WorkbookData {
             export: kyubi_mapping_csv::read_export_metadata(&bytes)?,
-            rows: read_mapping(&bytes)?,
+            rows: kyubi_mapping_csv::read_mapping_with(schema, &bytes)?,
             ..WorkbookData::default()
         })
     }
     .with_context(|| format!("{} is not valid", path.display()))
 }
 
-/// The stored site rules next to `beside` (the configuration or the mapping store): the
-/// workbook's Site rules sheet as kept by `mapping import`. Missing file, no rules.
+/// The stored pattern rules next to `beside` (the configuration or the mapping store): the
+/// workbook's pattern rules sheet as kept by `mapping import`. Missing file, no rules.
 pub(crate) fn rules_file(beside: &Path) -> PathBuf {
-    beside.with_file_name("site-rules.csv")
+    beside.with_file_name(kyubi_context::mapping_prefill::RULES_FILE)
 }
 
-/// Reads the stored site rules at `path`; none if there is no such file.
+/// Reads the stored pattern rules at `path`; none if there is no such file.
 pub(crate) fn read_stored_rules(path: &Path) -> anyhow::Result<Vec<RuleLine>> {
     if !path.is_file() {
         return Ok(Vec::new());
@@ -442,7 +422,7 @@ pub(crate) fn read_stored_rules(path: &Path) -> anyhow::Result<Vec<RuleLine>> {
         .collect())
 }
 
-/// The bytes of the stored site rules for `lines`.
+/// The bytes of the stored pattern rules for `lines`.
 pub(crate) fn rules_bytes(lines: &[RuleLine]) -> anyhow::Result<Vec<u8>> {
     let stored: Vec<StoredRule> = lines
         .iter()
@@ -574,254 +554,6 @@ pub(crate) fn utc_text(time: std::time::SystemTime) -> String {
     )
 }
 
-/// The rows to write, and what was done.
-#[derive(Debug, PartialEq)]
-struct Merged {
-    rows: Vec<RawMappingRow>,
-    /// Rows for variables not yet mapped.
-    added: usize,
-    /// Rows that were already there.
-    kept: usize,
-    /// The rows added as `ignore` for variables that could not be read, with their reasons.
-    ignored: Vec<RawMappingRow>,
-    /// Nodes left out of the walk that have no address to write a row for (not Variables, or no
-    /// `nsu=` address), each with its reason.
-    not_listed: Vec<String>,
-}
-
-/// What the suggestions need besides the browse tree.
-struct Suggest<'a> {
-    /// `[edge] site`, empty if not configured.
-    site: &'a str,
-    /// The site's own rules: "a tag that contains this means that".
-    rules: &'a [SiteRule],
-    /// What the rows already confirmed say about places.
-    known: &'a Known,
-    /// Whether the browse covered the whole tree; only then is a mapped tag the PLC did not list
-    /// "no longer found".
-    complete: bool,
-    /// The allowed equipment classes and signal properties.
-    ontology: &'a Ontology,
-}
-
-/// The existing rows, unchanged and in their order, then a row for each variable not yet mapped
-/// on `device`, then an `ignore` row with its reason for each Variable that could not be read.
-/// Nothing found is left out without a row or a line in the summary.
-fn merge(
-    mut existing: Vec<RawMappingRow>,
-    device: &str,
-    variables: &[BrowseVariable],
-    skipped: &[BrowseIssue],
-    properties: &HashMap<String, EngineeringProperties>,
-    suggest: &Suggest<'_>,
-) -> Merged {
-    let discovered: HashMap<_, _> = variables
-        .iter()
-        .map(|variable| (variable.node.as_str(), variable))
-        .collect();
-    for row in existing.iter_mut().filter(|row| row.device == device) {
-        if let Some(variable) = discovered.get(row.address.as_str())
-            && row.tag_name == row.address
-        {
-            row.tag_name = variable.name.clone();
-        }
-    }
-    let kept = existing.len();
-    let mapped: HashSet<(String, String)> = existing
-        .iter()
-        .map(|r| (r.device.clone(), canonical(&r.address)))
-        .collect();
-    let mut rows = existing;
-    let mut added = 0;
-    for variable in variables {
-        if mapped.contains(&(device.to_owned(), variable.node.to_string())) {
-            continue;
-        }
-        let parts = suggest_parts(&variable.path);
-        // As the plant writes it (TK-201, Salts Area); the path form is made when the file is read.
-        let text = |part: &Option<SuggestedPart>| {
-            part.as_ref()
-                .map_or_else(String::new, |p| p.original.clone())
-        };
-        let found = properties.get(&variable.node);
-        let uom = found
-            .and_then(|p| p.unit.as_ref())
-            .map_or_else(String::new, ToString::to_string);
-        let own_name = variable.path.last().map_or("", String::as_str);
-        let parent_name = variable
-            .path
-            .len()
-            .checked_sub(2)
-            .map_or("", |i| variable.path[i].as_str());
-        let base = TagGuess {
-            area: text(&parts.area),
-            unit: text(&parts.unit),
-            equipment: text(&parts.equipment),
-            equipment_class: suggest
-                .ontology
-                .suggest_class(variable.parent_type.as_deref(), parent_name)
-                .unwrap_or_default(),
-            signal: parts
-                .signal
-                .as_ref()
-                .map_or_else(String::new, |p| p.segment.as_str().to_owned()),
-            measures: suggest
-                .ontology
-                .suggest_property((!uom.is_empty()).then_some(uom.as_str()), own_name)
-                .unwrap_or_default(),
-            ..TagGuess::default()
-        };
-        let guess = Prefill::new(suggest.ontology, suggest.rules, suggest.known).guess(
-            &variable.path,
-            &variable.name,
-            (!uom.is_empty()).then_some(uom.as_str()),
-            base,
-        );
-        // Stored as the ontology's code (`degC`), whichever way the server or a rule wrote it.
-        let uom = unit_code(
-            suggest.ontology.units(),
-            if uom.is_empty() {
-                guess.eng_units.as_str()
-            } else {
-                uom.as_str()
-            },
-        )
-        .to_owned();
-        let mut row = RawMappingRow {
-            device: device.to_owned(),
-            address: variable.node.to_string(),
-            site: suggest.site.to_owned(),
-            area: guess.area,
-            unit: guess.unit,
-            equipment: guess.equipment,
-            signal: guess.signal,
-            instrument_tag: guess.instrument,
-            equipment_class: guess.equipment_class,
-            signal_property: guess.measures,
-            batch_role: guess
-                .batch_role
-                .map_or_else(String::new, |role| role.as_str().to_owned()),
-            uom,
-            min: found
-                .and_then(|p| p.range)
-                .map_or_else(String::new, |r| r.min().to_string()),
-            max: found
-                .and_then(|p| p.range)
-                .map_or_else(String::new, |r| r.max().to_string()),
-            // A spare or diagnostic tag is only a suggestion to say No: the engineer decides.
-            status: MappingStatus::Suggested.as_str().to_owned(),
-            reason: guess
-                .ignore_reason
-                .as_ref()
-                .map_or_else(String::new, |why| format!("Suggest No: {why}")),
-            display_name: variable.display_name.clone(),
-            tag_name: variable.name.clone(),
-            ..RawMappingRow::default()
-        };
-        // Nothing here is confirmed: the export remembers what it guessed, so the workbook can show
-        // the guesses lighter and the next export can tell a correction from a guess.
-        row.record_guesses(&[
-            col::AREA,
-            col::UNIT,
-            col::EQUIPMENT,
-            col::SIGNAL,
-            col::INSTRUMENT_TAG,
-            col::EQUIPMENT_CLASS,
-            col::SIGNAL_PROPERTY,
-            col::BATCH_ROLE,
-        ]);
-        rows.push(row);
-        added += 1;
-    }
-    let mut ignored = Vec::new();
-    let mut not_listed = Vec::new();
-    for skip in skipped {
-        let Some(address) = &skip.address else {
-            not_listed.push(format!("{}: {}", skip.resource, skip.reason));
-            continue;
-        };
-        if mapped.contains(&(device.to_owned(), address.to_string())) {
-            continue;
-        }
-        ignored.push(RawMappingRow {
-            device: device.to_owned(),
-            address: address.to_string(),
-            status: MappingStatus::Ignore.as_str().to_owned(),
-            reason: skip.reason.to_string(),
-            ..RawMappingRow::default()
-        });
-    }
-    rows.extend(ignored.iter().cloned());
-    // One machine, one place: open rows take the area, unit and type an engineer confirmed for it.
-    fill_from_confirmed(&mut rows);
-    reassess(&mut rows, device, variables, properties);
-    // A tag the PLC no longer lists stays, marked; one it lists again is unmarked. A browse that
-    // stopped at a limit proves nothing about the tags it did not reach.
-    if suggest.complete {
-        let present: HashSet<String> = variables
-            .iter()
-            .map(|v| v.node.to_string())
-            .chain(
-                skipped
-                    .iter()
-                    .filter_map(|s| s.address.clone())
-                    .map(|a| a.to_string()),
-            )
-            .collect();
-        for row in rows.iter_mut().filter(|r| r.device == device) {
-            let found = present.contains(&canonical(&row.address));
-            row.not_found = if found {
-                String::new()
-            } else {
-                "yes".to_owned()
-            };
-        }
-    }
-    Merged {
-        rows,
-        added,
-        kept,
-        ignored,
-        not_listed,
-    }
-}
-
-/// Recomputes Confidence and its reason for every row that is not a No, kept rows included, from
-/// the cells as they are now: the person's answers stay, a stale guess about them does not. The
-/// PLC gave units when the browse read some for the tag; a tag not in this browse counts its
-/// `uom` cell.
-fn reassess(
-    rows: &mut [RawMappingRow],
-    device: &str,
-    variables: &[BrowseVariable],
-    properties: &HashMap<String, EngineeringProperties>,
-) {
-    for row in rows.iter_mut() {
-        let status = MappingStatus::parse(&row.status);
-        if status == Some(MappingStatus::Ignore) {
-            continue;
-        }
-        let browsed = (row.device == device)
-            .then_some(row.address.as_str())
-            .filter(|node| variables.iter().any(|v| v.node == *node));
-        let units_from_plc = browsed.map_or(!row.uom.is_empty(), |node| {
-            properties.get(node).is_some_and(|p| p.unit.is_some())
-        });
-        let suggest_no = (status != Some(MappingStatus::Confirmed))
-            .then(|| row.reason.strip_prefix("Suggest No: "))
-            .flatten()
-            .map(str::to_owned);
-        let (confidence, why) = assess(row, units_from_plc, suggest_no.as_deref());
-        confidence.as_str().clone_into(&mut row.confidence);
-        row.confidence_reason = why;
-    }
-}
-
-/// Exact adapter-canonical address; application code never rewrites native syntax.
-fn canonical(address: &str) -> String {
-    address.to_owned()
-}
-
 /// Shared suggestion/merge path for a live workspace; no export file required.
 pub(crate) fn workspace_rows(
     channels: &crate::channels::Channels,
@@ -844,20 +576,21 @@ pub(crate) fn workspace_rows(
         &report.variables,
         &report.skipped,
         properties,
-        &Suggest {
-            site: channels.site.as_ref().map_or("", |s| s.as_str()),
-            rules: &confirmed,
-            known: &known,
-            complete: report.limits_reached.is_empty(),
-            ontology: &ontology,
-        },
+        &Suggest::new(
+            &confirmed,
+            &known,
+            &ontology,
+            report.limits_reached.is_empty(),
+        ),
     )
     .rows
 }
 
 #[cfg(test)]
 mod tests {
-    use kyubi_core::mapping_schema::Standards;
+    use kyubi_context::mapping_ontology::Ontology;
+    use kyubi_context::mapping_schema::Standards;
+    use kyubi_core::adapter_capabilities::BrowseIssue;
     use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
     use kyubi_mapping_xlsx::write_xlsx;
 
@@ -1076,7 +809,7 @@ mod tests {
 
     #[test]
     fn site_rules_and_confirmed_rows_shape_the_guesses() {
-        use kyubi_core::mapping_prefill::{RuleMeans, SiteRule};
+        use kyubi_context::mapping_prefill::{RuleMeans, SiteRule};
         let rules = [SiteRule {
             contains: "salz".into(),
             means: RuleMeans::Area("salts".into()),

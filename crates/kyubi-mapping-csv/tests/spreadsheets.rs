@@ -1,7 +1,7 @@
 //! Files as Excel and LibreOffice save them read back, and a written file round-trips.
 
-use kyubi_core::mapping_rules::RawMappingRow;
-use kyubi_core::mapping_schema::{AllowedSource, Column, MappingSchema, Sheet};
+use kyubi_context::mapping_rules::RawMappingRow;
+use kyubi_context::mapping_schema::{AllowedSource, Column, MappingSchema, Sheet};
 use kyubi_mapping_csv::{
     MappingCsvError, read_mapping, read_mapping_with, write_mapping, write_mapping_with,
 };
@@ -218,4 +218,30 @@ fn a_column_added_to_the_schema_is_written_and_read_in_csv() {
     // A reader without it keeps the column as an extra one.
     let plain = read_mapping(&bytes).unwrap();
     assert_eq!(plain[0].cell("maintenance_owner"), "anna");
+}
+
+#[test]
+fn selected_numeric_columns_and_unselected_cells_roundtrip_without_loss() {
+    use kyubi_context::mapping_schema::SchemaVersion;
+    let schema = MappingSchema::new(
+        SchemaVersion::CURRENT,
+        vec![
+            Column::text("device", Sheet::Signals, 0, 10, "identity"),
+            Column::text("address", Sheet::Signals, 1, 10, "identity"),
+            Column::text("status", Sheet::Signals, 2, 10, "review"),
+            Column::text("threshold", Sheet::Signals, 3, 10, "company number").number(),
+        ],
+    );
+    let rows = read_mapping_with(
+        &schema,
+        b"device;address;status;threshold;site\nd;a;confirmed;12,5;Legacy Site\n",
+    )
+    .unwrap();
+    assert_eq!(rows[0].cell("threshold"), "12.5");
+    assert_eq!(rows[0].cell("site"), "Legacy Site");
+    let written = write_mapping_with(&schema, &rows).unwrap();
+    let again = read_mapping_with(&schema, &written).unwrap();
+    assert_eq!(again[0].cell("threshold"), "12.5");
+    assert_eq!(again[0].cell("site"), "Legacy Site");
+    assert!(again[0].extra.iter().any(|(name, _)| name == "site"));
 }

@@ -251,7 +251,7 @@ async fn source_diagnostics_use_host_scope_without_confusing_process_admission_w
         let alarms = alarms.0.lock().unwrap();
         assert_eq!(alarms.len(), 1);
         assert!(
-            matches!(&alarms[0].site, kyubi_core::AlarmSite::Device { log, device }
+            matches!(&alarms[0].location, kyubi_core::AlarmSite::Device { log, device }
             if log == &host_log && device.as_str() == definition.connection.id)
         );
         assert!(

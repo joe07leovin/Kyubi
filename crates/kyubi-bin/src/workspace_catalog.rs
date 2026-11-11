@@ -2,10 +2,8 @@
 //! or runtime is interpreted here; exact wire options survive deselection.
 use super::Collection;
 use anyhow::{Result, ensure};
-use kyubi_core::{
-    DeviceId, adapter_source::WireChannel, installed_sources::InstalledSources,
-    mapping_workspace::SignalKey,
-};
+use kyubi_context::mapping_workspace::SignalKey;
+use kyubi_core::{DeviceId, adapter_source::WireChannel, installed_sources::InstalledSources};
 use std::{
     collections::{BTreeMap, BTreeSet},
     num::NonZeroUsize,

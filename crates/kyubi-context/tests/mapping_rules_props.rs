@@ -4,10 +4,8 @@
 // Test-only file: fixtures are valid by construction.
 #![allow(clippy::unwrap_used)]
 
-use kyubi_core::{
-    ChannelAddress, DeviceId, Isa95Segment, MappingProblemKind, PayloadEncoding, RawMappingRow,
-    SourceChannel, Standards, check_mapping,
-};
+use kyubi_context::{Isa95Segment, MappingProblemKind, RawMappingRow, Standards, check_mapping};
+use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 use proptest::prelude::*;
 
 fn channels(n: usize) -> Vec<SourceChannel> {

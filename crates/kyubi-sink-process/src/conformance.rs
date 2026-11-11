@@ -119,21 +119,32 @@ pub fn channel() -> kyubi_core::SourceChannel {
 }
 /// Approved neutral context; the same identity is used for per-key ordering assertions.
 pub fn mappings() -> Vec<kyubi_core::adapter_sink::MappingRow> {
+    let context = kyubi_core::context::ResolvedContext {
+        path: kyubi_core::context::Path::Levels(vec![
+            kyubi_core::context::Level {
+                id: "owner".into(),
+                segment: "company".into(),
+            },
+            kyubi_core::context::Level {
+                id: "member".into(),
+                segment: "temperature".into(),
+            },
+        ]),
+        topic: "company/temperature".into(),
+        owner: Some("company".into()),
+        name: Some("temperature".into()),
+        role: None,
+        edition: None,
+    };
     vec![kyubi_core::adapter_sink::MappingRow {
         channel: channel().id().to_string(),
         fields: [
-            ("device", "device"),
-            ("address", "temperature"),
-            ("encoding", "f64be"),
-            ("enterprise", "company"),
-            ("site", "site"),
-            ("area", "area"),
-            ("unit", "unit"),
-            ("equipment", "equipment"),
-            ("signal", "temperature"),
+            ("device".into(), "device".into()),
+            ("address".into(), "temperature".into()),
+            ("encoding".into(), "f64be".into()),
+            ("context".into(), serde_json::to_string(&context).unwrap()),
         ]
         .into_iter()
-        .map(|(k, v)| (k.into(), v.into()))
         .collect(),
     }]
 }

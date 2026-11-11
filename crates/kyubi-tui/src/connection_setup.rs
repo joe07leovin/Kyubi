@@ -1,10 +1,8 @@
 //! Shared adapter picker and settings controller. No protocol/vendor branches.
 use crate::{theme::Theme, workspace_render::panel};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use kyubi_core::{
-    connection_setup::{SetupAdapter, SetupDraft, SetupReport, SetupReview},
-    ports::WorkspaceIo,
-};
+use kyubi_context::ports::WorkspaceIo;
+use kyubi_core::connection_setup::{SetupAdapter, SetupDraft, SetupReport, SetupReview};
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},

@@ -1,8 +1,8 @@
 //! Workspace I/O adapter: retained draft and one cancellable discovery worker.
 use super::*;
-use kyubi_core::mapping_revision::ExportMetadata;
-use kyubi_core::mapping_workspace::{WorkspaceConnection, WorkspaceLoad};
-use kyubi_core::ports::WorkspaceIo;
+use kyubi_context::mapping_revision::ExportMetadata;
+use kyubi_context::mapping_workspace::{WorkspaceConnection, WorkspaceLoad};
+use kyubi_context::ports::WorkspaceIo;
 use kyubi_core::{ChannelAddress, DeviceId};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -288,18 +288,12 @@ impl Backend {
         draft: &MappingWorkspace,
     ) -> anyhow::Result<(
         Vec<u8>,
-        kyubi_core::mapping_review::SerializedReview,
-        kyubi_core::mapping_workspace::WorkspaceRevision,
+        kyubi_context::mapping_review::SerializedReview,
+        kyubi_context::mapping_workspace::WorkspaceRevision,
     )> {
         let bytes = serde_json::to_vec_pretty(&self.doc_for(draft, false)?)?;
         let active = validate_collection(&self.config, &bytes)?;
-        let revision = draft.prepare(
-            &active.standards,
-            &active
-                .enterprise
-                .clone()
-                .unwrap_or(Isa95Segment::new("none")?),
-        )?;
+        let revision = draft.prepare_context(&active.context)?;
         let actual: BTreeSet<_> = sources(&active).iter().map(SignalKey::of).collect();
         if actual != draft.collection().iter().map(SignalKey::of).collect() {
             return Err(anyhow!(
@@ -348,7 +342,10 @@ impl Backend {
         if saved.version != 1 {
             return Err(anyhow!("unsupported retained workspace version"));
         }
-        let rows = kyubi_mapping_csv::read_mapping(saved.mapping.as_bytes())?;
+        let schema = validate_collection(&self.config, &serde_json::to_vec(&saved.collection)?)?
+            .context
+            .mapping_schema()?;
+        let rows = kyubi_mapping_csv::read_mapping_with(&schema, saved.mapping.as_bytes())?;
         let metadata = kyubi_mapping_csv::read_export_metadata(saved.mapping.as_bytes())?
             .ok_or_else(|| anyhow!("retained draft has no mapping base"))?;
         let catalog = validate_collection(&self.config, &serde_json::to_vec(&saved.collection)?)?
@@ -358,16 +355,10 @@ impl Backend {
             &self.config,
             &serde_json::to_vec(&saved.original_collection)?,
         )?);
-        let stored = kyubi_mapping_csv::read_mapping(saved.stored_mapping.as_bytes())?;
+        let stored =
+            kyubi_mapping_csv::read_mapping_with(&schema, saved.stored_mapping.as_bytes())?;
         let mut draft = MappingWorkspace::new(
-            ReviewSession::new(
-                rows,
-                stored,
-                MappingSchema::current().for_standards(
-                    &validate_collection(&self.config, &serde_json::to_vec(&saved.collection)?)?
-                        .standards,
-                ),
-            ),
+            ReviewSession::new(rows, stored, schema),
             catalog,
             original,
             WorkspaceBase {
@@ -1271,7 +1262,7 @@ impl WorkspaceIo for Backend {
         source: &SignalKey,
         name: &str,
     ) -> Result<(), String> {
-        let pattern = kyubi_core::mapping_template::capture(draft, source, name)
+        let pattern = kyubi_context::mapping_template::capture(draft, source, name)
             .map_err(|e| e.to_string())?;
         crate::equipment_templates::store(
             &crate::state::dir(&self.config).join("equipment-templates.json"),
@@ -1284,7 +1275,7 @@ impl WorkspaceIo for Backend {
         draft: &MappingWorkspace,
         target: &SignalKey,
         name: &str,
-    ) -> Result<kyubi_core::mapping_template::TemplateProposal, String> {
+    ) -> Result<kyubi_context::mapping_template::TemplateProposal, String> {
         let pattern = crate::equipment_templates::read(
             &crate::state::dir(&self.config).join("equipment-templates.json"),
         )
@@ -1292,7 +1283,7 @@ impl WorkspaceIo for Backend {
         .into_iter()
         .find(|p| p.name == name)
         .ok_or_else(|| "equipment pattern no longer exists".to_owned())?;
-        kyubi_core::mapping_template::propose(draft, &pattern, target).map_err(|e| e.to_string())
+        kyubi_context::mapping_template::propose(draft, &pattern, target).map_err(|e| e.to_string())
     }
     fn save(&mut self, draft: &MappingWorkspace) -> Result<(), String> {
         self.save_inner(draft).map_err(|e| format!("{e:#}"))
@@ -1334,7 +1325,7 @@ impl WorkspaceIo for Backend {
             let ontology =
                 crate::ontology::load_or_shipped(load_for_edit(&self.config)?.ontology.as_deref());
             for warning in
-                kyubi_core::mapping_ontology::check_ontology(&ontology, &revision.mapping.rows)
+                kyubi_context::mapping_ontology::check_ontology(&ontology, &revision.mapping.rows)
                     .warnings
             {
                 writeln!(output, "Warning: {warning:?}")?;
@@ -1389,7 +1380,7 @@ impl WorkspaceIo for Backend {
                 ReviewSession::new(
                     rows,
                     stored,
-                    MappingSchema::current().for_standards(&channels.standards),
+                    channels.context.mapping_schema()?,
                 ),
                 draft.catalog(),
                 active,
@@ -1492,7 +1483,7 @@ pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
     };
     let channels = load_for_edit(config)?;
     let bytes = kyubi_mapping_xlsx::write_workbook_with_policy(
-        &MappingSchema::current().for_standards(&channels.standards),
+        &channels.context.mapping_schema()?,
         &data,
         &crate::ontology::allowed_values(channels.ontology.as_deref()),
         crate::settings::presentation(config)?,
@@ -1515,7 +1506,7 @@ pub(crate) fn import_book(
     let mut backend = Backend::new(config, args.by.clone())?;
     let channels = load_for_edit(config)?;
     let data = kyubi_mapping_xlsx::read_workbook(
-        &MappingSchema::current().for_standards(&channels.standards),
+        &channels.context.mapping_schema()?,
         &std::fs::read(&args.file)?,
     )?;
     let context = data.workspace.ok_or_else(|| {
@@ -1548,7 +1539,7 @@ pub(crate) fn import_book(
     }
     if !data.rules.is_empty() {
         return Err(anyhow!(
-            "workspace workbooks edit mapping and collection only; Site rules edits must use a mapping-only workbook"
+            "workspace workbooks edit mapping and collection only; Pattern rules edits must use a mapping-only workbook"
         ));
     }
     saved.collection.select_package_channels(
@@ -1565,7 +1556,7 @@ pub(crate) fn import_book(
             .collect::<anyhow::Result<BTreeSet<_>>>()?,
     )?;
     saved.mapping = String::from_utf8(kyubi_mapping_csv::write_mapping_with_metadata(
-        &MappingSchema::current(),
+        &channels.context.mapping_schema()?,
         &data.rows,
         metadata.as_ref(),
     )?)?;

@@ -1,10 +1,10 @@
 #![allow(dead_code)]
-use kyubi_core::mapping_review::ReviewSession;
-use kyubi_core::mapping_revision::ExportMetadata;
-use kyubi_core::mapping_rules::RawMappingRow;
-use kyubi_core::mapping_schema::MappingSchema;
-use kyubi_core::mapping_workspace::*;
-use kyubi_core::ports::WorkspaceIo;
+use kyubi_context::mapping_review::ReviewSession;
+use kyubi_context::mapping_revision::ExportMetadata;
+use kyubi_context::mapping_rules::RawMappingRow;
+use kyubi_context::mapping_schema::MappingSchema;
+use kyubi_context::mapping_workspace::*;
+use kyubi_context::ports::WorkspaceIo;
 use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 use std::sync::{Arc, Mutex};
 
@@ -67,7 +67,7 @@ pub struct State {
     pub settings_result: Option<Result<kyubi_core::configuration::SettingsView, String>>,
     pub settings_edit: Option<kyubi_core::configuration::SettingsEdit>,
     pub settings_started: bool,
-    pub patterns: Vec<kyubi_core::mapping_template::EquipmentTemplate>,
+    pub patterns: Vec<kyubi_context::mapping_template::EquipmentTemplate>,
     pub begins: usize,
     pub cancels: usize,
     pub saves: usize,
@@ -397,7 +397,7 @@ impl WorkspaceIo for Fake {
         name: &str,
     ) -> Result<(), String> {
         let pattern =
-            kyubi_core::mapping_template::capture(w, key, name).map_err(|e| e.to_string())?;
+            kyubi_context::mapping_template::capture(w, key, name).map_err(|e| e.to_string())?;
         self.state.lock().unwrap().patterns.push(pattern);
         Ok(())
     }
@@ -406,13 +406,13 @@ impl WorkspaceIo for Fake {
         w: &MappingWorkspace,
         key: &SignalKey,
         name: &str,
-    ) -> Result<kyubi_core::mapping_template::TemplateProposal, String> {
+    ) -> Result<kyubi_context::mapping_template::TemplateProposal, String> {
         let patterns = &self.state.lock().unwrap().patterns;
         let pattern = patterns
             .iter()
             .find(|p| p.name == name)
             .ok_or_else(|| "no pattern".to_owned())?;
-        kyubi_core::mapping_template::propose(w, pattern, key).map_err(|e| e.to_string())
+        kyubi_context::mapping_template::propose(w, pattern, key).map_err(|e| e.to_string())
     }
     fn save(&mut self, w: &MappingWorkspace) -> Result<(), String> {
         let mut s = self.state.lock().unwrap();

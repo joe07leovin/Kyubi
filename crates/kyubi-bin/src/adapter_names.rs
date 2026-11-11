@@ -1,5 +1,6 @@
 //! Raw-name fallback for catalogues without adapter-supplied discovery metadata.
-use kyubi_core::{SourceChannel, mapping_rules::RawMappingRow};
+use kyubi_context::RawMappingRow;
+use kyubi_core::SourceChannel;
 use std::collections::BTreeMap;
 
 /// Preserve the complete address when no discovered/approved name was retained.

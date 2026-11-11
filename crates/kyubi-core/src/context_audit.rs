@@ -8,14 +8,14 @@ use crate::record::ActorId;
 use crate::time::TimestampMs;
 
 /// How the Yes rows this import added or changed were approved. Every row counts once, under the
-/// first of these that applies: equipment summary, site rule, own answer.
+/// first of these that applies: equipment summary, pattern rule, own answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ApprovedBy {
     /// The engineer answered Yes on the tag's own row.
     pub row: u32,
     /// The machine's Yes on the Equipment summary sheet approved it.
     pub equipment_summary: u32,
-    /// A Yes site rule matches the tag.
+    /// A Yes pattern rule matches the tag.
     pub site_rule: u32,
 }
 

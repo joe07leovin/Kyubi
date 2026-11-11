@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, anyhow};
-use kyubi_core::{DEFAULT_DEDUPE_SKEW, EdgeId, Isa95Segment, Standard, Standards};
+use kyubi_context::schema_pack::{Catalog, Engine, Selection};
+use kyubi_core::{DEFAULT_DEDUPE_SKEW, EdgeId};
 use serde::Deserialize;
 
 /// The file, validated.
@@ -18,14 +19,11 @@ pub struct Channels {
     pub mapping_catalog: Option<Vec<kyubi_core::SourceChannel>>,
     /// `[edge] id`, if the file sets it.
     pub edge: Option<EdgeId>,
-    /// `[edge] site`, the ISA-95 site of every row the mapping export writes (ADR 0009).
-    pub site: Option<Isa95Segment>,
-    /// `[edge] enterprise`, the first part of every ISA-95 path (ADR 0009); `mapping import` needs it.
-    pub enterprise: Option<Isa95Segment>,
-    /// `[edge] ontology`, the ONT-001 file, made relative to this file's folder.
+    /// Captured schema selection and resolver. No selection retains exact addresses.
+    pub context: Engine,
+    context_selection: Selection,
+    /// Optional ontology document, relative to this configuration.
     pub ontology: Option<PathBuf>,
-    /// `[edge] standards`, the optional layers of the mapping (ADR 0009); ISA-95 only if not set.
-    pub standards: Standards,
     /// `[edge] log_dir`, the raw log's folder, as written (relative to where Kyubi is started).
     pub log_dir: Option<PathBuf>,
     /// Optional separate raw WAL for the Business tab.
@@ -50,6 +48,8 @@ pub const DEFAULT_LOG_DIR: &str = "data/raw";
 struct ChannelsFile {
     edge: Option<EdgeSection>,
     #[serde(default)]
+    context: Selection,
+    #[serde(default)]
     source: Vec<kyubi_core::installed_sources::InstalledConnection>,
     #[serde(default)]
     runtime: Vec<kyubi_core::installed_sources::RuntimeProfile>,
@@ -73,14 +73,8 @@ struct BackfillSection {
 struct EdgeSection {
     /// This edge's id (ADR 0004): `[a-z0-9-]`, 1 to 64 characters.
     id: String,
-    /// The ISA-95 site (ADR 0009): `[a-z0-9-]`. The browse tree never gives it.
-    site: Option<String>,
-    /// The ISA-95 enterprise (ADR 0009): `[a-z0-9-]`.
-    enterprise: Option<String>,
-    /// Path of the ONT-001 file, relative to `channels.toml`; the built-in lists if not set.
+    /// Optional ontology document.
     ontology: Option<PathBuf>,
-    /// Which standards the mapping uses: any of `isa95`, `isa88`, `isa51`. Default `["isa95"]`.
-    standards: Option<Vec<String>>,
     /// The raw log's folder; `data/raw` if not set.
     log_dir: Option<PathBuf>,
     business_log_dir: Option<PathBuf>,
@@ -114,7 +108,27 @@ impl Channels {
         if let Some(ontology) = &channels.ontology {
             channels.ontology = Some(path.with_file_name(ontology));
         }
+        channels.load_context(path)?;
         Ok(channels)
+    }
+
+    /// Resolve relative schema directories at the composition root, including draft previews.
+    pub(crate) fn load_context(&mut self, config: &Path) -> anyhow::Result<()> {
+        let limit = crate::settings::bootstrap().runtime.runtime_input_max_bytes;
+        self.context = if self.context_selection.packs.is_empty() {
+            Engine::empty(limit)
+        } else {
+            let directory = self.context_selection.directory.as_ref().ok_or_else(|| {
+                anyhow!("[context] directory is required when packs are selected")
+            })?;
+            let directory = if directory.is_absolute() {
+                directory.clone()
+            } else {
+                config.parent().unwrap_or(Path::new(".")).join(directory)
+            };
+            Catalog::load(&directory, limit)?.select(&self.context_selection)?
+        };
+        Ok(())
     }
 
     pub(crate) fn parse(text: &str) -> anyhow::Result<Self> {
@@ -122,18 +136,6 @@ impl Channels {
         if let Some(settings) = file.json_ingress {
             settings.validate().map_err(anyhow::Error::msg)?;
         }
-        let site = file
-            .edge
-            .as_ref()
-            .and_then(|edge| edge.site.as_deref())
-            .map(|site| Isa95Segment::new(site).map_err(|e| anyhow!("[edge] site: {e}")))
-            .transpose()?;
-        let enterprise = file
-            .edge
-            .as_ref()
-            .and_then(|edge| edge.enterprise.as_deref())
-            .map(|name| Isa95Segment::new(name).map_err(|e| anyhow!("[edge] enterprise: {e}")))
-            .transpose()?;
         let ontology = file.edge.as_ref().and_then(|edge| edge.ontology.clone());
         let log_dir = file.edge.as_ref().and_then(|edge| edge.log_dir.clone());
         let business_log_dir = file
@@ -141,20 +143,6 @@ impl Channels {
             .as_ref()
             .and_then(|edge| edge.business_log_dir.clone());
         let state_dir = file.edge.as_ref().and_then(|edge| edge.state_dir.clone());
-        let standards =
-            match file.edge.as_ref().and_then(|edge| edge.standards.as_ref()) {
-                None => Standards::default(),
-                Some(names) => Standards::new(
-                    names
-                        .iter()
-                        .map(|name| {
-                            Standard::parse(name).ok_or_else(|| {
-                    anyhow!("[edge] standards: {name:?} is not known; use isa95, isa88 or isa51")
-                })
-                        })
-                        .collect::<anyhow::Result<Vec<_>>>()?,
-                ),
-            };
         let edge = file
             .edge
             .map(|edge| EdgeId::new(edge.id.as_str()).map_err(|e| anyhow!("[edge] id: {e}")))
@@ -179,10 +167,9 @@ impl Channels {
             installed_channels,
             mapping_catalog: None,
             edge,
-            site,
-            enterprise,
+            context: Engine::empty(crate::settings::bootstrap().runtime.runtime_input_max_bytes),
+            context_selection: file.context,
             ontology,
-            standards,
             log_dir,
             business_log_dir,
             state_dir,
@@ -303,15 +290,20 @@ mod tests {
     }
 
     #[test]
-    fn the_site_is_optional_and_a_valid_segment() {
-        let with =
-            Channels::parse(&format!("[edge]\nid = \"e\"\nsite = \"pbg\"\n{DEVICE}")).unwrap();
-        assert_eq!(with.site.unwrap().as_str(), "pbg");
-        let without = Channels::parse(&format!("[edge]\nid = \"e\"\n{DEVICE}")).unwrap();
-        assert!(without.site.is_none());
-        let text = format!("[edge]\nid = \"e\"\nsite = \"Salt Works\"\n{DEVICE}");
-        let error = format!("{:#}", Channels::parse(&text).unwrap_err());
-        assert!(error.contains("[edge] site"), "{error}");
+    fn context_defaults_do_not_select_a_schema() {
+        use kyubi_core::context::{ContextResolver, Path as ContextPath};
+        let mut channels =
+            Channels::parse("[edge]\nid='e'\n[context.defaults]\ncustom_level='Anything'\n")
+                .unwrap();
+        channels.load_context(Path::new("channels.toml")).unwrap();
+        assert_eq!(
+            channels
+                .context
+                .resolve(&Default::default(), "raw/+/#")
+                .unwrap()
+                .path,
+            ContextPath::Raw("raw/+/#".into())
+        );
     }
 
     #[test]
@@ -356,24 +348,23 @@ mod tests {
 }
 
 #[cfg(test)]
-mod standards_tests {
+mod context_tests {
     use super::*;
-
     #[test]
-    fn standards_default_to_isa95_and_unknown_names_are_refused() {
-        let base = "[edge]\nid = \"e\"\n";
-        assert_eq!(
-            Channels::parse(base).unwrap().standards,
-            Standards::default()
-        );
-        let all = Channels::parse(&format!(
-            "{base}standards = [\"isa95\", \"isa88\", \"isa51\"]\n"
-        ))
+    fn selecting_a_schema_requires_its_catalog_and_unknown_names_fail() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("channels.toml");
+        std::fs::write(&path, "[edge]\nid='e'\n[context]\npacks=['unknown']\n").unwrap();
+        assert!(format!("{:#}", Channels::load(&path).unwrap_err()).contains("directory"));
+        let packs = dir.path().join("packs");
+        std::fs::create_dir(&packs).unwrap();
+        std::fs::write(
+            &path,
+            "[edge]\nid='e'\n[context]\ndirectory='packs'\npacks=['unknown']\n",
+        )
         .unwrap();
-        assert_eq!(all.standards, Standards::all());
-        let none = Channels::parse(&format!("{base}standards = []\n")).unwrap();
-        assert!(!none.standards.has(Standard::Isa95));
-        let err = Channels::parse(&format!("{base}standards = [\"isa99\"]\n")).unwrap_err();
-        assert!(err.to_string().contains("isa99"), "{err}");
+        assert!(
+            format!("{:#}", Channels::load(&path).unwrap_err()).contains("unknown schema pack")
+        );
     }
 }

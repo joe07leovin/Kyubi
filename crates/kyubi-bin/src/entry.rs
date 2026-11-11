@@ -9,6 +9,7 @@ mod cert;
 mod channels;
 mod cli;
 mod connections;
+#[path = "../tests/fixtures/demo_plant.rs"]
 mod demo_plant;
 mod demo_reset;
 mod equipment_templates;
@@ -367,3 +368,7 @@ fn run() -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "../../../testdata/credential_provider.rs"]
 mod credential_tests;
+
+#[cfg(test)]
+#[path = "../tests/support/context_fixture.rs"]
+mod context_fixture;

@@ -8,8 +8,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
+use kyubi_context::mapping_ontology::{OntologyField, OntologyWarning};
 use kyubi_core::TimestampMs;
-use kyubi_core::mapping_ontology::{OntologyField, OntologyWarning};
 
 use crate::cli::OntologyProposalsArgs;
 use crate::style::{self, Stream, Tone};

@@ -5,10 +5,11 @@ use crate::{
     workspace::{ReferenceBrowser, Screen, WorkspaceApp},
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use kyubi_context::ports::WorkspaceIo;
 use kyubi_core::{
     TimestampMs,
     operations::{Snapshot, StatusError},
-    ports::{WorkspaceIo, WorkspaceReferenceKind},
+    ports::WorkspaceReferenceKind,
 };
 use ratatui::{
     Frame,

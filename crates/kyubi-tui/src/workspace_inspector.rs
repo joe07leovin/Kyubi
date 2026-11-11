@@ -1,6 +1,6 @@
 //! Tabbed signal inspection. No live reads, review answers or source changes.
 use crate::{theme::Theme, workspace::WorkspaceApp, workspace_render::panel};
-use kyubi_core::mapping_workspace::SignalKey;
+use kyubi_context::mapping_workspace::SignalKey;
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
