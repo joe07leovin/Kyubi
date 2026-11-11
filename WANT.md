@@ -17,6 +17,10 @@ reading the value back.
 - Separate write gateway (simulator only)
 - Secrets are references only (`env:NAME`), resolved through one injected resolver; new
   providers register by scheme with no caller change (Kokonoe, gateway, ingress, OPC UA)
+- IEC 60870-5-104 read as a clean-room native installed package: spontaneous events with
+  device time and quality, GI on every (re)connect, a gap per disconnect/silence, redundancy
+  failover, IEC 62351-3 TLS, points through Setup; passes the shared conformance suite
+  against the in-repo simulator (not yet in the default catalogue; that is 2a4)
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
