@@ -100,7 +100,7 @@ pub struct Tag {
     pub style: String,
     /// Original observation label.
     pub name: String,
-    /// JSON-encoded browse path, not contextual truth.
+    /// JSON-encoded browse path through the resource itself; empty if unknown.
     pub path: String,
     /// Source-supplied unit, empty when absent.
     pub unit: String,

@@ -370,7 +370,154 @@ fn noise_changes_observations_not_truth_and_duplicates_keep_distinct_ids() {
         assert!(
             set.answers
                 .iter()
+                .filter(|a| a.field == "quantity")
                 .all(|a| declared.contains(a.concept.as_str()))
         );
     }
+}
+
+#[test]
+fn world_places_asset_names_and_signal_sorts_are_measured_from_data() {
+    let root = default_root();
+    let world: toml::Value =
+        toml::from_str(&fs::read_to_string(root.join("world/process.toml")).unwrap()).unwrap();
+    let equipment = world["equipment"].as_array().unwrap();
+    let machines: std::collections::BTreeSet<_> = equipment
+        .iter()
+        .map(|e| e["concept"].as_str().unwrap())
+        .collect();
+    let quantities: std::collections::BTreeSet<_> = equipment
+        .iter()
+        .flat_map(|e| e["signals"].as_array().unwrap())
+        .map(|s| s["concept"].as_str().unwrap())
+        .collect();
+    let sorts: std::collections::BTreeSet<_> = equipment
+        .iter()
+        .flat_map(|e| e["signals"].as_array().unwrap())
+        .map(|s| s["sort"].as_str().unwrap())
+        .collect();
+    assert!(machines.len() >= 12 && quantities.len() >= 12);
+    assert_eq!(sorts.len(), 4);
+    let temp = tempfile::tempdir().unwrap();
+    let dirs = generate(
+        &root,
+        1,
+        &temp.path().join("samples"),
+        Some(equipment.len()),
+    )
+    .unwrap();
+    let config = Config::load(&root).unwrap();
+    for dir in &dirs {
+        let set = Set::load(dir, &config.fields).unwrap();
+        let found: std::collections::BTreeSet<_> = set
+            .answers
+            .iter()
+            .filter(|a| a.field == "machine")
+            .map(|a| a.concept.as_str())
+            .collect();
+        assert_eq!(found, machines);
+        for tag in &set.tags {
+            let path: Vec<String> = serde_json::from_str(&tag.path).unwrap();
+            assert_eq!(path.last(), Some(&tag.name));
+            assert!(path.len() >= world["levels"].as_array().unwrap().len());
+            for field in ["facility", "production_block", "workcell", "asset"] {
+                assert!(
+                    set.answers
+                        .iter()
+                        .any(|a| a.tag_id == tag.id && a.field == field)
+                );
+            }
+            assert!(path.iter().all(|p| !p.is_empty()));
+        }
+    }
+    let report = score(&root, &dirs, None, false).unwrap();
+    for field in ["facility", "production_block", "workcell", "asset"] {
+        let counts = &report.fields[field];
+        assert!(counts.right + counts.wrong + counts.unsure > 0);
+        assert_eq!(
+            counts.uncovered, 0,
+            "place/name coverage must exist independently of guesses"
+        );
+    }
+    assert!(report.fields["production_block"].right > 0);
+    assert!(report.fields["workcell"].right > 0);
+    assert!(report.fields["asset"].right > 0);
+}
+
+#[test]
+fn arbitrary_hierarchy_vocabulary_and_rendered_place_changes_need_no_engine_edits() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("bench");
+    copy_tree(&default_root(), &root);
+    let original = fs::read_to_string(root.join("world/process.toml")).unwrap();
+    fs::write(
+        root.join("world/process.toml"),
+        original.replace(
+            "id = \"campus\", field = \"facility\"",
+            "id = \"geography\", field = \"custom_place\"",
+        ),
+    )
+    .unwrap();
+    let original = fs::read_to_string(root.join("score.toml")).unwrap();
+    fs::write(
+        root.join("score.toml"),
+        original.replace("id = \"facility\"", "id = \"custom_place\""),
+    )
+    .unwrap();
+    for entry in fs::read_dir(root.join("styles")).unwrap() {
+        let path = entry.unwrap().path();
+        let original = fs::read_to_string(&path).unwrap();
+        fs::write(path, original.replace("{campus}", "{geography}")).unwrap();
+    }
+    let dirs = generate(&root, 9, &temp.path().join("samples"), Some(2)).unwrap();
+    let report = score(&root, &dirs, None, true).unwrap();
+    assert!(report.fields["custom_place"].unsure > 0);
+    assert!(!report.fields.contains_key("facility"));
+    // A different ancestor at the same depth has to be rejected, not silently flattened.
+    let mut world: toml::Value =
+        toml::from_str(&fs::read_to_string(root.join("world/process.toml")).unwrap()).unwrap();
+    let locations = world["locations"].as_table_mut().unwrap();
+    let mut paths: Vec<_> = locations.values().cloned().collect();
+    paths[1][0] = paths[0][0].clone();
+    paths[1][1] = paths[0][1].clone();
+    paths[0][0] = toml::Value::String("place.ridge".into());
+    locations.insert("conflict-a".into(), paths[0].clone());
+    locations.insert("conflict-b".into(), paths[1].clone());
+    fs::write(
+        root.join("world/process.toml"),
+        toml::to_string(&world).unwrap(),
+    )
+    .unwrap();
+    assert!(generate(&root, 9, &temp.path().join("invalid"), Some(1)).is_err());
+}
+
+#[test]
+fn process_public_nodeset_adds_independently_labelled_readings_not_just_metadata() {
+    let root = default_root();
+    let config = Config::load(&root).unwrap();
+    let set = Set::load(&root.join("public/ua-padim-process"), &config.fields).unwrap();
+    assert!(!set.tags.is_empty() && set.tags.len() <= 300);
+    assert_eq!(set.answers.len(), set.tags.len());
+    assert!(
+        set.answers
+            .iter()
+            .all(|a| a.review == "DRAFT" && a.concept.starts_with("quantity."))
+    );
+    let quantities: std::collections::BTreeSet<_> =
+        set.answers.iter().map(|a| a.concept.as_str()).collect();
+    assert!(
+        quantities.contains("quantity.thermal")
+            && quantities.contains("quantity.pressure")
+            && quantities.contains("quantity.throughput")
+    );
+    let source = fs::read_to_string(root.join("public/ua-padim-process/SOURCE.md")).unwrap();
+    let first_source = fs::read_to_string(root.join("public/ua-di/SOURCE.md")).unwrap();
+    let revision = first_source
+        .split("Revision: `")
+        .nth(1)
+        .unwrap()
+        .split('`')
+        .next()
+        .unwrap();
+    assert!(source.contains(revision));
 }

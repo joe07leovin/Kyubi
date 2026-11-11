@@ -1,6 +1,22 @@
-# Synthetic physical truth authored independently of schema/naming/dictionary packs.
-# Stable IDs describe physical meanings, not ISA levels or ONT-001 term identifiers.
+# Physical truth authored independently of context packs and ONT-001.
+# Levels are this fictional organisation's own campus / section / cell hierarchy.
+# Locations are root-to-leaf concept paths, not ISA level identifiers.
 id = "process-world"
+levels = [
+  { id = "campus", field = "facility" },
+  { id = "section", field = "production_block" },
+  { id = "cell", field = "workcell" },
+]
+[locations]
+store = ["place.harbour", "place.materials", "place.store"]
+transfer = ["place.harbour", "place.materials", "place.transfer"]
+steam = ["place.harbour", "place.utilities", "place.steam"]
+reaction = ["place.ridge", "place.synthesis", "place.reaction"]
+drying = ["place.ridge", "place.synthesis", "place.drying"]
+air = ["place.harbour", "place.utilities", "place.air"]
+recovery = ["place.ridge", "place.recovery", "place.separation"]
+cooling = ["place.harbour", "place.utilities", "place.cooling"]
+packing = ["place.ridge", "place.packing", "place.packaging"]
 
 [concepts."machine.storage"]
 label = "storage tank"
@@ -57,7 +73,7 @@ label = "cubic metre per hour"
 label = "revolutions per minute"
 
 [concepts."unit.percent"]
-label = "percent"
+label = "%"
 
 [concepts."source.spare"]
 label = "spare"
@@ -80,47 +96,782 @@ label = "temperature control"
 [concepts."quantity.controlled-pressure"]
 label = "pressure control"
 
+[concepts."quantity.position"]
+label = "position"
+unit = "%"
+
+[concepts."quantity.acidity"]
+label = "pH"
+unit = "pH"
+
+[concepts."unit.ph"]
+label = "pH"
+
+[concepts."quantity.conductance"]
+label = "conductivity"
+unit = "uS/cm"
+
+[concepts."unit.micro-siemens"]
+label = "uS/cm"
+
+[concepts."quantity.mass"]
+label = "weight"
+unit = "kg"
+
+[concepts."unit.kilogram"]
+label = "kg"
+
+[concepts."quantity.power"]
+label = "power"
+unit = "kW"
+
+[concepts."unit.kilowatt"]
+label = "kW"
+
+[concepts."quantity.energy"]
+label = "energy"
+unit = "kWh"
+
+[concepts."unit.kilowatt-hour"]
+label = "kWh"
+
+[concepts."quantity.current"]
+label = "current"
+unit = "A"
+
+[concepts."unit.ampere"]
+label = "A"
+
+[concepts."quantity.voltage"]
+label = "voltage"
+unit = "V"
+
+[concepts."unit.volt"]
+label = "V"
+
+[concepts."quantity.vibration"]
+label = "vibration"
+unit = "mm/s"
+
+[concepts."unit.vibration"]
+label = "mm/s"
+
+[concepts."quantity.torque"]
+label = "torque"
+unit = "N.m"
+
+[concepts."unit.newton-metre"]
+label = "N.m"
+
+[concepts."quantity.oxygen"]
+label = "oxygen"
+unit = "%"
+
+[concepts."quantity.density"]
+label = "density"
+unit = "kg/m3"
+
+[concepts."unit.density"]
+label = "kg/m3"
+
+[concepts."quantity.state"]
+label = "running"
+
+[concepts."quantity.alarm"]
+label = "trip"
+
+[concepts."quantity.count"]
+label = "count"
+
+[concepts."sort.reading"]
+label = "reading"
+
+[concepts."sort.setpoint"]
+label = "setpoint"
+
+[concepts."sort.state"]
+label = "state"
+
+[concepts."sort.alarm"]
+label = "alarm"
+
+[concepts."place.harbour"]
+label = "Harbour Works"
+
+[concepts."place.ridge"]
+label = "Ridge Works"
+
+[concepts."place.materials"]
+label = "Materials"
+
+[concepts."place.utilities"]
+label = "Utilities"
+
+[concepts."place.synthesis"]
+label = "Synthesis"
+
+[concepts."place.recovery"]
+label = "Recovery"
+
+[concepts."place.packing"]
+label = "Packaging"
+
+[concepts."place.store"]
+label = "Storage"
+
+[concepts."place.transfer"]
+label = "Transfer"
+
+[concepts."place.steam"]
+label = "Steam supply"
+
+[concepts."place.reaction"]
+label = "Reaction"
+
+[concepts."place.drying"]
+label = "Drying"
+
+[concepts."place.air"]
+label = "Compressed air"
+
+[concepts."place.separation"]
+label = "Separation"
+
+[concepts."place.cooling"]
+label = "Cooling"
+
+[concepts."place.packaging"]
+label = "Final packing"
+
+[concepts."asset.storage"]
+label = "TK-201"
+
+[concepts."asset.transfer"]
+label = "P-301"
+
+[concepts."asset.heating"]
+label = "BLR-101"
+
+[concepts."asset.reaction"]
+label = "RX-401"
+
+[concepts."asset.drying"]
+label = "DR-501"
+
+[concepts."machine.exchange"]
+label = "heat exchanger"
+
+[concepts."asset.exchange"]
+label = "HX-102"
+
+[concepts."machine.compression"]
+label = "compressor"
+
+[concepts."asset.compression"]
+label = "K-103"
+
+[concepts."machine.mixing"]
+label = "agitator"
+
+[concepts."asset.mixing"]
+label = "AG-402"
+
+[concepts."machine.regulation"]
+label = "control valve"
+
+[concepts."asset.regulation"]
+label = "XV-302"
+
+[concepts."machine.separation"]
+label = "centrifuge"
+
+[concepts."asset.separation"]
+label = "CF-403"
+
+[concepts."machine.crystallization"]
+label = "crystallizer"
+
+[concepts."asset.crystallization"]
+label = "CR-404"
+
+[concepts."machine.washing"]
+label = "scrubber"
+
+[concepts."asset.washing"]
+label = "SC-104"
+
+[concepts."machine.cooling"]
+label = "chiller"
+
+[concepts."asset.cooling"]
+label = "CH-105"
+
+[concepts."machine.ventilation"]
+label = "fan"
+
+[concepts."asset.ventilation"]
+label = "FN-106"
+
+[concepts."machine.conveying"]
+label = "conveyor"
+
+[concepts."asset.conveying"]
+label = "CV-601"
+
+[concepts."machine.filling"]
+label = "filler"
+
+[concepts."asset.filling"]
+label = "FL-602"
+
 [[equipment]]
 concept = "machine.storage"
+name = "asset.storage"
+location = "store"
+answers = { machine = "machine.storage", asset = "asset.storage" }
 [[equipment.signals]]
 concept = "quantity.inventory"
-answers = { machine = "machine.storage", quantity = "quantity.inventory", measurement_unit = "unit.metre" }
+sort = "sort.reading"
+answers = { quantity = "quantity.inventory", measurement_unit = "unit.metre" }
 [[equipment.signals]]
 concept = "quantity.thermal"
-answers = { machine = "machine.storage", quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+sort = "sort.reading"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.mass"
+sort = "sort.reading"
+answers = { quantity = "quantity.mass", measurement_unit = "unit.kilogram" }
+[[equipment.signals]]
+concept = "quantity.inventory"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.inventory", measurement_unit = "unit.metre" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
 
 [[equipment]]
 concept = "machine.transfer"
+name = "asset.transfer"
+location = "transfer"
+answers = { machine = "machine.transfer", asset = "asset.transfer" }
 [[equipment.signals]]
 concept = "quantity.throughput"
-answers = { machine = "machine.transfer", quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
 [[equipment.signals]]
 concept = "quantity.rotation"
-answers = { machine = "machine.transfer", quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+sort = "sort.reading"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.current"
+sort = "sort.reading"
+answers = { quantity = "quantity.current", measurement_unit = "unit.ampere" }
+[[equipment.signals]]
+concept = "quantity.vibration"
+sort = "sort.reading"
+answers = { quantity = "quantity.vibration", measurement_unit = "unit.vibration" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
 
 [[equipment]]
 concept = "machine.heating"
+name = "asset.heating"
+location = "steam"
+answers = { machine = "machine.heating", asset = "asset.heating" }
 [[equipment.signals]]
 concept = "quantity.thermal"
-answers = { machine = "machine.heating", quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+sort = "sort.reading"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
 [[equipment.signals]]
 concept = "quantity.pressure"
-answers = { machine = "machine.heating", quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.oxygen"
+sort = "sort.reading"
+answers = { quantity = "quantity.oxygen", measurement_unit = "unit.percent" }
+[[equipment.signals]]
+concept = "quantity.energy"
+sort = "sort.reading"
+answers = { quantity = "quantity.energy", measurement_unit = "unit.kilowatt-hour" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
 
 [[equipment]]
 concept = "machine.reaction"
+name = "asset.reaction"
+location = "reaction"
+answers = { machine = "machine.reaction", asset = "asset.reaction" }
 [[equipment.signals]]
 concept = "quantity.thermal"
-answers = { machine = "machine.reaction", quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+sort = "sort.reading"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
 [[equipment.signals]]
 concept = "quantity.pressure"
-answers = { machine = "machine.reaction", quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.inventory"
+sort = "sort.reading"
+answers = { quantity = "quantity.inventory", measurement_unit = "unit.metre" }
+[[equipment.signals]]
+concept = "quantity.acidity"
+sort = "sort.reading"
+answers = { quantity = "quantity.acidity", measurement_unit = "unit.ph" }
+[[equipment.signals]]
+concept = "quantity.torque"
+sort = "sort.reading"
+answers = { quantity = "quantity.torque", measurement_unit = "unit.newton-metre" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
 
 [[equipment]]
 concept = "machine.drying"
+name = "asset.drying"
+location = "drying"
+answers = { machine = "machine.drying", asset = "asset.drying" }
 [[equipment.signals]]
 concept = "quantity.moisture"
-answers = { machine = "machine.drying", quantity = "quantity.moisture", measurement_unit = "unit.percent" }
+sort = "sort.reading"
+answers = { quantity = "quantity.moisture", measurement_unit = "unit.percent" }
 [[equipment.signals]]
 concept = "quantity.thermal"
-answers = { machine = "machine.drying", quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+sort = "sort.reading"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.power"
+sort = "sort.reading"
+answers = { quantity = "quantity.power", measurement_unit = "unit.kilowatt" }
+[[equipment.signals]]
+concept = "quantity.moisture"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.moisture", measurement_unit = "unit.percent" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.exchange"
+name = "asset.exchange"
+location = "steam"
+answers = { machine = "machine.exchange", asset = "asset.exchange" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.reading"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.compression"
+name = "asset.compression"
+location = "air"
+answers = { machine = "machine.compression", asset = "asset.compression" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.reading"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.reading"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.vibration"
+sort = "sort.reading"
+answers = { quantity = "quantity.vibration", measurement_unit = "unit.vibration" }
+[[equipment.signals]]
+concept = "quantity.power"
+sort = "sort.reading"
+answers = { quantity = "quantity.power", measurement_unit = "unit.kilowatt" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.mixing"
+name = "asset.mixing"
+location = "reaction"
+answers = { machine = "machine.mixing", asset = "asset.mixing" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.reading"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.torque"
+sort = "sort.reading"
+answers = { quantity = "quantity.torque", measurement_unit = "unit.newton-metre" }
+[[equipment.signals]]
+concept = "quantity.current"
+sort = "sort.reading"
+answers = { quantity = "quantity.current", measurement_unit = "unit.ampere" }
+[[equipment.signals]]
+concept = "quantity.power"
+sort = "sort.reading"
+answers = { quantity = "quantity.power", measurement_unit = "unit.kilowatt" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.regulation"
+name = "asset.regulation"
+location = "transfer"
+answers = { machine = "machine.regulation", asset = "asset.regulation" }
+[[equipment.signals]]
+concept = "quantity.position"
+sort = "sort.reading"
+answers = { quantity = "quantity.position", measurement_unit = "unit.percent" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.position"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.position", measurement_unit = "unit.percent" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.separation"
+name = "asset.separation"
+location = "recovery"
+answers = { machine = "machine.separation", asset = "asset.separation" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.reading"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.vibration"
+sort = "sort.reading"
+answers = { quantity = "quantity.vibration", measurement_unit = "unit.vibration" }
+[[equipment.signals]]
+concept = "quantity.mass"
+sort = "sort.reading"
+answers = { quantity = "quantity.mass", measurement_unit = "unit.kilogram" }
+[[equipment.signals]]
+concept = "quantity.power"
+sort = "sort.reading"
+answers = { quantity = "quantity.power", measurement_unit = "unit.kilowatt" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.crystallization"
+name = "asset.crystallization"
+location = "recovery"
+answers = { machine = "machine.crystallization", asset = "asset.crystallization" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.reading"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.density"
+sort = "sort.reading"
+answers = { quantity = "quantity.density", measurement_unit = "unit.density" }
+[[equipment.signals]]
+concept = "quantity.inventory"
+sort = "sort.reading"
+answers = { quantity = "quantity.inventory", measurement_unit = "unit.metre" }
+[[equipment.signals]]
+concept = "quantity.conductance"
+sort = "sort.reading"
+answers = { quantity = "quantity.conductance", measurement_unit = "unit.micro-siemens" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.washing"
+name = "asset.washing"
+location = "air"
+answers = { machine = "machine.washing", asset = "asset.washing" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.acidity"
+sort = "sort.reading"
+answers = { quantity = "quantity.acidity", measurement_unit = "unit.ph" }
+[[equipment.signals]]
+concept = "quantity.conductance"
+sort = "sort.reading"
+answers = { quantity = "quantity.conductance", measurement_unit = "unit.micro-siemens" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.cooling"
+name = "asset.cooling"
+location = "cooling"
+answers = { machine = "machine.cooling", asset = "asset.cooling" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.reading"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+sort = "sort.reading"
+answers = { quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.energy"
+sort = "sort.reading"
+answers = { quantity = "quantity.energy", measurement_unit = "unit.kilowatt-hour" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.ventilation"
+name = "asset.ventilation"
+location = "air"
+answers = { machine = "machine.ventilation", asset = "asset.ventilation" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.reading"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.vibration"
+sort = "sort.reading"
+answers = { quantity = "quantity.vibration", measurement_unit = "unit.vibration" }
+[[equipment.signals]]
+concept = "quantity.current"
+sort = "sort.reading"
+answers = { quantity = "quantity.current", measurement_unit = "unit.ampere" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.conveying"
+name = "asset.conveying"
+location = "packing"
+answers = { machine = "machine.conveying", asset = "asset.conveying" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.reading"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.mass"
+sort = "sort.reading"
+answers = { quantity = "quantity.mass", measurement_unit = "unit.kilogram" }
+[[equipment.signals]]
+concept = "quantity.count"
+sort = "sort.reading"
+answers = { quantity = "quantity.count" }
+[[equipment.signals]]
+concept = "quantity.torque"
+sort = "sort.reading"
+answers = { quantity = "quantity.torque", measurement_unit = "unit.newton-metre" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }
+
+[[equipment]]
+concept = "machine.filling"
+name = "asset.filling"
+location = "packing"
+answers = { machine = "machine.filling", asset = "asset.filling" }
+[[equipment.signals]]
+concept = "quantity.inventory"
+sort = "sort.reading"
+answers = { quantity = "quantity.inventory", measurement_unit = "unit.metre" }
+[[equipment.signals]]
+concept = "quantity.mass"
+sort = "sort.reading"
+answers = { quantity = "quantity.mass", measurement_unit = "unit.kilogram" }
+[[equipment.signals]]
+concept = "quantity.throughput"
+sort = "sort.reading"
+answers = { quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.count"
+sort = "sort.reading"
+answers = { quantity = "quantity.count" }
+[[equipment.signals]]
+concept = "quantity.inventory"
+sort = "sort.setpoint"
+answers = { quantity = "quantity.inventory", measurement_unit = "unit.metre" }
+[[equipment.signals]]
+concept = "quantity.state"
+sort = "sort.state"
+answers = { quantity = "quantity.state" }
+[[equipment.signals]]
+concept = "quantity.alarm"
+sort = "sort.alarm"
+answers = { quantity = "quantity.alarm" }

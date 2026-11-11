@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: REDO
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -40,15 +40,15 @@ Check (rules.md env vars):
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
-Commit: tag `task-012-context-measure` (this commit).
-Changed: standalone offline benchmark; discovered world/styles/public sets; configurable fields/coverage; real injected pre-fill; deterministic generator, scorer, baseline and ranked gaps. No runtime/pack/ontology edits.
-Baseline: 615 tags, 1075 labelled cells; shipped 441 right / 0 wrong / 634 unsure (212 uncovered); empty 0 / 0 / 1075. Unlabelled cells excluded; public labels DRAFT.
-PASS: `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings` (locked/offline, rules.md environment).
-PASS: `cargo test -p kyubi-context-bench -p kyubi-context -p kyubi-bin` — 385 tests; final benchmark rerun — 8 tests including CLI generate/score byte reproduction, independent noise/duplicate truth, discovery and exact five-row counts.
-PASS: `cargo test -p kyubi-core --test adapter_agnostic`; `cargo tree -p kyubi-bin` excludes benchmark; release workflow/package inputs remain unchanged.
-PASS: all 17 context-010/011 fixture files byte-identical to HEAD; CLI seed-1 runs identical and both score profiles reproduce baseline.json; gaps.txt reproduction tested.
-Sources: 248 OPC Foundation DI variables + 13 Microsoft boiler variables (MIT); 6 DEXPI instruments (CC BY 4.0); pinned provenance/licences included; 55 DRAFT public answer cells, no network in build/tests.
-Problems: Rieth omitted: primary Harvard Dataverse DOI 10.7910/DVN/6C3JR1 returned HTTP 403 / robot challenge, so licence could not be verified. No pre-fill tuning or accuracy claim; OT review remains 2a3a4.
+Commit: tag `task-012-context-measure-r1` (this commit).
+Changed (r1 #1): world-owned campus/section/cell ancestry and named assets; configurable place/name score fields; style-rendered full resource paths; coverage compares mapping-cell text, not topic slugs. No pre-fill/schema/naming/dictionary edits.
+Changed (r1 #2): 16 machine kinds, 21 quantities, 114 signal definitions (readings/setpoints/states/alarms), 9 location paths, 4 styles. Size samples named world assets cyclically; repeated samples do not invent identities.
+Changed (r1 #3): 70 PADIM process-reading declarations at the same pinned OPC Foundation revision, MIT notice and DRAFT answers/provenance retained; no values or runtime network calls.
+Baseline: 1513 tags, 7973 labelled cells; shipped 5304 right / 47 wrong / 2622 unsure (844 uncovered); empty 0 / 0 / 7973. Unlabelled cells excluded; public keys remain DRAFT.
+PASS: `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test -p kyubi-context-bench -p kyubi-context -p kyubi-bin` (390 tests, including 11 benchmark tests); rules.md environment, locked/offline.
+PASS: `cargo test -p kyubi-core --test adapter_agnostic` (1); `cargo tree -p kyubi-bin` excludes benchmark; all 17 context-010/011 fixtures byte-identical to HEAD; runtime and shipped inputs unchanged.
+PASS: CLI seed-1 generation twice byte-identical, both score profiles and gaps reproduce committed baselines; tests cover data-only hierarchy renaming, place/name outcomes and conflicting ancestors, rich-world coverage and pinned process-set provenance.
+Problems: Rieth licence is owner-verified (2026-11-11); dataset and search APIs still return HTTP 403. Exact source headers/descriptions could not be read, so the set is omitted under the owner's fallback, not reconstructed from memory. OT key review remains 2a3a4.
 
 ## Review
 Verdict: REDO (r1, 2026-11-11). Every Check passes here on c48be5f: fmt, clippy, 387 tests,

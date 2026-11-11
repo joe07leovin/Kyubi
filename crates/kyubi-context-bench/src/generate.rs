@@ -12,7 +12,15 @@ use std::{
 struct World {
     id: String,
     concepts: BTreeMap<String, Concept>,
+    levels: Vec<Level>,
+    locations: BTreeMap<String, Vec<String>>,
     equipment: Vec<Equipment>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Level {
+    id: String,
+    field: String,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -24,12 +32,16 @@ struct Concept {
 #[serde(deny_unknown_fields)]
 struct Equipment {
     concept: String,
+    name: String,
+    location: String,
+    answers: BTreeMap<String, String>,
     signals: Vec<Signal>,
 }
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Signal {
     concept: String,
+    sort: Option<String>,
     answers: BTreeMap<String, String>,
 }
 #[derive(Deserialize)]
@@ -103,7 +115,8 @@ fn word(id: &str, world: &World, style: &Style, mess: &Mess, rng: &mut Rng) -> R
 }
 
 /// Generate each discovered world/style pair. Answers are copied from world
-/// truth before perturbing observations. Size means equipment instances per pair.
+/// truth before perturbing observations. Size means equipment samples per pair;
+/// cycling a world's named assets gives repeated observations, not invented assets.
 pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Result<Vec<PathBuf>> {
     let config = Config::load(root)?;
     let mess: Mess = read(&root.join("mess.toml"))?;
@@ -139,20 +152,80 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
     for world in worlds {
         safe_id(&world.id)?;
         ensure!(!world.equipment.is_empty(), "world has no equipment");
+        let mut levels = BTreeSet::new();
+        let mut fields = BTreeSet::new();
+        for level in &world.levels {
+            safe_id(&level.id)?;
+            ensure!(
+                levels.insert(&level.id)
+                    && fields.insert(&level.field)
+                    && config.fields.iter().any(|f| f.id == level.field),
+                "duplicate or unscored place level"
+            );
+            ensure!(
+                !["object", "asset", "signal", "sort", "index", "name"]
+                    .contains(&level.id.as_str()),
+                "reserved template variable"
+            );
+        }
+        ensure!(
+            !world.levels.is_empty() && !world.locations.is_empty(),
+            "place hierarchy absent"
+        );
+        let mut parents = BTreeMap::new();
+        for path in world.locations.values() {
+            ensure!(
+                path.len() == world.levels.len(),
+                "location depth differs from world levels"
+            );
+            for (depth, concept) in path.iter().enumerate() {
+                ensure!(
+                    world.concepts.contains_key(concept),
+                    "unknown place concept {concept}"
+                );
+                let parent = depth.checked_sub(1).map(|p| &path[p]);
+                if let Some(prior) = parents.insert(concept, (depth, parent)) {
+                    ensure!(
+                        prior == (depth, parent),
+                        "place has conflicting level or parent"
+                    );
+                }
+            }
+        }
         for equipment in &world.equipment {
             ensure!(
-                world.concepts.contains_key(&equipment.concept) && !equipment.signals.is_empty(),
+                world.concepts.contains_key(&equipment.concept)
+                    && world.concepts.contains_key(&equipment.name)
+                    && world.locations.contains_key(&equipment.location)
+                    && !equipment.signals.is_empty(),
                 "invalid equipment"
             );
+            for (field, concept) in &equipment.answers {
+                ensure!(
+                    config.fields.iter().any(|f| &f.id == field)
+                        && !fields.contains(field)
+                        && world.concepts.contains_key(concept),
+                    "invalid equipment truth"
+                );
+            }
             for signal in equipment.signals.iter().chain(&mess.special) {
                 ensure!(
                     world.concepts.contains_key(&signal.concept),
                     "signal concept absent"
                 );
                 ensure!(!signal.answers.is_empty(), "signal lacks truth");
+                ensure!(
+                    signal
+                        .sort
+                        .as_ref()
+                        .is_none_or(|s| world.concepts.contains_key(s)),
+                    "unknown signal sort"
+                );
                 for (field, concept) in &signal.answers {
                     ensure!(
                         config.fields.iter().any(|f| &f.id == field)
+                            && !fields.contains(field)
+                            && !equipment.answers.contains_key(field)
                             && world.concepts.contains_key(concept),
                         "invalid world truth {field}: {concept}"
                     );
@@ -172,8 +245,15 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
             let mut rng = Rng(seed);
             let mut tags = Vec::new();
             let mut answers = Vec::new();
+            let start = rng.choose(world.equipment.len());
             for instance in 0..size {
-                let equipment = &world.equipment[rng.choose(world.equipment.len())];
+                let equipment = &world.equipment
+                    [(start + instance % world.equipment.len()) % world.equipment.len()];
+                let location = &world.locations[&equipment.location];
+                let mut common_answers = equipment.answers.clone();
+                for (level, concept) in world.levels.iter().zip(location) {
+                    common_answers.insert(level.field.clone(), concept.clone());
+                }
                 for original in &equipment.signals {
                     let signal = if rng.event(mess.spare_diagnostic) {
                         ensure!(!mess.special.is_empty(), "special signal list empty");
@@ -181,17 +261,33 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
                     } else {
                         original
                     };
-                    let values = BTreeMap::from([
+                    let mut values = BTreeMap::from([
                         (
                             "object",
                             word(&equipment.concept, &world, style, &mess, &mut rng)?,
                         ),
                         (
+                            "asset",
+                            word(&equipment.name, &world, style, &mess, &mut rng)?,
+                        ),
+                        (
                             "signal",
                             word(&signal.concept, &world, style, &mess, &mut rng)?,
                         ),
+                        (
+                            "sort",
+                            signal
+                                .sort
+                                .as_ref()
+                                .map(|s| word(s, &world, style, &mess, &mut rng))
+                                .transpose()?
+                                .unwrap_or_default(),
+                        ),
                         ("index", instance.to_string()),
                     ]);
+                    for (level, concept) in world.levels.iter().zip(location) {
+                        values.insert(&level.id, word(concept, &world, style, &mess, &mut rng)?);
+                    }
                     let mut name = render(&style.name, &values)?;
                     if rng.event(mess.typo) && !name.is_empty() {
                         let at = rng.choose(name.chars().count());
@@ -202,6 +298,7 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
                             .map(|(_, c)| c)
                             .collect();
                     }
+                    values.insert("name", name.clone());
                     let path = serde_json::to_string(
                         &style
                             .path
@@ -228,7 +325,7 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
                             unit: unit.clone(),
                             parent_type: String::new(),
                         });
-                        for (field, concept) in &signal.answers {
+                        for (field, concept) in common_answers.iter().chain(&signal.answers) {
                             answers.push(Answer {
                                 tag_id: tag_id.clone(),
                                 field: field.clone(),
@@ -245,7 +342,7 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
             fs::write(
                 dest.join("SOURCE.md"),
                 format!(
-                    "# Synthetic set {id}\n\nGENERATED independent world truth; no source observations or pack-derived answers.\nSeed: {seed}; equipment instances: {size}.\nFormat: SplitMix64, sorted world/style files, UTF-8 CSV with LF.\nWorld: {}; style: {}. Mess settings from mess.toml.\nDuplicate names retain distinct tag IDs. Truth is retained through all perturbations.\nOnly labelled answer cells are scored; no inferred answer for unlabelled cells.\n",
+                    "# Synthetic set {id}\n\nGENERATED independent world truth; no source observations or pack-derived answers.\nSeed: {seed}; equipment samples: {size}.\nFormat: SplitMix64, sorted world/style files, UTF-8 CSV with LF.\nWorld: {}; style: {}. Mess settings from mess.toml.\nNamed assets and their place ancestry come from the world, never from a pack.\nA seed-selected starting asset is followed by a cycle through the world assets; larger sizes repeat observations of those assets, without inventing identities.\nStyles render place levels, asset names, quantities and signal sorts.\nDuplicate names retain distinct tag IDs. Truth is retained through all perturbations.\nOnly labelled answer cells are scored; no inferred answer for unlabelled cells.\n",
                     world.id, style.id
                 ),
             )?;
