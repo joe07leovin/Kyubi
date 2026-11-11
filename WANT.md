@@ -36,6 +36,10 @@ reading the value back.
   suggester and confidence use comes from naming packs (context/naming, selected in config); a
   company pack changes guesses with zero engine edits; no naming pack = nothing guessed, every
   row unsure, no error; shipped pack guesses byte-identical
+- Context measure (kyubi-context-bench, never shipped): a seeded generator over world, style and
+  mess files plus five licence-clear public tag lists scores the real pre-fill right / wrong /
+  unsure per field; baseline and ranked gap list in context/bench (shipped packs 2216 / 166 /
+  4418 of 6800 cells, all empty 0 right; public answer keys still DRAFT)
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

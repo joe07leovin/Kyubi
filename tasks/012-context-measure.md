@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -126,3 +126,13 @@ nothing else:
 2. Keep the r2 styles and Rieth. Regenerate baseline.json and gaps.txt. Tests: a style that
    renames a place still scores right when the pre-fill returns the shown name in the right
    field, and wrong when it puts it in another field. All Checks unchanged.
+
+Review r4 (2026-11-11): Verdict: DONE. Checked 499276a here: fmt, clippy --workspace, 395 tests,
+adapter_agnostic, bench absent from kyubi-bin's tree, seed-1 twice identical. Place and asset
+are scored against the shown spelling in the right field; coverage is used only for machine,
+quantity and unit. Baseline (6800 labelled cells): shipped 2216 right / 166 wrong / 4418 unsure,
+empty 0 / 0 / 6800. Pre-fill, packs, ont-001 and the 010/011 goldens are unchanged.
+Findings for 2a3a3b/2a3a4 (in gaps.txt, not defects of this task): unit never recognised when
+it is not spelled unit/line + number (0 of 882); area 182 of 882; site is never guessed (it
+comes from config); all 166 wrong are in the isa51 style, 127 of them the equipment name;
+machine kind 82 of 1176. Public keys stay DRAFT until the OT review in 2a3a4.
