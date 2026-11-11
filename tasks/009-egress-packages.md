@@ -1,5 +1,5 @@
 # 009 — Egress as installed packages: Kafka first, Kokonoe MQTT/Sparkplug on the same contract
-Status: STUCK
+Status: BRIEF
 
 ## Brief
 Goal: WANT.md Next #2a3. Every egress is an installed package reading sealed records through the 1c
@@ -38,7 +38,7 @@ Change:
    doesn't stop ingest; no secret in state files/logs; fake package installs with zero engine edits).
    Kafka on rdkafka MockCluster (error then recovery); MQTT/Sparkplug on a fake transport, WAL and replica.
 Don't: commands into Kokonoe, command.rs, gateway write migration (#4), WAL format/seal order, cloud/S3 (#5), Kafka consumer,
-UI, default catalogue (2a4), GPL. Add no checks not listed. Don't stop at a partial slice.
+web UI (#7; the kyubi-tui neutralising in step 6 is in scope), default catalogue (2a4), GPL. Add no checks not listed. Don't stop at a partial slice.
 Build: CMake ships in VS 2022 BuildTools (Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin), not on
 PATH; add it for the build only.
 Check (rules.md env vars):
