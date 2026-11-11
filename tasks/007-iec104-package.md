@@ -1,5 +1,5 @@
 # 007 — IEC 60870-5-104 read as a native installed package
-Status: BUILT
+Status: REDO
 
 ## Brief
 Goal: WANT.md Next #2a. A clean-room Rust IEC 104 client shipped as an installed package; the
@@ -56,3 +56,16 @@ Check output: cargo test -p kyubi-core --test adapter_agnostic PASS; forbidden d
 Problems: None blocking. Hardware/external interop, Docker and non-Windows execution unverified/deferred per Brief. Unknown ASDU uses the fixed source-v3 ConnectionFailure notice plus EncodeFailure gaps; no new contract variant.
 
 ## Review
+Verdict: REDO
+Checks: fmt, clippy -D warnings, iec104/source-process/config tests (17 adapter tests + unchanged shared
+conformance against the in-repo server), adapter_agnostic, forbidden-dependency grep: all pass. Crate
+matches Brief 1-7; no host/core/bin change. Two behaviour fixes before DONE:
+1. `Active::accept` drops every Values ASDU whose COT is not exactly 3 or 20 (periodic 1, background 2,
+   requested 5, group interrogation 21-36, and any frame with the T/P-N bits set) silently. WANT "no silent
+   data loss": accept every monitor-direction COT for a selected point as a reading; T bit set => quality
+   Uncertain (status keeps the raw byte). Test: periodic + test-flagged values arrive as readings.
+2. Unknown type id => a gap on every channel plus ConnectionFailure, and Browse fails Unsupported. Devices
+   send M_EI_NA_1 (70) after STARTDT and M_ME_ND_1 (21) in GI, so this misreports every connect and makes
+   Browse unusable. Unknown ids never address a selected point (Setup refuses them), so: no gap, one
+   notice per connection, Browse skips them and lists the rest. Update the unknown_asdu test accordingly.
+Not in scope here: the release catalogue bundles only OPC UA; IEC 104 joins it in WANT 2a4.
