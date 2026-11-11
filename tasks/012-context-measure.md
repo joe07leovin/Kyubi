@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: BUILT
+Status: REDO
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -51,3 +51,16 @@ Sources: 248 OPC Foundation DI variables + 13 Microsoft boiler variables (MIT); 
 Problems: Rieth omitted: primary Harvard Dataverse DOI 10.7910/DVN/6C3JR1 returned HTTP 403 / robot challenge, so licence could not be verified. No pre-fill tuning or accuracy claim; OT review remains 2a3a4.
 
 ## Review
+Verdict: REDO (r1, 2026-11-11). Every Check passes here on c48be5f: fmt, clippy, 387 tests,
+adapter_agnostic, bench absent from kyubi-bin's tree, seed-1 twice identical. The tool is right
+(real pre-fill, nothing named in code); keep it. The exam is too thin to drive edition 1:
+1. Place is not measured. Every generated path is the fixed word "Area" and only machine,
+   quantity and unit are scored, so the schema is not scored (WANT 2a3a3). The world gets a
+   place hierarchy as data (levels and names independent of any pack); styles render it into
+   path and name; answers and score.toml include the place fields and the equipment name.
+2. The world is 5 machines with 2 signals each. Grow it as data to at least 12 machine and 12
+   quantity concepts with realistic signal sets, including setpoints, states, alarms and
+   instrument-tag naming, so the gap list is not dominated by `pv`.
+3. ua-di's 46 labelled cells are all device metadata. Add one process nodeset from the same
+   pinned OPC Foundation revision (process readings, <= 300 tags, DRAFT key). Rieth stays out
+   unless its licence can be verified. Regenerate baseline.json and gaps.txt; Checks unchanged.
