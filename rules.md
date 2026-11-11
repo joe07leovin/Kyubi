@@ -20,3 +20,6 @@
    manifest or a config TOML); small capability traits; dependencies injected at the kyubi-bin
    composition root; every package passes the one shared contract suite. When you touch an area
    that breaks this, fix it in the same task. The reviewer sets REDO for any violation.
+10. Same for context: a new standard, schema, language or naming style is a new data pack with
+   zero engine edits. Shared code holds no vocabulary (no level names, role names, words, letters
+   or unit tables); it gets them from injected packs. An empty pack set must work.

@@ -51,22 +51,35 @@ reading the value back.
     1c port, keeps one position per destination, and gets secrets as references. First new
     one: Kafka (TLS/SASL, idempotent producer, ordered per key, nothing marked sent before the
     broker acknowledges). Kokonoe's MQTT/Sparkplug faces follow the same contract
-2a3a. Context: measure the dictionary. A synthetic tag-list generator (naming styles and mess
-    rates as data files, fixed seed, answer key per tag) plus licence-clear public sets
-    (Tennessee Eastman Rieth, OPC Foundation nodesets, MS OPC PLC, DEXPI; never SWaT/WADI).
-    The mapping suggester is scored against them (right / wrong / unsure); a baseline score and
-    a gap list for today's ONT-001 seed come out
-2a3a2. Context: edition 1 and the lock. Seed fixed from the gap list and reviewed by our OT
-    engineer; one shared dictionary, each site pins an edition and hash, promotion moves the
-    pin; an invalid or unknown dictionary stops the site (no fallback to the shipped lists);
+2a3a. Context engine, schema as data: new crate kyubi-context; kyubi-core keeps only neutral
+    types (path = ordered (level, segment), roles a pack declares, context edition id) and a
+    ContextResolver trait that rules, Kokonoe and Ask use; the mapping_* code moves out of core.
+    Schema packs are data files (isa95, isa88, isa5.1, an isa95+isa88 hybrid; a company schema
+    is just another pack): levels, segment rules, roles, optional alignment to another pack,
+    topic template, the level batches run at. Mapping columns, checks, workbook, egress mapping
+    rows and Kokonoe topics all read the pack. No pack: a tag's path is its raw address. Proof:
+    the isa95 pack gives byte-identical topics, workbook and mapping files to today; old logs read
+2a3a2. Context, naming as data: every word, letter and table in the suggester and pre-fill
+    (unit/area/folder words, ISA-5.1 letters, transliteration) moves into naming packs. Shipped
+    packs give identical guesses; no packs means every guess is "unsure", never an error
+2a3a3. Context, measure: a generator (crate kyubi-context-bench, never shipped) over world files
+    that are independent of every pack and dictionary (naming styles and mess rates as data,
+    fixed seed, answer key per tag) plus licence-clear public sets (Tennessee Eastman Rieth, OPC
+    Foundation nodesets, MS OPC PLC, DEXPI if it has instrument tags; never SWaT/WADI, HAI,
+    BATADAL). Schema, naming and dictionary are scored together (right / wrong / unsure),
+    including all-empty; a baseline and a gap list come out
+2a3a4. Context edition and the lock: one context edition = schema + naming + dictionary
+    under one hash (decided 2026-11-11). Edition 1 fixed from the gap list and reviewed by our OT
+    engineer; one shared edition line, each site pins an edition and hash, promotion moves the
+    pin; an invalid or unknown edition stops the site (no fallback to the shipped lists);
     mappings and rules record the edition they were checked against; a new edition cannot be
-    promoted if the 2a3a score drops. Storage (decided 2026-11-11): a definitions log on the WAL
+    promoted if the 2a3a3 score drops. Storage (decided 2026-11-11): a definitions log on the WAL
     engine, separate from the fact log (fact WAL format and seal order untouched), each change a
     signed record holding the previous hash; lookups in an embedded redb cache that a test
     deletes and rebuilds to identical answers; Git only as a read-only export. ADR 0040 amended
-2a3a3. Context: pilot loop with our OT engineers, each running one site (simulator or test rig,
+2a3a5. Context: pilot loop with our OT engineers, each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
-    counted as evidence (ADR 0017 step 6), become proposals for the company dictionary, and a
+    counted as evidence (ADR 0017 step 6), become proposals for the company edition, and a
     scored, promoted edition 2 comes out (loop 1). An opt-in, anonymised export (words, kinds,
     synonyms, counts; never tags, values or site names), readable before it is sent, feeds our
     review of shipped seed v2 (loop 2). Naming patterns they bring become new generator styles
