@@ -127,9 +127,8 @@ impl Pinned {
         let mappings = mapping_rows(&self.configured, &self.mappings);
         for launch in launches {
             let id = launch.connection.id.clone();
-            let namespace = namespace(&launch)?;
             let positions: Arc<dyn PositionStore> = Arc::new(
-                kyubi_sink_process::FilePositions::new(root.join("positions").join(namespace)),
+                kyubi_sink_process::FilePositions::new(root.join("positions")),
             );
             let (host, policy) = host(
                 &self.path,
@@ -361,3 +360,6 @@ impl Drop for KokonoeTasks {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

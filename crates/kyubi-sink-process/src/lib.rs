@@ -495,10 +495,25 @@ impl Sink for ProcessSink {
             let opened = tokio::select! { _=&mut shutdown=>return Ok(()), opened=self.factory.open(log.log())=>opened };
             if let Ok(mut session) = opened {
                 loop {
-                    let result = tokio::select! {
-                        _=&mut shutdown=> {return self.finish(log,&mut *session).await;},
-                        result=tokio::time::timeout(Duration::from_millis(self.policy.ack_timeout_ms.get()),self.turn(log,&mut *session))=>result,
+                    let (result, stopping) = {
+                        let turn = tokio::time::timeout(
+                            Duration::from_millis(self.policy.ack_timeout_ms.get()),
+                            self.turn(log, &mut *session),
+                        );
+                        tokio::pin!(turn);
+                        tokio::select! {
+                            // Complete the correlated exchange before sending Close on
+                            // the same pipe. Its existing deadline still bounds the wait.
+                            _=&mut shutdown => (turn.await, true),
+                            result=&mut turn => (result, false),
+                        }
                     };
+                    if stopping {
+                        result
+                            .map_err(|_| SinkError::Delivery(Box::new(Error::Timeout)))?
+                            .map_err(|error| SinkError::Delivery(Box::new(error)))?;
+                        return self.finish(log, &mut *session).await;
+                    }
                     match result {
                         Ok(Ok(true)) => {}
                         Ok(Ok(false)) => {

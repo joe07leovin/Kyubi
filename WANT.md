@@ -56,7 +56,10 @@ reading the value back.
     engineer; one shared dictionary, each site pins an edition and hash, promotion moves the
     pin; an invalid or unknown dictionary stops the site (no fallback to the shipped lists);
     mappings and rules record the edition they were checked against; a new edition cannot be
-    promoted if the 2a3a score drops
+    promoted if the 2a3a score drops. Storage (decided 2026-11-11): a definitions log on the WAL
+    engine, separate from the fact log (fact WAL format and seal order untouched), each change a
+    signed record holding the previous hash; lookups in an embedded redb cache that a test
+    deletes and rebuilds to identical answers; Git only as a read-only export. ADR 0040 amended
 2a3a3. Context: pilot loop with our OT engineers, each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
     counted as evidence (ADR 0017 step 6), become proposals for the company dictionary, and a
@@ -76,7 +79,7 @@ reading the value back.
     the shared conformance suite
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
     rules, seals each result as a derived record (rule id, version, input positions). Rules are
-    files in Git, in one small Kyubi rule language (when / take / do / result, against
+    records in the definitions log (2a3a2), in one small Kyubi rule language (when / take / do / result, against
     model names, expressions in CEL); rules are queryable; diagrams are drawn from the file.
     Test = replay over stored log ranges with outputs off. Runs at the plant by default; the
     same engine runs in the cloud only for rules whose inputs and outputs are all in the cloud

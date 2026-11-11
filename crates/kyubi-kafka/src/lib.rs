@@ -1,5 +1,6 @@
 //! Kafka lives entirely inside this installed destination package.
 use async_trait::async_trait;
+use futures_util::{StreamExt, stream::FuturesOrdered};
 use kyubi_core::{
     Envelope, LogId, Record, SeqId,
     adapter_sink::{DeliveryPolicy, MappingRow},
@@ -14,7 +15,6 @@ use rdkafka::{
     message::{Header, OwnedHeaders},
     producer::{FutureProducer, FutureRecord},
 };
-use std::time::Duration;
 
 /// Package-owned delivery policy, used by the artifact and its emitted manifest.
 pub fn policy() -> Result<DeliveryPolicy, String> {
@@ -150,7 +150,10 @@ impl Backend for Producer {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         let log_identity = log.to_string();
-        // Await each delivery report in input order: stable per-key ordering, bounded outstanding work.
+        // Enqueue in source order, then retire confirmations in that same order.
+        // Delivery futures own their native message; awaiting one does not stall
+        // the other messages already admitted into this bounded window.
+        let mut pending = FuturesOrdered::new();
         for envelope in envelopes {
             let key = match envelope.record() {
                 Record::RawPayload(value) => value.channel.id().to_string(),
@@ -158,18 +161,31 @@ impl Backend for Producer {
                 _ => log.to_string(),
             };
             let bytes = envelope.to_bytes();
-            producer
-                .send(
-                    FutureRecord::to(&self.topic)
-                        .key(&key)
-                        .payload(&bytes)
-                        .headers(OwnedHeaders::new().insert(Header {
-                            key: "kyubi-log",
-                            value: Some(log_identity.as_str()),
-                        })),
-                    Duration::from_millis(self.policy.ack_timeout_ms.get()),
-                )
-                .await
+            pending.push_back(
+                producer
+                    .send_result(
+                        FutureRecord::to(&self.topic)
+                            .key(&key)
+                            .payload(&bytes)
+                            .headers(OwnedHeaders::new().insert(Header {
+                                key: "kyubi-log",
+                                value: Some(log_identity.as_str()),
+                            })),
+                    )
+                    .map_err(|_| Error::Destination)?,
+            );
+            if pending.len() == self.policy.in_flight.get() {
+                pending
+                    .next()
+                    .await
+                    .ok_or(Error::Protocol)?
+                    .map_err(|_| Error::Destination)?
+                    .map_err(|_| Error::Destination)?;
+            }
+        }
+        while let Some(delivery) = pending.next().await {
+            delivery
+                .map_err(|_| Error::Destination)?
                 .map_err(|_| Error::Destination)?;
         }
         Ok(through)
@@ -235,3 +251,6 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

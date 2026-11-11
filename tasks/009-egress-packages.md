@@ -1,5 +1,5 @@
 # 009 — Egress as installed packages: Kafka first, Kokonoe MQTT/Sparkplug on the same contract
-Status: REDO
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3. Every egress is an installed package reading sealed records through the 1c
@@ -49,15 +49,15 @@ Check (rules.md env vars):
 - `git grep -n -i -E "kafka|sparkplug|mqtt" -- crates/kyubi-core/src crates/kyubi-bin/src crates/kyubi-sink-process/src ':!crates/kyubi-core/src/command.rs'` empty
 
 ## Result
-Commit: task-009-egress-packages (tag on this commit).
-Changed: sink-v1 manifest/capabilities, bounded private host/server, atomic destination positions, installed Kafka and MQTT JSON/Sparkplug packages; no publishing protocol dependency in the engine.
-Changed: existing connections review/test/apply/reload and replica composition use the same installed packages; package-owned restart cache, births, clears, will and sequence state; workspace-metadata boundary guard.
-Evidence: unchanged common suite passes for Kafka MockCluster, both publisher formats and a newly installed fake package; native CLI activation/export/stale refusal and Rust server private lifecycle pass; replica damage/fork/acknowledged-head tests retained.
-Check: cargo fmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
-Check: listed six-package cargo test PASS: 793 passed; 2 existing real-broker soak tests ignored, never run.
-Check: explicit cargo test -p kyubi-core --test adapter_agnostic PASS; required normal dependency tree and shared-source git grep both empty.
-Limits: real TLS/SASL brokers and Linux/Pi not exercised; Windows native tests emit upstream OpenSSL missing-debug-PDB linker warnings. Command/gateway boundaries remain explicitly deferred to WANT #4.
-Preserved: user-owned tools/local-demo.ps1, data, WALs and credentials untouched; no old destination-config compatibility shim added.
+Commit: task-009-egress-packages-r1 (tag on this commit; addresses the REDO review below).
+Changed: Kafka synchronously enqueues at most the manifest in-flight window, retires delivery reports in order, and acknowledges the batch only after every report succeeds.
+Changed: destination checkpoints no longer include the package pin; package-owned state remains version/digest-isolated.
+Related fix: the upgrade test exposed shutdown cancelling a pending pipe exchange before Close; shutdown now completes that exchange under its existing deadline, or ends the failed session without reusing it.
+Evidence: MockCluster observes exactly 1 and 3 outstanding messages under the respective budgets while down, then confirms all 6 after recovery; installed fake v1 delivers 1-4, v2 resumes at 5-6, and a deliberately blocked maintenance exchange closes correctly.
+Check: cargo fmt --check and workspace/all-target Clippy -D warnings PASS; listed six-package tests PASS (795 passed; 2 existing soak tests ignored, never run).
+Check: explicit core adapter_agnostic PASS; required normal dependency tree and shared-source git grep empty.
+Limits: pre-fix pin-scoped checkpoints are not migrated (development-only format change allowed by Brief); real TLS/SASL brokers and Linux/Pi remain unverified.
+Preserved: user-owned tools/local-demo.ps1, data, WALs and credentials untouched; no new dependencies or compatibility shim.
 
 ## Review
 Verdict: REDO
