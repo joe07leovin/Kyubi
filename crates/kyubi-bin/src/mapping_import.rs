@@ -384,7 +384,12 @@ fn process(
                 .filter(|l| l.status == MappingStatus::Confirmed)
                 .count()
         )?;
-        write_rule_previews(out, &read_stored_rules(&rules_path)?, &rules, &rows)?;
+        write_rule_previews(
+            out,
+            &read_stored_rules(&schema, &rules_path)?,
+            &rules,
+            &rows,
+        )?;
     }
     if mode == Mode::Check {
         writeln!(
@@ -1185,7 +1190,7 @@ mod tests {
         let rule = |contains: &str, status| RuleLine {
             rule: SiteRule {
                 contains: contains.into(),
-                means: RuleMeans::Area("zz-area".into()),
+                means: RuleMeans::new("area", "area", "zz-area".into()),
             },
             status,
             note: String::new(),

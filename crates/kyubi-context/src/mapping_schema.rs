@@ -24,8 +24,6 @@ pub mod col {
     pub const SIGNAL: &str = "signal";
     /// The signal's ontology property.
     pub const SIGNAL_PROPERTY: &str = "signal_property";
-    /// The ISA-5.1 instrument tag, when the PLC tag contains one.
-    pub const INSTRUMENT_TAG: &str = "instrument_tag";
     /// Unit of measure, free text.
     pub const UOM: &str = "uom";
     /// Unit of measure as a UCUM code.
@@ -339,6 +337,7 @@ pub struct MappingSchema {
     summary_keys: Vec<String>,
     review_columns: Vec<crate::schema_pack::ReviewColumn>,
     defaults: std::collections::BTreeMap<String, String>,
+    namer: std::sync::Arc<crate::naming_pack::Naming>,
 }
 
 impl MappingSchema {
@@ -366,6 +365,7 @@ impl MappingSchema {
             summary_keys: Vec::new(),
             review_columns: Vec::new(),
             defaults: Default::default(),
+            namer: Default::default(),
         }
     }
 
@@ -458,6 +458,16 @@ impl MappingSchema {
             .retain(|column| declared.contains(&column.field));
         self
     }
+    /// Inject explicitly selected naming strategies without changing the schema format.
+    #[must_use]
+    pub fn with_naming(mut self, naming: crate::naming_pack::Naming) -> Self {
+        self.namer = std::sync::Arc::new(naming.for_schema(&self));
+        self
+    }
+    /// Captured naming strategies; empty means no guesses.
+    pub fn namer(&self) -> &crate::naming_pack::Naming {
+        &self.namer
+    }
     /// Captured context defaults, independent of any assumed level name.
     #[must_use]
     pub fn with_defaults(mut self, defaults: &std::collections::BTreeMap<String, String>) -> Self {
@@ -543,7 +553,9 @@ impl MappingSchema {
             && let Some(rule) = &self.segment_rule
             && rule.slug
         {
-            return crate::mapping_suggest::suggest_segment_with_limit(value, rule.max_bytes.get())
+            return self
+                .namer
+                .normalize_field(name, value, rule.max_bytes.get())
                 .unwrap_or_else(|| value.into());
         }
         if self
@@ -635,6 +647,7 @@ impl MappingSchema {
         schema.summary_keys = self.summary_keys.clone();
         schema.review_columns = self.review_columns.clone();
         schema.defaults = self.defaults.clone();
+        schema.namer = self.namer.clone();
         schema
     }
 

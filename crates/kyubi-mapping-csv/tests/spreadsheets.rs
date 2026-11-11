@@ -106,7 +106,6 @@ proptest! {
                 tag_name: String::new(),
                 equipment_class: c[14].clone(),
                 signal_property: c[15].clone(),
-                instrument_tag: c[19].clone(),
                 reason: c[16].clone(),
                 guessed: c[17].clone(),
                 not_found: c[18].clone(),
@@ -114,7 +113,7 @@ proptest! {
                 confidence_reason: c[21].clone(),
                 cells: Default::default(),
         extra: Vec::new(),
-            }.with_cells([("site", c[2].clone()), ("area", c[3].clone()), ("unit", c[4].clone()), ("batch_role", c[11].clone())]))
+            }.with_cells([("site", c[2].clone()), ("area", c[3].clone()), ("unit", c[4].clone()), ("batch_role", c[11].clone()), ("instrument_tag",c[19].clone())]))
             .collect();
         prop_assert_eq!(read_mapping(&schema_fixture::schema(), &write_mapping(&schema_fixture::schema(), &rows).unwrap()).unwrap(), rows);
     }

@@ -22,6 +22,7 @@ pub struct Channels {
     /// Captured schema selection and resolver. No selection retains exact addresses.
     pub context: Engine,
     context_selection: Selection,
+    naming_selection: kyubi_context::naming_pack::Selection,
     /// Optional ontology document, relative to this configuration.
     pub ontology: Option<PathBuf>,
     /// `[edge] log_dir`, the raw log's folder, as written (relative to where Kyubi is started).
@@ -49,6 +50,8 @@ struct ChannelsFile {
     edge: Option<EdgeSection>,
     #[serde(default)]
     context: Selection,
+    #[serde(default)]
+    naming: kyubi_context::naming_pack::Selection,
     #[serde(default)]
     source: Vec<kyubi_core::installed_sources::InstalledConnection>,
     #[serde(default)]
@@ -128,6 +131,26 @@ impl Channels {
             };
             Catalog::load(&directory, limit)?.select(&self.context_selection)?
         };
+        let naming = if self.naming_selection.packs.is_empty() {
+            kyubi_context::naming_pack::Naming::default()
+        } else {
+            let directory =
+                self.naming_selection.directory.as_ref().ok_or_else(|| {
+                    anyhow!("[naming] directory is required when packs are selected")
+                })?;
+            let directory = if directory.is_absolute() {
+                directory.clone()
+            } else {
+                config.parent().unwrap_or(Path::new(".")).join(directory)
+            };
+            kyubi_context::naming_pack::Naming::load(
+                &directory,
+                &self.naming_selection.packs,
+                limit,
+            )
+            .map_err(anyhow::Error::msg)?
+        };
+        self.context = self.context.clone().with_naming(naming);
         Ok(())
     }
 
@@ -169,6 +192,7 @@ impl Channels {
             edge,
             context: Engine::empty(crate::settings::bootstrap().runtime.runtime_input_max_bytes),
             context_selection: file.context,
+            naming_selection: file.naming,
             ontology,
             log_dir,
             business_log_dir,

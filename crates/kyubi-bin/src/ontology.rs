@@ -1,7 +1,7 @@
 //! Loading the ONT-001 file (`ontology/ont-001.json`) into core's [`Ontology`].
 //!
 //! The file lists equipment classes and signal properties, each with a description, synonyms and,
-//! where relevant, a parent and an ISA-5.1 letter, and the units table. Core reads the names, the
+//! where relevant, a parent and an classification-code letter, and the units table. Core reads the names, the
 //! synonyms, the letters and the units; the file is checked here so a typo in a parent or a
 //! duplicate word is found at startup. The file is first checked against
 //! `ontology/ont-001.schema.json` (built in, so the check does not depend on where the program

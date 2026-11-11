@@ -73,7 +73,7 @@ pub fn run(
     // A kept CSV has no rules sheet: the rules stored by the last workbook import apply.
     if rule_lines.is_empty() {
         let store = crate::state::store(config);
-        rule_lines = read_stored_rules(&crate::mapping_bundle::current(&store)?.rules)?;
+        rule_lines = read_stored_rules(&schema, &crate::mapping_bundle::current(&store)?.rules)?;
     }
     let (device_id, report, properties) = if args.demo_plant {
         let (report, properties) = crate::demo_plant::browse()?;
@@ -415,13 +415,16 @@ pub(crate) fn rules_file(beside: &Path) -> PathBuf {
 }
 
 /// Reads the stored pattern rules at `path`; none if there is no such file.
-pub(crate) fn read_stored_rules(path: &Path) -> anyhow::Result<Vec<RuleLine>> {
+pub(crate) fn read_stored_rules(
+    schema: &MappingSchema,
+    path: &Path,
+) -> anyhow::Result<Vec<RuleLine>> {
     if !path.is_file() {
         return Ok(Vec::new());
     }
     let bytes = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
-    let stored =
-        read_site_rules(&bytes).with_context(|| format!("{} is not valid", path.display()))?;
+    let stored = read_site_rules(schema, &bytes)
+        .with_context(|| format!("{} is not valid", path.display()))?;
     Ok(stored
         .into_iter()
         .map(|s| RuleLine {
@@ -832,7 +835,7 @@ mod tests {
         use kyubi_context::mapping_prefill::{RuleMeans, SiteRule};
         let rules = [SiteRule {
             contains: "salz".into(),
-            means: RuleMeans::Area("salts".into()),
+            means: RuleMeans::new("area", "area", "salts".into()),
         }];
         let confirmed = RawMappingRow {
             address: "nsu=elsewhere;s=Other".into(),
@@ -1106,7 +1109,7 @@ mod tests {
             ),
             ("level", "level", "m")
         );
-        assert_eq!(tank.instrument_tag, "LT-201");
+        assert_eq!(tank.cell("instrument_tag"), "LT-201");
         assert_eq!(tank.equipment_class, "tank");
         let pump = find("P-205.Speed");
         assert_eq!(
@@ -1129,11 +1132,11 @@ mod tests {
             (reactor.signal.as_str(), reactor.signal_property.as_str()),
             ("temperature", "temperature")
         );
-        assert_eq!(reactor.instrument_tag, "");
+        assert_eq!(reactor.cell("instrument_tag"), "");
         let agitator = find("R103_AGIT_SPEED");
         assert_eq!(
             (
-                agitator.instrument_tag.as_str(),
+                agitator.cell("instrument_tag"),
                 agitator.signal_property.as_str()
             ),
             ("", "speed"),
@@ -1144,7 +1147,7 @@ mod tests {
             (
                 flow.equipment.as_str(),
                 flow.signal.as_str(),
-                flow.instrument_tag.as_str(),
+                flow.cell("instrument_tag"),
                 flow.signal_property.as_str()
             ),
             ("", "flow", "FT-110", "flow")

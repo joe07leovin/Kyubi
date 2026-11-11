@@ -162,9 +162,6 @@ pub fn reassess(
     properties: &HashMap<String, EngineeringProperties>,
     schema: &MappingSchema,
 ) {
-    if schema.naming().is_empty() {
-        return;
-    }
     for row in rows.iter_mut() {
         let status = MappingStatus::parse(&row.status);
         if status == Some(MappingStatus::Ignore) {
@@ -173,11 +170,19 @@ pub fn reassess(
         let browsed = (row.device == device)
             .then_some(row.address.as_str())
             .filter(|node| variables.iter().any(|v| v.node == *node));
-        let units_from_plc = browsed.map_or(!row.uom.is_empty(), |node| {
-            properties.get(node).is_some_and(|p| p.unit.is_some())
-        });
+        let units_from_plc = browsed.map_or(
+            !row.cell(&schema.namer().data().targets.units).is_empty(),
+            |node| properties.get(node).is_some_and(|p| p.unit.is_some()),
+        );
         let suggest_no = (status != Some(MappingStatus::Confirmed))
-            .then(|| row.reason.strip_prefix("Suggest No: "))
+            .then(|| {
+                (!schema.namer().data().wording.exclusion_prefix.is_empty())
+                    .then(|| {
+                        row.reason
+                            .strip_prefix(&schema.namer().data().wording.exclusion_prefix)
+                    })
+                    .flatten()
+            })
             .flatten()
             .map(str::to_owned);
         let (confidence, why) = assess(row, units_from_plc, suggest_no.as_deref(), schema);

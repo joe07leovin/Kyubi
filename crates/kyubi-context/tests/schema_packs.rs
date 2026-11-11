@@ -252,13 +252,10 @@ fn empty_selection_never_guesses_even_when_names_and_rules_match() {
     let known = Known::default();
     let rules = [SiteRule {
         contains: "pump".into(),
-        means: RuleMeans::Area("guessed-area".into()),
+        means: RuleMeans::new("area", "area", "guessed-area".into()),
     }];
     let prefill = Prefill::new(&ontology, &rules, &known, &schema);
-    let base = TagGuess {
-        area: "already-guessed".into(),
-        ..Default::default()
-    };
+    let base = TagGuess::default().with_cells([("area", "already-guessed".into())]);
     assert_eq!(
         prefill.guess(
             &["Area 2", "U200", "Pump-201", "BatchId"],
@@ -290,7 +287,7 @@ fn empty_selection_never_guesses_even_when_names_and_rules_match() {
         &Suggest::new(&rules, &known, &ontology, true, &schema),
     );
     let row = &output.rows[0];
-    assert!(row.extra.is_empty() && row.guessed.is_empty() && row.confidence.is_empty());
+    assert!(row.extra.is_empty() && row.guessed.is_empty() && row.confidence == "Low");
     assert!(row.equipment.is_empty() && row.signal.is_empty());
     assert_eq!(schema.place(row), "raw/+/# exact address");
 }

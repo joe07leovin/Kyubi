@@ -1,61 +1,50 @@
-//! Suggested ISA-95 parts from a browse path (ADR 0009, "Export"). Pure: the export adapter browses
-//! the device and hands the names in; nothing is invented when the tree is too shallow.
-
-/// One suggested part: a valid segment, and the original browse name it came from (kept as the
-/// display name).
+//! Structural name normalization and folder projection; recognition is injected data.
+use crate::naming_pack::Naming;
+use std::collections::BTreeMap;
+/// One normalized part with its original source label.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SuggestedPart {
-    /// The valid segment.
+    /// Normalized value.
     pub segment: String,
-    /// The browse name before it was turned into a segment.
+    /// Exact original label.
     pub original: String,
 }
-
-/// The suggested parts of one variable. A part is `None` when the tree is too shallow, the name
-/// leaves nothing usable, or (for `unit` and `area`) the name does not look like one; it is never
-/// invented. There is no `site`: the site is not in a browse tree, it comes from `[edge]` config.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct SuggestedParts {
-    /// The variable's own name, without its parent's name as a prefix.
-    pub signal: Option<SuggestedPart>,
-    /// Its parent folder.
-    pub equipment: Option<SuggestedPart>,
-    /// The folder above the equipment, only if its name looks like a unit (`U200`, `Line 3`).
-    pub unit: Option<SuggestedPart>,
-    /// The folder above the unit, only if its name looks like an area (`Area 2`, `Zone B`).
-    pub area: Option<SuggestedPart>,
-}
-
-/// Suggests the parts for a variable from its browse names, root first, the variable last
-/// (without the `Objects` root). A child's name loses its parent's name as a prefix
-/// (`ScalarStaticMass` / `ScalarStaticMassBoolean` gives `boolean`).
-pub fn suggest_parts<S: AsRef<str>>(browse_path: &[S], max_bytes: usize) -> SuggestedParts {
+/// Project configured folder distances into arbitrary named destinations.
+pub fn suggest_parts<S: AsRef<str>>(
+    browse_path: &[S],
+    max_bytes: usize,
+    naming: &Naming,
+) -> BTreeMap<String, SuggestedPart> {
     let names: Vec<&str> = browse_path.iter().map(AsRef::as_ref).collect();
-    let count = names.len();
-    // The part `nearest` places up from the variable (0 is the variable itself).
-    let part = |nearest: usize, wanted: fn(&str) -> bool| -> Option<SuggestedPart> {
-        let original = *names.get(count.checked_sub(nearest + 1)?)?;
-        if !wanted(original) {
-            return None;
+    let mut out = BTreeMap::new();
+    for field in &naming.data().fields {
+        let Some(nearest) = field.nearest else {
+            continue;
+        };
+        let Some(index) = names.len().checked_sub(nearest + 1) else {
+            continue;
+        };
+        let original = names[index];
+        if !naming.matches(&field.name, original) {
+            continue;
         }
-        let parent = count.checked_sub(nearest + 2).map(|i| names[i]);
+        let parent = index.checked_sub(1).map(|i| names[i]);
         let text = parent
-            .and_then(|p| strip_parent_prefix(original, p))
+            .and_then(|parent| strip_parent_prefix(original, parent))
             .unwrap_or(original);
-        Some(SuggestedPart {
-            segment: suggest_segment_with_limit(text, max_bytes)?,
-            original: original.to_owned(),
-        })
-    };
-    SuggestedParts {
-        signal: part(0, |_| true),
-        equipment: part(1, |_| true),
-        unit: part(2, looks_like_unit),
-        area: part(3, looks_like_area),
+        if let Some(segment) = naming.normalize_field(&field.name, text, max_bytes) {
+            out.insert(
+                field.name.clone(),
+                SuggestedPart {
+                    segment,
+                    original: original.into(),
+                },
+            );
+        }
     }
+    out
 }
 
-/// `child` without `parent` as a prefix, if `parent` is a prefix (ignoring case) that ends at a
 /// word boundary (a separator, or a capital letter) and something is left.
 pub fn strip_parent_prefix<'a>(child: &'a str, parent: &str) -> Option<&'a str> {
     let mut child_chars = child.char_indices();
@@ -74,36 +63,7 @@ pub fn strip_parent_prefix<'a>(child: &'a str, parent: &str) -> Option<&'a str> 
     (!parent.is_empty() && boundary && rest.chars().any(char::is_alphabetic)).then_some(rest)
 }
 
-/// Whether a folder name looks like a unit: `U200`, `Unit 2`, `Line-3`, `Cell4`, `Train A1`.
-pub fn looks_like_unit(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    ["unit", "line", "cell", "train", "u"].iter().any(|word| {
-        lower.strip_prefix(word).is_some_and(|rest| {
-            let rest = rest.trim_start_matches([' ', '-', '_']);
-            rest.chars().next().is_some_and(|c| c.is_ascii_digit())
-        })
-    })
-}
-
-/// Whether a folder name looks like an area: `Area 2`, `Zone-B`, `Hall3`, `Building 7`, or a name
-/// that ends in one of those words (`Salts Area`).
-pub fn looks_like_area(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    let last = lower.rsplit([' ', '-', '_']).next().unwrap_or_default();
-    if lower.len() > last.len() && ["area", "zone", "hall", "building"].contains(&last) {
-        return true;
-    }
-    ["area", "zone", "hall", "building"].iter().any(|word| {
-        lower.strip_prefix(word).is_some_and(|rest| {
-            let rest = rest.trim_start_matches([' ', '-', '_']);
-            rest.chars().next().is_some_and(char::is_alphanumeric)
-        })
-    })
-}
-
-/// Turns free text into a valid segment where that is possible: lowercase, common non-ASCII
-/// letters transliterated (`ä` → `ae`, `ø` → `oe`), other characters become `-`, runs of `-`
-/// collapse, ends are trimmed. `None` if nothing is left.
+/// ASCII-safe structural normalization; character expansion is supplied separately.
 pub fn suggest_segment(text: &str) -> Option<String> {
     suggest_segment_with_limit(text, usize::MAX)
 }
@@ -120,10 +80,7 @@ pub fn suggest_segment_with_limit(text: &str, max_bytes: usize) -> Option<String
         }
     };
     for c in text.chars() {
-        match transliterate(c) {
-            Some(t) => push(t),
-            None => push(c.encode_utf8(&mut [0; 4])),
-        }
+        push(c.encode_utf8(&mut [0; 4]));
     }
     let out = out.trim_end_matches('-');
     let out = &out[..out.len().min(max_bytes)];
@@ -168,44 +125,14 @@ pub fn readable_name(text: &str) -> String {
         .join(" ")
 }
 
-/// ASCII spelling of a non-ASCII Latin letter, or `None` for anything else.
-fn transliterate(c: char) -> Option<&'static str> {
-    Some(match c {
-        'ä' | 'Ä' | 'æ' | 'Æ' => "ae",
-        'ö' | 'Ö' | 'ø' | 'Ø' | 'œ' | 'Œ' => "oe",
-        'ü' | 'Ü' => "ue",
-        'ß' => "ss",
-        'å' | 'Å' => "aa",
-        'þ' | 'Þ' => "th",
-        'à' | 'á' | 'â' | 'ã' | 'ā' | 'ă' | 'ą' | 'À' | 'Á' | 'Â' | 'Ã' | 'Ā' | 'Ă' | 'Ą' => {
-            "a"
-        }
-        'ç' | 'ć' | 'č' | 'Ç' | 'Ć' | 'Č' => "c",
-        'ď' | 'đ' | 'ð' | 'Ď' | 'Đ' | 'Ð' => "d",
-        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ę' | 'ě' | 'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ę' | 'Ě' => {
-            "e"
-        }
-        'ì' | 'í' | 'î' | 'ï' | 'ī' | 'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' => "i",
-        'ł' | 'Ł' => "l",
-        'ñ' | 'ń' | 'ň' | 'Ñ' | 'Ń' | 'Ň' => "n",
-        'ò' | 'ó' | 'ô' | 'õ' | 'ō' | 'ő' | 'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ō' | 'Ő' => "o",
-        'ř' | 'Ř' => "r",
-        'ś' | 'š' | 'ş' | 'Ś' | 'Š' | 'Ş' => "s",
-        'ť' | 'ţ' | 'Ť' | 'Ţ' => "t",
-        'ù' | 'ú' | 'û' | 'ū' | 'ů' | 'ű' | 'Ù' | 'Ú' | 'Û' | 'Ū' | 'Ů' | 'Ű' => "u",
-        'ý' | 'ÿ' | 'Ý' => "y",
-        'ź' | 'ż' | 'ž' | 'Ź' | 'Ż' | 'Ž' => "z",
-        _ => return None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn parts(path: &[&str]) -> [Option<String>; 4] {
-        let p = suggest_parts(path, 64);
-        [p.signal, p.equipment, p.unit, p.area].map(|x| x.map(|x| x.segment.to_string()))
+        let p = suggest_parts(path, 64, &crate::test_schema::naming());
+        ["signal", "equipment", "unit", "area"]
+            .map(|name| p.get(name).map(|part| part.segment.clone()))
     }
 
     fn s(x: &str) -> Option<String> {
@@ -248,9 +175,18 @@ mod tests {
             parts(&["Salts", "Building", "Tank", "Level"]),
             [s("level"), s("tank"), None, None]
         );
-        assert!(looks_like_unit("Line-3") && looks_like_unit("Unit 2"));
-        assert!(!looks_like_unit("Unit") && !looks_like_unit("Utility"));
-        assert!(looks_like_area("Zone B") && !looks_like_area("Area"));
+        assert!(
+            crate::test_schema::naming().matches("unit", "Line-3")
+                && crate::test_schema::naming().matches("unit", "Unit 2")
+        );
+        assert!(
+            !crate::test_schema::naming().matches("unit", "Unit")
+                && !crate::test_schema::naming().matches("unit", "Utility")
+        );
+        assert!(
+            crate::test_schema::naming().matches("area", "Zone B")
+                && !crate::test_schema::naming().matches("area", "Area")
+        );
     }
 
     #[test]
@@ -273,13 +209,29 @@ mod tests {
 
     #[test]
     fn non_ascii_names_are_transliterated_and_the_original_kept() {
-        let p = suggest_parts(&["Unit 1", "Größe", "Øl Tank"], 64);
-        assert_eq!(p.signal.as_ref().unwrap().segment.as_str(), "oel-tank");
-        assert_eq!(p.signal.unwrap().original, "Øl Tank");
-        assert_eq!(p.equipment.unwrap().segment.as_str(), "groesse");
-        assert_eq!(p.unit.unwrap().segment.as_str(), "unit-1");
-        assert_eq!(suggest_segment("Åre"), s("aare"));
-        assert_eq!(suggest_segment("温度"), None);
+        let p = suggest_parts(
+            &["Unit 1", "Größe", "Øl Tank"],
+            64,
+            &crate::test_schema::naming(),
+        );
+        assert_eq!(
+            p.get("signal").cloned().as_ref().unwrap().segment.as_str(),
+            "oel-tank"
+        );
+        assert_eq!(p.get("signal").cloned().unwrap().original, "Øl Tank");
+        assert_eq!(
+            p.get("equipment").cloned().unwrap().segment.as_str(),
+            "groesse"
+        );
+        assert_eq!(p.get("unit").cloned().unwrap().segment.as_str(), "unit-1");
+        assert_eq!(
+            crate::test_schema::naming().normalize("Åre", usize::MAX),
+            s("aare")
+        );
+        assert_eq!(
+            crate::test_schema::naming().normalize("温度", usize::MAX),
+            None
+        );
     }
 
     #[test]
@@ -298,7 +250,9 @@ mod tests {
         }
         for text in ["current-phase", "level", "agitator-running", "tank-1"] {
             assert_eq!(
-                suggest_segment(&readable_name(text)).as_deref(),
+                crate::test_schema::naming()
+                    .normalize(&readable_name(text), usize::MAX)
+                    .as_deref(),
                 Some(text),
                 "{text}"
             );
@@ -307,9 +261,18 @@ mod tests {
 
     #[test]
     fn segments_are_cleaned_and_bounded() {
-        assert_eq!(suggest_segment("TK 201"), s("tk-201"));
-        assert_eq!(suggest_segment("  --a__b.c--  "), s("a-b-c"));
-        assert_eq!(suggest_segment("!!"), None);
+        assert_eq!(
+            crate::test_schema::naming().normalize("TK 201", usize::MAX),
+            s("tk-201")
+        );
+        assert_eq!(
+            crate::test_schema::naming().normalize("  --a__b.c--  ", usize::MAX),
+            s("a-b-c")
+        );
+        assert_eq!(
+            crate::test_schema::naming().normalize("!!", usize::MAX),
+            None
+        );
         let long = format!("{}-{}", "a".repeat(63), "b");
         assert_eq!(
             suggest_segment_with_limit(

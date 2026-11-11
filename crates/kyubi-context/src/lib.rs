@@ -15,6 +15,7 @@ pub mod mapping_schema;
 pub mod mapping_suggest;
 pub mod mapping_template;
 pub mod mapping_workspace;
+pub mod naming_pack;
 pub mod ports;
 pub use mapping::*;
 pub use mapping_rules::{MappingProblem, MappingProblemKind, RawMappingRow};
@@ -31,3 +32,5 @@ extern crate self as kyubi_context;
 #[cfg(test)]
 #[path = "../tests/support/schema.rs"]
 pub(crate) mod test_schema;
+
+mod pack_files;

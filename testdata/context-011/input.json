@@ -1,0 +1,475 @@
+[
+  {
+    "address": "nsu=urn:demo:plant/;s=Salts Area.U200.TK-201.LT-201",
+    "display_name": "LT-201",
+    "name": "Salts Area.U200.TK-201.LT-201",
+    "parent_type": "TankType",
+    "path": [
+      "Salts Area",
+      "U200",
+      "TK-201",
+      "LT-201"
+    ],
+    "range": [
+      0.0,
+      5.0
+    ],
+    "unit": "m"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Salts Area.U200.TK-201.TT-201",
+    "display_name": "TT-201",
+    "name": "Salts Area.U200.TK-201.TT-201",
+    "parent_type": "TankType",
+    "path": [
+      "Salts Area",
+      "U200",
+      "TK-201",
+      "TT-201"
+    ],
+    "range": [
+      0.0,
+      120.0
+    ],
+    "unit": "degC"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Salts Area.U200.TK-201.Agitator Running",
+    "display_name": "Agitator Running",
+    "name": "Salts Area.U200.TK-201.Agitator Running",
+    "parent_type": null,
+    "path": [
+      "Salts Area",
+      "U200",
+      "TK-201",
+      "Agitator Running"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Salts Area.U200.TK-202.LT-202",
+    "display_name": "LT-202",
+    "name": "Salts Area.U200.TK-202.LT-202",
+    "parent_type": "TankType",
+    "path": [
+      "Salts Area",
+      "U200",
+      "TK-202",
+      "LT-202"
+    ],
+    "range": [
+      0.0,
+      5.0
+    ],
+    "unit": "m"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Salts Area.U200.P-205.Speed",
+    "display_name": "Speed",
+    "name": "Salts Area.U200.P-205.Speed",
+    "parent_type": "PumpType",
+    "path": [
+      "Salts Area",
+      "U200",
+      "P-205",
+      "Speed"
+    ],
+    "range": [
+      0.0,
+      3000.0
+    ],
+    "unit": "rpm"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Salts Area.U200.P-205.Discharge Pressure",
+    "display_name": "Discharge Pressure",
+    "name": "Salts Area.U200.P-205.Discharge Pressure",
+    "parent_type": "PumpType",
+    "path": [
+      "Salts Area",
+      "U200",
+      "P-205",
+      "Discharge Pressure"
+    ],
+    "range": [
+      0.0,
+      16.0
+    ],
+    "unit": "bar"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Salts Area.U200.P-205.Running",
+    "display_name": "Running",
+    "name": "Salts Area.U200.P-205.Running",
+    "parent_type": null,
+    "path": [
+      "Salts Area",
+      "U200",
+      "P-205",
+      "Running"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Reactors.R103_TEMP",
+    "display_name": "R103_TEMP",
+    "name": "Reactors.R103_TEMP",
+    "parent_type": null,
+    "path": [
+      "Reactors",
+      "R103_TEMP"
+    ],
+    "range": [
+      0.0,
+      250.0
+    ],
+    "unit": "degC"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Reactors.R103_PRESS",
+    "display_name": "R103_PRESS",
+    "name": "Reactors.R103_PRESS",
+    "parent_type": null,
+    "path": [
+      "Reactors",
+      "R103_PRESS"
+    ],
+    "range": [
+      0.0,
+      10.0
+    ],
+    "unit": "bar"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Reactors.R103_AGIT_SPEED",
+    "display_name": "R103_AGIT_SPEED",
+    "name": "Reactors.R103_AGIT_SPEED",
+    "parent_type": null,
+    "path": [
+      "Reactors",
+      "R103_AGIT_SPEED"
+    ],
+    "range": [
+      0.0,
+      400.0
+    ],
+    "unit": "rpm"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Instruments.FT-110",
+    "display_name": "FT-110",
+    "name": "Instruments.FT-110",
+    "parent_type": null,
+    "path": [
+      "Instruments",
+      "FT-110"
+    ],
+    "range": [
+      0.0,
+      60.0
+    ],
+    "unit": "m3/h"
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Instruments.FIC-210",
+    "display_name": "FIC-210",
+    "name": "Instruments.FIC-210",
+    "parent_type": null,
+    "path": [
+      "Instruments",
+      "FIC-210"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Instruments.PSH-300",
+    "display_name": "PSH-300",
+    "name": "Instruments.PSH-300",
+    "parent_type": null,
+    "path": [
+      "Instruments",
+      "PSH-300"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Batch.U300.BatchId",
+    "display_name": "BatchId",
+    "name": "Batch.U300.BatchId",
+    "parent_type": null,
+    "path": [
+      "Batch",
+      "U300",
+      "BatchId"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Batch.U300.RecipeName",
+    "display_name": "RecipeName",
+    "name": "Batch.U300.RecipeName",
+    "parent_type": null,
+    "path": [
+      "Batch",
+      "U300",
+      "RecipeName"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Batch.U300.CurrentPhase",
+    "display_name": "CurrentPhase",
+    "name": "Batch.U300.CurrentPhase",
+    "parent_type": null,
+    "path": [
+      "Batch",
+      "U300",
+      "CurrentPhase"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Plant_Spare_01",
+    "display_name": "Plant_Spare_01",
+    "name": "Plant_Spare_01",
+    "parent_type": null,
+    "path": [
+      "Plant_Spare_01"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "nsu=urn:demo:plant/;s=Diag.Counter",
+    "display_name": "Counter",
+    "name": "Diag.Counter",
+    "parent_type": null,
+    "path": [
+      "Diag",
+      "Counter"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/18",
+    "display_name": "Температура",
+    "name": "Завод.Линия 3.Насос.Температура",
+    "parent_type": null,
+    "path": [
+      "Завод",
+      "Линия 3",
+      "Насос",
+      "Температура"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/19",
+    "display_name": "Füllstand",
+    "name": "Halle 2.U200.Kühltank.Füllstand",
+    "parent_type": null,
+    "path": [
+      "Halle 2",
+      "U200",
+      "Kühltank",
+      "Füllstand"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/20",
+    "display_name": "P205.Temp",
+    "name": "Area 2.Line-3.P205.P205.Temp",
+    "parent_type": null,
+    "path": [
+      "Area 2",
+      "Line-3",
+      "P205",
+      "P205.Temp"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/21",
+    "display_name": "LT201",
+    "name": "Zone-B.Cell4.TK-201.LT201",
+    "parent_type": null,
+    "path": [
+      "Zone-B",
+      "Cell4",
+      "TK-201",
+      "LT201"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/22",
+    "display_name": "RecipeName",
+    "name": "Plant.Batch.U300.RecipeName",
+    "parent_type": null,
+    "path": [
+      "Plant",
+      "Batch",
+      "U300",
+      "RecipeName"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/23",
+    "display_name": "CurrentPhase",
+    "name": "Plant.Batch.U300.CurrentPhase",
+    "parent_type": null,
+    "path": [
+      "Plant",
+      "Batch",
+      "U300",
+      "CurrentPhase"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/24",
+    "display_name": "Plant_Spare_02",
+    "name": "Plant_Spare_02",
+    "parent_type": null,
+    "path": [
+      "Plant_Spare_02"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/25",
+    "display_name": "Watchdog",
+    "name": "Diag.Watchdog",
+    "parent_type": null,
+    "path": [
+      "Diag",
+      "Watchdog"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/26",
+    "display_name": "Heartbeat",
+    "name": "Diag.Heartbeat",
+    "parent_type": null,
+    "path": [
+      "Diag",
+      "Heartbeat"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/27",
+    "display_name": "FIC-210",
+    "name": "Area 2.U200.TK201.FIC-210",
+    "parent_type": null,
+    "path": [
+      "Area 2",
+      "U200",
+      "TK201",
+      "FIC-210"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/28",
+    "display_name": "PSH300",
+    "name": "Area 2.U200.TK201.PSH300",
+    "parent_type": null,
+    "path": [
+      "Area 2",
+      "U200",
+      "TK201",
+      "PSH300"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/29",
+    "display_name": "Scalar_Static_Mass_Boolean",
+    "name": "Scalar_Static_Mass.Scalar_Static_Mass_Boolean",
+    "parent_type": null,
+    "path": [
+      "Scalar_Static_Mass",
+      "Scalar_Static_Mass_Boolean"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/30",
+    "display_name": "Running",
+    "name": "Area 2.Unit 2.P205.Running",
+    "parent_type": null,
+    "path": [
+      "Area 2",
+      "Unit 2",
+      "P205",
+      "Running"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/31",
+    "display_name": "Pressure",
+    "name": "Salts Area.U200.Mélangeur.Pressure",
+    "parent_type": null,
+    "path": [
+      "Salts Area",
+      "U200",
+      "Mélangeur",
+      "Pressure"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/32",
+    "display_name": "Counter",
+    "name": "Plant.Misc.Counter",
+    "parent_type": null,
+    "path": [
+      "Plant",
+      "Misc",
+      "Counter"
+    ],
+    "range": null,
+    "unit": null
+  },
+  {
+    "address": "messy/33",
+    "display_name": "LT-201A",
+    "name": "Area 2.U200.TK201.LT-201A",
+    "parent_type": null,
+    "path": [
+      "Area 2",
+      "U200",
+      "TK201",
+      "LT-201A"
+    ],
+    "range": null,
+    "unit": null
+  }
+]

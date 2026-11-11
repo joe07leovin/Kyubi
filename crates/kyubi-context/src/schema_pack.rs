@@ -4,7 +4,6 @@ use regex::Regex;
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Read,
     num::NonZeroUsize,
     path::{Path as FsPath, PathBuf},
 };
@@ -211,33 +210,10 @@ pub struct Catalog {
 impl Catalog {
     /// Discover every regular TOML file under a total byte budget, without executing code.
     pub fn load(directory: &FsPath, limit: NonZeroUsize) -> Result<Self, ContextError> {
-        let mut files = std::fs::read_dir(directory)
-            .map_err(|_| invalid("directory", "cannot read schema directory"))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| invalid("directory", "cannot list schema directory"))?;
-        files.sort_by_key(|entry| entry.file_name());
         let mut packs = BTreeMap::new();
-        let mut remaining = limit.get();
-        for entry in files {
-            if entry.path().extension().and_then(|s| s.to_str()) != Some("toml") {
-                continue;
-            }
-            if !entry
-                .file_type()
-                .map_err(|_| invalid("directory", "cannot inspect schema file"))?
-                .is_file()
-            {
-                return Err(invalid("directory", "schema files must be regular files"));
-            }
-            let mut text = String::new();
-            std::fs::File::open(entry.path())
-                .map_err(|_| invalid("directory", "cannot open schema file"))?
-                .take((remaining as u64).saturating_add(1))
-                .read_to_string(&mut text)
-                .map_err(|_| invalid("directory", "cannot read schema file"))?;
-            remaining = remaining
-                .checked_sub(text.len())
-                .ok_or_else(|| invalid("directory", "schema byte budget exceeded"))?;
+        for text in crate::pack_files::read(directory, limit, "schema")
+            .map_err(|reason| invalid("directory", reason))?
+        {
             let pack: SchemaPack =
                 toml::from_str(&text).map_err(|_| invalid("pack", "invalid schema declaration"))?;
             if pack.id.is_empty() || packs.insert(pack.id.clone(), pack).is_some() {
@@ -391,6 +367,7 @@ impl Catalog {
 /// One captured schema; immutable and safe to share between readers.
 #[derive(Clone, Debug)]
 pub struct Engine {
+    naming: crate::naming_pack::Naming,
     /// Resolved metadata, including columns and declared roles.
     pub pack: SchemaPack,
     /// Complete active parent closure, for column applicability.
@@ -407,6 +384,7 @@ impl Engine {
     )]
     pub fn empty(limit: NonZeroUsize) -> Self {
         Self {
+            naming: Default::default(),
             pack: toml::from_str(include_str!("../../../context/schema/common.toml"))
                 .expect("valid neutral file metadata"),
             active: BTreeSet::new(),
@@ -538,6 +516,7 @@ impl Engine {
             return Err(invalid("topic_template", "publication template required"));
         }
         let engine = Self {
+            naming: Default::default(),
             pack,
             active,
             defaults,
@@ -562,7 +541,18 @@ impl Engine {
             &self.pack.roles,
             Some(&self.active),
         )
-        .map(|schema| schema.bind(&self.pack).with_defaults(&self.defaults))
+        .map(|schema| {
+            schema
+                .bind(&self.pack)
+                .with_defaults(&self.defaults)
+                .with_naming(self.naming.clone())
+        })
+    }
+    /// Attach naming data selected independently by composition.
+    #[must_use]
+    pub fn with_naming(mut self, naming: crate::naming_pack::Naming) -> Self {
+        self.naming = naming;
+        self
     }
     /// Captured defaults; no level has privileged treatment.
     pub fn defaults(&self) -> &BTreeMap<String, String> {
@@ -643,7 +633,8 @@ impl ContextResolver for Engine {
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| invalid(key, "required hierarchy component"))?;
             let segment = if rule.slug {
-                crate::mapping_suggest::suggest_segment_with_limit(raw, rule.max_bytes.get())
+                self.naming
+                    .normalize_field(key, raw, rule.max_bytes.get())
                     .ok_or_else(|| invalid(key, "cannot normalize component"))?
             } else {
                 raw.clone()

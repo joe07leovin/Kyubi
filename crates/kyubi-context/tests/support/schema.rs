@@ -17,6 +17,7 @@ pub fn engine(ids: &[&str]) -> Engine {
         ..Selection::default()
     })
     .unwrap()
+    .with_naming(naming())
 }
 pub fn schema() -> MappingSchema {
     let path =
@@ -31,6 +32,7 @@ pub fn schema() -> MappingSchema {
         .unwrap()
         .bind(&pack)
         .with_defaults(&BTreeMap::from([("site".into(), "pbg".into())]))
+        .with_naming(naming())
 }
 pub fn resolved(parts: [String; 6]) -> kyubi_context::context::ResolvedContext {
     use kyubi_context::context::ContextResolver;
@@ -40,4 +42,13 @@ pub fn resolved(parts: [String; 6]) -> kyubi_context::context::ResolvedContext {
         .zip(parts)
         .collect();
     engine(&["isa95"]).resolve(&fields, "test-address").unwrap()
+}
+
+pub fn naming() -> kyubi_context::naming_pack::Naming {
+    kyubi_context::naming_pack::Naming::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/naming"),
+        &["industrial".into()],
+        NonZeroUsize::new(1_048_576).unwrap(),
+    )
+    .unwrap()
 }

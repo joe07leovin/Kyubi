@@ -97,7 +97,6 @@ fn generate_rows(n: usize) -> Vec<RawMappingRow> {
                 display_name: address,
                 equipment_class: cls.to_owned(),
                 signal_property: String::new(),
-                instrument_tag: String::new(),
                 reason: format!("Pattern match #{i}"),
                 guessed: String::new(),
                 not_found: String::new(),

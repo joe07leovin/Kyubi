@@ -8,3 +8,6 @@ crates/kyubi-connectors/tests/fixtures/setup-pre-sdk-sharing.toml text eol=lf
 testdata/context-010/* -text whitespace=cr-at-eol
 testdata/context-010/*.bin binary
 testdata/context-010/*.xlsx binary
+
+# Naming captures also pin their exact pre-migration bytes across checkouts.
+testdata/context-011/*.json -text whitespace=cr-at-eol

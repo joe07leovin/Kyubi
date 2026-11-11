@@ -394,7 +394,10 @@ pub fn write_site_rules(rules: &[StoredRule]) -> Result<Vec<u8>, MappingCsvError
 
 /// Reads a naming-rules file written by [`write_site_rules`]. A line whose meaning or status is not
 /// one a rule can have is an error: nothing is applied on a guess.
-pub fn read_site_rules(bytes: &[u8]) -> Result<Vec<StoredRule>, MappingCsvError> {
+pub fn read_site_rules(
+    schema: &MappingSchema,
+    bytes: &[u8],
+) -> Result<Vec<StoredRule>, MappingCsvError> {
     let bytes = bytes.strip_prefix(BOM).unwrap_or(bytes);
     let mut reader = csv::ReaderBuilder::new().from_reader(bytes);
     let header = reader.headers()?.clone();
@@ -406,7 +409,7 @@ pub fn read_site_rules(bytes: &[u8]) -> Result<Vec<StoredRule>, MappingCsvError>
         let record = record?;
         let cell = |at: usize| record.get(at).unwrap_or_default().trim();
         let (Some(means), Some(status)) = (
-            RuleMeans::from_kind(cell(1), cell(2)),
+            RuleMeans::from_kind(cell(1), cell(2), schema),
             MappingStatus::parse(cell(3)),
         ) else {
             return Err(MappingCsvError::BadRule(cell(0).to_owned()));
@@ -432,22 +435,28 @@ mod tests {
             StoredRule {
                 rule: SiteRule {
                     contains: "TK, \"big\"".into(),
-                    means: RuleMeans::EquipmentClass("tank".into()),
+                    means: RuleMeans::new("equipment_class", "equipment class", "tank".into()),
                 },
                 status: MappingStatus::Confirmed,
             },
             StoredRule {
                 rule: SiteRule {
                     contains: "FIC".into(),
-                    means: RuleMeans::EngUnits("m3/h".into()),
+                    means: RuleMeans::new("uom", "eng. units", "m3/h".into()),
                 },
                 status: MappingStatus::Suggested,
             },
         ];
         let bytes = write_site_rules(&rules).unwrap();
-        assert_eq!(read_site_rules(&bytes).unwrap(), rules);
+        assert_eq!(
+            read_site_rules(&schema_fixture::schema(), &bytes).unwrap(),
+            rules
+        );
         assert!(matches!(
-            read_site_rules(b"tag contains,means,value,status\nx,sings,y,confirmed\n"),
+            read_site_rules(
+                &schema_fixture::schema(),
+                b"tag contains,means,value,status\nx,sings,y,confirmed\n"
+            ),
             Err(MappingCsvError::BadRule(_))
         ));
     }

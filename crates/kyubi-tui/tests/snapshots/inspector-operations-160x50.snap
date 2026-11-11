@@ -15,9 +15,9 @@ Disk usage · configured WAL volume───────────────
  Sources ───────────────────────────────── json                                                                       ──────────────────────────────────────────
    ● Up        batch-plc                   Session: Up                                                                                                          
    ● Up        idle-plc                    Observed: 0.0s ago                                                                                                   
-   ● Down      offline-plc                 Broker: 127.0.0.1:18830                                                                                              
+   ● Down      offline-plc                 Broker: fixture-destination                                                                                          
                                                                                                                                                                 
-                                           ACKNOWLEDGED PREFIX                                                                                                  
+                                           ACKNOWLEDGED PREFIX                                                        n                                         
                                            Position: 1248                                                                                                       
                                            Backlog: 2 raw records                                                                                               
                                            Last PUBACK: 4.00 ms                                                                                                 

@@ -11,7 +11,7 @@ pub enum Confidence {
     High,
     /// One part is missing, or the PLC gave no units.
     Medium,
-    /// Two or more parts are missing, or the tag looks like a spare or a diagnostic.
+    /// Several completeness requirements are missing, or exclusion was proposed.
     Low,
 }
 
@@ -26,53 +26,41 @@ impl Confidence {
     }
 }
 
-/// The parts a High tag has all of, by the words the workbook uses.
-fn parts_missing<'a>(row: &RawMappingRow, schema: &'a MappingSchema) -> Vec<&'a str> {
-    [
-        "area",
-        "unit",
-        "equipment",
-        "equipment_class",
-        "signal",
-        "signal_property",
-    ]
-    .into_iter()
-    .filter_map(|key| schema.naming().get(key))
-    .filter(|name| row.cell(name).is_empty())
-    .map(|name| schema.label(name))
-    .collect()
-}
-
-/// The confidence of the suggestions in `row` and why. `units_from_plc` is whether the PLC itself
-/// gave the engineering units; `suggest_no` is the reason the tag looks like a spare or a
-/// diagnostic, if it does.
+/// Assess captured fields in pack order; absence is explicit and never a naming fallback.
 pub fn assess(
     row: &RawMappingRow,
     units_from_plc: bool,
     suggest_no: Option<&str>,
     schema: &MappingSchema,
 ) -> (Confidence, String) {
-    if let Some(why) = suggest_no {
-        return (Confidence::Low, format!("{why} Suggest saying No."));
+    let naming = schema.namer();
+    if naming.data().fields.is_empty() {
+        return (Confidence::Low, "Naming is not configured.".into());
     }
-    let missing = parts_missing(row, schema);
+    if naming.data().confidence_fields.is_empty() {
+        return (Confidence::Low, "Confidence is not configured.".into());
+    }
+    let copy = &naming.data().wording;
+    if let Some(reason) = suggest_no {
+        return (Confidence::Low, copy.excluded.replace("{reason}", reason));
+    }
+    let missing: Vec<&str> = naming
+        .data()
+        .confidence_fields
+        .iter()
+        .filter(|field| naming.declares(field) && row.cell(field).is_empty())
+        .map(|field| schema.label(field))
+        .collect();
     match (missing.as_slice(), units_from_plc) {
-        ([], true) => (
-            Confidence::High,
-            "Area, process unit, equipment, machine type, signal and measures all matched known patterns, and the PLC gave the units."
-                .to_owned(),
-        ),
-        ([], false) => (
+        ([], true) => (Confidence::High, copy.complete.clone()),
+        ([], false) => (Confidence::Medium, copy.no_units.clone()),
+        ([_], _) => (
             Confidence::Medium,
-            "Every part matched a known pattern, but the PLC gave no units.".to_owned(),
+            copy.missing.replace("{fields}", &missing.join(", ")),
         ),
-        ([one], _) => (
-            Confidence::Medium,
-            format!("No known pattern matched for: {one}."),
-        ),
-        (several, _) => (
+        (_, _) => (
             Confidence::Low,
-            format!("No known pattern matched for: {}.", several.join(", ")),
+            copy.missing.replace("{fields}", &missing.join(", ")),
         ),
     }
 }

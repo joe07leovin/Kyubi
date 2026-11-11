@@ -24,7 +24,6 @@ fn make_row(i: usize, status: &str) -> RawMappingRow {
         tag_name: String::new(),
         equipment_class: "tank".into(),
         signal_property: String::new(),
-        instrument_tag: String::new(),
         reason: String::new(),
         guessed: String::new(),
         not_found: String::new(),

@@ -3,8 +3,9 @@ use crate::{RawMappingRow, mapping_schema::MappingSchema};
 use std::fmt;
 
 /// Human name normalization for open ontology labels and comparisons.
-pub fn normalise_part(value: &str) -> String {
-    crate::mapping_suggest::suggest_segment(value.trim())
+pub fn normalise_part(value: &str, naming: &crate::naming_pack::Naming) -> String {
+    naming
+        .normalize(value.trim(), usize::MAX)
         .unwrap_or_else(|| value.trim().to_lowercase())
 }
 /// One owning entity, including every pack-declared ancestor field.
@@ -110,7 +111,7 @@ mod tests {
     fn the_key_part_is_the_path_segment() {
         for text in ["TK 201", "Salts Area", "u200", "Größe"] {
             assert_eq!(
-                normalise_part(text),
+                normalise_part(text, &crate::test_schema::naming()),
                 crate::test_schema::schema().normalized("equipment", text),
                 "{text}"
             );
@@ -119,7 +120,13 @@ mod tests {
 
     #[test]
     fn an_unusable_part_is_compared_trimmed_and_lower_cased() {
-        assert_eq!(normalise_part(" ??? "), "???");
-        assert_eq!(normalise_part(" ÄÖ "), normalise_part("äö"));
+        assert_eq!(
+            normalise_part(" ??? ", &crate::test_schema::naming()),
+            "???"
+        );
+        assert_eq!(
+            normalise_part(" ÄÖ ", &crate::test_schema::naming()),
+            normalise_part("äö", &crate::test_schema::naming())
+        );
     }
 }

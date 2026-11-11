@@ -47,7 +47,7 @@ use kyubi_context::mapping_schema::{
     AllowedSource, Column, ColumnType, Group, MappingSchema, SchemaVersion, SchemaVersionError,
     Sheet, col,
 };
-use kyubi_context::mapping_suggest::{readable_name, suggest_segment};
+use kyubi_context::mapping_suggest::readable_name;
 use kyubi_context::schema_pack::Role;
 use rust_xlsxwriter::{
     Color, ConditionalFormatFormula, DataValidation, DataValidationErrorStyle, Format, Formula,
@@ -858,7 +858,13 @@ fn write_number_or_text(
 /// What a Tags cell shows for `column` of `row`, in the words a person uses: the status as its plain
 /// word, the signal as readable words, the engineering unit as people write it, a batch role by its
 /// display name (`none` as nothing). A value that is not one of these forms is shown as it is.
-fn shown(column: &Column, row: &RawMappingRow, units: &[Unit], roles: &[Role]) -> String {
+fn shown(
+    column: &Column,
+    row: &RawMappingRow,
+    units: &[Unit],
+    roles: &[Role],
+    naming: &kyubi_context::naming_pack::Naming,
+) -> String {
     let value = row.cell(&column.name);
     match column.allowed {
         AllowedSource::MappingStatus => MappingStatus::parse(value)
@@ -875,7 +881,12 @@ fn shown(column: &Column, row: &RawMappingRow, units: &[Unit], roles: &[Role]) -
                 }
             },
         ),
-        _ if column.name == col::SIGNAL && suggest_segment(value).as_deref() == Some(value) => {
+        _ if column.name == naming.data().targets.member
+            && naming
+                .normalize_field(&column.name, value, usize::MAX)
+                .as_deref()
+                == Some(value) =>
+        {
             readable_name(value)
         }
         _ if column.name == col::UOM => unit_display(units, value).to_owned(),
@@ -886,13 +897,21 @@ fn shown(column: &Column, row: &RawMappingRow, units: &[Unit], roles: &[Role]) -
 /// What a Tags cell holds for the stored row: the reverse of [`shown`]. A signal typed as words
 /// becomes its segment, a unit written as people write it becomes its code, a batch role's display
 /// name becomes its code. Text that is none of these is kept as typed, so the import can report it.
-fn stored(column: &Column, value: String, units: &[Unit], roles: &[Role]) -> String {
+fn stored(
+    column: &Column,
+    value: String,
+    units: &[Unit],
+    roles: &[Role],
+    naming: &kyubi_context::naming_pack::Naming,
+) -> String {
     match column.allowed {
         AllowedSource::Roles if !value.is_empty() => roles
             .iter()
             .find(|r| r.label.eq_ignore_ascii_case(&value) || r.id == value)
             .map_or(value, |r| r.id.clone()),
-        _ if column.name == col::SIGNAL => suggest_segment(&value).unwrap_or(value),
+        _ if column.name == naming.data().targets.member => naming
+            .normalize_field(&column.name, &value, usize::MAX)
+            .unwrap_or(value),
         _ if column.name == col::UOM => unit_code(units, &value).to_owned(),
         _ => value,
     }
@@ -1077,7 +1096,7 @@ fn write_tags(
     for (at, (row, tag)) in (FIRST_TAG_ROW..).zip(rows.iter().zip(&tags)) {
         sheet.write_string_with_format(at, 0, tag, &styles.tag)?;
         for (col_at, column) in (1u16..).zip(&columns) {
-            let value = shown(column, row, units, schema.roles());
+            let value = shown(column, row, units, schema.roles(), schema.namer());
             if column.name == col::CONFIDENCE {
                 // For filtering only: locked, with the reason as hover text.
                 if !value.is_empty() {
@@ -1217,12 +1236,16 @@ struct Machine {
 
 /// The distinct non-empty values of one column over a machine's rows, in order, joined: `Salts / Mixing`
 /// when the rows disagree, so the machine is not split in two.
-fn joined(rows: &[&RawMappingRow], cell: impl Fn(&RawMappingRow) -> &str) -> String {
+fn joined(
+    rows: &[&RawMappingRow],
+    cell: impl Fn(&RawMappingRow) -> &str,
+    schema: &MappingSchema,
+) -> String {
     let mut seen: Vec<&str> = Vec::new();
     for value in rows.iter().map(|r| cell(r)).filter(|v| !v.is_empty()) {
         if !seen
             .iter()
-            .any(|s| normalise_part(s) == normalise_part(value))
+            .any(|s| normalise_part(s, schema.namer()) == normalise_part(value, schema.namer()))
         {
             seen.push(value);
         }
@@ -1285,7 +1308,7 @@ fn machines(rows: &[RawMappingRow], schema: &MappingSchema) -> Vec<Machine> {
                     .summary()
                     .iter()
                     .filter_map(|column| column.field.as_ref())
-                    .map(|name| (name.clone(), joined(shown, |r| r.cell(name))))
+                    .map(|name| (name.clone(), joined(shown, |r| r.cell(name), schema)))
                     .collect(),
                 signals: members.len(),
                 confidence,
@@ -1618,12 +1641,15 @@ fn write_site_rules(
     let last = u32::try_from(rules.len())
         .unwrap_or(u32::MAX)
         .saturating_add(styles.policy.workbook_spare_rows.get() as u32 + 1);
-    let kinds = DataValidation::new()
-        .allow_list_strings(&kyubi_context::mapping_prefill::rule_kinds(schema))?
-        .ignore_blank(true)
-        .set_error_title("Not something a rule can say")?
-        .set_error_message(schema.text("rule_error"))?;
-    sheet.add_data_validation(1, 1, last, 1, &kinds)?;
+    let rule_kinds = kyubi_context::mapping_prefill::rule_kinds(schema);
+    if !rule_kinds.is_empty() {
+        let kinds = DataValidation::new()
+            .allow_list_strings(&rule_kinds)?
+            .ignore_blank(true)
+            .set_error_title("Not something a rule can say")?
+            .set_error_message(schema.text("rule_error"))?;
+        sheet.add_data_validation(1, 1, last, 1, &kinds)?;
+    }
     let answers = DataValidation::new()
         .allow_list_strings(&ANSWERS.map(MappingStatus::plain))?
         .ignore_blank(true)
@@ -1756,7 +1782,12 @@ fn write_technical(
         let suggested: Vec<String> = visible
             .iter()
             .filter(|c| row.is_guess(&c.name))
-            .map(|c| (c.name.as_str(), shown(c, row, units, schema.roles())))
+            .map(|c| {
+                (
+                    c.name.as_str(),
+                    shown(c, row, units, schema.roles(), schema.namer()),
+                )
+            })
             .filter(|(_, value)| !value.contains([';', '=']))
             .map(|(name, value)| format!("{name}={value}"))
             .collect();
@@ -2046,7 +2077,7 @@ fn read_tags(
                     Some(status) => status.as_str().to_owned(),
                     None => value,
                 },
-                _ => stored(column, value, units, schema.roles()),
+                _ => stored(column, value, units, schema.roles(), schema.namer()),
             };
             row.set_cell(&column.name, value);
         }
@@ -2083,8 +2114,9 @@ fn read_site_rules(
         let row = start_row + index + 1;
         let sheet_name = schema.text("rules_diagnostic");
         let means = text(1);
-        let means_value = RuleMeans::from_kind(&means, &text(2)).filter(|value| {
-            kyubi_context::mapping_prefill::rule_kinds(schema).contains(&value.kind())
+        let means_value = RuleMeans::from_kind(&means, &text(2), schema).filter(|value| {
+            schema.namer().data().fields.is_empty()
+                || kyubi_context::mapping_prefill::rule_kinds(schema).contains(&value.kind())
         });
         if means_value.is_none() {
             problems.push(format!(

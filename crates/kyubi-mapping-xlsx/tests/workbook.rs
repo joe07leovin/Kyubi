@@ -78,7 +78,6 @@ fn row(
             "tank".into()
         },
         signal_property: "level".into(),
-        instrument_tag: String::new(),
         reason: String::new(),
         guessed: String::new(),
         not_found: String::new(),
@@ -624,7 +623,7 @@ fn site_rules_round_trip_and_a_proposal_waits_for_a_yes() {
         RuleLine {
             rule: SiteRule {
                 contains: "SALZ".into(),
-                means: RuleMeans::Area("salts".into()),
+                means: RuleMeans::new("area", "area", "salts".into()),
             },
             status: MappingStatus::Confirmed,
             note: String::new(),
@@ -632,7 +631,7 @@ fn site_rules_round_trip_and_a_proposal_waits_for_a_yes() {
         RuleLine {
             rule: SiteRule {
                 contains: "v".into(),
-                means: RuleMeans::EquipmentClass("vessel".into()),
+                means: RuleMeans::new("equipment_class", "equipment class", "vessel".into()),
             },
             status: MappingStatus::Suggested,
             note: "Proposed: 5 corrected rows follow this pattern. Say Yes to use it.".into(),
@@ -707,7 +706,7 @@ fn site_rules_round_trip_and_a_proposal_waits_for_a_yes() {
     assert_eq!(good.rules[2].status, MappingStatus::Confirmed);
     assert_eq!(
         good.rules[2].rule.means,
-        RuleMeans::EquipmentClass("tank".into())
+        RuleMeans::new("equipment_class", "equipment class", "tank".into())
     );
 }
 

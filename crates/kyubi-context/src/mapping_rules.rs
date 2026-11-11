@@ -38,8 +38,6 @@ pub struct RawMappingRow {
     pub equipment_class: String,
     /// `signal_property` column: an ontology property (ONT-001).
     pub signal_property: String,
-    /// `instrument_tag` column: the ISA-5.1 tag, when the PLC tag contains one.
-    pub instrument_tag: String,
     /// `reason` column: why a row is `ignore`d, when the export wrote it that way.
     pub reason: String,
     /// `guessed` column: the cells the export pre-filled, as `column=value` pairs separated by
@@ -86,7 +84,6 @@ impl RawMappingRow {
             &self.signal_property,
             &self.display_name,
             &self.tag_name,
-            &self.instrument_tag,
             &self.reason,
             &self.guessed,
             &self.not_found,
@@ -196,7 +193,6 @@ impl RawMappingRow {
             col::TAG_NAME => &self.tag_name,
             col::EQUIPMENT_CLASS => &self.equipment_class,
             col::SIGNAL_PROPERTY => &self.signal_property,
-            col::INSTRUMENT_TAG => &self.instrument_tag,
             col::REASON => &self.reason,
             col::GUESSED => &self.guessed,
             col::NOT_FOUND => &self.not_found,
@@ -226,7 +222,6 @@ impl RawMappingRow {
             col::TAG_NAME => &mut self.tag_name,
             col::EQUIPMENT_CLASS => &mut self.equipment_class,
             col::SIGNAL_PROPERTY => &mut self.signal_property,
-            col::INSTRUMENT_TAG => &mut self.instrument_tag,
             col::REASON => &mut self.reason,
             col::GUESSED => &mut self.guessed,
             col::NOT_FOUND => &mut self.not_found,

@@ -47,11 +47,18 @@ packs = ["isa95"]
 [context.defaults]
 enterprise = "gis"
 site = "pbg"
+
+# Optional, independent selection of unapproved naming suggestions.
+[naming]
+directory = 'C:\Users\AnnaKozhushko\kyubi-demo\context\naming'
+packs = ["industrial"]
 ```
 
 Omit `[context]` to keep exact source addresses. To use the example hierarchy,
 copy the checkout's `context/schema` folder to the configured directory first.
 A company schema is another TOML pack in that directory, selected by its declared ID.
+Copy context/naming to its configured directory to enable the optional naming selection.
+Omit [naming] to propose no names; connecting a source does not approve suggestions.
 
 This is the collector configuration, not a complete source configuration. Install the
 reviewed source package, then create a pinned candidate with `kyubi connections

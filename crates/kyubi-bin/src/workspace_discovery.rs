@@ -242,7 +242,8 @@ fn merge(
                 .any(|key| &key.device == id && key.address.as_str() == address)
         })
     });
-    let rules = crate::mapping_export::read_stored_rules(&held.rules)?;
+    let rules =
+        crate::mapping_export::read_stored_rules(&channels.context.mapping_schema()?, &held.rules)?;
     let mut rows = crate::mapping_export::workspace_rows(
         &channels,
         id.as_str(),

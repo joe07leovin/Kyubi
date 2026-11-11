@@ -1,0 +1,9 @@
+{
+  "captured_from": "361952b6c3be44ce412b80267134c882d236c8c8",
+  "before_production_edits": true,
+  "cases": 34,
+  "sha256": {
+    "golden.json": "a0f8b0371f718034dfd432053ddc85eca8272914e3e1a4e58506193f2906188f",
+    "input.json": "92c03c2fad90ac4edfd6d24434d901f5db5187f7536279ce78ab10a37b626bc0"
+  }
+}

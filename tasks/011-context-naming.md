@@ -1,5 +1,5 @@
 # 011 — Context: naming as data (words, letters, tables leave the code)
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3a2. The pre-fill, suggester and confidence code hold no vocabulary; every
@@ -36,11 +36,16 @@ Check (rules.md env vars):
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
-Capture: before production edits, captured 34 demo/messy cases from 361952b into testdata/context-011/{input,golden,capture}.json.
-Evidence: golden SHA-256 a0f8b0371f718034dfd432053ddc85eca8272914e3e1a4e58506193f2906188f; capture harness ran successfully against unchanged production code.
-Blocked: Check requires zero batch matches, but Don't preserves schema-pack format including SchemaPack.batch_at; source transport batching also matches independently of naming vocabulary.
-Decision needed: allow structural batching/lifecycle and existing schema-format keys, reported separately, while requiring zero naming vocabulary; or revise the task's scope/acceptance gate explicitly.
-State: no production implementation edits, no commit/push or completion claim; capture and this task record retained locally for resume. Existing owner edits untouched.
+Commit: tag task-011-context-naming on this commit (main; base 50aa698).
+Changed: explicit bounded naming selection/immutable packs; arbitrary cells/rule kinds, field-specific character/letter overrides, consistent pack precedence; shared file discovery reused.
+Changed: template role/value and stored key neutral (store revision 2); instrument tag is a named cell; absent naming/assessment criteria stay uncertain; inactive rules retained unbound.
+Capture: all 34 pre-edit cases unchanged (original input/golden SHA-256 values verified); new JSON fixtures protected from checkout EOL conversion.
+Check output: cargo fmt --check + explicit changed-bin rustfmt PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
+Check output: exact eight-crate suite PASS (948 passed, 0 failed, 2 ignored/not run); adapter_agnostic PASS (1); native CLI company/no-naming export and both golden sets/old WAL PASS.
+Vocabulary: 0 production matches across all seven src roots, including the three naming modules; no whole-file exemptions (test items excluded).
+Geometry: 183 matching lines in kyubi-tui/src/{bulk_render,business_catalog,connection_setup,help,inspect,operate,presentation,render,run,settings_screen,shell,workspace_inspector,workspace_render}.rs, reviewed as Ratatui Rect/frame.area().
+Gate maintenance: two stale TUI fixture expectations aligned with unchanged rendering; terminal snapshot padding retained. Schema-pack format, dictionary behavior/data and sealed log unchanged.
+Safety/limits: owner WANT/ADR/rules edits, tools/local-demo.ps1, data, WALs and credentials untouched; old template store revisions refused without migration; other platforms/live I/O not exercised.
 
 ## Review
 Brief amended (2026-11-11), resume from the working tree: the `batch|phase|spare` grep was a

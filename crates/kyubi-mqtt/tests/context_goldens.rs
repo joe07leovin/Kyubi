@@ -30,6 +30,7 @@ fn engine() -> Engine {
         ..Default::default()
     })
     .unwrap()
+    .with_naming(schema_fixture::naming())
 }
 fn row() -> RawMappingRow {
     RawMappingRow {
@@ -189,3 +190,6 @@ fn no_schema_retains_exact_raw_identity_and_supports_both_publishers() {
             .is_empty()
     );
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

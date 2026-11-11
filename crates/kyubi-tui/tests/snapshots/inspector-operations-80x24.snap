@@ -6,7 +6,7 @@ In DELIVERY                                                                   �
  S json                                                                         
  █ Session: Up                                                                  
  3 Observed: 0.0s ago                                                           
-   Broker: 127.0.0.1:18830                                                      
+   Broker: fixture-destination                                                  
 WA                                                                            ──
  S ACKNOWLEDGED PREFIX                                                          
  ▁ Position: 1248                                                               
@@ -21,7 +21,7 @@ Di Ack observed: 0.0s ago                                                     s�
    Append and sync: 1.20 ms | worst 8.00 ms                                     
                                                                                 
    RUNTIME AUDIT                                                                
-                                 Broker: 127.0.0.1:18830                        
+                                 Broker: fixture-destination                    
                                  q quit  ? help  Tab sources  i info  j/k select
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD

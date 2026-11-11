@@ -16,7 +16,7 @@ pub struct TemplateField {
     /// Engineering unit. Conflicting nonempty target units require manual review.
     pub uom: String,
     /// Declared context role, if any.
-    pub batch_role: String,
+    pub role: String,
     /// Exact reviewed wire encoding; no implicit type conversion.
     pub encoding: PayloadEncoding,
 }
@@ -146,7 +146,7 @@ pub fn capture(
             signal: row.signal.clone(),
             measure: row.signal_property.clone(),
             uom: row.uom.clone(),
-            batch_role: workspace
+            role: workspace
                 .review()
                 .schema()
                 .role_field()
@@ -203,12 +203,12 @@ pub fn propose(
                 .iter()
                 .copied()
                 .filter(|r| {
-                    (!field.batch_role.is_empty()
+                    (!field.role.is_empty()
                         && workspace
                             .review()
                             .schema()
                             .role_field()
-                            .is_some_and(|name| r.cell(name) == field.batch_role))
+                            .is_some_and(|name| r.cell(name) == field.role))
                         || (!field.measure.is_empty()
                             && role_name(&r.signal_property) == role_name(&field.measure))
                 })
@@ -242,7 +242,7 @@ pub fn propose(
                 after.signal = field.signal.clone();
                 after.signal_property = field.measure.clone();
                 if let Some(name) = workspace.review().schema().role_field() {
-                    after.set_cell(name, field.batch_role.clone());
+                    after.set_cell(name, field.role.clone());
                 }
                 if !field.uom.is_empty() {
                     after.uom = field.uom.clone();

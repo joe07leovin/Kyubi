@@ -4,7 +4,7 @@
 //!
 //! The lists are the ones of ONT-001, loaded by the edge from `ontology/ont-001.json`. They carry
 //! every word the suggestions match against: each class and property has a list of synonyms (`temp`
-//! for temperature, `running` and `off` for state, `TK` for tank), each property may name its ISA-5.1
+//! for temperature, `running` and `off` for state, `TK` for tank), each property may name its classification-code
 //! first letter, and the units table says how people write a unit and what it measures. No keyword
 //! lists live in code: a new word is a new line in the file.
 
@@ -21,7 +21,7 @@ pub struct Term {
     pub name: String,
     /// Other ways a plant writes it: matched whole, ignoring case (`temp`, `tk`, `running`).
     pub synonyms: Vec<String>,
-    /// The ISA-5.1 first letter that means this property (`L` for level); properties only.
+    /// The classification-code first letter that means this property (`L` for level); properties only.
     pub isa_letter: Option<char>,
     /// The broader term of the same list this one is a kind of (`vessel` for `reactor`).
     pub parent: Option<String>,
@@ -88,7 +88,7 @@ impl Term {
         self
     }
 
-    /// The same term with this ISA-5.1 first letter.
+    /// The same term with this classification-code first letter.
     #[must_use]
     pub fn with_isa_letter(mut self, letter: char) -> Self {
         self.isa_letter = Some(letter);
@@ -246,7 +246,7 @@ impl Ontology {
         &self.units
     }
 
-    /// The property an ISA-5.1 first letter means, if a property names it.
+    /// The property an classification-code first letter means, if a property names it.
     pub fn measure_of_isa_letter(&self, letter: char) -> Option<&str> {
         self.properties
             .iter()
@@ -290,7 +290,7 @@ impl Ontology {
     }
 
     /// The property for a signal, if sure: its unit first, then its name (`Temperature`,
-    /// `LevelHigh`, `Running`), then the ISA-5.1 first letter of a tag such as `LT-101` or `FIC201`.
+    /// `LevelHigh`, `Running`), then the classification-code first letter of a tag such as `LT-101` or `FIC201`.
     pub fn suggest_property(&self, unit: Option<&str>, signal_name: &str) -> Option<String> {
         unit.and_then(|u| self.property_of_unit(u))
             .or_else(|| self.property_of_name(signal_name))
@@ -327,7 +327,7 @@ impl Ontology {
         })
     }
 
-    /// The ISA-5.1 first letter of an instrument tag: two to four capitals, then a separator or
+    /// The classification-code first letter of an instrument tag: two to four capitals, then a separator or
     /// digits (`LT-101`, `FIC201`). A name like `Level` or `Boolean` is not a tag.
     fn property_of_isa_tag(&self, name: &str) -> Option<&str> {
         let letters = name.chars().take_while(|c| c.is_ascii_alphabetic()).count();

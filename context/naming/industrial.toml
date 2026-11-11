@@ -1,0 +1,261 @@
+id = "industrial"
+function_letters = "ACDEGHIKLOQRSTVXYZ"
+code_min = 2
+code_max = 4
+object_max = 3
+number_suffix_max = 1
+groups = ["instruments","instrument","diag","diagnostics","batch","io","plant","system","spare","spares","misc","general"]
+plural_suffixes = ["s"]
+rule_fields = ["equipment_class","signal_property","uom","area","unit"]
+confidence_fields = ["area","unit","equipment","equipment_class","signal","signal_property"]
+[targets]
+object="equipment"
+class="equipment_class"
+member="signal"
+code="instrument_tag"
+property="signal_property"
+units="uom"
+role="batch_role"
+[wording]
+complete="Area, process unit, equipment, machine type, signal and measures all matched known patterns, and the PLC gave the units."
+no_units="Every part matched a known pattern, but the PLC gave no units."
+missing="No known pattern matched for: {fields}."
+excluded="{reason} Suggest saying No."
+exclusion_prefix="Suggest No: "
+[transliteration]
+"ä"="ae"
+"Ä"="ae"
+"æ"="ae"
+"Æ"="ae"
+"ö"="oe"
+"Ö"="oe"
+"ø"="oe"
+"Ø"="oe"
+"œ"="oe"
+"Œ"="oe"
+"ü"="ue"
+"Ü"="ue"
+"ß"="ss"
+"å"="aa"
+"Å"="aa"
+"þ"="th"
+"Þ"="th"
+"à"="a"
+"á"="a"
+"â"="a"
+"ã"="a"
+"ā"="a"
+"ă"="a"
+"ą"="a"
+"À"="a"
+"Á"="a"
+"Â"="a"
+"Ã"="a"
+"Ā"="a"
+"Ă"="a"
+"Ą"="a"
+"ç"="c"
+"ć"="c"
+"č"="c"
+"Ç"="c"
+"Ć"="c"
+"Č"="c"
+"ď"="d"
+"đ"="d"
+"ð"="d"
+"Ď"="d"
+"Đ"="d"
+"Ð"="d"
+"è"="e"
+"é"="e"
+"ê"="e"
+"ë"="e"
+"ē"="e"
+"ę"="e"
+"ě"="e"
+"È"="e"
+"É"="e"
+"Ê"="e"
+"Ë"="e"
+"Ē"="e"
+"Ę"="e"
+"Ě"="e"
+"ì"="i"
+"í"="i"
+"î"="i"
+"ï"="i"
+"ī"="i"
+"Ì"="i"
+"Í"="i"
+"Î"="i"
+"Ï"="i"
+"Ī"="i"
+"ł"="l"
+"Ł"="l"
+"ñ"="n"
+"ń"="n"
+"ň"="n"
+"Ñ"="n"
+"Ń"="n"
+"Ň"="n"
+"ò"="o"
+"ó"="o"
+"ô"="o"
+"õ"="o"
+"ō"="o"
+"ő"="o"
+"Ò"="o"
+"Ó"="o"
+"Ô"="o"
+"Õ"="o"
+"Ō"="o"
+"Ő"="o"
+"ř"="r"
+"Ř"="r"
+"ś"="s"
+"š"="s"
+"ş"="s"
+"Ś"="s"
+"Š"="s"
+"Ş"="s"
+"ť"="t"
+"ţ"="t"
+"Ť"="t"
+"Ţ"="t"
+"ù"="u"
+"ú"="u"
+"û"="u"
+"ū"="u"
+"ů"="u"
+"ű"="u"
+"Ù"="u"
+"Ú"="u"
+"Û"="u"
+"Ū"="u"
+"Ů"="u"
+"Ű"="u"
+"ý"="y"
+"ÿ"="y"
+"Ý"="y"
+"ź"="z"
+"ż"="z"
+"ž"="z"
+"Ź"="z"
+"Ż"="z"
+"Ž"="z"
+
+[[fields]]
+name="area"
+nearest=3
+patterns=["(?:area|zone|hall|building)[ _-]*[\\p{L}\\p{N}].*",".+[ _-](?:area|zone|hall|building)"]
+rule_kind="area"
+propose=true
+record=true
+
+[[fields]]
+name="unit"
+nearest=2
+patterns=["(?:unit|line|cell|train|u)[ _-]*[0-9].*"]
+rule_kind="process unit"
+propose=true
+record=true
+
+[[fields]]
+name="equipment"
+nearest=1
+patterns=[]
+propose=false
+record=true
+
+[[fields]]
+name="signal"
+nearest=0
+patterns=[]
+propose=false
+record=true
+
+[[fields]]
+name="instrument_tag"
+patterns=[]
+propose=false
+record=true
+
+[[fields]]
+name="equipment_class"
+patterns=[]
+rule_kind="equipment class"
+propose=true
+record=true
+
+[[fields]]
+name="signal_property"
+patterns=[]
+rule_kind="measures"
+propose=true
+record=true
+
+[[fields]]
+name="batch_role"
+patterns=[]
+propose=false
+record=true
+
+[[fields]]
+name="uom"
+patterns=[]
+rule_kind="eng. units"
+propose=false
+record=false
+
+[[relations]]
+key="equipment"
+values=["area", "unit"]
+
+[[relations]]
+key="unit"
+values=["area"]
+
+[[words]]
+field="batch_role"
+words=["batch", "batchid"]
+value="batch_id"
+
+[[words]]
+field="batch_role"
+words=["recipe"]
+value="recipe"
+
+[[words]]
+field="batch_role"
+words=["phase"]
+value="phase"
+
+[[words]]
+field="batch_role"
+words=["operation"]
+value="operation"
+
+[[words]]
+field="batch_role"
+words=["procedure"]
+value="procedure"
+
+[[exclusions]]
+words=["diag", "diagnostic", "diagnostics"]
+value="Looks like a diagnostic tag, not a process signal."
+
+[[exclusions]]
+words=["spare"]
+value="Looks like a spare tag with nothing connected."
+
+[[exclusions]]
+words=["counter"]
+value="Looks like a counter, not a process signal."
+
+[[exclusions]]
+words=["heartbeat"]
+value="Looks like a heartbeat tag, not a process signal."
+
+[[exclusions]]
+words=["watchdog"]
+value="Looks like a watchdog tag, not a process signal."
