@@ -1,5 +1,5 @@
 # 010 — Context engine: schema as data (ISA-95 becomes one pack)
-Status: BUILT
+Status: REDO
 
 ## Brief
 Goal: WANT.md Next #2a3a. Core knows no standard. Hierarchy, roles, columns and topics come from
@@ -43,12 +43,15 @@ Proof: shared pack contract covers shipped packs, company roles, inheritance/ali
 Problems: none outstanding in this Brief; verification is native Windows. Docker and ignored tests were not run. User data/WALs, credentials and tools/local-demo.ps1 untouched.
 
 ## Review
-Verdict: REDO (owner decision; not a real block — the E0432 moved to a new file each time).
-Fixes:
-1. Fix the last stale import: crates/kyubi-tui/tests/connection_setup.rs:865 (`kyubi_core::mapping_workspace`).
-2. Continue from the working tree as it is; do not restart. Finish every "Remaining" item: Brief
-   steps 3, 4, 5 and 6 in full. No partial slice.
-3. Run every Check line and report each one, including goldens against testdata/context-010/,
-   the company pack end to end, no-pack flow, old-WAL read and the vocabulary grep.
-4. rules.md #6 now says: same error in a different file is progress. Keep going on those.
-5. One commit at the end. Do not stage tools/local-demo.ps1 (rules.md #7).
+Verdict: REDO (r1). Checks pass here: fmt, clippy, 853 tests, goldens, grep. Production check,
+columns and egress are pack-driven. But the ISA engine was moved, not removed (rules.md #10):
+1. kyubi-context still holds vocabulary in code: `Standard` enum, `Standards`, `Group::standard`,
+   `Isa95Path`/`Isa95Segment`, `BatchRole`, `col::SITE/AREA/UNIT`, the old `check_mapping`. Delete
+   them; tests use packs. Levels and roles come only from the injected `Engine`.
+2. `RawMappingRow` has fixed `site/area/unit/batch_role` fields. Path and role cells become
+   pack-named cells; every reader (prefill, review filter, equipment, workspace kinds, xlsx summary,
+   TUI labels "Site"/"Area") takes names and headers from the pack.
+3. `MappingSchema::current()` compiles `mapping-format.toml` (ISA columns) into the engine and prod
+   code calls it. Remove it; the composition root injects the schema. No pack = neutral columns only.
+4. Widen the vocabulary grep to kyubi-context, kyubi-tui, kyubi-mapping-csv/xlsx src; must be empty.
+5. Keep goldens byte-identical and all Check lines passing. Prefill words stay as is (2a3a2).
