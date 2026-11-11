@@ -1,5 +1,5 @@
 # 010 — Context engine: schema as data (ISA-95 becomes one pack)
-Status: REDO
+Status: STUCK
 
 ## Brief
 Goal: WANT.md Next #2a3a. Core knows no standard. Hierarchy, roles, columns and topics come from
@@ -32,15 +32,14 @@ Check (rules.md env vars):
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
-Commit: task-010-context-schema (tag for this task's single commit).
-Changed: neutral core context types/port; mapping modules moved to kyubi-context; bounded folder-discovered schema packs.
-Changed: explicit pack injection, pack-driven columns/checks/workbook/diffs, neutral delivery projection, arbitrary model hierarchy; empty selection retains raw addresses.
-Check output: cargo fmt --check PASS; explicit changed-file rustfmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
-Check output: required seven-crate cargo test command PASS — 853 passed, 2 ignored (not run); cargo test -p kyubi-core --test adapter_agnostic PASS.
-Proof: pre-change CSV, workbook, topics and Sparkplug births byte-identical; old sealed records reopen in a real disposable WAL (mqtt/tests/context_goldens.rs).
-Proof: company pack and no-pack native workbook/check/import/activated-bundle/model/status flows PASS; host-to-publisher projection and destination-confirmation contract PASS.
-Proof: shared pack contract covers shipped packs, company roles, inheritance/alignment, aliases, invalid catalogs and no-pack; vocabulary grep has only test/support matches.
-Problems: none outstanding in this Brief; verification is native Windows. Docker and ignored tests were not run. User data/WALs, credentials and tools/local-demo.ps1 untouched.
+Commit: this task-only blocker record; previous implementation is tag task-010-context-schema, reviewed REDO below.
+Changed: no implementation edits in r1; checkout verified main at 945b2ca with the private Kyubi origin.
+Evidence: mapping_suggest.rs:95,98 contains the prefill dictionary literal ["area", "zone", "hall", "building"].
+Blocked: Review #4 requires an empty expanded vocabulary scan, while Brief Don't and Review #5 leave naming words for 2a3a2.
+Decision needed: exempt unchanged naming dictionary literals until 2a3a2, or expand this task to extract naming dictionaries into injected packs without changing outputs.
+Remaining: all five r1 review fixes; no legacy API removal or new completion claim has been made.
+Checks: read-only source inspection only this pass; previous implementation checks are historical, not r1 evidence.
+Safety: source, fixtures, user data/WALs, credentials and tools/local-demo.ps1 unchanged.
 
 ## Review
 Verdict: REDO (r1). Checks pass here: fmt, clippy, 853 tests, goldens, grep. Production check,
