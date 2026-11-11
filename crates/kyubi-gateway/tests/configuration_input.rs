@@ -22,7 +22,7 @@ fn fixture(root: &Path) -> Vec<u8> {
         "pki_dir": root.join("pki"), "kill_switch": root.join("kill"),
         "acknowledge_insecure_simulator": true,
         "broker_host": "127.0.0.1", "broker_port": 1883,
-        "gateway_user": "gateway", "password_env": "KYUBI_DISPOSABLE_PASSWORD",
+        "gateway_user": "gateway", "username": "env:KYUBI_DISPOSABLE_USERNAME", "password": "env:KYUBI_DISPOSABLE_PASSWORD",
         "requesters": ["requester"], "approvers": ["approver"],
         "points": [{
             "alias": "point", "device": "opc-plc",
@@ -470,6 +470,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     let mut gateway = OwnedChild(
         Command::new(env!("CARGO_BIN_EXE_kyubi-gateway"))
             .args(args)
+            .env("KYUBI_DISPOSABLE_USERNAME", "gateway")
             .env(
                 "KYUBI_DISPOSABLE_PASSWORD",
                 passwords["gateway"].as_str().unwrap(),

@@ -69,6 +69,8 @@ not a guarantee for arbitrary devices, networks or hardware.
 
 Task 004 retires the collector's native configuration and workspace dispatch.
 New and existing connection setup use the installed package's independent Setup
-session, and the application has no native SDK dependency. The package currently
-exposes anonymous login; username/X.509 login settings await the credentials
-roadmap. There is no fallback to the retired configuration.
+session, and the application has no native SDK dependency. The package supports anonymous login and optional `username`/`password` credential
+references in its manifest-v2/source-v4 declaration. The host resolves declared
+values and delivers them only in private Open; reconnect reuses the captured
+snapshot. Transport security is still required for username login. X.509 user
+login settings are outside this pass. There is no fallback to the retired configuration.

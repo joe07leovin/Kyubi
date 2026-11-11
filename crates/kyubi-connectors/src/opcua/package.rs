@@ -9,8 +9,8 @@ use super::{
 use crate::Clock as _;
 use async_trait::async_trait;
 use kyubi_core::adapter::{
-    AdapterManifest, EntryPoint, MANIFEST_FILE, PACKAGE_VERSION, PackageFile, ReadCapability,
-    ResourceKind, package_path,
+    AdapterManifest, CREDENTIAL_PACKAGE_VERSION, EntryPoint, MANIFEST_FILE, PackageFile,
+    ReadCapability, ResourceKind, package_path,
 };
 use kyubi_core::adapter_capabilities::{Browse as _, History as _, SetupContext};
 use kyubi_core::adapter_source::*;
@@ -46,11 +46,11 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid package inventory".into());
     }
     Ok(AdapterManifest {
-        format_version: PACKAGE_VERSION,
+        format_version: CREDENTIAL_PACKAGE_VERSION,
         id: ID.into(),
         version: env!("CARGO_PKG_VERSION").into(),
         publisher: "Kyubi local build; publisher claim requires independent verification".into(),
-        contract: "source-v3".into(),
+        contract: "source-v4".into(),
         protocols: vec!["opcua".into()],
         platforms: vec![format!(
             "{}-{}",
@@ -67,7 +67,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         ),
         setup: package_settings::declaration(ID)?,
         channel_setup: Some(package_settings::channel_declaration(ID)?),
-        credentials: Vec::new(),
+        credentials: package_settings::credential_declarations(ID)?,
         entry: EntryPoint::Native {
             artifact: artifact.clone(),
             arguments: vec![
@@ -106,6 +106,7 @@ struct Native {
     settings: Settings,
     response_bytes: NonZeroUsize,
     active: Option<Active>,
+    credentials: std::sync::Arc<kyubi_core::credentials::CredentialValues>,
 }
 impl Native {
     fn load(response_bytes: NonZeroUsize) -> Result<Self, String> {
@@ -147,12 +148,12 @@ impl Native {
         }
         let manifest: AdapterManifest =
             toml::from_str(&text).map_err(|_| "Invalid package manifest")?;
-        if manifest.contract != "source-v3"
+        if manifest.contract != "source-v4"
             || manifest.resources != ResourceKind::Signals
             || manifest.version != env!("CARGO_PKG_VERSION")
             || manifest.capabilities != capabilities()
             || manifest.protocols != ["opcua"]
-            || !manifest.credentials.is_empty()
+            || manifest.credentials != package_settings::credential_declarations(&manifest.id)?
             || serde_json::to_value(&manifest.setup).ok()
                 != serde_json::to_value(package_settings::declaration(&manifest.id)?).ok()
             || serde_json::to_value(&manifest.channel_setup).ok()
@@ -172,6 +173,7 @@ impl Native {
             manifest,
             response_bytes,
             active: None,
+            credentials: Default::default(),
         })
     }
 
@@ -265,7 +267,7 @@ impl Native {
                 protocols: vec![WireProtocol {
                     namespace: "opcua".into(),
                 }],
-                credentials: Vec::new(),
+                credentials: self.manifest.credentials.clone(),
             }),
             SourceOperation::Open {
                 connection,
@@ -281,10 +283,25 @@ impl Native {
                         .validate_channel_settings(channel)
                         .map_err(|_| SourceFailure::Configuration)?;
                 }
-                let device = self
+                let mut device = self
                     .settings
                     .device(&settings, &channels)
                     .map_err(|_| SourceFailure::Configuration)?;
+                let required = if matches!(device.identity, super::Identity::UserName { .. }) {
+                    self.manifest.credentials.as_slice()
+                } else {
+                    &[]
+                };
+                if self.credentials.len() != required.len()
+                    || required.iter().any(|field| {
+                        self.credentials
+                            .get(&field.field)
+                            .is_none_or(|value| value.expose().len() > field.value_max_bytes.get())
+                    })
+                {
+                    return Err(SourceFailure::Configuration);
+                }
+                device.credentials = self.credentials.clone();
                 let link;
                 self.active = Some(match purpose {
                     SourcePurpose::Collect => {
@@ -534,6 +551,20 @@ fn security_failure(error: kyubi_security::Error) -> SourceFailure {
 }
 #[async_trait]
 impl Backend for Native {
+    fn wire_version(&self) -> u32 {
+        CREDENTIAL_SOURCE_VERSION
+    }
+    fn open_credentials(
+        &mut self,
+        values: kyubi_core::credentials::CredentialValues,
+    ) -> Result<(), SourceFailure> {
+        if self.active.is_some() {
+            return Err(SourceFailure::Configuration);
+        }
+        self.credentials = std::sync::Arc::new(values);
+        Ok(())
+    }
+
     async fn handle(
         &mut self,
         operation: SourceOperation,

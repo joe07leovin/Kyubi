@@ -53,7 +53,7 @@ import-book file.xlsx --save` to continue in the TUI or `--yes` to apply. Use th
 same --config/--state prefix on every command. Applying requires run restart.
 
 To use your broker, generate with `--mqtt-port PORT`. It must allow the prepared
-local demo user `kyubi`; set KYUBI_MQTT_PASSWORD before `run`. The automatic
+local demo user `kyubi`; set KYUBI_MQTT_USERNAME=kyubi and KYUBI_MQTT_PASSWORD before `run`. The automatic
 rehearsal below creates its own private authenticated broker instead.
 
 ## Complete short rehearsal

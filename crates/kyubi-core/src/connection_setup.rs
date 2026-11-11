@@ -322,14 +322,7 @@ impl SetupField {
             SetupValueKind::Choice { options } => {
                 options.iter().any(|option| option.value == value)
             }
-            SetupValueKind::Reference => value.split_once(':').is_some_and(|(provider, name)| {
-                !provider.is_empty()
-                    && provider.bytes().all(|ch| {
-                        ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'-' || ch == b'_'
-                    })
-                    && !name.is_empty()
-                    && !name.chars().any(char::is_whitespace)
-            }),
+            SetupValueKind::Reference => crate::credentials::reference_parts(value).is_ok(),
         };
         if valid {
             Ok(())

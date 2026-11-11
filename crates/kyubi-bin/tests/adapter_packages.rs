@@ -345,6 +345,29 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
     let original_rules = b"retained legacy rule bytes";
     fs::write(root.join("state/site-rules.csv"), original_rules).unwrap();
     let package = candidate(root, "source-config-fixture");
+    // A credential-aware package is admitted without executing its inert artifact.
+    let manifest_file = package.join(MANIFEST_FILE);
+    let mut manifest: AdapterManifest =
+        toml::from_str(&fs::read_to_string(&manifest_file).unwrap()).unwrap();
+    manifest.format_version = kyubi_core::adapter::CREDENTIAL_PACKAGE_VERSION;
+    manifest.contract = "source-v4".into();
+    manifest.setup.fields.push(SetupField {
+        id: "token".into(),
+        label: "Token reference".into(),
+        help: "Optional reference".into(),
+        required: false,
+        max_bytes: NonZeroUsize::new(128).unwrap(),
+        kind: SetupValueKind::Reference,
+        default: None,
+    });
+    manifest
+        .credentials
+        .push(kyubi_core::credentials::CredentialDeclaration {
+            field: "token".into(),
+            purpose: kyubi_core::credentials::CredentialPurpose::Token,
+            value_max_bytes: NonZeroUsize::new(64).unwrap(),
+        });
+    fs::write(&manifest_file, toml::to_string(&manifest).unwrap()).unwrap();
     let reviewed: serde_json::Value = serde_json::from_str(&invoke(
         root,
         &["review", package.to_str().unwrap(), "--json"],
@@ -405,6 +428,23 @@ fn installed_source_candidate_commits_exact_revision_and_rejects_stale_or_change
         .values
         .insert("endpoint".into(), "fixture://offline".into());
     document.connections[0].policy.interval_ms = std::num::NonZeroU64::new(321).unwrap();
+    for reference in ["unknown:TEST_REFERENCE", "env:", "inline-private-value"] {
+        document.connections[0]
+            .settings
+            .values
+            .insert("token".into(), reference.into());
+        fs::write(&file, toml::to_string_pretty(&document).unwrap()).unwrap();
+        let error = connection(&["review", file.to_str().unwrap()], false);
+        if reference.starts_with("unknown:") {
+            assert!(error.contains(reference));
+        }
+        assert!(!error.contains("inline-private-value"));
+    }
+    // Review validates a registered reference without looking up its absent value.
+    document.connections[0].settings.values.insert(
+        "token".into(),
+        "env:KYUBI_TASK_006_ABSENT_DURING_REVIEW".into(),
+    );
     fs::write(&file, toml::to_string_pretty(&document).unwrap()).unwrap();
     let review = connection(&["review", file.to_str().unwrap()], true);
     let digest = review

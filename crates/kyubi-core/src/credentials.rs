@@ -4,13 +4,21 @@ use std::{collections::BTreeMap, num::NonZeroUsize};
 use zeroize::Zeroizing;
 
 /// Fixed failures never contain a reference value, password or provider exception.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CredentialError {
+    /// A validated reference identity, never a resolved value or provider diagnostic.
+    #[error("credential reference {reference}: {reason}")]
+    Resolution {
+        /// Validated reference identity; never an inline value.
+        reference: String,
+        /// Fixed provider failure category.
+        reason: Box<CredentialError>,
+    },
     /// Unsupported reference grammar/provider.
-    #[error("unsupported credential reference; use a declared env:NAME reference")]
+    #[error("unsupported credential reference; use a registered scheme:name reference")]
     Reference,
     /// Missing, empty or non-text provider value.
-    #[error("credential unavailable; check the declared environment reference")]
+    #[error("credential unavailable; check the declared reference")]
     Unavailable,
     /// Captured byte allowance exceeded.
     #[error("credential exceeds its declared byte budget")]
@@ -21,20 +29,28 @@ pub enum CredentialError {
 }
 
 /// Provider grammar is an immutable reference format, not deployment policy.
-pub fn environment_name(reference: &str) -> Result<&str, CredentialError> {
-    let name = reference
-        .strip_prefix("env:")
+pub fn reference_parts(reference: &str) -> Result<(&str, &str), CredentialError> {
+    let (scheme, name) = reference
+        .split_once(':')
         .ok_or(CredentialError::Reference)?;
-    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+    if scheme.is_empty()
+        || name.is_empty()
+        || !scheme
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        || name.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+    {
         return Err(CredentialError::Reference);
     }
-    Ok(name)
+    Ok((scheme, name))
 }
 
 /// Explicit use declared by a package; no certificate/private-key semantics inferred.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CredentialPurpose {
+    /// Adapter-owned login identity.
+    Username,
     /// Adapter-owned password authentication.
     Password,
     /// Adapter-owned bearer/API token authentication.
@@ -55,6 +71,7 @@ pub struct CredentialDeclaration {
 
 /// Non-persistent value; Debug is redacted and owned allocation clears on drop.
 /// Explicit exposure is only for native authentication or a bounded private encoder.
+#[derive(Clone, PartialEq, Eq)]
 pub struct SecretValue(Zeroizing<String>);
 impl SecretValue {
     /// Take ownership even on rejection so the supplied allocation is cleared.
@@ -83,7 +100,21 @@ pub type CredentialValues = BTreeMap<String, SecretValue>;
 
 /// Captured provider implementation is injected; no ambient lookup in core.
 pub trait CredentialProvider: Send + Sync {
+    /// Validate a reference without resolving its value or performing network I/O.
+    fn validate(&self, reference: &str) -> Result<(), CredentialError> {
+        reference_parts(reference).map(|_| ())
+    }
+
     /// Resolve one explicitly authorized reference under a required value-byte bound.
     fn resolve(&self, reference: &str, limit: NonZeroUsize)
     -> Result<SecretValue, CredentialError>;
+}
+
+/// Configuration decoding admits reference syntax, never an inline value.
+/// The injected provider then validates supported schemes before activation.
+pub fn deserialize_reference<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let reference = String::deserialize(d)?;
+    reference_parts(&reference)
+        .map_err(|_| serde::de::Error::custom("invalid credential reference"))?;
+    Ok(reference)
 }

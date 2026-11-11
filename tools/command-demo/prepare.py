@@ -35,10 +35,9 @@ def prepare(out, broker_port=18840, plc_port=50000):
     passwd.chmod(0o600)
     (out / "credentials.json").write_text(json.dumps(passwords))
     (out / "credentials.json").chmod(0o600)
-    (out / "env.sh").write_text(f"export KYUBI_MQTT_PASSWORD='{passwords['reader']}'\nexport KYUBI_GATEWAY_MQTT_PASSWORD='{passwords['gateway']}'\n")
+    (out / "env.sh").write_text(f"export KYUBI_MQTT_USERNAME=reader\nexport KYUBI_GATEWAY_MQTT_USERNAME=gateway\nexport KYUBI_MQTT_PASSWORD='{passwords['reader']}'\nexport KYUBI_GATEWAY_MQTT_PASSWORD='{passwords['gateway']}'\n")
     (out / "env.sh").chmod(0o600)
     (out / "kill-switch").write_text("off\n")
-    (out / "user").write_text("reader\n")
     acl = "user gateway\ntopic read kyubi-command/return-demo/+/+\ntopic write kyubi-result/return-demo/+\n\nuser reader\ntopic write kokonoe/#\ntopic write kokonoe-meta/#\ntopic write spBv1.0/#\ntopic read spBv1.0/plant/NCMD/return-demo\n"
     for user in ("consumer-a", "consumer-c"):
         acl += f"\nuser {user}\ntopic write kyubi-command/return-demo/{user}/request\ntopic read kyubi-result/return-demo/{user}\n"
@@ -60,8 +59,8 @@ sparkplug_edge_node = "return-demo"
 host = "127.0.0.1"
 port = {broker_port}
 [kokonoe.credentials]
-username_file = {q(str(out/'user'))}
-password_env = "KYUBI_MQTT_PASSWORD"
+username = "env:KYUBI_MQTT_USERNAME"
+password = "env:KYUBI_MQTT_PASSWORD"
 ''')
     import runpy
     runpy.run_path(str(ROOT / "tools/package_demo.py"))["append"](out / "channels.toml", "opc-plc", {
@@ -76,7 +75,8 @@ acknowledge_insecure_simulator = true
 broker_host = "127.0.0.1"
 broker_port = {broker_port}
 gateway_user = "gateway"
-password_env = "KYUBI_GATEWAY_MQTT_PASSWORD"
+username = "env:KYUBI_GATEWAY_MQTT_USERNAME"
+password = "env:KYUBI_GATEWAY_MQTT_PASSWORD"
 requesters = ["consumer-a", "consumer-c"]
 approvers = ["operator-b"]
 [[points]]

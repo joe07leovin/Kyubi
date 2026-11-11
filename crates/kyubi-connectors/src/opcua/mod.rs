@@ -64,9 +64,9 @@ pub use config::{
     Browse, ConfigError, ConfigWarning, DELIVERY_QUEUE_FLOOR, DELIVERY_QUEUE_MARGIN,
     DeliveryQueuePolicy, DeliveryQueueSize, EndpointUrl, Identity, InsecureAcknowledged, Jitter,
     MAX_KEEP_ALIVE_COUNT, MIN_DEAD_SESSION_MS, MIN_LIFETIME_COUNT, OpcUaChannel, OpcUaConfig,
-    OpcUaDevice, OpcUaDeviceBuilder, OpcUaSection, PasswordSource, Policy, PolicyChoice, Problem,
-    QUEUE_SIZE_CAP, QueueSizeOrigin, Reconnect, Security, Timeouts, delivery_queue_minimum,
-    queue_size_for, values_per_publish,
+    OpcUaDevice, OpcUaDeviceBuilder, OpcUaSection, Policy, PolicyChoice, Problem, QUEUE_SIZE_CAP,
+    QueueSizeOrigin, Reconnect, Security, Timeouts, delivery_queue_minimum, queue_size_for,
+    values_per_publish,
 };
 pub use history::{HistoryEnd, HistoryError, RawHistory, RawHistoryQuery};
 pub use history_support::{HistoryCapabilities, classify as classify_history_support};

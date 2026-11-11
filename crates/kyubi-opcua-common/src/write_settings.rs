@@ -183,7 +183,7 @@ mod tests {
             field.id.as_str(),
             "sdk_publish_timeout_ms" | "sdk_min_publish_interval_ms"
         )));
-        let base = "[edge]\nid='write-policy-check'\n[kokonoe]\npassword_env='NEVER_RESOLVE'\n";
+        let base = "[edge]\nid='write-policy-check'\n[kokonoe]\npassword='env:NEVER_RESOLVE'\n";
         let mut requested = owner.read(base).unwrap();
         requested
             .values
@@ -194,8 +194,8 @@ mod tests {
         let overlay = owner.overlay(base, &requested).unwrap();
         assert_eq!(owner.read(&overlay).unwrap(), requested);
         assert_eq!(
-            toml::from_str::<toml::Value>(&overlay).unwrap()["kokonoe"]["password_env"].as_str(),
-            Some("NEVER_RESOLVE")
+            toml::from_str::<toml::Value>(&overlay).unwrap()["kokonoe"]["password"].as_str(),
+            Some("env:NEVER_RESOLVE")
         );
         let captured = WriteSettings::from_draft(&requested).unwrap();
         assert_eq!(captured.disconnect_timeout_ms, 7);

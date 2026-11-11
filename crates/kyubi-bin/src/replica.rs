@@ -152,7 +152,11 @@ pub(crate) async fn import(
     Ok(receipt)
 }
 
-pub(crate) fn run_command(config: &Path, directory: &Path) -> anyhow::Result<()> {
+pub(crate) fn run_command(
+    config: &Path,
+    directory: &Path,
+    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+) -> anyhow::Result<()> {
     let policy = policy(config)?;
     let reader = open(directory, policy)?;
     let channels = crate::workspace::load(config)?;
@@ -186,6 +190,7 @@ pub(crate) fn run_command(config: &Path, directory: &Path) -> anyhow::Result<()>
         &edge,
         config,
     )
+    .with_credentials(credentials)?
     .with_policy(policy.publishing)
     .with_positions(positions.clone());
     // Existing file lock prevents two replay processes racing the same positions.

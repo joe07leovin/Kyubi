@@ -308,6 +308,7 @@ pub(crate) struct Watch {
     pub readiness_timeout: Duration,
     publication: Option<crate::run_kokonoe::Pinned>,
     publishing: kyubi_core::configuration::PublishingPolicy,
+    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
 }
 impl Watch {
     pub fn observe_publication(&mut self) {
@@ -316,7 +317,12 @@ impl Watch {
                 .observed(self.metrics.clone())
         });
     }
-    pub fn new(config: &Path, edge: EdgeId, configured: Vec<SourceChannel>) -> Result<Self> {
+    pub fn new(
+        config: &Path,
+        edge: EdgeId,
+        configured: Vec<SourceChannel>,
+        credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    ) -> Result<Self> {
         let store = crate::state::store(config);
         let active = crate::workspace::load(config)?;
         let definitions = active
@@ -326,6 +332,7 @@ impl Watch {
         let publishing = crate::settings::existing(config)?
             .map_or_else(Default::default, |s| s.policy.publishing);
         Ok(Self {
+            credentials: credentials.clone(),
             publishing,
             config: config.into(),
             metrics: Arc::default(),
@@ -364,6 +371,7 @@ impl Watch {
                                 &edge,
                                 config,
                             )
+                            .with_credentials(credentials.clone())?
                             .with_policy(publishing),
                         )
                     })
@@ -434,9 +442,12 @@ impl Watch {
             })
             .transpose()?
             .map(|p| {
-                p.with_policy(self.publishing)
-                    .observed(self.metrics.clone())
-            });
+                p.with_credentials(self.credentials.clone()).map(|p| {
+                    p.with_policy(self.publishing)
+                        .observed(self.metrics.clone())
+                })
+            })
+            .transpose()?;
         ensure!(
             Snapshot::capture(&self.config, &self.store)? == *candidate,
             "candidate changed during validation"
@@ -765,8 +776,13 @@ mod tests {
         );
         assert_eq!(watch.snapshot, old_snapshot);
         assert_eq!(watch.restart_settings, old_settings);
-        let restarted =
-            Watch::new(&watch.config, watch.edge.clone(), watch.configured.clone()).unwrap();
+        let restarted = Watch::new(
+            &watch.config,
+            watch.edge.clone(),
+            watch.configured.clone(),
+            watch.credentials.clone(),
+        )
+        .unwrap();
         assert_eq!(
             restarted.restart_settings[kyubi_ingest_json::server_settings::OWNER_ID].values["header_max_bytes"],
             "256"
@@ -784,7 +800,13 @@ mod tests {
             use kyubi_core::configuration::ConfigurationRepository;
             let (_dir, old) = fixture();
             crate::settings::load(&old.config).unwrap();
-            let watch = Watch::new(&old.config, old.edge.clone(), old.configured.clone()).unwrap();
+            let watch = Watch::new(
+                &old.config,
+                old.edge.clone(),
+                old.configured.clone(),
+                old.credentials.clone(),
+            )
+            .unwrap();
             let before = watch.snapshot.clone();
             let mut db = kyubi_config::Database::open(
                 &crate::settings::path(&watch.config),
@@ -918,7 +940,13 @@ log_dir={:?}
         std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
         let channels = crate::workspace::load(&config).unwrap();
         let configured = crate::workspace::sources(&channels);
-        let watch = Watch::new(&config, EdgeId::new("test-edge").unwrap(), configured).unwrap();
+        let watch = Watch::new(
+            &config,
+            EdgeId::new("test-edge").unwrap(),
+            configured,
+            Arc::new(crate::credential_tests::provider()),
+        )
+        .unwrap();
         (dir, watch)
     }
     fn mapping(watch: &Watch, signal: &str) {

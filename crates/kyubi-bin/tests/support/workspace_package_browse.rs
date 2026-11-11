@@ -118,6 +118,7 @@ fn package_workspace_browse_uses_entry_host_preserves_edits_and_retains_omitted_
             &config,
             load_for_edit(&config).unwrap().edge_id(None).unwrap(),
             backend.policy,
+            Arc::new(crate::credential_tests::provider()),
         )
         .unwrap(),
     );

@@ -5,7 +5,7 @@ use crate::{
     observation::Observations,
     wire,
 };
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Result, anyhow, ensure};
 use kyubi_command::{
     CommandCoordinator, CommandState, LedgerLimits, NativeWrite, NotSentReason, Receipt,
     WriteDriver, WriteOutcome, WriteTimeout,
@@ -101,13 +101,18 @@ impl Shared {
 pub(crate) async fn run(
     config: Config,
     settings: kyubi_core::configuration::ConfigurationPolicy,
+    credentials: &dyn kyubi_core::credentials::CredentialProvider,
 ) -> Result<()> {
     settings.validate()?;
     let policy = settings.gateway;
     let digest = config.digest()?;
-    let password = std::env::var(&config.password_env)
-        .context("gateway broker password environment missing")?;
-    ensure!(!password.is_empty(), "empty broker password");
+    let (username, password) = config.credentials(
+        credentials,
+        settings
+            .runtime
+            .runtime_input_max_bytes
+            .min(std::num::NonZeroUsize::from(std::num::NonZeroU16::MAX)),
+    )?;
     let cfg = WalConfig::builder(
         &config.write_dir,
         LogId::write(EdgeId::new(&config.edge)?),
@@ -133,8 +138,8 @@ pub(crate) async fn run(
         &config.broker_host,
         config.broker_port,
         &format!("{}-gateway", config.edge),
-        &config.gateway_user,
-        &password,
+        username.expose(),
+        password.expose(),
         &config.edge,
     )
     .await?;

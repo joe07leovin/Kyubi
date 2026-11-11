@@ -52,6 +52,7 @@ fn read(config: &Path, file: &Path) -> Result<(SourceCandidate, String)> {
 fn review(
     config: &Path,
     file: &Path,
+    credentials: &dyn kyubi_core::credentials::CredentialProvider,
 ) -> Result<(
     kyubi_integration::sources::Review,
     Vec<kyubi_config::installed_sources::Launch>,
@@ -76,6 +77,19 @@ fn review(
         policy.admission.max_capacity,
     )
     .map_err(anyhow::Error::msg)?;
+    for launch in &launches {
+        for requirement in &launch.package.manifest.credentials {
+            if let Some(reference) = launch
+                .connection
+                .settings
+                .values
+                .get(&requirement.field)
+                .filter(|value| !value.is_empty())
+            {
+                credentials.validate(reference)?;
+            }
+        }
+    }
     Ok((review, launches, text))
 }
 fn show(
@@ -301,6 +315,7 @@ async fn probe(
 pub(crate) fn command(
     config: &Path,
     args: &crate::cli::ConnectionsCommand,
+    credentials: &dyn kyubi_core::credentials::CredentialProvider,
     build: impl FnOnce(
         &Path,
         kyubi_core::EdgeId,
@@ -406,14 +421,14 @@ pub(crate) fn command(
             );
         }
         ConnectionsCommand::Review { file } => {
-            let (review, launches, _) = review(config, file)?;
+            let (review, launches, _) = review(config, file, credentials)?;
             show(&review, &launches);
         }
         ConnectionsCommand::Test {
             file,
             trust_runtime,
         } => {
-            let (_, launches, _) = review(config, file)?;
+            let (_, launches, _) = review(config, file, credentials)?;
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?
@@ -425,7 +440,7 @@ pub(crate) fn command(
             cursor,
             trust_runtime,
         } => {
-            let (_, launches, _) = review(config, file)?;
+            let (_, launches, _) = review(config, file, credentials)?;
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?
@@ -445,7 +460,7 @@ pub(crate) fn command(
             trust_runtime,
             by,
         } => {
-            let (planned, mut launches, text) = review(config, file)?;
+            let (planned, mut launches, text) = review(config, file, credentials)?;
             let launch = launches
                 .drain(..)
                 .find(|launch| &launch.connection.id == id)
@@ -492,7 +507,7 @@ pub(crate) fn command(
                         ensure!(expected==&binding,"Preparation/candidate/policy changed; review again");
                         let store=crate::state::store(config);
                         let _lock=crate::mapping_export::lock_destination(&store)?;
-                        let (current,_,current_text)=review(config,file)?;
+                        let (current,_,current_text)=review(config,file,credentials)?;
                         ensure!(current.digest==planned.digest && current_text==text
                             && crate::settings::effective(config)?==policy,
                             "Workspace, candidate or policy changed during review; review again");
@@ -526,7 +541,7 @@ pub(crate) fn command(
                 let _lock = crate::mapping_export::lock_destination(&store)?;
                 crate::mapping_commit::reconcile(&store, &mut std::io::stderr())?;
             }
-            let (approved, launches, text) = review(config, file)?;
+            let (approved, launches, text) = review(config, file, credentials)?;
             ensure!(
                 &approved.digest == confirm,
                 "Candidate/configuration/runtime changed; review again"
@@ -535,7 +550,7 @@ pub(crate) fn command(
                 .enable_all()
                 .build()?
                 .block_on(probe(config, launches, *trust_runtime, None, build))?;
-            let (final_review, _, final_text) = review(config, file)?;
+            let (final_review, _, final_text) = review(config, file, credentials)?;
             ensure!(
                 final_review.digest == approved.digest && final_text == text,
                 "Candidate, package or runtime changed during testing; review again"

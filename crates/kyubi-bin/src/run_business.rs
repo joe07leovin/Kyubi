@@ -15,7 +15,8 @@ use tokio_util::sync::CancellationToken;
 #[serde(deny_unknown_fields)]
 struct ProfileFile {
     bind: std::net::SocketAddr,
-    token_env: String,
+    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    token: String,
     sources: Vec<Source>,
     capacity: usize,
 }
@@ -28,12 +29,14 @@ struct Source {
 pub(crate) struct Profile {
     profile: ProfileFile,
     settings: kyubi_ingest_json::server_settings::JsonIngressSettings,
+    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
 }
 impl Profile {
     pub fn read(
         path: &Path,
         settings: &kyubi_core::configuration::ConfigurationPolicy,
         adapter_settings: kyubi_ingest_json::server_settings::JsonIngressSettings,
+        credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
     ) -> Result<Self> {
         let bytes = crate::adapter_settings::read(path, settings.runtime.runtime_input_max_bytes)?;
         adapter_settings.validate().map_err(anyhow::Error::msg)?;
@@ -48,14 +51,10 @@ impl Profile {
             "business index capacity must fit the configured admission budget"
         );
         ensure!(
-            !value.token_env.is_empty()
-                && value.token_env.len() <= adapter_settings.secret_ref_max_bytes as usize
-                && value
-                    .token_env
-                    .bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'),
+            value.token.len() <= adapter_settings.secret_ref_max_bytes as usize,
             "invalid ingress secret reference"
         );
+        credentials.validate(&value.token)?;
         adapter_settings
             .validate_sources(
                 value
@@ -67,6 +66,7 @@ impl Profile {
         Ok(Self {
             profile: value,
             settings: adapter_settings,
+            credentials,
         })
     }
     pub fn capacity(&self) -> usize {
@@ -78,11 +78,7 @@ impl Profile {
     ) -> Result<(tokio::net::TcpListener, kyubi_ingest_json::server::Policy)> {
         let limit = std::num::NonZeroUsize::new(kyubi_ingest_json::server::maximum_token_bytes())
             .ok_or_else(|| anyhow!("invalid ingress credential byte allowance"))?;
-        let token = kyubi_core::credentials::CredentialProvider::resolve(
-            &kyubi_security::credentials::EnvironmentCredentials,
-            &format!("env:{}", self.profile.token_env),
-            limit,
-        )?;
+        let token = self.credentials.resolve(&self.profile.token, limit)?;
         let policy = kyubi_ingest_json::server::Policy::new_with_credential(
             token,
             self.profile
@@ -101,6 +97,7 @@ impl Profile {
 pub(crate) fn probe_settings(
     _config: &Path,
     _channels: &crate::channels::Channels,
+    _provider: &dyn kyubi_core::credentials::CredentialProvider,
 ) -> Result<String> {
     Ok("Declared ingress limits validated. No listener was opened, credential resolved or connection tested. Start the collector with an explicit local ingress profile after restart.".into())
 }
@@ -220,40 +217,87 @@ mod tests {
         use std::num::NonZeroUsize;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("profile.json");
-        let body = br#"{"bind":"127.0.0.1:0","token_env":"KYUBI_DISPOSABLE_NOT_RESOLVED","sources":[{"scope":"cmms","instance":"test"}],"capacity":1000001}"#;
+        let body = br#"{"bind":"127.0.0.1:0","token":"env:KYUBI_DISPOSABLE_NOT_RESOLVED","sources":[{"scope":"cmms","instance":"test"}],"capacity":1000001}"#;
         std::fs::write(&path, body).unwrap();
         let mut policy = crate::settings::bootstrap();
-        assert!(Profile::read(&path, &policy, Default::default()).is_err());
+        assert!(
+            Profile::read(
+                &path,
+                &policy,
+                Default::default(),
+                Arc::new(crate::credential_tests::provider())
+            )
+            .is_err()
+        );
         policy.admission.max_capacity = NonZeroUsize::new(1_000_001).unwrap();
         policy.validate().unwrap();
         assert_eq!(
-            Profile::read(&path, &policy, Default::default())
-                .unwrap()
-                .capacity(),
+            Profile::read(
+                &path,
+                &policy,
+                Default::default(),
+                Arc::new(crate::credential_tests::provider())
+            )
+            .unwrap()
+            .capacity(),
             1_000_001
         );
         policy.runtime.runtime_input_max_bytes = NonZeroUsize::new(body.len() - 1).unwrap();
-        assert!(Profile::read(&path, &policy, Default::default()).is_err());
+        assert!(
+            Profile::read(
+                &path,
+                &policy,
+                Default::default(),
+                Arc::new(crate::credential_tests::provider())
+            )
+            .is_err()
+        );
         policy.runtime.runtime_input_max_bytes = NonZeroUsize::new(body.len()).unwrap();
-        assert!(Profile::read(&path, &policy, Default::default()).is_ok());
+        assert!(
+            Profile::read(
+                &path,
+                &policy,
+                Default::default(),
+                Arc::new(crate::credential_tests::provider())
+            )
+            .is_ok()
+        );
         let ref_limit = kyubi_ingest_json::server_settings::JsonIngressSettings {
             secret_ref_max_bytes: 1,
             ..Default::default()
         };
         assert!(
-            Profile::read(&path, &policy, ref_limit)
-                .err()
-                .unwrap()
-                .to_string()
-                .contains("secret reference")
-        );
-
-        assert!(Profile::read(dir.path(), &policy, Default::default()).is_err());
-        std::fs::write(&path, br#"{"token_env":"PRIVATE_SUBMITTED_VALUE",broken}"#).unwrap();
-        let error = Profile::read(&path, &policy, Default::default())
+            Profile::read(
+                &path,
+                &policy,
+                ref_limit,
+                Arc::new(crate::credential_tests::provider())
+            )
             .err()
             .unwrap()
-            .to_string();
+            .to_string()
+            .contains("secret reference")
+        );
+
+        assert!(
+            Profile::read(
+                dir.path(),
+                &policy,
+                Default::default(),
+                Arc::new(crate::credential_tests::provider())
+            )
+            .is_err()
+        );
+        std::fs::write(&path, br#"{"token":"PRIVATE_SUBMITTED_VALUE",broken}"#).unwrap();
+        let error = Profile::read(
+            &path,
+            &policy,
+            Default::default(),
+            Arc::new(crate::credential_tests::provider()),
+        )
+        .err()
+        .unwrap()
+        .to_string();
         assert!(!error.contains("PRIVATE_SUBMITTED_VALUE"));
         assert!(!dir.path().join("raw").exists());
     }
@@ -613,5 +657,37 @@ mod configurable_deadline_tests {
         );
         stop.cancel();
         server.await.unwrap().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod credential_provider_tests {
+    use super::*;
+    #[tokio::test]
+    async fn ingress_uses_the_registered_provider_before_binding() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("ingress.json");
+        std::fs::write(&path, r#"{"bind":"127.0.0.1:0","token":"test:token","sources":[{"scope":"cmms","instance":"fixture"}],"capacity":1}"#).unwrap();
+        let settings = crate::settings::bootstrap();
+        let profile = Profile::read(
+            &path,
+            &settings,
+            Default::default(),
+            Arc::new(crate::credential_tests::provider()),
+        )
+        .unwrap();
+        let (listener, _) = profile.bind_with_limits(settings.ingress).await.unwrap();
+        assert!(listener.local_addr().unwrap().ip().is_loopback());
+        let error = Profile::read(
+            &path,
+            &settings,
+            Default::default(),
+            Arc::new(kyubi_security::credentials::Resolver::environment()),
+        )
+        .err()
+        .unwrap()
+        .to_string();
+        assert!(error.contains("test:token"));
+        assert!(!error.contains(crate::credential_tests::CANARY));
     }
 }

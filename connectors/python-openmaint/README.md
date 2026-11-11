@@ -113,7 +113,7 @@ For one reviewed snapshot traversal, add a delivery section to the same file:
 [delivery]
 outbox = "/absolute/path/to/openmaint-outbox.db"
 ingress = "127.0.0.1:18840"
-ingress_token_env = "KYUBI_BUSINESS_TOKEN"
+ingress_token = "env:KYUBI_BUSINESS_TOKEN"
 timeout_ms = 60000
 ```
 

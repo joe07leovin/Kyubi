@@ -3,16 +3,106 @@ use kyubi_core::{connection_setup::SetupDraft, credentials::*};
 use std::num::NonZeroUsize;
 
 /// Resolve only an explicitly declared environment reference in the parent process.
-pub struct EnvironmentCredentials;
+struct EnvironmentCredentials;
 impl CredentialProvider for EnvironmentCredentials {
+    fn validate(&self, reference: &str) -> Result<(), CredentialError> {
+        let (_, name) = reference_parts(reference)?;
+        if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(CredentialError::Reference);
+        }
+        Ok(())
+    }
+
     fn resolve(
         &self,
         reference: &str,
         limit: NonZeroUsize,
     ) -> Result<SecretValue, CredentialError> {
-        let name = environment_name(reference)?;
+        let (_, name) = reference_parts(reference)?;
+        self.validate(reference)?;
         let value = std::env::var(name).map_err(|_| CredentialError::Unavailable)?;
         SecretValue::new(value, limit)
+    }
+}
+
+/// Scheme dispatch belongs here; consumers only see CredentialProvider.
+/// Providers receive the validated reference, and cannot supply diagnostic strings.
+#[derive(Default)]
+pub struct Resolver {
+    providers: std::collections::BTreeMap<String, std::sync::Arc<dyn CredentialProvider>>,
+}
+impl Resolver {
+    /// Composition chooses the initially supported provider; no fallback is installed.
+    pub fn environment() -> Self {
+        Self {
+            providers: [(
+                "env".into(),
+                std::sync::Arc::new(EnvironmentCredentials)
+                    as std::sync::Arc<dyn CredentialProvider>,
+            )]
+            .into(),
+        }
+    }
+    /// Duplicate registrations are errors; deployment cannot silently replace a provider.
+    pub fn register(
+        &mut self,
+        scheme: &str,
+        provider: std::sync::Arc<dyn CredentialProvider>,
+    ) -> Result<(), CredentialError> {
+        reference_parts(&format!("{scheme}:name"))?;
+        if self.providers.contains_key(scheme) {
+            return Err(CredentialError::Declaration);
+        }
+        self.providers.insert(scheme.into(), provider);
+        Ok(())
+    }
+    fn provider(&self, reference: &str) -> Result<&dyn CredentialProvider, CredentialError> {
+        let (scheme, _) = reference_parts(reference)?;
+        self.providers
+            .get(scheme)
+            .map(std::sync::Arc::as_ref)
+            .ok_or(CredentialError::Reference)
+    }
+    fn context(reference: &str, reason: CredentialError) -> CredentialError {
+        let mut remaining = reason;
+        let reason = loop {
+            match remaining {
+                CredentialError::Resolution { reason, .. } => remaining = *reason,
+                category => break category,
+            }
+        };
+        if reference_parts(reference).is_ok() {
+            CredentialError::Resolution {
+                reference: reference.into(),
+                reason: Box::new(reason),
+            }
+        } else {
+            CredentialError::Reference
+        }
+    }
+}
+impl CredentialProvider for Resolver {
+    fn validate(&self, reference: &str) -> Result<(), CredentialError> {
+        self.provider(reference)
+            .and_then(|p| p.validate(reference))
+            .map_err(|e| Self::context(reference, e))
+    }
+    fn resolve(
+        &self,
+        reference: &str,
+        limit: NonZeroUsize,
+    ) -> Result<SecretValue, CredentialError> {
+        self.validate(reference)?;
+        self.provider(reference)?
+            .resolve(reference, limit)
+            .and_then(|value| {
+                if value.expose().len() > limit.get() {
+                    Err(CredentialError::Budget)
+                } else {
+                    Ok(value)
+                }
+            })
+            .map_err(|e| Self::context(reference, e))
     }
 }
 
@@ -58,7 +148,7 @@ mod tests {
             reference: &str,
             limit: NonZeroUsize,
         ) -> Result<SecretValue, CredentialError> {
-            environment_name(reference)?;
+            reference_parts(reference)?;
             self.0.fetch_add(1, Ordering::SeqCst);
             SecretValue::new("canary-private-value".into(), limit)
         }
@@ -107,7 +197,7 @@ mod tests {
             Err(CredentialError::Budget)
         ));
         for reference in ["file:/private", "env:", "env:A B", "env:A=B"] {
-            assert!(environment_name(reference).is_err());
+            assert!(Resolver::environment().validate(reference).is_err());
         }
         assert!(matches!(
             EnvironmentCredentials
@@ -115,5 +205,54 @@ mod tests {
             Err(CredentialError::Unavailable)
         ));
         assert!(SecretValue::new(String::new(), nz(64)).is_err());
+    }
+}
+
+#[cfg(test)]
+mod resolver_tests {
+    use super::*;
+    use std::sync::Arc;
+    #[test]
+    fn registration_validation_and_failure_diagnostics_are_reference_only() {
+        struct Fixture;
+        impl CredentialProvider for Fixture {
+            fn resolve(
+                &self,
+                _: &str,
+                limit: NonZeroUsize,
+            ) -> Result<SecretValue, CredentialError> {
+                SecretValue::new("canary-do-not-log-this-value".into(), limit)
+            }
+        }
+        let mut resolver = Resolver::environment();
+        resolver
+            .register("test", Arc::new(Fixture))
+            .expect("unique fixture");
+        let limit = NonZeroUsize::new(128).expect("fixture bound");
+        assert_eq!(
+            resolver
+                .resolve("test:username", limit)
+                .expect("registered provider")
+                .expose(),
+            "canary-do-not-log-this-value"
+        );
+        assert!(resolver.register("test", Arc::new(Fixture)).is_err());
+        for value in [
+            "plain-private-value",
+            "test:",
+            "env:",
+            "env:INVALID NAME",
+            "unknown:NAME",
+        ] {
+            assert!(resolver.validate(value).is_err());
+        }
+        for reference in ["unknown:NAME", "env:KYUBI_TASK_006_MISSING_CREDENTIAL"] {
+            let error = resolver
+                .resolve(reference, limit)
+                .expect_err("unavailable")
+                .to_string();
+            assert!(error.contains(reference));
+            assert!(!error.contains("canary-do-not-log-this-value"));
+        }
     }
 }

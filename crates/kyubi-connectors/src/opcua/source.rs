@@ -313,14 +313,14 @@ enum Failure {
 fn classify(error: &SessionError) -> Failure {
     match error {
         SessionError::MissingClientCertificate { .. }
-        | SessionError::PasswordFile { .. }
+        | SessionError::Credentials
         | SessionError::UserCertificate { .. }
         | SessionError::TemporaryCertificateFolder { .. } => Failure::Fatal,
         SessionError::Service {
             service: "client setup" | "read policy",
             ..
         } => Failure::Fatal,
-        SessionError::PasswordEnv { .. } | SessionError::CertificateStore { .. } => Failure::Fatal,
+        SessionError::CertificateStore { .. } => Failure::Fatal,
         // An operator may trust the certificate, or the server may get a
         // valid one: tried again, so the connector recovers without a
         // restart.
@@ -1475,10 +1475,7 @@ mod tests {
             ),
         };
         assert_eq!(classify(&invalid_policy), Failure::Fatal);
-        let password = SessionError::PasswordFile {
-            path: PathBuf::from("/run/secrets/pw"),
-            source: std::io::Error::other("gone"),
-        };
+        let password = SessionError::Credentials;
         assert_eq!(classify(&password), Failure::Fatal);
     }
 

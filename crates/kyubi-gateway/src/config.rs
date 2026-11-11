@@ -18,7 +18,10 @@ pub(crate) struct Config {
     pub broker_host: String,
     pub broker_port: u16,
     pub gateway_user: String,
-    pub password_env: String,
+    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    pub username: String,
+    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    pub password: String,
     pub requesters: Vec<String>,
     pub approvers: Vec<String>,
     pub points: Vec<Point>,
@@ -86,6 +89,21 @@ pub(crate) fn topic_name(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 impl Config {
+    pub fn credentials(
+        &self,
+        provider: &dyn kyubi_core::credentials::CredentialProvider,
+        limit: std::num::NonZeroUsize,
+    ) -> Result<(
+        kyubi_core::credentials::SecretValue,
+        kyubi_core::credentials::SecretValue,
+    )> {
+        provider.validate(&self.username)?;
+        provider.validate(&self.password)?;
+        Ok((
+            provider.resolve(&self.username, limit)?,
+            provider.resolve(&self.password, limit)?,
+        ))
+    }
     pub fn load(
         path: &std::path::Path,
         policy: &kyubi_core::configuration::ConfigurationPolicy,
@@ -317,12 +335,41 @@ mod tests {
             broker_host: "127.0.0.1".into(),
             broker_port: 1883,
             gateway_user: "gateway".into(),
-            password_env: "TEST_PASSWORD_REF".into(),
+            username: "env:TEST_USERNAME_REF".into(),
+            password: "env:TEST_PASSWORD_REF".into(),
             requesters: vec!["requester".into()],
             approvers: vec!["approver".into()],
             points: vec![],
             resolved_operating: None,
         };
+        let mut fixture = config.clone();
+        fixture.username = "test:username".into();
+        fixture.password = "test:password".into();
+        let (user, password) = fixture
+            .credentials(
+                &crate::credential_tests::provider(),
+                std::num::NonZeroUsize::new(128).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(user.expose(), crate::credential_tests::CANARY);
+        assert_eq!(password.expose(), crate::credential_tests::CANARY);
+        assert!(
+            !String::from_utf8(serde_json::to_vec(&fixture).unwrap())
+                .unwrap()
+                .contains(crate::credential_tests::CANARY)
+        );
+        let error = fixture
+            .credentials(
+                &kyubi_security::credentials::Resolver::environment(),
+                std::num::NonZeroUsize::new(128).unwrap(),
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("test:username"));
+        assert!(!error.contains(crate::credential_tests::CANARY));
+        let mut inline = serde_json::to_value(&fixture).unwrap();
+        inline["password"] = serde_json::json!("private-plaintext-value");
+        assert!(serde_json::from_value::<Config>(inline).is_err());
         let original = serde_json::to_vec(&config).unwrap();
         assert_eq!(config.policy_bytes().unwrap(), original);
         let old = config.digest().unwrap();

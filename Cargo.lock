@@ -2028,6 +2028,7 @@ dependencies = [
  "kyubi-fs",
  "kyubi-opcua-common",
  "kyubi-opcua-write",
+ "kyubi-security",
  "kyubi-wal",
  "proptest",
  "serde",

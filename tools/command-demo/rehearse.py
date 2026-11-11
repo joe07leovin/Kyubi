@@ -23,7 +23,7 @@ def run(out, binary, gateway):
     broker_port = port()
     prepare(out, broker_port)
     users = json.loads((out / "credentials.json").read_text())
-    env = dict(os.environ, KYUBI_MQTT_PASSWORD=users["reader"], KYUBI_GATEWAY_MQTT_PASSWORD=users["gateway"], NO_COLOR="1")
+    env = dict(os.environ, KYUBI_MQTT_USERNAME="reader", KYUBI_GATEWAY_MQTT_USERNAME="gateway", KYUBI_MQTT_PASSWORD=users["reader"], KYUBI_GATEWAY_MQTT_PASSWORD=users["gateway"], NO_COLOR="1")
     processes, files, messages, seen = [], [], queue.Queue(), []
     def start(name, args):
         log = (out / f"{name}.log").open("w")

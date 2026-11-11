@@ -14,6 +14,7 @@ fn wired(
         &config,
         load_for_edit(&config).unwrap().edge_id(None).unwrap(),
         backend.policy,
+        Arc::new(crate::credential_tests::provider()),
     )
     .unwrap();
     backend.browse_factory = Some(factory.clone());

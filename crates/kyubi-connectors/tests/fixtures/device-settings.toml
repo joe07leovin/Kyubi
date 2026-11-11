@@ -44,8 +44,8 @@ endpoint = "opc.tcp://localhost:50000"
 # Security "none" is for simulators only and must be acknowledged. At a site:
 #   security = { mode = "sign_and_encrypt" }   # the strongest policy offered, Aes256_Sha256_RsaPss first
 #   pki_dir = "/var/lib/kyubi/pki/<device>"   # one per device: own/, private/, trusted/, rejected/
-#   identity = { kind = "username", user = "kyubi-ro", password_file = "/run/secrets/<device>" }
-#   (or password_env = "<VARIABLE>"; or { kind = "x509", cert = "...", key = "..." })
+#   identity = { kind = "username", username = "env:DEVICE_USERNAME", password = "env:DEVICE_PASSWORD" }
+#   (or { kind = "x509", cert = "...", key = "..." })
 # Then create the client certificate and give it to the PLC's owner:
 #   cargo run -p kyubi-bin -- cert create --device <device>
 # Server certificates are never trusted automatically: an unknown one is put

@@ -29,7 +29,8 @@ struct Settings {
 struct DeliverySettings {
     outbox: PathBuf,
     ingress: std::net::SocketAddr,
-    ingress_token_env: String,
+    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    ingress_token: String,
     timeout_ms: NonZeroU64,
 }
 
@@ -165,8 +166,8 @@ pub(crate) fn deliver(config: &Path, plan: DeliveryPlan) -> anyhow::Result<Strin
         .args([
             "--ingress",
             &format!("http://{}", delivery.ingress),
-            "--ingress-token-env",
-            &delivery.ingress_token_env,
+            "--ingress-token-reference",
+            &delivery.ingress_token,
         ]);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

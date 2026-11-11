@@ -166,7 +166,7 @@ mod tests {
             schema.initial_draft().unwrap(),
             DEFAULT_INGRESS_SETTINGS.draft().unwrap()
         );
-        let original = "[edge]\nid='test'\n[kokonoe]\npassword_env='DO_NOT_RESOLVE'\n";
+        let original = "[edge]\nid='test'\n[kokonoe]\npassword='env:DO_NOT_RESOLVE'\n";
         let mut draft = owner.read(original).unwrap();
         for (key, value) in [
             ("max_sources", "1"),
@@ -180,8 +180,8 @@ mod tests {
         assert_eq!(owner.read(&overlaid).unwrap(), draft);
         let parsed: toml::Value = toml::from_str(&overlaid).unwrap();
         assert_eq!(
-            parsed["kokonoe"]["password_env"].as_str(),
-            Some("DO_NOT_RESOLVE")
+            parsed["kokonoe"]["password"].as_str(),
+            Some("env:DO_NOT_RESOLVE")
         );
         let settings = JsonIngressSettings::from_draft(&draft).unwrap();
         assert_eq!(settings.header_max_bytes, 256);

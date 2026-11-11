@@ -91,7 +91,7 @@ def run(binary, out):
     shutil.copyfile(ROOT/"docs/kokonoe/acl", broker/"acl")
     config = broker/"mosquitto.conf"
     config.write_text(f"listener {broker_port} 127.0.0.1\nallow_anonymous false\npassword_file {passwd}\nacl_file {broker/'acl'}\npersistence false\n")
-    env = dict(os.environ, TERM="xterm-256color", LANG="en_US.UTF-8", NO_COLOR="1", KYUBI_MQTT_PASSWORD="kyubi-dev")
+    env = dict(os.environ, TERM="xterm-256color", LANG="en_US.UTF-8", NO_COLOR="1", KYUBI_MQTT_USERNAME="kyubi", KYUBI_MQTT_PASSWORD="kyubi-dev")
     prefix = [str(binary), "--config", str(demo/"channels.toml"), "--state", str(demo/"state")]
     counter = 0
     def call(args):

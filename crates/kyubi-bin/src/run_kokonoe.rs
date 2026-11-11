@@ -470,6 +470,7 @@ pub(crate) struct Pinned {
     metrics: Option<Arc<crate::ops_metrics::Metrics>>,
     policy: kyubi_core::configuration::PublishingPolicy,
     positions: Option<PathBuf>,
+    credentials: Option<Arc<dyn kyubi_core::credentials::CredentialProvider>>,
 }
 impl Pinned {
     pub fn capture_startup(
@@ -493,6 +494,7 @@ impl Pinned {
                     .and_then(|n| n.parse().ok()),
                 mappings: Vec::new(),
                 positions: None,
+                credentials: None,
                 metrics: None,
                 policy: Default::default(),
             }
@@ -518,6 +520,7 @@ impl Pinned {
             current,
             mappings,
             positions: None,
+            credentials: None,
             metrics: None,
             policy: Default::default(),
         })
@@ -526,6 +529,17 @@ impl Pinned {
     pub fn with_positions(mut self, directory: PathBuf) -> Self {
         self.positions = Some(directory);
         self
+    }
+    pub fn with_credentials(
+        mut self,
+        provider: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+    ) -> anyhow::Result<Self> {
+        if let Some(references) = &self.config.credentials {
+            provider.validate(&references.username)?;
+            provider.validate(&references.password)?;
+        }
+        self.credentials = Some(provider);
+        Ok(self)
     }
     pub fn with_policy(mut self, policy: kyubi_core::configuration::PublishingPolicy) -> Self {
         self.policy = policy;
@@ -551,7 +565,7 @@ impl Pinned {
         std::fs::create_dir_all(&dir)?;
         let store = crate::state::store(config_path);
         let pts = points(configured, &mappings);
-        let builder = transport_builder(config, edge)?;
+        let builder = transport_builder(config, edge, self.credentials.as_deref())?;
         let log = LogId::raw(edge.clone());
         let version = current.map(MappingVersion::new);
         let timing = FaceTiming {
@@ -667,6 +681,7 @@ fn on_born(
 fn transport_builder(
     config: &KokonoeConfig,
     edge: &EdgeId,
+    provider: Option<&dyn kyubi_core::credentials::CredentialProvider>,
 ) -> anyhow::Result<MqttKokonoeTransportBuilder> {
     let id = config
         .client_id
@@ -692,11 +707,14 @@ fn transport_builder(
         }
         b = b.tls(options);
     }
-    if let Some((user, password)) = &config.credentials {
-        b = b.credentials(Credentials::new(
-            user.read().context("[kokonoe.credentials] username")?,
-            password.read().context("[kokonoe.credentials] password")?,
-        ));
+    if let Some(references) = &config.credentials {
+        let provider = provider.context("Credential provider was not injected")?;
+        let limit = std::num::NonZeroUsize::new(
+            usize::try_from(config.mqtt.outgoing_packet_bytes)?.min(usize::from(u16::MAX)),
+        )
+        .context("Invalid MQTT credential byte allowance")?;
+        let (username, password) = references.resolve(provider, limit)?;
+        b = b.credentials(Credentials::new(username, password));
     }
     Ok(b)
 }
@@ -802,7 +820,11 @@ impl KokonoeTasks {
 mod tests;
 
 /// Read-only connectivity probe through the same builder as production publishing.
-pub(crate) fn probe_settings(config_path: &Path, channels: &Channels) -> anyhow::Result<String> {
+pub(crate) fn probe_settings(
+    config_path: &Path,
+    channels: &Channels,
+    provider: &dyn kyubi_core::credentials::CredentialProvider,
+) -> anyhow::Result<String> {
     let Some(config) = &channels.kokonoe else {
         return Ok(
             "Settings valid; publishing is disabled. No broker connection was attempted.".into(),
@@ -813,7 +835,7 @@ pub(crate) fn probe_settings(config_path: &Path, channels: &Channels) -> anyhow:
     let mut settings = config.mqtt;
     // A probe must not leave an orphaned broker session or disturb a running face.
     settings.clean_session = true;
-    let mut transport = transport_builder(config, &edge)?
+    let mut transport = transport_builder(config, &edge, Some(provider))?
         .settings(settings)
         .client_id_suffix(&format!(
             "settings-check-{}-{}",

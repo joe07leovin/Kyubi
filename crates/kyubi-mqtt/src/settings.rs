@@ -406,7 +406,7 @@ mod tests {
     #[test]
     fn legacy_values_migrate_only_in_memory_and_competing_authorities_fail() {
         let owner = MqttSettingsOwner;
-        let original = "[edge]\nid='edge'\n[kokonoe]\nwindow=7\nack_timeout_ms=20\npassword_env='DO_NOT_RESOLVE'\n";
+        let original = "[edge]\nid='edge'\n[kokonoe]\nwindow=7\nack_timeout_ms=20\npassword='env:DO_NOT_RESOLVE'\n";
         let before = owner.read(original).unwrap();
         assert_eq!(before.values["poll_ms"], "20");
         assert_eq!(before.values["window"], "7");
@@ -415,8 +415,8 @@ mod tests {
         let overlay = owner.overlay(original, &requested).unwrap();
         let parsed: toml::Value = toml::from_str(&overlay).unwrap();
         assert_eq!(
-            parsed["kokonoe"]["password_env"].as_str(),
-            Some("DO_NOT_RESOLVE")
+            parsed["kokonoe"]["password"].as_str(),
+            Some("env:DO_NOT_RESOLVE")
         );
         assert!(parsed["kokonoe"].get("window").is_none());
         assert_eq!(owner.read(&overlay).unwrap(), requested);

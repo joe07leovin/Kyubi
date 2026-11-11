@@ -73,6 +73,7 @@ fn package_factory(
     config: &std::path::Path,
     edge: kyubi_core::EdgeId,
     policy: kyubi_core::configuration::ConfigurationPolicy,
+    credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider>,
 ) -> anyhow::Result<std::sync::Arc<kyubi_source_process::Factory>> {
     use kyubi_core::{SourceError, adapter_source::*};
     use std::{ffi::OsString, sync::Arc};
@@ -118,7 +119,7 @@ fn package_factory(
                         draft.ok_or_else(|| {
                             anyhow::anyhow!("Package operation requires captured settings")
                         })?,
-                        &kyubi_security::credentials::EnvironmentCredentials,
+                        credentials.as_ref(),
                         p.request_bytes,
                     )?)
                 };
@@ -149,7 +150,12 @@ fn package_factory(
             };
             // Do not propagate executable paths, endpoint strings or credential
             // provider diagnostics through a shared source-error message.
-            prepare().map_err(|_| {
+            prepare().map_err(|error| {
+                if let Some(error) =
+                    error.downcast_ref::<kyubi_core::credentials::CredentialError>()
+                {
+                    return SourceError::Configuration(error.to_string().into());
+                }
                 SourceError::Configuration(
                     "Package preparation failed; review the pinned runtime, package and settings"
                         .into(),
@@ -179,7 +185,10 @@ fn run() -> anyhow::Result<()> {
     }
     if !explicit_config
         && cli.command.is_some()
-        && !matches!(cli.command, Some(Command::ExportParquet { .. } | Command::Replica(_)))
+        && !matches!(
+            cli.command,
+            Some(Command::ExportParquet { .. } | Command::Replica(_))
+        )
     {
         workspace_context::resolve(&mut cli)?;
     }
@@ -200,23 +209,28 @@ fn run() -> anyhow::Result<()> {
     if let Some(dir) = &cli.state {
         state::set_override(dir.clone());
     }
+    let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
+        std::sync::Arc::new(kyubi_security::credentials::Resolver::environment());
     match &cli.command {
         Some(Command::Replica(cli::ReplicaCommand::Import { from, to })) => {
             replica::import_command(&cli.config, from, to)
         }
         Some(Command::Kokonoe(cli::KokonoeCommand::Run { replica })) => {
-            replica::run_command(&cli.config, replica)
+            replica::run_command(&cli.config, replica, credentials.clone())
         }
-        Some(Command::Connections(args)) => {
-            connections::command(&cli.config, args, |config, edge, policy| {
-                let factory = package_factory(config, edge, policy)?;
+        Some(Command::Connections(args)) => connections::command(
+            &cli.config,
+            args,
+            credentials.as_ref(),
+            |config, edge, policy| {
+                let factory = package_factory(config, edge, policy, credentials.clone())?;
                 Ok(connections::ProbeServices {
                     source: factory.clone(),
                     browse: factory.clone(),
                     setup: factory,
                 })
-            })
-        }
+            },
+        ),
         Some(Command::Adapters(args)) => adapters::command(&cli.config, args),
         Some(Command::Settings(args)) => settings::command(&cli.config, args),
         Some(Command::AdapterSettings(args)) => adapter_settings::command(&cli.config, args),
@@ -226,9 +240,12 @@ fn run() -> anyhow::Result<()> {
             by.clone(),
             setup_draft.as_deref(),
             |edge, policy| {
-                package_factory(&cli.config, edge, policy).map(|factory| workspace::ui::Services {
-                    browse: factory.clone(),
-                    setup: factory,
+                package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
+                    workspace::ui::Services {
+                        credentials: credentials.clone(),
+                        browse: factory.clone(),
+                        setup: factory,
+                    }
                 })
             },
         ),
@@ -267,9 +284,12 @@ fn run() -> anyhow::Result<()> {
         }
         Some(Command::Workspace(cli::WorkspaceCommand::Open { by })) => {
             workspace::ui::open(&cli.config, by.clone(), |edge, policy| {
-                package_factory(&cli.config, edge, policy).map(|factory| workspace::ui::Services {
-                    browse: factory.clone(),
-                    setup: factory,
+                package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
+                    workspace::ui::Services {
+                        credentials: credentials.clone(),
+                        browse: factory.clone(),
+                        setup: factory,
+                    }
                 })
             })
         }
@@ -283,28 +303,35 @@ fn run() -> anyhow::Result<()> {
             workspace::component_settings_command(&cli.config, command)
         }
         Some(Command::Browse(args)) => browse::run(&cli.config, args, |edge, policy| {
-            package_factory(&cli.config, edge, policy).map(|factory| {
+            package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                 factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
             })
         }),
-        Some(Command::Run(args)) => run::run(&cli.config, args, |config, edge, policy| {
-            package_factory(config, edge, policy).map(|factory| run::ReadServices {
-                source: factory.clone(),
-                history: factory,
-            })
-        }),
+        Some(Command::Run(args)) => run::run(
+            &cli.config,
+            args,
+            credentials.clone(),
+            |config, edge, policy| {
+                package_factory(config, edge, policy, credentials.clone()).map(|factory| {
+                    run::ReadServices {
+                        source: factory.clone(),
+                        history: factory,
+                    }
+                })
+            },
+        ),
         Some(Command::Read(args)) => log_view::read(&cli.config, args),
         Some(Command::Verify(args)) => log_view::verify(&cli.config, args),
         Some(Command::Cert(CertCommand::Create(args))) => {
             cert::create(&cli.config, args, |edge, policy| {
-                package_factory(&cli.config, edge, policy).map(|factory| {
+                package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                     factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>
                 })
             })
         }
         Some(Command::Mapping(MappingCommand::Export(args))) => {
             mapping_export::run(&cli.config, args, |edge, policy| {
-                package_factory(&cli.config, edge, policy).map(|factory| {
+                package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                     factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
                 })
             })
@@ -336,3 +363,7 @@ fn run() -> anyhow::Result<()> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../testdata/credential_provider.rs"]
+mod credential_tests;

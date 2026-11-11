@@ -17,7 +17,7 @@ def main(argv=None):
     parser.add_argument("--preview", action="store_true", help="Read one page and report its summary")
     parser.add_argument("--outbox", type=Path)
     parser.add_argument("--ingress")
-    parser.add_argument("--ingress-token-env", default="KYUBI_BUSINESS_TOKEN")
+    parser.add_argument("--ingress-token-reference", default="env:KYUBI_BUSINESS_TOKEN")
     parser.add_argument("--allow-loopback-http", action="store_true", help="Allow HTTP for a local demo")
     args = parser.parse_args(argv)
     if args.preview and (args.outbox is not None or args.ingress is not None):
@@ -41,7 +41,9 @@ def main(argv=None):
             "has_more": page.next_token is not None,
         }))
         return
-    token = os.environ.get(args.ingress_token_env)
+    if not args.ingress_token_reference.startswith("env:"):
+        raise SystemExit("Unsupported standalone ingress credential reference")
+    token = os.environ.get(args.ingress_token_reference[4:])
     sender = IngressClient(args.ingress, token=token)
     reader = profile.reader(allow_loopback_http=args.allow_loopback_http)
     try:

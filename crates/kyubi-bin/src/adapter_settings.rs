@@ -184,7 +184,11 @@ pub(crate) fn write_new(file: &Path, encoded: &str) -> Result<()> {
 /// Composition only: owner implementation and existing runtime probe are paired here.
 pub(crate) struct RegisteredSettings {
     pub owner: Box<dyn kyubi_core::connection_setup::ConfigurationSettingsOwner>,
-    pub probe: fn(&Path, &crate::channels::Channels) -> Result<String>,
+    pub probe: fn(
+        &Path,
+        &crate::channels::Channels,
+        &dyn kyubi_core::credentials::CredentialProvider,
+    ) -> Result<String>,
     pub file: Option<&'static str>,
 }
 /// Configuration owners are separate from ingress setup/package registrations.
@@ -239,7 +243,7 @@ pub(crate) fn component_settings(
         RegisteredSettings {
             file: Some("tui.toml"),
             owner: Box::new(owner),
-            probe: |_config, _channels| {
+            probe: |_config, _channels, _provider| {
                 Ok("Appearance validated; no collector/network change.".into())
             },
         },

@@ -35,7 +35,6 @@ log_dir = {quote(str(out / 'state/raw'))}
 '''
     # Intentionally NO channel list: the workspace must choose collection.
     if mqtt_port is not None:
-        (out / "user").write_text("kyubi\n")
         config += f'''\n[kokonoe]
 enabled = true
 publish_unmapped = false
@@ -46,8 +45,8 @@ shutdown_timeout_ms = 3000
 host = "127.0.0.1"
 port = {mqtt_port}
 [kokonoe.credentials]
-username_file = {quote(str(out / 'user'))}
-password_env = "KYUBI_MQTT_PASSWORD"
+username = "env:KYUBI_MQTT_USERNAME"
+password = "env:KYUBI_MQTT_PASSWORD"
 '''
     config_path = out / "channels.toml"
     config_path.write_text(config, encoding="utf-8")

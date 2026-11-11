@@ -171,7 +171,8 @@ mod tests {
             broker_host: "127.0.0.1".into(),
             broker_port: 1883,
             gateway_user: "gateway".into(),
-            password_env: "TEST_PASSWORD".into(),
+            username: "env:TEST_USERNAME".into(),
+            password: "env:TEST_PASSWORD".into(),
             requesters: vec!["consumer-a".into()],
             approvers: vec!["operator-b".into()],
             points: vec![Point {

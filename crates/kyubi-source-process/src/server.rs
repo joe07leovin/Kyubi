@@ -2,11 +2,10 @@
 //! implementations in other languages implement the same published messages.
 use async_trait::async_trait;
 use kyubi_core::adapter_source::{
-    SOURCE_VERSION, SourceFailure, SourceOperation, SourceReply, SourceRequest, SourceResult,
-    WireEvent,
+    SOURCE_VERSION, SourceFailure, SourceOperation, SourceReply, SourceResult, WireEvent,
 };
 use std::num::NonZeroUsize;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// Explicit package-process budgets supplied by its reviewed invocation.
 #[derive(Clone, Copy)]
@@ -120,6 +119,22 @@ impl EventsBudget {
 /// Read-only package dispatch. It has no WAL or collector-control capability.
 #[async_trait]
 pub trait Backend: Send {
+    /// Fixed wire contract of this installed backend; never negotiated down.
+    fn wire_version(&self) -> u32 {
+        SOURCE_VERSION
+    }
+    /// Called only for credential-aware Open, after frame admission.
+    fn open_credentials(
+        &mut self,
+        values: kyubi_core::credentials::CredentialValues,
+    ) -> Result<(), SourceFailure> {
+        if values.is_empty() {
+            Ok(())
+        } else {
+            Err(SourceFailure::Unsupported)
+        }
+    }
+
     /// Execute exactly one correlated operation; all vendor rules remain here.
     async fn handle(&mut self, operation: SourceOperation, context: RequestContext)
     -> SourceResult;
@@ -142,8 +157,86 @@ pub enum Error {
     Shutdown,
 }
 
-/// Serve source-v3 frames until explicit successful close. Source-v4 private-open
-/// decoding remains a separate credential-aware implementation, never a fallback.
+/// Private framing owns and clears read-ahead bytes too, not just decoded values.
+/// One fixed admitted allocation avoids plaintext leftovers after Vec growth.
+struct PrivateInput<R> {
+    input: R,
+    bytes: zeroize::Zeroizing<Vec<u8>>,
+    used: usize,
+    consumed: usize,
+}
+impl<R: AsyncRead + Unpin> PrivateInput<R> {
+    fn new(input: R, limit: NonZeroUsize) -> Self {
+        Self {
+            input,
+            bytes: zeroize::Zeroizing::new(vec![0; limit.get()]),
+            used: 0,
+            consumed: 0,
+        }
+    }
+    async fn frame(&mut self) -> Result<&[u8], Error> {
+        use zeroize::Zeroize as _;
+        if self.consumed != 0 {
+            self.bytes.copy_within(self.consumed..self.used, 0);
+            let remaining = self.used - self.consumed;
+            self.bytes[remaining..self.used].zeroize();
+            self.used = remaining;
+            self.consumed = 0;
+        }
+        loop {
+            if let Some(end) = self.bytes[..self.used]
+                .iter()
+                .position(|byte| *byte == b'\n')
+            {
+                self.consumed = end + 1; // Includes the immutable frame delimiter.
+                return Ok(&self.bytes[..end]);
+            }
+            if self.used == self.bytes.len() {
+                return Err(Error::Protocol);
+            }
+            let count = self
+                .input
+                .read(&mut self.bytes[self.used..])
+                .await
+                .map_err(|_| Error::Io)?;
+            if count == 0 {
+                return Err(Error::Io);
+            }
+            self.used += count;
+        }
+    }
+    fn clear_frame(&mut self) {
+        use zeroize::Zeroize as _;
+        self.bytes[..self.consumed].zeroize();
+    }
+}
+
+struct Transient(kyubi_core::credentials::SecretValue);
+impl<'de> serde::Deserialize<'de> for Transient {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(d)?;
+        kyubi_core::credentials::SecretValue::new(value, std::num::NonZeroUsize::MAX)
+            .map(Self)
+            .map_err(|_| serde::de::Error::custom("invalid private credential"))
+    }
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrivateRequest {
+    version: u32,
+    request_id: u64,
+    operation: PrivateOperation,
+}
+#[derive(serde::Deserialize)]
+struct PrivateOperation {
+    #[serde(default)]
+    credentials: Option<std::collections::BTreeMap<String, Transient>>,
+    #[serde(flatten)]
+    operation: SourceOperation,
+}
+
+/// Serve the exact version declared by the backend until successful close.
+/// Private credential maps are accepted only in source-v4 Open; no fallback.
 pub async fn serve<R, W>(
     input: R,
     mut output: W,
@@ -154,30 +247,28 @@ where
     R: AsyncRead + Unpin + Send,
     W: AsyncWrite + Unpin + Send,
 {
-    let mut input = BufReader::with_capacity(limits.request_bytes.get(), input);
+    let mut input = PrivateInput::new(input, limits.request_bytes);
+    let version = backend.wire_version();
     let mut expected = 1_u64; // Immutable first RPC correlation, not a deployment setting.
     let mut described = false;
     let mut released = false;
     let result = async {
         loop {
-            if input.fill_buf().await.map_err(|_| Error::Io)?.is_empty() {
-                return Err(Error::Io);
-            }
-            let bytes = zeroize::Zeroizing::new(
-                crate::read_frame(&mut input, limits.request_bytes.get())
-                    .await
-                    .map_err(|_| Error::Protocol)?,
-            );
-            if !within_depth(&bytes, limits.json_depth.get()) {
+            let bytes = input.frame().await?;
+            if !within_depth(bytes, limits.json_depth.get()) {
                 return Err(Error::Protocol);
             }
-            let request: SourceRequest =
-                serde_json::from_slice(&bytes).map_err(|_| Error::Protocol)?;
-            if request.version != SOURCE_VERSION || request.request_id != expected {
+            let request: PrivateRequest =
+                serde_json::from_slice(bytes).map_err(|_| Error::Protocol)?;
+            input.clear_frame();
+            if request.version != version || request.request_id != expected {
                 return Err(Error::Protocol);
             }
             expected = expected.checked_add(1).ok_or(Error::Protocol)?;
-            if matches!(request.operation, SourceOperation::Describe {}) {
+            let private = request.operation;
+            let open = matches!(private.operation, SourceOperation::Open { .. });
+            let operation = private.operation;
+            if matches!(operation, SourceOperation::Describe {}) {
                 if described {
                     return Err(Error::Protocol);
                 }
@@ -185,9 +276,22 @@ where
             } else if !described {
                 return Err(Error::Protocol);
             }
+            if version == kyubi_core::adapter_source::CREDENTIAL_SOURCE_VERSION && open {
+                let values = private
+                    .credentials
+                    .ok_or(Error::Protocol)?
+                    .into_iter()
+                    .map(|(key, value)| (key, value.0))
+                    .collect();
+                backend
+                    .open_credentials(values)
+                    .map_err(|_| Error::Protocol)?;
+            } else if private.credentials.is_some() {
+                return Err(Error::Protocol);
+            }
             let result = backend
                 .handle(
-                    request.operation,
+                    operation,
                     RequestContext {
                         request_id: request.request_id,
                         reply_bytes: limits.reply_bytes,
@@ -203,7 +307,7 @@ where
                 backend.shutdown().await.map_err(|_| Error::Shutdown)?;
             }
             let reply = SourceReply {
-                version: SOURCE_VERSION,
+                version,
                 request_id: request.request_id,
                 result,
             };
@@ -411,5 +515,68 @@ mod tests {
         assert!(!within_depth(b"[[[]]]", 2));
         assert!(!within_depth(b"}", 2));
         assert!(!within_depth(b"{", 2));
+    }
+}
+
+#[cfg(test)]
+mod private_open_tests {
+    use super::*;
+    struct Private {
+        values: kyubi_core::credentials::CredentialValues,
+    }
+    #[async_trait]
+    impl Backend for Private {
+        fn wire_version(&self) -> u32 {
+            kyubi_core::adapter_source::CREDENTIAL_SOURCE_VERSION
+        }
+        fn open_credentials(
+            &mut self,
+            values: kyubi_core::credentials::CredentialValues,
+        ) -> Result<(), SourceFailure> {
+            self.values = values;
+            Ok(())
+        }
+        async fn handle(&mut self, operation: SourceOperation, _: RequestContext) -> SourceResult {
+            match operation {
+                SourceOperation::Describe {} => SourceResult::Described {
+                    id: "fixture".into(),
+                    version: "1".into(),
+                    capabilities: vec![],
+                    protocols: vec![],
+                    credentials: vec![],
+                },
+                SourceOperation::Open { .. } => SourceResult::Opened {
+                    link: kyubi_core::operations::LinkState::Up,
+                },
+                SourceOperation::Close {} => SourceResult::Closed {},
+                _ => SourceResult::Failed {
+                    reason: SourceFailure::Unsupported,
+                },
+            }
+        }
+        async fn shutdown(&mut self) -> Result<(), SourceFailure> {
+            Ok(())
+        }
+    }
+    #[tokio::test]
+    async fn private_open_is_versioned_zeroizing_and_never_echoed() {
+        let describe = r#"{"version":4,"request_id":1,"operation":{"kind":"describe"}}"#;
+        let open = r#"{"version":4,"request_id":2,"operation":{"kind":"open","connection":"fixture","purpose":"browse","settings":{"adapter":"fixture","values":{"password":"test:password"}},"channels":[],"credentials":{"password":"private-open-canary-value"}}}"#;
+        let close = r#"{"version":4,"request_id":3,"operation":{"kind":"close"}}"#;
+        for (first, middle, valid) in [
+            (describe.to_owned(), open.to_owned(), true),
+            (describe.replace(":4", ":3"), open.to_owned(), false),
+            (describe.to_owned(), open.replace(",\"credentials\":{\"password\":\"private-open-canary-value\"}", ""), false),
+            (describe.replace("\"kind\":\"describe\"", "\"kind\":\"describe\",\"credentials\":{\"password\":\"private-open-canary-value\"}"), open.to_owned(), false),
+        ] {
+            let input = format!("{first}\n{middle}\n{close}\n");
+            let mut backend = Private { values: Default::default() };
+            let (writer, mut reader) = tokio::io::duplex(4096);
+            let limits = Limits { request_bytes: NonZeroUsize::new(4096).expect("fixture"), reply_bytes: NonZeroUsize::new(4096).expect("fixture"), json_depth: NonZeroUsize::new(16).expect("fixture") };
+            let (result, output) = tokio::join!(serve(input.as_bytes(), writer, &mut backend, limits), async { let mut output=Vec::new(); reader.read_to_end(&mut output).await.expect("fixture output"); output });
+            assert_eq!(result.is_ok(), valid);
+            assert!(!String::from_utf8_lossy(&output).contains("private-open-canary-value"));
+            if valid { assert_eq!(backend.values["password"].expose(), "private-open-canary-value"); }
+        }
     }
 }

@@ -46,7 +46,11 @@ async fn main() -> anyhow::Result<()> {
         }
         None => kyubi_config::bootstrap_policy()?,
     };
+    let credentials = kyubi_security::credentials::Resolver::environment();
     let mut config = config::Config::load(&args.config, &policy)?;
+    use kyubi_core::credentials::CredentialProvider as _;
+    credentials.validate(&config.username)?;
+    credentials.validate(&config.password)?;
     if let (Some(configuration), Some(store)) = (
         args.workspace_config.as_deref(),
         args.workspace_store.as_deref(),
@@ -62,5 +66,9 @@ async fn main() -> anyhow::Result<()> {
         println!("{description}");
         return Ok(());
     }
-    runtime::run(config, policy).await
+    runtime::run(config, policy, &credentials).await
 }
+
+#[cfg(test)]
+#[path = "../../../testdata/credential_provider.rs"]
+mod credential_tests;

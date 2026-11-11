@@ -1,0 +1,23 @@
+//! Shared test-only provider: registration changes, consumer code does not.
+#![allow(clippy::expect_used)]
+use kyubi_core::credentials::{CredentialError, CredentialProvider, SecretValue};
+use std::{num::NonZeroUsize, sync::Arc};
+pub const CANARY: &str = "fixture-private-credential-value-006-0123456789";
+pub struct Fixture;
+impl CredentialProvider for Fixture {
+    fn resolve(
+        &self,
+        reference: &str,
+        limit: NonZeroUsize,
+    ) -> Result<SecretValue, CredentialError> {
+        self.validate(reference)?;
+        SecretValue::new(CANARY.into(), limit)
+    }
+}
+pub fn provider() -> kyubi_security::credentials::Resolver {
+    let mut resolver = kyubi_security::credentials::Resolver::environment();
+    resolver
+        .register("test", Arc::new(Fixture))
+        .expect("unique fixture scheme");
+    resolver
+}

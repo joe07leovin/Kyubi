@@ -126,7 +126,7 @@ pub fn validate(
                 .get(&requirement.field)
                 .filter(|r| !r.is_empty())
             {
-                kyubi_core::credentials::environment_name(reference).map_err(|e| e.to_string())?;
+                kyubi_core::credentials::reference_parts(reference).map_err(|e| e.to_string())?;
             }
         }
     }

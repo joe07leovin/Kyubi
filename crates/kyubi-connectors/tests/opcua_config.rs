@@ -11,9 +11,9 @@ use std::time::Duration;
 use kyubi_connectors::opcua::{
     ConfigError, ConfigWarning, DELIVERY_QUEUE_FLOOR, DELIVERY_QUEUE_MARGIN, DeliveryQueueSize,
     Identity, Jitter, MAX_KEEP_ALIVE_COUNT, MIN_DEAD_SESSION_MS, MIN_LIFETIME_COUNT,
-    NodeAddressError, OpcUaConfig, OpcUaDevice, OpcUaSection, PasswordSource, Policy, PolicyChoice,
-    Problem, QUEUE_SIZE_CAP, QueueSizeOrigin, Security, create_client_certificate,
-    delivery_queue_minimum, queue_size_for, values_per_publish,
+    NodeAddressError, OpcUaConfig, OpcUaDevice, OpcUaSection, Policy, PolicyChoice, Problem,
+    QUEUE_SIZE_CAP, QueueSizeOrigin, Security, create_client_certificate, delivery_queue_minimum,
+    queue_size_for, values_per_publish,
 };
 use kyubi_core::{EdgeId, PayloadEncoding, TimestampMs};
 use serde::Deserialize;
@@ -132,7 +132,7 @@ fn the_site_example_from_adr_0008_is_valid() {
 id = "plc-salts-01"
 endpoint = "opc.tcp://plc-salts-01.site.local:4840"
 security = { mode = "sign_and_encrypt", policy = "Basic256Sha256" }
-identity = { kind = "username", user = "kyubi-ro", password_file = "/run/secrets/opcua-salts" }
+identity = { kind = "username", username = "env:OPCUA_USERNAME", password = "env:OPCUA_PASSWORD" }
 pki_dir = "/var/lib/kyubi/pki/plc-salts-01"
 publishing_interval_ms = 1000
 reconnect = { initial_ms = 500, max_ms = 30000 }
@@ -158,8 +158,8 @@ queue_size = 10
     assert_eq!(
         plc.identity,
         Identity::UserName {
-            user: "kyubi-ro".into(),
-            password: PasswordSource::File(PathBuf::from("/run/secrets/opcua-salts")),
+            user: "env:OPCUA_USERNAME".into(),
+            password: "env:OPCUA_PASSWORD".into(),
         }
     );
     let channel = &plc.channels[0];
@@ -239,38 +239,15 @@ pki_dir = "/var/lib/kyubi/pki/shared"
 }
 
 #[test]
-fn a_password_comes_from_a_file_or_an_environment_variable() {
-    let sign = r#"{ mode = "sign" }"#;
-    let with =
-        |identity: &str| secured_with(sign, &format!("pki_dir = \"/pki\"\nidentity = {identity}"));
-    let config = load(&with(
-        r#"{ kind = "username", user = "ro", password_env = "PLC1_PASSWORD" }"#,
-    ))
-    .unwrap();
-    assert_eq!(
-        config.devices[0].identity,
-        Identity::UserName {
-            user: "ro".into(),
-            password: PasswordSource::Env("PLC1_PASSWORD".into()),
-        }
+fn username_login_requires_two_reference_values() {
+    let raw = secured_with(
+        r#"{ mode = "sign_and_encrypt", policy = "Basic256Sha256" }"#,
+        r#"pki_dir = "/pki"
+identity = { kind = "username", username = "test:user", password = "test:password" }"#,
     );
-    for both_or_neither in [
-        r#"{ kind = "username", user = "ro" }"#,
-        r#"{ kind = "username", user = "ro", password_file = "/p", password_env = "P" }"#,
-    ] {
-        assert_eq!(
-            problem(&with(both_or_neither)),
-            Problem::PasswordSource,
-            "{both_or_neither}"
-        );
-    }
-    assert_eq!(
-        problem(&with(
-            r#"{ kind = "username", user = "ro", password_env = "" }"#
-        )),
-        Problem::EmptySetting {
-            field: "identity.password_env"
-        }
+    let device = load(&raw).unwrap();
+    assert!(
+        matches!(&device.devices[0].identity, Identity::UserName { user, password } if user == "test:user" && password == "test:password")
     );
 }
 
@@ -535,11 +512,12 @@ fn deprecated_and_unknown_policies_are_refused() {
 
 #[test]
 fn a_password_never_crosses_an_unsecured_channel() {
-    let text =
-        device_with(r#"identity = { kind = "username", user = "ro", password_file = "/p" }"#);
+    let text = device_with(
+        r#"identity = { kind = "username", username = "test:user", password = "test:password" }"#,
+    );
     assert_eq!(problem(&text), Problem::PasswordWithoutSecurity);
     let built = OpcUaDevice::builder("plc-1", "opc.tcp://plc-1")
-        .user("ro", "/p")
+        .user("test:user", "test:password")
         .build();
     assert_eq!(built.unwrap_err().problem, Problem::PasswordWithoutSecurity);
 }
@@ -549,12 +527,12 @@ fn identities_need_their_settings() {
     let sign = r#"{ mode = "sign", policy = "Basic256Sha256" }"#;
     for (identity, field) in [
         (
-            r#"{ kind = "username", user = "", password_file = "/p" }"#,
-            "identity.user",
+            r#"{ kind = "username", username = "", password = "test:password" }"#,
+            "identity.username",
         ),
         (
-            r#"{ kind = "username", user = "ro", password_file = "" }"#,
-            "identity.password_file",
+            r#"{ kind = "username", username = "test:user", password = "" }"#,
+            "identity.password",
         ),
         (
             r#"{ kind = "x509", cert = "", key = "/k" }"#,
@@ -568,7 +546,11 @@ fn identities_need_their_settings() {
         let extra = format!("pki_dir = \"/pki\"\nidentity = {identity}");
         assert_eq!(
             problem(&secured_with(sign, &extra)),
-            Problem::EmptySetting { field },
+            if field.starts_with("identity.username") || field == "identity.password" {
+                Problem::CredentialReference
+            } else {
+                Problem::EmptySetting { field }
+            },
             "{identity}"
         );
     }
@@ -904,7 +886,7 @@ fn problem_message(text: &str) -> String {
 fn the_builder_applies_the_same_rules() {
     let device = OpcUaDevice::builder("plc-1", "opc.tcp://plc-1:4840")
         .secured(true, Policy::Aes256Sha256RsaPss, "/pki")
-        .user("kyubi-ro", "/run/secrets/plc-1")
+        .user("test:user", "test:password")
         .publishing_interval(Duration::from_millis(250))
         .reconnect(Duration::from_millis(100), Duration::from_secs(5))
         .gap_heartbeat_secs(30)
@@ -930,45 +912,6 @@ fn the_builder_applies_the_same_rules() {
 }
 
 // --- Startup warnings ---
-
-#[cfg(unix)]
-#[test]
-fn a_password_file_open_to_group_or_others_is_warned_about() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("password");
-    std::fs::write(&file, "secret").unwrap();
-    let config = |file: &std::path::Path| OpcUaConfig {
-        devices: vec![
-            OpcUaDevice::builder("plc-1", "opc.tcp://plc-1:4840")
-                .secured(true, Policy::Aes256Sha256RsaPss, "/pki")
-                .user("kyubi-ro", file)
-                .build()
-                .unwrap(),
-        ],
-    };
-    for mode in [0o600, 0o400, 0o700] {
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
-        assert_eq!(config(&file).startup_warnings(), [], "{mode:o}");
-    }
-    for mode in [0o640, 0o604, 0o644, 0o660, 0o610] {
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
-        let warnings = config(&file).startup_warnings();
-        assert_eq!(
-            warnings,
-            [ConfigWarning::PasswordFileTooOpen {
-                device: "plc-1".into(),
-                path: file.clone(),
-                mode,
-            }],
-            "{mode:o}"
-        );
-    }
-    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
-    let message = config(&file).startup_warnings()[0].to_string();
-    assert!(message.contains("has mode 644"), "{message}");
-    assert!(message.contains("chmod 600"), "{message}");
-}
 
 #[test]
 fn a_client_certificate_expiring_within_30_days_is_warned_about() {
@@ -1022,20 +965,6 @@ fn a_client_certificate_expiring_within_30_days_is_warned_about() {
         "{}",
         expired[0]
     );
-}
-
-#[test]
-fn a_missing_password_file_is_left_to_the_connect() {
-    let config = OpcUaConfig {
-        devices: vec![
-            OpcUaDevice::builder("plc-1", "opc.tcp://plc-1:4840")
-                .secured(false, Policy::Basic256Sha256, "/pki")
-                .user("kyubi-ro", "/nonexistent/password")
-                .build()
-                .unwrap(),
-        ],
-    };
-    assert_eq!(config.startup_warnings(), []);
 }
 
 #[test]

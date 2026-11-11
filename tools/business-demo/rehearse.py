@@ -30,7 +30,7 @@ def rehearse(binary, folder):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    policy.write_text(json.dumps(dict(bind="127.0.0.1:%d" % port, token_env="KYUBI_BUSINESS_TOKEN",
+    policy.write_text(json.dumps(dict(bind="127.0.0.1:%d" % port, token="env:KYUBI_BUSINESS_TOKEN",
                                      sources=[dict(scope="demo-plant", instance="cmms-1")], capacity=2)))
     token = secrets.token_hex(24)
     environment = dict(os.environ, KYUBI_BUSINESS_TOKEN=token)

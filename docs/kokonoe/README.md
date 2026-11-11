@@ -7,9 +7,7 @@ section and MQTT topic names are used throughout this demo.
 - [acl](acl): the `kyubi` user can only write `kokonoe/#`, `kokonoe-meta/#` and
   `spBv1.0/<group>/#`, and it reads nothing. `egress` and `ops` can only read. No other user
   can write. Nobody is granted a `cmd` topic, NCMD or DCMD (ADR 0012).
-- Credentials are never put in `channels.toml`. Its `[kokonoe.credentials]` section names an
-  environment variable (`*_env`) or a file (`*_file`, read relative to the folder `kyubi`
-  is started in).
+- Credentials are never put in `channels.toml`. Its `[kokonoe.credentials]` section contains `username` and `password` references, resolved by the injected shared provider. The shipped resolver supports only `env:NAME`.
 
 ## Demo
 
@@ -18,7 +16,7 @@ Run these from the repository root. You need Docker, and `mosquitto_sub` for wat
 
 ```sh
 # 1. Passwords, from the environment only.
-export KYUBI_MQTT_PASSWORD=kyubi-dev EGRESS_MQTT_PASSWORD=egress-dev OPS_MQTT_PASSWORD=ops-dev
+export KYUBI_MQTT_USERNAME=kyubi KYUBI_MQTT_PASSWORD=kyubi-dev EGRESS_MQTT_PASSWORD=egress-dev OPS_MQTT_PASSWORD=ops-dev
 mkdir -p demo-kokonoe && cp docs/kokonoe/mosquitto.conf docs/kokonoe/acl demo-kokonoe/
 docker run --rm -v "$PWD/demo-kokonoe:/mosquitto/config" eclipse-mosquitto:2 sh -c \
   'mosquitto_passwd -c -b /mosquitto/config/passwd kyubi "$0" &&
@@ -35,7 +33,6 @@ docker run --rm -d --name opc-plc -p 50000:50000 mcr.microsoft.com/iotedge/opc-p
 #    without a mapping. Sparkplug carries mapped points only, so before a mapping is
 #    imported it shows just NBIRTH and NDEATH.
 cp config/channels.toml demo-kokonoe/channels.toml
-echo kyubi > demo-kokonoe/user
 cat >> demo-kokonoe/channels.toml <<'EOF'
 
 [kokonoe]
@@ -50,8 +47,8 @@ host = "localhost"
 port = 1883
 
 [kokonoe.credentials]
-username_file = "demo-kokonoe/user"
-password_env = "KYUBI_MQTT_PASSWORD"
+username = "env:KYUBI_MQTT_USERNAME"
+password = "env:KYUBI_MQTT_PASSWORD"
 EOF
 
 # 4. Watch: values and Sparkplug as Egress reader, meta as ops (3 terminals).

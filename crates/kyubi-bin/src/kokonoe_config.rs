@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use anyhow::{Context as _, anyhow, bail};
+use anyhow::{anyhow, bail};
 use kyubi_core::{BrokerAddr, Isa95Segment, PointPath, SparkplugId};
 use serde::Deserialize;
 
@@ -73,47 +73,30 @@ pub(crate) struct TlsSection {
     pub client_key_file: Option<PathBuf>,
 }
 
-/// `[kokonoe.credentials]`: for each of username and password exactly one of
-/// `_env` (a variable name) or `_file` (a path).
+/// MQTT configuration retains only explicit credential references.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CredentialsSection {
-    username_env: Option<String>,
-    username_file: Option<PathBuf>,
-    password_env: Option<String>,
-    password_file: Option<PathBuf>,
+    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    pub username: String,
+    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    pub password: String,
 }
-
-/// Where one secret comes from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum SecretSource {
-    /// An environment variable, by name.
-    Env(String),
-    /// A file; one trailing newline is dropped.
-    File(PathBuf),
-}
-
-impl SecretSource {
-    fn of(what: &str, env: Option<String>, file: Option<PathBuf>) -> anyhow::Result<Self> {
-        match (env, file) {
-            (Some(e), None) if !e.is_empty() => Ok(Self::Env(e)),
-            (None, Some(f)) => Ok(Self::File(f)),
-            _ => bail!("[kokonoe.credentials] set exactly one of {what}_env or {what}_file"),
-        }
-    }
-
-    /// Reads the secret. Errors name the variable or file, never the value.
-    pub fn read(&self) -> anyhow::Result<String> {
-        match self {
-            Self::Env(name) => std::env::var(name)
-                .map_err(|_| anyhow!("the environment variable {name} is not set or not UTF-8")),
-            Self::File(path) => {
-                let text = std::fs::read_to_string(path)
-                    .with_context(|| format!("cannot read {}", path.display()))?;
-                let text = text.strip_suffix('\n').unwrap_or(&text);
-                Ok(text.strip_suffix('\r').unwrap_or(text).to_owned())
-            }
-        }
+impl CredentialsSection {
+    pub fn resolve(
+        &self,
+        provider: &dyn kyubi_core::credentials::CredentialProvider,
+        limit: std::num::NonZeroUsize,
+    ) -> anyhow::Result<(
+        kyubi_core::credentials::SecretValue,
+        kyubi_core::credentials::SecretValue,
+    )> {
+        provider.validate(&self.username)?;
+        provider.validate(&self.password)?;
+        Ok((
+            provider.resolve(&self.username, limit)?,
+            provider.resolve(&self.password, limit)?,
+        ))
     }
 }
 
@@ -190,7 +173,7 @@ pub(crate) struct KokonoeConfig {
     pub sparkplug: Option<(SparkplugId, SparkplugId)>,
     pub brokers: Vec<BrokerAddr>,
     pub tls: Option<TlsSection>,
-    pub credentials: Option<(SecretSource, SecretSource)>,
+    pub credentials: Option<CredentialsSection>,
     pub client_id: Option<String>,
     pub window: usize,
     pub ack_timeout: Duration,
@@ -236,15 +219,7 @@ impl KokonoeSection {
         } else {
             None
         };
-        let credentials = self
-            .credentials
-            .map(|c| -> anyhow::Result<_> {
-                Ok((
-                    SecretSource::of("username", c.username_env, c.username_file)?,
-                    SecretSource::of("password", c.password_env, c.password_file)?,
-                ))
-            })
-            .transpose()?;
+        let credentials = self.credentials;
         let prefixes = |what: &str, list: Vec<String>| -> anyhow::Result<Vec<PathPrefix>> {
             list.iter()
                 .map(|p| PathPrefix::parse(p).map_err(|e| anyhow!("[kokonoe] {what}: {e}")))
@@ -376,24 +351,35 @@ mod tests {
     }
 
     #[test]
-    fn credentials_come_only_from_an_env_var_or_a_file_and_errors_never_show_them() {
-        let both = format!(
-            "{}[credentials]\nusername_env = \"U\"\nusername_file = \"/u\"\npassword_env = \"P\"\n",
-            ON.replace("[[broker]]\nhost = \"localhost\"\n", "")
+    fn credentials_are_references_and_registered_providers_need_no_caller_change() {
+        let plain = format!(
+            "{ON}[credentials]\nusername = \"inline-user\"\npassword = \"inline-private-value\"\n"
         );
-        assert!(parse(&format!("{both}[[broker]]\nhost = \"h\"\n")).is_err());
-        let plain = format!("{ON}[credentials]\nusername = \"u\"\npassword = \"p\"\n");
-        assert!(parse(&plain).is_err(), "plaintext credentials are refused");
-
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("pw");
-        std::fs::write(&file, "s3cret-pw\n").unwrap();
-        assert_eq!(SecretSource::File(file).read().unwrap(), "s3cret-pw");
-        let missing = SecretSource::Env("KYUBI_TEST_SURELY_UNSET_VAR".into())
-            .read()
+        assert!(parse(&plain).is_err());
+        let config = parse(&format!(
+            "{ON}[credentials]\nusername = \"test:username\"\npassword = \"test:password\"\n"
+        ))
+        .unwrap()
+        .unwrap();
+        let references = config.credentials.unwrap();
+        let (user, password) = references
+            .resolve(
+                &crate::credential_tests::provider(),
+                std::num::NonZeroUsize::new(128).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(user.expose(), crate::credential_tests::CANARY);
+        assert_eq!(password.expose(), crate::credential_tests::CANARY);
+        assert!(!format!("{references:?}").contains(crate::credential_tests::CANARY));
+        let missing = references
+            .resolve(
+                &kyubi_security::credentials::Resolver::environment(),
+                std::num::NonZeroUsize::new(128).unwrap(),
+            )
             .unwrap_err()
             .to_string();
-        assert!(missing.contains("KYUBI_TEST_SURELY_UNSET_VAR"), "{missing}");
+        assert!(missing.contains("test:username"));
+        assert!(!missing.contains(crate::credential_tests::CANARY));
     }
 
     fn path(p: &str) -> PointPath {

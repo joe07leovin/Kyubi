@@ -192,7 +192,7 @@ bytes={len(raw)}
     submission = (root / "fixtures/business/submission-v1.json").read_bytes()
     packet = json.loads(submission)
     profile = fixture / "ingress.json"
-    profile.write_text(json.dumps({"bind": f"127.0.0.1:{ingress_port}", "token_env": "KYUBI_CREDENTIAL_FIXTURE",
+    profile.write_text(json.dumps({"bind": f"127.0.0.1:{ingress_port}", "token": "env:KYUBI_CREDENTIAL_FIXTURE",
         "sources": [{"scope": packet["scope"], "instance": packet["instance"]}], "capacity": 16}), encoding="utf-8")
     before = server.accepted
     active = launch(fixture / "first", first, profile, 10000)

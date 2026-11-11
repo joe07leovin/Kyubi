@@ -34,6 +34,7 @@ pub(crate) fn prefill_setup(
 }
 
 pub(crate) struct Services {
+    pub credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
     pub browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
     pub setup: Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>,
 }
@@ -62,6 +63,7 @@ struct Discovery {
 /// Production composition; no adapter types cross into the terminal crate.
 struct Backend {
     setup_factory: Option<Arc<dyn kyubi_core::adapter_capabilities::SetupFactory>>,
+    credentials: Option<Arc<dyn kyubi_core::credentials::CredentialProvider>>,
     package_editing: Option<package_setup::Edit>,
     package_test_worker:
         Option<Receiver<Result<kyubi_core::connection_setup::SetupReport, String>>>,
@@ -127,6 +129,7 @@ pub(crate) fn open_with_setup(
     let mut backend = Backend::new(config, by)?;
     if let Some(edge) = load_for_edit(config)?.edge {
         let services = build(edge, backend.policy)?;
+        backend.credentials = Some(services.credentials);
         backend.browse_factory = Some(services.browse);
         backend.setup_factory = Some(services.setup);
     }
@@ -220,6 +223,7 @@ impl Backend {
                 .map_err(|error| error.to_string());
         Ok(Self {
             setup_factory: None,
+            credentials: None,
             package_editing: None,
             package_test_worker: None,
             browse_factory: None,
@@ -741,10 +745,14 @@ impl WorkspaceIo for Backend {
                     .map_err(|error| format!("{error:#}"))?;
                 let config = self.config.clone();
                 let diagnostics = self.diagnostics.clone();
+                let credentials = self
+                    .credentials
+                    .clone()
+                    .ok_or("Credential provider was not injected")?;
                 self.connection_worker =
                     Some(start_probe("kyubi-component-settings-test", move || {
                         let _diagnostics = tracing::dispatcher::set_default(&diagnostics);
-                        (registration.probe)(&config, &active)
+                        (registration.probe)(&config, &active, credentials.as_ref())
                             .map(|result| format!("{result}\n{summary}"))
                     })?);
                 editing.tested = None;

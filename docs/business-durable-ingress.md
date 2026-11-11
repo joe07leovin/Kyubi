@@ -25,7 +25,7 @@ Create a policy file outside the repository:
 ```json
 {
   "bind": "127.0.0.1:18840",
-  "token_env": "KYUBI_BUSINESS_TOKEN",
+  "token": "env:KYUBI_BUSINESS_TOKEN",
   "sources": [{"scope": "plant-a", "instance": "cmms-1"}],
   "capacity": 10000
 }

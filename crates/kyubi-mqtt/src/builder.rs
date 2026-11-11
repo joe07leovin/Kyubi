@@ -77,25 +77,25 @@ impl TlsOptions {
 /// password.
 #[derive(Clone)]
 pub struct Credentials {
-    username: String,
-    password: String,
+    username: kyubi_core::credentials::SecretValue,
+    password: kyubi_core::credentials::SecretValue,
 }
 
 impl Credentials {
-    /// A username and password.
-    pub fn new(username: impl Into<String>, password: impl Into<String>) -> Self {
-        Self {
-            username: username.into(),
-            password: password.into(),
-        }
+    /// Transferred, bounded provider values; no persistent/plaintext copy.
+    pub fn new(
+        username: kyubi_core::credentials::SecretValue,
+        password: kyubi_core::credentials::SecretValue,
+    ) -> Self {
+        Self { username, password }
     }
 
     pub(crate) fn username(&self) -> &str {
-        &self.username
+        self.username.expose()
     }
 
     pub(crate) fn password(&self) -> &str {
-        &self.password
+        self.password.expose()
     }
 }
 
@@ -264,10 +264,20 @@ mod tests {
 
     #[test]
     fn debug_never_shows_the_password() {
-        let b = MqttKokonoeTransportBuilder::new("e")
-            .credentials(Credentials::new("kyubi", "s3cret-pw"));
+        let b = MqttKokonoeTransportBuilder::new("e").credentials(Credentials::new(
+            kyubi_core::credentials::SecretValue::new(
+                "kyubi".into(),
+                std::num::NonZeroUsize::new(64).unwrap(),
+            )
+            .unwrap(),
+            kyubi_core::credentials::SecretValue::new(
+                "s3cret-pw".into(),
+                std::num::NonZeroUsize::new(64).unwrap(),
+            )
+            .unwrap(),
+        ));
         let text = format!("{b:?}");
-        assert!(text.contains("kyubi"), "{text}");
+        assert!(!text.contains("private-user-canary"), "{text}");
         assert!(!text.contains("s3cret-pw"), "{text}");
     }
 

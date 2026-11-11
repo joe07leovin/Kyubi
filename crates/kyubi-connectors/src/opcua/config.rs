@@ -118,6 +118,8 @@ pub struct OpcUaDevice {
     pub security: Security,
     /// Who Kyubi logs in as.
     pub identity: Identity,
+    /// Transient host-captured login values; never part of serialized settings.
+    pub credentials: std::sync::Arc<kyubi_core::credentials::CredentialValues>,
     /// Metadata used only by the next explicit client-certificate creation.
     pub certificate_subject: super::CertificateSubject,
     /// The subscription's publishing interval.
@@ -370,7 +372,7 @@ pub enum Identity {
         /// The user name. Should have read rights only (ADR 0008).
         user: String,
         /// Where the password comes from.
-        password: PasswordSource,
+        password: String,
     },
     /// An X.509 user certificate.
     X509 {
@@ -379,15 +381,6 @@ pub enum Identity {
         /// The private key file.
         key: PathBuf,
     },
-}
-
-/// Where a password comes from; never written in `channels.toml` itself.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PasswordSource {
-    /// A file holding the password; one line break at its end is ignored.
-    File(PathBuf),
-    /// An environment variable, by name.
-    Env(String),
 }
 
 /// Reconnect backoff: doubles from `initial` up to `max`.
@@ -470,8 +463,7 @@ impl OpcUaConfig {
     /// looking at the files the configuration names. Call once at startup
     /// and log each at WARN.
     ///
-    /// Today: a password file that its group or others may access (looser
-    /// than `600`), and a client certificate that has expired or expires
+    /// A client certificate that has expired or expires
     /// within the captured certificate-warning horizon. A file that cannot be read at
     /// all is not a warning here; connecting reports it.
     pub fn startup_warnings(&self) -> Vec<ConfigWarning> {
@@ -485,18 +477,6 @@ impl OpcUaConfig {
     pub fn startup_warnings_at(&self, now: TimestampMs) -> Vec<ConfigWarning> {
         let mut warnings = Vec::new();
         for device in &self.devices {
-            if let Identity::UserName {
-                password: PasswordSource::File(password_file),
-                ..
-            } = &device.identity
-                && let Some(mode) = password_file_too_open(password_file)
-            {
-                warnings.push(ConfigWarning::PasswordFileTooOpen {
-                    device: device.id.to_string(),
-                    path: password_file.clone(),
-                    mode,
-                });
-            }
             if device.security.pki_dir().is_some()
                 && let Ok(cert) = read_client_certificate(device)
                 && cert.expires_within(now, device.read_limits.certificate_warning())
@@ -530,36 +510,9 @@ impl OpcUaConfig {
     }
 }
 
-/// The file's permission bits, if its group or others have any access.
-#[cfg(unix)]
-fn password_file_too_open(path: &std::path::Path) -> Option<u32> {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = std::fs::metadata(path).ok()?.permissions().mode() & 0o7777;
-    (mode & 0o077 != 0).then_some(mode)
-}
-
-/// Permission bits are a Unix notion; elsewhere nothing is checked.
-#[cfg(not(unix))]
-fn password_file_too_open(_path: &std::path::Path) -> Option<u32> {
-    None
-}
-
 /// Something in a valid configuration that should be fixed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConfigWarning {
-    /// A password file that its group or others may access.
-    #[error(
-        "OPC UA device {device:?}: password file {} has mode {mode:03o}; only its owner should read it (chmod 600)",
-        path.display()
-    )]
-    PasswordFileTooOpen {
-        /// The device.
-        device: String,
-        /// The password file.
-        path: PathBuf,
-        /// Its permission bits.
-        mode: u32,
-    },
     /// The client certificate has expired, or expires within 30 days.
     #[error(
         "OPC UA device {device:?}: the client certificate {} {}; make a new one with `kyubi cert create --device {device} --replace` and give it to the server's owner",
@@ -646,8 +599,8 @@ pub enum Problem {
         other: String,
     },
     /// A user name login with no password source, or with two.
-    #[error("a username login needs exactly one of `password_file` and `password_env`")]
-    PasswordSource,
+    #[error("a username login needs explicit username and password references")]
+    CredentialReference,
     /// Two channels of a device name the same node.
     #[error("another channel of this device names the same node ({node})")]
     DuplicateChannel {
@@ -836,15 +789,8 @@ enum RawIdentity {
     // A struct variant, not a unit one: serde ignores unknown fields next to
     // the tag of a unit variant, even with `deny_unknown_fields`.
     Anonymous {},
-    Username {
-        user: String,
-        password_file: Option<PathBuf>,
-        password_env: Option<String>,
-    },
-    X509 {
-        cert: PathBuf,
-        key: PathBuf,
-    },
+    Username { username: String, password: String },
+    X509 { cert: PathBuf, key: PathBuf },
 }
 
 impl Default for RawIdentity {
@@ -1177,6 +1123,7 @@ impl RawDevice {
             endpoint,
             security,
             identity,
+            credentials: std::sync::Arc::default(),
             certificate_subject: self.certificate_subject,
             publishing_interval,
             subscription_lifetime_count,
@@ -1354,35 +1301,18 @@ fn validate_identity(raw: RawIdentity, security: &Security) -> Result<Identity, 
     };
     match raw {
         RawIdentity::Anonymous {} => Ok(Identity::Anonymous),
-        RawIdentity::Username {
-            user,
-            password_file,
-            password_env,
-        } => {
+        RawIdentity::Username { username, password } => {
             if matches!(security, Security::None(_)) {
                 return Err(Problem::PasswordWithoutSecurity);
             }
-            if user.is_empty() {
-                return Err(Problem::EmptySetting {
-                    field: "identity.user",
-                });
-            }
-            let password = match (password_file, password_env) {
-                (Some(file), None) => {
-                    not_empty(&file, "identity.password_file")?;
-                    PasswordSource::File(file)
-                }
-                (None, Some(var)) => {
-                    if var.is_empty() {
-                        return Err(Problem::EmptySetting {
-                            field: "identity.password_env",
-                        });
-                    }
-                    PasswordSource::Env(var)
-                }
-                _ => return Err(Problem::PasswordSource),
-            };
-            Ok(Identity::UserName { user, password })
+            kyubi_core::credentials::reference_parts(&username)
+                .map_err(|_| Problem::CredentialReference)?;
+            kyubi_core::credentials::reference_parts(&password)
+                .map_err(|_| Problem::CredentialReference)?;
+            Ok(Identity::UserName {
+                user: username,
+                password,
+            })
         }
         RawIdentity::X509 { cert, key } => {
             not_empty(&cert, "identity.cert")?;
@@ -1541,27 +1471,11 @@ impl OpcUaDeviceBuilder {
         self
     }
 
-    /// Logs in with a user name; the password is read from `password_file`.
-    pub fn user(mut self, user: impl Into<String>, password_file: impl Into<PathBuf>) -> Self {
+    /// Configure reference identities. Values are injected separately after admission.
+    pub fn user(mut self, username: impl Into<String>, password: impl Into<String>) -> Self {
         self.raw.identity = RawIdentity::Username {
-            user: user.into(),
-            password_file: Some(password_file.into()),
-            password_env: None,
-        };
-        self
-    }
-
-    /// Logs in with a user name; the password is read from the environment
-    /// variable `password_env`.
-    pub fn user_from_env(
-        mut self,
-        user: impl Into<String>,
-        password_env: impl Into<String>,
-    ) -> Self {
-        self.raw.identity = RawIdentity::Username {
-            user: user.into(),
-            password_file: None,
-            password_env: Some(password_env.into()),
+            username: username.into(),
+            password: password.into(),
         };
         self
     }

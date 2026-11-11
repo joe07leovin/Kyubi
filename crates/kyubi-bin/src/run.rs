@@ -36,13 +36,14 @@ use crate::style::{self, Stream, Tone};
 pub fn run(
     config: &Path,
     args: &RunArgs,
+    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
     build_packages: impl FnOnce(
         &Path,
         EdgeId,
         kyubi_core::configuration::ConfigurationPolicy,
     ) -> anyhow::Result<ReadServices>,
 ) -> anyhow::Result<()> {
-    let setup = prepare_setup(config, args)?;
+    let setup = prepare_setup(config, args, credentials)?;
     let packages = build_packages(config, setup.edge.clone(), setup.settings)?;
     let status_every = Duration::from_millis(setup.settings.runtime.status_interval_ms.get());
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -60,7 +61,11 @@ pub fn run(
 }
 
 /// Pin one revision while resolving sources, names and both Kokonoe projections.
-pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Setup> {
+pub(crate) fn prepare_setup(
+    config: &Path,
+    args: &RunArgs,
+    credentials: Arc<dyn kyubi_core::credentials::CredentialProvider>,
+) -> anyhow::Result<Setup> {
     let store = crate::state::store(config);
     if let Some(parent) = store.parent() {
         std::fs::create_dir_all(parent)?;
@@ -98,7 +103,8 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
     let _ = crate::ontology::load_or_shipped(channels.ontology.as_deref());
     let names = Names::from_channels(config, &channels);
     let configured = crate::workspace::sources(&channels);
-    let mut reload = crate::run_reload::Watch::new(config, edge.clone(), configured)?;
+    let mut reload =
+        crate::run_reload::Watch::new(config, edge.clone(), configured, credentials.clone())?;
     reload.readiness_timeout = Duration::from_millis(
         args.handover_timeout_ms
             .map(u64::from)
@@ -117,6 +123,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
                     &edge,
                     config,
                 )
+                .with_credentials(credentials.clone())?
                 .with_policy(settings.publishing)
                 .observed(reload.metrics.clone())
                 .build(Arc::new(kyubi_mqtt::StateSizes::default()))
@@ -135,7 +142,7 @@ pub(crate) fn prepare_setup(config: &Path, args: &RunArgs) -> anyhow::Result<Set
             let ingress =
                 kyubi_ingest_json::server_settings::JsonIngressSettings::from_draft(draft)
                     .map_err(anyhow::Error::msg)?;
-            crate::run_business::Profile::read(path, &settings, ingress)
+            crate::run_business::Profile::read(path, &settings, ingress, credentials.clone())
         })
         .transpose()?;
     let installed = kyubi_config::installed_sources::resolve_all(

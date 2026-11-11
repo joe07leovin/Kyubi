@@ -35,3 +35,19 @@ required = true
 max_bytes = 5
 default = "false"
 kind = { type = "boolean" }
+
+[[adapter.fields]]
+id = "username"
+label = "Username reference"
+help = "Optional login reference; username and password references must both be supplied. Values arrive only in private Open."
+required = false
+max_bytes = 256
+kind = { type = "reference" }
+
+[[adapter.fields]]
+id = "password"
+label = "Password reference"
+help = "Optional password reference; requires an encrypted secured session. Values are never stored in settings."
+required = false
+max_bytes = 256
+kind = { type = "reference" }

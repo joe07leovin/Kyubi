@@ -35,9 +35,7 @@ use opcua::types::{
 
 use super::backoff::Backoff;
 use super::certificate::{self, ClientCertificate};
-use super::config::{
-    EndpointUrl, Identity, OpcUaDevice, PasswordSource, Policy, PolicyChoice, Security,
-};
+use super::config::{EndpointUrl, Identity, OpcUaDevice, Policy, PolicyChoice, Security};
 use super::history::{self, HistoryError, HistoryTransport, RawHistory, RawHistoryQuery};
 use super::insecure::{self, Insecure};
 use super::node::Namespaces;
@@ -156,21 +154,9 @@ pub enum SessionError {
         #[source]
         source: std::io::Error,
     },
-    /// The password file could not be read.
-    #[error("cannot read the password file {}", path.display())]
-    PasswordFile {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The password's environment variable is not set, or not text.
-    #[error("the environment variable {var} with the password is not set")]
-    PasswordEnv {
-        /// The variable.
-        var: String,
-    },
+    /// The required private Open credential snapshot is absent or incomplete.
+    #[error("native login credentials were not delivered through the private Open frame")]
+    Credentials,
     /// The certificate store's folders could not be created.
     #[error("cannot prepare the certificate store {}: {reason}", pki_dir.display())]
     CertificateStore {
@@ -332,7 +318,7 @@ impl ReadOnlySession {
                 "OPC UA security mode None: everything is sent unsigned and unencrypted"
             );
         }
-        let identity = identity_token(&device.identity)?;
+        let identity = identity_token(&device.identity, &device.credentials)?;
         let (pki_dir, insecure, client_certificate) =
             certificate_store(&device.security, system_now())?;
         let quiet = insecure.as_deref();
@@ -849,21 +835,20 @@ fn system_now() -> TimestampMs {
 }
 
 /// The login, with its secrets read from their files.
-fn identity_token(identity: &Identity) -> Result<IdentityToken, SessionError> {
+fn identity_token(
+    identity: &Identity,
+    credentials: &kyubi_core::credentials::CredentialValues,
+) -> Result<IdentityToken, SessionError> {
     Ok(match identity {
         Identity::Anonymous => IdentityToken::Anonymous,
-        Identity::UserName { user, password } => {
-            let text = match password {
-                PasswordSource::File(path) => {
-                    std::fs::read_to_string(path).map_err(|source| SessionError::PasswordFile {
-                        path: path.clone(),
-                        source,
-                    })?
-                }
-                PasswordSource::Env(var) => std::env::var(var)
-                    .map_err(|_| SessionError::PasswordEnv { var: var.clone() })?,
-            };
-            IdentityToken::UserName(user.clone(), Password::new(strip_line_end(&text)))
+        Identity::UserName { .. } => {
+            let user = credentials
+                .get("username")
+                .ok_or(SessionError::Credentials)?;
+            let password = credentials
+                .get("password")
+                .ok_or(SessionError::Credentials)?;
+            IdentityToken::UserName(user.expose().to_owned(), Password::new(password.expose()))
         }
         Identity::X509 { cert, key } => IdentityToken::X509(
             Box::new(CertificateStore::read_cert(cert).map_err(unreadable(cert))?),
@@ -877,14 +862,6 @@ fn unreadable(path: &Path) -> impl FnOnce(String) -> SessionError + '_ {
         path: path.to_owned(),
         reason,
     }
-}
-
-/// A password file usually ends with one line break, which is not part of
-/// the password.
-fn strip_line_end(text: &str) -> &str {
-    text.strip_suffix("\r\n")
-        .or_else(|| text.strip_suffix('\n'))
-        .unwrap_or(text)
 }
 
 /// The endpoint to connect to: the first one the server offers with the
@@ -1123,7 +1100,7 @@ mod tests {
             "/var/lib/kyubi/pki",
         );
         device(if identity_user {
-            builder.user("kyubi-ro", "/run/secrets/pw")
+            builder.user("test:username", "test:password")
         } else {
             builder
         })
@@ -1217,7 +1194,10 @@ mod tests {
         for encrypt in [false, true] {
             let builder =
                 OpcUaDevice::builder("plc-1", CONFIGURED).secured_strongest(encrypt, "/pki");
-            for device in [device(builder.clone()), device(builder.user("ro", "/pw"))] {
+            for device in [
+                device(builder.clone()),
+                device(builder.user("test:username", "test:password")),
+            ] {
                 let error = select_endpoint(
                     &unacceptable,
                     &device.endpoint,
@@ -1529,64 +1509,57 @@ mod tests {
             "{result:?}"
         );
     }
+}
 
+#[cfg(test)]
+mod credential_snapshot_tests {
+    use super::*;
     #[test]
-    fn the_password_is_read_from_its_file_without_the_line_end() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("pw");
-        for (written, password) in [
-            ("s3cret\n", "s3cret"),
-            ("s3cret\r\n", "s3cret"),
-            ("s3cret", "s3cret"),
-            (" spaced \n\n", " spaced \n"),
-        ] {
-            std::fs::write(&file, written).unwrap();
-            let identity = Identity::UserName {
-                user: "kyubi-ro".into(),
-                password: PasswordSource::File(file.clone()),
-            };
-            match identity_token(&identity).unwrap() {
-                IdentityToken::UserName(user, Password(read)) => {
-                    assert_eq!(user, "kyubi-ro");
-                    assert_eq!(read, password, "{written:?}");
-                }
-                other => panic!("expected a user name token, got {other:?}"),
+    fn native_login_uses_the_registered_provider_snapshot_and_never_resolves_in_the_adapter() {
+        use kyubi_core::credentials::{CredentialDeclaration, CredentialPurpose};
+        let nz = std::num::NonZeroUsize::new(128).unwrap();
+        let requirements = [
+            CredentialDeclaration {
+                field: "username".into(),
+                purpose: CredentialPurpose::Username,
+                value_max_bytes: nz,
+            },
+            CredentialDeclaration {
+                field: "password".into(),
+                purpose: CredentialPurpose::Password,
+                value_max_bytes: nz,
+            },
+        ];
+        let draft = kyubi_core::connection_setup::SetupDraft {
+            adapter: "fixture".into(),
+            values: [
+                ("username".into(), "test:username".into()),
+                ("password".into(), "test:password".into()),
+            ]
+            .into(),
+        };
+        let values = kyubi_security::credentials::capture(
+            &requirements,
+            &draft,
+            &crate::credential_tests::provider(),
+            std::num::NonZeroUsize::new(256).unwrap(),
+        )
+        .unwrap();
+        let identity = Identity::UserName {
+            user: "test:username".into(),
+            password: "test:password".into(),
+        };
+        match identity_token(&identity, &values).unwrap() {
+            IdentityToken::UserName(user, Password(password)) => {
+                assert_eq!(user, crate::credential_tests::CANARY);
+                assert_eq!(password, crate::credential_tests::CANARY);
             }
+            _ => panic!("expected native username token"),
         }
-    }
-
-    #[test]
-    fn a_missing_password_file_is_a_typed_error() {
-        let identity = Identity::UserName {
-            user: "kyubi-ro".into(),
-            password: PasswordSource::File("/nonexistent/kyubi/pw".into()),
-        };
         assert!(matches!(
-            identity_token(&identity),
-            Err(SessionError::PasswordFile { .. })
+            identity_token(&identity, &Default::default()),
+            Err(SessionError::Credentials)
         ));
-    }
-
-    #[test]
-    fn a_password_comes_from_its_environment_variable() {
-        // Setting a variable is unsafe in a multi-threaded test, so one that
-        // is always set stands in for the password.
-        let expected = std::env::var("PATH").unwrap();
-        let identity = Identity::UserName {
-            user: "kyubi-ro".into(),
-            password: PasswordSource::Env("PATH".into()),
-        };
-        match identity_token(&identity).unwrap() {
-            IdentityToken::UserName(_, Password(read)) => assert_eq!(read, expected),
-            other => panic!("expected a user name token, got {other:?}"),
-        }
-        let unset = Identity::UserName {
-            user: "kyubi-ro".into(),
-            password: PasswordSource::Env("KYUBI_TEST_NEVER_SET_7f3a".into()),
-        };
-        assert!(matches!(
-            identity_token(&unset),
-            Err(SessionError::PasswordEnv { var }) if var == "KYUBI_TEST_NEVER_SET_7f3a"
-        ));
+        assert!(!format!("{values:?}").contains(crate::credential_tests::CANARY));
     }
 }

@@ -23,6 +23,31 @@ pub(super) fn declaration(id: &str) -> Result<SetupAdapter, String> {
     declared.validate().map_err(str::to_owned)?;
     Ok(declared.adapter)
 }
+pub(super) fn credential_declarations(
+    id: &str,
+) -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
+    use kyubi_core::credentials::{CredentialDeclaration, CredentialPurpose};
+    let schema = declaration(id)?;
+    [
+        ("username", CredentialPurpose::Username),
+        ("password", CredentialPurpose::Password),
+    ]
+    .into_iter()
+    .map(|(name, purpose)| {
+        let field = schema
+            .fields
+            .iter()
+            .find(|field| field.id == name)
+            .ok_or("Missing native credential declaration")?;
+        Ok(CredentialDeclaration {
+            field: name.into(),
+            purpose,
+            value_max_bytes: field.max_bytes,
+        })
+    })
+    .collect()
+}
+
 pub(super) fn channel_declaration(id: &str) -> Result<SetupAdapter, String> {
     let mut declared: SetupDeclaration = toml::from_str(super::SOURCE_SETUP_DECLARATION)
         .map_err(|_| "Invalid native channel declaration")?;
@@ -60,6 +85,8 @@ impl Settings {
         let acknowledge = values
             .remove("acknowledge_insecure")
             .ok_or("Missing insecure acknowledgement")?;
+        let username = values.remove("username").filter(|v| !v.is_empty());
+        let password = values.remove("password").filter(|v| !v.is_empty());
         let options = SetupOptions::from_settings(&values)?;
         let mut builder = OpcUaDevice::builder(self.source.as_str(), endpoint);
         match mode.as_str() {
@@ -75,6 +102,11 @@ impl Settings {
             },
             _ => return Err("Unprotected transport requires explicit acknowledgement and no secured policy selection".into()),
         }
+        builder = match (username, password) {
+            (None, None) => builder,
+            (Some(username), Some(password)) => builder.user(username, password),
+            _ => return Err("Both login references are required".into()),
+        };
         builder = options.apply(builder);
         for wire in channels {
             if wire.protocol.namespace != "opcua" {
