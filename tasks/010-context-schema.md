@@ -1,5 +1,5 @@
 # 010 — Context engine: schema as data (ISA-95 becomes one pack)
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #2a3a. Core knows no standard. Hierarchy, roles, columns and topics come from
@@ -71,3 +71,13 @@ Owner decision (r2, 2026-11-11): REDO, resume from the working tree.
    the sheet title stays `Site rules (advanced)`. Keep the assertion at workbook.rs:653 as is.
 2. Then run every pending gate in your Result and deliver one commit.
 3. rules.md #6 is loosened: stop only when you have no new fix to try.
+
+Review r2 (2026-11-11): Verdict: DONE. Checked 616964d here: fmt, clippy --workspace and the
+seven-package suite pass (830 passed, 0 failed, 2 ignored); goldens in testdata/context-010 are
+untouched since r1; the company-pack and no-pack tests pass. Legacy types, fixed hierarchy/role
+row fields and `MappingSchema::current()` are gone; every vocabulary match left is a test, one of
+the three exempt files, or Ratatui geometry. TUI labels now come from pack headers (snapshots
+changed accordingly). Carried forward, not blocking:
+1. `TemplateField.batch_role` and `RawMappingRow.instrument_tag` are still fixed names; fold into 2a3a2.
+2. `cargo test -p kyubi-tui --test operate` fails on a stale broker label in a snapshot; it dates
+   from task 009 (fixture changed, snapshot not), outside this task's Check.

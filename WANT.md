@@ -29,6 +29,10 @@ reading the value back.
   acks=all, per-key order, manifest in-flight window) and Kokonoe MQTT JSON/Sparkplug; one
   position per destination, resumed after restart and package upgrade; no publishing protocol
   in the engine (real TLS/SASL brokers not yet exercised)
+- Context schema as data (kyubi-context): levels, roles, columns, checks, workbook, egress rows
+  and Kokonoe topics come from schema packs (isa95, isa88, isa51, isa95+isa88; a company schema is
+  one more file, zero engine edits); no pack = raw-address paths; isa95 output byte-identical
+  (naming words in pre-fill/suggest are still code; that is 2a3a2)
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
