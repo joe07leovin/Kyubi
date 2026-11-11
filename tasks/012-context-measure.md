@@ -64,3 +64,14 @@ adapter_agnostic, bench absent from kyubi-bin's tree, seed-1 twice identical. Th
 3. ua-di's 46 labelled cells are all device metadata. Add one process nodeset from the same
    pinned OPC Foundation revision (process readings, <= 300 tags, DRAFT key). Rieth stays out
    unless its licence can be verified. Regenerate baseline.json and gaps.txt; Checks unchanged.
+
+Owner note (2026-11-11): Rieth licence verified by the owner in a browser at the Dataverse page
+(doi:10.7910/DVN/6C3JR1). Its terms dedicate the work to the public domain (copy, modify,
+distribute for any lawful purpose, no permission needed), with no warranty and no implied
+endorsement by Pacific Science & Engineering Group. So fix 3 changes: add Rieth as a public set.
+- Tag list only: the 52 process-variable column names (columns 4-55), exactly as in the source;
+  no values. Try the Dataverse API for the file metadata; if the exact names cannot be read
+  from the source, leave the set out and say so. Do not type them from memory.
+- SOURCE.md records the terms above as owner-verified on this date, with no endorsement wording.
+- Answer key DRAFT, written from the published variable descriptions, not from any pack.
+- Expected and fine: opaque names score unsure. The set is there to prove unsure, never wrong.
