@@ -25,6 +25,10 @@ reading the value back.
   polled, coalesced reads, a gap for every failed poll, points and Browse through Setup;
   passes the shared conformance suite against the in-repo simulator (not yet in the default
   catalogue; NX/NJ via OPC UA on a real controller is still an owner step)
+- Egress as installed packages on one sealed-delivery contract (sink-v1): Kafka (idempotent,
+  acks=all, per-key order, manifest in-flight window) and Kokonoe MQTT JSON/Sparkplug; one
+  position per destination, resumed after restart and package upgrade; no publishing protocol
+  in the engine (real TLS/SASL brokers not yet exercised)
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

@@ -1,5 +1,5 @@
 # 009 — Egress as installed packages: Kafka first, Kokonoe MQTT/Sparkplug on the same contract
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #2a3. Every egress is an installed package reading sealed records through the 1c
@@ -71,3 +71,13 @@ Fixes:
    package version + digest, so a package upgrade resets progress and republishes the whole log.
    Key positions by destination id only (package data folder may stay digest-keyed). Test: upgrade
    the fake package, restart, delivery resumes after the saved seq.
+
+## Review (r1)
+Verdict: DONE
+Reviewer re-ran all Check commands: fmt, clippy, six-package tests (795 passed, 2 soak ignored),
+guard, cargo tree, git grep all PASS. Both fixes verified: Kafka admits exactly the manifest
+in-flight window (MockCluster 1 and 3), positions keyed by destination only (fake v1 -> v2
+resumes at 5). Shutdown race fix accepted.
+Note: the r1 code landed in b84bf82 under a WANT commit message, because the reviewer committed
+WANT.md while the r1 work was staged. History left as pushed; tag task-009-egress-packages-r1 is correct.
+Limits carried: real TLS/SASL brokers and Linux/Pi unverified.
