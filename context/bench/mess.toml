@@ -1,0 +1,14 @@
+# All probabilities are independently sampled, inclusive 0 to 1. Size is per world/style.
+plant_size = 40
+abbreviation = 0.35
+typo = 0.08
+second_language = 0.12
+missing_unit = 0.30
+duplicate = 0.05
+spare_diagnostic = 0.06
+[[special]]
+concept = "source.spare"
+answers = { quantity = "source.spare" }
+[[special]]
+concept = "source.diagnostic"
+answers = { quantity = "source.diagnostic" }

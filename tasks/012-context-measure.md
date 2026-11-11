@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -40,5 +40,14 @@ Check (rules.md env vars):
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
+Commit: tag `task-012-context-measure` (this commit).
+Changed: standalone offline benchmark; discovered world/styles/public sets; configurable fields/coverage; real injected pre-fill; deterministic generator, scorer, baseline and ranked gaps. No runtime/pack/ontology edits.
+Baseline: 615 tags, 1075 labelled cells; shipped 441 right / 0 wrong / 634 unsure (212 uncovered); empty 0 / 0 / 1075. Unlabelled cells excluded; public labels DRAFT.
+PASS: `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings` (locked/offline, rules.md environment).
+PASS: `cargo test -p kyubi-context-bench -p kyubi-context -p kyubi-bin` — 385 tests; final benchmark rerun — 8 tests including CLI generate/score byte reproduction, independent noise/duplicate truth, discovery and exact five-row counts.
+PASS: `cargo test -p kyubi-core --test adapter_agnostic`; `cargo tree -p kyubi-bin` excludes benchmark; release workflow/package inputs remain unchanged.
+PASS: all 17 context-010/011 fixture files byte-identical to HEAD; CLI seed-1 runs identical and both score profiles reproduce baseline.json; gaps.txt reproduction tested.
+Sources: 248 OPC Foundation DI variables + 13 Microsoft boiler variables (MIT); 6 DEXPI instruments (CC BY 4.0); pinned provenance/licences included; 55 DRAFT public answer cells, no network in build/tests.
+Problems: Rieth omitted: primary Harvard Dataverse DOI 10.7910/DVN/6C3JR1 returned HTTP 403 / robot challenge, so licence could not be verified. No pre-fill tuning or accuracy claim; OT review remains 2a3a4.
 
 ## Review

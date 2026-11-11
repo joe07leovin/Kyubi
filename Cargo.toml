@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/kyubi-core",
     "crates/kyubi-context",
+    "crates/kyubi-context-bench",
     "crates/kyubi-config",
     "crates/kyubi-integration",
     "crates/kyubi-process",

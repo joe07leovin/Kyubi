@@ -1,0 +1,31 @@
+id = "siemens-db"
+name = "DB{index}.{object}_{signal}"
+path = ["Program", "DataBlocks", "DB{index}"]
+
+[words]
+
+[abbreviations]
+"machine.storage" = "TK"
+"machine.transfer" = "PMP"
+"machine.heating" = "BLR"
+"machine.reaction" = "RX"
+"machine.drying" = "DRY"
+"quantity.thermal" = "Temp"
+"quantity.pressure" = "Press"
+"quantity.inventory" = "Lvl"
+"quantity.throughput" = "Flow"
+"quantity.rotation" = "Spd"
+"quantity.moisture" = "Moist"
+
+[second_language]
+"machine.storage" = "cuve"
+"machine.transfer" = "pompe"
+"machine.heating" = "chaudiere"
+"machine.reaction" = "reacteur"
+"machine.drying" = "secheur"
+"quantity.thermal" = "temperatura"
+"quantity.pressure" = "pression"
+"quantity.inventory" = "niveau"
+"quantity.throughput" = "debit"
+"quantity.rotation" = "vitesse"
+"quantity.moisture" = "humidite"

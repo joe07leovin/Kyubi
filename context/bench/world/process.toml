@@ -1,0 +1,126 @@
+# Synthetic physical truth authored independently of schema/naming/dictionary packs.
+# Stable IDs describe physical meanings, not ISA levels or ONT-001 term identifiers.
+id = "process-world"
+
+[concepts."machine.storage"]
+label = "storage tank"
+
+[concepts."machine.transfer"]
+label = "pump"
+
+[concepts."machine.heating"]
+label = "boiler"
+
+[concepts."machine.reaction"]
+label = "reactor"
+
+[concepts."machine.drying"]
+label = "dryer"
+
+[concepts."quantity.thermal"]
+label = "temperature"
+unit = "degC"
+
+[concepts."quantity.pressure"]
+label = "pressure"
+unit = "bar"
+
+[concepts."quantity.inventory"]
+label = "level"
+unit = "m"
+
+[concepts."quantity.throughput"]
+label = "flow"
+unit = "m3/h"
+
+[concepts."quantity.rotation"]
+label = "speed"
+unit = "rpm"
+
+[concepts."quantity.moisture"]
+label = "moisture"
+unit = "%"
+
+[concepts."unit.celsius"]
+label = "degree Celsius"
+
+[concepts."unit.bar"]
+label = "bar"
+
+[concepts."unit.metre"]
+label = "metre"
+
+[concepts."unit.volume-hour"]
+label = "cubic metre per hour"
+
+[concepts."unit.rpm"]
+label = "revolutions per minute"
+
+[concepts."unit.percent"]
+label = "percent"
+
+[concepts."source.spare"]
+label = "spare"
+
+[concepts."source.diagnostic"]
+label = "diagnostic"
+
+[concepts."source.health"]
+label = "health"
+
+[concepts."source.metadata"]
+label = "metadata"
+
+[concepts."source.status"]
+label = "status"
+
+[concepts."quantity.controlled-thermal"]
+label = "temperature control"
+
+[concepts."quantity.controlled-pressure"]
+label = "pressure control"
+
+[[equipment]]
+concept = "machine.storage"
+[[equipment.signals]]
+concept = "quantity.inventory"
+answers = { machine = "machine.storage", quantity = "quantity.inventory", measurement_unit = "unit.metre" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+answers = { machine = "machine.storage", quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+
+[[equipment]]
+concept = "machine.transfer"
+[[equipment.signals]]
+concept = "quantity.throughput"
+answers = { machine = "machine.transfer", quantity = "quantity.throughput", measurement_unit = "unit.volume-hour" }
+[[equipment.signals]]
+concept = "quantity.rotation"
+answers = { machine = "machine.transfer", quantity = "quantity.rotation", measurement_unit = "unit.rpm" }
+
+[[equipment]]
+concept = "machine.heating"
+[[equipment.signals]]
+concept = "quantity.thermal"
+answers = { machine = "machine.heating", quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+answers = { machine = "machine.heating", quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+
+[[equipment]]
+concept = "machine.reaction"
+[[equipment.signals]]
+concept = "quantity.thermal"
+answers = { machine = "machine.reaction", quantity = "quantity.thermal", measurement_unit = "unit.celsius" }
+[[equipment.signals]]
+concept = "quantity.pressure"
+answers = { machine = "machine.reaction", quantity = "quantity.pressure", measurement_unit = "unit.bar" }
+
+[[equipment]]
+concept = "machine.drying"
+[[equipment.signals]]
+concept = "quantity.moisture"
+answers = { machine = "machine.drying", quantity = "quantity.moisture", measurement_unit = "unit.percent" }
+[[equipment.signals]]
+concept = "quantity.thermal"
+answers = { machine = "machine.drying", quantity = "quantity.thermal", measurement_unit = "unit.celsius" }

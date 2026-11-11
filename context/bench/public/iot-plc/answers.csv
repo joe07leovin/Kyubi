@@ -1,0 +1,7 @@
+tag_id,field,concept,review
+ns=1;i=15005,quantity,quantity.thermal,DRAFT
+ns=1;i=15009,quantity,quantity.thermal,DRAFT
+ns=1;i=15013,quantity,source.status,DRAFT
+ns=1;i=15076,quantity,source.metadata,DRAFT
+ns=1;i=15088,quantity,source.metadata,DRAFT
+ns=1;i=4,quantity,source.status,DRAFT

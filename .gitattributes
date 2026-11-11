@@ -11,3 +11,6 @@ testdata/context-010/*.xlsx binary
 
 # Naming captures also pin their exact pre-migration bytes across checkouts.
 testdata/context-011/*.json -text whitespace=cr-at-eol
+
+# Offline benchmark bytes and baselines are reproducible on every host.
+context/bench/** text eol=lf

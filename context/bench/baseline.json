@@ -1,0 +1,2695 @@
+{
+  "empty": {
+    "tags": 615,
+    "unlabelled": 770,
+    "total": {
+      "right": 0,
+      "wrong": 0,
+      "unsure": 1075,
+      "uncovered": 1075
+    },
+    "fields": {
+      "machine": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 336,
+        "uncovered": 336
+      },
+      "measurement_unit": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 336,
+        "uncovered": 336
+      },
+      "quantity": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 403,
+        "uncovered": 403
+      }
+    },
+    "sets": {
+      "dexpi-instruments": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 3,
+        "uncovered": 3
+      },
+      "iot-plc": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 6,
+        "uncovered": 6
+      },
+      "process-world--honeywell": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 255,
+        "uncovered": 255
+      },
+      "process-world--isa51": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 255,
+        "uncovered": 255
+      },
+      "process-world--rockwell": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 255,
+        "uncovered": 255
+      },
+      "process-world--siemens-db": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 255,
+        "uncovered": 255
+      },
+      "ua-di": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 46,
+        "uncovered": 46
+      }
+    },
+    "styles": {
+      "dexpi-instruments": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 3,
+        "uncovered": 3
+      },
+      "honeywell": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 255,
+        "uncovered": 255
+      },
+      "iot-plc": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 6,
+        "uncovered": 6
+      },
+      "isa51": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 255,
+        "uncovered": 255
+      },
+      "rockwell": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 255,
+        "uncovered": 255
+      },
+      "siemens-db": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 255,
+        "uncovered": 255
+      },
+      "ua-di": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 46,
+        "uncovered": 46
+      }
+    },
+    "review": {
+      "DRAFT": 55,
+      "GENERATED": 1020
+    },
+    "gaps": [
+      {
+        "kind": "token",
+        "value": "pv",
+        "count": 501
+      },
+      {
+        "kind": "token",
+        "value": "temperature",
+        "count": 147
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.thermal",
+        "count": 131
+      },
+      {
+        "kind": "concept",
+        "value": "unit.celsius",
+        "count": 128
+      },
+      {
+        "kind": "token",
+        "value": "storage",
+        "count": 111
+      },
+      {
+        "kind": "token",
+        "value": "temp",
+        "count": 108
+      },
+      {
+        "kind": "concept",
+        "value": "machine.drying",
+        "count": 100
+      },
+      {
+        "kind": "token",
+        "value": "flow",
+        "count": 90
+      },
+      {
+        "kind": "token",
+        "value": "dryer",
+        "count": 78
+      },
+      {
+        "kind": "token",
+        "value": "tank",
+        "count": 74
+      },
+      {
+        "kind": "concept",
+        "value": "machine.reaction",
+        "count": 72
+      },
+      {
+        "kind": "token",
+        "value": "press",
+        "count": 72
+      },
+      {
+        "kind": "token",
+        "value": "reactor",
+        "count": 69
+      },
+      {
+        "kind": "concept",
+        "value": "machine.storage",
+        "count": 68
+      },
+      {
+        "kind": "token",
+        "value": "level",
+        "count": 63
+      },
+      {
+        "kind": "token",
+        "value": "pressure",
+        "count": 63
+      },
+      {
+        "kind": "concept",
+        "value": "machine.transfer",
+        "count": 60
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.pressure",
+        "count": 58
+      },
+      {
+        "kind": "concept",
+        "value": "unit.bar",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "dry",
+        "count": 54
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.moisture",
+        "count": 52
+      },
+      {
+        "kind": "concept",
+        "value": "unit.percent",
+        "count": 52
+      },
+      {
+        "kind": "token",
+        "value": "moist",
+        "count": 51
+      },
+      {
+        "kind": "token",
+        "value": "humidite",
+        "count": 48
+      },
+      {
+        "kind": "concept",
+        "value": "source.metadata",
+        "count": 46
+      },
+      {
+        "kind": "token",
+        "value": "tt",
+        "count": 42
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.inventory",
+        "count": 40
+      },
+      {
+        "kind": "concept",
+        "value": "unit.metre",
+        "count": 40
+      },
+      {
+        "kind": "token",
+        "value": "temperatura",
+        "count": 39
+      },
+      {
+        "kind": "concept",
+        "value": "machine.heating",
+        "count": 36
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.throughput",
+        "count": 36
+      },
+      {
+        "kind": "concept",
+        "value": "unit.volume-hour",
+        "count": 36
+      },
+      {
+        "kind": "token",
+        "value": "speed",
+        "count": 36
+      },
+      {
+        "kind": "token",
+        "value": "moisture",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "pompe",
+        "count": 30
+      },
+      {
+        "kind": "token",
+        "value": "pump",
+        "count": 30
+      },
+      {
+        "kind": "token",
+        "value": "1",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "pmp",
+        "count": 26
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.rotation",
+        "count": 24
+      },
+      {
+        "kind": "concept",
+        "value": "unit.rpm",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "blr",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "lvl",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "vitesse",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "lt",
+        "count": 21
+      },
+      {
+        "kind": "token",
+        "value": "pt",
+        "count": 21
+      },
+      {
+        "kind": "token",
+        "value": "tk",
+        "count": 20
+      },
+      {
+        "kind": "token",
+        "value": "12",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "22",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "3",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "35",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "39",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "boiler",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "reacteur",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "rx",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "5",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "7",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "ft",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "0",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "10",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "13",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "14",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "16",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "17",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "18",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "2",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "20",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "21",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "24",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "25",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "26",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "28",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "30",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "31",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "32",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "33",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "34",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "36",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "4",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "6",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "8",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "9",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "chaudiere",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "cuve",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "niveau",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "pression",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "st",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "15",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "19",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "23",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "38",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "at",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "db1",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "db12",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "db2",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "db22",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "db3",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "db35",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "db39",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "dry12",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "pompe1",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "t",
+        "count": 9
+      },
+      {
+        "kind": "concept",
+        "value": "source.spare",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "29",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "37",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "manufacturer",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "softwarerevision",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "spare",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "manufactureruri",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "11",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "9temperature",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "b9",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "blr3",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db0",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db10",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db11",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db13",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db14",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db15",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db16",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db17",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db18",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db19",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db20",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db21",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db23",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db24",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db25",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db26",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db28",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db30",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db31",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db32",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db33",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db34",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db36",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db38",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db4",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db5",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db6",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db7",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db8",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "dry31",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "dryer25",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "dryer26",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "dryer39",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "pmp5",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "pump35",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "reactor17",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "reactor18",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "reactor8",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "ryer",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "ryer9",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "secheur",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "tank0",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "tank2",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "tank22",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "tank6",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "tempeatura",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "v",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "27",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "namespaceuri",
+        "count": 5
+      },
+      {
+        "kind": "concept",
+        "value": "source.diagnostic",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db29",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db37",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "diagnostic",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "model",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "tank29",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "a",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "blr14",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "blr30",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "boiler14",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "boiler3",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "boiler33",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "chaudiere30",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "chaudiere33",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "cuve22",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "cuve4",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db9",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "devicerevision",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dry13",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dry16",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dry21",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dry28",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "drye",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer1",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer16",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer21",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer23",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer28",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer3",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer9",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dyer",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "emperature",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "fow",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "hardwarerevision",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "mist",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "moistpv",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "moistur",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "most",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pmp19",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pmp35",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pomp",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pompe19",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pompe34",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pompe36",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pope",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "productcode",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pum27",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pump34",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pump36",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reacor",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reacteur10",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reacteur20",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reacteur32",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor10",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor15",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor20",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor24",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor32",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor38temperature",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "rx15",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "rx24",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "rx38",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "secheur39",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "serialnumber",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tank11",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tank37",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tank7",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tempeature",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "temperatra",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "temperatue",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "teperature",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tk11",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tk4",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tk7",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tmperature",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tt23",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tt38",
+        "count": 3
+      },
+      {
+        "kind": "concept",
+        "value": "source.health",
+        "count": 2
+      },
+      {
+        "kind": "concept",
+        "value": "source.status",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "4712",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "boilerstatus",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "boilertemperaturetype",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "devicehealth",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "01",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "02",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "03",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "4750",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "db27",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "namespacepublicationdate",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "namespaceversion",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pi",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "picsa",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pmp27",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "ticsa",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "tk37",
+        "count": 1
+      }
+    ]
+  },
+  "shipped": {
+    "tags": 615,
+    "unlabelled": 770,
+    "total": {
+      "right": 441,
+      "wrong": 0,
+      "unsure": 634,
+      "uncovered": 212
+    },
+    "fields": {
+      "machine": {
+        "right": 50,
+        "wrong": 0,
+        "unsure": 286,
+        "uncovered": 100
+      },
+      "measurement_unit": {
+        "right": 232,
+        "wrong": 0,
+        "unsure": 104,
+        "uncovered": 0
+      },
+      "quantity": {
+        "right": 159,
+        "wrong": 0,
+        "unsure": 244,
+        "uncovered": 112
+      }
+    },
+    "sets": {
+      "dexpi-instruments": {
+        "right": 1,
+        "wrong": 0,
+        "unsure": 2,
+        "uncovered": 0
+      },
+      "iot-plc": {
+        "right": 2,
+        "wrong": 0,
+        "unsure": 4,
+        "uncovered": 2
+      },
+      "process-world--honeywell": {
+        "right": 107,
+        "wrong": 0,
+        "unsure": 148,
+        "uncovered": 41
+      },
+      "process-world--isa51": {
+        "right": 127,
+        "wrong": 0,
+        "unsure": 128,
+        "uncovered": 41
+      },
+      "process-world--rockwell": {
+        "right": 107,
+        "wrong": 0,
+        "unsure": 148,
+        "uncovered": 41
+      },
+      "process-world--siemens-db": {
+        "right": 97,
+        "wrong": 0,
+        "unsure": 158,
+        "uncovered": 41
+      },
+      "ua-di": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 46,
+        "uncovered": 46
+      }
+    },
+    "styles": {
+      "dexpi-instruments": {
+        "right": 1,
+        "wrong": 0,
+        "unsure": 2,
+        "uncovered": 0
+      },
+      "honeywell": {
+        "right": 107,
+        "wrong": 0,
+        "unsure": 148,
+        "uncovered": 41
+      },
+      "iot-plc": {
+        "right": 2,
+        "wrong": 0,
+        "unsure": 4,
+        "uncovered": 2
+      },
+      "isa51": {
+        "right": 127,
+        "wrong": 0,
+        "unsure": 128,
+        "uncovered": 41
+      },
+      "rockwell": {
+        "right": 107,
+        "wrong": 0,
+        "unsure": 148,
+        "uncovered": 41
+      },
+      "siemens-db": {
+        "right": 97,
+        "wrong": 0,
+        "unsure": 158,
+        "uncovered": 41
+      },
+      "ua-di": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 46,
+        "uncovered": 46
+      }
+    },
+    "review": {
+      "DRAFT": 55,
+      "GENERATED": 1020
+    },
+    "gaps": [
+      {
+        "kind": "token",
+        "value": "pv",
+        "count": 293
+      },
+      {
+        "kind": "concept",
+        "value": "machine.drying",
+        "count": 100
+      },
+      {
+        "kind": "token",
+        "value": "storage",
+        "count": 78
+      },
+      {
+        "kind": "token",
+        "value": "temperature",
+        "count": 77
+      },
+      {
+        "kind": "token",
+        "value": "dryer",
+        "count": 53
+      },
+      {
+        "kind": "token",
+        "value": "reactor",
+        "count": 53
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.moisture",
+        "count": 52
+      },
+      {
+        "kind": "token",
+        "value": "tank",
+        "count": 52
+      },
+      {
+        "kind": "token",
+        "value": "flow",
+        "count": 49
+      },
+      {
+        "kind": "token",
+        "value": "temp",
+        "count": 49
+      },
+      {
+        "kind": "concept",
+        "value": "source.metadata",
+        "count": 46
+      },
+      {
+        "kind": "token",
+        "value": "level",
+        "count": 46
+      },
+      {
+        "kind": "token",
+        "value": "pressure",
+        "count": 43
+      },
+      {
+        "kind": "token",
+        "value": "moist",
+        "count": 34
+      },
+      {
+        "kind": "token",
+        "value": "press",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "humidite",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "moisture",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "dry",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "pompe",
+        "count": 22
+      },
+      {
+        "kind": "token",
+        "value": "tt",
+        "count": 17
+      },
+      {
+        "kind": "token",
+        "value": "blr",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "lvl",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "speed",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "1",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "lt",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "pmp",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "temperatura",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "3",
+        "count": 13
+      },
+      {
+        "kind": "token",
+        "value": "pt",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "pression",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "tk",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "0",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "12",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "18",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "22",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "26",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "28",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "39",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "7",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "boiler",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "pump",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "vitesse",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "24",
+        "count": 9
+      },
+      {
+        "kind": "concept",
+        "value": "source.spare",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "13",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "21",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "37",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "manufacturer",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "niveau",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "softwarerevision",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "spare",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "10",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "20",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "23",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "33",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "34",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "at",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "db1",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "db3",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "manufactureruri",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "pompe1",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "rx",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "16",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "2",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "25",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "29",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "31",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "5",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "6",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "8",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "9",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "blr3",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db18",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db24",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "db7",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "reacteur",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "reactor18",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "tempeatura",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "19",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db0",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db12",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db22",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db23",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db26",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db28",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db39",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "dry12",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "dryer26",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "namespaceuri",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "ryer",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "tank0",
+        "count": 5
+      },
+      {
+        "kind": "concept",
+        "value": "source.diagnostic",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "11",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "30",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "4",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "chaudiere",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "cuve",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db10",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db13",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db15",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db19",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db2",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db20",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db21",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db33",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db34",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db37",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db38",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db5",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "db8",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "diagnostic",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "dryer39",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "model",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "reactor8",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "st",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "t",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "tank22",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "14",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "15",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "27",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "32",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "36",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "38",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "a",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "boiler33",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db11",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db16",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db25",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db29",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db31",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db35",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db4",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db6",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "devicerevision",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dry31",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "drye",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer1",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer21",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer25",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer28",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dryer3",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "dyer",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "ft",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "hardwarerevision",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "moistur",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pompe34",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "productcode",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reacor",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor10",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor15",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor20",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor24",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "reactor38temperature",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "serialnumber",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tank2",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tank29",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tank37",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tank6",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tank7",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "temperatra",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "teperature",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tmperature",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "tt23",
+        "count": 3
+      },
+      {
+        "kind": "concept",
+        "value": "source.health",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "17",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "35",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "9temperature",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "b9",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "boilerstatus",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "db14",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "db17",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "db30",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "db32",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "db36",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "db9",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "devicehealth",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "dry28",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "dryer16",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "dryer23",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "dryer9",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "emperature",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "mist",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "moistpv",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "most",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "pmp19",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "pmp5",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "pump35",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "reactor17",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "rx24",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "ryer9",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "secheur",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "tank11",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "tempeature",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "tk7",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "tt38",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "02",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "03",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "4712",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "4750",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "blr14",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "blr30",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "boiler14",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "boiler3",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "chaudiere30",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "chaudiere33",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "cuve22",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "cuve4",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "db27",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "dry13",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "dry16",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "dry21",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "fow",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "namespacepublicationdate",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "namespaceversion",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "picsa",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pmp27",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pomp",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pompe19",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pompe36",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pope",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pum27",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pump34",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pump36",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "reacteur10",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "reacteur20",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "reacteur32",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "reactor32",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "secheur39",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "temperatue",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "ticsa",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "tk37",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "tk4",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "v",
+        "count": 1
+      }
+    ]
+  }
+}

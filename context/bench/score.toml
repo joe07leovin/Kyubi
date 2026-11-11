@@ -1,0 +1,9 @@
+# Fields are configurable; ids describe independent truth, columns select predictor output.
+shipped = "packs/shipped"
+pack_budget = 1048576
+baseline_seed = 1
+fields = [
+  { id = "machine", column = "equipment_class" },
+  { id = "quantity", column = "signal_property" },
+  { id = "measurement_unit", column = "uom" },
+]

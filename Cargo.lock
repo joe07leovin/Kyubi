@@ -2003,6 +2003,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-context-bench"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "csv",
+ "kyubi-context",
+ "kyubi-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-core"
 version = "0.1.0"
 dependencies = [
