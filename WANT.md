@@ -47,6 +47,16 @@ reading the value back.
     1c port, keeps one position per destination, and gets secrets as references. First new
     one: Kafka (TLS/SASL, idempotent producer, ordered per key, nothing marked sent before the
     broker acknowledges). Kokonoe's MQTT/Sparkplug faces follow the same contract
+2a3a. Context: measure the dictionary. A synthetic tag-list generator (naming styles and mess
+    rates as data files, fixed seed, answer key per tag) plus licence-clear public sets
+    (Tennessee Eastman Rieth, OPC Foundation nodesets, MS OPC PLC, DEXPI; never SWaT/WADI).
+    The mapping suggester is scored against them (right / wrong / unsure); a baseline score and
+    a gap list for today's ONT-001 seed come out
+2a3a2. Context: edition 1 and the lock. Seed fixed from the gap list and reviewed by our OT
+    engineer; one shared dictionary, each site pins an edition and hash, promotion moves the
+    pin; an invalid or unknown dictionary stops the site (no fallback to the shipped lists);
+    mappings and rules record the edition they were checked against; a new edition cannot be
+    promoted if the 2a3a score drops
 2a3b. NATS (JetStream, sent only after the server's ack) and RabbitMQ (AMQP 0-9-1, publisher
     confirms) as installed egress packages on the 2a3 contract with zero engine edits; both pass
     the shared egress suite. Permissive licences only
@@ -64,7 +74,8 @@ reading the value back.
     model names, expressions in CEL); rules are queryable; diagrams are drawn from the file.
     Test = replay over stored log ranges with outputs off. Runs at the plant by default; the
     same engine runs in the cloud only for rules whose inputs and outputs are all in the cloud
-2c. Signing and roles: Ed25519 signatures on approvals, rules and schema changes; roles
+2c. Signing and roles: Ed25519 signatures on approvals, rules, schema changes and dictionary
+    editions (adopting or changing one is signed); roles
     (who may sign what); actions need two different signers, except writes inside a signed
     write policy (approved once: role, point, range, rate), which go straight to the gateway
 3. Business systems read natively (retire the Python runner), as installed packages like
