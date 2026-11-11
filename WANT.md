@@ -21,6 +21,10 @@ reading the value back.
   device time and quality, GI on every (re)connect, a gap per disconnect/silence, redundancy
   failover, IEC 62351-3 TLS, points through Setup; passes the shared conformance suite
   against the in-repo simulator (not yet in the default catalogue; that is 2a4)
+- Omron FINS (CJ/CS/CP) read as a clean-room native installed package over UDP and TCP:
+  polled, coalesced reads, a gap for every failed poll, points and Browse through Setup;
+  passes the shared conformance suite against the in-repo simulator (not yet in the default
+  catalogue; NX/NJ via OPC UA on a real controller is still an owner step)
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

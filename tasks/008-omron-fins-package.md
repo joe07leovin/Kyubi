@@ -1,5 +1,5 @@
 # 008 — Omron FINS read as a native installed package
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #2a2. A clean-room Rust Omron FINS (UDP and TCP) polling client for CJ/CS/CP,
@@ -61,4 +61,11 @@ Check output: cargo test -p kyubi-core --test adapter_agnostic PASS; forbidden d
 Problems: None blocking. Real CJ/CS/CP/NX/NJ hardware, external interop, Docker and non-Windows execution unverified/outside this task; default-release catalogue remains WANT 2a4.
 
 ## Review
-Verdict:
+Verdict: DONE
+Checked 2e6d6ad against the Brief: clean-room codec (header, TCP frame, node negotiation), 01 01 / 05 01 /
+06 01 only, CIO/WR/HR/AR/DM/EM incl. banks, coalescing within max_words, all-or-gap polls with no device
+time, Browse = model/version + bounded probe, insecure refused without acknowledgement. No host/core change.
+Re-ran all Check commands: fmt, clippy -D warnings, kyubi-fins/source-process/config tests, adapter_agnostic,
+shared conformance (UDP+TCP) PASS; dependency grep empty.
+Minor, not blocking: Browse display_name uses a mis-encoded "Â·" separator (same pre-existing issue in
+kyubi-bin connections.rs output); fix in a later cleanup.
