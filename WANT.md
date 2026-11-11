@@ -80,7 +80,11 @@ reading the value back.
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
     rules, seals each result as a derived record (rule id, version, input positions). Rules are
     records in the definitions log (2a3a2), in one small Kyubi rule language (when / take / do / result, against
-    model names, expressions in CEL); rules are queryable; diagrams are drawn from the file.
+    model names, expressions in CEL); each rule also states problem + measure, why (the sentence), where
+    (plant/cloud, site scopes, destination) and who (owner, signer roles, notify; signatures sit
+    beside the rule over its hash); one result per rule, rules chain; no rule keeps its own state
+    (state is sealed records another rule takes); time comes from records, never the clock;
+    rules are queryable; diagrams are drawn from the file.
     Test = replay over stored log ranges with outputs off. Runs at the plant by default; the
     same engine runs in the cloud only for rules whose inputs and outputs are all in the cloud
 2c. Signing and roles: Ed25519 signatures on approvals, rules, schema changes and dictionary
