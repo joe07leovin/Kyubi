@@ -1,5 +1,5 @@
 # 006 — Every secret is a reference resolved through one resolver
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #2. Config holds only references (`env:NAME`); every secret is resolved
@@ -50,3 +50,13 @@ Evidence: shared registered test-scheme provider used by all four callers; CLI r
 Problems: native authentication is covered by snapshot/private-frame fixtures; live secured PLC authentication and non-Windows gates were not run. No cloud/file/vault providers added.
 
 ## Review
+Review of c490670 (tag task-006-one-credential-resolver):
+Verdict: DONE
+All Checks pass: fmt, workspace clippy -D warnings, workspace tests 146 suites / 1524 passed /
+0 failed / 5 ignored; retired-field grep empty; remaining `env::var` in crates/*/src are
+NO_COLOR/USER/package invocation scope, only kyubi-security reads a secret. One `Resolver`
+(scheme → registered provider, env only) is built in entry.rs / gateway main.rs and injected into
+Kokonoe, gateway, ingress and the package host; all four resolve through the `test:` fixture with
+no caller change; plain text / empty / unknown scheme refused at load; errors name the reference.
+OPC UA login arrives only in the private source-v4 Open (the ADR's "source-v2" by its current
+name). SecretValue is zeroizing end to end (mqtt Credentials, private frame buffer).

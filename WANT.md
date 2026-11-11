@@ -15,6 +15,8 @@ reading the value back.
 - Kokonoe publishing (MQTT JSON + Sparkplug) from the local WAL or a verified local replica,
   through one read port (`kyubi replica import`, `kyubi kokonoe run --replica`)
 - Separate write gateway (simulator only)
+- Secrets are references only (`env:NAME`), resolved through one injected resolver; new
+  providers register by scheme with no caller change (Kokonoe, gateway, ingress, OPC UA)
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
