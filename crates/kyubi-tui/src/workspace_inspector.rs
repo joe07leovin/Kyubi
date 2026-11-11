@@ -139,40 +139,27 @@ pub(crate) fn render(
     let mut lines = vec![];
     match app.inspector_tab {
         InspectorTab::Meaning => {
-            lines.push(Line::styled(
-                t.fit(
-                    &format!("{} / {}", value(&r.equipment), r.signal),
-                    parts[2].width as usize,
-                ),
-                t.heading(),
-            ));
-            if compact {
-                lines.push(Line::raw(format!(
-                    "Class: {}   Measurement: {} [{}]",
-                    value(&r.equipment_class),
-                    value(&r.signal_property),
-                    value(&r.uom)
-                )));
+            if let Some(draft) = &app.draft {
+                let schema = draft.review().schema();
                 lines.push(Line::styled(
-                    t.fit(
-                        &format!("{} / {} / {}", r.site, r.area, r.unit),
-                        parts[2].width as usize,
-                    ),
-                    t.dim(),
+                    t.fit(&schema.place(r), parts[2].width as usize),
+                    t.heading(),
                 ));
-            } else {
-                lines.extend([
-                    Line::raw(""),
-                    fact("Class", &r.equipment_class),
-                    fact("Measurement", &r.signal_property),
-                    fact("UoM", &r.uom),
-                    fact("Range", &format!("{} to {}", value(&r.min), value(&r.max))),
-                    fact("Batch role", &r.batch_role),
-                    Line::raw(""),
-                    fact("Site", &r.site),
-                    fact("Area", &r.area),
-                    fact("Process unit", &r.unit),
-                ]);
+                lines.push(Line::raw(""));
+                if compact {
+                    let values = schema
+                        .edit_fields()
+                        .iter()
+                        .filter(|name| !r.cell(name).is_empty())
+                        .map(|name| format!("{}: {}", schema.label(name), r.cell(name)))
+                        .collect::<Vec<_>>()
+                        .join(" · ");
+                    lines.push(Line::raw(values));
+                } else {
+                    for name in schema.edit_fields() {
+                        lines.push(fact(schema.label(name), r.cell(name)));
+                    }
+                }
             }
         }
         InspectorTab::Source => {

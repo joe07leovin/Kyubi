@@ -16,10 +16,10 @@ Plant structure─────────╭Signals 1 / 4 | selected 0 (0 hidde
                         Inspector   [ ] tabs   i expand─────────────────────────
                          Meaning  Source  Review
 
-                         TK-201温度 / level
-                         Class: tank   Measurement: level [—]
-                         pbg / mixing / u200
+                         pbg/mixing/u200/tk-201/level
 
+                         Equipment: TK-201温度 · Signal: level · Measures:
+                         level · Site: pbg · Area: mixing · Process unit: u200
 Yes 0 | No 0 | Not sure 4 | Draft saved / unchanged
 All discovered signals: Retained metadata; no live readings
       Ctrl+E source | Space select | * visible | c clear | b bulk | Tab tree | ?
@@ -74,16 +74,10 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 15:048-079 Reset/Reset/NONE
 16:000-079 Reset/Reset/NONE
 17:000-024 Reset/Reset/NONE
-17:025-031 Reset/Reset/BOLD
-17:032-032 Reset/Reset/NONE
-17:033-033 Reset/Reset/BOLD
-17:034-034 Reset/Reset/NONE
-17:035-042 Reset/Reset/BOLD
-17:043-079 Reset/Reset/NONE
+17:025-052 Reset/Reset/BOLD
+17:053-079 Reset/Reset/NONE
 18:000-079 Reset/Reset/NONE
-19:000-024 Reset/Reset/NONE
-19:025-043 Reset/Reset/DIM
-19:044-079 Reset/Reset/NONE
+19:000-079 Reset/Reset/NONE
 20:000-079 Reset/Reset/NONE
 21:000-079 Reset/Reset/DIM
 22:000-079 Reset/Reset/DIM

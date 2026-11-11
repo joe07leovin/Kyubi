@@ -37,15 +37,17 @@ fn row() -> RawMappingRow {
         device: "fixture".into(),
         address: "temperature".into(),
         tag_name: "temperature".into(),
-        site: "pbg".into(),
-        area: "salts".into(),
-        unit: "u200".into(),
         equipment: "tk-201".into(),
         signal: "level".into(),
         uom: "m".into(),
         status: "confirmed".into(),
         ..Default::default()
     }
+    .with_cells([
+        ("site", "pbg".into()),
+        ("area", "salts".into()),
+        ("unit", "u200".into()),
+    ])
 }
 fn channel() -> SourceChannel {
     SourceChannel {

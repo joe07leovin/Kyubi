@@ -62,10 +62,13 @@ impl Selection {
     }
 }
 #[cfg(test)]
+use crate::schema_fixture;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use kyubi_context::{Isa95Path, Isa95Segment};
+
     #[test]
     fn unmapped_requires_explicit_opt_in_and_deny_wins_on_whole_segments() {
         let mut draft = SetupDraft {
@@ -88,14 +91,14 @@ mod tests {
             .values
             .insert("deny".into(), "company/site/area".into());
         let path = |area: &str| {
-            PointPath::mapped(Isa95Path::new(
-                Isa95Segment::new("company").unwrap(),
-                Isa95Segment::new("site").unwrap(),
-                Isa95Segment::new(area).unwrap(),
-                Isa95Segment::new("unit").unwrap(),
-                Isa95Segment::new("equipment").unwrap(),
-                Isa95Segment::new("signal").unwrap(),
-            ))
+            PointPath::mapped(schema_fixture::resolved([
+                "company".to_owned(),
+                "site".to_owned(),
+                area.to_owned(),
+                "unit".to_owned(),
+                "equipment".to_owned(),
+                "signal".to_owned(),
+            ]))
         };
         assert!(
             !Selection::parse(&draft)

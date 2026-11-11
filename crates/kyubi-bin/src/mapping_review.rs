@@ -62,7 +62,7 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
 
     // Build the stored mapping's current yes-rows for the diff baseline.
     let held = crate::mapping_bundle::current(&store)?;
-    let stored_rows = read_stored_rows(&held.mapping)?;
+    let stored_rows = read_stored_rows(&schema, &held.mapping)?;
 
     let session =
         kyubi_context::mapping_review::ReviewSession::new(rows, stored_rows, schema.clone());
@@ -90,13 +90,16 @@ pub fn run(config: &Path, args: &MappingReviewArgs) -> anyhow::Result<()> {
 }
 
 /// Reads the yes-rows of the stored mapping (for the diff baseline).
-fn read_stored_rows(path: &Path) -> anyhow::Result<Vec<RawMappingRow>> {
+fn read_stored_rows(
+    schema: &kyubi_context::mapping_schema::MappingSchema,
+    path: &Path,
+) -> anyhow::Result<Vec<RawMappingRow>> {
     let bytes = match std::fs::read(path) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", path.display())),
     };
-    match read_mapping(&bytes) {
+    match read_mapping(schema, &bytes) {
         Ok(rows) => Ok(rows
             .into_iter()
             .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
@@ -155,11 +158,19 @@ impl kyubi_core::ports::MappingApply for BinMappingApply {
         let edge = channels
             .edge_id(self.edge_name.as_deref())
             .map_err(|e| MappingApplyError::Other(e.to_string()))?;
-        crate::mapping_commit::commit(&self.store, draft, None, &edge, change, open_digest)
-            .map_err(|e| match e.downcast::<MappingApplyError>() {
-                Ok(stale) => stale,
-                Err(other) => MappingApplyError::Other(other.to_string()),
-            })?;
+        crate::mapping_commit::commit(
+            &schema,
+            &self.store,
+            draft,
+            None,
+            &edge,
+            change,
+            open_digest,
+        )
+        .map_err(|e| match e.downcast::<MappingApplyError>() {
+            Ok(stale) => stale,
+            Err(other) => MappingApplyError::Other(other.to_string()),
+        })?;
 
         Ok(mapped.len())
     }
@@ -212,6 +223,9 @@ pub(crate) fn serialize(
 }
 
 #[cfg(test)]
+use crate::schema_fixture;
+
+#[cfg(test)]
 mod tests {
     use kyubi_core::{ActorId, ApprovedBy, MappingChange, TimestampMs};
     use kyubi_mapping_csv::write_mapping;
@@ -224,15 +238,17 @@ mod tests {
             row: i,
             device: "demo".into(),
             address: addr.into(),
-            site: "s1".into(),
-            area: "salts".into(),
-            unit: "u200".into(),
             equipment: format!("tk-{i}"),
             signal: "level".into(),
             status: status.into(),
             confidence: "High".into(),
             ..RawMappingRow::default()
         }
+        .with_cells([
+            ("site", "s1".into()),
+            ("area", "salts".into()),
+            ("unit", "u200".into()),
+        ])
     }
 
     pub(super) fn make_change(file: &str, added: u32) -> MappingChange {
@@ -265,7 +281,7 @@ mod tests {
 
     /// A draft with demo-plant tags (no channels.toml device needed).
     fn draft_csv(rows: &[RawMappingRow]) -> Vec<u8> {
-        write_mapping(rows).unwrap()
+        write_mapping(&schema_fixture::schema(), rows).unwrap()
     }
 
     #[test]
@@ -280,9 +296,9 @@ mod tests {
         let mut row = make_row(2, &variable.node.to_string(), "confirmed");
         row.device = crate::demo_plant::DEVICE.to_owned();
         // Set required ISA-95 fields.
-        row.site = "s1".into();
-        row.area = "salts".into();
-        row.unit = "u200".into();
+        row.set_cell("site", "s1".into());
+        row.set_cell("area", "salts".into());
+        row.set_cell("unit", "u200".into());
         row.equipment = "tk-001".into();
         row.signal = "level".into();
 
@@ -320,9 +336,9 @@ mod tests {
         let variable = &report.variables[0];
         let mut row = make_row(2, &variable.node.to_string(), "confirmed");
         row.device = crate::demo_plant::DEVICE.to_owned();
-        row.site = "s1".into();
-        row.area = "salts".into();
-        row.unit = "u200".into();
+        row.set_cell("site", "s1".into());
+        row.set_cell("area", "salts".into());
+        row.set_cell("unit", "u200".into());
         row.equipment = "tk-001".into();
         row.signal = "level".into();
 
@@ -370,7 +386,7 @@ mod tests {
             &kyubi_context::mapping_review::ReviewSession::new(
                 vec![make_row(1, "i=85", "suggested")],
                 vec![],
-                kyubi_context::mapping_schema::MappingSchema::current(),
+                schema_fixture::schema(),
             ),
         )
         .unwrap();

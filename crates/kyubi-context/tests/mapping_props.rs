@@ -3,34 +3,40 @@
 // Test-only file: fixtures are valid by construction.
 #![allow(clippy::unwrap_used)]
 
-use kyubi_context::Isa95Segment;
 use kyubi_core::EngineeringRange;
+use kyubi_core::context::ContextResolver;
 use proptest::prelude::*;
 
-fn is_valid(s: &str) -> bool {
-    (1..=64).contains(&s.len())
-        && s.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        && !s.starts_with('-')
-        && !s.ends_with('-')
+fn resolve(
+    text: &str,
+) -> Result<kyubi_core::context::ResolvedContext, kyubi_core::context::ContextError> {
+    let mut fields = std::collections::BTreeMap::new();
+    for name in ["enterprise", "site", "area", "unit", "equipment"] {
+        fields.insert(name.to_owned(), "value".to_owned());
+    }
+    fields.insert("signal".into(), text.into());
+    schema_fixture::engine(&["isa95"]).resolve(&fields, "address")
 }
 
 proptest! {
     #[test]
-    fn segment_built_iff_it_follows_the_format(s in "\\PC{0,70}") {
-        prop_assert_eq!(Isa95Segment::new(s.clone()).is_ok(), is_valid(&s));
+    fn resolved_segments_obey_pack_format(s in "\\PC{0,70}") {
+        if let Ok(resolved) = resolve(&s) {
+            let segment = &resolved.path.components().last().unwrap().segment;
+            prop_assert!((1..=64).contains(&segment.len()));
+            prop_assert!(segment.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+            prop_assert!(!segment.starts_with('-') && !segment.ends_with('-'));
+        }
     }
-
     #[test]
-    fn a_valid_segment_survives_display(s in "[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?") {
-        let seg = Isa95Segment::new(s.clone()).unwrap();
-        prop_assert_eq!(seg.to_string(), s);
+    fn a_canonical_segment_survives_resolution(s in "[a-z0-9]([a-z0-9]|-[a-z0-9]){0,31}") {
+        let resolved = resolve(&s).unwrap();
+        prop_assert_eq!(&resolved.path.components().last().unwrap().segment, &s);
     }
-
     #[test]
-    fn segment_never_holds_topic_metacharacters(s in "\\PC{0,20}") {
-        if let Ok(seg) = Isa95Segment::new(s) {
-            prop_assert!(!seg.as_str().contains(['/', '+', '#', '$']));
+    fn resolved_segment_never_holds_topic_metacharacters(s in "\\PC{0,20}") {
+        if let Ok(resolved) = resolve(&s) {
+            prop_assert!(!resolved.path.components().last().unwrap().segment.contains(['/', '+', '#', '$']));
         }
     }
 
@@ -39,4 +45,14 @@ proptest! {
         let ok = a.is_finite() && b.is_finite() && a <= b;
         prop_assert_eq!(EngineeringRange::new(a, b).is_ok(), ok);
     }
+}
+
+#[path = "support/schema.rs"]
+mod schema_fixture;
+
+#[test]
+fn selected_slug_rule_normalizes_repeated_separators_idempotently() {
+    let once = resolve("0--0").unwrap();
+    assert_eq!(once.path.components().last().unwrap().segment, "0-0");
+    assert_eq!(resolve("0-0").unwrap(), once);
 }

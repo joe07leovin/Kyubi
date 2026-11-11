@@ -105,6 +105,33 @@ pub struct Column {
     /// Layers requiring this field.
     pub required_for: Vec<String>,
 }
+/// One summary column: row cells and neutral computed values share one declarative layout.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SummaryColumn {
+    /// Visible heading.
+    pub header: String,
+    /// Structural source: cell, count, confidence, answer, device or check.
+    pub kind: String,
+    /// Declared cell name for a cell source.
+    pub field: Option<String>,
+    /// Width in workbook character units.
+    pub width: f64,
+}
+/// One semantic review column, separate from the fields available in an editor.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewColumn {
+    /// Declared cell identity.
+    pub field: String,
+    /// Compact table heading.
+    pub header: String,
+    /// Maximum display width in terminal cells.
+    pub width: NonZeroUsize,
+    /// Show only in the existing wide review layout.
+    #[serde(default)]
+    pub wide: bool,
+}
 /// Schema pack as stored. Parent composition is resolved before any consumer sees it.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -138,6 +165,30 @@ pub struct SchemaPack {
     pub roles: Vec<Role>,
     /// Explicit correspondence, never inferred from a pack name.
     pub aligns: Option<Alignment>,
+    /// Row fields identifying an entity, ordered from outermost to owning field.
+    #[serde(default)]
+    pub entity_fields: Vec<String>,
+    /// Fields safely shared across selected rows, in presentation order.
+    #[serde(default)]
+    pub shared_fields: Vec<String>,
+    /// Editable semantic fields, in presentation order.
+    #[serde(default)]
+    pub edit_fields: Vec<String>,
+    /// Naming-result keys to declared mapping columns. Empty disables suggestions.
+    #[serde(default)]
+    pub naming: BTreeMap<String, String>,
+    /// Pack-owned presentation copy and legacy interchange labels.
+    #[serde(default)]
+    pub presentation: BTreeMap<String, String>,
+    /// Summary presentation and grouping, independent of hierarchy depth.
+    #[serde(default)]
+    pub summary: Vec<SummaryColumn>,
+    /// Row cells identifying one summary group within its source connection.
+    #[serde(default)]
+    pub summary_keys: Vec<String>,
+    /// Responsive semantic review columns, in display order.
+    #[serde(default)]
+    pub review_columns: Vec<ReviewColumn>,
     /// File and workbook columns.
     #[serde(default)]
     pub columns: Vec<Column>,
@@ -248,6 +299,34 @@ impl Catalog {
                     if next.aligns.is_some() {
                         merged.aligns.clone_from(&next.aligns);
                     }
+                    for (target, source) in [
+                        (&mut merged.entity_fields, &next.entity_fields),
+                        (&mut merged.shared_fields, &next.shared_fields),
+                        (&mut merged.edit_fields, &next.edit_fields),
+                    ] {
+                        if !source.is_empty() {
+                            target.clone_from(source);
+                        }
+                    }
+                    if !next.summary.is_empty() {
+                        merged.summary.clone_from(&next.summary);
+                    }
+                    for column in &next.review_columns {
+                        if let Some(existing) = merged
+                            .review_columns
+                            .iter_mut()
+                            .find(|entry| entry.field == column.field)
+                        {
+                            *existing = column.clone();
+                        } else {
+                            merged.review_columns.push(column.clone());
+                        }
+                    }
+                    if !next.summary_keys.is_empty() {
+                        merged.summary_keys.clone_from(&next.summary_keys);
+                    }
+                    merged.naming.extend(next.naming.clone());
+                    merged.presentation.extend(next.presentation.clone());
                     for column in &next.columns {
                         if let Some(old) = merged
                             .columns
@@ -358,6 +437,89 @@ impl Engine {
                 return Err(invalid(reference, "unknown grouping level"));
             }
         }
+        let fields: BTreeSet<_> = pack
+            .columns
+            .iter()
+            .map(|column| column.name.as_str())
+            .collect();
+        for name in pack
+            .entity_fields
+            .iter()
+            .chain(&pack.shared_fields)
+            .chain(&pack.edit_fields)
+            .chain(pack.naming.values())
+            .chain(&pack.summary_keys)
+        {
+            if !fields.contains(name.as_str()) {
+                return Err(invalid(name, "presentation references an undeclared field"));
+            }
+        }
+        if pack
+            .role_field
+            .as_ref()
+            .is_some_and(|name| !crate::mapping_schema::semantic_field(name))
+        {
+            return Err(invalid(
+                "role_field",
+                "source identity and review evidence cannot hold a context role",
+            ));
+        }
+        for name in pack
+            .shared_fields
+            .iter()
+            .chain(&pack.edit_fields)
+            .chain(pack.naming.values())
+        {
+            if !crate::mapping_schema::semantic_field(name) {
+                return Err(invalid(
+                    name,
+                    "source identity and review evidence are not editable context",
+                ));
+            }
+        }
+        let mut review_fields = BTreeSet::new();
+        for column in &pack.review_columns {
+            if !fields.contains(column.field.as_str())
+                || column.header.trim().is_empty()
+                || !review_fields.insert(&column.field)
+            {
+                return Err(invalid(
+                    "review_columns",
+                    "invalid review column descriptor",
+                ));
+            }
+        }
+        for column in &pack.summary {
+            if !column.width.is_finite()
+                || column.width <= 0.0
+                || column.header.is_empty()
+                || !["cell", "count", "confidence", "answer", "device", "check"]
+                    .contains(&column.kind.as_str())
+            {
+                return Err(invalid("summary", "invalid summary column descriptor"));
+            }
+            if column.kind == "cell"
+                && column
+                    .field
+                    .as_ref()
+                    .is_none_or(|name| !fields.contains(name.as_str()))
+            {
+                return Err(invalid(
+                    "summary",
+                    "cell source references an undeclared field",
+                ));
+            }
+        }
+        if !pack.summary.is_empty()
+            && pack
+                .summary
+                .iter()
+                .filter(|column| column.kind == "answer")
+                .count()
+                != 1
+        {
+            return Err(invalid("summary", "exactly one answer column is required"));
+        }
         let matcher = if levels.is_empty() {
             None
         } else {
@@ -400,7 +562,7 @@ impl Engine {
             &self.pack.roles,
             Some(&self.active),
         )
-        .map(|schema| schema.bind(&self.pack))
+        .map(|schema| schema.bind(&self.pack).with_defaults(&self.defaults))
     }
     /// Captured defaults; no level has privileged treatment.
     pub fn defaults(&self) -> &BTreeMap<String, String> {

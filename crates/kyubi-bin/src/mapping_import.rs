@@ -11,6 +11,8 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 
+#[cfg(test)]
+use crate::schema_fixture;
 use anyhow::{Context as _, anyhow};
 use kyubi_context::MappingProblem;
 use kyubi_context::mapping_diff::{MappingChanges, diff_mappings};
@@ -20,6 +22,7 @@ use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_core::{ChannelAddress, DeviceId, SourceChannel};
 use kyubi_mapping_csv::read_mapping;
+
 #[cfg(test)]
 use kyubi_mapping_csv::write_mapping;
 use kyubi_mapping_xlsx::{APPROVED_VIA, EquipmentAnswers, RuleLine};
@@ -259,7 +262,7 @@ fn process(
         )?;
     }
     // One machine should have one place and one type, Not sure rows included; never an error.
-    for found in disagreements(&rows) {
+    for found in disagreements(&rows, &schema) {
         writeln!(
             problems,
             "{}",
@@ -345,7 +348,7 @@ fn process(
         )
     )?;
 
-    let mut old_rows = stored_rows(&held.mapping, problems)?;
+    let mut old_rows = stored_rows(&schema, &held.mapping, problems)?;
     names.supply(&mut old_rows);
     let old_mapped: Vec<RawMappingRow> = old_rows
         .iter()
@@ -358,7 +361,7 @@ fn process(
     let expected_base = export
         .as_ref()
         .map_or(preview_head.as_str(), |m| m.base_digest.as_str());
-    crate::mapping_commit::check_base(&store, expected_base, &bytes)?;
+    crate::mapping_commit::check_base(&schema, &store, expected_base, &bytes)?;
     let same_mapping = std::fs::read(&held.mapping).is_ok_and(|current| current == bytes);
     if same_mapping && new_rules.is_none() {
         writeln!(
@@ -430,6 +433,7 @@ fn process(
     // after this preview is refused rather than overwriting another import.
     drop(_lock);
     let stored = crate::mapping_commit::commit(
+        &schema,
         &store,
         &bytes,
         new_rules.as_deref(),
@@ -545,13 +549,17 @@ pub(crate) fn configured_channels(
 
 /// The rows of the stored mapping; none if there is no file. A stored file that cannot be read is
 /// reported and treated as empty, so the import can replace it.
-fn stored_rows(store: &Path, problems: &mut dyn Write) -> anyhow::Result<Vec<RawMappingRow>> {
+fn stored_rows(
+    schema: &MappingSchema,
+    store: &Path,
+    problems: &mut dyn Write,
+) -> anyhow::Result<Vec<RawMappingRow>> {
     let bytes = match std::fs::read(store) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", store.display())),
     };
-    match read_mapping(&bytes) {
+    match read_mapping(schema, &bytes) {
         Ok(rows) => Ok(rows),
         Err(error) => {
             writeln!(
@@ -748,13 +756,18 @@ mod tests {
 
     /// A copy of the demo CSV where the tags named have this status (and the rest are unchanged).
     fn decided(file: &Path, tags: &[&str], status: &str) {
-        let mut rows = read_mapping(&std::fs::read(file).unwrap()).unwrap();
+        let mut rows =
+            read_mapping(&schema_fixture::schema(), &std::fs::read(file).unwrap()).unwrap();
         for row in &mut rows {
             if tags.iter().any(|t| row.address.ends_with(t)) {
                 status.clone_into(&mut row.status);
             }
         }
-        std::fs::write(file, write_mapping(&rows).unwrap()).unwrap();
+        std::fs::write(
+            file,
+            write_mapping(&schema_fixture::schema(), &rows).unwrap(),
+        )
+        .unwrap();
     }
 
     const FIVE: [&str; 5] = [
@@ -798,7 +811,8 @@ mod tests {
         assert_eq!(result.unwrap(), Outcome::Unchanged, "{out}");
 
         // One change: the signal of one tag, and one tag no longer Yes.
-        let mut rows = read_mapping(&std::fs::read(&file).unwrap()).unwrap();
+        let mut rows =
+            read_mapping(&schema_fixture::schema(), &std::fs::read(&file).unwrap()).unwrap();
         for row in &mut rows {
             if row.address.ends_with("P-205.Speed") {
                 row.signal = "motor-speed".into();
@@ -807,7 +821,11 @@ mod tests {
                 row.status = "ignore".into();
             }
         }
-        std::fs::write(&file, write_mapping(&rows).unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            write_mapping(&schema_fixture::schema(), &rows).unwrap(),
+        )
+        .unwrap();
         let (result, out, _) = import(&file, &store, true, "");
         assert_eq!(result.unwrap(), Outcome::Stored(4), "{out}");
         assert!(out.contains("Added (0):"), "{out}");
@@ -835,17 +853,22 @@ mod tests {
         export_demo(&file, MappingFormat::Csv);
         std::fs::write(&store, "keep me").unwrap();
         decided(&file, &FIVE, "confirmed");
-        let mut rows = read_mapping(&std::fs::read(&file).unwrap()).unwrap();
+        let mut rows =
+            read_mapping(&schema_fixture::schema(), &std::fs::read(&file).unwrap()).unwrap();
         for row in &mut rows {
             if row.address.ends_with("P-205.Speed") {
-                row.unit.clear();
+                row.set_cell("unit", String::new());
             }
             if row.address.ends_with("P-205.Running") {
                 row.min = "50".into();
                 row.max = "10".into();
             }
         }
-        std::fs::write(&file, write_mapping(&rows).unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            write_mapping(&schema_fixture::schema(), &rows).unwrap(),
+        )
+        .unwrap();
         let (result, _, problems) = import(&file, &store, true, "");
         let error = result.unwrap_err().to_string();
         assert!(
@@ -902,13 +925,18 @@ mod tests {
         assert!(out.contains("Added (5):"), "{out}");
         assert!(out.contains("Importable: 5 Yes tags"), "{out}");
         // A problem is an error (exit status 1) and is listed in full.
-        let mut rows = read_mapping(&std::fs::read(&file).unwrap()).unwrap();
+        let mut rows =
+            read_mapping(&schema_fixture::schema(), &std::fs::read(&file).unwrap()).unwrap();
         for row in &mut rows {
             if row.address.ends_with("P-205.Speed") {
-                row.unit.clear();
+                row.set_cell("unit", String::new());
             }
         }
-        std::fs::write(&file, write_mapping(&rows).unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            write_mapping(&schema_fixture::schema(), &rows).unwrap(),
+        )
+        .unwrap();
         let (result, _, problems) = check_file(&file, &store);
         let error = result.unwrap_err().to_string();
         assert!(error.contains("cannot be imported yet"), "{error}");
@@ -924,13 +952,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("demo.csv");
         export_demo(&file, MappingFormat::Csv);
-        let mut rows = read_mapping(&std::fs::read(&file).unwrap()).unwrap();
+        let mut rows =
+            read_mapping(&schema_fixture::schema(), &std::fs::read(&file).unwrap()).unwrap();
         for (row, area) in rows.iter_mut().zip(["Salts Area", "Mixing Area"]) {
             "TK-201".clone_into(&mut row.equipment);
-            area.clone_into(&mut row.area);
+            row.set_cell("area", area.to_owned());
             "suggested".clone_into(&mut row.status);
         }
-        std::fs::write(&file, write_mapping(&rows).unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            write_mapping(&schema_fixture::schema(), &rows).unwrap(),
+        )
+        .unwrap();
         let (_, _, problems) = check_file(&file, &dir.path().join("mapping.csv"));
         assert!(
             problems.contains("TK-201") && problems.contains("different Area"),
@@ -1006,7 +1039,11 @@ mod tests {
         let store = dir.path().join("mapping.csv");
         export_demo(&file, MappingFormat::Xlsx);
         // The workbook reads like the CSV; take the tags as an engineer's Yes answers.
-        let rows = kyubi_mapping_xlsx::read_xlsx(&std::fs::read(&file).unwrap()).unwrap();
+        let rows = kyubi_mapping_xlsx::read_xlsx(
+            &schema_fixture::schema(),
+            &std::fs::read(&file).unwrap(),
+        )
+        .unwrap();
         assert!(rows.len() > 5);
         let (result, out, _) = import(&file, &store, true, "");
         // Nothing is Yes in a fresh export: nothing is mapped, and that is fine.
@@ -1034,7 +1071,8 @@ mod tests {
         assert_eq!(same.unwrap(), Outcome::Unchanged);
 
         // One tag is approved through the Equipment summary, one more is added, one is removed.
-        let mut rows = read_mapping(&std::fs::read(&file).unwrap()).unwrap();
+        let mut rows =
+            read_mapping(&schema_fixture::schema(), &std::fs::read(&file).unwrap()).unwrap();
         for row in &mut rows {
             if row.address.ends_with(FIVE[0]) {
                 "no".clone_into(&mut row.status);
@@ -1044,7 +1082,11 @@ mod tests {
                 kyubi_mapping_xlsx::APPROVED_VIA.clone_into(&mut row.reason);
             }
         }
-        std::fs::write(&file, write_mapping(&rows).unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            write_mapping(&schema_fixture::schema(), &rows).unwrap(),
+        )
+        .unwrap();
         let (second, out, _) = import(&file, &store, true, "");
         assert_eq!(second.unwrap(), Outcome::Stored(3), "{out}");
 
@@ -1081,12 +1123,17 @@ mod tests {
         let store = dir.path().join("mapping.csv");
         export_demo(&file, MappingFormat::Csv);
         decided(&file, &FIVE[..2], "confirmed");
-        let mut rows = read_mapping(&std::fs::read(&file).unwrap()).unwrap();
+        let mut rows =
+            read_mapping(&schema_fixture::schema(), &std::fs::read(&file).unwrap()).unwrap();
         for row in rows.iter_mut().filter(|r| r.status == "confirmed") {
             row.set_cell(col::EQUIPMENT_CLASS, "silo".into());
             row.set_cell(col::SIGNAL_PROPERTY, "mood".into());
         }
-        std::fs::write(&file, write_mapping(&rows).unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            write_mapping(&schema_fixture::schema(), &rows).unwrap(),
+        )
+        .unwrap();
         let (result, out, problems) = import(&file, &store, true, "");
         assert_eq!(result.unwrap(), Outcome::Stored(2), "{out}");
         assert!(
@@ -1192,7 +1239,11 @@ mod tests {
         // Commit an empty mapping while retaining rules; never corrupt the
         // current immutable bundle just to create the fixture.
         let empty = dir.path().join("empty.csv");
-        std::fs::write(&empty, write_mapping(&[]).unwrap()).unwrap();
+        std::fs::write(
+            &empty,
+            write_mapping(&schema_fixture::schema(), &[]).unwrap(),
+        )
+        .unwrap();
         assert_eq!(
             import(&empty, &store, true, "").0.unwrap(),
             Outcome::Stored(0)
@@ -1211,11 +1262,15 @@ mod tests {
             panic!("Demo export must not construct a package host")
         })
         .unwrap();
-        let rows = read_mapping(&std::fs::read(&out_file).unwrap()).unwrap();
+        let rows = read_mapping(
+            &schema_fixture::schema(),
+            &std::fs::read(&out_file).unwrap(),
+        )
+        .unwrap();
         let area_of = |tag: &str| {
             rows.iter()
                 .find(|r| r.address.ends_with(tag))
-                .map(|r| r.area.clone())
+                .map(|r| r.cell("area").to_owned())
                 .unwrap()
         };
         assert_eq!(area_of("P-205.Speed"), "zz-area", "a Yes rule is applied");
@@ -1226,7 +1281,7 @@ mod tests {
         );
     }
     fn write_review_file(file: &Path, data: &kyubi_mapping_xlsx::WorkbookData) {
-        let schema = MappingSchema::current();
+        let schema = schema_fixture::schema();
         let bytes = if file.extension().is_some_and(|e| e == "xlsx") {
             kyubi_mapping_xlsx::write_workbook(
                 &schema,
@@ -1280,7 +1335,7 @@ mod tests {
             let store = dir.path().join("mapping.csv");
             export_demo(&a, format);
             export_demo(&bb, format);
-            let schema = MappingSchema::current();
+            let schema = schema_fixture::schema();
             let mut ad = crate::mapping_export::read_state_context(&schema, &a).unwrap();
             let mut bd = crate::mapping_export::read_state_context(&schema, &bb).unwrap();
             assert_eq!(ad.export.as_ref().unwrap().base_digest, "none");
@@ -1379,7 +1434,7 @@ mod tests {
             base_digest: "none".into(),
             captured_at: "2026-11-02 23:00 UTC".into(),
         };
-        let schema = MappingSchema::current();
+        let schema = schema_fixture::schema();
         let bytes =
             kyubi_mapping_csv::write_mapping_with_metadata(&schema, &[], Some(&metadata)).unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
@@ -1389,11 +1444,11 @@ mod tests {
             Some(metadata)
         );
         assert!(
-            kyubi_mapping_csv::read_mapping(padded.as_bytes())
+            kyubi_mapping_csv::read_mapping(&schema_fixture::schema(), padded.as_bytes())
                 .unwrap()
                 .is_empty()
         );
-        let legacy = kyubi_mapping_csv::write_mapping(&[]).unwrap();
+        let legacy = kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[]).unwrap();
         let legacy = String::from_utf8(legacy)
             .unwrap()
             .replacen("\r\n", ",,,\r\n", 1);

@@ -3,17 +3,17 @@ TEXT 80x24
  Signal details   Left/Right tabs   Esc back───────────────────────────────────
   Meaning  Source  Review
 
-  TK-201温度 / level
+  pbg/mixing/u200/tk-201/level
 
-  Class           tank
-  Measurement     level
-  UoM             —
-  Range           — to —
-  Batch role      —
-
+  Equipment       TK-201温度
+  Signal          level
+  Measures        level
+  Eng. units      —
+  Batch tag?      —
   Site            pbg
   Area            mixing
   Process unit    u200
+  Machine type    tank
 
 
 
@@ -38,16 +38,16 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 02:025-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 03:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 04:000-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-04:002-008 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-04:009-009 Reset/Reset/NONE
-04:010-010 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-04:011-011 Reset/Reset/NONE
-04:012-019 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-04:020-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:002-029 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+04:030-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 05:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 06:000-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 06:002-017 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
-06:018-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:018-024 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:025-025 Reset/Reset/NONE
+06:026-026 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:027-027 Reset/Reset/NONE
+06:028-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 07:000-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 07:002-017 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 07:018-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
@@ -60,7 +60,9 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 10:000-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 10:002-017 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 10:018-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-11:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:000-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:002-017 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+11:018-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 12:000-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 12:002-017 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 12:018-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE

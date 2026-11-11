@@ -1,9 +1,6 @@
 //! Shared-field form presentation, with one clear preview action.
 use crate::{
-    bulk_form::{BulkForm, FIELDS},
-    theme::Theme,
-    workspace::WorkspaceApp,
-    workspace_render::centered,
+    bulk_form::BulkForm, theme::Theme, workspace::WorkspaceApp, workspace_render::centered,
 };
 use kyubi_context::mapping_workspace::{FieldEdit, SignalKey};
 use ratatui::{
@@ -141,7 +138,7 @@ pub(crate) fn render_form(
     frame.render_widget(
         Paragraph::new(Line::styled(
             " [ Preview changes ]   F2",
-            if form.cursor == FIELDS.len() {
+            if form.cursor == form.fields.len() {
                 t.selection()
             } else {
                 t.accent().add_modifier(Modifier::BOLD)

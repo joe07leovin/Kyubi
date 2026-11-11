@@ -16,10 +16,10 @@ Plant structure─────────╭Signals 1 / 4 | selected 4 (0 hidde
                         Inspector   [ ] tabs   i expand─────────────────────────
                          Meaning  Source  Review
 
-                         TK-201温度 / level
-                         Class: tank   Measurement: level [—]
-                         pbg / mixing / u200
+                         pbg/mixing/u200/tk-201/level
 
+                         Equipment: TK-201温度 · Signal: level · Measures:
+                         level · Site: pbg · Area: mixing · Process unit: u200
 Yes 0 | No 0 | Not sure 4 | Draft saved / unchanged
 All discovered signals: 4 visible signals selected; hidden selection cleared. *…
       Ctrl+E source | Space select | * visible | c clear | b bulk | Tab tree | ?
@@ -117,16 +117,14 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 15:048-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 16:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 17:000-024 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-17:025-031 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-17:032-032 Reset/Reset/NONE
-17:033-033 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-17:034-034 Reset/Reset/NONE
-17:035-042 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-17:043-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:025-052 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+17:053-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 18:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-19:000-024 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-19:025-043 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
-19:044-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:000-042 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:043-043 Reset/Reset/NONE
+19:044-044 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:045-045 Reset/Reset/NONE
+19:046-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 20:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 21:000-079 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 22:000-079 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM

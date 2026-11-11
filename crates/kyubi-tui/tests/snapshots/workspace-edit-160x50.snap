@@ -21,13 +21,13 @@ TEXT 160x50
                                                        │ batch-plc:nsu=urn:line;s=U200.TK201.LT        │
                                                        │   Equipment: TK-201温度                       │
                                                        │ > Signal: level                               │
-                                                       │   Measure: level                              │
-                                                       │   UoM:                                        │
-                                                       │   Batch role:                                 │
+                                                       │   Measures: level                             │
+                                                       │   Eng. units:                                 │
+                                                       │   Batch tag?:                                 │
                                                        │   Site: pbg                                   │
                                                        │   Area: mixing                                │
                                                        │   Process unit: u200                          │
-                                                       │   Class: tank                                 │
+                                                       │   Machine type: tank                          │
                                                        │ Up/Down/Tab field | Enter/e edit | Esc back   │
                                                        ╰───────────────────────────────────────────────╯
 

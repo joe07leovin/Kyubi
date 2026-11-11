@@ -3,18 +3,10 @@ use crate::workspace::{Screen, WorkspaceApp};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kyubi_context::mapping_workspace::{FieldEdit, SharedChange, SharedEditPlan, SharedField};
 
-/// The same shared fields are available in the individual editor.
-pub const FIELDS: [SharedField; 5] = [
-    SharedField::Site,
-    SharedField::Area,
-    SharedField::ProcessUnit,
-    SharedField::Equipment,
-    SharedField::EquipmentClass,
-];
 /// One staged form, including a separate cancellable text input buffer.
 #[derive(Debug, Clone)]
 pub struct BulkForm {
-    /// Keep/Set/Clear choices in the same order as FIELDS.
+    /// Keep/Set/Clear choices in the pack-declared order.
     pub fields: Vec<SharedChange>,
     /// Focused field or final Preview action.
     pub cursor: usize,
@@ -25,13 +17,14 @@ pub struct BulkForm {
     /// Validation guidance shown without closing the form.
     pub message: String,
 }
-impl Default for BulkForm {
-    fn default() -> Self {
+impl BulkForm {
+    /// Stage only the shared fields declared by the captured schema.
+    pub fn new(fields: Vec<SharedField>) -> Self {
         Self {
-            fields: FIELDS
-                .iter()
+            fields: fields
+                .into_iter()
                 .map(|field| SharedChange {
-                    field: *field,
+                    field,
                     edit: FieldEdit::Keep,
                 })
                 .collect(),
@@ -64,7 +57,7 @@ impl WorkspaceApp {
                         form.input.clear();
                         form.message =
                             "Value staged. Edit another field, or choose Preview changes.".into();
-                        form.cursor = (form.cursor + 1).min(FIELDS.len());
+                        form.cursor = (form.cursor + 1).min(form.fields.len());
                     }
                 }
                 KeyCode::Backspace => {
@@ -81,10 +74,12 @@ impl WorkspaceApp {
         match key.code {
             KeyCode::Esc => return,
             KeyCode::Up | KeyCode::BackTab => {
-                form.cursor = form.cursor.checked_sub(1).unwrap_or(FIELDS.len())
+                form.cursor = form.cursor.checked_sub(1).unwrap_or(form.fields.len())
             }
-            KeyCode::Down | KeyCode::Tab => form.cursor = (form.cursor + 1) % (FIELDS.len() + 1),
-            KeyCode::Char(' ') if form.cursor < FIELDS.len() => {
+            KeyCode::Down | KeyCode::Tab => {
+                form.cursor = (form.cursor + 1) % (form.fields.len() + 1)
+            }
+            KeyCode::Char(' ') if form.cursor < form.fields.len() => {
                 if let Some(field) = form.fields.get_mut(form.cursor) {
                     match &field.edit {
                         FieldEdit::Keep => {
@@ -96,7 +91,7 @@ impl WorkspaceApp {
                     }
                 }
             }
-            KeyCode::Enter if form.cursor < FIELDS.len() => {
+            KeyCode::Enter if form.cursor < form.fields.len() => {
                 form.input = match form.fields.get(form.cursor).map(|field| &field.edit) {
                     Some(FieldEdit::Set(v)) => v.clone(),
                     _ => String::new(),
@@ -118,12 +113,12 @@ impl WorkspaceApp {
                     }
                 }
             }
-            KeyCode::Char('c') if form.cursor < FIELDS.len() => {
+            KeyCode::Char('c') if form.cursor < form.fields.len() => {
                 if let Some(field) = form.fields.get_mut(form.cursor) {
                     field.edit = FieldEdit::Clear;
                 }
             }
-            KeyCode::Char('k') if form.cursor < FIELDS.len() => {
+            KeyCode::Char('k') if form.cursor < form.fields.len() => {
                 if let Some(field) = form.fields.get_mut(form.cursor) {
                     field.edit = FieldEdit::Keep;
                 }

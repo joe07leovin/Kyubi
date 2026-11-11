@@ -133,7 +133,9 @@ fn merge(
             )
         } else {
             let rows = match std::fs::read(&held.mapping) {
-                Ok(bytes) => kyubi_mapping_csv::read_mapping(&bytes)?,
+                Ok(bytes) => {
+                    kyubi_mapping_csv::read_mapping(&channels.context.mapping_schema()?, &bytes)?
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
                 Err(error) => return Err(error.into()),
             };
@@ -248,6 +250,7 @@ fn merge(
         &snapshot.properties,
         existing,
         &rules,
+        &channels.context.mapping_schema()?,
     );
     for source in catalog.values() {
         if !rows.iter().any(|row| {

@@ -8,10 +8,9 @@
 pub const RULES_FILE: &str = "site-rules.csv";
 use std::collections::{BTreeMap, HashMap};
 
-use crate::mapping::BatchRole;
 use crate::mapping_ontology::Ontology;
 use crate::mapping_rules::{MappingStatus, RawMappingRow};
-use crate::mapping_schema::col;
+use crate::mapping_schema::{MappingSchema, col};
 use crate::mapping_suggest::{
     looks_like_area, looks_like_unit, strip_parent_prefix, suggest_segment,
 };
@@ -66,17 +65,21 @@ impl RuleMeans {
             _ => None,
         }
     }
+}
 
-    /// The mapping column the rule fills.
-    pub fn column(&self) -> &'static str {
-        match self {
-            Self::EquipmentClass(_) => col::EQUIPMENT_CLASS,
-            Self::Measures(_) => col::SIGNAL_PROPERTY,
-            Self::EngUnits(_) => col::UOM,
-            Self::Area(_) => col::AREA,
-            Self::ProcessUnit(_) => col::UNIT,
-        }
-    }
+/// Existing naming-rule vocabulary, offered only for declared destination fields.
+pub fn rule_kinds(schema: &MappingSchema) -> Vec<&'static str> {
+    [
+        ("equipment class", "equipment_class"),
+        ("measures", "signal_property"),
+        ("eng. units", "uom"),
+        ("area", "area"),
+        ("process unit", "unit"),
+    ]
+    .into_iter()
+    .filter(|(_, key)| schema.naming().contains_key(*key))
+    .map(|(label, _)| label)
+    .collect()
 }
 
 /// "A tag that contains this means that": one line of the Site rules sheet.
@@ -106,23 +109,31 @@ pub struct Known {
 
 impl Known {
     /// Learns from the rows an engineer has confirmed.
-    pub fn from_rows(rows: &[RawMappingRow]) -> Self {
+    pub fn from_rows(rows: &[RawMappingRow], schema: &MappingSchema) -> Self {
+        let cell = |row: &RawMappingRow, key: &str| {
+            schema
+                .naming()
+                .get(key)
+                .map_or(String::new(), |name| row.cell(name).to_owned())
+        };
         let mut known = Self::default();
         for row in rows {
             if MappingStatus::parse(&row.status) != Some(MappingStatus::Confirmed) {
                 continue;
             }
-            if !row.equipment.is_empty() && (!row.unit.is_empty() || !row.area.is_empty()) {
+            if !cell(row, "equipment").is_empty()
+                && (!cell(row, "unit").is_empty() || !cell(row, "area").is_empty())
+            {
                 known
                     .equipment_place
-                    .entry(row.equipment.to_lowercase())
-                    .or_insert_with(|| (row.area.clone(), row.unit.clone()));
+                    .entry(cell(row, "equipment").to_lowercase())
+                    .or_insert_with(|| (cell(row, "area").clone(), cell(row, "unit").clone()));
             }
-            if !row.unit.is_empty() && !row.area.is_empty() {
+            if !cell(row, "unit").is_empty() && !cell(row, "area").is_empty() {
                 known
                     .unit_area
-                    .entry(row.unit.to_lowercase())
-                    .or_insert_with(|| row.area.clone());
+                    .entry(cell(row, "unit").to_lowercase())
+                    .or_insert_with(|| cell(row, "area").clone());
             }
         }
         known
@@ -150,7 +161,7 @@ pub struct TagGuess {
     /// The engineering unit, from a site rule.
     pub eng_units: String,
     /// The ISA-88 role, `None` unless the name says so.
-    pub batch_role: Option<BatchRole>,
+    pub batch_role: Option<String>,
     /// Why the tag is not a process signal (a diagnostic, a spare); the row is then set to No.
     pub ignore_reason: Option<String>,
 }
@@ -161,6 +172,7 @@ pub struct Prefill<'a> {
     ontology: &'a Ontology,
     rules: &'a [SiteRule],
     known: &'a Known,
+    schema: &'a MappingSchema,
 }
 
 /// Succeeding letters of an ISA-5.1 tag: alarm, controller, differential, element, glass, high,
@@ -218,24 +230,30 @@ fn words(name: &str) -> Vec<String> {
     out
 }
 
-fn batch_role_of(words: &[String]) -> Option<BatchRole> {
+fn batch_role_of(words: &[String]) -> Option<String> {
     words.iter().find_map(|w| match w.as_str() {
-        "batch" | "batchid" => Some(BatchRole::BatchId),
-        "recipe" => Some(BatchRole::Recipe),
-        "phase" => Some(BatchRole::Phase),
-        "operation" => Some(BatchRole::Operation),
-        "procedure" => Some(BatchRole::Procedure),
+        "batch" | "batchid" => Some("batch_id".to_owned()),
+        "recipe" => Some("recipe".to_owned()),
+        "phase" => Some("phase".to_owned()),
+        "operation" => Some("operation".to_owned()),
+        "procedure" => Some("procedure".to_owned()),
         _ => None,
     })
 }
 
 impl<'a> Prefill<'a> {
     /// A pre-fill over `ontology`, the site's `rules` and what `known` rows say.
-    pub fn new(ontology: &'a Ontology, rules: &'a [SiteRule], known: &'a Known) -> Self {
+    pub fn new(
+        ontology: &'a Ontology,
+        rules: &'a [SiteRule],
+        known: &'a Known,
+        schema: &'a MappingSchema,
+    ) -> Self {
         Self {
             ontology,
             rules,
             known,
+            schema,
         }
     }
 
@@ -252,6 +270,9 @@ impl<'a> Prefill<'a> {
     ) -> TagGuess {
         let names: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
         let own = names.last().copied().unwrap_or(tag_name);
+        if self.schema.naming().is_empty() {
+            return TagGuess::default();
+        }
         let mut guess = base;
         let mut equipment_found = false;
         // Tokens of the variable's own name that an equipment code or instrument tag used up.
@@ -368,7 +389,111 @@ impl<'a> Prefill<'a> {
                 RuleMeans::ProcessUnit(_) => guess.unit = value,
             }
         }
+        if let Some(limit) = self.schema.segment_limit()
+            && let Some(normalized) =
+                crate::mapping_suggest::suggest_segment_with_limit(&guess.signal, limit)
+        {
+            guess.signal = normalized;
+        }
+        if guess
+            .batch_role
+            .as_ref()
+            .is_some_and(|role| !self.schema.roles().iter().any(|r| r.id == *role))
+        {
+            guess.batch_role = None;
+        }
         guess
+    }
+
+    /// Apply naming results only to columns explicitly bound by the selected pack.
+    pub fn fill_row(
+        &self,
+        row: &mut RawMappingRow,
+        variable: &kyubi_core::discovery::BrowseVariable,
+        properties: Option<&kyubi_core::discovery::EngineeringProperties>,
+    ) {
+        if self.schema.naming().is_empty() {
+            return;
+        }
+        let parts = crate::mapping_suggest::suggest_parts(
+            &variable.path,
+            self.schema.segment_limit().unwrap_or(usize::MAX),
+        );
+        let text = |p: &Option<crate::mapping_suggest::SuggestedPart>| {
+            p.as_ref().map_or_else(String::new, |p| p.original.clone())
+        };
+        let uom = properties
+            .and_then(|p| p.unit.as_ref())
+            .map_or_else(String::new, ToString::to_string);
+        let parent = variable
+            .path
+            .len()
+            .checked_sub(2)
+            .map_or("", |i| variable.path[i].as_str());
+        let own = variable.path.last().map_or("", String::as_str);
+        let base = TagGuess {
+            area: text(&parts.area),
+            unit: text(&parts.unit),
+            equipment: text(&parts.equipment),
+            equipment_class: self
+                .ontology
+                .suggest_class(variable.parent_type.as_deref(), parent)
+                .unwrap_or_default(),
+            signal: parts
+                .signal
+                .as_ref()
+                .map_or_else(String::new, |p| p.segment.clone()),
+            measures: self
+                .ontology
+                .suggest_property((!uom.is_empty()).then_some(uom.as_str()), own)
+                .unwrap_or_default(),
+            ..TagGuess::default()
+        };
+        let guess = self.guess(
+            &variable.path,
+            &variable.name,
+            (!uom.is_empty()).then_some(uom.as_str()),
+            base,
+        );
+        let uom = crate::mapping_ontology::unit_code(
+            self.ontology.units(),
+            if uom.is_empty() {
+                &guess.eng_units
+            } else {
+                &uom
+            },
+        )
+        .to_owned();
+        let values = [
+            ("area", guess.area),
+            ("unit", guess.unit),
+            ("equipment", guess.equipment),
+            ("signal", guess.signal),
+            ("instrument_tag", guess.instrument),
+            ("equipment_class", guess.equipment_class),
+            ("signal_property", guess.measures),
+            ("batch_role", guess.batch_role.unwrap_or_default()),
+            ("uom", uom),
+        ];
+        for (key, value) in values {
+            if let Some(field) = self.schema.naming().get(key) {
+                row.set_cell(field, value);
+                if key != "uom" {
+                    row.record_guess(field);
+                }
+            }
+        }
+        if let Some(why) = guess.ignore_reason {
+            row.reason = format!("Suggest No: {why}");
+        }
+        if let Some(range) = properties.and_then(|p| p.range) {
+            if self.schema.column(col::MIN, None).is_some() {
+                row.min = range.min().to_string();
+            }
+            if self.schema.column(col::MAX, None).is_some() {
+                row.max = range.max().to_string();
+            }
+        }
     }
 
     /// An ISA-5.1 tag among `tokens`: `(instrument tag, measured variable)`.
@@ -542,11 +667,15 @@ pub const PATTERN_MIN_ROWS: usize = 5;
 /// same corrected value, nearly every pre-filled row with that word is one of them (at least four
 /// in five), and no corrected row with that word says otherwise, the word becomes a
 /// proposal, unless a rule already has it. Rows the export never pre-filled are not looked at.
-pub fn propose_rules(rows: &[RawMappingRow], existing: &[SiteRule]) -> Vec<RuleProposal> {
-    type Key = (&'static str, String);
+pub fn propose_rules(
+    rows: &[RawMappingRow],
+    existing: &[SiteRule],
+    schema: &MappingSchema,
+) -> Vec<RuleProposal> {
+    type Key = (String, String);
     // (column, value) -> word -> rows; and (column, word) -> distinct values.
     let mut counts: BTreeMap<Key, BTreeMap<String, usize>> = BTreeMap::new();
-    let mut values_of_word: BTreeMap<(&'static str, String), Vec<String>> = BTreeMap::new();
+    let mut values_of_word: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     // word -> pre-filled, confirmed rows that contain it, corrected or not.
     let mut rows_with_word: BTreeMap<String, usize> = BTreeMap::new();
     for row in rows {
@@ -566,23 +695,23 @@ pub fn propose_rules(rows: &[RawMappingRow], existing: &[SiteRule]) -> Vec<RuleP
         for token in &tokens {
             *rows_with_word.entry(token.clone()).or_insert(0) += 1;
         }
-        for column in [
-            col::AREA,
-            col::UNIT,
-            col::EQUIPMENT_CLASS,
-            col::SIGNAL_PROPERTY,
-        ] {
+        for key in ["area", "unit", "equipment_class", "signal_property"] {
+            let Some(column) = schema.naming().get(key) else {
+                continue;
+            };
             let value = row.cell(column);
             if value.is_empty() || row.is_guess(column) {
                 continue;
             }
             for token in &tokens {
                 *counts
-                    .entry((column, value.to_owned()))
+                    .entry((key.to_owned(), value.to_owned()))
                     .or_default()
                     .entry(token.clone())
                     .or_insert(0) += 1;
-                let values = values_of_word.entry((column, token.clone())).or_default();
+                let values = values_of_word
+                    .entry((key.to_owned(), token.clone()))
+                    .or_default();
                 if !values.iter().any(|v| v == value) {
                     values.push(value.to_owned());
                 }
@@ -598,14 +727,14 @@ pub fn propose_rules(rows: &[RawMappingRow], existing: &[SiteRule]) -> Vec<RuleP
                 **n >= PATTERN_MIN_ROWS
                     && **n * 5 >= rows_with_word.get(*word).copied().unwrap_or(usize::MAX) * 4
                     && values_of_word
-                        .get(&(*column, (*word).clone()))
+                        .get(&(column.clone(), (*word).clone()))
                         .is_some_and(|v| v.len() == 1)
             })
             .max_by_key(|(word, n)| (**n, word.len()));
         let Some((word, rows)) = best else { continue };
-        let means = match *column {
-            col::AREA => RuleMeans::Area(value.clone()),
-            col::UNIT => RuleMeans::ProcessUnit(value.clone()),
+        let means = match column.as_str() {
+            "area" => RuleMeans::Area(value.clone()),
+            "unit" => RuleMeans::ProcessUnit(value.clone()),
             col::EQUIPMENT_CLASS => RuleMeans::EquipmentClass(value.clone()),
             _ => RuleMeans::Measures(value.clone()),
         };
@@ -613,9 +742,9 @@ pub fn propose_rules(rows: &[RawMappingRow], existing: &[SiteRule]) -> Vec<RuleP
             contains: word.clone(),
             means,
         };
-        let known = existing.iter().any(|r| {
-            r.contains.eq_ignore_ascii_case(word) && r.means.column() == rule.means.column()
-        });
+        let known = existing
+            .iter()
+            .any(|r| r.contains.eq_ignore_ascii_case(word) && r.means.kind() == rule.means.kind());
         if !known {
             proposals.push(RuleProposal { rule, rows: *rows });
         }
@@ -639,7 +768,12 @@ mod tests {
     ) -> TagGuess {
         let ontology = ontology();
         let address = names.join(".");
-        Prefill::new(&ontology, rules, known).guess(names, &address, uom, TagGuess::default())
+        Prefill::new(&ontology, rules, known, &crate::test_schema::schema()).guess(
+            names,
+            &address,
+            uom,
+            TagGuess::default(),
+        )
     }
 
     fn guess(names: &[&str]) -> TagGuess {
@@ -719,10 +853,10 @@ mod tests {
     #[test]
     fn batch_words_give_a_batch_role() {
         for (name, role) in [
-            ("BatchId", BatchRole::BatchId),
-            ("Batch_No", BatchRole::BatchId),
-            ("CurrentPhase", BatchRole::Phase),
-            ("Recipe-Name", BatchRole::Recipe),
+            ("BatchId", "batch_id".to_owned()),
+            ("Batch_No", "batch_id".to_owned()),
+            ("CurrentPhase", "phase".to_owned()),
+            ("Recipe-Name", "recipe".to_owned()),
         ] {
             assert_eq!(guess(&["U200", name]).batch_role, Some(role), "{name}");
         }
@@ -744,18 +878,20 @@ mod tests {
     fn confirmed_rows_place_new_tags_next_to_known_equipment() {
         let rows = [RawMappingRow {
             equipment: "tk-201".into(),
-            unit: "u200".into(),
-            area: "salts".into(),
             status: "confirmed".into(),
             ..RawMappingRow::default()
-        }];
-        let known = Known::from_rows(&rows);
+        }
+        .with_cells([("unit", "u200".into()), ("area", "salts".into())])];
+        let known = Known::from_rows(&rows, &crate::test_schema::schema());
         let g = guess_with(&[], &known, &["TK-201", "Temp"], None);
         assert_eq!((g.area.as_str(), g.unit.as_str()), ("salts", "u200"));
         // A suggested row teaches nothing.
         let mut suggested = rows.clone();
         suggested[0].status = "suggested".into();
-        assert_eq!(Known::from_rows(&suggested), Known::default());
+        assert_eq!(
+            Known::from_rows(&suggested, &crate::test_schema::schema()),
+            Known::default()
+        );
     }
 
     #[test]
@@ -783,15 +919,14 @@ mod tests {
     #[test]
     fn a_guess_is_a_guess_only_while_unchanged() {
         let mut row = RawMappingRow {
-            area: "salts".into(),
-            unit: "u200".into(),
             ..RawMappingRow::default()
-        };
-        row.record_guesses(&[col::AREA, col::UNIT, col::EQUIPMENT]);
-        assert!(row.is_guess(col::AREA) && row.is_guess(col::UNIT));
+        }
+        .with_cells([("area", "salts".into()), ("unit", "u200".into())]);
+        row.record_guesses(&["area", "unit", col::EQUIPMENT]);
+        assert!(row.is_guess("area") && row.is_guess("unit"));
         assert!(!row.is_guess(col::EQUIPMENT), "blank is nothing to show");
-        row.unit = "u300".into();
-        assert!(row.is_guess(col::AREA) && !row.is_guess(col::UNIT));
+        row.set_cell("unit", "u300".into());
+        assert!(row.is_guess("area") && !row.is_guess("unit"));
     }
 
     fn corrected(address: &str, class: &str) -> RawMappingRow {
@@ -814,7 +949,7 @@ mod tests {
             .collect();
         // Other tanks keep their guess, so a word they share ("level") is not the pattern.
         rows.extend((1..=5).map(|n| corrected(&format!("Other.T{n}.Level"), "tank")));
-        let proposals = propose_rules(&rows, &[]);
+        let proposals = propose_rules(&rows, &[], &crate::test_schema::schema());
         assert_eq!(proposals.len(), 1, "{proposals:?}");
         assert_eq!(proposals[0].rows, 5);
         assert_eq!(proposals[0].rule.contains, "salz");
@@ -823,9 +958,16 @@ mod tests {
             RuleMeans::EquipmentClass("vessel".into())
         );
         // Four are not a pattern.
-        assert!(propose_rules(&rows[..4], &[]).is_empty());
+        assert!(propose_rules(&rows[..4], &[], &crate::test_schema::schema()).is_empty());
         // A rule that is already there is not proposed again.
-        assert!(propose_rules(&rows, &[proposals[0].rule.clone()]).is_empty());
+        assert!(
+            propose_rules(
+                &rows,
+                &[proposals[0].rule.clone()],
+                &crate::test_schema::schema()
+            )
+            .is_empty()
+        );
     }
 
     #[test]
@@ -834,14 +976,14 @@ mod tests {
             .map(|n| corrected(&format!("Salz.V{n}.Level"), "vessel"))
             .collect();
         rows[0].equipment_class = "reactor".into();
-        assert!(propose_rules(&rows, &[]).is_empty());
+        assert!(propose_rules(&rows, &[], &crate::test_schema::schema()).is_empty());
         let mut unconfirmed: Vec<RawMappingRow> = (1..=5)
             .map(|n| corrected(&format!("Salz.V{n}.Level"), "vessel"))
             .collect();
         for r in &mut unconfirmed {
             r.status = "suggested".into();
         }
-        assert!(propose_rules(&unconfirmed, &[]).is_empty());
+        assert!(propose_rules(&unconfirmed, &[], &crate::test_schema::schema()).is_empty());
         // A row the export never pre-filled has nothing to be corrected against.
         let mut plain: Vec<RawMappingRow> = (1..=5)
             .map(|n| corrected(&format!("Salz.V{n}.Level"), "vessel"))
@@ -849,6 +991,6 @@ mod tests {
         for r in &mut plain {
             r.guessed.clear();
         }
-        assert!(propose_rules(&plain, &[]).is_empty());
+        assert!(propose_rules(&plain, &[], &crate::test_schema::schema()).is_empty());
     }
 }

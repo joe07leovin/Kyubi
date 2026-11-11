@@ -2,7 +2,8 @@
 use crate::workspace::WorkspaceApp;
 use crossterm::event::{KeyCode, KeyEvent};
 use kyubi_context::mapping_rules::RawMappingRow;
-use std::collections::BTreeMap;
+use kyubi_context::mapping_schema::MappingSchema;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A complete ancestry path and its signal count.
 pub(crate) struct TreeNode {
@@ -10,17 +11,24 @@ pub(crate) struct TreeNode {
     pub count: usize,
     pub branch: bool,
 }
-fn parts(row: &RawMappingRow) -> Vec<String> {
-    [&row.device, &row.site, &row.area, &row.unit, &row.equipment]
-        .into_iter()
-        .cloned()
+fn parts(row: &RawMappingRow, schema: &MappingSchema) -> Vec<String> {
+    std::iter::once(row.device.clone())
+        .chain(
+            schema
+                .entity_fields()
+                .iter()
+                .map(|name| row.cell(name).to_owned()),
+        )
         .collect()
 }
 impl WorkspaceApp {
     pub(crate) fn in_scope(&self, row: &RawMappingRow) -> bool {
         self.scope.as_ref().is_none_or(|scope| {
-            let actual = [&row.device, &row.site, &row.area, &row.unit, &row.equipment];
-            scope.len() <= actual.len() && scope.iter().zip(actual).all(|(a, b)| a == b)
+            let Some(draft) = &self.draft else {
+                return false;
+            };
+            let actual = parts(row, draft.review().schema());
+            scope.len() <= actual.len() && scope.iter().zip(&actual).all(|(a, b)| a == b)
         })
     }
     pub(crate) fn tree(&self) -> Vec<TreeNode> {
@@ -30,17 +38,22 @@ impl WorkspaceApp {
         }
         if let Some(w) = &self.draft {
             for entry in w.review().entries() {
-                let path = parts(&entry.row);
+                let path = parts(&entry.row, w.review().schema());
                 for len in 1..=path.len() {
                     *nodes.entry(path[..len].to_vec()).or_default() += 1;
                 }
             }
         }
+        let branches: BTreeSet<Vec<String>> = nodes
+            .keys()
+            .filter(|path| path.len() > 1)
+            .map(|path| path[..path.len() - 1].to_vec())
+            .collect();
         nodes
             .into_iter()
             .filter(|(path, _)| !(1..path.len()).any(|len| self.collapsed.contains(&path[..len])))
             .map(|(path, count)| {
-                let branch = path.len() == 1 || (path.len() < 5 && count > 0);
+                let branch = path.len() == 1 || (count > 0 && branches.contains(&path));
                 TreeNode {
                     path,
                     count,

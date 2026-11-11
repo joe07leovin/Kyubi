@@ -1,7 +1,6 @@
 //! Cross-component regression: session -> real apply transaction -> import -> model.
 use super::*;
 use kyubi_context::mapping_review::ReviewSession;
-use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_context::ports::{DraftSave, MappingApply};
 use kyubi_mapping_csv::write_mapping;
 use kyubi_tui::app::{DraftContext, Screen};
@@ -53,17 +52,14 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
         address: report.variables[0].node.to_string(),
         tag_name: tag_name.into(),
         display_name: "Human browse label".into(),
-        site: "s1".into(),
-        area: "old".into(),
-        unit: "u200".into(),
         equipment: "tk-001".into(),
         signal: "level".into(),
         status: "suggested".into(),
         confidence: "High".into(),
         ..Default::default()
-    };
+    }.with_cells([("site", "s1".into()), ("area", "old".into()), ("unit", "u200".into())]);
     let draft = dir.path().join("draft.csv");
-    std::fs::write(&draft, write_mapping(std::slice::from_ref(&row)).unwrap()).unwrap();
+    std::fs::write(&draft, write_mapping(&schema_fixture::schema(), std::slice::from_ref(&row)).unwrap()).unwrap();
     let meta = std::fs::metadata(&draft).unwrap();
     let captured = Arc::new(Mutex::new(None));
     let mut app = kyubi_tui::App::new_with_context(
@@ -94,8 +90,8 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
         },
     );
     app.session.answer(0, MappingStatus::Confirmed);
-    app.session.entries_mut()[0].row.area = "mixing".into();
-    app.session.entries_mut()[0].row.unit = "u300".into();
+    app.session.entries_mut()[0].row.set_cell("area", "mixing".into());
+    app.session.entries_mut()[0].row.set_cell("unit", "u300".into());
     let key = |c| {
         crossterm::event::KeyEvent::new(
             crossterm::event::KeyCode::Char(c),
@@ -110,10 +106,10 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
     assert!(app.status_message.as_ref().unwrap().contains("Stored 1"));
     let held = crate::mapping_bundle::current(&store).unwrap();
     let bytes = std::fs::read(held.mapping).unwrap();
-    assert_eq!(read_mapping(&bytes).unwrap()[0].status, "confirmed");
-    assert_eq!(read_mapping(&bytes).unwrap()[0].tag_name, tag_name);
+    assert_eq!(read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].status, "confirmed");
+    assert_eq!(read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].tag_name, tag_name);
     assert_eq!(
-        read_mapping(&bytes).unwrap()[0].display_name,
+        read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].display_name,
         "Human browse label"
     );
     let change = captured.lock().unwrap().clone().unwrap();
@@ -175,11 +171,11 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
         assert!(tree.contains(value), "{tree}");
     }
     app.handle_key(key('s'));
-    let saved = read_mapping(&std::fs::read(&draft).unwrap()).unwrap();
-    let reloaded = ReviewSession::new(saved, vec![], MappingSchema::current());
+    let saved = read_mapping(&schema_fixture::schema(), &std::fs::read(&draft).unwrap()).unwrap();
+    let reloaded = ReviewSession::new(saved, vec![], schema_fixture::schema());
     assert_eq!(reloaded.counts().yes, 1);
-    assert_eq!(reloaded.entries()[0].row.area, "mixing");
-    assert_eq!(reloaded.entries()[0].row.unit, "u300");
+    assert_eq!(reloaded.entries()[0].row.cell("area"), "mixing");
+    assert_eq!(reloaded.entries()[0].row.cell("unit"), "u300");
 }
 
 #[test]
@@ -193,12 +189,14 @@ fn zero_yes_is_refused_by_ui_and_real_apply() {
         demo: true,
         edge_name: None,
     };
-    let bytes = write_mapping(&[]).unwrap();
+    let bytes = write_mapping(&schema_fixture::schema(), &[]).unwrap();
     assert!(
         matches!(applier.apply(&bytes, "none", super::tests::make_change("draft.csv", 0)), Err(MappingApplyError::Validation(s)) if s == "Nothing to apply")
     );
-    let mut app = kyubi_tui::App::new(ReviewSession::new(vec![], vec![], MappingSchema::current()));
+    let mut app = kyubi_tui::App::new(ReviewSession::new(vec![], vec![], schema_fixture::schema()));
     app.do_apply();
     assert_eq!(app.status_message.as_deref(), Some("Nothing to apply"));
     assert!(!store.exists());
 }
+
+use crate::schema_fixture;

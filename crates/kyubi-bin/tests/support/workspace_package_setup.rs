@@ -126,7 +126,7 @@ fn package_settings_policy_guard_runs_inside_shared_lock_before_any_new_commit()
     let (_temporary, config, _) = super::super::catalog::fixture();
     let current = crate::settings::load(&config).unwrap();
     let store = crate::state::store(&config);
-    let mapping = kyubi_mapping_csv::write_mapping(&[]).unwrap();
+    let mapping = kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[]).unwrap();
     let change = kyubi_core::MappingChange {
         by: kyubi_core::ActorId::new("fixture-reviewer").unwrap(),
         at: crate::log_view::now(),
@@ -138,6 +138,7 @@ fn package_settings_policy_guard_runs_inside_shared_lock_before_any_new_commit()
         provenance: None,
     };
     let error = mapping_commit::commit_inner_checked(
+        &schema_fixture::schema(),
         &store,
         &mapping,
         None,
@@ -522,3 +523,5 @@ fn package_metadata_file_prefills_owned_fields_without_inventing_connection_iden
             .any(|source| source.id == "prefilled-source")
     );
 }
+
+use crate::schema_fixture;

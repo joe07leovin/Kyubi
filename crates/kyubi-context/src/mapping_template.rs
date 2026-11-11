@@ -1,6 +1,7 @@
 //! Reviewed equipment patterns propose semantic bindings; never approvals or collection.
 use crate::mapping_asset::{AssetKey, normalise_machine_type};
 use crate::mapping_rules::{MappingStatus, RawMappingRow};
+use crate::mapping_schema::MappingSchema;
 use crate::mapping_workspace::{MappingWorkspace, SignalKey};
 use crate::{DeviceId, PayloadEncoding};
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +15,7 @@ pub struct TemplateField {
     pub measure: String,
     /// Engineering unit. Conflicting nonempty target units require manual review.
     pub uom: String,
-    /// ISA-88 batch role, if any.
+    /// Declared context role, if any.
     pub batch_role: String,
     /// Exact reviewed wire encoding; no implicit type conversion.
     pub encoding: PayloadEncoding,
@@ -110,11 +111,16 @@ fn target(workspace: &MappingWorkspace, key: &SignalKey) -> Result<AssetKey, Tem
         .entries()
         .iter()
         .find(|e| SignalKey::of_row(&e.row).ok().as_ref() == Some(key))
-        .and_then(|e| AssetKey::of(&e.row))
+        .and_then(|e| AssetKey::of(&e.row, workspace.review().schema()))
         .ok_or_else(|| TemplateError::Missing(key.clone()))
 }
-fn belongs(row: &RawMappingRow, device: &DeviceId, asset: &AssetKey) -> bool {
-    row.device == device.as_str() && AssetKey::of(row).as_ref() == Some(asset)
+fn belongs(
+    row: &RawMappingRow,
+    device: &DeviceId,
+    asset: &AssetKey,
+    schema: &MappingSchema,
+) -> bool {
+    row.device == device.as_str() && AssetKey::of(row, schema).as_ref() == Some(asset)
 }
 /// Capture only Yes fields from the focused equipment, without changing it.
 pub fn capture(
@@ -128,7 +134,7 @@ pub fn capture(
     let mut fields = Vec::new();
     let mut classes = BTreeSet::new();
     for row in rows.iter().filter(|r| {
-        belongs(r, &key.device, &asset)
+        belongs(r, &key.device, &asset, workspace.review().schema())
             && MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed)
     }) {
         let source = catalog
@@ -140,7 +146,11 @@ pub fn capture(
             signal: row.signal.clone(),
             measure: row.signal_property.clone(),
             uom: row.uom.clone(),
-            batch_role: row.batch_role.clone(),
+            batch_role: workspace
+                .review()
+                .schema()
+                .role_field()
+                .map_or(String::new(), |name| row.cell(name).to_owned()),
             encoding: source.encoding,
         });
     }
@@ -170,7 +180,7 @@ pub fn propose(
     let catalog = workspace.catalog();
     let candidates = rows
         .iter()
-        .filter(|r| belongs(r, &key.device, &asset))
+        .filter(|r| belongs(r, &key.device, &asset, workspace.review().schema()))
         .collect::<Vec<_>>();
     if candidates.iter().any(|r| {
         !r.equipment_class.is_empty()
@@ -193,7 +203,12 @@ pub fn propose(
                 .iter()
                 .copied()
                 .filter(|r| {
-                    (!field.batch_role.is_empty() && r.batch_role == field.batch_role)
+                    (!field.batch_role.is_empty()
+                        && workspace
+                            .review()
+                            .schema()
+                            .role_field()
+                            .is_some_and(|name| r.cell(name) == field.batch_role))
                         || (!field.measure.is_empty()
                             && role_name(&r.signal_property) == role_name(&field.measure))
                 })
@@ -226,7 +241,9 @@ pub fn propose(
                 let mut after = row.clone();
                 after.signal = field.signal.clone();
                 after.signal_property = field.measure.clone();
-                after.batch_role = field.batch_role.clone();
+                if let Some(name) = workspace.review().schema().role_field() {
+                    after.set_cell(name, field.batch_role.clone());
+                }
                 if !field.uom.is_empty() {
                     after.uom = field.uom.clone();
                 }

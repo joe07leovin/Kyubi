@@ -306,6 +306,7 @@ impl Backend {
         let store = crate::state::store(&self.config);
         mapping_commit::verify_active(&store)?;
         mapping_commit::check_base(
+            draft.review().schema(),
             &store,
             &draft.base().mapping.base_digest,
             &serialized.mapping,
@@ -408,6 +409,7 @@ impl Backend {
             version: 1,
             mapping: String::from_utf8(serialized.draft)?,
             stored_mapping: String::from_utf8(kyubi_mapping_csv::write_mapping(
+                draft.review().schema(),
                 draft.review().stored_rows(),
             )?)?,
             collection: self.doc_for(draft, false)?,
@@ -482,11 +484,16 @@ fn applied_draft_collection_at(
         return Ok(None);
     }
     let current_mapping = std::fs::read(mapping_bundle::current(store)?.mapping)?;
-    if kyubi_mapping_csv::write_mapping(&kyubi_mapping_csv::read_mapping(
-        saved.mapping.as_bytes(),
-    )?)? != kyubi_mapping_csv::write_mapping(&kyubi_mapping_csv::read_mapping(
-        &current_mapping,
-    )?)? {
+    let schema = crate::workspace::load_for_edit(config)?
+        .context
+        .mapping_schema()?;
+    if kyubi_mapping_csv::write_mapping(
+        &schema,
+        &kyubi_mapping_csv::read_mapping(&schema, saved.mapping.as_bytes())?,
+    )? != kyubi_mapping_csv::write_mapping(
+        &schema,
+        &kyubi_mapping_csv::read_mapping(&schema, &current_mapping)?,
+    )? {
         return Ok(None);
     }
     let current = capture(config, store)?;
@@ -1350,6 +1357,7 @@ impl WorkspaceIo for Backend {
             );
             let store = crate::state::store(&self.config);
             mapping_commit::commit_inner(
+                draft.review().schema(),
                 &store,
                 &serialized.mapping,
                 None,
@@ -1522,7 +1530,10 @@ pub(crate) fn import_book(
         ));
     }
     let mut saved: Saved = serde_json::from_str(&context.context)?;
-    let original = kyubi_mapping_csv::read_mapping(saved.mapping.as_bytes())?;
+    let original = kyubi_mapping_csv::read_mapping(
+        &channels.context.mapping_schema()?,
+        saved.mapping.as_bytes(),
+    )?;
     let keys = |rows: &[RawMappingRow]| {
         rows.iter()
             .map(|r| (r.device.clone(), r.address.clone()))

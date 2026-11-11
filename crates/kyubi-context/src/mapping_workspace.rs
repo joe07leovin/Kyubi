@@ -7,7 +7,7 @@ use crate::mapping_asset::AssetKey;
 use crate::mapping_review::{ApprovalCategory, ReviewFilter, ReviewSession, ReviewSnapshot};
 use crate::mapping_revision::ExportMetadata;
 use crate::mapping_rules::{MappingStatus, RawMappingRow};
-use crate::{ChannelAddress, DeviceId, Isa95Segment, MappingProblem, SourceChannel, Standards};
+use crate::{ChannelAddress, DeviceId, MappingProblem, SourceChannel};
 
 /// Stable mapping identity; display order and row numbers are never identities.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,45 +62,31 @@ impl WorkspaceBase {
     }
 }
 
-/// Shared fields that can safely be assigned across explicitly selected rows.
-/// Per-signal fields, source identities and answers are deliberately separate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum SharedField {
-    /// ISA-95 site.
-    Site,
-    /// ISA-95 area.
-    Area,
-    /// ISA-95 process unit (`unit` in the existing file schema).
-    ProcessUnit,
-    /// Equipment instance name, explicitly shared by the selected signals.
-    Equipment,
-    /// Ontology equipment class, validated by the existing ontology layer later.
-    EquipmentClass,
+/// A named semantic field declared by the captured schema.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RowField {
+    name: String,
+    label: String,
 }
-
-impl SharedField {
-    /// Existing mapping column shared by all adapters.
-    pub fn column(self) -> &'static str {
-        use crate::mapping_schema::col;
-        match self {
-            Self::Site => col::SITE,
-            Self::Area => col::AREA,
-            Self::ProcessUnit => col::UNIT,
-            Self::EquipmentClass => col::EQUIPMENT_CLASS,
-            Self::Equipment => col::EQUIPMENT,
+impl RowField {
+    /// A display descriptor; mutation still checks permission against the captured schema.
+    pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            label: label.into(),
         }
     }
-    /// Human label shared by the bulk and individual editors.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Site => "Site",
-            Self::Area => "Area",
-            Self::ProcessUnit => "Process unit",
-            Self::Equipment => "Equipment",
-            Self::EquipmentClass => "Class",
-        }
+    /// Stable column name supplied by the pack.
+    pub fn column(&self) -> &str {
+        &self.name
+    }
+    /// Operator label supplied by the pack.
+    pub fn label(&self) -> &str {
+        &self.label
     }
 }
+/// Shared edit descriptors use exactly the same field contract as individual edits.
+pub type SharedField = RowField;
 
 /// Collection preview, independent of the mapped-row diff.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -129,6 +115,9 @@ pub struct WorkspaceRevision {
 /// Errors prevent partial in-memory operations and invalid revision proposals.
 #[derive(Debug, thiserror::Error)]
 pub enum WorkspaceError {
+    /// Only pack-declared semantic fields may be edited.
+    #[error("field is not editable in the active schema: {0}")]
+    InvalidField(String),
     /// Missing device or address.
     #[error("a workspace row needs a device and source address")]
     InvalidIdentity,
@@ -302,6 +291,15 @@ impl MappingWorkspace {
         field: RowField,
         value: &str,
     ) -> Result<(), WorkspaceError> {
+        if !self
+            .review
+            .schema()
+            .edit_fields()
+            .iter()
+            .any(|name| name == field.column())
+        {
+            return Err(WorkspaceError::InvalidField(field.column().into()));
+        }
         let entry = self
             .review
             .entries_mut()
@@ -312,6 +310,24 @@ impl MappingWorkspace {
         Ok(())
     }
 
+    /// Semantic editor descriptors from the same schema used for validation and serialization.
+    pub fn row_fields(&self) -> Vec<RowField> {
+        self.review
+            .schema()
+            .edit_fields()
+            .iter()
+            .map(|name| RowField::new(name, self.review.schema().label(name)))
+            .collect()
+    }
+    /// Explicitly declared bulk-editable fields.
+    pub fn shared_fields(&self) -> Vec<SharedField> {
+        self.review
+            .schema()
+            .shared_fields()
+            .iter()
+            .map(|name| RowField::new(name, self.review.schema().label(name)))
+            .collect()
+    }
     /// Current answers and edits, using the same model as CSV review.
     pub fn review(&self) -> &ReviewSession {
         &self.review
@@ -375,7 +391,8 @@ impl MappingWorkspace {
             .entries()
             .iter()
             .filter(|e| {
-                e.row.device == device.as_str() && AssetKey::of(&e.row).as_ref() == Some(asset)
+                e.row.device == device.as_str()
+                    && AssetKey::of(&e.row, self.review.schema()).as_ref() == Some(asset)
             })
             .filter_map(|e| SignalKey::of_row(&e.row).ok())
             .collect();
@@ -410,6 +427,15 @@ impl MappingWorkspace {
     /// Assigns a shared field; never copies a per-signal name or approves a row.
     /// Existing core mapping/ontology checks still validate the result.
     pub fn edit_selected(&mut self, field: SharedField, value: &str) -> usize {
+        if !self
+            .review
+            .schema()
+            .shared_fields()
+            .iter()
+            .any(|name| name == field.column())
+        {
+            return 0;
+        }
         for entry in self.review.entries_mut() {
             if SignalKey::of_row(&entry.row).is_ok_and(|key| self.selected.contains(&key)) {
                 entry.row.set_cell(field.column(), value.to_owned());
@@ -418,19 +444,6 @@ impl MappingWorkspace {
         self.selected.len()
     }
 
-    /// Builds a coherent proposal, including an empty mapping or collection-only
-    /// revision. Meaning is checked against all known sources, so a valid mapping
-    /// may remain stored while collection is disabled. Publication is explicitly
-    /// the intersection, never a side effect of a Yes answer.
-    pub fn prepare(
-        &self,
-        standards: &Standards,
-        enterprise: &Isa95Segment,
-    ) -> Result<WorkspaceRevision, WorkspaceError> {
-        self.prepare_checked(|catalog, mapped| {
-            crate::check_mapping(standards, enterprise, catalog, mapped)
-        })
-    }
     /// Validate and assemble one draft against the captured active context.
     pub fn prepare_context(
         &self,
@@ -494,60 +507,6 @@ impl MappingWorkspace {
                     .collect(),
             ),
         })
-    }
-}
-
-/// Individual semantic fields, including fields also available in bulk.
-#[derive(Debug, Clone, Copy)]
-pub enum RowField {
-    /// Site for this row only.
-    Site,
-    /// Area for this row only.
-    Area,
-    /// Process unit for this row only.
-    ProcessUnit,
-    /// Equipment class for this row only.
-    EquipmentClass,
-    /// Equipment instance name.
-    Equipment,
-    /// Signal name within that equipment.
-    Signal,
-    /// Ontology measurement/property.
-    Measure,
-    /// Engineering unit.
-    UoM,
-    /// ISA-88 batch context role.
-    BatchRole,
-}
-impl RowField {
-    /// Existing mapping column vocabulary, shared with CSV/Excel.
-    pub fn column(self) -> &'static str {
-        use crate::mapping_schema::col;
-        match self {
-            Self::Site => col::SITE,
-            Self::Area => col::AREA,
-            Self::ProcessUnit => col::UNIT,
-            Self::EquipmentClass => col::EQUIPMENT_CLASS,
-            Self::Equipment => col::EQUIPMENT,
-            Self::Signal => col::SIGNAL,
-            Self::Measure => col::SIGNAL_PROPERTY,
-            Self::UoM => col::UOM,
-            Self::BatchRole => col::BATCH_ROLE,
-        }
-    }
-    /// Human label shared by edit dialogs and inspectors.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Site => "Site",
-            Self::Area => "Area",
-            Self::ProcessUnit => "Process unit",
-            Self::EquipmentClass => "Class",
-            Self::Equipment => "Equipment",
-            Self::Signal => "Signal",
-            Self::Measure => "Measure",
-            Self::UoM => "UoM",
-            Self::BatchRole => "Batch role",
-        }
     }
 }
 

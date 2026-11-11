@@ -2,7 +2,7 @@
 //!
 //! [`ReviewSession`] holds the rows, their answers, the pending edits, and the suggestion with
 //! reason and confidence. [`ReviewFilter`] selects rows by status, confidence, equipment class,
-//! area, or text search. [`bulk_answer`] applies an answer to every row that matches a filter,
+//! declared cells, or text search. [`bulk_answer`] applies an answer to every row that matches a filter,
 //! recording the approval category. [`ReviewSession::diff`] computes the changes a confirm would apply,
 //! reusing [`diff_mappings`](crate::mapping_diff::diff_mappings).
 
@@ -118,9 +118,9 @@ pub struct ReviewFilter {
     pub confidence: Option<Confidence>,
     /// Filter by equipment class (case-insensitive exact match).
     pub equipment_class: Option<String>,
-    /// Filter by area (case-insensitive exact match).
-    pub area: Option<String>,
-    /// Free text search: matches device, address, equipment, signal, area or unit
+    /// Pack-named cell filters (case-insensitive exact matches).
+    pub cells: std::collections::BTreeMap<String, String>,
+    /// Free text search: matches every retained cell
     /// (case-insensitive substring).
     pub text: Option<String>,
 }
@@ -147,25 +147,25 @@ impl ReviewFilter {
         {
             return false;
         }
-        if let Some(ref area) = self.area
-            && !entry.row.area.eq_ignore_ascii_case(area)
+        if self
+            .cells
+            .iter()
+            .any(|(name, value)| !entry.row.cell(name).eq_ignore_ascii_case(value))
         {
             return false;
         }
         if let Some(ref text) = self.text {
-            let needle = text.to_ascii_lowercase();
-            let haystack = [
-                &entry.row.device,
-                &entry.row.address,
-                &entry.row.equipment,
-                &entry.row.signal,
-                &entry.row.area,
-                &entry.row.unit,
-            ];
-            if !haystack
-                .iter()
-                .any(|field| field.to_ascii_lowercase().contains(&needle))
-            {
+            let needle = text.as_bytes();
+            if needle.is_empty() {
+                return true;
+            }
+            let mut haystack = entry.row.values();
+            if !haystack.any(|field| {
+                field
+                    .as_bytes()
+                    .windows(needle.len())
+                    .any(|part| part.eq_ignore_ascii_case(needle))
+            }) {
                 return false;
             }
         }
@@ -178,7 +178,7 @@ impl ReviewFilter {
         self.equipment_class.is_some()
             && self.status.is_none()
             && self.confidence.is_none()
-            && self.area.is_none()
+            && self.cells.is_empty()
             && self.text.is_none()
     }
 }
@@ -421,15 +421,17 @@ mod tests {
             status: "suggested".into(),
             ..Default::default()
         };
-        let mut session = ReviewSession::new(vec![row], vec![], MappingSchema::current());
+        let mut session = ReviewSession::new(vec![row], vec![], crate::test_schema::schema());
         session.answer(0, MappingStatus::Confirmed);
-        session.entries_mut()[0].row.area = "mixing".into();
-        session.entries_mut()[0].row.unit = "u300".into();
+        session.entries_mut()[0]
+            .row
+            .set_cell("area", "mixing".into());
+        session.entries_mut()[0].row.set_cell("unit", "u300".into());
         let snapshot = session.snapshot();
         assert_eq!(snapshot.mapped, 1);
         assert_eq!(snapshot.rows[0].status, "confirmed");
-        assert_eq!(snapshot.rows[0].area, "mixing");
-        assert_eq!(snapshot.rows[0].unit, "u300");
+        assert_eq!(snapshot.rows[0].cell("area"), "mixing");
+        assert_eq!(snapshot.rows[0].cell("unit"), "u300");
         assert_eq!(snapshot.changes.added.len(), 1);
         assert_eq!(session.entries()[0].row.status, "suggested");
         session.answer(0, MappingStatus::Ignore);
@@ -456,13 +458,15 @@ mod tests {
             status: r.status.into(),
             confidence: r.conf.into(),
             equipment_class: r.class.into(),
-            area: r.area.into(),
             equipment: r.eq.into(),
             signal: r.sig.into(),
-            site: "pbg".into(),
-            unit: "u200".into(),
             ..RawMappingRow::default()
         }
+        .with_cells([
+            ("area", r.area.into()),
+            ("site", "pbg".into()),
+            ("unit", "u200".into()),
+        ])
     }
 
     fn sample_rows() -> Vec<RawMappingRow> {
@@ -521,7 +525,7 @@ mod tests {
     }
 
     fn session(draft: Vec<RawMappingRow>, stored: Vec<RawMappingRow>) -> ReviewSession {
-        ReviewSession::new(draft, stored, MappingSchema::current())
+        ReviewSession::new(draft, stored, crate::test_schema::schema())
     }
 
     // --- filter by status ---
@@ -617,7 +621,7 @@ mod tests {
     fn filter_by_area() {
         let s = session(sample_rows(), vec![]);
         let filter = ReviewFilter {
-            area: Some("mixing".into()),
+            cells: std::collections::BTreeMap::from([("area".into(), "mixing".into())]),
             ..Default::default()
         };
         let matched = s.filtered(&filter);
@@ -625,7 +629,7 @@ mod tests {
         assert!(
             matched
                 .iter()
-                .all(|(_, e)| e.row.area.eq_ignore_ascii_case("mixing"))
+                .all(|(_, e)| e.row.cell("area").eq_ignore_ascii_case("mixing"))
         );
     }
 
@@ -703,7 +707,7 @@ mod tests {
     fn combined_area_and_equipment_class() {
         let s = session(sample_rows(), vec![]);
         let filter = ReviewFilter {
-            area: Some("salts".into()),
+            cells: std::collections::BTreeMap::from([("area".into(), "salts".into())]),
             equipment_class: Some("tank".into()),
             ..Default::default()
         };
@@ -731,7 +735,7 @@ mod tests {
             status: Some(MappingStatus::Suggested),
             confidence: Some(Confidence::High),
             equipment_class: Some("tank".into()),
-            area: Some("salts".into()),
+            cells: std::collections::BTreeMap::from([("area".into(), "salts".into())]),
             text: Some("level".into()),
         };
         let matched = s.filtered(&filter);
@@ -808,13 +812,13 @@ mod tests {
     fn bulk_answer_by_area_records_bulk_filter() {
         let mut s = session(sample_rows(), vec![]);
         let filter = ReviewFilter {
-            area: Some("mixing".into()),
+            cells: std::collections::BTreeMap::from([("area".into(), "mixing".into())]),
             ..Default::default()
         };
         let changed = bulk_answer(&mut s, &filter, MappingStatus::Confirmed);
         assert_eq!(changed, 2);
         for entry in s.entries() {
-            if entry.row.area.eq_ignore_ascii_case("mixing") {
+            if entry.row.cell("area").eq_ignore_ascii_case("mixing") {
                 assert_eq!(entry.approval, Some(ApprovalCategory::BulkFilter));
             }
         }
@@ -902,7 +906,7 @@ mod tests {
         };
         bulk_answer(&mut s, &eq_filter, MappingStatus::Confirmed);
         let area_filter = ReviewFilter {
-            area: Some("salts".into()),
+            cells: std::collections::BTreeMap::from([("area".into(), "salts".into())]),
             confidence: Some(Confidence::Low),
             ..Default::default()
         };
@@ -959,7 +963,7 @@ mod tests {
             .map(|(_, r)| r)
             .collect();
         let import_diff =
-            mapping_diff::diff_mappings(&MappingSchema::current(), &stored, &import_yes);
+            mapping_diff::diff_mappings(&crate::test_schema::schema(), &stored, &import_yes);
 
         assert_eq!(
             review_diff.changed.len(),
@@ -1014,19 +1018,23 @@ mod tests {
         let statuses = ["suggested", "confirmed", "ignore"];
 
         let rows: Vec<RawMappingRow> = (0..5000)
-            .map(|i| RawMappingRow {
-                row: i + 2,
-                device: "plc".into(),
-                address: format!("nsu=x;s=Tag{i}"),
-                status: statuses[i % statuses.len()].into(),
-                confidence: confidences[i % confidences.len()].into(),
-                equipment_class: classes[i % classes.len()].into(),
-                area: areas[i % areas.len()].into(),
-                equipment: format!("eq-{i}"),
-                signal: format!("sig-{i}"),
-                site: "pbg".into(),
-                unit: "u200".into(),
-                ..RawMappingRow::default()
+            .map(|i| {
+                RawMappingRow {
+                    row: i + 2,
+                    device: "plc".into(),
+                    address: format!("nsu=x;s=Tag{i}"),
+                    status: statuses[i % statuses.len()].into(),
+                    confidence: confidences[i % confidences.len()].into(),
+                    equipment_class: classes[i % classes.len()].into(),
+                    equipment: format!("eq-{i}"),
+                    signal: format!("sig-{i}"),
+                    ..RawMappingRow::default()
+                }
+                .with_cells([
+                    ("area", areas[i % areas.len()].into()),
+                    ("site", "pbg".into()),
+                    ("unit", "u200".into()),
+                ])
             })
             .collect();
 
@@ -1043,7 +1051,7 @@ mod tests {
 
         let f2 = ReviewFilter {
             equipment_class: Some("tank".into()),
-            area: Some("salts".into()),
+            cells: std::collections::BTreeMap::from([("area".into(), "salts".into())]),
             ..Default::default()
         };
         let _ = s.filtered(&f2);
@@ -1058,7 +1066,7 @@ mod tests {
             status: Some(MappingStatus::Confirmed),
             confidence: Some(Confidence::Medium),
             equipment_class: Some("pump".into()),
-            area: Some("mixing".into()),
+            cells: std::collections::BTreeMap::from([("area".into(), "mixing".into())]),
             text: Some("sig".into()),
         };
         let _ = s.filtered(&f4);

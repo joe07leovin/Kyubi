@@ -2,6 +2,7 @@
 //! reason in plain words. Engineers filter the workbook by it to approve the sure ones in bulk.
 
 use crate::mapping_rules::RawMappingRow;
+use crate::mapping_schema::MappingSchema;
 
 /// How much the export trusts what it suggested for one tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,18 +27,19 @@ impl Confidence {
 }
 
 /// The parts a High tag has all of, by the words the workbook uses.
-fn parts_missing(row: &RawMappingRow) -> Vec<&'static str> {
+fn parts_missing<'a>(row: &RawMappingRow, schema: &'a MappingSchema) -> Vec<&'a str> {
     [
-        ("Area", &row.area),
-        ("Process unit", &row.unit),
-        ("Equipment", &row.equipment),
-        ("Machine type", &row.equipment_class),
-        ("Signal", &row.signal),
-        ("Measures", &row.signal_property),
+        "area",
+        "unit",
+        "equipment",
+        "equipment_class",
+        "signal",
+        "signal_property",
     ]
     .into_iter()
-    .filter(|(_, value)| value.is_empty())
-    .map(|(name, _)| name)
+    .filter_map(|key| schema.naming().get(key))
+    .filter(|name| row.cell(name).is_empty())
+    .map(|name| schema.label(name))
     .collect()
 }
 
@@ -48,11 +50,12 @@ pub fn assess(
     row: &RawMappingRow,
     units_from_plc: bool,
     suggest_no: Option<&str>,
+    schema: &MappingSchema,
 ) -> (Confidence, String) {
     if let Some(why) = suggest_no {
         return (Confidence::Low, format!("{why} Suggest saying No."));
     }
-    let missing = parts_missing(row);
+    let missing = parts_missing(row, schema);
     match (missing.as_slice(), units_from_plc) {
         ([], true) => (
             Confidence::High,
@@ -80,34 +83,36 @@ mod tests {
 
     fn full() -> RawMappingRow {
         RawMappingRow {
-            area: "Salts Area".into(),
-            unit: "U200".into(),
             equipment: "TK-201".into(),
             equipment_class: "tank".into(),
             signal: "level".into(),
             signal_property: "level".into(),
             ..RawMappingRow::default()
         }
+        .with_cells([("area", "Salts Area".into()), ("unit", "U200".into())])
     }
 
     #[test]
     fn high_needs_every_part_and_units_from_the_plc() {
-        let (level, why) = assess(&full(), true, None);
+        let (level, why) = assess(&full(), true, None, &crate::test_schema::schema());
         assert_eq!(level, Confidence::High);
         assert!(why.contains("PLC gave the units"), "{why}");
     }
 
     #[test]
     fn missing_units_or_one_part_is_medium_two_parts_is_low() {
-        assert_eq!(assess(&full(), false, None).0, Confidence::Medium);
+        assert_eq!(
+            assess(&full(), false, None, &crate::test_schema::schema()).0,
+            Confidence::Medium
+        );
         let mut one = full();
-        one.unit.clear();
-        let (level, why) = assess(&one, true, None);
+        one.set_cell("unit", String::new());
+        let (level, why) = assess(&one, true, None, &crate::test_schema::schema());
         assert_eq!(level, Confidence::Medium);
         assert!(why.contains("Process unit"), "{why}");
         let mut two = one.clone();
         two.equipment_class.clear();
-        let (level, why) = assess(&two, true, None);
+        let (level, why) = assess(&two, true, None, &crate::test_schema::schema());
         assert_eq!(level, Confidence::Low);
         assert!(why.contains("Process unit, Machine type"), "{why}");
     }
@@ -118,6 +123,7 @@ mod tests {
             &full(),
             true,
             Some("Looks like a counter, not a process signal."),
+            &crate::test_schema::schema(),
         );
         assert_eq!(level, Confidence::Low);
         assert!(why.contains("counter"), "{why}");

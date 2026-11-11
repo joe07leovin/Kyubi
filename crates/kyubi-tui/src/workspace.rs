@@ -204,19 +204,6 @@ pub const BULK_ACTIONS: [&str; 6] = [
     "Mapping: Not sure",
     "Edit fields together...",
 ];
-/// Individual semantic fields supported by the detail editor.
-pub const ROW_FIELDS: [RowField; 9] = [
-    RowField::Equipment,
-    RowField::Signal,
-    RowField::Measure,
-    RowField::UoM,
-    RowField::BatchRole,
-    RowField::Site,
-    RowField::Area,
-    RowField::ProcessUnit,
-    RowField::EquipmentClass,
-];
-
 /// Workspace terminal controller; no source protocol or file serializer here.
 pub struct WorkspaceApp {
     /// Shared draft, if resumed or discovered.
@@ -356,6 +343,12 @@ impl WorkspaceApp {
             }
         }
         self.cursor = self.cursor.min(self.view().len().saturating_sub(1));
+    }
+
+    pub(crate) fn row_fields(&self) -> Vec<RowField> {
+        self.draft
+            .as_ref()
+            .map_or_else(Vec::new, |draft| draft.row_fields())
     }
 
     pub(crate) fn poll_storage(&mut self) -> bool {
@@ -766,7 +759,11 @@ impl WorkspaceApp {
                     KeyCode::Down => action = (action + 1).min(BULK_ACTIONS.len() - 1),
                     KeyCode::Enter => {
                         self.screen = if action == 5 {
-                            Screen::BulkFields(crate::bulk_form::BulkForm::default())
+                            Screen::BulkFields(crate::bulk_form::BulkForm::new(
+                                self.draft
+                                    .as_ref()
+                                    .map_or_else(Vec::new, |draft| draft.shared_fields()),
+                            ))
                         } else {
                             Screen::BulkConfirm { action }
                         };
@@ -840,12 +837,16 @@ impl WorkspaceApp {
                 mut value,
                 mut editing,
             } => {
+                let fields = self.row_fields();
+                if fields.is_empty() {
+                    self.message = "No editable fields are declared by the active schema.".into();
+                    return false;
+                }
+                field = field.min(fields.len() - 1);
                 match key.code {
                     KeyCode::Esc => return false,
                     KeyCode::Up if !editing => field = field.saturating_sub(1),
-                    KeyCode::Down | KeyCode::Tab if !editing => {
-                        field = (field + 1) % ROW_FIELDS.len()
-                    }
+                    KeyCode::Down | KeyCode::Tab if !editing => field = (field + 1) % fields.len(),
                     KeyCode::Char('e') | KeyCode::Enter if !editing => {
                         editing = true;
                         value = self
@@ -856,12 +857,12 @@ impl WorkspaceApp {
                                     SignalKey::of_row(&e.row).ok().as_ref() == Some(&identity)
                                 })
                             })
-                            .map(|e| e.row.cell(ROW_FIELDS[field].column()).to_owned())
+                            .map(|e| e.row.cell(fields[field].column()).to_owned())
                             .unwrap_or_default();
                     }
                     KeyCode::Enter => {
                         if let Some(w) = &mut self.draft {
-                            match w.edit_row(&identity, ROW_FIELDS[field], &value) {
+                            match w.edit_row(&identity, fields[field].clone(), &value) {
                                 Ok(()) => {
                                     self.dirty = true;
                                     self.message="Semantic field edited; answer unchanged. Apply performs shared validation.".into()
@@ -1375,7 +1376,7 @@ impl WorkspaceApp {
                         .entries()
                         .iter()
                         .find(|e| SignalKey::of_row(&e.row).ok().as_ref() == Some(&id))
-                        .and_then(|e| AssetKey::of(&e.row));
+                        .and_then(|e| AssetKey::of(&e.row, w.review().schema()));
                     if let Some(asset) = asset {
                         w.select_equipment(&id.device, &asset);
                         self.message = format!(

@@ -4,11 +4,10 @@
 
 use kyubi_context::mapping_review::ReviewSession;
 use kyubi_context::mapping_rules::RawMappingRow;
-use kyubi_context::mapping_schema::MappingSchema;
 
 fn main() -> std::io::Result<()> {
     let rows = generate_rows(200);
-    let session = ReviewSession::new(rows, vec![], MappingSchema::current());
+    let session = ReviewSession::new(rows, vec![], schema_fixture::schema());
     if std::env::args().any(|arg| arg == "--dump") {
         return dump(session);
     }
@@ -27,7 +26,11 @@ fn dump(session: ReviewSession) -> std::io::Result<()> {
                     draft_status: None,
                     draft_confidence: None,
                     draft_equipment: String::new(),
-                    draft_area: String::new(),
+                    draft_cells: schema_fixture::schema()
+                        .edit_fields()
+                        .iter()
+                        .map(|field| (field.clone(), String::new()))
+                        .collect(),
                     draft_text: String::new(),
                     field: 0,
                 },
@@ -79,9 +82,6 @@ fn generate_rows(n: usize) -> Vec<RawMappingRow> {
                 row: i,
                 device: device.to_owned(),
                 address: address.clone(),
-                site: "Site1".to_owned(),
-                area: area.to_owned(),
-                unit: unit.to_owned(),
                 equipment: equip.clone(),
                 signal: sig.to_owned(),
                 uom: if sig == "temp" {
@@ -92,7 +92,6 @@ fn generate_rows(n: usize) -> Vec<RawMappingRow> {
                 uom_ucum: String::new(),
                 min: String::new(),
                 max: String::new(),
-                batch_role: String::new(),
                 status: status.to_owned(),
                 tag_name: address.clone(),
                 display_name: address,
@@ -104,8 +103,18 @@ fn generate_rows(n: usize) -> Vec<RawMappingRow> {
                 not_found: String::new(),
                 confidence: conf.to_owned(),
                 confidence_reason: format!("All fields matched for row {i}"),
+                cells: Default::default(),
                 extra: vec![],
             }
+            .with_cells([
+                ("site", "Site1".to_owned()),
+                ("area", area.to_owned()),
+                ("unit", unit.to_owned()),
+                ("batch_role", String::new()),
+            ])
         })
         .collect()
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

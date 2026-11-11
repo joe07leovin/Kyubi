@@ -59,7 +59,9 @@ fn hidden_selection_is_explicit_and_multi_field_cancel_returns_without_edits() {
     press(&mut a, KeyCode::Esc);
     assert!(matches!(a.screen, Screen::BulkFields(_)));
     assert_eq!(
-        a.draft.as_ref().unwrap().review().entries()[0].row.unit,
+        a.draft.as_ref().unwrap().review().entries()[0]
+            .row
+            .cell("unit"),
         "u200"
     );
     press(&mut a, KeyCode::F(2));
@@ -71,7 +73,7 @@ fn hidden_selection_is_explicit_and_multi_field_cancel_returns_without_edits() {
             .review()
             .entries()
             .iter()
-            .all(|e| e.row.unit == "u900" && e.row.equipment == "opc-simulator")
+            .all(|e| e.row.cell("unit") == "u900" && e.row.equipment == "opc-simulator")
     );
     assert_eq!(a.draft.as_ref().unwrap().review().counts().yes, 0);
     assert!(a.draft.as_ref().unwrap().collection().is_empty());
@@ -209,7 +211,7 @@ fn reviewed_pattern_capture_and_target_acceptance_keep_new_answers_not_sure() {
         .unwrap()
         .edit_row(
             &target,
-            kyubi_context::mapping_workspace::RowField::Signal,
+            kyubi_context::mapping_workspace::RowField::new("signal", "Signal"),
             "unknown",
         )
         .unwrap();
@@ -232,7 +234,6 @@ fn reviewed_pattern_capture_and_target_acceptance_keep_new_answers_not_sure() {
 fn ten_thousand_rows_render_in_fixed_terminal_buffer_and_keep_hidden_selection_explicit() {
     use kyubi_context::mapping_review::ReviewSession;
     use kyubi_context::mapping_revision::ExportMetadata;
-    use kyubi_context::mapping_schema::MappingSchema;
     use kyubi_context::mapping_workspace::{MappingWorkspace, WorkspaceBase};
     use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
     let mut sources = Vec::new();
@@ -244,20 +245,22 @@ fn ten_thousand_rows_render_in_fixed_terminal_buffer_and_keep_hidden_selection_e
             address: ChannelAddress::new(format!("nsu=urn:line;s=u{}.{}", i / 2, i)).unwrap(),
             encoding: PayloadEncoding::F64Be,
         };
-        rows.push(kyubi_context::mapping_rules::RawMappingRow {
-            row: i + 2,
-            device: "plc".into(),
-            address: c.address.to_string(),
-            unit: format!("u{}", i / 2),
-            equipment: "tk-201".into(),
-            signal: format!("signal-{i}"),
-            status: "suggested".into(),
-            ..Default::default()
-        });
+        rows.push(
+            kyubi_context::mapping_rules::RawMappingRow {
+                row: i + 2,
+                device: "plc".into(),
+                address: c.address.to_string(),
+                equipment: "tk-201".into(),
+                signal: format!("signal-{i}"),
+                status: "suggested".into(),
+                ..Default::default()
+            }
+            .with_cells([("unit", format!("u{}", i / 2))]),
+        );
         sources.push(c);
     }
     let draft = MappingWorkspace::new(
-        ReviewSession::new(rows, vec![], MappingSchema::current()),
+        ReviewSession::new(rows, vec![], schema_fixture::schema()),
         sources,
         vec![],
         WorkspaceBase {
@@ -350,7 +353,9 @@ fn bulk_form_explicit_clear_keep_and_cancelled_text_never_mutate_before_confirma
     let (mut a, _) = app();
     a.key(key('*'));
     let before = a.draft.as_ref().unwrap().review().snapshot().rows;
-    a.screen = Screen::BulkFields(Default::default());
+    a.screen = Screen::BulkFields(kyubi_tui::bulk_form::BulkForm::new(
+        a.draft.as_ref().unwrap().shared_fields(),
+    ));
     a.key(key(' '));
     a.key(key('x'));
     press(&mut a, KeyCode::Esc);
@@ -370,7 +375,9 @@ fn bulk_form_explicit_clear_keep_and_cancelled_text_never_mutate_before_confirma
 fn bulk_form_blank_set_refuses_and_single_editor_still_changes_only_one_row() {
     let (mut a, _) = app();
     a.key(key('*'));
-    a.screen = Screen::BulkFields(Default::default());
+    a.screen = Screen::BulkFields(kyubi_tui::bulk_form::BulkForm::new(
+        a.draft.as_ref().unwrap().shared_fields(),
+    ));
     press(&mut a, KeyCode::Enter);
     press(&mut a, KeyCode::Enter);
     assert!(

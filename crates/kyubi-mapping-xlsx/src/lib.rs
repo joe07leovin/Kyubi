@@ -9,9 +9,9 @@
 //! * **Tags**: one row per PLC tag. The PLC tag column is written by the export from the browse
 //!   path and is read-only (grey, locked); engineers never type it, and a tag the export did not
 //!   write is refused on import. Then "Use it?" (the decision, frozen with the PLC tag), then the
-//!   cells to check: Equipment, Machine type, Signal, Measures, Area, Process unit, Instrument tag,
+//!   cells to check: the active schema's semantic fields,
 //!   Eng. units, Range low, Range high, Batch tag?, and Note. On top: a progress line (reviewed,
-//!   Yes, No, and in red what needs fixing) and a line with the site, device, export time and
+//!   Yes, No, and in red what needs fixing) and a line with the origin, device, export time and
 //!   schema version. Each header has hover help with an example, and a grey example row sits under
 //!   it. The only strong colours are on "Use it?" (green Yes, grey No, yellow Not sure) and red
 //!   for a cell that is empty although "Use it?" is Yes. Cells the export only guessed are in one
@@ -21,7 +21,7 @@
 //! * **Equipment summary**: one row per machine, with its signal count and confidence. A Yes or No in
 //!   its "Use it?" applies to every signal of the machine that is still Not sure, recorded as
 //!   "approved via equipment summary" (a signal suggested as No stays Not sure).
-//! * **Site rules (advanced)**: "a tag that contains ... means ...", applied on the next export,
+//! * **Naming rules (advanced)**: "a tag that contains ... means ...", applied on the next export,
 //!   with one worked example line. Every rule needs an explicit answer; only Yes applies.
 //! * **Allowed words**: each value a drop-down offers, with a one-line meaning, and the equipment
 //!   class guessed for each piece of equipment. It is the last sheet a person sees.
@@ -37,7 +37,7 @@ use std::fmt;
 use std::io::Cursor;
 
 use calamine::{Data, Range, Reader as _, Xlsx, open_workbook_from_rs};
-use kyubi_context::mapping_asset::{AssetKey, normalise_part};
+use kyubi_context::mapping_asset::normalise_part;
 use kyubi_context::mapping_equipment::disagreeing_columns;
 use kyubi_context::mapping_ontology::{Unit, unit_code, unit_display};
 use kyubi_context::mapping_prefill::{RuleMeans, RuleProposal, SiteRule};
@@ -58,26 +58,11 @@ const HOW_TO: &str = "How to";
 /// The sheet name of workbooks written before the Tags layout; read for its version line only.
 const HOW_TO_OLD: &str = "Instructions";
 const TAGS: &str = "Tags";
-const SITE_RULES: &str = "Site rules (advanced)";
-/// The sheet name before the rename; still read.
-const SITE_RULES_OLD: &str = "Site rules";
 const EQUIPMENT_SUMMARY: &str = "Equipment summary";
 /// The Equipment summary's answer column, headed as on the Tags sheet.
 const SUMMARY_ANSWER: &str = "Use it?";
 /// The header row of the Equipment summary; a line on how it works sits above it.
 const SUMMARY_HEADER_ROW: u32 = 1;
-/// The Equipment summary's answer column.
-const SUMMARY_ANSWER_COL: u16 = 6;
-/// The Equipment summary's site column, after the answer so the older layout keeps its columns.
-const SUMMARY_SITE_COL: u16 = 7;
-const SUMMARY_SITE: &str = "Site";
-/// The Equipment summary's device column: with the equipment name it says which signals are one
-/// machine, so an answer reaches them even when their area, unit or type differ.
-const SUMMARY_DEVICE_COL: u16 = 8;
-const SUMMARY_DEVICE: &str = "Device";
-/// The Equipment summary's conflict marker column.
-const SUMMARY_CHECK_COL: u16 = 9;
-const SUMMARY_CHECK: &str = "Check";
 /// The confidence words, best first.
 const CONFIDENCE_WORDS: [&str; 3] = ["High", "Medium", "Low"];
 /// How the export starts the Note of a spare or diagnostic tag it suggests saying No to.
@@ -141,7 +126,7 @@ pub struct AllowedValues {
     pub units: Vec<Unit>,
 }
 
-/// One line of the Site rules sheet: a rule and whether the engineer said to use it.
+/// One line of the Naming rules sheet: a rule and whether the engineer said to use it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleLine {
     /// The rule.
@@ -168,7 +153,7 @@ impl RuleLine {
     }
 }
 
-/// What a workbook holds: the tag rows and the site rules.
+/// What a workbook holds: the tag rows and the naming rules.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WorkbookData {
     /// Versioned collection intent/context; absent in legacy files.
@@ -177,7 +162,7 @@ pub struct WorkbookData {
     pub export: Option<ExportMetadata>,
     /// One row per PLC tag.
     pub rows: Vec<RawMappingRow>,
-    /// The Site rules sheet.
+    /// The Naming rules sheet.
     pub rules: Vec<RuleLine>,
     /// What the Tags sheet's top line says about where the workbook is from.
     pub info: SheetInfo,
@@ -188,8 +173,8 @@ pub struct WorkbookData {
 /// Where a workbook is from, for the top line of the Tags sheet.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SheetInfo {
-    /// The site; empty takes it from the rows.
-    pub site: String,
+    /// Explicit values keyed by declared field name; absent values come from the rows.
+    pub cells: std::collections::BTreeMap<String, String>,
     /// The device; empty takes it from the rows.
     pub device: String,
     /// When the workbook was exported, as the text to show; empty leaves it out.
@@ -233,7 +218,7 @@ impl fmt::Display for UnknownTags {
     }
 }
 
-/// Every problem found on the Site rules sheet, in plain words, one per line.
+/// Every problem found on the Naming rules sheet, in plain words, one per line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiteRuleProblems(pub Vec<String>);
 
@@ -280,7 +265,7 @@ pub enum MappingXlsxError {
     /// Rows of the Tags sheet name a PLC tag the export did not write.
     #[error("{0}")]
     UnknownTags(UnknownTags),
-    /// Lines of the Site rules sheet that do not say what a tag means, or have no clear answer.
+    /// Lines of the Naming rules sheet that do not say what a tag means, or have no clear answer.
     #[error("{0}")]
     SiteRules(SiteRuleProblems),
     /// Rows of the Equipment summary whose answer is not Yes, No or Not sure.
@@ -297,20 +282,11 @@ pub enum MappingXlsxError {
     Read(#[from] calamine::XlsxError),
 }
 
-/// The names a site rule can give, in the order the drop-down lists them.
 /// The answers in the order the lists show them.
 const ANSWERS: [MappingStatus; 3] = [
     MappingStatus::Confirmed,
     MappingStatus::Ignore,
     MappingStatus::Suggested,
-];
-
-const RULE_KINDS: [&str; 5] = [
-    "equipment class",
-    "measures",
-    "eng. units",
-    "area",
-    "process unit",
 ];
 
 /// Visible columns, ordered by the active pack and de-duplicated by field identity.
@@ -436,7 +412,7 @@ fn status_colour_name(status: MappingStatus) -> &'static str {
 enum ListKind {
     Classes,
     Properties,
-    BatchRole,
+    Roles,
     UseIt,
     Equipment,
     Units,
@@ -461,7 +437,7 @@ impl AllowedLayout {
     fn new(allowed: &AllowedValues, equipment: usize, roles: &[Role]) -> Self {
         let sources = [
             (ListKind::Properties, 3, allowed.signal_properties.len()),
-            (ListKind::BatchRole, 2, roles.len()),
+            (ListKind::Roles, 2, roles.len()),
             (ListKind::UseIt, 2, ANSWERS.len()),
             (ListKind::Classes, 3, allowed.equipment_classes.len()),
             (ListKind::Equipment, 2, equipment),
@@ -487,7 +463,7 @@ impl AllowedLayout {
             AllowedSource::OntologyClasses => ListKind::Classes,
             AllowedSource::OntologyProperties => ListKind::Properties,
             AllowedSource::MappingStatus => ListKind::UseIt,
-            AllowedSource::BatchRole => ListKind::BatchRole,
+            AllowedSource::Roles => ListKind::Roles,
             AllowedSource::None => return None,
         };
         let block = self.blocks.iter().find(|b| b.kind == kind)?;
@@ -510,7 +486,7 @@ impl Block {
                 ("Meaning".to_owned(), 70.0),
                 ("Part of".to_owned(), 14.0),
             ],
-            ListKind::BatchRole => {
+            ListKind::Roles => {
                 vec![("Batch tag".to_owned(), 16.0), ("Meaning".to_owned(), 30.0)]
             }
             ListKind::UseIt => vec![("Use it?".to_owned(), 12.0), ("Meaning".to_owned(), 56.0)],
@@ -527,15 +503,16 @@ impl Block {
     }
 }
 
-/// Writes the workbook for the current schema, with no site rules: see [`write_workbook`].
+/// Writes the workbook for the current schema, with no naming rules: see [`write_workbook`].
 pub fn write_xlsx(
+    schema: &MappingSchema,
     rows: &[RawMappingRow],
     allowed: &AllowedValues,
 ) -> Result<Vec<u8>, MappingXlsxError> {
-    write_xlsx_with(&MappingSchema::current(), rows, allowed)
+    write_xlsx_with(schema, rows, allowed)
 }
 
-/// Writes the workbook with no site rules: see [`write_workbook`].
+/// Writes the workbook with no naming rules: see [`write_workbook`].
 pub fn write_xlsx_with(
     schema: &MappingSchema,
     rows: &[RawMappingRow],
@@ -550,7 +527,7 @@ pub fn write_xlsx_with(
 
 /// Writes the workbook.
 ///
-/// `RawMappingRow::row` is ignored. The sheets are, in order: How to, Tags, Site rules, Allowed
+/// `RawMappingRow::row` is ignored. The sheets are, in order: How to, Tags, Naming rules, Allowed
 /// words and the hidden Technical sheet.
 pub fn write_workbook(
     schema: &MappingSchema,
@@ -577,7 +554,7 @@ pub fn write_workbook_with_properties(
     policy: kyubi_core::configuration::PresentationPolicy,
     properties: Option<&rust_xlsxwriter::DocProperties>,
 ) -> Result<Vec<u8>, MappingXlsxError> {
-    let equipment = equipment_classes(&data.rows);
+    let equipment = equipment_classes(&data.rows, schema);
     let layout = AllowedLayout::new(allowed, equipment.len(), schema.roles());
     let mut workbook = Workbook::new();
     if let Some(properties) = properties {
@@ -594,8 +571,18 @@ pub fn write_workbook_with_properties(
         &top_line(schema, data),
         &styles,
     )?;
-    write_equipment_summary(workbook.add_worksheet(), &data.rows, &layout, &styles)?;
-    write_site_rules(workbook.add_worksheet(), &data.rules, &styles)?;
+    if !schema.summary().is_empty() {
+        write_equipment_summary(
+            workbook.add_worksheet(),
+            &data.rows,
+            schema,
+            &layout,
+            &styles,
+        )?;
+    }
+    if !schema.text("rules_sheet").is_empty() {
+        write_site_rules(workbook.add_worksheet(), schema, &data.rules, &styles)?;
+    }
     write_allowed(
         workbook.add_worksheet(),
         &layout,
@@ -621,37 +608,45 @@ pub fn write_workbook_with_properties(
     Ok(workbook.save_to_buffer()?)
 }
 
-/// The top line of the Tags sheet: site, device, when exported, schema version.
+/// The top line of the Tags sheet: origin, device, when exported, schema version.
 fn top_line(schema: &MappingSchema, data: &WorkbookData) -> String {
-    let first_of = |pick: fn(&RawMappingRow) -> &str| {
-        let mut seen: Vec<&str> = Vec::new();
-        for value in data.rows.iter().map(pick).filter(|v| !v.is_empty()) {
+    let first_of = |pick: &dyn Fn(&RawMappingRow) -> String| {
+        let mut seen = Vec::new();
+        for value in data.rows.iter().map(pick).filter(|value| !value.is_empty()) {
             if !seen.contains(&value) {
                 seen.push(value);
             }
         }
         seen.join(", ")
     };
-    let or_rows = |given: &str, pick: fn(&RawMappingRow) -> &str| {
-        if given.is_empty() {
-            first_of(pick)
-        } else {
-            given.to_owned()
-        }
+    let device = if data.info.device.is_empty() {
+        first_of(&|r| r.device.clone())
+    } else {
+        data.info.device.clone()
     };
-    let site = or_rows(&data.info.site, |r| &r.site);
-    let device = or_rows(&data.info.device, |r| &r.device);
-    let mut parts = vec![
-        format!("Site: {}", if site.is_empty() { "not set" } else { &site }),
-        format!(
-            "Device: {}",
-            if device.is_empty() {
-                "not set"
-            } else {
-                &device
-            }
-        ),
-    ];
+    let mut parts = Vec::new();
+    if let Some(field) = schema.entity_fields().first() {
+        let value = data
+            .info
+            .cells
+            .get(field)
+            .filter(|value| !value.is_empty())
+            .cloned()
+            .unwrap_or_else(|| first_of(&|r| r.cell(field).to_owned()));
+        parts.push(format!(
+            "{}: {}",
+            schema.label(field),
+            if value.is_empty() { "not set" } else { &value }
+        ));
+    }
+    parts.push(format!(
+        "Device: {}",
+        if device.is_empty() {
+            "not set"
+        } else {
+            &device
+        }
+    ));
     if !data.info.exported_at.is_empty() {
         parts.push(format!("Exported: {}", data.info.exported_at));
     }
@@ -667,7 +662,7 @@ fn list_note(source: AllowedSource) -> String {
             " Pick from the list (see the Allowed words sheet).".to_owned()
         }
         AllowedSource::MappingStatus => String::new(),
-        AllowedSource::BatchRole => " Pick from the list (see the Allowed words sheet).".to_owned(),
+        AllowedSource::Roles => " Pick from the list (see the Allowed words sheet).".to_owned(),
     }
 }
 
@@ -755,10 +750,7 @@ fn write_how_to(
     }
     lines.push((String::new(), false));
     lines.push(("Approving many tags at once".to_owned(), true));
-    lines.push((
-        "Confidence is how complete the export's suggestion is, not proof it is right. High means every part (area, process unit, equipment, machine type, signal, measures) was filled from a known pattern and the PLC gave the units. A complete guess can still be wrong, for example a pump named like a tank. Check a few High rows against the plant before approving them in bulk. Medium and Low need a look. Hover a Confidence cell for the reason.".to_owned(),
-        false,
-    ));
+    lines.push((schema.text("confidence_help").to_owned(), false));
     lines.push((
         "Tip, filter and fill down: click the arrow in the Confidence header and keep only High. Type Yes in the first visible Use it? cell, select that cell and the visible cells below it, and press Ctrl+D (Cmd+D on a Mac) to fill down. With the filter on, only the rows you can see are filled. Clear the filter when you are done.".to_owned(),
         false,
@@ -768,11 +760,8 @@ fn write_how_to(
         false,
     ));
     lines.push((String::new(), false));
-    lines.push(("Site rules (advanced)".to_owned(), true));
-    lines.push((
-        "Most people can skip this sheet. On the Site rules (advanced) sheet, write what a word in a tag means at your site: a tag that contains the word means an equipment class, what it measures, its units, its area or its process unit. The first line is a worked example; it is not used. Every rule needs an answer in Use it?; only Yes applies, on the next export, and a blank or unclear answer is refused on import, which also lists the tags each new rule would change. Rules the export proposes from your corrections are marked Not sure; say Yes to use them.".to_owned(),
-        false,
-    ));
+    lines.push((schema.text("rules_sheet").to_owned(), true));
+    lines.push((schema.text("rules_help").to_owned(), false));
     lines.push((String::new(), false));
     lines.push((
         "The Allowed words sheet lists every word the drop-downs offer, with its meaning, and the equipment class guessed for each piece of equipment. Columns you add after Note are kept. Exporting again keeps your answers; only tags not yet in the file are added, and a tag the PLC no longer has stays and is marked in Note.".to_owned(),
@@ -827,10 +816,20 @@ fn dropdown(
 /// they first appear. A header is as the row has it.
 fn extra_headers<'a>(rows: &'a [RawMappingRow], schema: &MappingSchema) -> Vec<&'a str> {
     let mut headers: Vec<&str> = Vec::new();
-    for (header, _) in rows.iter().flat_map(|r| r.extra.iter()) {
-        let listed = schema.column(header, None).is_some();
-        if !listed && !headers.iter().any(|h| h.eq_ignore_ascii_case(header)) {
-            headers.push(header);
+    for row in rows {
+        for (header, _) in row
+            .extra
+            .iter()
+            .map(|(name, value)| (name, value))
+            .chain(row.cells.iter().filter(|(name, _)| !schema.knows(name)))
+        {
+            if schema.column(header, None).is_none()
+                && !headers
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(header))
+            {
+                headers.push(header);
+            }
         }
     }
     headers
@@ -866,7 +865,7 @@ fn shown(column: &Column, row: &RawMappingRow, units: &[Unit], roles: &[Role]) -
             .unwrap_or(MappingStatus::Suggested)
             .plain()
             .to_owned(),
-        AllowedSource::BatchRole => roles.iter().find(|r| r.id == value).map_or_else(
+        AllowedSource::Roles => roles.iter().find(|r| r.id == value).map_or_else(
             || value.to_owned(),
             |r| {
                 if r.empty {
@@ -889,7 +888,7 @@ fn shown(column: &Column, row: &RawMappingRow, units: &[Unit], roles: &[Role]) -
 /// name becomes its code. Text that is none of these is kept as typed, so the import can report it.
 fn stored(column: &Column, value: String, units: &[Unit], roles: &[Role]) -> String {
     match column.allowed {
-        AllowedSource::BatchRole if !value.is_empty() => roles
+        AllowedSource::Roles if !value.is_empty() => roles
             .iter()
             .find(|r| r.label.eq_ignore_ascii_case(&value) || r.id == value)
             .map_or(value, |r| r.id.clone()),
@@ -955,7 +954,7 @@ fn write_tags(
     // The columns a Yes row must fill in: an empty one is a red cell.
     let needed: Vec<(u16, &Column)> = (1u16..)
         .zip(&columns)
-        .filter(|(_, c)| c.group != Group::Decide && c.required.applies(schema.standards()))
+        .filter(|(_, c)| c.group != Group::Decide && c.required.applies(schema.active()))
         .map(|(at, c)| (at, *c))
         .collect();
 
@@ -1208,16 +1207,12 @@ fn tags_protection() -> ProtectionOptions {
 /// One machine of the Equipment summary: the signals the Tags sheet lists for it.
 struct Machine {
     device: String,
-    equipment: String,
-    site: String,
-    area: String,
-    unit: String,
-    class: String,
+    cells: std::collections::BTreeMap<String, String>,
     signals: usize,
     /// How many signals are High, Medium and Low.
     confidence: [usize; 3],
     /// The columns its rows disagree on, by the words of the sheet; empty when consistent.
-    conflicts: Vec<&'static str>,
+    conflicts: Vec<String>,
 }
 
 /// The distinct non-empty values of one column over a machine's rows, in order, joined: `Salts / Mixing`
@@ -1235,18 +1230,27 @@ fn joined(rows: &[&RawMappingRow], cell: impl Fn(&RawMappingRow) -> &str) -> Str
     seen.join(" / ")
 }
 
-/// One machine per device, site and equipment name (normalised) of the rows, in the order they first
-/// appear. A row with no equipment is on no machine. Rows that disagree on area, process unit or
+/// One machine per device and declared grouping fields (normalised) of the rows, in the order they first
+/// appear. A row with no equipment is on no machine. Rows that disagree on ancestor fields or
 /// machine type stay one machine, marked.
-fn machines(rows: &[RawMappingRow]) -> Vec<Machine> {
-    type Group<'a> = ((String, String, String), Vec<&'a RawMappingRow>);
+fn machines(rows: &[RawMappingRow], schema: &MappingSchema) -> Vec<Machine> {
+    type Group<'a> = ((String, Vec<String>), Vec<&'a RawMappingRow>);
     let mut groups: Vec<Group<'_>> = Vec::new();
     for row in rows {
-        let equipment = normalise_part(&row.equipment);
+        let equipment = schema.owner_field().map_or(String::new(), |field| {
+            schema.normalized(field, row.cell(field))
+        });
         if equipment.is_empty() {
             continue;
         }
-        let key = (row.device.clone(), normalise_part(&row.site), equipment);
+        let key = (
+            row.device.clone(),
+            schema
+                .summary_keys()
+                .iter()
+                .map(|name| schema.normalized(name, row.cell(name)))
+                .collect(),
+        );
         match groups.iter_mut().find(|(k, _)| *k == key) {
             Some((_, members)) => members.push(row),
             None => groups.push((key, vec![row])),
@@ -1254,7 +1258,7 @@ fn machines(rows: &[RawMappingRow]) -> Vec<Machine> {
     }
     groups
         .into_iter()
-        .map(|((device, _, _), members)| {
+        .map(|((device, _), members)| {
             let mut confidence = [0; 3];
             for row in &members {
                 if let Some(level) = CONFIDENCE_WORDS
@@ -1277,17 +1281,42 @@ fn machines(rows: &[RawMappingRow]) -> Vec<Machine> {
             };
             Machine {
                 device,
-                equipment: members[0].equipment.clone(),
-                site: joined(shown, |r| &r.site),
-                area: joined(shown, |r| &r.area),
-                unit: joined(shown, |r| &r.unit),
-                class: joined(shown, |r| &r.equipment_class),
+                cells: schema
+                    .summary()
+                    .iter()
+                    .filter_map(|column| column.field.as_ref())
+                    .map(|name| (name.clone(), joined(shown, |r| r.cell(name))))
+                    .collect(),
                 signals: members.len(),
                 confidence,
-                conflicts: disagreeing_columns(&counted),
+                conflicts: disagreeing_columns(&counted, schema),
             }
         })
         .collect()
+}
+
+fn summary_label<'a>(schema: &'a MappingSchema, kind: &str) -> &'a str {
+    schema
+        .summary()
+        .iter()
+        .find(|column| column.kind == kind)
+        .map_or("", |column| column.header.as_str())
+}
+fn summary_cell_label<'a>(schema: &'a MappingSchema, field: &'a str) -> &'a str {
+    schema
+        .summary()
+        .iter()
+        .find(|column| column.field.as_deref() == Some(field))
+        .map_or_else(|| schema.label(field), |column| column.header.as_str())
+}
+
+fn summary_at(schema: &MappingSchema, kind: &str) -> u16 {
+    schema
+        .summary()
+        .iter()
+        .position(|column| column.kind == kind)
+        .and_then(|at| u16::try_from(at).ok())
+        .unwrap_or_default()
 }
 
 /// The Equipment summary sheet: one row per machine. A Yes or No in its "Use it?" answers for every
@@ -1296,6 +1325,7 @@ fn machines(rows: &[RawMappingRow]) -> Vec<Machine> {
 fn write_equipment_summary(
     sheet: &mut Worksheet,
     rows: &[RawMappingRow],
+    schema: &MappingSchema,
     layout: &AllowedLayout,
     styles: &Styles,
 ) -> Result<(), MappingXlsxError> {
@@ -1306,30 +1336,20 @@ fn write_equipment_summary(
         "Answer for a whole machine at once: Yes or No here applies to every signal of the machine that is still Not sure. A signal you answered on the Tags sheet keeps its own answer. Signals suggested as No stay Not sure.",
         &Format::new().set_bold(),
     )?;
-    let heads = [
-        ("Equipment", 20.0),
-        ("Area", 18.0),
-        ("Process unit", 16.0),
-        ("Machine type", 16.0),
-        ("Signals", 10.0),
-        ("Confidence of its signals", 30.0),
-        (SUMMARY_ANSWER, 12.0),
-        (SUMMARY_SITE, 12.0),
-        (SUMMARY_DEVICE, 16.0),
-        (SUMMARY_CHECK, 34.0),
-    ];
-    for (at, (head, width)) in (0u16..).zip(heads) {
-        sheet.set_column_width(at, width)?;
-        sheet.write_string_with_format(SUMMARY_HEADER_ROW, at, head, &styles.header())?;
+    for (at, column) in (0u16..).zip(schema.summary()) {
+        sheet.set_column_width(at, column.width)?;
+        sheet.write_string_with_format(SUMMARY_HEADER_ROW, at, &column.header, &styles.header())?;
     }
+    let answer_col = summary_at(schema, "answer");
+    let last_col = u16::try_from(schema.summary().len().saturating_sub(1)).unwrap_or(u16::MAX);
     sheet.insert_note(
         SUMMARY_HEADER_ROW,
-        SUMMARY_ANSWER_COL,
+        answer_col,
         &Note::new(
             "Yes or No for every signal of this machine that is still Not sure, recorded as \"approved via equipment summary\".",
         ),
     )?;
-    let machines = machines(rows);
+    let machines = machines(rows, schema);
     for (at, machine) in (SUMMARY_HEADER_ROW + 1..).zip(&machines) {
         let [high, medium, low] = machine.confidence;
         let confidence = [("High", high), ("Medium", medium), ("Low", low)]
@@ -1346,32 +1366,42 @@ fn write_equipment_summary(
                 machine.conflicts.join(", ")
             )
         };
-        for (col, value) in [
-            (0u16, machine.equipment.as_str()),
-            (1, machine.area.as_str()),
-            (2, machine.unit.as_str()),
-            (3, machine.class.as_str()),
-            (5, confidence.as_str()),
-            (SUMMARY_SITE_COL, machine.site.as_str()),
-            (SUMMARY_DEVICE_COL, machine.device.as_str()),
-            (SUMMARY_CHECK_COL, check.as_str()),
-        ] {
-            if !value.is_empty() {
-                sheet.write_string_with_format(at, col, value, &styles.tag)?;
+        for (col, descriptor) in (0u16..).zip(schema.summary()) {
+            match descriptor.kind.as_str() {
+                "count" => {
+                    sheet.write_number_with_format(
+                        at,
+                        col,
+                        f64::from(u32::try_from(machine.signals).unwrap_or(u32::MAX)),
+                        &styles.tag,
+                    )?;
+                }
+                "answer" => {
+                    sheet.write_string_with_format(
+                        at,
+                        col,
+                        MappingStatus::Suggested.plain(),
+                        &styles.editable,
+                    )?;
+                }
+                kind => {
+                    let value = match kind {
+                        "cell" => descriptor
+                            .field
+                            .as_ref()
+                            .and_then(|name| machine.cells.get(name))
+                            .map_or("", String::as_str),
+                        "confidence" => &confidence,
+                        "device" => &machine.device,
+                        "check" => &check,
+                        _ => "",
+                    };
+                    if !value.is_empty() {
+                        sheet.write_string_with_format(at, col, value, &styles.tag)?;
+                    }
+                }
             }
         }
-        sheet.write_number_with_format(
-            at,
-            4,
-            f64::from(u32::try_from(machine.signals).unwrap_or(u32::MAX)),
-            &styles.tag,
-        )?;
-        sheet.write_string_with_format(
-            at,
-            SUMMARY_ANSWER_COL,
-            MappingStatus::Suggested.plain(),
-            &styles.editable,
-        )?;
     }
     let count = u32::try_from(machines.len()).unwrap_or(u32::MAX);
     sheet.set_freeze_panes(SUMMARY_HEADER_ROW + 1, 1)?;
@@ -1379,19 +1409,12 @@ fn write_equipment_summary(
         return Ok(());
     }
     let last_row = SUMMARY_HEADER_ROW + count;
-    sheet.autofilter(SUMMARY_HEADER_ROW, 0, last_row, SUMMARY_CHECK_COL)?;
+    sheet.autofilter(SUMMARY_HEADER_ROW, 0, last_row, last_col)?;
     let span = (SUMMARY_HEADER_ROW + 1, last_row);
     if let Some(range) = layout.range(AllowedSource::MappingStatus) {
-        dropdown(
-            sheet,
-            SUMMARY_ANSWER_COL,
-            span,
-            &range,
-            true,
-            SUMMARY_ANSWER,
-        )?;
+        dropdown(sheet, answer_col, span, &range, true, SUMMARY_ANSWER)?;
     }
-    let letter = column_letter(SUMMARY_ANSWER_COL);
+    let letter = column_letter(answer_col);
     let first = SUMMARY_HEADER_ROW + 2;
     for status in ANSWERS {
         let rule = ConditionalFormatFormula::new()
@@ -1400,13 +1423,7 @@ fn write_equipment_summary(
                 status.plain()
             )))
             .set_format(styles.for_status(status).clone());
-        sheet.add_conditional_format(
-            span.0,
-            SUMMARY_ANSWER_COL,
-            span.1,
-            SUMMARY_ANSWER_COL,
-            &rule,
-        )?;
+        sheet.add_conditional_format(span.0, answer_col, span.1, answer_col, &rule)?;
     }
     sheet.protect_with_options(&tags_protection());
     Ok(())
@@ -1429,19 +1446,16 @@ pub struct EquipmentAnswers {
 
 /// One machine's answer on the Equipment summary.
 struct MachineAnswer {
-    /// The asset; `None` for the site when the sheet has no Site column (an older workbook), in
-    /// which case the answer is for that machine at every site.
-    site: Option<String>,
-    /// The device, when the sheet has a Device column: with the name it is the machine, whatever
-    /// area, unit or type its rows give.
     device: Option<String>,
-    key: AssetKey,
+    cells: Vec<(String, String)>,
     name: String,
     answer: MappingStatus,
 }
 
-/// The Equipment summary of a workbook as the answers to apply: each machine's key, name and answer.
-fn read_equipment_summary(range: &Range<Data>) -> Result<Vec<MachineAnswer>, MappingXlsxError> {
+fn read_equipment_summary(
+    range: &Range<Data>,
+    schema: &MappingSchema,
+) -> Result<Vec<MachineAnswer>, MappingXlsxError> {
     let start_row = range
         .start()
         .map_or(0, |(r, _)| usize::try_from(r).unwrap_or(0));
@@ -1449,10 +1463,11 @@ fn read_equipment_summary(range: &Range<Data>) -> Result<Vec<MachineAnswer>, Map
         .rows()
         .map(|cells| cells.iter().map(cell_text).collect())
         .collect();
-    let Some(header_at) = rows
-        .iter()
-        .position(|cells| cells.iter().any(|c| c.eq_ignore_ascii_case(SUMMARY_ANSWER)))
-    else {
+    let Some(header_at) = rows.iter().position(|cells| {
+        cells
+            .iter()
+            .any(|c| c.eq_ignore_ascii_case(summary_label(schema, "answer")))
+    }) else {
         return Err(MappingXlsxError::MissingColumn {
             sheet: EQUIPMENT_SUMMARY,
             column: SUMMARY_ANSWER,
@@ -1460,41 +1475,37 @@ fn read_equipment_summary(range: &Range<Data>) -> Result<Vec<MachineAnswer>, Map
     };
     let head = &rows[header_at];
     let at = |name: &str| head.iter().position(|h| h.eq_ignore_ascii_case(name));
-    let (Some(equipment_at), Some(answer_at)) = (at("Equipment"), at(SUMMARY_ANSWER)) else {
+    let Some(owner) = schema.owner_field() else {
+        return Ok(Vec::new());
+    };
+    let (Some(owner_at), Some(answer_at)) = (
+        at(summary_cell_label(schema, owner)),
+        at(summary_label(schema, "answer")),
+    ) else {
         return Err(MappingXlsxError::MissingColumn {
             sheet: EQUIPMENT_SUMMARY,
-            column: "Equipment",
+            column: "owning entity",
         });
     };
-    let (area_at, unit_at, site_at) = (at("Area"), at("Process unit"), at(SUMMARY_SITE));
-    let device_at = at(SUMMARY_DEVICE);
+    let device_at = at(summary_label(schema, "device"));
     let mut answers = Vec::new();
     let mut problems = Vec::new();
     for (index, cells) in rows.iter().enumerate().skip(header_at + 1) {
         let text = |at: usize| cells.get(at).cloned().unwrap_or_default();
-        let equipment = text(equipment_at);
+        let equipment = text(owner_at);
         let answer = text(answer_at);
         if equipment.is_empty() || answer.is_empty() {
             continue;
         }
         match MappingStatus::parse_plain(&answer) {
-            Some(MappingStatus::Suggested) => {}
+            Some(MappingStatus::Suggested) => {},
             Some(status) => answers.push(MachineAnswer {
-                site: site_at.map(text),
                 device: device_at.map(text),
-                key: AssetKey::new(
-                    &site_at.map_or_else(String::new, text),
-                    &area_at.map_or_else(String::new, text),
-                    &unit_at.map_or_else(String::new, text),
-                    &equipment,
-                ),
-                name: equipment,
-                answer: status,
+                cells: (if device_at.is_some() { schema.summary_keys() } else { schema.entity_fields() })
+                    .iter().filter_map(|name| at(summary_cell_label(schema, name)).map(|index| (name.clone(), schema.normalized(name, &text(index))))).collect(),
+                name: equipment, answer: status,
             }),
-            None => problems.push(format!(
-                "Equipment summary, row {}: {answer:?} is not an answer for {equipment}; say Yes, No or Not sure.",
-                start_row + index + 1
-            )),
+            None => problems.push(format!("Equipment summary, row {}: {answer:?} is not an answer for {equipment}; say Yes, No or Not sure.", start_row + index + 1)),
         }
     }
     if problems.is_empty() {
@@ -1512,35 +1523,24 @@ fn read_equipment_summary(range: &Range<Data>) -> Result<Vec<MachineAnswer>, Map
 fn apply_equipment_answers(
     rows: &mut [RawMappingRow],
     answers: &[MachineAnswer],
+    schema: &MappingSchema,
 ) -> EquipmentAnswers {
     let mut report = EquipmentAnswers::default();
     for MachineAnswer {
-        site,
         device,
-        key,
+        cells,
         name,
         answer,
     } in answers
     {
         let mut matched = false;
         for row in rows.iter_mut() {
-            let Some(mut asset) = AssetKey::of(row) else {
+            if device.as_ref().is_some_and(|id| row.device != *id)
+                || cells
+                    .iter()
+                    .any(|(name, value)| schema.normalized(name, row.cell(name)) != *value)
+            {
                 continue;
-            };
-            if let Some(device) = device {
-                if row.device != *device
-                    || asset.equipment != key.equipment
-                    || (site.is_some() && asset.site != key.site)
-                {
-                    continue;
-                }
-            } else {
-                if site.is_none() {
-                    asset.site.clone_from(&key.site);
-                }
-                if asset != *key {
-                    continue;
-                }
             }
             matched = true;
             let open = matches!(
@@ -1572,10 +1572,11 @@ fn apply_equipment_answers(
 
 fn write_site_rules(
     sheet: &mut Worksheet,
+    schema: &MappingSchema,
     rules: &[RuleLine],
     styles: &Styles,
 ) -> Result<(), MappingXlsxError> {
-    sheet.set_name(SITE_RULES)?;
+    sheet.set_name(schema.text("rules_sheet"))?;
     let heads = [
         ("A tag that contains", 28.0),
         ("Means", 18.0),
@@ -1585,7 +1586,7 @@ fn write_site_rules(
     ];
     let help = [
         "The text to look for in a tag, any case. For example TK, or the name of a building.",
-        "What a tag with that text means: equipment class, measures, eng. units, area or process unit.",
+        schema.text("rule_meaning_help"),
         "The value it gives: for example tank, level, m3/h, salts or u200. Equipment classes and what is measured are on the Allowed words sheet.",
         "Yes to apply the rule on the next export. Not sure or No to keep it without applying it.",
         "Why the line is here. For people only.",
@@ -1618,10 +1619,10 @@ fn write_site_rules(
         .unwrap_or(u32::MAX)
         .saturating_add(styles.policy.workbook_spare_rows.get() as u32 + 1);
     let kinds = DataValidation::new()
-        .allow_list_strings(&RULE_KINDS)?
+        .allow_list_strings(&kyubi_context::mapping_prefill::rule_kinds(schema))?
         .ignore_blank(true)
         .set_error_title("Not something a rule can say")?
-        .set_error_message("Use equipment class, measures, eng. units, area or process unit.")?;
+        .set_error_message(schema.text("rule_error"))?;
     sheet.add_data_validation(1, 1, last, 1, &kinds)?;
     let answers = DataValidation::new()
         .allow_list_strings(&ANSWERS.map(MappingStatus::plain))?
@@ -1640,19 +1641,23 @@ fn write_site_rules(
 }
 
 /// Each piece of equipment once, in order of first appearance, with the class the rows give it.
-fn equipment_classes(rows: &[RawMappingRow]) -> Vec<(String, String)> {
+fn equipment_classes(rows: &[RawMappingRow], schema: &MappingSchema) -> Vec<(String, String)> {
+    let Some(owner) = schema.owner_field() else {
+        return Vec::new();
+    };
     let mut out: Vec<(String, String)> = Vec::new();
     for row in rows {
-        if row.equipment.is_empty() {
+        let name = row.cell(owner);
+        if name.is_empty() {
             continue;
         }
-        match out
-            .iter_mut()
-            .find(|(name, _)| normalise_part(name) == normalise_part(&row.equipment))
-        {
-            Some((_, class)) if class.is_empty() => class.clone_from(&row.equipment_class),
+        let class = schema.class_field().map_or("", |field| row.cell(field));
+        match out.iter_mut().find(|(existing, _)| {
+            schema.normalized(owner, existing) == schema.normalized(owner, name)
+        }) {
+            Some((_, existing)) if existing.is_empty() => *existing = class.to_owned(),
             Some(_) => {}
-            None => out.push((row.equipment.clone(), row.equipment_class.clone())),
+            None => out.push((name.to_owned(), class.to_owned())),
         }
     }
     out
@@ -1694,7 +1699,7 @@ fn write_allowed(
                     sheet.write_string(row, first + 1, status.plain_description())?;
                 }
             }
-            ListKind::BatchRole => {
+            ListKind::Roles => {
                 for (row, role) in (1u32..).zip(roles) {
                     sheet.write_string(row, first, &role.label)?;
                     sheet.write_string(row, first + 1, &role.description)?;
@@ -1769,8 +1774,11 @@ fn guesses_shown_col(schema: &MappingSchema) -> u16 {
 }
 
 /// Reads a workbook against the current schema: see [`read_workbook`].
-pub fn read_xlsx(bytes: &[u8]) -> Result<Vec<RawMappingRow>, MappingXlsxError> {
-    read_xlsx_with(&MappingSchema::current(), bytes)
+pub fn read_xlsx(
+    schema: &MappingSchema,
+    bytes: &[u8],
+) -> Result<Vec<RawMappingRow>, MappingXlsxError> {
+    read_xlsx_with(schema, bytes)
 }
 
 /// Reads the tag rows of a workbook: see [`read_workbook`].
@@ -1824,13 +1832,13 @@ pub fn read_workbook(
     )?;
     let bulk = match find(EQUIPMENT_SUMMARY) {
         Some(name) => {
-            let answers = read_equipment_summary(&book.worksheet_range(&name)?)?;
-            apply_equipment_answers(&mut rows, &answers)
+            let answers = read_equipment_summary(&book.worksheet_range(&name)?, schema)?;
+            apply_equipment_answers(&mut rows, &answers, schema)
         }
         None => EquipmentAnswers::default(),
     };
-    let rules = match find(SITE_RULES).or_else(|| find(SITE_RULES_OLD)) {
-        Some(name) => read_site_rules(&book.worksheet_range(&name)?)?,
+    let rules = match find(schema.text("rules_sheet")) {
+        Some(name) => read_site_rules(&book.worksheet_range(&name)?, schema)?,
         None => Vec::new(),
     };
     let export = match find("Export context") {
@@ -2043,7 +2051,7 @@ fn read_tags(
             row.set_cell(&column.name, value);
         }
         for (header, at) in &extra {
-            row.extra.push((header.clone(), text(*at)));
+            row.set_extra(header, text(*at));
         }
         rows.push(row);
     }
@@ -2054,9 +2062,12 @@ fn read_tags(
     }
 }
 
-/// The Site rules sheet: a line with a "tag contains" text must say what it means and give an
+/// The Naming rules sheet: a line with a "tag contains" text must say what it means and give an
 /// explicit answer in "Use it?"; only Yes applies. Every problem is reported, none is guessed.
-fn read_site_rules(range: &Range<Data>) -> Result<Vec<RuleLine>, MappingXlsxError> {
+fn read_site_rules(
+    range: &Range<Data>,
+    schema: &MappingSchema,
+) -> Result<Vec<RuleLine>, MappingXlsxError> {
     let start_row = range
         .start()
         .map_or(0, |(r, _)| usize::try_from(r).unwrap_or(0));
@@ -2070,20 +2081,23 @@ fn read_site_rules(range: &Range<Data>) -> Result<Vec<RuleLine>, MappingXlsxErro
             continue;
         }
         let row = start_row + index + 1;
+        let sheet_name = schema.text("rules_diagnostic");
         let means = text(1);
-        let means_value = RuleMeans::from_kind(&means, &text(2));
+        let means_value = RuleMeans::from_kind(&means, &text(2)).filter(|value| {
+            kyubi_context::mapping_prefill::rule_kinds(schema).contains(&value.kind())
+        });
         if means_value.is_none() {
             problems.push(format!(
-                "Site rules, row {row}: {means:?} is not something a rule can say; use equipment class, measures, eng. units, area or process unit."
+                "{sheet_name}, row {row}: {means:?} is not something a rule can say; select a meaning declared by the active schema."
             ));
         }
         let answer = text(3);
         let status = MappingStatus::parse_plain(&answer);
         if status.is_none() {
             problems.push(if answer.is_empty() {
-                format!("Site rules, row {row}: \"Use it?\" is empty; say Yes, No or Not sure. Only Yes applies.")
+                format!("{sheet_name}, row {row}: \"Use it?\" is empty; say Yes, No or Not sure. Only Yes applies.")
             } else {
-                format!("Site rules, row {row}: {answer:?} is not an answer; say Yes, No or Not sure. Only Yes applies.")
+                format!("{sheet_name}, row {row}: {answer:?} is not an answer; say Yes, No or Not sure. Only Yes applies.")
             });
         }
         let (Some(means_value), Some(status)) = (means_value, status) else {

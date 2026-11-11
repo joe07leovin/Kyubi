@@ -35,11 +35,11 @@ pub enum Screen {
         draft_confidence: Option<Confidence>,
         /// Draft equipment class filter.
         draft_equipment: String,
-        /// Draft area filter.
-        draft_area: String,
+        /// Draft filters keyed by pack-declared field names.
+        draft_cells: Vec<(String, String)>,
         /// Draft text search filter.
         draft_text: String,
-        /// Which field is focused (0=status, 1=confidence, 2=equipment, 3=area, 4=text).
+        /// Which field is focused (status, confidence, class, declared cells, text).
         field: usize,
     },
     /// A confirm dialog showing the apply diff text.
@@ -264,7 +264,18 @@ impl App {
                     draft_status: filter.status,
                     draft_confidence: filter.confidence,
                     draft_equipment: filter.equipment_class.clone().unwrap_or_default(),
-                    draft_area: filter.area.clone().unwrap_or_default(),
+                    draft_cells: self
+                        .session
+                        .schema()
+                        .edit_fields()
+                        .iter()
+                        .map(|name| {
+                            (
+                                name.clone(),
+                                filter.cells.get(name).cloned().unwrap_or_default(),
+                            )
+                        })
+                        .collect(),
                     draft_text: filter.text.clone().unwrap_or_default(),
                     field: 0,
                 };
@@ -275,9 +286,20 @@ impl App {
                     draft_status: filter.status,
                     draft_confidence: filter.confidence,
                     draft_equipment: filter.equipment_class.clone().unwrap_or_default(),
-                    draft_area: filter.area.clone().unwrap_or_default(),
+                    draft_cells: self
+                        .session
+                        .schema()
+                        .edit_fields()
+                        .iter()
+                        .map(|name| {
+                            (
+                                name.clone(),
+                                filter.cells.get(name).cloned().unwrap_or_default(),
+                            )
+                        })
+                        .collect(),
                     draft_text: filter.text.clone().unwrap_or_default(),
-                    field: 4,
+                    field: 3 + self.session.schema().edit_fields().len(),
                 };
             }
             KeyCode::Char('y') if !view.is_empty() => {
@@ -305,16 +327,18 @@ impl App {
         None
     }
 
-    /// Editable fields in the detail screen (field name, `RawMappingRow` cell name).
-    pub const DETAIL_EDITABLE: &'static [(&'static str, &'static str)] = &[
-        ("Equipment class", "equipment_class"),
-        ("Signal", "signal"),
-        ("Area", "area"),
-        ("Process unit", "unit"),
-        ("UoM", "uom"),
-    ];
+    /// The active pack owns editable names and labels.
+    pub fn detail_editable(&self) -> Vec<(String, String)> {
+        self.session
+            .schema()
+            .edit_fields()
+            .iter()
+            .map(|name| (self.session.schema().label(name).to_owned(), name.clone()))
+            .collect()
+    }
 
     fn handle_detail_key(&mut self, key: KeyEvent) -> Option<Action> {
+        let fields = self.detail_editable();
         if let Screen::Detail {
             session_idx,
             field,
@@ -322,14 +346,18 @@ impl App {
             edit_buf,
         } = &mut self.screen
         {
-            let n_fields = Self::DETAIL_EDITABLE.len();
+            let n_fields = fields.len();
+            if n_fields == 0 {
+                return None;
+            }
+            *field = (*field).min(n_fields - 1);
             if *editing {
                 match key.code {
                     KeyCode::Enter => {
                         let buf = edit_buf.clone();
                         let idx = *session_idx;
                         let f = *field;
-                        let cell_name = Self::DETAIL_EDITABLE[f].1;
+                        let cell_name = fields[f].1.as_str();
                         if let Some(entry) = self.session.entries_mut().get_mut(idx) {
                             entry.row.set_cell(cell_name, buf);
                             self.draft_saved = false;
@@ -378,7 +406,7 @@ impl App {
                 KeyCode::Char('e') => {
                     let idx = *session_idx;
                     let f = *field;
-                    let cell_name = Self::DETAIL_EDITABLE[f].1;
+                    let cell_name = fields[f].1.as_str();
                     let current = self
                         .session
                         .entries()
@@ -414,12 +442,12 @@ impl App {
             draft_status,
             draft_confidence,
             draft_equipment,
-            draft_area,
+            draft_cells,
             draft_text,
             field,
         } = &mut self.screen
         {
-            const N_FIELDS: usize = 5;
+            let n_fields = 4 + draft_cells.len();
             match key.code {
                 KeyCode::Esc => {
                     self.screen = Screen::List;
@@ -434,11 +462,11 @@ impl App {
                         } else {
                             Some(draft_equipment.clone())
                         },
-                        area: if draft_area.is_empty() {
-                            None
-                        } else {
-                            Some(draft_area.clone())
-                        },
+                        cells: draft_cells
+                            .iter()
+                            .filter(|(_, value)| !value.is_empty())
+                            .cloned()
+                            .collect(),
                         text: if draft_text.is_empty() {
                             None
                         } else {
@@ -452,11 +480,11 @@ impl App {
                     return None;
                 }
                 KeyCode::Tab => {
-                    *field = (*field + 1) % N_FIELDS;
+                    *field = (*field + 1) % n_fields;
                 }
                 KeyCode::BackTab => {
                     *field = if *field == 0 {
-                        N_FIELDS - 1
+                        n_fields - 1
                     } else {
                         *field - 1
                     };
@@ -470,24 +498,30 @@ impl App {
                     }
                     _ => {}
                 },
-                KeyCode::Backspace => match *field {
-                    2 => {
+                KeyCode::Backspace => {
+                    if *field == 2 {
                         draft_equipment.pop();
-                    }
-                    3 => {
-                        draft_area.pop();
-                    }
-                    4 => {
+                    } else if *field == n_fields - 1 {
                         draft_text.pop();
+                    } else if let Some((_, value)) = field
+                        .checked_sub(3)
+                        .and_then(|index| draft_cells.get_mut(index))
+                    {
+                        value.pop();
                     }
-                    _ => {}
-                },
-                KeyCode::Char(c) => match *field {
-                    2 => draft_equipment.push(c),
-                    3 => draft_area.push(c),
-                    4 => draft_text.push(c),
-                    _ => {}
-                },
+                }
+                KeyCode::Char(c) => {
+                    if *field == 2 {
+                        draft_equipment.push(c);
+                    } else if *field == n_fields - 1 {
+                        draft_text.push(c);
+                    } else if let Some((_, value)) = field
+                        .checked_sub(3)
+                        .and_then(|index| draft_cells.get_mut(index))
+                    {
+                        value.push(c);
+                    }
+                }
                 _ => {}
             }
         }

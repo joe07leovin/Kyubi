@@ -137,10 +137,10 @@ pub(crate) fn connection_change(
                 .get(),
         "Reviewed collection plus submitted evidence exceeds the configured input budget; split the selection or raise its reviewed budget"
     );
-    validate_collection(config, &collection)?;
+    let active = validate_collection(config, &collection)?;
     let mapping_base = mapping_commit::head_digest(store)?;
     let mapping = if mapping_base == "none" {
-        kyubi_mapping_csv::write_mapping(&[])?
+        kyubi_mapping_csv::write_mapping(&active.context.mapping_schema()?, &[])?
     } else {
         std::fs::read(mapping_bundle::current(store)?.mapping)?
     };
@@ -194,6 +194,7 @@ pub(crate) fn commit_connection_change(
         provenance: None,
     };
     mapping_commit::commit_inner_checked(
+        &active.context.mapping_schema()?,
         store,
         &candidate.mapping,
         candidate.rules.as_deref(),
@@ -693,7 +694,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
         Err(e) => return Err(e.into()),
     };
     let mut workspace = MappingWorkspace::new(
-        ReviewSession::new(rows, stored, schema),
+        ReviewSession::new(rows, stored, schema.clone()),
         catalog,
         sources(&previous),
         WorkspaceBase {
@@ -712,6 +713,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     let prepared =
         crate::mapping_review::serialize(workspace.review(), None).map_err(anyhow::Error::msg)?;
     mapping_commit::check_base(
+        &schema,
         &store,
         &revision.base.mapping.base_digest,
         &prepared.mapping,
@@ -769,6 +771,7 @@ pub(crate) fn apply(config: &Path, args: &crate::cli::WorkspaceApplyArgs) -> any
     let edge = active.edge_id(None)?;
     drop(lock);
     mapping_commit::commit_inner(
+        &schema,
         &store,
         &prepared.mapping,
         None,

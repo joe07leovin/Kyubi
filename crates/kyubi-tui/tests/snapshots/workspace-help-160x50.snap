@@ -32,17 +32,17 @@ Plant structure─────────────────────�
                                     Insp│ b: selected actions, including multi-field form                             │─────────────────────────────────────────
                                      Mea│ Form: Tab/Shift+Tab field, Enter set, c clear, k keep, F2 preview           │
                                         │ Preview: y updates draft, Esc returns to the staged form                    │
-                                     TK-│ y/n/u: THIS ROW mapping Yes / No / Not sure                                 │
+                                     pbg│ y/n/u: THIS ROW mapping Yes / No / Not sure                                 │
                                         ╰─────────────────────────────────────────────────────────────────────────────╯
-                                     Class           tank
-                                     Measurement     level
-                                     UoM             —
-                                     Range           — to —
-                                     Batch role      —
-
+                                     Equipment       TK-201温度
+                                     Signal          level
+                                     Measures        level
+                                     Eng. units      —
+                                     Batch tag?      —
                                      Site            pbg
                                      Area            mixing
                                      Process unit    u200
+                                     Machine type    tank
 
 
 
@@ -295,7 +295,11 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 34:119-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 35:000-036 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 35:037-052 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
-35:053-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:053-059 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:060-060 Reset/Reset/NONE
+35:061-061 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:062-062 Reset/Reset/NONE
+35:063-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 36:000-036 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 36:037-052 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 36:053-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
@@ -308,7 +312,9 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 39:000-036 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 39:037-052 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 39:053-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-40:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:000-036 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:037-052 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+40:053-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 41:000-036 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 41:037-052 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 41:053-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE

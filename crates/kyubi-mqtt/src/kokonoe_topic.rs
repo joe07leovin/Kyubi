@@ -327,9 +327,12 @@ fn escape(value: &str) -> String {
 }
 
 #[cfg(test)]
+use crate::schema_fixture;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use kyubi_context::mapping::{Isa95Path, Isa95Segment};
+
     use kyubi_core::id::Hash32;
 
     fn ch(n: u8) -> ChannelId {
@@ -342,15 +345,15 @@ mod tests {
     }
 
     fn path(equipment: &str, signal: &str) -> PointPath {
-        let s = |v: &str| Isa95Segment::new(v).unwrap();
-        PointPath::mapped(Isa95Path::new(
+        let s = |v: &str| v.to_owned();
+        PointPath::mapped(schema_fixture::resolved([
             s("gis"),
             s("pbg"),
             s("salts"),
             s("u200"),
             s(equipment),
             s(signal),
-        ))
+        ]))
     }
 
     fn unmapped(device: &str, address: &str) -> PointPath {
@@ -479,9 +482,17 @@ mod tests {
     }
 
     #[test]
-    fn mapped_and_unmapped_never_collide() {
+    fn shipped_pack_normalization_does_not_invent_a_quarantine_prefix() {
         // `_unmapped` cannot be an enterprise: a segment has no `_`.
-        assert!(Isa95Segment::new(UNMAPPED).is_err());
+        let resolved = schema_fixture::resolved([
+            UNMAPPED.into(),
+            "pbg".into(),
+            "salts".into(),
+            "u200".into(),
+            "tk-201".into(),
+            "level".into(),
+        ]);
+        assert_ne!(resolved.path.components()[0].segment, UNMAPPED);
     }
 
     #[test]

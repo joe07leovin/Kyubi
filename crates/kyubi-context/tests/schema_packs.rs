@@ -72,6 +72,30 @@ fn all_shipped_packs_and_empty_selection_obey_one_contract() {
     contract(catalog.select(&Selection::default()).unwrap());
     assert!(catalog.select(&selection("unknown")).is_err());
     assert!(catalog.select(&selection("common")).is_err());
+    let combined = catalog
+        .select(&Selection {
+            packs: vec!["isa95".into(), "isa51".into()],
+            ..Selection::default()
+        })
+        .unwrap()
+        .mapping_schema()
+        .unwrap();
+    assert_eq!(
+        combined
+            .review_columns()
+            .iter()
+            .map(|column| column.field.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "equipment",
+            "signal",
+            "area",
+            "unit",
+            "equipment_class",
+            "site",
+            "uom"
+        ]
+    );
 }
 #[test]
 fn company_schema_is_only_data_and_roles_are_scoped_to_declared_level() {
@@ -216,4 +240,104 @@ fn overlapping_aliases_do_not_rewrite_other_levels_or_roles() {
     assert_eq!(resolved.topic, "second/first");
     assert_eq!(resolved.role.as_deref(), Some("first"));
     assert_eq!(fields["a"], "first");
+}
+
+#[test]
+fn empty_selection_never_guesses_even_when_names_and_rules_match() {
+    use kyubi_context::mapping_export::{Suggest, merge};
+    use kyubi_context::mapping_ontology::Ontology;
+    use kyubi_context::mapping_prefill::{Known, Prefill, RuleMeans, SiteRule, TagGuess};
+    let schema = Engine::empty(budget()).mapping_schema().unwrap();
+    let ontology = Ontology::new(vec![], vec![], vec![]);
+    let known = Known::default();
+    let rules = [SiteRule {
+        contains: "pump".into(),
+        means: RuleMeans::Area("guessed-area".into()),
+    }];
+    let prefill = Prefill::new(&ontology, &rules, &known, &schema);
+    let base = TagGuess {
+        area: "already-guessed".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        prefill.guess(
+            &["Area 2", "U200", "Pump-201", "BatchId"],
+            "Pump.BatchId",
+            None,
+            base
+        ),
+        TagGuess::default()
+    );
+    let variable = kyubi_core::discovery::BrowseVariable {
+        node: "raw/+/# exact address".into(),
+        name: "Pump.BatchId".into(),
+        display_name: "Pump batch".into(),
+        path: vec![
+            "Area 2".into(),
+            "U200".into(),
+            "Pump-201".into(),
+            "BatchId".into(),
+        ],
+        parent_type: None,
+        suggested: PayloadEncoding::Bytes,
+    };
+    let output = merge(
+        vec![],
+        "fixture",
+        &[variable],
+        &[],
+        &Default::default(),
+        &Suggest::new(&rules, &known, &ontology, true, &schema),
+    );
+    let row = &output.rows[0];
+    assert!(row.extra.is_empty() && row.guessed.is_empty() && row.confidence.is_empty());
+    assert!(row.equipment.is_empty() && row.signal.is_empty());
+    assert_eq!(schema.place(row), "raw/+/# exact address");
+}
+
+#[test]
+fn a_required_cell_on_two_sheets_has_one_diagnostic() {
+    let engine = catalog().select(&selection("isa95")).unwrap();
+    let mut row = row(&engine, "fixture-address");
+    row.status.clear();
+    let errors = kyubi_context::context_mapping::check(&engine, &[channel(&row.address)], &[row])
+        .unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert!(
+        matches!(&errors[0].kind, kyubi_context::MappingProblemKind::Context { field, .. } if field == "status")
+    );
+}
+
+#[test]
+fn presentation_cannot_reference_missing_fields_or_overwrite_source_identity() {
+    let base = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema/common.toml"),
+    )
+    .unwrap()
+    .replace(r#"id = "common""#, r#"id = "unsafe""#)
+    .replace("abstract = true", "abstract = false");
+    for declaration in [
+        "edit_fields=['missing']",
+        "edit_fields=['device']",
+        "shared_fields=['address']",
+        "naming={equipment='address'}",
+        "role_field='device'",
+        "summary=[{header='Value', kind='unknown', width=12.0}]",
+        "review_columns=[{field='missing',header='Value',width=12}]",
+        "review_columns=[{field='device',header='',width=12}]",
+        "review_columns=[{field='device',header='Source',width=0}]",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("unsafe.toml"),
+            format!("{declaration}\n{base}"),
+        )
+        .unwrap();
+        assert!(
+            Catalog::load(dir.path(), budget())
+                .and_then(|catalog| catalog.select(&selection("unsafe")))
+                .is_err(),
+            "{declaration}"
+        );
+    }
 }

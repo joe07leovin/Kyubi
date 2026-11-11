@@ -1,5 +1,5 @@
 # 010 — Context engine: schema as data (ISA-95 becomes one pack)
-Status: STUCK
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3a. Core knows no standard. Hierarchy, roles, columns and topics come from
@@ -32,14 +32,15 @@ Check (rules.md env vars):
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
-Commit: this task-only blocker record; previous implementation is tag task-010-context-schema, reviewed REDO below.
-Changed: no implementation edits in r1; checkout verified main at 945b2ca with the private Kyubi origin.
-Evidence: mapping_suggest.rs:95,98 contains the prefill dictionary literal ["area", "zone", "hall", "building"].
-Blocked: Review #4 requires an empty expanded vocabulary scan, while Brief Don't and Review #5 leave naming words for 2a3a2.
-Decision needed: exempt unchanged naming dictionary literals until 2a3a2, or expand this task to extract naming dictionaries into injected packs without changing outputs.
-Remaining: all five r1 review fixes; no legacy API removal or new completion claim has been made.
-Checks: read-only source inspection only this pass; previous implementation checks are historical, not r1 evidence.
-Safety: source, fixtures, user data/WALs, credentials and tools/local-demo.ps1 unchanged.
+Commit: tag task-010-context-schema-r2 on this commit (main; base f2761ac).
+Changed: removed legacy types/fixed hierarchy cells; packs inject fields, validation, paths, roles and presentation through all consumers.
+Changed: unknown columns retained; identity edits refused; no-pack guesses suppressed; short diagnostics separate from sheet titles; responsive review columns compose by field.
+Check output: cargo fmt --check + explicit changed-bin rustfmt PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
+Check output: Brief seven-package suite PASS (830 passed, 2 ignored/not run); affected TUI suites PASS (65); adapter_agnostic PASS (1).
+Evidence: unchanged CSV/workbook/topic/Sparkplug byte goldens; old sealed WAL reopened; native CLI company/no-pack workflow; pack composition and no-pack guess tests PASS.
+Vocabulary: 0 production schema matches; only mapping_prefill.rs/mapping_suggest.rs/mapping_confidence.rs exempt; legacy types and fixed row hierarchy/role fields absent there too.
+Geometry: 183 matching lines in kyubi-tui/src/{bulk_render,business_catalog,connection_setup,help,inspect,operate,presentation,render,run,settings_screen,shell,workspace_inspector,workspace_render}.rs (Ratatui Rect/frame.area(), reviewed separately).
+Safety/limits: data, WALs, credentials and tools/local-demo.ps1 untouched; owner's existing rules.md edit retained unstaged; other platforms/live systems not exercised.
 
 ## Review
 Verdict: REDO (r1). Checks pass here: fmt, clippy, 853 tests, goldens, grep. Production check,
@@ -54,3 +55,19 @@ columns and egress are pack-driven. But the ISA engine was moved, not removed (r
    code calls it. Remove it; the composition root injects the schema. No pack = neutral columns only.
 4. Widen the vocabulary grep to kyubi-context, kyubi-tui, kyubi-mapping-csv/xlsx src; must be empty.
 5. Keep goldens byte-identical and all Check lines passing. Prefill words stay as is (2a3a2).
+
+Owner clarification (2026-11-11): skip only mapping_prefill.rs, mapping_suggest.rs and
+mapping_confidence.rs in the expanded vocabulary scan. These files may retain naming
+dictionaries and guess logic, but not legacy types or fixed row hierarchy/role fields.
+Every other production reader takes cells and labels from the injected schema. ISA-pack
+suggestions remain byte-identical; an empty pack set produces no guesses. Naming-pack
+extraction remains 2a3a2, outside this task.
+Owner clarification: retain Ratatui Rect geometry variables and frame.area() calls;
+report geometry matches separately in Result (count and files). Row/filter cells,
+draft fields and operator headers remain schema vocabulary and must be absent.
+
+Owner decision (r2, 2026-11-11): REDO, resume from the working tree.
+1. Give the pack a separate short diagnostic label for a sheet (e.g. `Site rules`); errors use it,
+   the sheet title stays `Site rules (advanced)`. Keep the assertion at workbook.rs:653 as is.
+2. Then run every pending gate in your Result and deliver one commit.
+3. rules.md #6 is loosened: stop only when you have no new fix to try.

@@ -1,7 +1,7 @@
 //! Responsive workspace panels, using the existing terminal theme.
 use crate::theme::Theme;
 use crate::workspace::ReferenceBrowser;
-use crate::workspace::{BULK_ACTIONS, ROW_FIELDS, Screen, WorkspaceApp};
+use crate::workspace::{BULK_ACTIONS, Screen, WorkspaceApp};
 use kyubi_context::mapping_workspace::SignalKey;
 use kyubi_core::ports::WorkspaceReferenceKind;
 use ratatui::{
@@ -501,14 +501,28 @@ impl WorkspaceApp {
         );
         let detailed = table_area.width >= 95;
         let equipment_column = table_area.width >= 70;
-        let mut headers = vec!["Sel", "Collect", "Answer", "Signal"];
+        let schema = self.draft.as_ref().map(|draft| draft.review().schema());
+        let member = schema.and_then(|schema| schema.member_field());
+        let owner = schema.and_then(|schema| schema.owner_field());
+        let mut headers = vec![
+            "Sel",
+            "Collect",
+            "Answer",
+            member
+                .and_then(|name| schema.map(|schema| schema.label(name)))
+                .unwrap_or("Source"),
+        ];
         let mut caps = vec![3u16, 7, 10, 24];
         if detailed {
             headers.extend(["UoM", "Conf"]);
             caps.extend([6, 6]);
         }
         if equipment_column {
-            headers.push("Equipment");
+            headers.push(
+                owner
+                    .and_then(|name| schema.map(|schema| schema.label(name)))
+                    .unwrap_or("Context"),
+            );
             caps.push(16);
         }
         let budget = table_area
@@ -558,7 +572,13 @@ impl WorkspaceApp {
                         },
                     ),
                     Span::styled(t.status_text(entry.status()), t.status(entry.status())),
-                    Span::styled(entry.row.signal.clone(), t.heading()),
+                    Span::styled(
+                        member.map_or_else(
+                            || entry.row.source_name().to_owned(),
+                            |name| entry.row.cell(name).to_owned(),
+                        ),
+                        t.heading(),
+                    ),
                 ];
                 if detailed {
                     cells.push(Span::raw(if entry.row.uom.is_empty() {
@@ -572,7 +592,9 @@ impl WorkspaceApp {
                     ));
                 }
                 if equipment_column {
-                    cells.push(Span::raw(entry.row.equipment.clone()));
+                    cells.push(Span::raw(
+                        owner.map_or("", |name| entry.row.cell(name)).to_owned(),
+                    ));
                 }
                 let cells = cells
                     .into_iter()
@@ -734,7 +756,7 @@ impl WorkspaceApp {
                 centered(area, 70, 7),
                 "Search metadata",
                 Text::raw(format!(
-                    "{value}_\n\nEnter: filter | Esc: cancel | Backspace: delete\nMatches source, equipment, signal, Area and Process unit."
+                    "{value}_\n\nEnter: filter | Esc: cancel | Backspace: delete\nMatches source and all retained signal fields."
                 )),
                 t,
             ),
@@ -827,7 +849,7 @@ impl WorkspaceApp {
                 let mut lines = vec![Line::raw(
                     t.fit(&format!("{}:{}", key.device, key.address), 65),
                 )];
-                for (i, f) in ROW_FIELDS.iter().enumerate() {
+                for (i, f) in self.row_fields().iter().enumerate() {
                     let cell = self
                         .draft
                         .as_ref()
@@ -856,7 +878,7 @@ impl WorkspaceApp {
                 lines.push(Line::raw("Up/Down/Tab field | Enter/e edit | Esc back"));
                 overlay(
                     frame,
-                    centered(area, 76, ROW_FIELDS.len() as u16 + 6),
+                    centered(area, 76, self.row_fields().len() as u16 + 6),
                     "Signal meaning (source identity is read-only)",
                     Text::from(lines),
                     t,

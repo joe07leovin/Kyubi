@@ -47,7 +47,7 @@ impl fmt::Display for TagRef {
 pub struct MappedTag {
     /// The tag.
     pub tag: TagRef,
-    /// Where it sits, as `site/area/unit/equipment/signal` with the empty parts left out.
+    /// Where it sits in the declared hierarchy, with empty parts left out.
     pub place: String,
 }
 
@@ -205,18 +205,20 @@ mod tests {
             device: "plc".into(),
             address: format!("nsu=x;s={address}"),
             tag_name: address.into(),
-            site: "pbg".into(),
-            area: "salts".into(),
-            unit: "u200".into(),
             equipment: equipment.into(),
             signal: signal.into(),
             status: "confirmed".into(),
             ..RawMappingRow::default()
         }
+        .with_cells([
+            ("site", "pbg".into()),
+            ("area", "salts".into()),
+            ("unit", "u200".into()),
+        ])
     }
 
     fn diff(old: &[RawMappingRow], new: &[RawMappingRow]) -> MappingChanges {
-        diff_mappings(&MappingSchema::current(), old, new)
+        diff_mappings(&crate::test_schema::schema(), old, new)
     }
 
     #[test]
@@ -274,7 +276,7 @@ mod tests {
     fn a_batch_role_of_none_is_no_role() {
         let old = [row("A", "u300", "phase")];
         let mut now = old[0].clone();
-        now.batch_role = "none".into();
+        now.set_cell("batch_role", "none".into());
         assert!(diff(&old, &[now]).is_empty());
     }
 }

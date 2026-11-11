@@ -6,7 +6,7 @@
 // Test-only file: fixtures are valid by construction.
 #![allow(clippy::unwrap_used)]
 
-use kyubi_context::{ChannelMapping, Isa95Path, Isa95Segment};
+use kyubi_context::ChannelMapping;
 use kyubi_core::gap_recovery::{
     ConflictExample, Conflicts, DedupeSummary, GapRecovery, NotRecoverableReason, PartialReason,
     RecoveredValues, RecoveryOutcome,
@@ -28,19 +28,19 @@ fn log() -> LogId {
     LogId::raw(EdgeId::new(EDGE).unwrap())
 }
 
-fn seg(s: &str) -> Isa95Segment {
-    Isa95Segment::new(s).unwrap()
+fn seg(s: &str) -> String {
+    s.to_owned()
 }
 
 fn mapped() -> PointPath {
-    PointPath::mapped(Isa95Path::new(
+    PointPath::mapped(schema_fixture::resolved([
         seg("gis"),
         seg("pbg"),
         seg("salts"),
         seg("u200"),
         seg("tk-201"),
         seg("level"),
-    ))
+    ]))
 }
 
 fn channel(encoding: PayloadEncoding) -> SourceChannel {
@@ -621,23 +621,22 @@ fn kokonoe_never_uses_channel_mapping_topic() {
     // `ChannelMapping::topic()` (ADR 0006) is not what Kokonoe publishes to; Kokonoe's
     // builder is `TopicTree`. They agree on the path of a mapped channel...
     let edge = EdgeId::new(EDGE).unwrap();
-    let path = Isa95Path::new(
+    let path = schema_fixture::resolved([
         seg("gis"),
         seg("pbg"),
         seg("salts"),
         seg("u200"),
         seg("tk-201"),
         seg("level"),
-    );
+    ]);
     let mut mapping = ChannelMapping {
         device: DeviceId::new("plc-salts-01").unwrap(),
         address: ChannelAddress::new("ns=2;s=Tk201.Level").unwrap(),
-        path: Some(path.clone().into()),
+        path: Some(path.clone()),
         display_name: None,
         uom: None,
         uom_ucum: None,
         range: None,
-        batch_role: String::new(),
     };
     let tree = TopicTree::default();
     let state = tree.state(&PointPath::mapped(path));
@@ -652,10 +651,7 @@ fn kokonoe_never_uses_channel_mapping_topic() {
     // ...and differ on purpose for an unmapped one: `kokonoe/_unmapped/<device>/<address>/state`
     // against the old `<edge>/<device>/<tag>`.
     mapping.path = None;
-    assert_eq!(
-        mapping.topic(&edge, None),
-        "pbg-salts-edge01/plc-salts-01/ns-2-s-tk201-level"
-    );
+    assert_eq!(mapping.topic(&edge, None), "ns=2;s=Tk201.Level");
     let unmapped = tree.state(&PointPath::unmapped(&mapping.device, &mapping.address).unwrap());
     assert_eq!(
         unmapped.as_str(),
@@ -663,7 +659,7 @@ fn kokonoe_never_uses_channel_mapping_topic() {
     );
     assert_eq!(
         mapping.topic(&edge, Some("Tk201.Level")),
-        "pbg-salts-edge01/plc-salts-01/tk201-level"
+        "ns=2;s=Tk201.Level"
     );
     assert_ne!(
         unmapped.as_str(),
@@ -673,3 +669,6 @@ fn kokonoe_never_uses_channel_mapping_topic() {
         )
     );
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

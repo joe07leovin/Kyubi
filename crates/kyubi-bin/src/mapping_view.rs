@@ -40,7 +40,10 @@ pub fn load(config: &Path) -> anyhow::Result<Stored> {
         }
         Err(e) => return Err(e).with_context(|| format!("cannot read {}", held.mapping.display())),
     };
-    let rows = read_mapping(&bytes).with_context(|| {
+    let schema = crate::workspace::load_for_edit(config)?
+        .context
+        .mapping_schema()?;
+    let rows = read_mapping(&schema, &bytes).with_context(|| {
         format!(
             "the stored mapping {} cannot be read",
             held.mapping.display()

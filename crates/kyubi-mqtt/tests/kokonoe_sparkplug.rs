@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use kyubi_context::{Isa95Path, Isa95Segment};
+
 use kyubi_core::testing::{InMemoryLogStore, sample_log};
 use kyubi_core::{
     ChannelAddress, DataGap, DeviceId, Envelope, GapCause, LateDelivery, LogStore, MonoNs,
@@ -63,15 +63,15 @@ fn stray() -> SourceChannel {
 }
 
 fn path(equipment: &str, signal: &str) -> PointPath {
-    let s = |v: &str| Isa95Segment::new(v).unwrap();
-    PointPath::mapped(Isa95Path::new(
+    let s = |v: &str| v.to_owned();
+    PointPath::mapped(schema_fixture::resolved([
         s("gis"),
         s("pbg"),
         s("salts"),
         s("u200"),
         s(equipment),
         s(signal),
-    ))
+    ]))
 }
 
 fn face() -> SparkplugFace {
@@ -527,3 +527,6 @@ async fn sparkplug_rebuild_uses_the_captured_history_batch() {
             .any(|(topic, _, _)| topic.contains("NBIRTH"))
     );
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

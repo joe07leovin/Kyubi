@@ -1,11 +1,10 @@
 //! Existing naming suggestions and merge semantics, independent of schema selection.
 use crate::mapping_confidence::assess;
 use crate::mapping_equipment::fill_from_confirmed;
-use crate::mapping_ontology::{Ontology, unit_code};
-use crate::mapping_prefill::{Known, Prefill, SiteRule, TagGuess};
+use crate::mapping_ontology::Ontology;
+use crate::mapping_prefill::{Known, Prefill, SiteRule};
 use crate::mapping_rules::{MappingStatus, RawMappingRow};
-use crate::mapping_schema::col;
-use crate::mapping_suggest::{SuggestedPart, suggest_parts};
+use crate::mapping_schema::MappingSchema;
 use kyubi_core::adapter_capabilities::BrowseIssue;
 use kyubi_core::discovery::{BrowseVariable, EngineeringProperties};
 use std::collections::{HashMap, HashSet};
@@ -28,9 +27,9 @@ pub struct Merged {
 
 /// What the suggestions need besides the browse tree.
 pub struct Suggest<'a> {
-    /// `[edge] site`, empty if not configured.
-    pub site: &'a str,
-    /// The site's own rules: "a tag that contains this means that".
+    /// Captured active schema, injected by the composition root.
+    pub schema: &'a MappingSchema,
+    /// The naming rules: "a tag that contains this means that".
     pub rules: &'a [SiteRule],
     /// What the rows already confirmed say about places.
     pub known: &'a Known,
@@ -74,99 +73,21 @@ pub fn merge(
         if mapped.contains(&(device.to_owned(), variable.node.to_string())) {
             continue;
         }
-        let parts = suggest_parts(&variable.path);
-        // As the plant writes it (TK-201, Salts Area); the path form is made when the file is read.
-        let text = |part: &Option<SuggestedPart>| {
-            part.as_ref()
-                .map_or_else(String::new, |p| p.original.clone())
-        };
-        let found = properties.get(&variable.node);
-        let uom = found
-            .and_then(|p| p.unit.as_ref())
-            .map_or_else(String::new, ToString::to_string);
-        let own_name = variable.path.last().map_or("", String::as_str);
-        let parent_name = variable
-            .path
-            .len()
-            .checked_sub(2)
-            .map_or("", |i| variable.path[i].as_str());
-        let base = TagGuess {
-            area: text(&parts.area),
-            unit: text(&parts.unit),
-            equipment: text(&parts.equipment),
-            equipment_class: suggest
-                .ontology
-                .suggest_class(variable.parent_type.as_deref(), parent_name)
-                .unwrap_or_default(),
-            signal: parts
-                .signal
-                .as_ref()
-                .map_or_else(String::new, |p| p.segment.as_str().to_owned()),
-            measures: suggest
-                .ontology
-                .suggest_property((!uom.is_empty()).then_some(uom.as_str()), own_name)
-                .unwrap_or_default(),
-            ..TagGuess::default()
-        };
-        let guess = Prefill::new(suggest.ontology, suggest.rules, suggest.known).guess(
-            &variable.path,
-            &variable.name,
-            (!uom.is_empty()).then_some(uom.as_str()),
-            base,
-        );
-        // Stored as the ontology's code (`degC`), whichever way the server or a rule wrote it.
-        let uom = unit_code(
-            suggest.ontology.units(),
-            if uom.is_empty() {
-                guess.eng_units.as_str()
-            } else {
-                uom.as_str()
-            },
-        )
-        .to_owned();
         let mut row = RawMappingRow {
             device: device.to_owned(),
             address: variable.node.to_string(),
-            site: suggest.site.to_owned(),
-            area: guess.area,
-            unit: guess.unit,
-            equipment: guess.equipment,
-            signal: guess.signal,
-            instrument_tag: guess.instrument,
-            equipment_class: guess.equipment_class,
-            signal_property: guess.measures,
-            batch_role: guess
-                .batch_role
-                .map_or_else(String::new, |role| role.as_str().to_owned()),
-            uom,
-            min: found
-                .and_then(|p| p.range)
-                .map_or_else(String::new, |r| r.min().to_string()),
-            max: found
-                .and_then(|p| p.range)
-                .map_or_else(String::new, |r| r.max().to_string()),
-            // A spare or diagnostic tag is only a suggestion to say No: the engineer decides.
             status: MappingStatus::Suggested.as_str().to_owned(),
-            reason: guess
-                .ignore_reason
-                .as_ref()
-                .map_or_else(String::new, |why| format!("Suggest No: {why}")),
             display_name: variable.display_name.clone(),
             tag_name: variable.name.clone(),
             ..RawMappingRow::default()
         };
-        // Nothing here is confirmed: the export remembers what it guessed, so the workbook can show
-        // the guesses lighter and the next export can tell a correction from a guess.
-        row.record_guesses(&[
-            col::AREA,
-            col::UNIT,
-            col::EQUIPMENT,
-            col::SIGNAL,
-            col::INSTRUMENT_TAG,
-            col::EQUIPMENT_CLASS,
-            col::SIGNAL_PROPERTY,
-            col::BATCH_ROLE,
-        ]);
+        Prefill::new(
+            suggest.ontology,
+            suggest.rules,
+            suggest.known,
+            suggest.schema,
+        )
+        .fill_row(&mut row, variable, properties.get(&variable.node));
         rows.push(row);
         added += 1;
     }
@@ -189,9 +110,16 @@ pub fn merge(
         });
     }
     rows.extend(ignored.iter().cloned());
-    // One machine, one place: open rows take the area, unit and type an engineer confirmed for it.
-    fill_from_confirmed(&mut rows);
-    reassess(&mut rows, device, variables, properties);
+    for row in rows.iter_mut().skip(kept) {
+        for (name, value) in suggest.schema.defaults() {
+            if suggest.schema.column(name, None).is_some() && row.cell(name).is_empty() {
+                row.set_cell(name, value.clone());
+            }
+        }
+    }
+    // One machine, one place: open rows take the shared fields an engineer confirmed for it.
+    fill_from_confirmed(&mut rows, suggest.schema);
+    reassess(&mut rows, device, variables, properties, suggest.schema);
     // A tag the PLC no longer lists stays, marked; one it lists again is unmarked. A browse that
     // stopped at a limit proves nothing about the tags it did not reach.
     if suggest.complete {
@@ -232,7 +160,11 @@ pub fn reassess(
     device: &str,
     variables: &[BrowseVariable],
     properties: &HashMap<String, EngineeringProperties>,
+    schema: &MappingSchema,
 ) {
+    if schema.naming().is_empty() {
+        return;
+    }
     for row in rows.iter_mut() {
         let status = MappingStatus::parse(&row.status);
         if status == Some(MappingStatus::Ignore) {
@@ -248,7 +180,7 @@ pub fn reassess(
             .then(|| row.reason.strip_prefix("Suggest No: "))
             .flatten()
             .map(str::to_owned);
-        let (confidence, why) = assess(row, units_from_plc, suggest_no.as_deref());
+        let (confidence, why) = assess(row, units_from_plc, suggest_no.as_deref(), schema);
         confidence.as_str().clone_into(&mut row.confidence);
         row.confidence_reason = why;
     }
@@ -266,9 +198,10 @@ impl<'a> Suggest<'a> {
         known: &'a Known,
         ontology: &'a Ontology,
         complete: bool,
+        schema: &'a MappingSchema,
     ) -> Self {
         Self {
-            site: "",
+            schema,
             rules,
             known,
             ontology,

@@ -1,3 +1,10 @@
+review_columns = [
+  { field = "signal", header = "Signal", width = 20 },
+  { field = "equipment_class", header = "Class", width = 18, wide = true },
+  { field = "site", header = "Site", width = 16, wide = true },
+  { field = "uom", header = "UoM", width = 10, wide = true },
+]
+naming = { site = "site", signal = "signal", equipment_class = "equipment_class", signal_property = "signal_property", uom = "uom", instrument_tag = "instrument_tag" }
 id = "isa51"
 extends = ["common"]
 topic_template = "{address}"
@@ -368,3 +375,11 @@ enabled_for = ["isa95", "isa51", "isa88"]
 required_always = false
 required_for = []
 order = 25
+
+[presentation]
+confidence_help = "Confidence is how complete the export's suggestion is, not proof it is right. High means every part (area, process unit, equipment, machine type, signal, measures) was filled from a known pattern and the PLC gave the units. A complete guess can still be wrong, for example a pump named like a tank. Check a few High rows against the plant before approving them in bulk. Medium and Low need a look. Hover a Confidence cell for the reason."
+rules_help = "Most people can skip this sheet. On the Site rules (advanced) sheet, write what a word in a tag means at your site: a tag that contains the word means an equipment class, what it measures, its units, its area or its process unit. The first line is a worked example; it is not used. Every rule needs an answer in Use it?; only Yes applies, on the next export, and a blank or unclear answer is refused on import, which also lists the tags each new rule would change. Rules the export proposes from your corrections are marked Not sure; say Yes to use them."
+rule_meaning_help = "What a tag with that text means: equipment class, measures, eng. units, area or process unit."
+rule_error = "Use equipment class, measures, eng. units, area or process unit."
+rules_sheet = "Site rules (advanced)"
+rules_diagnostic = "Site rules"

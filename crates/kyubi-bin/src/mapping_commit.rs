@@ -136,14 +136,19 @@ pub(crate) fn head_digest(store: &Path) -> anyhow::Result<String> {
 }
 
 /// The same stale-base check is used for read-only previews and transactions.
-pub(crate) fn check_base(store: &Path, expected: &str, mapping: &[u8]) -> anyhow::Result<()> {
+pub(crate) fn check_base(
+    schema: &kyubi_context::mapping_schema::MappingSchema,
+    store: &Path,
+    expected: &str,
+    mapping: &[u8],
+) -> anyhow::Result<()> {
     let current = head_digest(store)?;
     if current == "none" || current == expected {
         return Ok(());
     }
     let confirmed =
         |bytes: &[u8]| -> anyhow::Result<Vec<kyubi_context::mapping_rules::RawMappingRow>> {
-            Ok(kyubi_mapping_csv::read_mapping(bytes)?
+            Ok(kyubi_mapping_csv::read_mapping(schema, bytes)?
                 .into_iter()
                 .filter(|r| r.status == "confirmed")
                 .collect())
@@ -151,11 +156,7 @@ pub(crate) fn check_base(store: &Path, expected: &str, mapping: &[u8]) -> anyhow
     let held = mapping_bundle::current(store)?;
     let before = confirmed(&std::fs::read(&held.mapping)?)?;
     let after = confirmed(mapping)?;
-    let changes = kyubi_context::mapping_diff::diff_mappings(
-        &kyubi_context::mapping_schema::MappingSchema::current(),
-        &before,
-        &after,
-    );
+    let changes = kyubi_context::mapping_diff::diff_mappings(schema, &before, &after);
     let lost = if changes.removed.is_empty() {
         "  (none)".to_owned()
     } else {
@@ -178,6 +179,7 @@ pub(crate) fn check_base(store: &Path, expected: &str, mapping: &[u8]) -> anyhow
 /// Returns the new current bundle. On a failure after the bundle is activated, the marker is left
 /// in place so the next import completes the audit; the error says so.
 pub(crate) fn commit(
+    schema: &kyubi_context::mapping_schema::MappingSchema,
     store: &Path,
     mapping: &[u8],
     rules: Option<&[u8]>,
@@ -185,7 +187,16 @@ pub(crate) fn commit(
     change: MappingChange,
     expected_base: &str,
 ) -> anyhow::Result<Bundle> {
-    commit_inner(store, mapping, rules, edge, change, expected_base, None)
+    commit_inner(
+        schema,
+        store,
+        mapping,
+        rules,
+        edge,
+        change,
+        expected_base,
+        None,
+    )
 }
 
 /// Collection bytes and both collection/config bases are checked under the
@@ -198,6 +209,7 @@ pub(crate) struct CollectionCommit<'a> {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn commit_inner(
+    schema: &kyubi_context::mapping_schema::MappingSchema,
     store: &Path,
     mapping: &[u8],
     rules: Option<&[u8]>,
@@ -207,6 +219,7 @@ pub(crate) fn commit_inner(
     collection: Option<CollectionCommit<'_>>,
 ) -> anyhow::Result<Bundle> {
     commit_inner_checked(
+        schema,
         store,
         mapping,
         rules,
@@ -222,6 +235,7 @@ pub(crate) fn commit_inner(
 /// before staging or sealing this proposal. Prior pending work is reconciled first.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn commit_inner_checked(
+    schema: &kyubi_context::mapping_schema::MappingSchema,
     store: &Path,
     mapping: &[u8],
     rules: Option<&[u8]>,
@@ -237,7 +251,7 @@ pub(crate) fn commit_inner_checked(
     let _lock = crate::mapping_export::lock_destination(store)?;
     reconcile(store, &mut std::io::sink())?;
     check()?;
-    check_base(store, expected_base, mapping)?;
+    check_base(schema, store, expected_base, mapping)?;
     if let Some(update) = &collection {
         let current = crate::workspace::collection_head(update.config, store)?;
         if current != update.expected {
@@ -362,6 +376,9 @@ pub(crate) fn verify_active(store: &Path) -> anyhow::Result<()> {
 }
 
 #[cfg(test)]
+use crate::schema_fixture;
+
+#[cfg(test)]
 mod tests {
     use kyubi_core::Record;
 
@@ -407,6 +424,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = dir.path().join("mapping.csv");
         let bundle = commit(
+            &schema_fixture::schema(),
             &store,
             b"m1",
             Some(b"r1"),
@@ -424,11 +442,29 @@ mod tests {
     fn the_audit_names_the_bundle_its_digest_and_a_transaction_unique_to_each_import() {
         let dir = tempfile::tempdir().unwrap();
         let store = dir.path().join("mapping.csv");
-        commit(&store, b"m1", None, &edge(), change("one.csv", 1), "none").unwrap();
+        commit(
+            &schema_fixture::schema(),
+            &store,
+            b"m1",
+            None,
+            &edge(),
+            change("one.csv", 1),
+            "none",
+        )
+        .unwrap();
         let first = mapping_bundle::current_name(&store).unwrap().unwrap();
         let mut again = change("two.csv", 1);
         again.at = TimestampMs::new(again.at.get() + 1);
-        commit(&store, b"m1", None, &edge(), again, &digest_of(b"m1")).unwrap();
+        commit(
+            &schema_fixture::schema(),
+            &store,
+            b"m1",
+            None,
+            &edge(),
+            again,
+            &digest_of(b"m1"),
+        )
+        .unwrap();
         let second = mapping_bundle::current_name(&store).unwrap().unwrap();
         let entries = history(&store);
         let p: Vec<&Provenance> = entries
@@ -532,11 +568,15 @@ mod tests {
             status: "confirmed".into(),
             ..RawMappingRow::default()
         };
-        let first = kyubi_mapping_csv::write_mapping(&[row("A")]).unwrap();
-        let second = kyubi_mapping_csv::write_mapping(&[row("A"), row("B")]).unwrap();
+        let first =
+            kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[row("A")]).unwrap();
+        let second =
+            kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[row("A"), row("B")])
+                .unwrap();
         let dir = tempfile::tempdir().unwrap();
         let store = dir.path().join("mapping.csv");
         commit(
+            &schema_fixture::schema(),
             &store,
             &first,
             None,
@@ -547,6 +587,7 @@ mod tests {
         .unwrap();
         let base = head_digest(&store).unwrap();
         commit(
+            &schema_fixture::schema(),
             &store,
             &second,
             None,
@@ -557,7 +598,16 @@ mod tests {
         .unwrap();
         let head = head_digest(&store).unwrap();
         let count = history(&store).len();
-        let err = commit(&store, &first, None, &edge(), change("old.csv", 0), &base).unwrap_err();
+        let err = commit(
+            &schema_fixture::schema(),
+            &store,
+            &first,
+            None,
+            &edge(),
+            change("old.csv", 0),
+            &base,
+        )
+        .unwrap_err();
         let text = err.to_string();
         assert!(
             text.contains("re-export") && text.contains("B (plc)"),
@@ -570,6 +620,7 @@ mod tests {
         let _held = crate::mapping_export::lock_destination(&store).unwrap();
         assert!(
             commit(
+                &schema_fixture::schema(),
                 &store,
                 &second,
                 None,

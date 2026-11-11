@@ -8,19 +8,19 @@ TEXT 160x50
 │? Not sure  High    PLC1:nsu=urn:plant;s=TK-201温…  TK-201温度  level        salts   u200          tank   Site1  °C   edited││                                │
 │✓ Yes       High    PLC1:nsu=urn:plant;s=P-101.sp…  P-101       speed        mixing  u200          tank   Site1  —          ││MAPPED CONTEXT                  │
 │✗ No        Low     PLC1:nsu=urn:plant;s=AG-42.sp…  AG-42       speed        mixing  u200          tank   Site1  —          ││Equipment: TK-201               │
-│                                                                                                                            ││Class: tank                     │
 │                                                                                                                            ││Signal: temperature             │
+│                                                                                                                            ││Measures: —                     │
+│                                                                                                                            ││Eng. units: —                   │
+│                                                                                                                            ││Batch tag?: —                   │
 │                                                                                                                            ││Site: Site1                     │
 │                                                                                                                            ││Area: salts                     │
 │                                                                                                                            ││Process unit: u200              │
-│                                                                                                                            ││UoM: —                          │
+│                                                                                                                            ││Machine type: tank              │
 │                                                                                                                            ││                                │
 │                                                                                                                            ││REVIEW EVIDENCE                 │
 │                                                                                                                            ││Confidence: Medium              │
 │                                                                                                                            ││Name and unit match             │
 │                                                                                                                            ││Pattern match                   │
-│                                                                                                                            ││                                │
-│                                                                                                                            ││                                │
 │                                                                                                                            ││                                │
 │                                                                                                                            ││                                │
 │                                                                                                                            ││                                │
@@ -121,17 +121,20 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 10:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 10:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 10:125-126 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-10:127-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+10:127-137 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+10:138-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 10:159-159 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 11:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 11:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 11:125-126 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-11:127-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:127-139 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+11:140-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 11:159-159 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 12:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 12:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 12:125-126 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-12:127-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+12:127-139 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+12:140-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 12:159-159 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 13:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 13:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
@@ -141,8 +144,7 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 14:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 14:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 14:125-126 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-14:127-132 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
-14:133-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:127-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 14:159-159 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 15:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 15:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
@@ -152,24 +154,24 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 16:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 16:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 16:125-126 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-16:127-141 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-16:142-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+16:127-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 16:159-159 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 17:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 17:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 17:125-126 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-17:127-144 Rgb(252, 190, 104)/Rgb(15, 23, 40)/NONE
-17:145-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+17:127-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 17:159-159 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 18:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 18:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 18:125-126 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-18:127-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+18:127-141 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+18:142-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 18:159-159 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 19:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 19:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 19:125-126 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-19:127-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+19:127-144 Rgb(252, 190, 104)/Rgb(15, 23, 40)/NONE
+19:145-158 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 19:159-159 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 20:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 20:001-124 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE

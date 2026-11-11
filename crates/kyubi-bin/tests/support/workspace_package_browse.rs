@@ -111,6 +111,35 @@ pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf)
 #[test]
 fn package_workspace_browse_uses_entry_host_preserves_edits_and_retains_omitted_evidence() {
     let (_temporary, config) = installed_fixture();
+    // Semantic edits need an explicitly selected schema, independent of the source package.
+    let schemas = config.parent().unwrap().join("review-schema");
+    std::fs::create_dir(&schemas).unwrap();
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema/common.toml"), schemas.join("common.toml")).unwrap();
+    std::fs::write(schemas.join("review.toml"), r#"id='review'
+extends=['common']
+[[columns]]
+name='signal'
+header='Reviewed name'
+sheet='Signals'
+position=3
+order=3
+width=24
+description='A reviewed label supplied by a schema'
+kind='Text'
+allowed='None'
+group='What'
+example=''
+always_visible=true
+enabled_for=[]
+required_always=false
+required_for=[]
+"#).unwrap();
+    let mut document: toml::Value = toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    document.as_table_mut().unwrap().insert("context".into(), toml::Value::Table(toml::Table::from_iter([
+        ("directory".into(), toml::Value::String(schemas.to_str().unwrap().into())),
+        ("packs".into(), toml::Value::Array(vec![toml::Value::String("review".into())])),
+    ])));
+    std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
     let mut backend = Backend::new(&config, None).unwrap();
     assert_eq!(backend.connections().len(), 2);
     backend.browse_factory = Some(
@@ -153,7 +182,7 @@ fn package_workspace_browse_uses_entry_host_preserves_edits_and_retains_omitted_
         .workspace
         .edit_row(
             &key,
-            kyubi_context::mapping_workspace::RowField::Signal,
+            kyubi_context::mapping_workspace::RowField::new("signal", "Signal"),
             "engineer-name",
         )
         .unwrap();

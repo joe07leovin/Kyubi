@@ -5,7 +5,6 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use kyubi_context::mapping_review::ReviewSession;
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_tui::App;
 use kyubi_tui::app::{Action, Screen};
 
@@ -14,16 +13,12 @@ fn make_row(i: usize, status: &str) -> RawMappingRow {
         row: i,
         device: "PLC1".into(),
         address: format!("TK{i:03}.LEVEL"),
-        site: "S1".into(),
-        area: "salts".into(),
-        unit: "T101".into(),
         equipment: format!("TK-{i:03}"),
         signal: "level".into(),
         uom: String::new(),
         uom_ucum: String::new(),
         min: String::new(),
         max: String::new(),
-        batch_role: String::new(),
         status: status.into(),
         display_name: String::new(),
         tag_name: String::new(),
@@ -35,13 +30,20 @@ fn make_row(i: usize, status: &str) -> RawMappingRow {
         not_found: String::new(),
         confidence: "High".into(),
         confidence_reason: String::new(),
+        cells: Default::default(),
         extra: vec![],
     }
+    .with_cells([
+        ("site", "S1".into()),
+        ("area", "salts".into()),
+        ("unit", "T101".into()),
+        ("batch_role", String::new()),
+    ])
 }
 
 fn test_session() -> ReviewSession {
     let rows = (1..=5).map(|i| make_row(i, "suggested")).collect();
-    ReviewSession::new(rows, vec![], MappingSchema::current())
+    ReviewSession::new(rows, vec![], schema_fixture::schema())
 }
 
 fn key(code: KeyCode) -> KeyEvent {
@@ -132,7 +134,11 @@ fn f_opens_filter_dialog() {
 fn slash_opens_filter_on_text_field() {
     let mut app = App::new(test_session());
     app.handle_key(key(KeyCode::Char('/')));
-    assert!(matches!(app.screen, Screen::Filter { field: 4, .. }));
+    assert!(
+        matches!(&app.screen, Screen::Filter { field, draft_cells, .. } if *field == 3 + draft_cells.len())
+    );
+    app.handle_key(key(KeyCode::Char('x')));
+    assert!(matches!(&app.screen, Screen::Filter { draft_text, .. } if draft_text == "x"));
 }
 
 #[test]
@@ -142,7 +148,7 @@ fn esc_from_filter_returns_to_list() {
         draft_status: None,
         draft_confidence: None,
         draft_equipment: String::new(),
-        draft_area: String::new(),
+        draft_cells: vec![],
         draft_text: String::new(),
         field: 0,
     };
@@ -227,8 +233,8 @@ fn shift_tab_in_detail_moves_to_prev_field() {
 
 #[test]
 fn tab_in_detail_wraps() {
-    let n = kyubi_tui::App::DETAIL_EDITABLE.len();
     let mut app = App::new(test_session());
+    let n = app.detail_editable().len();
     app.screen = Screen::Detail {
         session_idx: 0,
         field: n - 1,
@@ -272,7 +278,7 @@ fn enter_in_filter_applies_and_returns_to_list() {
         draft_status: None,
         draft_confidence: None,
         draft_equipment: "tank".into(),
-        draft_area: String::new(),
+        draft_cells: vec![],
         draft_text: String::new(),
         field: 0,
     };
@@ -302,7 +308,7 @@ fn tab_in_filter_cycles_field() {
         draft_status: None,
         draft_confidence: None,
         draft_equipment: String::new(),
-        draft_area: String::new(),
+        draft_cells: vec![],
         draft_text: String::new(),
         field: 0,
     };
@@ -372,3 +378,6 @@ fn question_mark_still_types_into_an_active_detail_edit() {
     assert!(!app.help_visible);
     assert!(matches!(app.screen, Screen::Detail { ref edit_buf, .. } if edit_buf.ends_with('?')));
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

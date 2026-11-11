@@ -32,17 +32,17 @@ TEXT 160x50
 │                                  │Inspector   [ ] tabs   i expand─────────────────────────────────────────────────────────────────────────────────────────────
 │                                  │ Meaning  Source  Review
 │                                  │
-│                                  │ TK-201温度 / level
+│                                  │ pbg/mixing/u200/tk-201/level
 │                                  │
-│                                  │ Class           tank
-│                                  │ Measurement     level
-│                                  │ UoM             —
-│                                  │ Range           — to —
-│                                  │ Batch role      —
-│                                  │
+│                                  │ Equipment       TK-201温度
+│                                  │ Signal          level
+│                                  │ Measures        level
+│                                  │ Eng. units      —
+│                                  │ Batch tag?      —
 │                                  │ Site            pbg
 │                                  │ Area            mixing
 │                                  │ Process unit    u200
+│                                  │ Machine type    tank
 │                                  │
 │                                  │
 ╰──────────────────────────────────╯
@@ -244,12 +244,8 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 33:001-034 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 33:035-035 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 33:036-036 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-33:037-043 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-33:044-044 Reset/Reset/NONE
-33:045-045 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-33:046-046 Reset/Reset/NONE
-33:047-054 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-33:055-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+33:037-064 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+33:065-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 34:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 34:001-034 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 34:035-035 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
@@ -259,7 +255,11 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 35:035-035 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 35:036-036 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 35:037-052 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
-35:053-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:053-059 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:060-060 Reset/Reset/NONE
+35:061-061 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+35:062-062 Reset/Reset/NONE
+35:063-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 36:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 36:001-034 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 36:035-035 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
@@ -287,7 +287,9 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 40:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 40:001-034 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 40:035-035 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-40:036-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:036-036 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+40:037-052 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+40:053-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 41:000-000 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 41:001-034 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 41:035-035 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE

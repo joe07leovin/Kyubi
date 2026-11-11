@@ -49,9 +49,9 @@ pub enum MappingCsvError {
     /// The file is from a schema version this build does not read.
     #[error(transparent)]
     Schema(#[from] SchemaVersionError),
-    /// A line of a site-rules file says something a rule cannot.
+    /// A line of a naming-rules file says something a rule cannot.
     #[error(
-        "site rule for {0:?}: say what it means (equipment class, measures, eng. units, area or process unit) and a status (suggested, confirmed or ignore)"
+        "naming rule for {0:?}: select a declared meaning and a status (suggested, confirmed or ignore)"
     )]
     BadRule(String),
     /// The CSV itself is malformed.
@@ -60,8 +60,11 @@ pub enum MappingCsvError {
 }
 
 /// Reads a mapping file against the current schema: see [`read_mapping_with`].
-pub fn read_mapping(bytes: &[u8]) -> Result<Vec<RawMappingRow>, MappingCsvError> {
-    read_mapping_with(&MappingSchema::current(), bytes)
+pub fn read_mapping(
+    schema: &MappingSchema,
+    bytes: &[u8],
+) -> Result<Vec<RawMappingRow>, MappingCsvError> {
+    read_mapping_with(schema, bytes)
 }
 
 /// Reads a mapping file.
@@ -127,14 +130,7 @@ pub fn read_mapping_with(
             let value = record
                 .get(*at)
                 .map_or_else(String::new, |c| c.trim().to_owned());
-            row.set_cell(header, value.clone());
-            if !row
-                .extra
-                .iter()
-                .any(|(name, _)| name.eq_ignore_ascii_case(header))
-            {
-                row.extra.push((header.clone(), value));
-            }
+            row.set_extra(header, value);
         }
         rows.push(row);
     }
@@ -142,8 +138,11 @@ pub fn read_mapping_with(
 }
 
 /// Writes a mapping file against the current schema: see [`write_mapping_with`].
-pub fn write_mapping(rows: &[RawMappingRow]) -> Result<Vec<u8>, MappingCsvError> {
-    write_mapping_with(&MappingSchema::current(), rows)
+pub fn write_mapping(
+    schema: &MappingSchema,
+    rows: &[RawMappingRow],
+) -> Result<Vec<u8>, MappingCsvError> {
+    write_mapping_with(schema, rows)
 }
 
 /// Writes a mapping file: UTF-8 with a BOM (so Excel reads non-ASCII names right), comma-separated,
@@ -182,7 +181,7 @@ pub fn write_mapping_with_metadata(
         .iter()
         .map(|c| c.name.as_str())
         .collect();
-    let extras = extra_headers(&columns, rows);
+    let extras = extra_headers(schema, rows);
     writer.write_record(
         columns
             .iter()
@@ -242,13 +241,22 @@ pub fn read_export_metadata(bytes: &[u8]) -> Result<Option<ExportMetadata>, Mapp
 
 /// The extra columns of `rows`, each once, in the order they first appear; the schema's own
 /// columns (`known`) are not among them.
-fn extra_headers(known: &[&str], rows: &[RawMappingRow]) -> Vec<String> {
+fn extra_headers(schema: &MappingSchema, rows: &[RawMappingRow]) -> Vec<String> {
     let mut headers: Vec<String> = Vec::new();
-    for (header, _) in rows.iter().flat_map(|r| r.extra.iter()) {
-        let listed = known.iter().any(|k| k.eq_ignore_ascii_case(header))
-            || headers.iter().any(|h| h.eq_ignore_ascii_case(header));
-        if !listed {
-            headers.push(header.clone());
+    for row in rows {
+        for (header, _) in row
+            .extra
+            .iter()
+            .map(|(name, value)| (name, value))
+            .chain(row.cells.iter().filter(|(name, _)| !schema.knows(name)))
+        {
+            if schema.column(header, None).is_none()
+                && !headers
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(header))
+            {
+                headers.push(header.clone());
+            }
         }
     }
     headers
@@ -352,10 +360,10 @@ fn with_decimal_point(value: String) -> String {
     }
 }
 
-/// The header of a site-rules file.
+/// The header of a naming-rules file.
 const RULES_HEADER: [&str; 4] = ["tag contains", "means", "value", "status"];
 
-/// One stored site rule: what a tag containing a word means, and whether the engineer said to use
+/// One stored naming rule: what a tag containing a word means, and whether the engineer said to use
 /// it (`Confirmed`), is not sure (`Suggested`) or said no (`Ignore`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredRule {
@@ -365,7 +373,7 @@ pub struct StoredRule {
     pub status: MappingStatus,
 }
 
-/// Writes the site rules as CSV: `tag contains, means, value, status`, UTF-8 with a BOM, CRLF.
+/// Writes the naming rules as CSV: `tag contains, means, value, status`, UTF-8 with a BOM, CRLF.
 pub fn write_site_rules(rules: &[StoredRule]) -> Result<Vec<u8>, MappingCsvError> {
     let mut writer = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
@@ -384,7 +392,7 @@ pub fn write_site_rules(rules: &[StoredRule]) -> Result<Vec<u8>, MappingCsvError
         .map_err(|e| MappingCsvError::Csv(e.into_error().into()))
 }
 
-/// Reads a site-rules file written by [`write_site_rules`]. A line whose meaning or status is not
+/// Reads a naming-rules file written by [`write_site_rules`]. A line whose meaning or status is not
 /// one a rule can have is an error: nothing is applied on a guess.
 pub fn read_site_rules(bytes: &[u8]) -> Result<Vec<StoredRule>, MappingCsvError> {
     let bytes = bytes.strip_prefix(BOM).unwrap_or(bytes);
@@ -454,7 +462,11 @@ mod tests {
 
     #[test]
     fn header_in_any_order_and_case_with_unknown_columns() {
-        let rows = read_mapping(b"Notes,ADDRESS, Device \nhi,ns=3;s=A,plc\n").unwrap();
+        let rows = read_mapping(
+            &schema_fixture::schema(),
+            b"Notes,ADDRESS, Device \nhi,ns=3;s=A,plc\n",
+        )
+        .unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(
             (rows[0].device.as_str(), rows[0].address.as_str()),
@@ -465,45 +477,61 @@ mod tests {
 
     #[test]
     fn blank_rows_are_skipped_but_counted() {
-        let rows = read_mapping(b"device;address\r\n;\r\nplc;a\r\n;;\r\nplc;b\r\n").unwrap();
+        let rows = read_mapping(
+            &schema_fixture::schema(),
+            b"device;address\r\n;\r\nplc;a\r\n;;\r\nplc;b\r\n",
+        )
+        .unwrap();
         let numbers: Vec<usize> = rows.iter().map(|r| r.row).collect();
         assert_eq!(numbers, [3, 5]);
     }
 
     #[test]
     fn decimal_comma_only_when_not_comma_separated() {
-        let semi = read_mapping(b"device;address;min;max\nplc;a;-1,5;1e3\n").unwrap();
+        let semi = read_mapping(
+            &schema_fixture::schema(),
+            b"device;address;min;max\nplc;a;-1,5;1e3\n",
+        )
+        .unwrap();
         assert_eq!(
             (semi[0].min.as_str(), semi[0].max.as_str()),
             ("-1.5", "1e3")
         );
-        let comma = read_mapping(b"device,address,min,max\nplc,a,\"1,5\",abc\n").unwrap();
+        let comma = read_mapping(
+            &schema_fixture::schema(),
+            b"device,address,min,max\nplc,a,\"1,5\",abc\n",
+        )
+        .unwrap();
         assert_eq!(comma[0].min, "1,5");
     }
 
     #[test]
     fn errors_are_plain() {
-        let missing = read_mapping(b"device,site\nplc,x\n").unwrap_err();
+        let missing = read_mapping(&schema_fixture::schema(), b"device,site\nplc,x\n").unwrap_err();
         assert_eq!(missing.to_string(), "the header has no `address` column");
-        assert!(matches!(read_mapping(b"  \n"), Err(MappingCsvError::Empty)));
         assert!(matches!(
-            read_mapping(b"device,address\n\xE4,x\n"),
+            read_mapping(&schema_fixture::schema(), b"  \n"),
+            Err(MappingCsvError::Empty)
+        ));
+        assert!(matches!(
+            read_mapping(&schema_fixture::schema(), b"device,address\n\xE4,x\n"),
             Err(MappingCsvError::NotUtf8)
         ));
-        let twice = read_mapping(b"device,address,device\n").unwrap_err();
+        let twice =
+            read_mapping(&schema_fixture::schema(), b"device,address,device\n").unwrap_err();
         assert_eq!(twice.to_string(), "the header names column `device` twice");
         assert!(matches!(
-            read_mapping(b"device,address\n\"plc,a\n"),
+            read_mapping(&schema_fixture::schema(), b"device,address\n\"plc,a\n"),
             Err(MappingCsvError::UnclosedQuote)
         ));
     }
 
     #[test]
     fn written_file_has_bom_header_and_quotes_only_where_needed() {
-        let bytes = write_mapping(&[row("plc", "ns=3;s=A,B")]).unwrap();
+        let bytes = write_mapping(&schema_fixture::schema(), &[row("plc", "ns=3;s=A,B")]).unwrap();
         let text = String::from_utf8(bytes).unwrap();
         assert!(text.starts_with("\u{feff}kyubi_mapping_schema,1.1\r\ndevice,address,site,"));
-        let empty_cells = ",".repeat(MappingSchema::current().flat_columns().len() - 2);
+        let empty_cells = ",".repeat(schema_fixture::schema().flat_columns().len() - 2);
         assert!(text.ends_with(&format!("plc,\"ns=3;s=A,B\"{empty_cells}\r\n")));
     }
     #[test]
@@ -512,7 +540,7 @@ mod tests {
             base_digest: "a".repeat(64),
             captured_at: "2026-11-02 23:00 UTC".into(),
         };
-        let schema = MappingSchema::current();
+        let schema = schema_fixture::schema();
         for rows in [
             vec![],
             vec![RawMappingRow {
@@ -529,14 +557,23 @@ mod tests {
             );
             for input in [bytes.as_slice(), previous.as_bytes()] {
                 assert_eq!(read_export_metadata(input).unwrap(), Some(metadata.clone()));
-                assert_eq!(read_mapping(input).unwrap().len(), rows.len());
+                assert_eq!(
+                    read_mapping(&schema_fixture::schema(), input)
+                        .unwrap()
+                        .len(),
+                    rows.len()
+                );
             }
         }
         assert!(
-            read_export_metadata(&write_mapping(&[]).unwrap())
+            read_export_metadata(&write_mapping(&schema_fixture::schema(), &[]).unwrap())
                 .unwrap()
                 .is_none()
         );
         assert!(read_export_metadata(b"kyubi_mapping_schema,1.1,base_digest,none\r\n").is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

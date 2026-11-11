@@ -2,7 +2,6 @@
 use kyubi_context::mapping_review::ReviewSession;
 use kyubi_context::mapping_revision::ExportMetadata;
 use kyubi_context::mapping_rules::RawMappingRow;
-use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_context::mapping_workspace::*;
 use kyubi_context::ports::WorkspaceIo;
 use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
@@ -25,25 +24,29 @@ pub fn draft() -> MappingWorkspace {
     let rows = sources
         .iter()
         .enumerate()
-        .map(|(i, c)| RawMappingRow {
-            row: i + 2,
-            device: c.device.to_string(),
-            address: c.address.to_string(),
-            site: "pbg".into(),
-            area: "mixing".into(),
-            unit: if i < 2 { "u200" } else { "u300" }.into(),
-            equipment: if i == 0 { "TK-201温度" } else { "TK-201" }.into(),
-            signal: if i % 2 == 0 { "level" } else { "temperature" }.into(),
-            equipment_class: "tank".into(),
-            signal_property: if i % 2 == 0 { "level" } else { "temperature" }.into(),
-            confidence: if i % 2 == 0 { "High" } else { "Medium" }.into(),
-            confidence_reason: "Name and engineering metadata match".into(),
-            status: "suggested".into(),
-            ..Default::default()
+        .map(|(i, c)| {
+            RawMappingRow {
+                row: i + 2,
+                device: c.device.to_string(),
+                address: c.address.to_string(),
+                equipment: if i == 0 { "TK-201温度" } else { "TK-201" }.into(),
+                signal: if i % 2 == 0 { "level" } else { "temperature" }.into(),
+                equipment_class: "tank".into(),
+                signal_property: if i % 2 == 0 { "level" } else { "temperature" }.into(),
+                confidence: if i % 2 == 0 { "High" } else { "Medium" }.into(),
+                confidence_reason: "Name and engineering metadata match".into(),
+                status: "suggested".into(),
+                ..Default::default()
+            }
+            .with_cells([
+                ("site", "pbg".into()),
+                ("area", "mixing".into()),
+                ("unit", if i < 2 { "u200" } else { "u300" }.into()),
+            ])
         })
         .collect();
     MappingWorkspace::new(
-        ReviewSession::new(rows, vec![], MappingSchema::current()),
+        ReviewSession::new(rows, vec![], schema_fixture::schema()),
         sources,
         vec![],
         WorkspaceBase {
@@ -461,3 +464,6 @@ pub fn key(c: char) -> crossterm::event::KeyEvent {
         crossterm::event::KeyModifiers::NONE,
     )
 }
+
+#[path = "../../../kyubi-context/tests/support/schema.rs"]
+pub mod schema_fixture;

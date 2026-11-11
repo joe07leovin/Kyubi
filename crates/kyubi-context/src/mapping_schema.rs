@@ -7,7 +7,6 @@
 
 use std::fmt;
 
-use crate::mapping::BatchRole;
 use crate::mapping_rules::MappingStatus;
 
 /// The names of the columns that [`RawMappingRow`](crate::mapping_rules::RawMappingRow) has a
@@ -17,12 +16,6 @@ pub mod col {
     pub const DEVICE: &str = "device";
     /// The channel's address in `channels.toml`.
     pub const ADDRESS: &str = "address";
-    /// ISA-95 site.
-    pub const SITE: &str = "site";
-    /// ISA-95 area.
-    pub const AREA: &str = "area";
-    /// ISA-95 unit.
-    pub const UNIT: &str = "unit";
     /// The equipment's name.
     pub const EQUIPMENT: &str = "equipment";
     /// The equipment's ontology class.
@@ -41,8 +34,6 @@ pub mod col {
     pub const MIN: &str = "min";
     /// Upper end of the engineering range.
     pub const MAX: &str = "max";
-    /// The ISA-88 role of the tag.
-    pub const BATCH_ROLE: &str = "batch_role";
     /// Where the row stands in review.
     pub const STATUS: &str = "status";
     /// The variable's original browse name.
@@ -59,6 +50,24 @@ pub mod col {
     pub const CONFIDENCE_REASON: &str = "confidence_reason";
     /// `yes` when the tag was not found in the PLC the last time the mapping was exported.
     pub const NOT_FOUND: &str = "not_found";
+}
+
+/// Source identity and review evidence are not semantic edits, regardless of pack labels.
+pub(crate) fn semantic_field(name: &str) -> bool {
+    ![
+        col::DEVICE,
+        col::ADDRESS,
+        col::STATUS,
+        col::DISPLAY_NAME,
+        col::TAG_NAME,
+        col::REASON,
+        col::GUESSED,
+        col::CONFIDENCE,
+        col::CONFIDENCE_REASON,
+        col::NOT_FOUND,
+    ]
+    .iter()
+    .any(|reserved| name.eq_ignore_ascii_case(reserved))
 }
 
 /// The sheet of a workbook a column belongs to. A CSV file has one row per channel with the
@@ -93,101 +102,26 @@ pub enum AllowedSource {
     OntologyProperties,
     /// The values of [`MappingStatus`].
     MappingStatus,
-    /// The values of [`BatchRole`].
-    BatchRole,
+    /// The roles declared by the captured pack.
+    Roles,
 }
 
 impl AllowedSource {
     /// Whether a value outside the list is an error. The ontology lists are open: an unknown
     /// value is only a proposal (ADR 0009, decision 7).
     pub fn is_closed(self) -> bool {
-        matches!(self, Self::MappingStatus | Self::BatchRole)
-    }
-}
-
-/// An optional standard layer of the mapping (ADR 0009, "Standard layers"). Switched on per edge
-/// with `[edge] standards`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Standard {
-    /// ISA-95: the equipment hierarchy (area, process unit, equipment).
-    Isa95,
-    /// ISA-88: batch control (batch tags, per unit).
-    Isa88,
-    /// ISA-5.1: instrument tags and what they measure.
-    Isa51,
-}
-
-impl Standard {
-    /// Every standard, in the order the workbook groups them.
-    pub const ALL: [Self; 3] = [Self::Isa95, Self::Isa51, Self::Isa88];
-
-    /// The name used in `channels.toml`.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Isa95 => "isa95",
-            Self::Isa88 => "isa88",
-            Self::Isa51 => "isa51",
-        }
-    }
-
-    /// Reads a name from `channels.toml`, ignoring case.
-    pub fn parse(text: &str) -> Option<Self> {
-        match text.trim().to_ascii_lowercase().as_str() {
-            "isa95" => Some(Self::Isa95),
-            "isa88" => Some(Self::Isa88),
-            "isa51" => Some(Self::Isa51),
-            _ => None,
-        }
-    }
-}
-
-/// The standards that are switched on. The default is ISA-95 only.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Standards(Vec<Standard>);
-
-impl Standards {
-    /// The given standards, without repeats.
-    pub fn new(standards: impl IntoIterator<Item = Standard>) -> Self {
-        let mut list: Vec<Standard> = Vec::new();
-        for s in standards {
-            if !list.contains(&s) {
-                list.push(s);
-            }
-        }
-        list.sort();
-        Self(list)
-    }
-
-    /// Every standard on.
-    pub fn all() -> Self {
-        Self::new(Standard::ALL)
-    }
-
-    /// Whether `standard` is on.
-    pub fn has(&self, standard: Standard) -> bool {
-        self.0.contains(&standard)
-    }
-
-    /// Whether any of `standards` is on.
-    pub fn has_any(&self, standards: &[Standard]) -> bool {
-        standards.iter().any(|s| self.has(*s))
-    }
-}
-
-impl Default for Standards {
-    fn default() -> Self {
-        Self::new([Standard::Isa95])
+        matches!(self, Self::MappingStatus | Self::Roles)
     }
 }
 
 /// The colour group a column sits under in the workbook.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
-    /// Where the tag is: ISA-95.
+    /// Hierarchy location.
     Where,
     /// What it is: the signal, what it measures, its units and range.
     What,
-    /// Batch context: ISA-88.
+    /// Declared role context.
     Batch,
     /// The engineer's decision.
     Decide,
@@ -196,16 +130,6 @@ pub enum Group {
 }
 
 impl Group {
-    /// The standard that switches the group on; `None` for a group that is always shown.
-    pub const fn standard(self) -> Option<Standard> {
-        match self {
-            Self::Where => Some(Standard::Isa95),
-            Self::What => None,
-            Self::Batch => Some(Standard::Isa88),
-            Self::Decide | Self::Technical => None,
-        }
-    }
-
     /// The bar above the headers.
     pub const fn title(self) -> &'static str {
         match self {
@@ -225,22 +149,17 @@ pub enum Required {
     Never,
     /// Always required.
     Always,
-    /// Required when any of these standards is on.
-    IfAny(&'static [Standard]),
     /// Required by one of the pack identifiers in this declaration.
     Packs(Vec<String>),
 }
 
 impl Required {
     /// Whether the cell is required with `standards` on.
-    pub fn applies(&self, standards: &Standards) -> bool {
+    pub fn applies(&self, active: &std::collections::BTreeSet<String>) -> bool {
         match self {
             Self::Never => false,
             Self::Always => true,
-            Self::IfAny(list) => standards.has_any(list),
-            Self::Packs(list) => list
-                .iter()
-                .any(|id| standards.0.iter().any(|s| s.as_str() == id)),
+            Self::Packs(list) => list.iter().any(|id| active.contains(id)),
         }
     }
 }
@@ -405,11 +324,21 @@ pub struct MappingSchema {
     /// The version.
     pub version: SchemaVersion,
     columns: Vec<Column>,
-    standards: Standards,
+    known_fields: std::collections::BTreeSet<String>,
+    active: std::collections::BTreeSet<String>,
     roles: Vec<crate::schema_pack::Role>,
     path_fields: Vec<String>,
     segment_rule: Option<crate::schema_pack::SegmentRule>,
     role_field: Option<String>,
+    entity_fields: Vec<String>,
+    shared_fields: Vec<String>,
+    edit_fields: Vec<String>,
+    naming: std::collections::BTreeMap<String, String>,
+    presentation: std::collections::BTreeMap<String, String>,
+    summary: Vec<crate::schema_pack::SummaryColumn>,
+    summary_keys: Vec<String>,
+    review_columns: Vec<crate::schema_pack::ReviewColumn>,
+    defaults: std::collections::BTreeMap<String, String>,
 }
 
 impl MappingSchema {
@@ -418,27 +347,26 @@ impl MappingSchema {
     pub fn new(version: SchemaVersion, columns: Vec<Column>) -> Self {
         Self {
             version,
+            known_fields: columns
+                .iter()
+                .map(|column| column.name.to_ascii_lowercase())
+                .collect(),
             columns,
-            standards: Standards::all(),
+            active: Default::default(),
             roles: Vec::new(),
             path_fields: Vec::new(),
             segment_rule: None,
             role_field: None,
+            entity_fields: Vec::new(),
+            shared_fields: Vec::new(),
+            edit_fields: Vec::new(),
+            naming: Default::default(),
+            presentation: Default::default(),
+            summary: Vec::new(),
+            summary_keys: Vec::new(),
+            review_columns: Vec::new(),
+            defaults: Default::default(),
         }
-    }
-
-    /// Mapping-format metadata, stored as data. Active schemas are supplied by the composition root.
-    #[allow(
-        clippy::expect_used,
-        reason = "bundled format metadata is checked by the pack contract"
-    )]
-    pub fn current() -> Self {
-        let pack: crate::schema_pack::SchemaPack =
-            toml::from_str(include_str!("../../../context/schema/mapping-format.toml"))
-                .expect("valid bundled format metadata");
-        Self::from_columns(&pack.columns, &pack.roles, None)
-            .expect("valid bundled columns")
-            .bind(&pack)
     }
 
     /// Compile presentation data without selecting a standard by name.
@@ -449,20 +377,12 @@ impl MappingSchema {
     ) -> Result<Self, kyubi_core::context::ContextError> {
         let mut compiled = Vec::new();
         for column in columns {
-            let mut c = Column::try_from(column)?;
-            if let Some(active) = active {
-                c.required = if column.required_always
-                    || column.required_for.iter().any(|id| active.contains(id))
-                {
-                    Required::Always
-                } else {
-                    Required::Never
-                };
-            }
+            let c = Column::try_from(column)?;
             compiled.push(c);
         }
         let mut schema = Self::new(SchemaVersion::CURRENT, compiled);
         schema.roles = roles.to_vec();
+        schema.active = active.cloned().unwrap_or_default();
         Ok(schema)
     }
 
@@ -476,9 +396,140 @@ impl MappingSchema {
                 .map(|l| l.field.as_ref().unwrap_or(&l.id).clone())
                 .collect()
         });
+        self.known_fields.extend(
+            pack.columns
+                .iter()
+                .map(|column| column.name.to_ascii_lowercase()),
+        );
         self.segment_rule = pack.segment.clone();
         self.role_field = pack.role_field.clone();
+        self.entity_fields = if pack.entity_fields.is_empty() {
+            pack.levels
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .scan(false, |done, level| {
+                    if *done {
+                        return None;
+                    }
+                    *done = pack.owner_level.as_deref() == Some(level.id.as_str());
+                    Some(level.field.as_ref().unwrap_or(&level.id).clone())
+                })
+                .filter(|name| self.column(name, None).is_some())
+                .collect()
+        } else {
+            pack.entity_fields.clone()
+        };
+        self.shared_fields = if pack.shared_fields.is_empty() {
+            self.entity_fields.clone()
+        } else {
+            pack.shared_fields.clone()
+        };
+        self.edit_fields = if pack.edit_fields.is_empty() {
+            self.flat_columns()
+                .into_iter()
+                .filter(|column| !matches!(column.group, Group::Technical | Group::Decide))
+                .map(|column| column.name.clone())
+                .collect()
+        } else {
+            pack.edit_fields.clone()
+        };
+        let declared: std::collections::BTreeSet<_> = self
+            .columns
+            .iter()
+            .map(|column| column.name.clone())
+            .collect();
+        self.entity_fields.retain(|name| declared.contains(name));
+        self.shared_fields
+            .retain(|name| declared.contains(name) && semantic_field(name));
+        self.edit_fields
+            .retain(|name| declared.contains(name) && semantic_field(name));
+        self.naming = pack
+            .naming
+            .iter()
+            .filter(|(_, name)| declared.contains(*name) && semantic_field(name))
+            .map(|(key, name)| (key.clone(), name.clone()))
+            .collect();
+        self.presentation = pack.presentation.clone();
+        self.summary = pack.summary.clone();
+        self.summary_keys = pack.summary_keys.clone();
+        self.review_columns = pack.review_columns.clone();
+        self.review_columns
+            .retain(|column| declared.contains(&column.field));
         self
+    }
+    /// Captured context defaults, independent of any assumed level name.
+    #[must_use]
+    pub fn with_defaults(mut self, defaults: &std::collections::BTreeMap<String, String>) -> Self {
+        self.defaults = defaults.clone();
+        self
+    }
+    /// Context defaults captured by composition alongside the schema.
+    pub fn defaults(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.defaults
+    }
+    /// Ordered summary column descriptors.
+    pub fn summary(&self) -> &[crate::schema_pack::SummaryColumn] {
+        &self.summary
+    }
+    /// Device-qualified summary grouping fields.
+    pub fn summary_keys(&self) -> &[String] {
+        &self.summary_keys
+    }
+    /// Captured responsive review columns; empty permits a generic field-list fallback.
+    pub fn review_columns(&self) -> &[crate::schema_pack::ReviewColumn] {
+        &self.review_columns
+    }
+    /// Segment budget captured with this schema.
+    pub fn segment_limit(&self) -> Option<usize> {
+        self.segment_rule.as_ref().map(|rule| rule.max_bytes.get())
+    }
+    /// Declared hierarchy fields used to identify one owning entity.
+    pub fn entity_fields(&self) -> &[String] {
+        &self.entity_fields
+    }
+    /// Field containing an arbitrary declared role.
+    pub fn role_field(&self) -> Option<&str> {
+        self.role_field.as_deref()
+    }
+    /// Owning entity's display field, if declared.
+    pub fn owner_field(&self) -> Option<&str> {
+        self.entity_fields.last().map(String::as_str)
+    }
+    /// Innermost declared row component, for a labelled member column in read-only views.
+    pub fn member_field(&self) -> Option<&str> {
+        self.path_fields
+            .last()
+            .filter(|name| self.column(name, None).is_some())
+            .map(String::as_str)
+    }
+    /// Optional ontology classification field declared by the pack.
+    pub fn class_field(&self) -> Option<&str> {
+        self.columns
+            .iter()
+            .find(|column| column.allowed == AllowedSource::OntologyClasses)
+            .map(|column| column.name.as_str())
+    }
+    /// Shared fields permitted by this pack.
+    pub fn shared_fields(&self) -> &[String] {
+        &self.shared_fields
+    }
+    /// Editable fields permitted by this pack.
+    pub fn edit_fields(&self) -> &[String] {
+        &self.edit_fields
+    }
+    /// Naming result bindings; no bindings means no suggestions.
+    pub fn naming(&self) -> &std::collections::BTreeMap<String, String> {
+        &self.naming
+    }
+    /// Pack-defined operator label.
+    pub fn label<'a>(&'a self, name: &'a str) -> &'a str {
+        self.column(name, None)
+            .map_or(name, |column| column.header.as_str())
+    }
+    /// Pack-owned copy, absent in an unstructured schema.
+    pub fn text(&self, key: &str) -> &str {
+        self.presentation.get(key).map_or("", String::as_str)
     }
     /// Canonical comparison form, independent of any built-in level or role name.
     pub fn normalized(&self, name: &str, value: &str) -> String {
@@ -494,6 +545,12 @@ impl MappingSchema {
         {
             return crate::mapping_suggest::suggest_segment_with_limit(value, rule.max_bytes.get())
                 .unwrap_or_else(|| value.into());
+        }
+        if self
+            .column(name, None)
+            .is_some_and(|column| column.allowed == AllowedSource::OntologyClasses)
+        {
+            return value.to_lowercase();
         }
         if self
             .column(name, None)
@@ -527,30 +584,26 @@ impl MappingSchema {
     /// is the next free one.
     #[must_use]
     pub fn with_column(mut self, column: Column) -> Self {
+        self.known_fields.insert(column.name.to_ascii_lowercase());
         self.columns.push(column);
         self
     }
 
-    /// Whether `column` is shown with `standards` on: its group's standard is on, the group has
-    /// none (always shown), or a standard that is on requires it (ISA-88 alone still needs the
-    /// unit and the equipment).
-    pub fn is_shown(column: &Column, standards: &Standards) -> bool {
+    /// Whether an active pack enables or requires a column.
+    pub fn is_shown(column: &Column, active: &std::collections::BTreeSet<String>) -> bool {
         column.always_visible
-            || column
-                .enabled_for
-                .iter()
-                .any(|id| standards.0.iter().any(|s| s.as_str() == id))
-            || column.required.applies(standards)
+            || column.enabled_for.iter().any(|id| active.contains(id))
+            || column.required.applies(active)
     }
 
-    /// The same schema without the columns that `standards` leave out ([`Self::is_shown`]);
+    /// The same schema without the columns that inactive packs leave out ([`Self::is_shown`]);
     /// positions are closed up so the sheets have no holes.
     #[must_use]
-    pub fn for_standards(&self, standards: &Standards) -> Self {
+    pub fn for_packs(&self, active: &std::collections::BTreeSet<String>) -> Self {
         let mut kept: Vec<Column> = self
             .columns
             .iter()
-            .filter(|c| Self::is_shown(c, standards))
+            .filter(|c| Self::is_shown(c, active))
             .cloned()
             .collect();
         for sheet in [Sheet::Equipment, Sheet::Signals] {
@@ -567,20 +620,35 @@ impl MappingSchema {
             }
         }
         let mut schema = Self::new(self.version, kept);
-        schema.standards = standards.clone();
+        schema.active = active.clone();
+        schema.known_fields = self.known_fields.clone();
         schema.roles = self.roles.clone();
         schema.path_fields = self.path_fields.clone();
         schema.segment_rule = self.segment_rule.clone();
         schema.role_field = self.role_field.clone();
+        schema.entity_fields = self.entity_fields.clone();
+        schema.shared_fields = self.shared_fields.clone();
+        schema.edit_fields = self.edit_fields.clone();
+        schema.naming = self.naming.clone();
+        schema.presentation = self.presentation.clone();
+        schema.summary = self.summary.clone();
+        schema.summary_keys = self.summary_keys.clone();
+        schema.review_columns = self.review_columns.clone();
+        schema.defaults = self.defaults.clone();
         schema
     }
 
-    /// The standards this schema was cut to ([`Self::for_standards`]); all of them for the
-    /// uncut schema, so every required-when rule applies.
-    pub fn standards(&self) -> &Standards {
-        &self.standards
+    /// Active pack identifiers captured with this schema.
+    pub fn active(&self) -> &std::collections::BTreeSet<String> {
+        &self.active
     }
 
+    /// Whether any captured pack declares this field, including currently inactive columns.
+    pub fn knows(&self, name: &str) -> bool {
+        self.known_fields.contains(name)
+            || (name.bytes().any(|byte| byte.is_ascii_uppercase())
+                && self.known_fields.contains(&name.to_ascii_lowercase()))
+    }
     /// Every column, as listed.
     pub fn columns(&self) -> &[Column] {
         &self.columns
@@ -657,57 +725,6 @@ impl MappingStatus {
     }
 }
 
-impl BatchRole {
-    /// Every role, in the order they are listed.
-    pub const ALL: [Self; 7] = [
-        Self::None,
-        Self::BatchId,
-        Self::Recipe,
-        Self::Procedure,
-        Self::UnitProcedure,
-        Self::Operation,
-        Self::Phase,
-    ];
-
-    /// The name an engineer sees in the workbook's "Batch tag?" column; the CSV keeps
-    /// [`BatchRole::as_str`].
-    pub const fn display_name(self) -> &'static str {
-        match self {
-            Self::None => "None",
-            Self::BatchId => "Batch ID",
-            Self::Recipe => "Recipe",
-            Self::Procedure => "Procedure",
-            Self::UnitProcedure => "Unit procedure",
-            Self::Operation => "Operation",
-            Self::Phase => "Phase",
-        }
-    }
-
-    /// Reads a display name or the file's own code, ignoring case and extra spaces; `None` for
-    /// anything else. Empty is [`BatchRole::None`], as in the CSV.
-    pub fn parse_display(cell: &str) -> Option<Self> {
-        let words: Vec<&str> = cell.split_whitespace().collect();
-        let cell = words.join(" ");
-        Self::ALL
-            .into_iter()
-            .find(|r| r.display_name().eq_ignore_ascii_case(&cell))
-            .or_else(|| Self::parse(&cell.to_ascii_lowercase()))
-    }
-
-    /// What the role means, for the instructions and the list of allowed values.
-    pub const fn description(self) -> &'static str {
-        match self {
-            Self::None => "not a batch tag",
-            Self::BatchId => "the unit's current batch id",
-            Self::Recipe => "the current recipe",
-            Self::Procedure => "the current procedure",
-            Self::UnitProcedure => "the current unit procedure",
-            Self::Operation => "the current operation",
-            Self::Phase => "the current phase",
-        }
-    }
-}
-
 impl TryFrom<&crate::schema_pack::Column> for Column {
     type Error = kyubi_core::context::ContextError;
     fn try_from(c: &crate::schema_pack::Column) -> Result<Self, Self::Error> {
@@ -739,7 +756,7 @@ impl TryFrom<&crate::schema_pack::Column> for Column {
                 "OntologyClasses" => AllowedSource::OntologyClasses,
                 "OntologyProperties" => AllowedSource::OntologyProperties,
                 "MappingStatus" => AllowedSource::MappingStatus,
-                "BatchRole" => AllowedSource::BatchRole,
+                "Roles" => AllowedSource::Roles,
                 _ => return Err(bad()),
             },
             group: match c.group.as_str() {
@@ -767,7 +784,7 @@ mod tests {
 
     #[test]
     fn the_flat_columns_keep_the_order_of_the_csv_file() {
-        let schema = MappingSchema::current();
+        let schema = crate::test_schema::schema();
         let names: Vec<&str> = schema
             .flat_columns()
             .iter()
@@ -805,7 +822,7 @@ mod tests {
 
     #[test]
     fn each_sheet_lists_its_columns_in_order() {
-        let schema = MappingSchema::current();
+        let schema = crate::test_schema::schema();
         let names = |sheet| -> Vec<&str> {
             schema
                 .sheet_columns(sheet)
@@ -857,11 +874,10 @@ mod tests {
             assert_eq!(MappingStatus::parse(status.as_str()), Some(status));
             assert!(!status.description().is_empty());
         }
-        for role in BatchRole::ALL {
-            assert_eq!(BatchRole::parse_display(role.display_name()), Some(role));
-            assert_eq!(BatchRole::parse_display(role.as_str()), Some(role));
-            assert_eq!(BatchRole::parse(role.as_str()), Some(role));
-            assert!(!role.description().is_empty());
+        for role in crate::test_schema::schema().roles() {
+            assert!(!role.id.is_empty());
+            assert!(!role.label.is_empty());
+            assert!(!role.description.is_empty());
         }
     }
 
@@ -888,11 +904,11 @@ mod meta_tests {
 
     #[test]
     fn every_column_has_a_plain_header_and_a_group() {
-        for c in MappingSchema::current().columns() {
+        for c in crate::test_schema::schema().columns() {
             assert!(!c.header.is_empty(), "{}", c.name);
             assert_ne!(c.header, c.name.to_uppercase());
         }
-        let schema = MappingSchema::current();
+        let schema = crate::test_schema::schema();
         let header = |n| schema.column(n, None).unwrap().header.clone();
         assert_eq!(header("address"), "PLC tag");
         assert_eq!(header("status"), "Use it?");
@@ -901,11 +917,13 @@ mod meta_tests {
 
     #[test]
     fn required_follows_the_standards_that_are_on() {
-        let schema = MappingSchema::current();
-        let isa95 = Standards::default();
-        let isa51 = Standards::new([Standard::Isa51]);
-        let isa88 = Standards::new([Standard::Isa88]);
-        let req = |n: &str, s: &Standards| schema.column(n, None).unwrap().required.applies(s);
+        let schema = crate::test_schema::schema();
+        let isa95 = std::collections::BTreeSet::from(["isa95".to_owned()]);
+        let isa51 = std::collections::BTreeSet::from(["isa51".to_owned()]);
+        let isa88 = std::collections::BTreeSet::from(["isa88".to_owned()]);
+        let req = |n: &str, s: &std::collections::BTreeSet<String>| {
+            schema.column(n, None).unwrap().required.applies(s)
+        };
         for s in [&isa95, &isa51, &isa88] {
             assert!(req("address", s) && req("status", s));
         }
@@ -915,30 +933,47 @@ mod meta_tests {
     }
 
     #[test]
-    fn standards_parse_and_default_to_isa95() {
-        assert_eq!(Standards::default(), Standards::new([Standard::Isa95]));
-        assert_eq!(Standard::parse(" ISA88 "), Some(Standard::Isa88));
-        assert_eq!(Standard::parse("isa99"), None);
+    fn explicit_pack_selection_rejects_unknown_names() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema");
+        let catalog = crate::schema_pack::Catalog::load(
+            &folder,
+            std::num::NonZeroUsize::new(1_048_576).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            catalog
+                .select(&crate::schema_pack::Selection {
+                    packs: vec!["unknown".into()],
+                    ..Default::default()
+                })
+                .is_err()
+        );
     }
     #[test]
     fn only_the_groups_that_are_on_are_shown() {
-        let names = |standards: &Standards, sheet| -> Vec<String> {
-            MappingSchema::current()
-                .for_standards(standards)
+        let names = |standards: &std::collections::BTreeSet<String>, sheet| -> Vec<String> {
+            crate::test_schema::schema()
+                .for_packs(standards)
                 .sheet_columns(sheet)
                 .iter()
                 .map(|c| c.name.clone())
                 .collect()
         };
-        let isa95 = names(&Standards::default(), Sheet::Signals);
+        let isa95 = names(
+            &std::collections::BTreeSet::from(["isa95".to_owned()]),
+            Sheet::Signals,
+        );
         assert!(isa95.contains(&"signal".to_owned()));
         assert!(!isa95.contains(&"batch_role".to_owned()), "{isa95:?}");
-        let isa88 = names(&Standards::new([Standard::Isa88]), Sheet::Equipment);
+        let isa88 = names(
+            &std::collections::BTreeSet::from(["isa88".to_owned()]),
+            Sheet::Equipment,
+        );
         assert_eq!(
             isa88,
             ["site", "unit", "equipment", "display_name", "status"]
         );
-        let none = names(&Standards::new([]), Sheet::Signals);
+        let none = names(&std::collections::BTreeSet::new(), Sheet::Signals);
         assert!(none.contains(&"address".to_owned()) && none.contains(&"status".to_owned()));
         assert!(!none.contains(&"instrument_tag".to_owned()));
         assert!(
@@ -946,8 +981,8 @@ mod meta_tests {
             "Machine type is always shown"
         );
         // Positions are closed up.
-        let positions: Vec<u16> = MappingSchema::current()
-            .for_standards(&Standards::new([Standard::Isa51]))
+        let positions: Vec<u16> = crate::test_schema::schema()
+            .for_packs(&std::collections::BTreeSet::from(["isa51".to_owned()]))
             .sheet_columns(Sheet::Signals)
             .iter()
             .map(|c| c.position)

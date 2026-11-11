@@ -3,17 +3,17 @@ TEXT 160x50
                               Signal details   Left/Right tabs   Esc back─────────────────────────────────────────────────────────
                                Meaning  Source  Review
 
-                               TK-201温度 / level
+                               pbg/mixing/u200/tk-201/level
 
-                               Class           tank
-                               Measurement     level
-                               UoM             —
-                               Range           — to —
-                               Batch role      —
-
+                               Equipment       TK-201温度
+                               Signal          level
+                               Measures        level
+                               Eng. units      —
+                               Batch tag?      —
                                Site            pbg
                                Area            mixing
                                Process unit    u200
+                               Machine type    tank
 
 
 
@@ -64,16 +64,16 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 02:054-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 03:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 04:000-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-04:031-037 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-04:038-038 Reset/Reset/NONE
-04:039-039 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-04:040-040 Reset/Reset/NONE
-04:041-048 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-04:049-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+04:031-058 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+04:059-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 05:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 06:000-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 06:031-046 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
-06:047-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:047-053 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:054-054 Reset/Reset/NONE
+06:055-055 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+06:056-056 Reset/Reset/NONE
+06:057-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 07:000-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 07:031-046 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 07:047-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
@@ -86,7 +86,9 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 10:000-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 10:031-046 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 10:047-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-11:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:000-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+11:031-046 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
+11:047-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 12:000-030 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 12:031-046 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 12:047-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE

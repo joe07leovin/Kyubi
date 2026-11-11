@@ -2,16 +2,10 @@
 //! configured channels and returns every problem, each with its row and tag, in plain English.
 //! The export, the import and the later endpoint all apply these same rules.
 
-use std::collections::HashMap;
 use std::fmt;
 
-use crate::channel::{ChannelAddress, DeviceId, SourceChannel};
-use crate::mapping::{
-    BatchRole, ChannelMapping, EngineeringRange, Isa95Path, Isa95Segment, UnitOfMeasure,
-};
-use crate::mapping_asset::{AssetKey, normalise_machine_type, path_segment};
-use crate::mapping_schema::{MappingSchema, Standard, Standards, col};
-use crate::mapping_suggest::suggest_segment;
+use crate::mapping::UnitOfMeasure;
+use crate::mapping_schema::col;
 
 /// One row of a mapping file as read, before any checking: every cell is text, empty if missing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -22,12 +16,6 @@ pub struct RawMappingRow {
     pub device: String,
     /// `address` column.
     pub address: String,
-    /// `site` column.
-    pub site: String,
-    /// `area` column.
-    pub area: String,
-    /// `unit` column.
-    pub unit: String,
     /// `equipment` column.
     pub equipment: String,
     /// `signal` column.
@@ -40,8 +28,6 @@ pub struct RawMappingRow {
     pub min: String,
     /// `max` column.
     pub max: String,
-    /// `batch_role` column.
-    pub batch_role: String,
     /// `status` column: `suggested`, `confirmed` or `ignore`; see [`MappingStatus`].
     pub status: String,
     /// `display_name` column: the original browse name.
@@ -66,6 +52,8 @@ pub struct RawMappingRow {
     pub confidence: String,
     /// `confidence_reason` column: why, in plain words.
     pub confidence_reason: String,
+    /// Pack-named context cells; absent and empty declared cells have the same meaning.
+    pub cells: std::collections::BTreeMap<String, String>,
     /// Cells of columns this struct has no field for, as `(header, text)` in the file's order: a
     /// column the engineers added, or one the schema lists that is newer than this struct. Checks
     /// ignore them; writing puts them back (ADR 0009, "One schema").
@@ -73,6 +61,43 @@ pub struct RawMappingRow {
 }
 
 impl RawMappingRow {
+    /// Set arbitrary pack-declared cells without adding fields to this record type.
+    #[must_use]
+    pub fn with_cells<const N: usize>(mut self, cells: [(&str, String); N]) -> Self {
+        for (name, value) in cells {
+            self.set_cell(name, value);
+        }
+        self
+    }
+
+    /// Every retained value for neutral text search, including unknown file columns.
+    pub fn values(&self) -> impl Iterator<Item = &str> {
+        [
+            &self.device,
+            &self.address,
+            &self.equipment,
+            &self.signal,
+            &self.uom,
+            &self.uom_ucum,
+            &self.min,
+            &self.max,
+            &self.status,
+            &self.equipment_class,
+            &self.signal_property,
+            &self.display_name,
+            &self.tag_name,
+            &self.instrument_tag,
+            &self.reason,
+            &self.guessed,
+            &self.not_found,
+            &self.confidence,
+            &self.confidence_reason,
+        ]
+        .into_iter()
+        .map(String::as_str)
+        .chain(self.cells.values().map(String::as_str))
+        .chain(self.extra.iter().map(|(_, value)| value.as_str()))
+    }
     /// Adapter-supplied name, with exact raw address as the neutral fallback.
     pub fn source_name(&self) -> &str {
         if self.tag_name.is_empty() {
@@ -82,49 +107,90 @@ impl RawMappingRow {
         }
     }
 
-    /// The cell of column `name` (any case): a field of this struct, else an extra cell; empty if
-    /// the row has neither.
+    /// Read a named cell, case-insensitively, without imposing any hierarchy vocabulary.
     pub fn cell(&self, name: &str) -> &str {
-        match self.field(name) {
-            Some(value) => value,
-            None => self
-                .extra
-                .iter()
-                .find(|(header, _)| header.eq_ignore_ascii_case(name))
-                .map_or("", |(_, value)| value.as_str()),
+        if let Some(value) = self.field(name) {
+            return value;
         }
+        let key = if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            std::borrow::Cow::Owned(name.to_ascii_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(name)
+        };
+        self.cells
+            .get(key.as_ref())
+            .map(String::as_str)
+            .unwrap_or_else(|| {
+                self.extra
+                    .iter()
+                    .find(|(header, _)| header.eq_ignore_ascii_case(name))
+                    .map_or("", |(_, value)| value.as_str())
+            })
     }
 
-    /// Sets the cell of column `name`: the struct's field if it has one, else an extra cell,
-    /// added after the others or replacing the one of that header.
+    /// Set a declared context cell. Clearing it removes its canonical empty entry;
+    /// retained unknown file columns keep their header and original order.
     pub fn set_cell(&mut self, name: &str, value: String) {
-        match self.field_mut(name) {
-            Some(field) => *field = value,
-            None => match self
+        if let Some(field) = self.field_mut(name) {
+            *field = value.clone();
+            if let Some((_, existing)) = self
                 .extra
                 .iter_mut()
                 .find(|(header, _)| header.eq_ignore_ascii_case(name))
             {
-                Some((_, existing)) => *existing = value,
-                None => self.extra.push((name.to_owned(), value)),
-            },
+                *existing = value;
+            }
+            return;
+        }
+        if let Some((_, existing)) = self
+            .extra
+            .iter_mut()
+            .find(|(header, _)| header.eq_ignore_ascii_case(name))
+        {
+            *existing = value;
+            return;
+        }
+        let key = name.to_ascii_lowercase();
+        if value.is_empty() {
+            self.cells.remove(&key);
+        } else {
+            self.cells.insert(key, value);
+        }
+    }
+
+    /// Retain an unknown file column, including a blank value and its header's position.
+    /// A recognized technical field is populated too, so an inactive column never shadows data.
+    pub fn set_extra(&mut self, name: &str, value: String) {
+        if let Some(field) = self.field_mut(name) {
+            *field = value.clone();
+        }
+        self.cells.remove(&name.to_ascii_lowercase());
+        if let Some((_, existing)) = self
+            .extra
+            .iter_mut()
+            .find(|(header, _)| header.eq_ignore_ascii_case(name))
+        {
+            *existing = value;
+        } else {
+            self.extra.push((name.to_owned(), value));
         }
     }
 
     fn field(&self, name: &str) -> Option<&str> {
-        Some(match name.to_ascii_lowercase().as_str() {
+        let key = if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            std::borrow::Cow::Owned(name.to_ascii_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(name)
+        };
+        Some(match key.as_ref() {
             col::DEVICE => &self.device,
             col::ADDRESS => &self.address,
-            col::SITE => &self.site,
-            col::AREA => &self.area,
-            col::UNIT => &self.unit,
             col::EQUIPMENT => &self.equipment,
             col::SIGNAL => &self.signal,
             col::UOM => &self.uom,
             col::UOM_UCUM => &self.uom_ucum,
             col::MIN => &self.min,
             col::MAX => &self.max,
-            col::BATCH_ROLE => &self.batch_role,
             col::STATUS => &self.status,
             col::DISPLAY_NAME => &self.display_name,
             col::TAG_NAME => &self.tag_name,
@@ -141,19 +207,20 @@ impl RawMappingRow {
     }
 
     fn field_mut(&mut self, name: &str) -> Option<&mut String> {
-        Some(match name.to_ascii_lowercase().as_str() {
+        let key = if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            std::borrow::Cow::Owned(name.to_ascii_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(name)
+        };
+        Some(match key.as_ref() {
             col::DEVICE => &mut self.device,
             col::ADDRESS => &mut self.address,
-            col::SITE => &mut self.site,
-            col::AREA => &mut self.area,
-            col::UNIT => &mut self.unit,
             col::EQUIPMENT => &mut self.equipment,
             col::SIGNAL => &mut self.signal,
             col::UOM => &mut self.uom,
             col::UOM_UCUM => &mut self.uom_ucum,
             col::MIN => &mut self.min,
             col::MAX => &mut self.max,
-            col::BATCH_ROLE => &mut self.batch_role,
             col::STATUS => &mut self.status,
             col::DISPLAY_NAME => &mut self.display_name,
             col::TAG_NAME => &mut self.tag_name,
@@ -246,7 +313,7 @@ pub enum MappingProblemKind {
     },
     /// Two rows give the same asset different machine types.
     MachineTypeConflict {
-        /// The asset, `site/area/unit/equipment`, normalised.
+        /// The resolved owning entity, normalised.
         asset: String,
         /// This row's machine type.
         machine_type: String,
@@ -277,25 +344,6 @@ pub enum MappingProblemKind {
         min: f64,
         /// The upper end.
         max: f64,
-    },
-    /// The batch role is not one of the known roles.
-    UnknownBatchRole {
-        /// The text as written.
-        value: String,
-    },
-    /// A batch role is given but `unit` is empty.
-    BatchRoleNeedsUnit {
-        /// The role.
-        role: BatchRole,
-    },
-    /// The unit already has a tag with this role.
-    UnitRoleReused {
-        /// The unit's name.
-        unit: String,
-        /// The role.
-        role: BatchRole,
-        /// The earlier row.
-        first_row: usize,
     },
 }
 
@@ -372,23 +420,6 @@ impl fmt::Display for MappingProblemKind {
             }
             Self::RangeIncomplete => f.write_str("give both `min` and `max`, or neither."),
             Self::RangeInverted { min, max } => write!(f, "min {min} is above max {max}."),
-            Self::UnknownBatchRole { value } => write!(
-                f,
-                "batch role {value:?} is not known; use none, batch_id, recipe, procedure, \
-                 unit_procedure, operation or phase."
-            ),
-            Self::BatchRoleNeedsUnit { role } => {
-                write!(f, "batch role {role} needs a unit, and `unit` is empty.")
-            }
-            Self::UnitRoleReused {
-                unit,
-                role,
-                first_row,
-            } => write!(
-                f,
-                "unit {unit} already has a {role} tag (row {first_row}); \
-                 a unit has at most one tag per batch role."
-            ),
         }
     }
 }
@@ -416,609 +447,4 @@ pub(crate) fn ucum_well_formed(code: &str) -> bool {
         }
     }
     stack.is_empty()
-}
-
-/// Checks every row of a mapping file against the configured channels.
-///
-/// Returns the mappings if every row is valid, otherwise **every** problem, in row order, each
-/// naming its row and tag. Nothing is partly accepted. `enterprise` is the edge's enterprise
-/// (set once in `channels.toml`); `configured` are the channels of `channels.toml`.
-pub fn check_mapping(
-    standards: &Standards,
-    enterprise: &Isa95Segment,
-    configured: &[SourceChannel],
-    rows: &[RawMappingRow],
-) -> Result<Vec<ChannelMapping>, Vec<MappingProblem>> {
-    let mut problems = Vec::new();
-    let mut mappings = Vec::new();
-    let mut channels_seen: HashMap<(&str, &str), usize> = HashMap::new();
-    let mut paths_seen: HashMap<String, usize> = HashMap::new();
-    let mut roles_seen: HashMap<(String, String, String, BatchRole), usize> = HashMap::new();
-    // The first machine type each asset was given: (row, as written).
-    let mut types_seen: HashMap<AssetKey, (usize, &str)> = HashMap::new();
-    let schema = MappingSchema::current();
-    let required = |field: &str| {
-        schema
-            .column(field, None)
-            .is_some_and(|c| c.required.applies(standards))
-    };
-    let batch_on = standards.has(Standard::Isa88);
-
-    for raw in rows {
-        let before = problems.len();
-        let mut add = |kind| {
-            problems.push(MappingProblem {
-                row: raw.row,
-                device: raw.device.clone(),
-                address: raw.address.clone(),
-                kind,
-            });
-        };
-
-        // The channel: configured, and mapped at most once.
-        let mut channel_ok = true;
-        for (field, value) in [(col::DEVICE, &raw.device), (col::ADDRESS, &raw.address)] {
-            if value.is_empty() {
-                add(MappingProblemKind::Empty { field });
-                channel_ok = false;
-            }
-        }
-        if channel_ok {
-            let device_known = configured.iter().any(|c| c.device.as_str() == raw.device);
-            let channel_known = configured
-                .iter()
-                .any(|c| c.device.as_str() == raw.device && c.address.as_str() == raw.address);
-            if !device_known {
-                add(MappingProblemKind::DeviceNotConfigured {
-                    device: raw.device.clone(),
-                });
-            } else if !channel_known {
-                add(MappingProblemKind::ChannelNotConfigured);
-            } else if let Some(&first_row) =
-                channels_seen.get(&(raw.device.as_str(), raw.address.as_str()))
-            {
-                add(MappingProblemKind::ChannelReused { first_row });
-            } else {
-                channels_seen.insert((raw.device.as_str(), raw.address.as_str()), raw.row);
-            }
-        }
-
-        // The path parts. With a batch role, an empty unit is reported by the role instead.
-        // With ISA-88 off the batch column is not part of the file's meaning and is not read.
-        let role = if batch_on {
-            BatchRole::parse(raw.batch_role.trim())
-        } else {
-            Some(BatchRole::None)
-        };
-        let unit_empty_by_role = raw.unit.is_empty() && role.is_some_and(|r| r != BatchRole::None);
-        let mut parts: Vec<Option<Isa95Segment>> = Vec::new();
-        for (field, value) in [
-            (col::SITE, &raw.site),
-            (col::AREA, &raw.area),
-            (col::UNIT, &raw.unit),
-            (col::EQUIPMENT, &raw.equipment),
-            (col::SIGNAL, &raw.signal),
-        ] {
-            if value.is_empty() {
-                if required(field) && !(field == col::UNIT && unit_empty_by_role) {
-                    add(MappingProblemKind::Empty { field });
-                }
-                parts.push(None);
-                continue;
-            }
-            // Engineers type normal names (TK-201, Salts Area); the path form is made here.
-            match path_segment(value) {
-                Ok(seg) => parts.push(Some(seg)),
-                Err(_) => {
-                    add(MappingProblemKind::InvalidName {
-                        value: value.clone(),
-                        suggestion: suggest_segment(value),
-                    });
-                    parts.push(None);
-                }
-            }
-        }
-        // The ISA-95 path exists only with ISA-95 on; without it Kokonoe falls back to
-        // `edge/device/tag` (`ChannelMapping::topic`).
-        let path = match parts.as_slice() {
-            [
-                Some(site),
-                Some(area),
-                Some(unit),
-                Some(equipment),
-                Some(signal),
-            ] if standards.has(Standard::Isa95) => Some(Isa95Path::new(
-                enterprise.clone(),
-                site.clone(),
-                area.clone(),
-                unit.clone(),
-                equipment.clone(),
-                signal.clone(),
-            )),
-            _ => None,
-        };
-        if let Some(path) = &path {
-            match paths_seen.get(&path.to_string()) {
-                Some(&first_row) => add(MappingProblemKind::PathReused {
-                    path: path.to_string(),
-                    first_row,
-                }),
-                None => {
-                    paths_seen.insert(path.to_string(), raw.row);
-                }
-            }
-        }
-
-        // One asset, one machine type.
-        if let (Some(asset), false) = (AssetKey::of(raw), raw.equipment_class.trim().is_empty()) {
-            match types_seen.get(&asset) {
-                Some(&(first_row, first_type))
-                    if normalise_machine_type(first_type)
-                        != normalise_machine_type(&raw.equipment_class) =>
-                {
-                    add(MappingProblemKind::MachineTypeConflict {
-                        asset: asset.to_string(),
-                        machine_type: raw.equipment_class.trim().to_owned(),
-                        first_type: first_type.trim().to_owned(),
-                        first_row,
-                    });
-                }
-                Some(_) => {}
-                None => {
-                    types_seen.insert(asset, (raw.row, raw.equipment_class.as_str()));
-                }
-            }
-        }
-
-        // Unit of measure.
-        let uom = if raw.uom.is_empty() {
-            None
-        } else {
-            match UnitOfMeasure::new(raw.uom.as_str()) {
-                Ok(u) => Some(u),
-                Err(_) => {
-                    add(MappingProblemKind::UomTooLong);
-                    None
-                }
-            }
-        };
-        if !raw.uom_ucum.is_empty() && !ucum_well_formed(&raw.uom_ucum) {
-            add(MappingProblemKind::UcumMalformed {
-                value: raw.uom_ucum.clone(),
-            });
-        }
-
-        // Range.
-        let mut ends = [None, None];
-        let mut unparsable = false;
-        for (i, (field, value)) in [(col::MIN, &raw.min), (col::MAX, &raw.max)]
-            .into_iter()
-            .enumerate()
-        {
-            if value.is_empty() {
-                continue;
-            }
-            match value.trim().parse::<f64>() {
-                Ok(n) if n.is_finite() => ends[i] = Some(n),
-                _ => {
-                    unparsable = true;
-                    add(MappingProblemKind::NotANumber {
-                        field,
-                        value: value.clone(),
-                    });
-                }
-            }
-        }
-        let range = match ends {
-            [Some(min), Some(max)] => match EngineeringRange::new(min, max) {
-                Ok(r) => Some(r),
-                Err(_) => {
-                    add(MappingProblemKind::RangeInverted { min, max });
-                    None
-                }
-            },
-            _ => {
-                if !unparsable && raw.min.is_empty() != raw.max.is_empty() {
-                    add(MappingProblemKind::RangeIncomplete);
-                }
-                None
-            }
-        };
-
-        // Batch role: known, needs a unit, one tag per role and unit.
-        let batch_role = match role {
-            Some(r) => r,
-            None => {
-                add(MappingProblemKind::UnknownBatchRole {
-                    value: raw.batch_role.clone(),
-                });
-                BatchRole::None
-            }
-        };
-        if batch_role != BatchRole::None {
-            if unit_empty_by_role {
-                add(MappingProblemKind::BatchRoleNeedsUnit { role: batch_role });
-            } else if let [site, area, Some(unit), ..] = parts.as_slice() {
-                let text = |p: &Option<Isa95Segment>| {
-                    p.as_ref().map_or_else(String::new, ToString::to_string)
-                };
-                let key = (text(site), text(area), unit.to_string(), batch_role);
-                match roles_seen.get(&key) {
-                    Some(&first_row) => add(MappingProblemKind::UnitRoleReused {
-                        unit: unit.to_string(),
-                        role: batch_role,
-                        first_row,
-                    }),
-                    None => {
-                        roles_seen.insert(key, raw.row);
-                    }
-                }
-            }
-        }
-
-        if problems.len() == before
-            && let (Ok(device), Ok(address)) = (
-                DeviceId::new(raw.device.as_str()),
-                ChannelAddress::new(raw.address.as_str()),
-            )
-        {
-            mappings.push(ChannelMapping {
-                device,
-                address,
-                path: path.map(Into::into),
-                display_name: None,
-                uom,
-                uom_ucum: (!raw.uom_ucum.is_empty()).then(|| raw.uom_ucum.clone()),
-                range,
-                batch_role: batch_role.to_string(),
-            });
-        }
-    }
-
-    if problems.is_empty() {
-        Ok(mappings)
-    } else {
-        Err(problems)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::channel::PayloadEncoding;
-
-    fn channel(device: &str, address: &str) -> SourceChannel {
-        SourceChannel {
-            device: DeviceId::new(device).unwrap(),
-            adapter: "fixture-a".into(),
-            address: ChannelAddress::new(address).unwrap(),
-            encoding: PayloadEncoding::Bytes,
-        }
-    }
-
-    fn configured() -> Vec<SourceChannel> {
-        [
-            "ns=3;s=TK201.Level",
-            "ns=3;s=TK201.Temp",
-            "ns=3;s=TK202.Level",
-            "ns=3;s=FT301.Flow",
-            "ns=3;s=U200.BatchId",
-            "ns=3;s=U200.Phase",
-            "ns=3;s=U200.Phase2",
-        ]
-        .into_iter()
-        .map(|a| channel("plc-salts-01", a))
-        .collect()
-    }
-
-    fn row(n: usize, address: &str, unit: &str, equipment: &str, signal: &str) -> RawMappingRow {
-        RawMappingRow {
-            row: n,
-            device: "plc-salts-01".into(),
-            address: address.into(),
-            site: "pbg".into(),
-            area: "salts".into(),
-            unit: unit.into(),
-            equipment: equipment.into(),
-            signal: signal.into(),
-            ..RawMappingRow::default()
-        }
-    }
-
-    fn messages(rows: &[RawMappingRow]) -> Vec<String> {
-        let enterprise = Isa95Segment::new("gis").unwrap();
-        match check_mapping(&Standards::all(), &enterprise, &configured(), rows) {
-            Ok(_) => Vec::new(),
-            Err(p) => p.iter().map(ToString::to_string).collect(),
-        }
-    }
-
-    #[test]
-    fn a_valid_file_has_no_problems_and_yields_mappings() {
-        let enterprise = Isa95Segment::new("gis").unwrap();
-        let rows = [
-            row(2, "ns=3;s=TK201.Level", "u200", "tk-201", "level"),
-            row(3, "ns=3;s=TK201.Temp", "u200", "tk-201", "temp"),
-        ];
-        let got = check_mapping(&Standards::all(), &enterprise, &configured(), &rows).unwrap();
-        assert_eq!(got.len(), 2);
-        assert_eq!(
-            got[0].path.as_ref().unwrap().to_string(),
-            "gis/pbg/salts/u200/tk-201/level"
-        );
-    }
-
-    fn typed(n: usize, address: &str, equipment: &str, class: &str) -> RawMappingRow {
-        RawMappingRow {
-            equipment_class: class.into(),
-            ..row(n, address, "u200", equipment, &format!("signal-{n}"))
-        }
-    }
-
-    #[test]
-    fn one_asset_with_two_machine_types_is_an_error_naming_both_rows() {
-        let rows = [
-            typed(2, "ns=3;s=TK201.Level", "tk-201", "tank"),
-            typed(3, "ns=3;s=TK201.Temp", "TK 201", "pump"),
-        ];
-        assert_eq!(
-            messages(&rows),
-            [
-                "row 3 (plc-salts-01, ns=3;s=TK201.Temp): machine type \"pump\" conflicts with \"tank\" on row 2 for the same asset pbg/salts/u200/tk-201."
-            ]
-        );
-    }
-
-    #[test]
-    fn the_same_machine_type_in_other_spelling_or_blank_is_no_conflict() {
-        let rows = [
-            typed(2, "ns=3;s=TK201.Level", "tk-201", "tank"),
-            typed(3, "ns=3;s=TK201.Temp", "TK 201", " Tank "),
-            typed(4, "ns=3;s=U200.Phase", "tk-201", ""),
-        ];
-        assert!(messages(&rows).is_empty());
-    }
-
-    #[test]
-    fn the_same_equipment_name_in_another_unit_is_another_asset() {
-        let mut other = typed(3, "ns=3;s=TK201.Temp", "tk-201", "pump");
-        other.unit = "u300".into();
-        let rows = [typed(2, "ns=3;s=TK201.Level", "tk-201", "tank"), other];
-        assert!(messages(&rows).is_empty());
-    }
-
-    #[test]
-    fn empty_unit() {
-        let r = row(14, "ns=3;s=TK201.Level", "", "tk-201", "level");
-        assert_eq!(
-            messages(&[r]),
-            ["row 14 (plc-salts-01, ns=3;s=TK201.Level): `unit` is empty."]
-        );
-    }
-
-    #[test]
-    fn names_are_normalised_so_engineers_type_them_as_they_write_them() {
-        let r = row(15, "ns=3;s=TK201.Temp", "U200", "TK 201", "temp");
-        assert_eq!(messages(&[r]), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_name_with_nothing_to_suggest_has_no_example() {
-        let r = row(2, "ns=3;s=TK201.Temp", "u200", "!!", "temp");
-        assert_eq!(
-            messages(&[r]),
-            [
-                "row 2 (plc-salts-01, ns=3;s=TK201.Temp): \"!!\" cannot be used as a name; \
-              use letters, digits and dashes."
-            ]
-        );
-    }
-
-    #[test]
-    fn reused_path() {
-        let rows = [
-            row(14, "ns=3;s=TK201.Level", "u200", "tk-201", "level"),
-            row(22, "ns=3;s=TK202.Level", "u200", "tk-201", "level"),
-        ];
-        assert_eq!(
-            messages(&rows),
-            ["row 22 (plc-salts-01, ns=3;s=TK202.Level): the path \
-                 gis/pbg/salts/u200/tk-201/level is also used by row 14; each path must be unique."]
-        );
-    }
-
-    #[test]
-    fn inverted_range() {
-        let mut r = row(30, "ns=3;s=FT301.Flow", "u300", "ft-301", "flow");
-        r.min = "50".into();
-        r.max = "10".into();
-        assert_eq!(
-            messages(&[r]),
-            ["row 30 (plc-salts-01, ns=3;s=FT301.Flow): min 50 is above max 10."]
-        );
-    }
-
-    #[test]
-    fn batch_role_without_unit() {
-        let mut r = row(41, "ns=3;s=U200.BatchId", "", "u200", "batch-id");
-        r.batch_role = "batch_id".into();
-        assert_eq!(
-            messages(&[r]),
-            [
-                "row 41 (plc-salts-01, ns=3;s=U200.BatchId): batch role batch_id needs a unit, \
-              and `unit` is empty."
-            ]
-        );
-    }
-
-    #[test]
-    fn one_tag_per_role_and_unit() {
-        let mut a = row(38, "ns=3;s=U200.Phase", "u200", "u200", "phase");
-        a.batch_role = "phase".into();
-        let mut b = row(42, "ns=3;s=U200.Phase2", "u200", "u200", "phase-2");
-        b.batch_role = "phase".into();
-        assert_eq!(
-            messages(&[a, b]),
-            [
-                "row 42 (plc-salts-01, ns=3;s=U200.Phase2): unit u200 already has a phase tag \
-              (row 38); a unit has at most one tag per batch role."
-            ]
-        );
-    }
-
-    #[test]
-    fn channel_not_configured() {
-        let r = row(57, "ns=3;s=Old.Tag", "u200", "old", "tag");
-        assert_eq!(
-            messages(&[r]),
-            ["row 57 (plc-salts-01, ns=3;s=Old.Tag): this channel is not in channels.toml."]
-        );
-    }
-
-    #[test]
-    fn device_not_configured_and_channel_mapped_twice() {
-        let mut a = row(2, "ns=3;s=TK201.Level", "u200", "tk-201", "level");
-        a.device = "plc-x".into();
-        let b = row(3, "ns=3;s=TK201.Level", "u200", "tk-201", "level3");
-        let c = row(4, "ns=3;s=TK201.Level", "u200", "tk-201", "level2");
-        assert_eq!(
-            messages(&[a, b, c]),
-            [
-                "row 2 (plc-x, ns=3;s=TK201.Level): device \"plc-x\" is not in channels.toml.",
-                "row 4 (plc-salts-01, ns=3;s=TK201.Level): this channel is also mapped by row 3; \
-                 a channel is mapped at most once."
-            ]
-        );
-    }
-
-    #[test]
-    fn every_problem_in_a_row_is_reported() {
-        let mut r = row(9, "ns=3;s=TK201.Level", "", "", "level");
-        r.min = "abc".into();
-        r.batch_role = "step".into();
-        assert_eq!(messages(&[r]).len(), 4);
-    }
-
-    #[test]
-    fn uom_ucum_and_incomplete_range() {
-        let mut r = row(2, "ns=3;s=TK201.Level", "u200", "tk-201", "level");
-        r.uom = "x".repeat(33);
-        r.uom_ucum = "m 3/h".into();
-        r.min = "1".into();
-        assert_eq!(
-            messages(&[r]),
-            [
-                "row 2 (plc-salts-01, ns=3;s=TK201.Level): `uom` is longer than 32 characters.",
-                "row 2 (plc-salts-01, ns=3;s=TK201.Level): `uom_ucum` \"m 3/h\" is not a \
-                 well-formed UCUM code (no spaces, balanced brackets).",
-                "row 2 (plc-salts-01, ns=3;s=TK201.Level): give both `min` and `max`, or neither."
-            ]
-        );
-    }
-
-    #[test]
-    fn ucum_codes() {
-        for ok in ["m3/h", "Cel", "[psi]", "{count}/s", "10*3/L"] {
-            assert!(ucum_well_formed(ok), "{ok}");
-        }
-        for bad in ["m 3", "[psi", "a)", "°C"] {
-            assert!(!ucum_well_formed(bad), "{bad}");
-        }
-    }
-
-    fn with(standards: &[crate::Standard], rows: &[RawMappingRow]) -> Vec<String> {
-        let enterprise = Isa95Segment::new("gis").unwrap();
-        match check_mapping(
-            &Standards::new(standards.iter().copied()),
-            &enterprise,
-            &configured(),
-            rows,
-        ) {
-            Ok(_) => Vec::new(),
-            Err(p) => p.iter().map(ToString::to_string).collect(),
-        }
-    }
-
-    fn bare(n: usize, address: &str) -> RawMappingRow {
-        RawMappingRow {
-            row: n,
-            device: "plc-salts-01".into(),
-            address: address.into(),
-            ..RawMappingRow::default()
-        }
-    }
-
-    #[test]
-    fn only_the_plc_tag_is_always_required() {
-        use crate::Standard::Isa51;
-        let r = bare(2, "ns=3;s=TK201.Level");
-        assert!(with(&[Isa51], std::slice::from_ref(&r)).is_empty());
-        let mut no_tag = bare(3, "");
-        no_tag.device.clear();
-        assert_eq!(with(&[Isa51], &[no_tag]).len(), 2);
-    }
-
-    #[test]
-    fn equipment_is_required_with_isa95_or_isa88_but_area_only_with_isa95() {
-        use crate::Standard::{Isa88, Isa95};
-        let r = bare(2, "ns=3;s=TK201.Level");
-        let isa88 = with(&[Isa88], std::slice::from_ref(&r));
-        assert_eq!(isa88.len(), 2, "{isa88:?}"); // unit and equipment
-        assert!(isa88.iter().all(|m| !m.contains("`area`")));
-        let isa95 = with(&[Isa95], &[r]);
-        assert_eq!(isa95.len(), 5, "{isa95:?}"); // site, area, unit, equipment, signal
-    }
-
-    #[test]
-    fn batch_roles_are_read_only_with_isa88() {
-        use crate::Standard::{Isa51, Isa88};
-        let mut r = row(2, "ns=3;s=U200.Phase", "", "u200", "phase");
-        r.batch_role = "phase".into();
-        assert_eq!(with(&[Isa88], std::slice::from_ref(&r)).len(), 1); // needs a unit
-        r.batch_role = "nonsense".into();
-        assert!(with(&[Isa51], std::slice::from_ref(&r)).is_empty());
-    }
-
-    #[test]
-    fn without_isa95_there_is_no_path_and_the_topic_falls_back_to_edge_device_tag() {
-        use crate::Standard::Isa51;
-        let enterprise = Isa95Segment::new("gis").unwrap();
-        let rows = [bare(2, "ns=3;s=TK201.Level")];
-        let got =
-            check_mapping(&Standards::new([Isa51]), &enterprise, &configured(), &rows).unwrap();
-        assert_eq!(got[0].path, None);
-        let edge = crate::EdgeId::new("edge-7").unwrap();
-        assert_eq!(
-            got[0].topic(&edge, Some("TK201.Level")),
-            "edge-7/plc-salts-01/tk201-level"
-        );
-        let full = check_mapping(
-            &Standards::all(),
-            &enterprise,
-            &configured(),
-            &[row(2, "ns=3;s=TK201.Level", "u200", "tk-201", "level")],
-        )
-        .unwrap();
-        assert_eq!(
-            full[0].topic(&edge, Some("TK201.Level")),
-            "gis/pbg/salts/u200/tk-201/level"
-        );
-    }
-}
-
-#[cfg(test)]
-mod source_name_tests {
-    use super::*;
-    #[test]
-    fn name_is_adapter_supplied_or_the_exact_address() {
-        let mut row = RawMappingRow {
-            address: "nsu=plant;s=Pump.Speed".into(),
-            ..Default::default()
-        };
-        assert_eq!(row.source_name(), row.address);
-        row.display_name = "A human label".into();
-        assert_eq!(row.source_name(), row.address);
-        row.tag_name = "Pump speed".into();
-        assert_eq!(row.source_name(), "Pump speed");
-    }
 }

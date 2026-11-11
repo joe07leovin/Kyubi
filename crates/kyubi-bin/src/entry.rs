@@ -372,3 +372,7 @@ mod credential_tests;
 #[cfg(test)]
 #[path = "../tests/support/context_fixture.rs"]
 mod context_fixture;
+
+#[cfg(test)]
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

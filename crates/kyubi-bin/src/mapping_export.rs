@@ -12,6 +12,8 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
+use crate::schema_fixture;
 use anyhow::{Context as _, anyhow};
 use kyubi_context::mapping_ontology::check_ontology;
 use kyubi_context::mapping_prefill::{Known, SiteRule, propose_rules};
@@ -19,6 +21,7 @@ use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_core::adapter_capabilities::BrowseFactory;
 use kyubi_core::discovery::{BrowseSnapshot, BrowseVariable, EngineeringProperties};
+
 #[cfg(test)]
 use kyubi_mapping_csv::read_mapping;
 use kyubi_mapping_csv::{StoredRule, read_site_rules, write_mapping, write_site_rules};
@@ -53,10 +56,11 @@ pub fn run(
         Some(path) => {
             let data = read_state_context(&schema, path)?;
             if let Some(export) = &data.export {
-                let csv = write_mapping(&data.rows)?;
-                crate::mapping_commit::check_base(&store, &export.base_digest, &csv)?;
+                let csv = write_mapping(&schema, &data.rows)?;
+                crate::mapping_commit::check_base(&schema, &store, &export.base_digest, &csv)?;
             } else if base_digest != "none"
-                && crate::mapping_commit::digest_of(&write_mapping(&data.rows)?) != base_digest
+                && crate::mapping_commit::digest_of(&write_mapping(&schema, &data.rows)?)
+                    != base_digest
             {
                 return Err(anyhow!(
                     "cannot stamp a current base onto an unprotected older draft; re-export to a new file without --keep"
@@ -118,10 +122,16 @@ pub fn run(
         .collect();
     let configured = crate::mapping_import::configured_channels(&channels, args.demo_plant)?;
     crate::adapter_names::Names::new(&configured).supply(&mut existing);
-    let known = Known::from_rows(&existing);
+    let known = Known::from_rows(&existing, &schema);
     let every_rule: Vec<SiteRule> = rule_lines.iter().map(|l| l.rule.clone()).collect();
-    let proposals = propose_rules(&existing, &every_rule);
-    let suggest = Suggest::new(&rules, &known, &ontology, report.limits_reached.is_empty());
+    let proposals = propose_rules(&existing, &every_rule, &schema);
+    let suggest = Suggest::new(
+        &rules,
+        &known,
+        &ontology,
+        report.limits_reached.is_empty(),
+        &schema,
+    );
     let mut merged = merge(
         existing,
         &device_id,
@@ -132,7 +142,7 @@ pub fn run(
     );
     for row in &mut merged.rows {
         for (field, value) in channels.context.defaults() {
-            if row.cell(field).is_empty() {
+            if schema.column(field, None).is_some() && row.cell(field).is_empty() {
                 row.set_cell(field, value.clone());
             }
         }
@@ -562,6 +572,7 @@ pub(crate) fn workspace_rows(
     properties: &HashMap<String, EngineeringProperties>,
     existing: Vec<RawMappingRow>,
     rules: &[RuleLine],
+    schema: &MappingSchema,
 ) -> Vec<RawMappingRow> {
     let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
     let confirmed: Vec<SiteRule> = rules
@@ -569,7 +580,7 @@ pub(crate) fn workspace_rows(
         .filter(|r| r.status == MappingStatus::Confirmed)
         .map(|r| r.rule.clone())
         .collect();
-    let known = Known::from_rows(&existing);
+    let known = Known::from_rows(&existing, schema);
     merge(
         existing,
         device,
@@ -581,6 +592,7 @@ pub(crate) fn workspace_rows(
             &known,
             &ontology,
             report.limits_reached.is_empty(),
+            schema,
         ),
     )
     .rows
@@ -589,7 +601,6 @@ pub(crate) fn workspace_rows(
 #[cfg(test)]
 mod tests {
     use kyubi_context::mapping_ontology::Ontology;
-    use kyubi_context::mapping_schema::Standards;
     use kyubi_core::adapter_capabilities::BrowseIssue;
     use kyubi_core::{EngineeringRange, PayloadEncoding, UnitOfMeasure};
     use kyubi_mapping_xlsx::write_xlsx;
@@ -603,9 +614,12 @@ mod tests {
 
     static KNOWN: std::sync::LazyLock<Known> = std::sync::LazyLock::new(Known::default);
 
+    static SCHEMA: std::sync::LazyLock<MappingSchema> =
+        std::sync::LazyLock::new(schema_fixture::schema);
+
     fn suggest() -> Suggest<'static> {
         Suggest {
-            site: "pbg",
+            schema: &SCHEMA,
             rules: &[],
             known: &KNOWN,
             complete: true,
@@ -708,7 +722,13 @@ mod tests {
         let row = &merged.rows[0];
         assert_eq!(row.device, "fixture-source");
         assert_eq!(row.address, format!("nsu={PLC};s=StepUp"));
-        let parts = [&row.signal, &row.equipment, &row.unit, &row.area, &row.site];
+        let parts = [
+            row.signal.as_str(),
+            row.equipment.as_str(),
+            row.cell("unit"),
+            row.cell("area"),
+            row.cell("site"),
+        ];
         // Site from config; unit and area not guessed from folders that do not look like them.
         assert_eq!(parts, ["step-up", "Basic", "", "", "pbg"]);
         assert_eq!(row.status, "suggested");
@@ -729,10 +749,10 @@ mod tests {
         );
         let row = &merged.rows[1];
         assert_eq!(row.signal, "lonely");
-        for part in [&row.equipment, &row.unit, &row.area] {
+        for part in [row.equipment.as_str(), row.cell("unit"), row.cell("area")] {
             assert_eq!(part, "");
         }
-        assert_eq!(row.batch_role, "");
+        assert_eq!(row.cell("batch_role"), "");
     }
 
     #[test]
@@ -817,12 +837,11 @@ mod tests {
         let confirmed = RawMappingRow {
             address: "nsu=elsewhere;s=Other".into(),
             equipment: "tk-201".into(),
-            unit: "u200".into(),
-            area: "old-area".into(),
             status: "confirmed".into(),
             ..RawMappingRow::default()
-        };
-        let known = Known::from_rows(std::slice::from_ref(&confirmed));
+        }
+        .with_cells([("unit", "u200".into()), ("area", "old-area".into())]);
+        let known = Known::from_rows(std::slice::from_ref(&confirmed), &schema_fixture::schema());
         let suggest = Suggest {
             rules: &rules,
             known: &known,
@@ -831,9 +850,10 @@ mod tests {
         let tags = [variable("TK201_Temp", &["Salz", "TK201_Temp"])];
         let merged = merge(vec![confirmed], "d", &tags, &[], &HashMap::new(), &suggest);
         let row = &merged.rows[1];
-        assert_eq!(row.unit, "u200", "from the confirmed row");
+        assert_eq!(row.cell("unit"), "u200", "from the confirmed row");
         assert_eq!(
-            row.area, "salts",
+            row.cell("area"),
+            "salts",
             "the site's rule wins over the confirmed row"
         );
         assert_eq!(merged.rows[0].guessed, "", "a confirmed row is left alone");
@@ -883,13 +903,15 @@ mod tests {
             row: 2,
             device: "fixture-source".to_owned(),
             address: format!("nsu={PLC};s=StepUp"),
-            site: "gis".to_owned(),
-            unit: "u200".to_owned(),
             signal: "level".to_owned(),
             uom: "m".to_owned(),
-            batch_role: "phase".to_owned(),
             ..RawMappingRow::default()
-        };
+        }
+        .with_cells([
+            ("site", "gis".to_owned()),
+            ("unit", "u200".to_owned()),
+            ("batch_role", "phase".to_owned()),
+        ]);
         let other_device = RawMappingRow {
             row: 3,
             device: "plc-b".to_owned(),
@@ -926,8 +948,6 @@ mod tests {
         let stale = RawMappingRow {
             device: "fixture-source".to_owned(),
             address: format!("nsu={PLC};s=StepUp"),
-            area: "Salts Area".to_owned(),
-            unit: "U200".to_owned(),
             equipment: "TK-201".to_owned(),
             equipment_class: "tank".to_owned(),
             signal: "level".to_owned(),
@@ -937,7 +957,11 @@ mod tests {
             confidence: "Low".to_owned(),
             confidence_reason: "No known pattern matched for: Area.".to_owned(),
             ..RawMappingRow::default()
-        };
+        }
+        .with_cells([
+            ("area", "Salts Area".to_owned()),
+            ("unit", "U200".to_owned()),
+        ]);
         let merged = merge(
             vec![stale.clone()],
             "fixture-source",
@@ -953,7 +977,10 @@ mod tests {
             "{}",
             row.confidence_reason
         );
-        assert_eq!((&row.area, &row.status), (&stale.area, &stale.status));
+        assert_eq!(
+            (row.cell("area"), &row.status),
+            (stale.cell("area"), &stale.status)
+        );
     }
 
     #[test]
@@ -961,13 +988,15 @@ mod tests {
         let confirmed = RawMappingRow {
             device: "fixture-source".to_owned(),
             address: format!("nsu={PLC};s=Other"),
-            area: "Salts Area".to_owned(),
-            unit: "U200".to_owned(),
             equipment: "Basic".to_owned(),
             equipment_class: "tank".to_owned(),
             status: "confirmed".to_owned(),
             ..RawMappingRow::default()
-        };
+        }
+        .with_cells([
+            ("area", "Salts Area".to_owned()),
+            ("unit", "U200".to_owned()),
+        ]);
         let merged = merge(
             vec![confirmed],
             "fixture-source",
@@ -978,7 +1007,10 @@ mod tests {
         );
         let added = &merged.rows[1];
         assert_eq!(added.equipment, "Basic");
-        assert_eq!((&*added.area, &*added.unit), ("Salts Area", "U200"));
+        assert_eq!(
+            (added.cell("area"), added.cell("unit")),
+            ("Salts Area", "U200")
+        );
         assert_eq!(added.equipment_class, "tank");
         assert!(added.is_guess("area") && added.is_guess("equipment_class"));
         assert_eq!(added.status, "suggested");
@@ -1060,8 +1092,8 @@ mod tests {
         let tank = find("TK-201.LT-201");
         assert_eq!(
             (
-                tank.area.as_str(),
-                tank.unit.as_str(),
+                tank.cell("area"),
+                tank.cell("unit"),
                 tank.equipment.as_str()
             ),
             ("Salts Area", "U200", "TK-201")
@@ -1125,7 +1157,7 @@ mod tests {
             ("CurrentPhase", "phase"),
         ] {
             let row = find(tail);
-            assert_eq!((row.batch_role.as_str(), row.unit.as_str()), (role, "U300"));
+            assert_eq!((row.cell("batch_role"), row.cell("unit")), (role, "U300"));
             assert_eq!(row.equipment, "", "a unit is not a machine");
         }
         // Spares and diagnostics stay Not sure, with "Suggest No: …" in Note; never No.
@@ -1165,7 +1197,11 @@ mod tests {
             &properties,
             &suggest(),
         );
-        let schema = MappingSchema::current().for_standards(&Standards::all());
+        let schema = schema_fixture::schema().for_packs(&std::collections::BTreeSet::from([
+            "isa95".to_owned(),
+            "isa88".to_owned(),
+            "isa51".to_owned(),
+        ]));
         let allowed = crate::ontology::allowed_values(None);
         let bytes = kyubi_mapping_xlsx::write_workbook(
             &schema,
@@ -1183,16 +1219,16 @@ mod tests {
             assert_eq!(
                 (
                     &a.address,
-                    &a.area,
-                    &a.unit,
+                    &a.cell("area"),
+                    &a.cell("unit"),
                     &a.equipment,
                     &a.signal,
                     &a.signal_property
                 ),
                 (
                     &b.address,
-                    &b.area,
-                    &b.unit,
+                    &b.cell("area"),
+                    &b.cell("unit"),
                     &b.equipment,
                     &b.signal,
                     &b.signal_property
@@ -1240,9 +1276,13 @@ mod tests {
         assert!(row.reason.contains("Read access denied"), "{}", row.reason);
         assert_eq!(merged.not_listed.len(), 1);
         assert!(merged.not_listed[0].contains("opaque-folder"));
-        let bytes = write_mapping(&merged.rows).unwrap();
+        let bytes = write_mapping(&schema_fixture::schema(), &merged.rows).unwrap();
         assert_eq!(
-            read_mapping(&bytes).unwrap().last().unwrap().reason,
+            read_mapping(&schema_fixture::schema(), &bytes)
+                .unwrap()
+                .last()
+                .unwrap()
+                .reason,
             row.reason
         );
     }
@@ -1257,9 +1297,9 @@ mod tests {
             &HashMap::new(),
             &suggest(),
         );
-        let bytes = write_mapping(&first.rows).unwrap();
+        let bytes = write_mapping(&schema_fixture::schema(), &first.rows).unwrap();
         let second = merge(
-            read_mapping(&bytes).unwrap(),
+            read_mapping(&schema_fixture::schema(), &bytes).unwrap(),
             "fixture-source",
             &found(),
             &[],
@@ -1267,7 +1307,10 @@ mod tests {
             &suggest(),
         );
         assert_eq!((second.added, second.kept), (0, 2));
-        assert_eq!(write_mapping(&second.rows).unwrap(), bytes);
+        assert_eq!(
+            write_mapping(&schema_fixture::schema(), &second.rows).unwrap(),
+            bytes
+        );
     }
 
     fn export_args(out: Option<&str>, format: Option<MappingFormat>) -> MappingExportArgs {
@@ -1302,23 +1345,30 @@ mod tests {
         let edited = RawMappingRow {
             device: "d".into(),
             address: "nsu=urn:x;s=Tank1.Level".into(),
-            site: "pbg".into(),
-            area: "salts".into(),
-            unit: "u200".into(),
             equipment: "tk-201".into(),
             signal: "level".into(),
             status: "confirmed".into(),
             equipment_class: "tank".into(),
             signal_property: "level".into(),
             ..RawMappingRow::default()
-        };
+        }
+        .with_cells([
+            ("site", "pbg".into()),
+            ("area", "salts".into()),
+            ("unit", "u200".into()),
+        ]);
         let allowed = crate::ontology::allowed_values(None);
         std::fs::write(
             &path,
-            write_xlsx(std::slice::from_ref(&edited), &allowed).unwrap(),
+            write_xlsx(
+                &schema_fixture::schema(),
+                std::slice::from_ref(&edited),
+                &allowed,
+            )
+            .unwrap(),
         )
         .unwrap();
-        let mut read = read_state(&MappingSchema::current(), &path).unwrap().0;
+        let mut read = read_state(&schema_fixture::schema(), &path).unwrap().0;
         assert_eq!(read.len(), 1);
         read[0].row = 0;
         assert_eq!(read, std::slice::from_ref(&edited));
@@ -1342,11 +1392,12 @@ mod tests {
         for (name, bytes) in [
             (
                 "m.csv",
-                write_mapping(std::slice::from_ref(&edited)).unwrap(),
+                write_mapping(&schema_fixture::schema(), std::slice::from_ref(&edited)).unwrap(),
             ),
             (
                 "m.xlsx",
                 write_xlsx(
+                    &schema_fixture::schema(),
                     std::slice::from_ref(&edited),
                     &crate::ontology::allowed_values(None),
                 )
@@ -1356,7 +1407,7 @@ mod tests {
             let path = dir.path().join(name);
             std::fs::write(&path, bytes).unwrap();
             let merged = merge(
-                read_state(&MappingSchema::current(), &path).unwrap().0,
+                read_state(&schema_fixture::schema(), &path).unwrap().0,
                 "d",
                 &[],
                 &[],
@@ -1369,13 +1420,18 @@ mod tests {
                 "{name}"
             );
             let again = if name.ends_with("csv") {
-                write_mapping(&merged.rows).unwrap()
+                write_mapping(&schema_fixture::schema(), &merged.rows).unwrap()
             } else {
-                write_xlsx(&merged.rows, &crate::ontology::allowed_values(None)).unwrap()
+                write_xlsx(
+                    &schema_fixture::schema(),
+                    &merged.rows,
+                    &crate::ontology::allowed_values(None),
+                )
+                .unwrap()
             };
             std::fs::write(&path, again).unwrap();
             assert_eq!(
-                read_state(&MappingSchema::current(), &path).unwrap().0[0].cell("Plant note"),
+                read_state(&schema_fixture::schema(), &path).unwrap().0[0].cell("Plant note"),
                 "check the span"
             );
         }

@@ -75,17 +75,19 @@ fn legacy(dir: &Path) {
         row: 2,
         device: "d".into(),
         address: "ns=3;s=TK201.Level".into(),
-        site: "pbg".into(),
-        area: "salts".into(),
-        unit: "u200".into(),
         equipment: "tk-201".into(),
         equipment_class: "tank".into(),
         signal: "level".into(),
         signal_property: "level".into(),
         status: "confirmed".into(),
         ..RawMappingRow::default()
-    };
-    let csv = kyubi_mapping_csv::write_mapping(&[row]).unwrap();
+    }
+    .with_cells([
+        ("site", "pbg".into()),
+        ("area", "salts".into()),
+        ("unit", "u200".into()),
+    ]);
+    let csv = kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &[row]).unwrap();
     std::fs::write(dir.join("cfg/mapping.csv"), csv).unwrap();
     std::fs::write(dir.join("cfg/ontology-proposals.jsonl"), "").unwrap();
 }
@@ -154,3 +156,6 @@ fn state_migrate_moves_the_legacy_files_once_and_is_explicit() {
     assert!(again.status.success(), "{again:?}");
     assert_unchanged(dir.path(), &before, &["state", "migrate"]);
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

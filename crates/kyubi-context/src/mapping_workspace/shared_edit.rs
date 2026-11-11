@@ -46,6 +46,9 @@ impl SharedEditPlan {
 /// Preview errors never partially change a draft.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum SharedEditError {
+    /// The captured pack does not grant bulk editing for this field.
+    #[error("field is not bulk-editable in the active schema")]
+    UnknownField,
     /// A bulk action requires explicit target selection.
     #[error("select signals before editing shared fields")]
     EmptySelection,
@@ -73,7 +76,16 @@ impl MappingWorkspace {
         }
         let mut fields = BTreeSet::new();
         for change in &changes {
-            if !fields.insert(change.field) {
+            if !self
+                .review
+                .schema()
+                .shared_fields()
+                .iter()
+                .any(|name| name == change.field.column())
+            {
+                return Err(SharedEditError::UnknownField);
+            }
+            if !fields.insert(change.field.column()) {
                 return Err(SharedEditError::DuplicateField);
             }
             if matches!(&change.edit,FieldEdit::Set(value) if value.trim().is_empty()) {

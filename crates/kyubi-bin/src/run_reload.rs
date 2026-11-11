@@ -614,6 +614,9 @@ pub(crate) async fn serve(
 }
 
 #[cfg(test)]
+use crate::schema_fixture;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use kyubi_context::mapping_rules::RawMappingRow;
@@ -932,19 +935,23 @@ log_dir={:?}
         (dir, watch)
     }
     fn mapping(watch: &Watch, signal: &str) {
-        let rows = vec![RawMappingRow {
-            row: 2,
-            device: "plc".into(),
-            address: "sensor-a".into(),
-            site: "pbg".into(),
-            area: "mixing".into(),
-            unit: "u200".into(),
-            equipment: "tk-201".into(),
-            signal: signal.into(),
-            status: "confirmed".into(),
-            ..Default::default()
-        }];
-        let bytes = kyubi_mapping_csv::write_mapping(&rows).unwrap();
+        let rows = vec![
+            RawMappingRow {
+                row: 2,
+                device: "plc".into(),
+                address: "sensor-a".into(),
+                equipment: "tk-201".into(),
+                signal: signal.into(),
+                status: "confirmed".into(),
+                ..Default::default()
+            }
+            .with_cells([
+                ("site", "pbg".into()),
+                ("area", "mixing".into()),
+                ("unit", "u200".into()),
+            ]),
+        ];
+        let bytes = kyubi_mapping_csv::write_mapping(&schema_fixture::schema(), &rows).unwrap();
         crate::mapping_bundle::store(&watch.store, &bytes, None).unwrap();
     }
     #[test]

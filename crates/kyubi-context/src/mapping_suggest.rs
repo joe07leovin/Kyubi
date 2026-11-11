@@ -1,14 +1,12 @@
 //! Suggested ISA-95 parts from a browse path (ADR 0009, "Export"). Pure: the export adapter browses
 //! the device and hands the names in; nothing is invented when the tree is too shallow.
 
-use crate::mapping::Isa95Segment;
-
 /// One suggested part: a valid segment, and the original browse name it came from (kept as the
 /// display name).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SuggestedPart {
     /// The valid segment.
-    pub segment: Isa95Segment,
+    pub segment: String,
     /// The browse name before it was turned into a segment.
     pub original: String,
 }
@@ -31,7 +29,7 @@ pub struct SuggestedParts {
 /// Suggests the parts for a variable from its browse names, root first, the variable last
 /// (without the `Objects` root). A child's name loses its parent's name as a prefix
 /// (`ScalarStaticMass` / `ScalarStaticMassBoolean` gives `boolean`).
-pub fn suggest_parts<S: AsRef<str>>(browse_path: &[S]) -> SuggestedParts {
+pub fn suggest_parts<S: AsRef<str>>(browse_path: &[S], max_bytes: usize) -> SuggestedParts {
     let names: Vec<&str> = browse_path.iter().map(AsRef::as_ref).collect();
     let count = names.len();
     // The part `nearest` places up from the variable (0 is the variable itself).
@@ -45,7 +43,7 @@ pub fn suggest_parts<S: AsRef<str>>(browse_path: &[S]) -> SuggestedParts {
             .and_then(|p| strip_parent_prefix(original, p))
             .unwrap_or(original);
         Some(SuggestedPart {
-            segment: Isa95Segment::new(suggest_segment(text)?).ok()?,
+            segment: suggest_segment_with_limit(text, max_bytes)?,
             original: original.to_owned(),
         })
     };
@@ -107,7 +105,7 @@ pub fn looks_like_area(name: &str) -> bool {
 /// letters transliterated (`ä` → `ae`, `ø` → `oe`), other characters become `-`, runs of `-`
 /// collapse, ends are trimmed. `None` if nothing is left.
 pub fn suggest_segment(text: &str) -> Option<String> {
-    suggest_segment_with_limit(text, Isa95Segment::MAX_LEN)
+    suggest_segment_with_limit(text, usize::MAX)
 }
 /// Apply the existing normalization with the segment budget supplied by the selected pack.
 pub fn suggest_segment_with_limit(text: &str, max_bytes: usize) -> Option<String> {
@@ -206,7 +204,7 @@ mod tests {
     use super::*;
 
     fn parts(path: &[&str]) -> [Option<String>; 4] {
-        let p = suggest_parts(path);
+        let p = suggest_parts(path, 64);
         [p.signal, p.equipment, p.unit, p.area].map(|x| x.map(|x| x.segment.to_string()))
     }
 
@@ -275,7 +273,7 @@ mod tests {
 
     #[test]
     fn non_ascii_names_are_transliterated_and_the_original_kept() {
-        let p = suggest_parts(&["Unit 1", "Größe", "Øl Tank"]);
+        let p = suggest_parts(&["Unit 1", "Größe", "Øl Tank"], 64);
         assert_eq!(p.signal.as_ref().unwrap().segment.as_str(), "oel-tank");
         assert_eq!(p.signal.unwrap().original, "Øl Tank");
         assert_eq!(p.equipment.unwrap().segment.as_str(), "groesse");
@@ -313,6 +311,12 @@ mod tests {
         assert_eq!(suggest_segment("  --a__b.c--  "), s("a-b-c"));
         assert_eq!(suggest_segment("!!"), None);
         let long = format!("{}-{}", "a".repeat(63), "b");
-        assert_eq!(suggest_segment(&long), s(&"a".repeat(63)));
+        assert_eq!(
+            suggest_segment_with_limit(
+                &long,
+                crate::test_schema::schema().segment_limit().unwrap()
+            ),
+            s(&"a".repeat(63))
+        );
     }
 }

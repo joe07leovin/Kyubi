@@ -1,29 +1,32 @@
 //! Versioned workspace extension; existing workbook cells keep their vocabulary.
 #![allow(clippy::unwrap_used)]
 use kyubi_context::mapping_rules::RawMappingRow;
-use kyubi_context::mapping_schema::MappingSchema;
 use kyubi_mapping_xlsx::workspace::{CollectionChoice, WorkspaceBook};
 use kyubi_mapping_xlsx::{AllowedValues, WorkbookData, read_workbook, write_workbook};
 fn data() -> WorkbookData {
     WorkbookData {
-        rows: vec![RawMappingRow {
-            row: 2,
-            device: "plc".into(),
-            address: "nsu=urn:line;s=A".into(),
-            site: "pbg".into(),
-            area: "mixing".into(),
-            unit: "u200".into(),
-            equipment: "tk-201".into(),
-            signal: "level".into(),
-            status: "suggested".into(),
-            ..Default::default()
-        }],
+        rows: vec![
+            RawMappingRow {
+                row: 2,
+                device: "plc".into(),
+                address: "nsu=urn:line;s=A".into(),
+                equipment: "tk-201".into(),
+                signal: "level".into(),
+                status: "suggested".into(),
+                ..Default::default()
+            }
+            .with_cells([
+                ("site", "pbg".into()),
+                ("area", "mixing".into()),
+                ("unit", "u200".into()),
+            ]),
+        ],
         ..Default::default()
     }
 }
 #[test]
 fn workspace_extension_roundtrips_large_unicode_context_without_changing_legacy_books() {
-    let schema = MappingSchema::current();
+    let schema = schema_fixture::schema();
     let allowed = AllowedValues::default();
     let mut data = data();
     let legacy = write_workbook(&schema, &data, &allowed).unwrap();
@@ -55,7 +58,7 @@ fn invalid_or_duplicate_collection_decisions_cannot_be_written_as_valid_workspac
         collection: vec![],
     };
     data.workspace = Some(book.clone());
-    assert!(write_workbook(&MappingSchema::current(), &data, &AllowedValues::default()).is_err());
+    assert!(write_workbook(&schema_fixture::schema(), &data, &AllowedValues::default()).is_err());
     book.collection = vec![
         CollectionChoice {
             device: "plc".into(),
@@ -65,5 +68,8 @@ fn invalid_or_duplicate_collection_decisions_cannot_be_written_as_valid_workspac
         2
     ];
     data.workspace = Some(book);
-    assert!(write_workbook(&MappingSchema::current(), &data, &AllowedValues::default()).is_err());
+    assert!(write_workbook(&schema_fixture::schema(), &data, &AllowedValues::default()).is_err());
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

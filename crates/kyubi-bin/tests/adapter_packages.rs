@@ -565,7 +565,7 @@ fn workspace_source_settings_require_exact_review(root: &Path) {
     fs::write(
         &mapping,
         kyubi_mapping_csv::write_mapping_with_metadata(
-            &kyubi_context::mapping_schema::MappingSchema::current(),
+            &schema_fixture::schema(),
             &[],
             Some(&kyubi_context::mapping_revision::ExportMetadata {
                 base_digest: opening("Mapping base: "),
@@ -826,3 +826,6 @@ fn installed_destination_uses_existing_review_test_apply_and_export_without_engi
         .contains("stale")
     );
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

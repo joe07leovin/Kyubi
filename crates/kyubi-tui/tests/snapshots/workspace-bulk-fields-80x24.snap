@@ -13,7 +13,7 @@ TEXT 80x24
  │                                                                            │
  │ Equipment       Set                 opc-simulator                          │
  │                                                                            │
- │ Class           Keep unchanged      tank                                   │
+ │ Machine type    Keep unchanged      tank                                   │
  │                                                                            │
  │                                                                            │
  │  [ Preview changes ]   F2                                                  │
@@ -114,8 +114,8 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 14:000-000 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 14:001-001 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 14:002-002 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-14:003-007 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
-14:008-018 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+14:003-014 Rgb(144, 188, 255)/Rgb(15, 23, 40)/BOLD
+14:015-018 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 14:019-032 Rgb(147, 160, 180)/Rgb(15, 23, 40)/DIM
 14:033-077 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 14:078-078 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE

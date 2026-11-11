@@ -1,9 +1,7 @@
 //! Committed TestBackend snapshots include both text and every cell's style.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use kyubi_context::{
-    mapping_review::ReviewSession, mapping_rules::RawMappingRow, mapping_schema::MappingSchema,
-};
+use kyubi_context::{mapping_review::ReviewSession, mapping_rules::RawMappingRow};
 use kyubi_tui::{App, app::Screen, render::plain_text};
 use ratatui::{
     Terminal,
@@ -25,14 +23,11 @@ fn app() -> App {
     ]
     .into_iter()
     .enumerate()
-    .map(
-        |(i, (status, conf, equipment, signal, area))| RawMappingRow {
+    .map(|(i, (status, conf, equipment, signal, area))| {
+        RawMappingRow {
             row: i + 1,
             device: "PLC1".into(),
             address: format!("nsu=urn:plant;s={equipment}.{signal}"),
-            site: "Site1".into(),
-            area: area.into(),
-            unit: "u200".into(),
             equipment: equipment.into(),
             signal: signal.into(),
             status: status.into(),
@@ -41,10 +36,15 @@ fn app() -> App {
             confidence_reason: "Name and unit match".into(),
             reason: "Pattern match".into(),
             ..RawMappingRow::default()
-        },
-    )
+        }
+        .with_cells([
+            ("site", "Site1".into()),
+            ("area", area.into()),
+            ("unit", "u200".into()),
+        ])
+    })
     .collect();
-    let mut app = App::new(ReviewSession::new(rows, vec![], MappingSchema::current()));
+    let mut app = App::new(ReviewSession::new(rows, vec![], schema_fixture::schema()));
     app.ctx.draft_path = PathBuf::from("plant-review.csv");
     app.no_color = false;
     app.utf8 = true;
@@ -68,7 +68,7 @@ fn committed_list_filter_help_and_monochrome_snapshots() {
                     draft_status: Some(kyubi_context::mapping_rules::MappingStatus::Suggested),
                     draft_confidence: None,
                     draft_equipment: String::new(),
-                    draft_area: "salts".into(),
+                    draft_cells: vec![("area".into(), "salts".into())],
                     draft_text: String::new(),
                     field: 0,
                 };
@@ -304,3 +304,40 @@ fn resizing_empty_filters_and_diagnostics_remain_readable() {
             .unwrap()
     );
 }
+
+#[test]
+fn review_column_labels_and_responsive_visibility_come_from_the_captured_pack() {
+    use kyubi_context::schema_pack::ReviewColumn;
+    use std::num::NonZeroUsize;
+    let mut app = app();
+    let mut pack = schema_fixture::engine(&["isa95"]).pack;
+    pack.review_columns = vec![
+        ReviewColumn {
+            field: "equipment".into(),
+            header: "Owning machine".into(),
+            width: NonZeroUsize::new(20).unwrap(),
+            wide: false,
+        },
+        ReviewColumn {
+            field: "signal".into(),
+            header: "Observed point".into(),
+            width: NonZeroUsize::new(20).unwrap(),
+            wide: true,
+        },
+    ];
+    let rows = app
+        .session
+        .entries()
+        .iter()
+        .map(|entry| entry.row.clone())
+        .collect();
+    app.session = ReviewSession::new(rows, vec![], schema_fixture::schema().bind(&pack));
+    let small = plain_text(&render(&mut app, 80, 24));
+    assert!(small.contains("Owning machine") && small.contains("TK-201"));
+    assert!(!small.contains("Observed point"));
+    let wide = plain_text(&render(&mut app, 160, 50));
+    assert!(wide.contains("Owning machine") && wide.contains("Observed point"));
+}
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

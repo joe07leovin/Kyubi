@@ -1,3 +1,17 @@
+review_columns = [
+  { field = "equipment", header = "Equipment", width = 20 },
+  { field = "signal", header = "Signal", width = 20 },
+  { field = "area", header = "Area", width = 18 },
+  { field = "unit", header = "Process unit", width = 16 },
+  { field = "equipment_class", header = "Class", width = 18, wide = true },
+  { field = "site", header = "Site", width = 16, wide = true },
+  { field = "uom", header = "UoM", width = 10, wide = true },
+]
+summary_keys = ["site", "equipment"]
+entity_fields = ["site", "area", "unit", "equipment"]
+shared_fields = ["site", "area", "unit", "equipment", "equipment_class"]
+edit_fields = ["equipment", "signal", "signal_property", "uom", "batch_role", "site", "area", "unit", "equipment_class"]
+naming = { site = "site", area = "area", unit = "unit", equipment = "equipment", signal = "signal", equipment_class = "equipment_class", signal_property = "signal_property", uom = "uom", batch_role = "batch_role" }
 id = "isa95-isa88"
 extends = ["isa95", "isa88"]
 topic_template = "{enterprise}/{site}/{area}/{unit}/{equipment}/{signal}"
@@ -262,7 +276,7 @@ position = 10
 width = 16
 description = "the part this tag plays for its unit's batch. A unit has at most one tag per part."
 kind = "Enum"
-allowed = "BatchRole"
+allowed = "Roles"
 group = "Batch"
 header = "Batch tag?"
 example = "phase"
@@ -462,3 +476,57 @@ enabled_for = ["isa95", "isa51", "isa88"]
 required_always = false
 required_for = []
 order = 25
+
+[[summary]]
+header = "Equipment"
+kind = "cell"
+width = 20.0
+field = "equipment"
+[[summary]]
+header = "Area"
+kind = "cell"
+width = 18.0
+field = "area"
+[[summary]]
+header = "Process unit"
+kind = "cell"
+width = 16.0
+field = "unit"
+[[summary]]
+header = "Machine type"
+kind = "cell"
+width = 16.0
+field = "equipment_class"
+[[summary]]
+header = "Signals"
+kind = "count"
+width = 10.0
+[[summary]]
+header = "Confidence of its signals"
+kind = "confidence"
+width = 30.0
+[[summary]]
+header = "Use it?"
+kind = "answer"
+width = 12.0
+[[summary]]
+header = "Site"
+kind = "cell"
+width = 12.0
+field = "site"
+[[summary]]
+header = "Device"
+kind = "device"
+width = 16.0
+[[summary]]
+header = "Check"
+kind = "check"
+width = 34.0
+
+[presentation]
+confidence_help = "Confidence is how complete the export's suggestion is, not proof it is right. High means every part (area, process unit, equipment, machine type, signal, measures) was filled from a known pattern and the PLC gave the units. A complete guess can still be wrong, for example a pump named like a tank. Check a few High rows against the plant before approving them in bulk. Medium and Low need a look. Hover a Confidence cell for the reason."
+rules_help = "Most people can skip this sheet. On the Site rules (advanced) sheet, write what a word in a tag means at your site: a tag that contains the word means an equipment class, what it measures, its units, its area or its process unit. The first line is a worked example; it is not used. Every rule needs an answer in Use it?; only Yes applies, on the next export, and a blank or unclear answer is refused on import, which also lists the tags each new rule would change. Rules the export proposes from your corrections are marked Not sure; say Yes to use them."
+rule_meaning_help = "What a tag with that text means: equipment class, measures, eng. units, area or process unit."
+rule_error = "Use equipment class, measures, eng. units, area or process unit."
+rules_sheet = "Site rules (advanced)"
+rules_diagnostic = "Site rules"

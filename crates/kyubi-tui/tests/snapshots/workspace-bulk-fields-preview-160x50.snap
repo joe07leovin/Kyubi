@@ -15,7 +15,7 @@ TEXT 160x50
                                           ╭Preview field edits───────────────────────────────────────────────────────╮
                                           │ 4 selected signals (0 hidden)                                            │
                                           │                                                                          │
-                                          │ Unchanged: Site, Process unit, Class                                     │
+                                          │ Unchanged: Site, Process unit, Machine type                              │
                                           │                                                                          │
                                           │ Area                                                                     │
                                           │   Before: mixing                                                         │

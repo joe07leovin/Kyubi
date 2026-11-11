@@ -32,17 +32,17 @@ Plant structure---------------------+Signals 1 / 4 | selected 4 (0 hidden)------
                                     Inspector   [ ] tabs   i expand---------------------------------------------------------------------------------------------
                                      Meaning  Source  Review
 
-                                     TK-201温度 / level
+                                     pbg/mixing/u200/tk-201/level
 
-                                     Class           tank
-                                     Measurement     level
-                                     UoM             -
-                                     Range           - to -
-                                     Batch role      -
-
+                                     Equipment       TK-201温度
+                                     Signal          level
+                                     Measures        level
+                                     Eng. units      -
+                                     Batch tag?      -
                                      Site            pbg
                                      Area            mixing
                                      Process unit    u200
+                                     Machine type    tank
 
 
 
@@ -120,12 +120,8 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 31:060-159 Reset/Reset/NONE
 32:000-159 Reset/Reset/NONE
 33:000-036 Reset/Reset/NONE
-33:037-043 Reset/Reset/BOLD
-33:044-044 Reset/Reset/NONE
-33:045-045 Reset/Reset/BOLD
-33:046-046 Reset/Reset/NONE
-33:047-054 Reset/Reset/BOLD
-33:055-159 Reset/Reset/NONE
+33:037-064 Reset/Reset/BOLD
+33:065-159 Reset/Reset/NONE
 34:000-159 Reset/Reset/NONE
 35:000-036 Reset/Reset/NONE
 35:037-052 Reset/Reset/DIM
@@ -142,7 +138,9 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 39:000-036 Reset/Reset/NONE
 39:037-052 Reset/Reset/DIM
 39:053-159 Reset/Reset/NONE
-40:000-159 Reset/Reset/NONE
+40:000-036 Reset/Reset/NONE
+40:037-052 Reset/Reset/DIM
+40:053-159 Reset/Reset/NONE
 41:000-036 Reset/Reset/NONE
 41:037-052 Reset/Reset/DIM
 41:053-159 Reset/Reset/NONE

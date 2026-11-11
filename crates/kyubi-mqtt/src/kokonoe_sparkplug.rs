@@ -767,9 +767,12 @@ fn decode(encoding: PayloadEncoding, bytes: &[u8]) -> (Option<MetricValue>, Qual
 }
 
 #[cfg(test)]
+use crate::schema_fixture;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use kyubi_context::mapping::{Isa95Path, Isa95Segment};
+
     use kyubi_core::chain::Chain;
     use kyubi_core::channel::{ChannelAddress, DeviceId, SourceChannel};
     use kyubi_core::gap::{DataGap, GapCause};
@@ -791,15 +794,15 @@ mod tests {
     }
 
     fn path(equipment: &str, signal: &str) -> PointPath {
-        let s = |v: &str| Isa95Segment::new(v).unwrap();
-        PointPath::mapped(Isa95Path::new(
+        let s = |v: &str| v.to_owned();
+        PointPath::mapped(schema_fixture::resolved([
             s("gis"),
             s("pbg"),
             s("salts"),
             s("u200"),
             s(equipment),
             s(signal),
-        ))
+        ]))
     }
 
     fn point(ch: &SourceChannel, p: PointPath) -> SparkplugPoint {

@@ -1,74 +1,51 @@
-//! The one key for a piece of equipment (an asset): site, area, unit and equipment, each in the
-//! normalised form the ISA-95 path uses. Validation, the Equipment summary and `model show` all
-//! identify an asset through [`AssetKey`], so they cannot disagree about which rows are one machine.
-
+//! Entity identity uses ordered field names from the captured schema.
+use crate::{RawMappingRow, mapping_schema::MappingSchema};
 use std::fmt;
 
-use crate::error::ValueError;
-use crate::mapping::Isa95Segment;
-use crate::mapping_rules::RawMappingRow;
-use crate::mapping_suggest::suggest_segment;
-
-/// A path part as the ISA-95 path spells it: engineers type `TK 201` or `Salts Area`; the path
-/// form (`tk-201`, `salts-area`) is made here, once.
-pub fn path_segment(value: &str) -> Result<Isa95Segment, ValueError> {
-    Isa95Segment::new(value).or_else(|_| {
-        suggest_segment(value).map_or_else(|| Isa95Segment::new(value), Isa95Segment::new)
-    })
-}
-
-/// [`path_segment`] as text, for a part that may be blank or unusable: blank stays blank, and a
-/// text that cannot be a segment is compared trimmed and lower-cased.
+/// Human name normalization for open ontology labels and comparisons.
 pub fn normalise_part(value: &str) -> String {
-    let value = value.trim();
-    if value.is_empty() {
-        return String::new();
-    }
-    path_segment(value).map_or_else(|_| value.to_lowercase(), |s| s.as_str().to_owned())
+    crate::mapping_suggest::suggest_segment(value.trim())
+        .unwrap_or_else(|| value.trim().to_lowercase())
 }
-
-/// One piece of equipment: site, area, unit and equipment, normalised.
+/// One owning entity, including every pack-declared ancestor field.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct AssetKey {
-    /// Normalised site.
-    pub site: String,
-    /// Normalised area.
-    pub area: String,
-    /// Normalised process unit.
-    pub unit: String,
-    /// Normalised equipment name.
-    pub equipment: String,
+    /// Ordered declared field/value pairs, never an assumed hierarchy.
+    pub parts: Vec<(String, String)>,
 }
-
 impl AssetKey {
-    /// The key from the four raw parts.
-    pub fn new(site: &str, area: &str, unit: &str, equipment: &str) -> Self {
-        Self {
-            site: normalise_part(site),
-            area: normalise_part(area),
-            unit: normalise_part(unit),
-            equipment: normalise_part(equipment),
-        }
+    /// Identity from already-normalized named components.
+    pub fn new(parts: Vec<(String, String)>) -> Self {
+        Self { parts }
     }
-
-    /// The asset a row is on; `None` for a row with no equipment.
-    pub fn of(row: &RawMappingRow) -> Option<Self> {
-        let key = Self::new(&row.site, &row.area, &row.unit, &row.equipment);
-        (!key.equipment.is_empty()).then_some(key)
+    /// No owning entity is inferred when the pack declares none or the owner is empty.
+    pub fn of(row: &RawMappingRow, schema: &MappingSchema) -> Option<Self> {
+        let owner = schema.owner_field()?;
+        if row.cell(owner).trim().is_empty() {
+            return None;
+        }
+        Some(Self::new(
+            schema
+                .entity_fields()
+                .iter()
+                .map(|field| (field.clone(), schema.normalized(field, row.cell(field))))
+                .collect(),
+        ))
     }
 }
-
 impl fmt::Display for AssetKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{}/{}/{}/{}",
-            self.site, self.area, self.unit, self.equipment
+        f.write_str(
+            &self
+                .parts
+                .iter()
+                .map(|(_, value)| value.as_str())
+                .collect::<Vec<_>>()
+                .join("/"),
         )
     }
 }
-
-/// A machine type compared the way the ontology words are: trimmed, without regard to case.
+/// An open ontology label is compared without regard to case or surrounding whitespace.
 pub fn normalise_machine_type(value: &str) -> String {
     value.trim().to_lowercase()
 }
@@ -79,32 +56,54 @@ mod tests {
 
     fn row(site: &str, area: &str, unit: &str, equipment: &str) -> RawMappingRow {
         RawMappingRow {
-            site: site.into(),
-            area: area.into(),
-            unit: unit.into(),
             equipment: equipment.into(),
             ..RawMappingRow::default()
         }
+        .with_cells([
+            ("site", site.into()),
+            ("area", area.into()),
+            ("unit", unit.into()),
+        ])
     }
 
     #[test]
     fn spellings_of_one_asset_give_one_key() {
-        let a = AssetKey::of(&row("PBG", "Salts Area", "U200", "TK 201")).unwrap();
-        let b = AssetKey::of(&row(" pbg ", "salts-area", "u200", "tk-201")).unwrap();
+        let a = AssetKey::of(
+            &row("PBG", "Salts Area", "U200", "TK 201"),
+            &crate::test_schema::schema(),
+        )
+        .unwrap();
+        let b = AssetKey::of(
+            &row(" pbg ", "salts-area", "u200", "tk-201"),
+            &crate::test_schema::schema(),
+        )
+        .unwrap();
         assert_eq!(a, b);
         assert_eq!(a.to_string(), "pbg/salts-area/u200/tk-201");
     }
 
     #[test]
     fn the_site_is_part_of_the_key() {
-        let a = AssetKey::of(&row("pbg", "salts", "u200", "tk-201"));
-        let b = AssetKey::of(&row("ber", "salts", "u200", "tk-201"));
+        let a = AssetKey::of(
+            &row("pbg", "salts", "u200", "tk-201"),
+            &crate::test_schema::schema(),
+        );
+        let b = AssetKey::of(
+            &row("ber", "salts", "u200", "tk-201"),
+            &crate::test_schema::schema(),
+        );
         assert_ne!(a, b);
     }
 
     #[test]
     fn a_row_without_equipment_is_on_no_asset() {
-        assert_eq!(AssetKey::of(&row("pbg", "salts", "u200", "  ")), None);
+        assert_eq!(
+            AssetKey::of(
+                &row("pbg", "salts", "u200", "  "),
+                &crate::test_schema::schema()
+            ),
+            None
+        );
     }
 
     #[test]
@@ -112,7 +111,7 @@ mod tests {
         for text in ["TK 201", "Salts Area", "u200", "Größe"] {
             assert_eq!(
                 normalise_part(text),
-                path_segment(text).unwrap().as_str(),
+                crate::test_schema::schema().normalized("equipment", text),
                 "{text}"
             );
         }

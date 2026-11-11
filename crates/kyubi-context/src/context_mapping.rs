@@ -44,7 +44,11 @@ pub fn check(
         }
         let mut fields = engine.defaults().clone();
         let mut missing = BTreeSet::new();
+        let mut checked_fields = BTreeSet::new();
         for c in engine.columns() {
+            if !checked_fields.insert(&c.name) {
+                continue;
+            }
             let value = row.cell(&c.name);
             if !value.is_empty() {
                 fields.insert(c.name.clone(), value.into());
@@ -144,6 +148,17 @@ pub fn check(
             || (row.min.is_empty() && row.max.is_empty())
         {
             None
+        } else if engine.columns().any(|column| {
+            ["min", "max"].contains(&column.name.as_str())
+                && column.kind == "Number"
+                && !row.cell(&column.name).is_empty()
+                && !row
+                    .cell(&column.name)
+                    .parse::<f64>()
+                    .is_ok_and(f64::is_finite)
+        }) {
+            // The typed column check already names the invalid endpoint precisely.
+            None
         } else {
             match (row.min.parse::<f64>(), row.max.parse::<f64>()) {
                 (Ok(low), Ok(high)) => match EngineeringRange::new(low, high) {
@@ -178,7 +193,6 @@ pub fn check(
             output.push(ChannelMapping {
                 device: channel.device.clone(),
                 address: channel.address.clone(),
-                batch_role: context.role.clone().unwrap_or_default(),
                 path: Some(context),
                 display_name: None,
                 uom,

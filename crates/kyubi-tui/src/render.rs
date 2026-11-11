@@ -131,78 +131,84 @@ fn footer(frame: &mut Frame, app: &App, area: Rect) {
     );
 }
 
-struct Column {
-    title: &'static str,
-    cap: usize,
-    pick: fn(&ReviewRow) -> String,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CellKind {
+    Status,
+    Confidence,
+    Source,
+    Value,
+    Edited,
 }
-
-fn columns(wide: bool, t: Theme) -> Vec<Column> {
+struct Column {
+    title: String,
+    cap: usize,
+    kind: CellKind,
+    pick: Box<dyn Fn(&ReviewRow) -> String>,
+}
+fn columns(app: &App, wide: bool, t: Theme) -> Vec<Column> {
     let mut columns = vec![
         Column {
-            title: "Status",
-            cap: 12,
-            pick: |_| String::new(),
+            title: "Status".into(),
+            cap: t
+                .status_text(kyubi_context::mapping_rules::MappingStatus::Suggested)
+                .width(),
+            kind: CellKind::Status,
+            pick: Box::new(|_| String::new()),
         },
         Column {
-            title: "Conf",
+            title: "Conf".into(),
             cap: 6,
-            pick: |e| e.row.confidence.clone(),
+            kind: CellKind::Confidence,
+            pick: Box::new(|e| e.row.confidence.clone()),
         },
         Column {
-            title: "Source",
+            title: "Source".into(),
             cap: 48,
-            pick: |e| format!("{}:{}", e.row.device, e.row.address),
-        },
-        Column {
-            title: "Equipment",
-            cap: 20,
-            pick: |e| e.row.equipment.clone(),
-        },
-        Column {
-            title: "Signal",
-            cap: 20,
-            pick: |e| e.row.signal.clone(),
-        },
-        Column {
-            title: "Area",
-            cap: 18,
-            pick: |e| e.row.area.clone(),
-        },
-        Column {
-            title: "Process unit",
-            cap: 16,
-            pick: |e| e.row.unit.clone(),
+            kind: CellKind::Source,
+            pick: Box::new(|e| format!("{}:{}", e.row.device, e.row.address)),
         },
     ];
-    if wide {
-        columns.extend([
-            Column {
-                title: "Class",
-                cap: 18,
-                pick: |e| e.row.equipment_class.clone(),
-            },
-            Column {
-                title: "Site",
-                cap: 16,
-                pick: |e| e.row.site.clone(),
-            },
-            Column {
-                title: "UoM",
-                cap: 10,
-                pick: |e| e.row.uom.clone(),
-            },
-        ]);
+    let schema = app.session.schema();
+    let semantic: Vec<_> = if schema.review_columns().is_empty() {
+        schema
+            .edit_fields()
+            .iter()
+            .map(|name| {
+                let width = schema
+                    .column(name, None)
+                    .map_or(name.len(), |column| usize::from(column.width));
+                (name.as_str(), schema.label(name), width)
+            })
+            .collect()
+    } else {
+        schema
+            .review_columns()
+            .iter()
+            .filter(|column| wide || !column.wide)
+            .map(|column| {
+                (
+                    column.field.as_str(),
+                    column.header.as_str(),
+                    column.width.get(),
+                )
+            })
+            .collect()
+    };
+    for (name, header, cap) in semantic {
+        let field = name.to_owned();
+        columns.push(Column {
+            title: header.to_owned(),
+            cap,
+            kind: CellKind::Value,
+            pick: Box::new(move |entry| entry.row.cell(&field).to_owned()),
+        });
     }
     columns.push(Column {
-        title: "edited",
+        title: "edited".into(),
         cap: 6,
-        pick: |_| String::new(),
+        kind: CellKind::Edited,
+        pick: Box::new(|_| String::new()),
     });
-    // Status includes its icon, even when no row currently has that answer.
-    columns[0].cap = t
-        .status_text(kyubi_context::mapping_rules::MappingStatus::Suggested)
-        .width();
     columns
 }
 
@@ -324,11 +330,11 @@ fn render_list(frame: &mut Frame, app: &mut App) {
     } else if app.list_cursor >= app.scroll_offset + app.list_rows {
         app.scroll_offset = app.list_cursor + 1 - app.list_rows;
     }
-    let columns = columns(area.width >= 160, t);
+    let columns = columns(app, area.width >= 160, t);
     let widths = widths(&columns, app, table_area.width.saturating_sub(2) as usize);
     let header = Row::new(columns.iter().zip(&widths).map(|(c, &width)| {
         Text::from(vec![
-            Line::from(t.fit(c.title, width)),
+            Line::from(t.fit(&c.title, width)),
             Line::from(t.rule().repeat(width)),
         ])
     }))
@@ -345,9 +351,11 @@ fn render_list(frame: &mut Frame, app: &mut App) {
                 .iter()
                 .zip(&widths)
                 .map(|(c, &width)| {
-                    let (text, style) = match c.title {
-                        "Status" => (t.status_text(entry.status()), t.status(entry.status())),
-                        "edited" => (
+                    let (text, style) = match c.kind {
+                        CellKind::Status => {
+                            (t.status_text(entry.status()), t.status(entry.status()))
+                        }
+                        CellKind::Edited => (
                             if app.session.is_edited(se.session_idx) {
                                 "edited".into()
                             } else {
@@ -355,11 +363,13 @@ fn render_list(frame: &mut Frame, app: &mut App) {
                             },
                             t.edited(),
                         ),
-                        "Conf" => ((c.pick)(entry), t.confidence(&entry.row.confidence)),
+                        CellKind::Confidence => {
+                            ((c.pick)(entry), t.confidence(&entry.row.confidence))
+                        }
                         _ => ((c.pick)(entry), Style::default()),
                     };
                     let empty = text.is_empty();
-                    let text = if empty && c.title != "edited" {
+                    let text = if empty && c.kind != CellKind::Edited {
                         t.empty().to_owned()
                     } else {
                         text
@@ -439,25 +449,21 @@ fn render_inspector(frame: &mut Frame, app: &App, area: Rect, index: Option<usiz
             },
         ))
     };
-    let lines = vec![
+    let mut lines = vec![
         Line::from(Span::styled("SOURCE", heading)),
         value("Device", &r.device),
         value("Address", &r.address),
         Line::from(""),
         Line::from(Span::styled("MAPPED CONTEXT", heading)),
-        value("Equipment", &r.equipment),
-        value("Class", &r.equipment_class),
-        value("Signal", &r.signal),
-        value("Site", &r.site),
-        value("Area", &r.area),
-        value("Process unit", &r.unit),
-        value("UoM", &r.uom),
         Line::from(""),
         Line::from(Span::styled("REVIEW EVIDENCE", heading)),
         value("Confidence", &r.confidence).style(t.confidence(&r.confidence)),
         Line::from(t.fit(&r.confidence_reason, inner.width as usize)),
         Line::from(t.fit(&r.reason, inner.width as usize)),
     ];
+    for name in app.session.schema().edit_fields().iter().rev() {
+        lines.insert(5, value(app.session.schema().label(name), r.cell(name)));
+    }
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
@@ -519,10 +525,9 @@ fn render_detail(frame: &mut Frame, app: &mut App) {
         Line::from(format!("  Confidence reason:{}", row.confidence_reason)),
         Line::from(format!("  Device:           {}", row.device)),
         Line::from(format!("  Address:          {}", row.address)),
-        Line::from(format!("  Site:             {}", row.site)),
     ];
 
-    for (fi, (label, cell_name)) in App::DETAIL_EDITABLE.iter().enumerate() {
+    for (fi, (label, cell_name)) in app.detail_editable().iter().enumerate() {
         let value = if editing && fi == focused_field {
             format!("[{}{}]", edit_buf, if app.utf8 { "█" } else { "_" })
         } else {
@@ -574,81 +579,80 @@ fn render_detail(frame: &mut Frame, app: &mut App) {
 }
 
 fn render_filter_overlay(frame: &mut Frame, app: &mut App) {
-    let (draft_status, draft_confidence, draft_equipment, draft_area, draft_text, focused_field) =
-        match &app.screen {
-            Screen::Filter {
-                draft_status,
-                draft_confidence,
-                draft_equipment,
-                draft_area,
-                draft_text,
-                field,
-            } => (
-                *draft_status,
-                *draft_confidence,
-                draft_equipment.clone(),
-                draft_area.clone(),
-                draft_text.clone(),
-                *field,
-            ),
-            _ => return,
-        };
-
-    let area = frame.area();
-    let dialog = centered_rect(52, 10, area);
+    let Screen::Filter {
+        draft_status,
+        draft_confidence,
+        draft_equipment,
+        draft_cells,
+        draft_text,
+        field,
+    } = &app.screen
+    else {
+        return;
+    };
+    let mut values = vec![
+        (
+            "Status".to_owned(),
+            draft_status.map(status_label).unwrap_or("Any").to_owned(),
+        ),
+        (
+            "Confidence".to_owned(),
+            draft_confidence
+                .map(|value| value.as_str())
+                .unwrap_or("Any")
+                .to_owned(),
+        ),
+        ("Equipment".to_owned(), draft_equipment.clone()),
+    ];
+    values.extend(
+        draft_cells
+            .iter()
+            .map(|(name, value)| (app.session.schema().label(name).to_owned(), value.clone())),
+    );
+    values.push(("Text search".into(), draft_text.clone()));
+    let t = theme(app);
+    let label_width = values
+        .iter()
+        .map(|(label, _)| label.width() + 2)
+        .max()
+        .unwrap_or_default();
+    let mut lines: Vec<Line<'static>> = values
+        .into_iter()
+        .enumerate()
+        .map(|(index, (label, value))| {
+            let base = match index {
+                0 => draft_status.map_or(t.dim(), |status| t.status(status)),
+                1 => {
+                    draft_confidence.map_or(t.dim(), |confidence| t.confidence(confidence.as_str()))
+                }
+                _ if value.is_empty() => t.dim(),
+                _ => Style::default(),
+            };
+            let style = if index == *field {
+                base.add_modifier(Modifier::REVERSED)
+            } else {
+                base
+            };
+            let label = format!("{label}:");
+            let value_width = if index < 2 { 14 } else { 16 };
+            Line::from(vec![
+                Span::raw(format!(" {label:<label_width$}")),
+                Span::styled(format!("[{value:<value_width$}]"), style),
+            ])
+        })
+        .collect();
+    lines.push(Line::raw(""));
+    lines.push(Line::raw(" Tab next  Enter apply  Esc cancel"));
+    lines.push(Line::raw(""));
+    let height = u16::try_from(lines.len())
+        .unwrap_or(u16::MAX)
+        .saturating_add(2);
+    let dialog = centered_rect(52, height, frame.area());
     frame.render_widget(Clear, dialog);
-
-    let block = panel(" Filter ", theme(app));
+    let block = panel(" Filter ", t);
     let inner = block.inner(dialog);
     frame.render_widget(block, dialog);
-
-    let t = theme(app);
-    let field_style = |fi: usize| {
-        let base = match fi {
-            0 => draft_status.map_or(t.dim(), |s| t.status(s)),
-            1 => draft_confidence.map_or(t.dim(), |c| t.confidence(c.as_str())),
-            2 if draft_equipment.is_empty() => t.dim(),
-            3 if draft_area.is_empty() => t.dim(),
-            4 if draft_text.is_empty() => t.dim(),
-            _ => Style::default(),
-        };
-        if fi == focused_field {
-            base.add_modifier(Modifier::REVERSED)
-        } else {
-            base
-        }
-    };
-
-    let status_label = draft_status.map(status_label).unwrap_or("Any");
-    let conf_label = draft_confidence.map(|c| c.as_str()).unwrap_or("Any");
-
-    let lines = vec![
-        Line::from(vec![
-            Span::raw(" Status:      "),
-            Span::styled(format!("[{status_label:<14}]"), field_style(0)),
-        ]),
-        Line::from(vec![
-            Span::raw(" Confidence:  "),
-            Span::styled(format!("[{conf_label:<14}]"), field_style(1)),
-        ]),
-        Line::from(vec![
-            Span::raw(" Equipment:   "),
-            Span::styled(format!("[{:<16}]", draft_equipment), field_style(2)),
-        ]),
-        Line::from(vec![
-            Span::raw(" Area:        "),
-            Span::styled(format!("[{:<16}]", draft_area), field_style(3)),
-        ]),
-        Line::from(vec![
-            Span::raw(" Text search: "),
-            Span::styled(format!("[{:<16}]", draft_text), field_style(4)),
-        ]),
-        Line::from(""),
-        Line::from(" Tab next  Enter apply  Esc cancel"),
-    ];
-
-    let para = Paragraph::new(lines);
-    frame.render_widget(para, inner);
+    frame.render_widget(Paragraph::new(lines), inner);
 }
 
 fn centered_rect(width: u16, height: u16, r: Rect) -> Rect {

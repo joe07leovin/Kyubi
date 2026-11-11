@@ -1,11 +1,9 @@
 //! Shared draft behaviour without a PLC, runtime, file serializer or terminal.
 #![allow(clippy::unwrap_used)]
-use kyubi_context::Isa95Segment;
 use kyubi_context::mapping_asset::AssetKey;
 use kyubi_context::mapping_review::{ReviewFilter, ReviewSession, approval_counts};
 use kyubi_context::mapping_revision::ExportMetadata;
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
-use kyubi_context::mapping_schema::{MappingSchema, Standard, Standards};
 use kyubi_context::mapping_workspace::*;
 use kyubi_core::{ChannelAddress, DeviceId, PayloadEncoding, SourceChannel};
 
@@ -22,15 +20,17 @@ fn row(source: &SourceChannel, unit: &str, signal: &str) -> RawMappingRow {
         row: 2,
         device: source.device.to_string(),
         address: source.address.to_string(),
-        site: "pbg".into(),
-        area: "mixing".into(),
-        unit: unit.into(),
         equipment: "tk-201".into(),
         signal: signal.into(),
         equipment_class: "tank".into(),
         status: "suggested".into(),
         ..Default::default()
     }
+    .with_cells([
+        ("site", "pbg".into()),
+        ("area", "mixing".into()),
+        ("unit", unit.into()),
+    ])
 }
 fn base() -> WorkspaceBase {
     WorkspaceBase {
@@ -53,7 +53,7 @@ fn workspace(configured: Vec<SourceChannel>) -> MappingWorkspace {
         row(&channels[2], "u300", "level"),
     ];
     MappingWorkspace::new(
-        ReviewSession::new(rows, vec![], MappingSchema::current()),
+        ReviewSession::new(rows, vec![], schema_fixture::schema()),
         channels,
         configured,
         base(),
@@ -62,10 +62,7 @@ fn workspace(configured: Vec<SourceChannel>) -> MappingWorkspace {
 }
 fn revision(workspace: &MappingWorkspace) -> WorkspaceRevision {
     workspace
-        .prepare(
-            &Standards::new([Standard::Isa95]),
-            &Isa95Segment::new("gis").unwrap(),
-        )
+        .prepare_context(&schema_fixture::engine(&["isa95"]))
         .unwrap()
 }
 fn all() -> ReviewFilter {
@@ -100,13 +97,32 @@ fn collection_and_answers_are_independent_in_both_directions() {
 #[test]
 fn full_equipment_identity_keeps_second_line_out_of_bulk_edits() {
     let mut w = workspace(vec![]);
-    let asset = AssetKey::new("pbg", "mixing", "u200", "tk-201");
+    let asset = AssetKey::of(
+        &row(&channel("u200", "level"), "u200", "level"),
+        &schema_fixture::schema(),
+    )
+    .unwrap();
     w.select_equipment(&DeviceId::new("batch-plc").unwrap(), &asset);
     assert_eq!(w.selected().len(), 2);
-    assert_eq!(w.edit_selected(SharedField::Area, "salts"), 2);
-    assert_eq!(w.edit_selected(SharedField::ProcessUnit, "u250"), 2);
-    assert_eq!(w.edit_selected(SharedField::Site, "site-b"), 2);
-    assert_eq!(w.edit_selected(SharedField::EquipmentClass, "vessel"), 2);
+    assert_eq!(
+        w.edit_selected(SharedField::new("area", "Area"), "salts"),
+        2
+    );
+    assert_eq!(
+        w.edit_selected(SharedField::new("unit", "Process unit"), "u250"),
+        2
+    );
+    assert_eq!(
+        w.edit_selected(SharedField::new("site", "Site"), "site-b"),
+        2
+    );
+    assert_eq!(
+        w.edit_selected(
+            SharedField::new("equipment_class", "Machine type"),
+            "vessel"
+        ),
+        2
+    );
     // Selection remains attached to source identities after changing place.
     w.answer_selected(MappingStatus::Confirmed);
     w.collect_selected(true);
@@ -115,8 +131,8 @@ fn full_equipment_identity_keeps_second_line_out_of_bulk_edits() {
     assert_eq!(snapshot.collection.len(), 2);
     assert_eq!(snapshot.mapping.rows[0].signal, "level");
     assert_eq!(snapshot.mapping.rows[1].signal, "temperature");
-    assert_eq!(snapshot.mapping.rows[2].area, "mixing");
-    assert_eq!(snapshot.mapping.rows[2].unit, "u300");
+    assert_eq!(snapshot.mapping.rows[2].cell("area"), "mixing");
+    assert_eq!(snapshot.mapping.rows[2].cell("unit"), "u300");
     assert_eq!(snapshot.mapping.rows[2].status, "suggested");
 }
 
@@ -155,7 +171,10 @@ fn invalid_single_selection_is_atomic_and_same_address_other_device_is_not_selec
     assert_eq!(w.selected().len(), 1);
     w.select(key, false).unwrap();
     assert_eq!(w.collect_selected(true), 0);
-    assert_eq!(w.edit_selected(SharedField::Area, "wrong"), 0);
+    assert_eq!(
+        w.edit_selected(SharedField::new("area", "Area"), "wrong"),
+        0
+    );
     assert_eq!(w.answer_selected(MappingStatus::Confirmed), 0);
 }
 
@@ -202,7 +221,7 @@ fn malformed_bases_duplicates_unknown_rows_and_encoding_conflicts_are_refused() 
         ReviewSession::new(
             vec![row(&source, "u200", "level")],
             vec![],
-            MappingSchema::current(),
+            schema_fixture::schema(),
         )
     };
     let mut bad = base();
@@ -239,7 +258,7 @@ fn malformed_bases_duplicates_unknown_rows_and_encoding_conflicts_are_refused() 
     let duplicate = ReviewSession::new(
         vec![row(&source, "u200", "level"); 2],
         vec![],
-        MappingSchema::current(),
+        schema_fixture::schema(),
     );
     assert!(matches!(
         MappingWorkspace::new(duplicate, vec![source], vec![], base()),
@@ -251,15 +270,12 @@ fn malformed_bases_duplicates_unknown_rows_and_encoding_conflicts_are_refused() 
 fn shared_validation_rejects_invalid_yes_rows_but_allows_unresolved_collection() {
     let mut w = workspace(vec![]);
     w.select_filtered(&all());
-    w.edit_selected(SharedField::Area, "");
+    w.edit_selected(SharedField::new("area", "Area"), "");
     w.collect_selected(true);
     assert_eq!(revision(&w).collection.len(), 3);
     w.answer_selected(MappingStatus::Confirmed);
     assert!(matches!(
-        w.prepare(
-            &Standards::new([Standard::Isa95]),
-            &Isa95Segment::new("gis").unwrap()
-        ),
+        w.prepare_context(&schema_fixture::engine(&["isa95"])),
         Err(WorkspaceError::InvalidMapping(_))
     ));
 }
@@ -279,7 +295,7 @@ fn thirty_signal_two_line_review_keeps_uncertain_data_collected() {
         }
     }
     let mut w = MappingWorkspace::new(
-        ReviewSession::new(rows, vec![], MappingSchema::current()),
+        ReviewSession::new(rows, vec![], schema_fixture::schema()),
         sources,
         vec![],
         base(),
@@ -322,23 +338,23 @@ fn shared_form_keeps_mixed_values_and_applies_equipment_and_place_once_without_a
     let plan = w
         .preview_shared_edits(vec![
             SharedChange {
-                field: SharedField::Site,
+                field: SharedField::new("site", "Site"),
                 edit: FieldEdit::Keep,
             },
             SharedChange {
-                field: SharedField::ProcessUnit,
+                field: SharedField::new("unit", "Process unit"),
                 edit: FieldEdit::Keep,
             },
             SharedChange {
-                field: SharedField::Area,
+                field: SharedField::new("area", "Area"),
                 edit: FieldEdit::Set("simulation".into()),
             },
             SharedChange {
-                field: SharedField::Equipment,
+                field: SharedField::new("equipment", "Equipment"),
                 edit: FieldEdit::Set("opc-simulator".into()),
             },
             SharedChange {
-                field: SharedField::EquipmentClass,
+                field: SharedField::new("equipment_class", "Machine type"),
                 edit: FieldEdit::Clear,
             },
         ])
@@ -346,11 +362,11 @@ fn shared_form_keeps_mixed_values_and_applies_equipment_and_place_once_without_a
     assert_eq!(w.review().snapshot().rows, before);
     assert_eq!(w.accept_shared_edits(&plan).unwrap(), 3);
     for (old, new) in before.iter().zip(w.review().entries()) {
-        assert_eq!(new.row.unit, old.unit);
-        assert_eq!(new.row.site, old.site);
+        assert_eq!(new.row.cell("unit"), old.cell("unit"));
+        assert_eq!(new.row.cell("site"), old.cell("site"));
         assert_eq!(new.row.address, old.address);
         assert_eq!(new.row.signal, old.signal);
-        assert_eq!(new.row.area, "simulation");
+        assert_eq!(new.row.cell("area"), "simulation");
         assert_eq!(new.row.equipment, "opc-simulator");
         assert!(new.row.equipment_class.is_empty());
         assert_eq!(new.status(), MappingStatus::Suggested);
@@ -362,7 +378,7 @@ fn shared_form_refuses_empty_sets_duplicates_and_stale_selection_or_rows_atomica
     let mut w = workspace(vec![]);
     w.select_filtered(&ReviewFilter::default());
     let change = || SharedChange {
-        field: SharedField::Equipment,
+        field: SharedField::new("equipment", "Equipment"),
         edit: FieldEdit::Set("demo".into()),
     };
     assert_eq!(
@@ -371,7 +387,7 @@ fn shared_form_refuses_empty_sets_duplicates_and_stale_selection_or_rows_atomica
     );
     assert_eq!(
         w.preview_shared_edits(vec![SharedChange {
-            field: SharedField::Area,
+            field: SharedField::new("area", "Area"),
             edit: FieldEdit::Set(" ".into())
         }])
         .unwrap_err(),
@@ -386,8 +402,11 @@ fn shared_form_refuses_empty_sets_duplicates_and_stale_selection_or_rows_atomica
     w.clear_selection();
     assert_eq!(w.accept_shared_edits(&plan), Err(SharedEditError::Stale));
     w.select_filtered(&ReviewFilter::default());
-    w.edit_selected(SharedField::Area, "edited-after-preview");
+    w.edit_selected(SharedField::new("area", "Area"), "edited-after-preview");
     let before = w.review().snapshot().rows;
     assert_eq!(w.accept_shared_edits(&plan), Err(SharedEditError::Stale));
     assert_eq!(w.review().snapshot().rows, before);
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;

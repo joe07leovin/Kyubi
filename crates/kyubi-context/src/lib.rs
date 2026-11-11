@@ -17,11 +17,17 @@ pub mod mapping_template;
 pub mod mapping_workspace;
 pub mod ports;
 pub use mapping::*;
-pub use mapping_rules::{MappingProblem, MappingProblemKind, RawMappingRow, check_mapping};
-pub use mapping_schema::{Group, Required, Standard, Standards};
+pub use mapping_rules::{MappingProblem, MappingProblemKind, RawMappingRow};
+pub use mapping_schema::{Group, Required};
 pub use ports::{DraftSave, WorkspaceIo};
 pub mod schema_pack;
 
 pub mod context_mapping;
 
 pub mod mapping_export;
+
+#[cfg(test)]
+extern crate self as kyubi_context;
+#[cfg(test)]
+#[path = "../tests/support/schema.rs"]
+pub(crate) mod test_schema;

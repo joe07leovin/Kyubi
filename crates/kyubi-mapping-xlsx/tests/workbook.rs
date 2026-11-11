@@ -10,8 +10,7 @@ use kyubi_context::mapping_ontology::Unit;
 use kyubi_context::mapping_prefill::{RuleMeans, SiteRule};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::{
-    AllowedSource, Column, Group, MappingSchema, Required, SchemaVersion, Sheet, Standard,
-    Standards,
+    AllowedSource, Column, Group, MappingSchema, Required, SchemaVersion, Sheet,
 };
 use kyubi_mapping_xlsx::{
     APPROVED_VIA, AllowedTerm, AllowedValues, DECLINED_VIA, EquipmentAnswers, MappingXlsxError,
@@ -64,16 +63,12 @@ fn row(
         row: number,
         device: "opc-plc".into(),
         address: address.into(),
-        site: "pbg".into(),
-        area: "salts".into(),
-        unit: unit.into(),
         equipment: equipment.into(),
         signal: signal.into(),
         uom: "m3/h".into(),
         uom_ucum: "m3/h".into(),
         min: min.into(),
         max: max.into(),
-        batch_role: String::new(),
         status: status.into(),
         display_name: format!("Orig {signal}"),
         tag_name: source_name.to_owned(),
@@ -89,8 +84,15 @@ fn row(
         not_found: String::new(),
         confidence: String::new(),
         confidence_reason: String::new(),
+        cells: Default::default(),
         extra: Vec::new(),
     }
+    .with_cells([
+        ("site", "pbg".into()),
+        ("area", "salts".into()),
+        ("unit", unit.into()),
+        ("batch_role", String::new()),
+    ])
 }
 
 /// Five tags; their rows are 5 to 9 on the Tags sheet (progress, group bar, headers and example
@@ -222,7 +224,11 @@ fn sheet_rows(bytes: &[u8], name: &str) -> Vec<Vec<String>> {
 #[test]
 fn rows_round_trip_with_their_sheet_row_numbers() {
     let rows = sample();
-    let back = read_xlsx(&write_xlsx(&rows, &allowed()).unwrap()).unwrap();
+    let back = read_xlsx(
+        &schema_fixture::schema(),
+        &write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap(),
+    )
+    .unwrap();
     // A number cell reads back as a person would type it.
     let mut expected = rows;
     "1000".clone_into(&mut expected[3].min);
@@ -231,7 +237,7 @@ fn rows_round_trip_with_their_sheet_row_numbers() {
 
 #[test]
 fn there_are_six_sheets_in_order_and_the_technical_one_is_hidden() {
-    let bytes = write_xlsx(&[], &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &[], &allowed()).unwrap();
     let book = part(&bytes, "xl/workbook.xml");
     let order: Vec<usize> = [
         "How to",
@@ -256,12 +262,16 @@ fn there_are_six_sheets_in_order_and_the_technical_one_is_hidden() {
         1
     );
     assert!(sheets[5].contains("state=\"hidden\""), "{book}");
-    assert!(read_xlsx(&bytes).unwrap().is_empty());
+    assert!(
+        read_xlsx(&schema_fixture::schema(), &bytes)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
 fn the_tags_sheet_puts_the_decision_first_and_has_no_group_colours() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let rows = sheet_rows(&bytes, "Tags");
     assert_eq!(
         rows[2],
@@ -317,7 +327,7 @@ fn the_needs_fixing_count_is_red_when_it_is_not_zero() {
     // The last tag is a Yes with every cell empty.
     let mut rows = sample();
     "confirmed".clone_into(&mut rows[4].status);
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     assert_eq!(
         sheet_rows(&bytes, "Tags")[0][2],
         "First check, needs fixing: 1"
@@ -330,7 +340,7 @@ fn the_needs_fixing_count_is_red_when_it_is_not_zero() {
 
 #[test]
 fn every_header_has_hover_help_and_the_row_under_it_is_an_example() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let comments = part(&bytes, "xl/comments1.xml");
     // The help of Measures comes from the schema's description of the column.
     assert!(comments.contains("Pick from the list"), "{comments}");
@@ -356,7 +366,7 @@ fn no_symbols_or_emojis_only_plain_text() {
         units: Vec::new(),
         ..allowed()
     };
-    let bytes = write_xlsx(&sample(), &words).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &words).unwrap();
     for name in ["xl/sharedStrings.xml", "xl/comments1.xml"] {
         // The middle dot only separates parts of a line.
         let text = part(&bytes, name).replace('\u{b7}', "-");
@@ -370,7 +380,7 @@ fn no_symbols_or_emojis_only_plain_text() {
 
 #[test]
 fn drop_downs_read_exactly_the_allowed_words() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let formulas = |xml: &str| -> Vec<String> {
         xml.split("<formula1>")
             .skip(1)
@@ -411,7 +421,7 @@ fn drop_downs_read_exactly_the_allowed_words() {
 
 #[test]
 fn only_use_it_has_strong_colours_and_a_needed_cell_is_red() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let tags = part(&bytes, "xl/worksheets/sheet2.xml");
     for answer in ["Yes", "No", "Not sure"] {
         assert!(
@@ -447,7 +457,7 @@ fn only_use_it_has_strong_colours_and_a_needed_cell_is_red() {
 
 #[test]
 fn the_plc_tag_is_locked_and_the_rest_of_a_row_is_not() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let tags = part(&bytes, "xl/worksheets/sheet2.xml");
     assert!(tags.contains("<sheetProtection"), "{tags}");
     assert!(part(&bytes, "xl/styles.xml").contains("<protection locked=\"0\"/>"));
@@ -455,18 +465,21 @@ fn the_plc_tag_is_locked_and_the_rest_of_a_row_is_not() {
 
 #[test]
 fn use_it_reads_as_yes_no_not_sure_and_a_cleared_cell_stays_cleared() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
-    let back = read_xlsx(&edited(
-        &bytes,
-        &[
-            ("Tags", 5, 1, "Yes"),
-            ("Tags", 6, 1, "no"),
-            ("Tags", 7, 1, "Not sure"),
-            // Cleared by hand: visible cells are authoritative; the hidden sheet never refills them.
-            ("Tags", 4, 1, ""),
-            ("Tags", 4, 12, ""),
-        ],
-    ))
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
+    let back = read_xlsx(
+        &schema_fixture::schema(),
+        &edited(
+            &bytes,
+            &[
+                ("Tags", 5, 1, "Yes"),
+                ("Tags", 6, 1, "no"),
+                ("Tags", 7, 1, "Not sure"),
+                // Cleared by hand: visible cells are authoritative; the hidden sheet never refills them.
+                ("Tags", 4, 1, ""),
+                ("Tags", 4, 12, ""),
+            ],
+        ),
+    )
     .unwrap();
     assert_eq!(back[0].status, "", "a cleared Yes is imported as cleared");
     assert_eq!(
@@ -480,11 +493,14 @@ fn use_it_reads_as_yes_no_not_sure_and_a_cleared_cell_stays_cleared() {
 
 #[test]
 fn a_tag_the_export_did_not_write_is_refused_and_every_one_is_reported() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
-    let error = read_xlsx(&edited(
-        &bytes,
-        &[("Tags", 5, 0, "Typed by hand"), ("Tags", 7, 0, "")],
-    ))
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
+    let error = read_xlsx(
+        &schema_fixture::schema(),
+        &edited(
+            &bytes,
+            &[("Tags", 5, 0, "Typed by hand"), ("Tags", 7, 0, "")],
+        ),
+    )
     .unwrap_err();
     let MappingXlsxError::UnknownTags(tags) = &error else {
         panic!("{error}");
@@ -503,7 +519,7 @@ fn a_tag_no_longer_found_is_kept_and_marked() {
     let mut rows = sample();
     "yes".clone_into(&mut rows[1].not_found);
     "BadSecurityModeInsufficient".clone_into(&mut rows[2].reason);
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     let sheet = sheet_rows(&bytes, "Tags");
     assert!(
         sheet[5][14].starts_with("No longer found in the PLC"),
@@ -512,7 +528,7 @@ fn a_tag_no_longer_found_is_kept_and_marked() {
     );
     assert_eq!(sheet[6][14], "BadSecurityModeInsufficient");
     assert_eq!(sheet[4].get(14).map_or("", String::as_str), "");
-    let back = read_xlsx(&bytes).unwrap();
+    let back = read_xlsx(&schema_fixture::schema(), &bytes).unwrap();
     assert_eq!(back[1].not_found, "yes");
     assert_eq!(back[2].reason, "BadSecurityModeInsufficient");
 }
@@ -521,7 +537,7 @@ fn a_tag_no_longer_found_is_kept_and_marked() {
 fn guessed_cells_are_lighter_until_an_engineer_changes_them() {
     let mut rows = sample();
     rows[0].guessed = "area=salts;unit=u200".into();
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     // One subtle style, applied by a rule that compares the cell with the suggestion kept on the
     // Technical sheet: a cell that no longer equals it stops being light.
     let tags = part(&bytes, "xl/worksheets/sheet2.xml");
@@ -535,15 +551,19 @@ fn guessed_cells_are_lighter_until_an_engineer_changes_them() {
     assert_eq!(technical[1][at], "area=salts;unit=u200");
     assert_eq!(technical[2].get(at).map_or("", String::as_str), "");
     // The engineer types over the unit: it is no longer a guess.
-    let back = read_xlsx(&edited(&bytes, &[("Tags", 4, 8, "u999")])).unwrap();
+    let back = read_xlsx(
+        &schema_fixture::schema(),
+        &edited(&bytes, &[("Tags", 4, 8, "u999")]),
+    )
+    .unwrap();
     assert!(back[0].is_guess("area"));
     assert!(!back[0].is_guess("unit"));
-    assert_eq!(back[0].unit, "u999");
+    assert_eq!(back[0].cell("unit"), "u999");
 }
 
 #[test]
 fn the_technical_sheet_is_keyed_by_plc_tag_with_what_tags_does_not_show() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let rows = sheet_rows(&bytes, "Technical");
     let head = &rows[0];
     for name in ["PLC tag", "address", "uom_ucum", "display_name", "reason"] {
@@ -564,7 +584,8 @@ fn the_technical_sheet_is_keyed_by_plc_tag_with_what_tags_does_not_show() {
 
 #[test]
 fn the_tags_sheet_follows_the_standards_that_are_on() {
-    let isa88 = MappingSchema::current().for_standards(&Standards::new([Standard::Isa88]));
+    let isa88 =
+        schema_fixture::schema().for_packs(&std::collections::BTreeSet::from(["isa88".to_owned()]));
     let rows = sample();
     let bytes = write_xlsx_with(&isa88, &rows, &allowed()).unwrap();
     let head = &sheet_rows(&bytes, "Tags")[2];
@@ -589,11 +610,11 @@ fn the_tags_sheet_follows_the_standards_that_are_on() {
     let back = read_xlsx_with(&isa88, &bytes).unwrap();
     for (a, b) in rows.iter().zip(&back) {
         assert_eq!(
-            (&a.address, &a.unit, &a.equipment),
-            (&b.address, &b.unit, &b.equipment)
+            (&a.address, &a.cell("unit"), &a.equipment),
+            (&b.address, &b.cell("unit"), &b.equipment)
         );
         // A cell the sheet does not show is blank on the way back; the CSV keeps every column.
-        assert_eq!(b.area, "");
+        assert_eq!(b.cell("area"), "");
     }
 }
 
@@ -622,7 +643,7 @@ fn site_rules_round_trip_and_a_proposal_waits_for_a_yes() {
         rules: rules.clone(),
         ..WorkbookData::default()
     };
-    let schema = MappingSchema::current();
+    let schema = schema_fixture::schema();
     let bytes = write_workbook(&schema, &data, &allowed()).unwrap();
     let back = read_workbook(&schema, &bytes).unwrap();
     assert_eq!(back.rules, rules);
@@ -692,7 +713,7 @@ fn site_rules_round_trip_and_a_proposal_waits_for_a_yes() {
 
 #[test]
 fn the_allowed_words_sheet_lists_the_class_guessed_for_each_piece_of_equipment() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let words = sheet_rows(&bytes, "Allowed words");
     let at = words[0].iter().position(|h| h == "Your equipment").unwrap();
     let equipment: Vec<(&str, &str)> = words
@@ -718,30 +739,34 @@ fn extra_columns_after_note_survive_a_round_trip() {
             ("owner".to_owned(), "anna".to_owned()),
         ];
     }
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     let head = &sheet_rows(&bytes, "Tags")[2];
     assert_eq!(&head[14..], ["Note", "Plant note", "owner"]);
-    let back = read_xlsx(&bytes).unwrap();
+    let back = read_xlsx(&schema_fixture::schema(), &bytes).unwrap();
     assert_eq!(back[0].extra, rows[0].extra);
     assert_eq!(back[3].cell("Plant note"), "note 3");
     // Writing what was read changes nothing.
-    let again = read_xlsx(&write_xlsx(&back, &allowed()).unwrap()).unwrap();
+    let again = read_xlsx(
+        &schema_fixture::schema(),
+        &write_xlsx(&schema_fixture::schema(), &back, &allowed()).unwrap(),
+    )
+    .unwrap();
     assert_eq!(again, back);
 }
 
 #[test]
 fn the_schema_version_is_written_and_an_unknown_major_is_refused() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     assert!(part(&bytes, "xl/sharedStrings.xml").contains("Schema version 1.1"));
 
     let schema = |major, minor| {
         MappingSchema::new(
             SchemaVersion { major, minor },
-            MappingSchema::current().columns().to_vec(),
+            schema_fixture::schema().columns().to_vec(),
         )
     };
     let newer = write_xlsx_with(&schema(2, 0), &sample(), &allowed()).unwrap();
-    let error = read_xlsx(&newer).unwrap_err();
+    let error = read_xlsx(&schema_fixture::schema(), &newer).unwrap_err();
     assert!(matches!(error, MappingXlsxError::Schema(_)));
     let message = error.to_string();
     assert!(
@@ -750,12 +775,15 @@ fn the_schema_version_is_written_and_an_unknown_major_is_refused() {
     );
     // A newer minor version only adds columns: read.
     let minor = write_xlsx_with(&schema(1, 4), &sample(), &allowed()).unwrap();
-    assert_eq!(read_xlsx(&minor).unwrap().len(), 5);
+    assert_eq!(
+        read_xlsx(&schema_fixture::schema(), &minor).unwrap().len(),
+        5
+    );
 }
 
 #[test]
 fn a_column_added_to_the_schema_is_in_the_sheet_the_how_to_and_the_reader() {
-    let schema = MappingSchema::current().with_column(
+    let schema = schema_fixture::schema().with_column(
         Column::text(
             "maintenance_owner",
             Sheet::Signals,
@@ -781,16 +809,19 @@ fn a_column_added_to_the_schema_is_in_the_sheet_the_how_to_and_the_reader() {
     );
     let back = read_xlsx_with(&schema, &bytes).unwrap();
     assert_eq!(back[0].cell("maintenance_owner"), "anna");
-    assert_eq!(back[0].extra.len(), 1);
+    assert!(
+        back[0].extra.is_empty(),
+        "declared fields are named context cells, not unknown file columns"
+    );
 }
 
 #[test]
 fn the_how_to_comes_from_the_column_help_and_the_enums() {
     let strings = part(
-        &write_xlsx(&[], &allowed()).unwrap(),
+        &write_xlsx(&schema_fixture::schema(), &[], &allowed()).unwrap(),
         "xl/sharedStrings.xml",
     );
-    let schema = MappingSchema::current();
+    let schema = schema_fixture::schema();
     for column in schema.columns() {
         if column.group == Group::Technical || column.group == Group::Decide {
             continue;
@@ -816,15 +847,15 @@ fn the_how_to_comes_from_the_column_help_and_the_enums() {
 #[test]
 fn errors_are_plain() {
     assert!(matches!(
-        read_xlsx(b"device,address\n"),
+        read_xlsx(&schema_fixture::schema(), b"device,address\n"),
         Err(MappingXlsxError::NotWorkbook(_))
     ));
-    let bytes = write_xlsx(&[], &AllowedValues::default()).unwrap();
-    assert!(read_xlsx(&bytes).is_ok());
+    let bytes = write_xlsx(&schema_fixture::schema(), &[], &AllowedValues::default()).unwrap();
+    assert!(read_xlsx(&schema_fixture::schema(), &bytes).is_ok());
     // A workbook without the hidden sheet cannot tell which tags are real.
     let mut book = Workbook::new();
     book.add_worksheet().set_name("Tags").unwrap();
-    let error = read_xlsx(&book.save_to_buffer().unwrap()).unwrap_err();
+    let error = read_xlsx(&schema_fixture::schema(), &book.save_to_buffer().unwrap()).unwrap_err();
     assert!(
         error.to_string().contains("no `Technical` sheet"),
         "{error}"
@@ -859,23 +890,23 @@ fn signal_unit_and_batch_tag_are_shown_in_words_and_stored_as_codes() {
     let mut rows = sample();
     rows[0].signal = "current-phase".into();
     rows[0].uom = "degC".into();
-    rows[0].batch_role = "unit_procedure".into();
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    rows[0].set_cell("batch_role", "unit_procedure".into());
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     assert_eq!(tag_cell(&bytes, "A", "Signal"), "Current Phase");
     assert_eq!(tag_cell(&bytes, "A", "Eng. units"), "°C");
     assert_eq!(tag_cell(&bytes, "A", "Batch tag?"), "Unit procedure");
     // A row that says nothing stays blank.
     assert_eq!(tag_cell(&bytes, "B", "Batch tag?"), "");
-    let back = read_xlsx(&bytes).unwrap();
+    let back = read_xlsx(&schema_fixture::schema(), &bytes).unwrap();
     assert_eq!(back[0].signal, "current-phase");
     assert_eq!(back[0].uom, "degC");
-    assert_eq!(back[0].batch_role, "unit_procedure");
-    assert_eq!(back[1].batch_role, "");
+    assert_eq!(back[0].cell("batch_role"), "unit_procedure");
+    assert_eq!(back[1].cell("batch_role"), "");
 }
 
 #[test]
 fn what_an_engineer_types_is_read_as_the_code_and_unknown_text_is_kept() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let (signal_row, signal_col) = header_at(&bytes, "Signal");
     let (_, units_col) = header_at(&bytes, "Eng. units");
     let (_, batch_col) = header_at(&bytes, "Batch tag?");
@@ -891,22 +922,23 @@ fn what_an_engineer_types_is_read_as_the_code_and_unknown_text_is_kept() {
             edit(3, batch_col, "Moon phase"),
         ],
     );
-    let back = read_xlsx(&changed).unwrap();
+    let back = read_xlsx(&schema_fixture::schema(), &changed).unwrap();
     let a = back.iter().find(|r| r.address == "nsu=x;s=A").unwrap();
     assert_eq!(a.signal, "tank-level-high");
     assert_eq!(a.uom, "degC");
-    assert_eq!(a.batch_role, "batch_id");
+    assert_eq!(a.cell("batch_role"), "batch_id");
     let b = back.iter().find(|r| r.address == "nsu=x;s=B").unwrap();
     assert_eq!(b.uom, "furlong");
     assert_eq!(
-        b.batch_role, "Moon phase",
+        b.cell("batch_role"),
+        "Moon phase",
         "kept so the import can report it"
     );
 }
 
 #[test]
 fn the_allowed_words_sheet_carries_the_units_table_the_reader_uses() {
-    let bytes = write_xlsx(&sample(), &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &sample(), &allowed()).unwrap();
     let words = sheet_rows(&bytes, "Allowed words");
     let at = words[0]
         .iter()
@@ -924,9 +956,12 @@ fn the_allowed_words_sheet_carries_the_units_table_the_reader_uses() {
     }];
     let mut rows = sample();
     rows[0].uom = "kelvin".into();
-    let bytes = write_xlsx(&rows, &other).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &other).unwrap();
     assert_eq!(tag_cell(&bytes, "A", "Eng. units"), "K");
-    assert_eq!(read_xlsx(&bytes).unwrap()[0].uom, "kelvin");
+    assert_eq!(
+        read_xlsx(&schema_fixture::schema(), &bytes).unwrap()[0].uom,
+        "kelvin"
+    );
 }
 
 #[test]
@@ -934,7 +969,7 @@ fn confidence_is_a_locked_column_next_to_the_decision_with_the_reason_as_hover_t
     let mut rows = sample();
     "High".clone_into(&mut rows[0].confidence);
     "Everything matched.".clone_into(&mut rows[0].confidence_reason);
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     let sheet = sheet_rows(&bytes, "Tags");
     assert_eq!(sheet[2][2], "Confidence");
     assert_eq!(sheet[4][2], "High");
@@ -944,7 +979,7 @@ fn confidence_is_a_locked_column_next_to_the_decision_with_the_reason_as_hover_t
         "the reason is the cell's hover text"
     );
     // It reads back, and the reason comes back with it from the Technical sheet.
-    let back = read_xlsx(&bytes).unwrap();
+    let back = read_xlsx(&schema_fixture::schema(), &bytes).unwrap();
     assert_eq!(back[0].confidence, "High");
     assert_eq!(back[0].confidence_reason, "Everything matched.");
 }
@@ -952,7 +987,7 @@ fn confidence_is_a_locked_column_next_to_the_decision_with_the_reason_as_hover_t
 #[test]
 fn the_how_to_explains_the_filter_and_fill_down_tip() {
     let strings = part(
-        &write_xlsx(&[], &allowed()).unwrap(),
+        &write_xlsx(&schema_fixture::schema(), &[], &allowed()).unwrap(),
         "xl/sharedStrings.xml",
     );
     assert!(
@@ -967,7 +1002,7 @@ fn the_equipment_summary_has_one_row_per_machine() {
     let mut rows = sample();
     "High".clone_into(&mut rows[0].confidence);
     "Low".clone_into(&mut rows[1].confidence);
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     let sheet = sheet_rows(&bytes, "Equipment summary");
     assert_eq!(
         sheet[1],
@@ -1011,8 +1046,8 @@ fn a_yes_or_no_on_a_machine_answers_its_signals_that_are_still_not_sure() {
     let mut rows = sample();
     // A is a Yes already; B is suggested as No; C is Not sure; D is a No already.
     "Suggest No: Looks like a counter, not a process signal.".clone_into(&mut rows[1].reason);
-    let schema = MappingSchema::current();
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    let schema = schema_fixture::schema();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     // Yes for tk-201: A keeps its own answer, B is held back; No for pump-1 in u200: C is declined.
     let back = read_workbook(
         &schema,
@@ -1044,7 +1079,7 @@ fn a_yes_or_no_on_a_machine_answers_its_signals_that_are_still_not_sure() {
     // Without a suggested No the Yes approves, and records how.
     let mut plain = sample();
     "".clone_into(&mut plain[1].reason);
-    let bytes = write_xlsx(&plain, &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &plain, &allowed()).unwrap();
     let back = read_workbook(
         &schema,
         &edited(&bytes, &[("Equipment summary", 2, 6, "Yes")]),
@@ -1071,11 +1106,11 @@ fn spellings_of_one_machine_are_one_summary_row_and_sites_stay_apart() {
     let mut rows = sample();
     // The same tank typed another way, and a tank of that name at another site.
     "TK 201".clone_into(&mut rows[1].equipment);
-    "Salts".clone_into(&mut rows[1].area);
-    "ber".clone_into(&mut rows[3].site);
+    rows[1].set_cell("area", "Salts".into());
+    rows[3].set_cell("site", "ber".into());
     "tk-201".clone_into(&mut rows[3].equipment);
-    "u200".clone_into(&mut rows[3].unit);
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    rows[3].set_cell("unit", "u200".into());
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     let sheet = sheet_rows(&bytes, "Equipment summary");
     assert_eq!(sheet[1][7], "Site", "{sheet:?}");
     let machines: Vec<_> = sheet[2..]
@@ -1092,7 +1127,7 @@ fn spellings_of_one_machine_are_one_summary_row_and_sites_stay_apart() {
     );
     // A Yes for the tank at pbg answers both spellings there, and nothing at ber.
     let back = read_workbook(
-        &MappingSchema::current(),
+        &schema_fixture::schema(),
         &edited(&bytes, &[("Equipment summary", 2, 6, "Yes")]),
     )
     .unwrap();
@@ -1105,14 +1140,14 @@ fn a_yes_on_a_conflicted_machine_reaches_all_its_signals() {
     let mut rows = sample();
     // Rows 1 and 2 are tk-201 in two places; both are Not sure.
     "suggested".clone_into(&mut rows[0].status);
-    "u300".clone_into(&mut rows[1].unit);
+    rows[1].set_cell("unit", "u300".into());
     "".clone_into(&mut rows[1].reason);
-    let bytes = write_xlsx(&rows, &allowed()).unwrap();
+    let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     let sheet = sheet_rows(&bytes, "Equipment summary");
     assert_eq!(sheet[2][2], "u200 / u300", "{sheet:?}");
     assert_eq!(sheet[2][9], "\u{26a0} Rows disagree on: Process unit");
     let back = read_workbook(
-        &MappingSchema::current(),
+        &schema_fixture::schema(),
         &edited(&bytes, &[("Equipment summary", 2, 6, "Yes")]),
     )
     .unwrap();
@@ -1123,7 +1158,7 @@ fn a_yes_on_a_conflicted_machine_reaches_all_its_signals() {
 
 #[test]
 fn hidden_export_context_round_trips_even_without_tags_and_legacy_is_optional() {
-    let schema = MappingSchema::current();
+    let schema = schema_fixture::schema();
     let metadata = kyubi_context::mapping_revision::ExportMetadata {
         base_digest: "none".into(),
         captured_at: "2026-11-02 23:00 UTC".into(),
@@ -1140,3 +1175,6 @@ fn hidden_export_context_round_trips_even_without_tags_and_legacy_is_optional() 
     let legacy = write_workbook(&schema, &WorkbookData::default(), &allowed()).unwrap();
     assert!(read_workbook(&schema, &legacy).unwrap().export.is_none());
 }
+
+#[path = "../../kyubi-context/tests/support/schema.rs"]
+mod schema_fixture;
