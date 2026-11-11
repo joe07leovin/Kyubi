@@ -9,8 +9,10 @@ server; a Docker interop test against lib60870 is a later task, not this one.
 
 Change:
 1. New crate `crates/kyubi-iec104` (workspace member, binary `kyubi-iec104-adapter`) built like the
-   OPC UA package: `--package-manifest` emission, `package::serve`, source-v4, setup.toml /
-   source-setup.toml / package-security.toml, namespace `iec104`. No edits to kyubi-core,
+   OPC UA package: `--package-manifest` emission, `package::serve`, setup.toml / source-setup.toml /
+   package-security.toml, namespace `iec104`. Contract source-v3 / manifest-v1 (the credential-free
+   contract PLC4X uses): the package declares no credentials; TLS client certs are certificates in
+   the package data folder (ADR 0039 #6), not credentials. No edits to kyubi-core,
    kyubi-source-process or kyubi-bin; the only engine-side change is the bundled catalogue data.
 2. Codec + link layer from the standard: APCI U/S/I, k/w windows, t0–t3, STARTDT/STOPDT/TESTFR;
    ASDUs M_SP/M_DP/M_ME(NA,NB,NC)/M_IT/M_ST/M_BO, each with and without CP56Time2a; C_IC_NA_1.
@@ -44,5 +46,7 @@ Check (rules.md env vars):
 - `git grep -n -E "lib60870|iec104 =|iec60870" -- Cargo.toml 'crates/*/Cargo.toml'` empty
 
 ## Result
+(Codex 2026-11-11: STUCK, source-v4 requires a declared credential. Claude: Brief error, fixed
+to source-v3 above; no core change. Rebuild from the Brief.)
 
 ## Review
