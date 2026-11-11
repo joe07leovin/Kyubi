@@ -53,8 +53,11 @@ the same fields and canonical `casdu/ioa` address, with `bytes` payload encoding
 GI describes answering points, not a device-wide engineering database; points
 that never answer GI must be declared from the source owner's point list.
 
-Every connection/reconnection sends STARTDT and a new GI. Live COT 3 and COT 20
-objects retain wire arrival order, including multiple objects and sequential IOAs.
+Every connection/reconnection sends STARTDT and a new GI. Supported monitoring
+objects for selected points retain wire arrival order for every cause of transmission,
+including periodic, background, requested and group-interrogated values, multiple
+objects and sequential IOAs. Test-flagged values are retained with Uncertain quality;
+the raw quality/status octet and payload remain unchanged.
 Supported monitoring types are 1/3/5/7/9/11/13/15 and their CP56Time2a variants
 30–37. Payload byte zero is the actual ASDU type id; the remaining bytes are the
 exact information element, including VTI/transient, BCR counter flags, floating
@@ -70,10 +73,12 @@ expired link confirmations/TESTFR supervision generate Silence gaps. Gaps drain
 before failover/reconnect. A healthy idle link is probed at t3 and must answer
 within t1; idle values alone do not imply a broken link. TCP backpressure bounds
 intake to one APDU plus the selected-channel gap batch. Pending events are never
-removed until admitted to a complete response frame. Unknown ASDU types emit the
-existing fixed ConnectionFailure notice and EncodeFailure gaps, since source-v3
-has no extensible protocol-detail notice. They never masquerade as readings or
-complete recovery. No history capability is advertised, so a GI cannot close gaps
+removed until admitted to a complete response frame. Unsupported ASDU types cannot
+be selected through Setup. Collection ignores them without events or gaps, and GI
+discovery skips them while continuing to list supported points. This is deliberate:
+source-v3 has no nonfatal general notice, and ConnectionFailure would incorrectly
+stop healthy collection. Actual connection failures still produce their existing
+notices and gaps. No history capability is advertised, so a GI cannot close gaps
 as if it were a historical event replay.
 
 Qualification uses the independent clean-room in-repo Rust simulator. The

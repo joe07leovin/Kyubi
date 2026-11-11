@@ -244,9 +244,7 @@ impl Active {
                 cot,
                 casdu,
                 objects,
-            } if casdu == self.settings.casdu
-                && matches!(cot, codec::SPONTANEOUS | codec::INTERROGATED) =>
-            {
+            } if casdu == self.settings.casdu => {
                 for object in objects {
                     if let Some(index) = self
                         .point_index
@@ -260,19 +258,19 @@ impl Active {
                                 channel,
                                 payload: object.payload,
                                 source_time_ms: object.time,
-                                quality: Some(object.quality.code()),
+                                quality: Some(if cot & codec::COT_TEST_FLAG != 0 {
+                                    kyubi_core::QualityClass::Uncertain.code()
+                                } else {
+                                    object.quality.code()
+                                }),
                                 status: Some(u32::from(object.status)),
                             },
                         });
                     }
                 }
             }
-            Asdu::Unknown => {
-                // source-v3 has fixed notices, not free-text protocol diagnostics.
-                // Make unrepresentable data visible and leave a gap, never pretend completeness.
-                self.notices(vec![SourceNotice::ConnectionFailure {}]);
-                self.gaps(GapCause::EncodeFailure);
-            }
+            // Setup excludes unsupported types; they have no selected channel.
+            // source-v3 has no nonfatal diagnostic: do not report a false failure.
             _ => {}
         }
     }
@@ -306,17 +304,24 @@ impl Active {
                     }
                 }
             }
-            if self.pending.is_empty()
-                && let Some(link) = self.link.as_mut()
-            {
-                match link.next(Instant::now() + self.settings.pull).await {
+            // A skipped/control ASDU is not an idle source. Continue to queued
+            // readings within one pull deadline, rather than triggering host backoff.
+            let until = Instant::now() + self.settings.pull;
+            while self.pending.is_empty() && !self.finished {
+                let Some(link) = self.link.as_mut() else {
+                    break;
+                };
+                match link.next(until).await {
                     Ok(Packet::Asdu(asdu)) => self.accept(asdu),
                     Ok(Packet::Stopped) => {
                         self.link = None;
                         self.finished = true;
                     }
-                    Ok(Packet::Idle) => {}
+                    Ok(Packet::Idle) => break,
                     Err(lost) => self.lost(lost.0),
+                }
+                if Instant::now() >= until {
+                    break;
                 }
             }
         }
@@ -417,7 +422,7 @@ impl Active {
                             );
                         }
                     }
-                    Packet::Asdu(Asdu::Unknown) => return Err(SourceFailure::Unsupported),
+                    Packet::Asdu(Asdu::Unknown) => {}
                     Packet::Idle | Packet::Stopped => return Err(SourceFailure::Unreachable),
                     _ => {}
                 }

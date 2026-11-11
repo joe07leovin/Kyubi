@@ -27,6 +27,8 @@ pub enum Mode {
     DropFirst,
     Silent,
     Unknown,
+    UnknownReconnect,
+    Causes,
     Fragmented,
     NoStart,
     NoGi,
@@ -108,6 +110,25 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     }
     let mut seq = 0;
     let mut receive = 1;
+    if matches!(mode, Mode::Unknown | Mode::UnknownReconnect) {
+        // End-of-initialisation and normalised-without-quality are not selectable.
+        information(
+            &mut stream,
+            &mut seq,
+            receive,
+            &value(70, 4, 0, &[0]),
+            false,
+        )
+        .await?;
+        information(
+            &mut stream,
+            &mut seq,
+            receive,
+            &value(21, 20, 2, &[0, 0]),
+            false,
+        )
+        .await?;
+    }
     information(&mut stream, &mut seq, receive, &gi(7), false).await?;
     let element = [1, 0, 0, 0, 0, 0, 1, 1, 26]; // M_ST_TB: VTI,QDS,2026-01-01 UTC.
     information(
@@ -121,10 +142,7 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     if !matches!(mode, Mode::NoGi) {
         information(&mut stream, &mut seq, receive, &gi(10), false).await?;
     }
-    if matches!(mode, Mode::DropFirst) && first {
-        return Ok(());
-    }
-    if matches!(mode, Mode::Unknown) {
+    if matches!(mode, Mode::Unknown | Mode::UnknownReconnect) {
         information(
             &mut stream,
             &mut seq,
@@ -133,6 +151,24 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
             false,
         )
         .await?;
+    }
+    if matches!(mode, Mode::DropFirst | Mode::UnknownReconnect) && first {
+        return Ok(());
+    }
+    if matches!(mode, Mode::Causes) {
+        for cot in monitor_causes() {
+            let mut element = element;
+            element[0] = cot;
+            element[1] = if cot & 0x40 != 0 { 0x80 } else { 0 };
+            information(
+                &mut stream,
+                &mut seq,
+                receive,
+                &value(32, cot, 1, &element),
+                false,
+            )
+            .await?;
+        }
     }
     if matches!(mode, Mode::Quiet) {
         sleep(Duration::from_secs(10)).await;
@@ -169,6 +205,14 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
             _ => {}
         }
     }
+}
+pub fn monitor_causes() -> Vec<u8> {
+    [
+        vec![1, 2, 3, 5, 20],
+        (21..=36).collect(),
+        vec![0x81, 0x43, 0xc5],
+    ]
+    .concat()
 }
 pub async fn start(mode: Mode) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

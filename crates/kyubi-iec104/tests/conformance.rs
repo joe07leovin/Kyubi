@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn iec104_package_passes_unchanged_shared_suite() {
-    let server = support::start(support::Mode::Live).await;
+    let server = support::start(support::Mode::Unknown).await;
     let temp = tempfile::tempdir().unwrap();
     let package = temp.path().join("package");
     std::fs::create_dir(&package).unwrap();

@@ -148,15 +148,106 @@ async fn silence_and_failed_connect_gap_all_points_then_failover() {
     assert_eq!(live.starts.load(Ordering::SeqCst), 1);
 }
 #[tokio::test]
-async fn unknown_asdu_is_notice_and_visible_unencoded_gap() {
+async fn unknown_asdus_leave_collection_running_without_notices_or_gaps() {
     let server = simulator::start(simulator::Mode::Unknown).await;
     let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
-    let events = until(
+    let mut events = Vec::new();
+    for _ in 0..3 {
+        events.extend(until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await);
+    }
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, WireEvent::Notice { .. }))
+            .count(),
+        0
+    );
+    assert!(!events.iter().any(|e| matches!(e, WireEvent::Gap { .. })));
+    assert_eq!(server.starts.load(Ordering::SeqCst), 1);
+}
+#[tokio::test]
+async fn unknown_types_do_not_change_real_disconnect_gap_or_reconnect_readings() {
+    let server = simulator::start(simulator::Mode::UnknownReconnect).await;
+    let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
+    let mut events = until(
         &mut native,
-        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==5),
+        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==GapCause::Disconnected.code()),
     )
     .await;
-    assert!(events.iter().any(|e| matches!(e, WireEvent::Notice { .. })));
+    events.extend(until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, WireEvent::Notice { .. }))
+            .count(),
+        0
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, WireEvent::Gap { .. }))
+            .count(),
+        1
+    );
+}
+#[tokio::test]
+async fn browse_skips_initialisation_and_unsupported_gi_types() {
+    let server = simulator::start(simulator::Mode::Unknown).await;
+    let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Browse).await;
+    let reply = native
+        .handle(
+            SourceOperation::Browse {
+                cursor: None,
+                limit: 1,
+            },
+            ctx(),
+        )
+        .await;
+    let SourceResult::Browsed {
+        channels,
+        complete: true,
+        ..
+    } = reply
+    else {
+        panic!("{reply:?}");
+    };
+    assert_eq!(channels, vec![channel()]);
+}
+#[tokio::test]
+async fn all_monitor_causes_and_flags_preserve_readings_quality_and_raw_status() {
+    let server = simulator::start(simulator::Mode::Causes).await;
+    let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
+    let causes = simulator::monitor_causes();
+    let last = *causes.last().unwrap();
+    let events = until(
+        &mut native,
+        |e| matches!(e,WireEvent::Reading{sample,..}if sample.payload[1]==last),
+    )
+    .await;
+    assert!(!events.iter().any(|e| matches!(e, WireEvent::Gap { .. })));
+    let samples = events
+        .iter()
+        .filter_map(|e| match e {
+            WireEvent::Reading { sample, .. } => Some(sample),
+            _ => None,
+        })
+        .skip(1)
+        .collect::<Vec<_>>();
+    assert_eq!(samples.len(), causes.len());
+    for (sample, cot) in samples.into_iter().zip(causes) {
+        let status = if cot & 0x40 != 0 { 0x80 } else { 0 };
+        assert_eq!(sample.payload, vec![32, cot, status, 0, 0, 0, 0, 1, 1, 26]);
+        assert_eq!(sample.source_time_ms, Some(1767225600000));
+        assert_eq!(sample.status, Some(u32::from(status)));
+        let quality = if cot & 0x80 != 0 {
+            QualityClass::Uncertain
+        } else if status == 0x80 {
+            QualityClass::Bad
+        } else {
+            QualityClass::Good
+        };
+        assert_eq!(sample.quality, Some(quality.code()), "COT {cot}");
+    }
 }
 #[tokio::test]
 async fn fragmented_gi_browse_import_and_clean_stop() {

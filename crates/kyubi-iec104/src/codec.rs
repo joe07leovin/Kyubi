@@ -13,7 +13,7 @@ pub(crate) const STOP_CON: u8 = 0x23;
 pub(crate) const TEST_ACT: u8 = 0x43;
 pub(crate) const TEST_CON: u8 = 0x83;
 pub(crate) const GI: u8 = 100;
-pub(crate) const SPONTANEOUS: u8 = 3;
+pub(crate) const COT_TEST_FLAG: u8 = 0x80;
 pub(crate) const INTERROGATED: u8 = 20;
 pub(crate) const ACTIVATION: u8 = 6;
 pub(crate) const ACTIVATION_CON: u8 = 7;
@@ -160,7 +160,7 @@ pub(crate) fn asdu(bytes: &[u8], offset_minutes: i32) -> Result<Asdu, Invalid> {
     }
     let id = bytes[0];
     let casdu = u16::from_le_bytes([bytes[4], bytes[5]]);
-    let cot = bytes[2]; // Preserve test/negative flags; these must not become normal readings.
+    let cot = bytes[2]; // Preserve flags for adapter-owned quality handling.
     if id == GI {
         if bytes.len() != 10
             || bytes[1] != 1

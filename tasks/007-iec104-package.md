@@ -1,5 +1,5 @@
 # 007 — IEC 60870-5-104 read as a native installed package
-Status: REDO
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a. A clean-room Rust IEC 104 client shipped as an installed package; the
@@ -48,14 +48,15 @@ Check (rules.md env vars):
 - `git grep -n -E "lib60870|iec104 =|iec60870" -- Cargo.toml 'crates/*/Cargo.toml'` empty
 
 ## Result
-Commit: Review fixes remain uncommitted; baseline implementation is fd55198 (task-007-iec104-read).
-Changed: Removed live monitoring-COT filter; test-flagged readings are Uncertain while payload/time/raw status stay intact. All 20 adapter tests pass, including periodic/background/requested/group/flagged values.
-Changed: Unsupported types no longer create gaps or fail Browse; notice deduplicates per live connection and rearms after reconnect. Simulator sends unsupported startup/GI types; shared qualification now exercises them through the real host.
-Check output: cargo fmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS; adapter_agnostic PASS; forbidden dependency grep empty (exit 1).
-Check output: Scoped test command FAILS at unchanged shared conformance: "Reference source reported a collection failure: connect failed". Adapter-only cases and config suites pass; no completion claim.
-Evidence: kyubi-source-process/src/source.rs:179 converts ConnectionFailure notices into SourceError::Connect; :291 enqueues that error. SourceNotice has no general nonfatal diagnostic, only connection/identity/overflow and certificate outcomes.
-Decision needed: authorize a narrowly scoped protocol-neutral nonfatal diagnostic notice in core/host (currently forbidden by Brief), or revise the unknown-ASDU notice requirement. A certificate/overflow notice would misrepresent the event; silently removing the notice would waive acceptance.
-Problems: Cannot satisfy both the required nonfatal unknown-type notice and the no-host/core/contract-change constraint. Awaiting owner decision; no host/core changes, commit or push. Gate logs: TEMP/kyubi-007-redo-{scoped,clippy-2,boundary}.log.
+Commit: task-007-iec104-review-fixes (stable Git tag for this review-fix commit; baseline fd55198).
+Changed: Selected monitoring values retain every COT; test-flagged values become Uncertain without changing payload, source timestamp or raw status. Regression covers periodic/background/requested/group and T/P-N flags.
+Changed: Per owner decision, unsupported types produce no collection event/gap and are skipped in Browse. Startup/GI unsupported types, real disconnect/reconnect and completed Browse are covered; no host/core/contract changes.
+Changed: Skipped/control ASDUs drain within the existing pull deadline so queued readings do not trigger host idle backoff; no settings or rate thresholds changed. README matches behaviour.
+Check output: cargo fmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
+Check output: cargo test -p kyubi-iec104 -p kyubi-source-process -p kyubi-config PASS (111 passed, 0 ignored; includes 20 adapter tests and installed-package qualification).
+Check output: Unchanged shared conformance PASS with unsupported startup/GI types through the real host, supplied KYUBI_SOURCE_CONFORMANCE_CASES, durable WAL and independent readback; focused qualification measured 30.72 sealed values/s against the unchanged 5 values/s declaration.
+Check output: cargo test -p kyubi-core --test adapter_agnostic PASS; forbidden dependency grep empty (exit 1). Logs: TEMP/kyubi-007-final-{fmt,clippy-2,scoped-2,boundary,conformance-2}.log.
+Problems: None blocking. Physical RTU/external interop, Docker and non-Windows execution remain unverified/deferred per Brief; release catalogue remains outside this task.
 
 ## Review
 Verdict: REDO
