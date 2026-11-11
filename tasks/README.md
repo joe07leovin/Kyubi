@@ -14,8 +14,8 @@ Every task file starts with `Status:` — one of `BRIEF`, `BUILT`, `DONE`, `REDO
 | Status | Who acts | What they do |
 |---|---|---|
 | none, or latest is `DONE` | Claude | Write the next task from WANT.md "Next" as a new file, status `BRIEF`. Ask you only if a real decision is needed. |
-| `BRIEF` or `REDO` | Codex | Do the Brief (and the Review fixes, if REDO). Fill in Result. Commit. Set `BUILT`. |
-| `BUILT` | Claude | Check the commit against the Brief, run the Check commands. Write Review. Set `DONE` or `REDO`. |
+| `BRIEF` or `REDO` | Codex | Do the Brief (and the Review fixes, if REDO). Fill in Result. Set `BUILT`. Commit (task file included), push. |
+| `BUILT` | Claude | Check the commit against the Brief, run the Check commands. Write Review. Set `DONE` or `REDO`. Commit the task file, push. |
 | second `REDO` fails, or anyone is blocked | You | Status `STUCK` — you decide. |
 
 When a task is `DONE`, Claude also updates "Working now" in WANT.md if it changed.

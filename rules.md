@@ -4,8 +4,12 @@
 2. Make the smallest change that works. No new docs, stories or diagrams unless the task says so.
 3. Never break the "Never break" list in WANT.md.
 4. Windows/PowerShell, pinned toolchain. Set CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2,
-   KYUBI_SKIP_DOCKER_TESTS=1. Run cargo fmt --check, clippy -D warnings on touched crates,
+   KYUBI_SKIP_DOCKER_TESTS=1, KYUBI_TEST_PLUGIN_PYTHON=<path to python.exe>. Run cargo fmt --check, clippy -D warnings on touched crates,
    and the tests for touched code. No full-workspace or ignored tests unless the task says so.
-5. One commit per task. Stage only the task's files.
-6. If the same check fails twice, stop: set the task to STUCK and write why.
+5. One commit per task. Stage only the task's files. No AI or Claude co-author/session lines in commit messages.
+6. If the same check fails twice with the same error, stop: set the task to STUCK and write why.
+   A new error on the same command is normal progress: fix it and continue.
 7. Never touch tools/local-demo.ps1, data/ or WAL folders, or credentials.
+8. Shared code never knows a protocol. When OPC UA (or any vendor) logic turns up in shared code,
+   don't ask: move it behind the adapter, pass neutral data into the core, fall back to the raw
+   address/value. Only set STUCK if that would break a "Never break" item.
