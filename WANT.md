@@ -57,6 +57,12 @@ reading the value back.
     pin; an invalid or unknown dictionary stops the site (no fallback to the shipped lists);
     mappings and rules record the edition they were checked against; a new edition cannot be
     promoted if the 2a3a score drops
+2a3a3. Context: pilot loop with our OT engineers, each running one site (simulator or test rig,
+    generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
+    counted as evidence (ADR 0017 step 6), become proposals for the company dictionary, and a
+    scored, promoted edition 2 comes out (loop 1). An opt-in, anonymised export (words, kinds,
+    synonyms, counts; never tags, values or site names), readable before it is sent, feeds our
+    review of shipped seed v2 (loop 2). Naming patterns they bring become new generator styles
 2a3b. NATS (JetStream, sent only after the server's ack) and RabbitMQ (AMQP 0-9-1, publisher
     confirms) as installed egress packages on the 2a3 contract with zero engine edits; both pass
     the shared egress suite. Permissive licences only
