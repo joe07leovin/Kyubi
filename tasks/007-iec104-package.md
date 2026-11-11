@@ -17,7 +17,9 @@ Change:
 2. Codec + link layer from the standard: APCI U/S/I, k/w windows, t0–t3, STARTDT/STOPDT/TESTFR;
    ASDUs M_SP/M_DP/M_ME(NA,NB,NC)/M_IT/M_ST/M_BO, each with and without CP56Time2a; C_IC_NA_1.
    CP56Time2a → `source_time_ms`; quality bits → QualityClass (IV→Bad; NT/SB/BL/OV→Uncertain),
-   raw quality byte in `status`; lossless payload per type id. Unknown type ids: Notice, never a drop.
+   raw quality byte in `status`; lossless payload per type id. Unknown type ids (decided 2026-11-11,
+   owner): ignored with no event in Collect and skipped in Browse; Setup refuses them, so no selected
+   point can be lost, and source-v3 has no nonfatal notice (ConnectionFailure stops collection).
 3. Behaviour: on every (re)connect STARTDT then general interrogation; COT 3 (spontaneous) and
    COT 20 (interrogated) values are readings in arrival order. Every disconnect, failed connect or
    t1/t3 expiry emits `WireEvent::Gap` (Disconnected / Silence) for every selected channel before
@@ -46,14 +48,14 @@ Check (rules.md env vars):
 - `git grep -n -E "lib60870|iec104 =|iec60870" -- Cargo.toml 'crates/*/Cargo.toml'` empty
 
 ## Result
-Commit: task-007-iec104-read (stable Git tag for this single task commit).
-Changed: Clean-room native source-v3 package; APCI/windows/timers, all requested monitoring types, CP56/quality, ordered GI/spontaneous intake, per-point gaps before reconnect/failover, paged GI Setup discovery; no host/core/bin changes.
-Changed: TLS 1.2/1.3 with client identity, connection-local CA trust, shared exact-review certificate preparation/receipts, expiry/rejection notices; explicit insecure opt-in; packaging script/rating/README.
-Check output: cargo fmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
-Check output: cargo test -p kyubi-iec104 -p kyubi-source-process -p kyubi-config PASS; 17 adapter unit/property tests plus installed-package qualification and existing consumer suites.
-Check output: Unchanged shared conformance runner PASS against independent in-repo simulator; child receives KYUBI_SOURCE_CONFORMANCE_CASES, verifies durable throughput against the 5 values/s declaration and independent sealed-WAL reopening.
-Check output: cargo test -p kyubi-core --test adapter_agnostic PASS; forbidden dependency grep empty (exit 1).
-Problems: None blocking. Hardware/external interop, Docker and non-Windows execution unverified/deferred per Brief. Unknown ASDU uses the fixed source-v3 ConnectionFailure notice plus EncodeFailure gaps; no new contract variant.
+Commit: Review fixes remain uncommitted; baseline implementation is fd55198 (task-007-iec104-read).
+Changed: Removed live monitoring-COT filter; test-flagged readings are Uncertain while payload/time/raw status stay intact. All 20 adapter tests pass, including periodic/background/requested/group/flagged values.
+Changed: Unsupported types no longer create gaps or fail Browse; notice deduplicates per live connection and rearms after reconnect. Simulator sends unsupported startup/GI types; shared qualification now exercises them through the real host.
+Check output: cargo fmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS; adapter_agnostic PASS; forbidden dependency grep empty (exit 1).
+Check output: Scoped test command FAILS at unchanged shared conformance: "Reference source reported a collection failure: connect failed". Adapter-only cases and config suites pass; no completion claim.
+Evidence: kyubi-source-process/src/source.rs:179 converts ConnectionFailure notices into SourceError::Connect; :291 enqueues that error. SourceNotice has no general nonfatal diagnostic, only connection/identity/overflow and certificate outcomes.
+Decision needed: authorize a narrowly scoped protocol-neutral nonfatal diagnostic notice in core/host (currently forbidden by Brief), or revise the unknown-ASDU notice requirement. A certificate/overflow notice would misrepresent the event; silently removing the notice would waive acceptance.
+Problems: Cannot satisfy both the required nonfatal unknown-type notice and the no-host/core/contract-change constraint. Awaiting owner decision; no host/core changes, commit or push. Gate logs: TEMP/kyubi-007-redo-{scoped,clippy-2,boundary}.log.
 
 ## Review
 Verdict: REDO
@@ -66,6 +68,8 @@ matches Brief 1-7; no host/core/bin change. Two behaviour fixes before DONE:
    Uncertain (status keeps the raw byte). Test: periodic + test-flagged values arrive as readings.
 2. Unknown type id => a gap on every channel plus ConnectionFailure, and Browse fails Unsupported. Devices
    send M_EI_NA_1 (70) after STARTDT and M_ME_ND_1 (21) in GI, so this misreports every connect and makes
-   Browse unusable. Unknown ids never address a selected point (Setup refuses them), so: no gap, one
-   notice per connection, Browse skips them and lists the rest. Update the unknown_asdu test accordingly.
+   Browse unusable. Unknown ids never address a selected point (Setup refuses them), so: no gap, no
+   notice (owner decision 2026-11-11: ConnectionFailure is fatal in the host and source-v3 has no
+   nonfatal variant; no core change), Browse skips them and lists the rest. Test: unknown types at
+   STARTDT and in GI leave collection running and Browse complete.
 Not in scope here: the release catalogue bundles only OPC UA; IEC 104 joins it in WANT 2a4.
