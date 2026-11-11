@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: REDO
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -40,15 +40,15 @@ Check (rules.md env vars):
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
-Commit: tag `task-012-context-measure-r1` (this commit).
-Changed (r1 #1): world-owned campus/section/cell ancestry and named assets; configurable place/name score fields; style-rendered full resource paths; coverage compares mapping-cell text, not topic slugs. No pre-fill/schema/naming/dictionary edits.
-Changed (r1 #2): 16 machine kinds, 21 quantities, 114 signal definitions (readings/setpoints/states/alarms), 9 location paths, 4 styles. Size samples named world assets cyclically; repeated samples do not invent identities.
-Changed (r1 #3): 70 PADIM process-reading declarations at the same pinned OPC Foundation revision, MIT notice and DRAFT answers/provenance retained; no values or runtime network calls.
-Baseline: 1513 tags, 7973 labelled cells; shipped 5304 right / 47 wrong / 2622 unsure (844 uncovered); empty 0 / 0 / 7973. Unlabelled cells excluded; public keys remain DRAFT.
-PASS: `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test -p kyubi-context-bench -p kyubi-context -p kyubi-bin` (390 tests, including 11 benchmark tests); rules.md environment, locked/offline.
-PASS: `cargo test -p kyubi-core --test adapter_agnostic` (1); `cargo tree -p kyubi-bin` excludes benchmark; all 17 context-010/011 fixtures byte-identical to HEAD; runtime and shipped inputs unchanged.
-PASS: CLI seed-1 generation twice byte-identical, both score profiles and gaps reproduce committed baselines; tests cover data-only hierarchy renaming, place/name outcomes and conflicting ancestors, rich-world coverage and pinned process-set provenance.
-Problems: Rieth licence is owner-verified (2026-11-11); dataset and search APIs still return HTTP 403. Exact source headers/descriptions could not be read, so the set is omitted under the owner's fallback, not reconstructed from memory. OT key review remains 2a3a4.
+Commit: tag `task-012-context-measure-r2` (this commit).
+Changed (r2 #1): independent coded, numeric, building/bay and French flat-path place/asset aliases; complete abbreviation/second-language tables. Full tag names include places/assets so the existing typo rate reaches them; generator, scorer, pre-fill and all shipped packs are unchanged.
+Changed (r2 #2): regenerated baseline.json and gaps.txt; 1565 tags, 7976 labelled cells. Shipped: 1303 right / 1079 wrong / 5594 unsure (844 uncovered); empty: 0 / 0 / 7976. Production-block/workcell matches are now 0, with wrong/unsure visible; canonical coverage terms were not retuned.
+Changed (owner r2 #3): exact 52 Rieth header names, no paths/units/values/RData; owner-reported source hash and owner-verified public-domain terms recorded. Three quantity cells cite Ye et al. (2016), Table 2; 49 other tags unlabelled; all labels DRAFT, none guessed from a pack.
+PASS: `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test -p kyubi-context-bench -p kyubi-context -p kyubi-bin` — 393 tests, including 14 benchmark tests; rules.md environment, locked/offline.
+PASS: regressions prove distinct spellings of every shared place/asset, flat-path handling, place/asset typo reachability with unchanged truth, exact Rieth header/provenance and 3 unsure / 0 wrong scored Rieth cells. Unknown cells remain unlabelled.
+PASS: CLI seed-1 generation twice byte-identical; both score profiles and gaps reproduce committed baselines; no network at build/test time.
+PASS: `cargo test -p kyubi-core --test adapter_agnostic` (1); `cargo tree -p kyubi-bin` excludes benchmark; all 17 context-010/011 fixtures byte-identical to HEAD. Owner's rules.md and local-demo.ps1 preserved.
+Problems: Rieth RData/hash not independently downloaded/verified by the builder (API still 403); header/hash/licence provenance is explicitly owner/reviewer supplied. Published quantity meanings were checked; cross-variant answer review remains DRAFT for 2a3a4.
 
 ## Review
 Verdict: REDO (r1, 2026-11-11). Every Check passes here on c48be5f: fmt, clippy, 387 tests,

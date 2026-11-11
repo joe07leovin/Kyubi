@@ -419,7 +419,7 @@ fn world_places_asset_names_and_signal_sorts_are_measured_from_data() {
         for tag in &set.tags {
             let path: Vec<String> = serde_json::from_str(&tag.path).unwrap();
             assert_eq!(path.last(), Some(&tag.name));
-            assert!(path.len() >= world["levels"].as_array().unwrap().len());
+            assert!(!path.is_empty());
             for field in ["facility", "production_block", "workcell", "asset"] {
                 assert!(
                     set.answers
@@ -439,9 +439,183 @@ fn world_places_asset_names_and_signal_sorts_are_measured_from_data() {
             "place/name coverage must exist independently of guesses"
         );
     }
-    assert!(report.fields["production_block"].right > 0);
-    assert!(report.fields["workcell"].right > 0);
-    assert!(report.fields["asset"].right > 0);
+}
+
+#[test]
+fn style_data_spells_the_same_place_and_asset_differently_including_flat_paths() {
+    let root = default_root();
+    let world: toml::Value =
+        toml::from_str(&fs::read_to_string(root.join("world/process.toml")).unwrap()).unwrap();
+    let styles: Vec<toml::Value> = fs::read_dir(root.join("styles"))
+        .unwrap()
+        .map(|e| toml::from_str(&fs::read_to_string(e.unwrap().path()).unwrap()).unwrap())
+        .collect();
+    let mut concepts: std::collections::BTreeSet<_> = world["locations"]
+        .as_table()
+        .unwrap()
+        .values()
+        .flat_map(|p| p.as_array().unwrap())
+        .map(|p| p.as_str().unwrap())
+        .collect();
+    concepts.extend(
+        world["equipment"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["name"].as_str().unwrap()),
+    );
+    for concept in concepts {
+        let aliases: std::collections::BTreeSet<_> = styles
+            .iter()
+            .map(|s| s["words"][concept].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            aliases.len(),
+            styles.len(),
+            "same identity needs distinct source spellings: {concept}"
+        );
+        for style in &styles {
+            for transformation in ["abbreviations", "second_language"] {
+                let alias = style[transformation][concept].as_str().unwrap();
+                assert!(!alias.is_empty());
+                assert_ne!(alias, style["words"][concept].as_str().unwrap());
+            }
+        }
+    }
+    assert!(
+        styles
+            .iter()
+            .any(|s| s["path"].as_array().unwrap().len() == 1)
+    );
+    for style in styles {
+        let template = style["name"].as_str().unwrap();
+        assert!(template.contains("{asset}"));
+        for level in world["levels"].as_array().unwrap() {
+            assert!(template.contains(&format!("{{{}}}", level["id"].as_str().unwrap())));
+        }
+    }
+}
+
+#[test]
+fn existing_typo_rate_reaches_place_and_asset_names_without_changing_truth() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("bench");
+    copy_tree(&default_root(), &root);
+    let mut mess: toml::Value =
+        toml::from_str(&fs::read_to_string(root.join("mess.toml")).unwrap()).unwrap();
+    for rate in [
+        "abbreviation",
+        "typo",
+        "second_language",
+        "missing_unit",
+        "duplicate",
+        "spare_diagnostic",
+    ] {
+        mess[rate] = toml::Value::Float(0.0);
+    }
+    fs::write(root.join("mess.toml"), toml::to_string(&mess).unwrap()).unwrap();
+    let world: toml::Value =
+        toml::from_str(&fs::read_to_string(root.join("world/process.toml")).unwrap()).unwrap();
+    let size = world["equipment"].as_array().unwrap().len();
+    let clean = generate(&root, 17, &temp.path().join("clean"), Some(size)).unwrap();
+    mess["typo"] = toml::Value::Float(1.0);
+    fs::write(root.join("mess.toml"), toml::to_string(&mess).unwrap()).unwrap();
+    let noisy = generate(&root, 17, &temp.path().join("noisy"), Some(size)).unwrap();
+    let fields = Config::load(&root).unwrap().fields;
+    for (clean, noisy) in clean.iter().zip(noisy) {
+        assert_eq!(
+            fs::read(clean.join("answers.csv")).unwrap(),
+            fs::read(noisy.join("answers.csv")).unwrap()
+        );
+        let clean = Set::load(clean, &fields).unwrap();
+        let noisy = Set::load(&noisy, &fields).unwrap();
+        let style: toml::Value = toml::from_str(
+            &fs::read_to_string(
+                root.join("styles")
+                    .join(format!("{}.toml", clean.tags[0].style)),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let mut place_changed = false;
+        let mut asset_changed = false;
+        for (original, damaged) in clean.tags.iter().zip(noisy.tags) {
+            let removed = original
+                .name
+                .char_indices()
+                .find_map(|(at, c)| {
+                    let mut candidate = original.name.clone();
+                    candidate.replace_range(at..at + c.len_utf8(), "");
+                    (candidate == damaged.name).then_some(at)
+                })
+                .unwrap();
+            for answer in clean.answers.iter().filter(|a| a.tag_id == original.id) {
+                let place = world["levels"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|l| l["field"].as_str().unwrap() == answer.field);
+                if !place && answer.field != "asset" {
+                    continue;
+                }
+                let alias = style["words"][&answer.concept].as_str().unwrap();
+                let start = original.name.find(alias).unwrap();
+                if (start..start + alias.len()).contains(&removed) {
+                    if place {
+                        place_changed = true;
+                    } else {
+                        asset_changed = true;
+                    }
+                }
+            }
+        }
+        assert!(
+            place_changed && asset_changed,
+            "typos must reach place and asset fragments for {}",
+            style["id"]
+        );
+    }
+}
+
+#[test]
+fn rieth_keeps_exact_owner_supplied_header_and_only_cited_draft_cells() {
+    let root = default_root();
+    let config = Config::load(&root).unwrap();
+    let set = Set::load(&root.join("public/rieth"), &config.fields).unwrap();
+    let names: Vec<_> = (1..=41)
+        .map(|i| format!("xmeas_{i}"))
+        .chain((1..=11).map(|i| format!("xmv_{i}")))
+        .collect();
+    assert_eq!(
+        set.tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
+        names
+    );
+    assert!(set.tags.iter().all(|t| t.id == t.name
+        && t.path == "[]"
+        && t.unit.is_empty()
+        && t.parent_type.is_empty()));
+    assert_eq!(set.answers.len(), 3);
+    assert!(set.answers.iter().all(|a| a.review == "DRAFT"));
+    let report = score(&root, &[root.join("public/rieth")], None, false).unwrap();
+    assert_eq!(
+        report.total,
+        Counts {
+            unsure: 3,
+            ..Default::default()
+        }
+    );
+    assert_eq!(report.unlabelled, 52 * config.fields.len() - 3);
+    let source = fs::read_to_string(root.join("public/rieth/SOURCE.md")).unwrap();
+    for evidence in [
+        "12d1055b852763fac09ef36bd7c9612a800c8bf7b6f75f344d12119206f9e940",
+        "24,678,017",
+        "2026-11-11",
+        "0080.pdf",
+        "Table 2",
+        "public domain",
+    ] {
+        assert!(source.contains(evidence));
+    }
 }
 
 #[test]
