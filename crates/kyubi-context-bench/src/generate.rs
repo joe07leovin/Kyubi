@@ -1,4 +1,4 @@
-use crate::{Answer, Config, Result, Tag, csv_write, files, read, safe_id};
+use crate::{Answer, Comparison, Config, Result, Tag, csv_write, files, read, safe_id};
 use anyhow::{Context, ensure};
 use serde::Deserialize;
 use std::{
@@ -299,13 +299,12 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
                             .collect();
                     }
                     values.insert("name", name.clone());
-                    let path = serde_json::to_string(
-                        &style
-                            .path
-                            .iter()
-                            .map(|p| render(p, &values))
-                            .collect::<Result<Vec<_>>>()?,
-                    )?;
+                    let shown_path = style
+                        .path
+                        .iter()
+                        .map(|p| render(p, &values))
+                        .collect::<Result<Vec<_>>>()?;
+                    let path = serde_json::to_string(&shown_path)?;
                     let unit = if rng.event(mess.missing_unit) {
                         String::new()
                     } else {
@@ -326,6 +325,30 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
                             parent_type: String::new(),
                         });
                         for (field, concept) in common_answers.iter().chain(&signal.answers) {
+                            let definition = config
+                                .fields
+                                .iter()
+                                .find(|f| &f.id == field)
+                                .context("unknown answer field")?;
+                            let shown;
+                            let concept = if definition.comparison == Comparison::Identity {
+                                let source = definition
+                                    .source
+                                    .as_deref()
+                                    .context("identity source absent")?;
+                                let placeholder = format!("{{{source}}}");
+                                // The world decides the segment's role, not the predictor.
+                                // A flat source supplies no parent segments to label.
+                                let Some(index) =
+                                    style.path.iter().position(|part| part == &placeholder)
+                                else {
+                                    continue;
+                                };
+                                shown = shown_path[index].clone();
+                                &shown
+                            } else {
+                                concept
+                            };
                             answers.push(Answer {
                                 tag_id: tag_id.clone(),
                                 field: field.clone(),
@@ -342,7 +365,7 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
             fs::write(
                 dest.join("SOURCE.md"),
                 format!(
-                    "# Synthetic set {id}\n\nGENERATED independent world truth; no source observations or pack-derived answers.\nSeed: {seed}; equipment samples: {size}.\nFormat: SplitMix64, sorted world/style files, UTF-8 CSV with LF.\nWorld: {}; style: {}. Mess settings from mess.toml.\nNamed assets and their place ancestry come from the world, never from a pack.\nA seed-selected starting asset is followed by a cycle through the world assets; larger sizes repeat observations of those assets, without inventing identities.\nStyles render place levels, asset names, quantities and signal sorts.\nDuplicate names retain distinct tag IDs. Truth is retained through all perturbations.\nOnly labelled answer cells are scored; no inferred answer for unlabelled cells.\n",
+                    "# Synthetic set {id}\n\nGENERATED independent world truth; no source observations or pack-derived answers.\nSeed: {seed}; equipment samples: {size}.\nFormat: SplitMix64, sorted world/style files, UTF-8 CSV with LF.\nWorld: {}; style: {}. Mess settings from mess.toml.\nNamed assets and their place ancestry come from the world, never from a pack.\nA seed-selected starting asset is followed by a cycle through the world assets; larger sizes repeat observations of those assets, without inventing identities.\nStyles render place levels, asset names, quantities and signal sorts.\nIdentity answers retain the exact shown path segment after rendering and mess, not a canonical vocabulary term. Missing parent segments (including flat-path place/asset parents) are unlabelled. Vocabulary answers retain world concept IDs.\nDuplicate names retain distinct tag IDs. World meanings survive perturbations; identity answers follow shown spelling.\nOnly labelled answer cells are scored; no inferred answer for unlabelled cells.\n",
                     world.id, style.id
                 ),
             )?;

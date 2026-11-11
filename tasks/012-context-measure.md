@@ -1,5 +1,5 @@
 # 012 — Context: measure (generator, public sets, score, gap list)
-Status: REDO
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a3a3. Score schema + naming + dictionary together (shipped, or all empty)
@@ -40,15 +40,15 @@ Check (rules.md env vars):
 - `cargo test -p kyubi-core --test adapter_agnostic` passes
 
 ## Result
-Commit: tag `task-012-context-measure-r2` (this commit).
-Changed (r2 #1): independent coded, numeric, building/bay and French flat-path place/asset aliases; complete abbreviation/second-language tables. Full tag names include places/assets so the existing typo rate reaches them; generator, scorer, pre-fill and all shipped packs are unchanged.
-Changed (r2 #2): regenerated baseline.json and gaps.txt; 1565 tags, 7976 labelled cells. Shipped: 1303 right / 1079 wrong / 5594 unsure (844 uncovered); empty: 0 / 0 / 7976. Production-block/workcell matches are now 0, with wrong/unsure visible; canonical coverage terms were not retuned.
-Changed (owner r2 #3): exact 52 Rieth header names, no paths/units/values/RData; owner-reported source hash and owner-verified public-domain terms recorded. Three quantity cells cite Ye et al. (2016), Table 2; 49 other tags unlabelled; all labels DRAFT, none guessed from a pack.
-PASS: `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test -p kyubi-context-bench -p kyubi-context -p kyubi-bin` — 393 tests, including 14 benchmark tests; rules.md environment, locked/offline.
-PASS: regressions prove distinct spellings of every shared place/asset, flat-path handling, place/asset typo reachability with unchanged truth, exact Rieth header/provenance and 3 unsure / 0 wrong scored Rieth cells. Unknown cells remain unlabelled.
-PASS: CLI seed-1 generation twice byte-identical; both score profiles and gaps reproduce committed baselines; no network at build/test time.
-PASS: `cargo test -p kyubi-core --test adapter_agnostic` (1); `cargo tree -p kyubi-bin` excludes benchmark; all 17 context-010/011 fixtures byte-identical to HEAD. Owner's rules.md and local-demo.ps1 preserved.
-Problems: Rieth RData/hash not independently downloaded/verified by the builder (API still 403); header/hash/licence provenance is explicitly owner/reviewer supplied. Published quantity meanings were checked; cross-variant answer review remains DRAFT for 2a3a4.
+Commit: tag `task-012-context-measure-r3` (this commit).
+Changed (owner r3 #1): data-declared identity/vocabulary comparisons; identity truth is the exact rendered source parent segment, compared through MappingSchema::normalized on both expected and predicted cells. Vocabulary coverage remains only for machine, quantity and units; 32 place/asset coverage entries removed.
+Changed (owner r3 #1): abbreviation/second-language identity spellings follow shown segments; full-name typos leave separately shown folders intact. A flat path has no parent place/equipment segment, so those identity cells are unlabelled rather than fabricated. Vocabulary meanings remain world concept IDs.
+Changed (owner r3 #2): baseline.json and gaps.txt regenerated; 1565 tags, 6800 labelled / 4155 unlabelled cells. Shipped: 2216 right / 166 wrong / 4418 unsure (844 uncovered); empty: 0 / 0 / 6800 (3272 vocabulary gaps). This corrects measurement, not pre-fill.
+PASS: `cargo fmt --check`; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo test -p kyubi-context-bench -p kyubi-context -p kyubi-bin` — 395 tests, including 16 benchmark tests; rules.md environment, locked/offline.
+PASS: regression gives renamed identities 3 right in the correct fields and 2 wrong when place fields are swapped; selected mapping normalization is reused; identity scoring ignores vocabulary coverage. Missing vocabulary coverage still permits correct identity predictions.
+PASS: generated identity answers equal shown segments after mess; absent flat parents unlabelled; vocabulary truth unchanged. CLI seed-1 generation twice byte-identical; both score profiles and gaps reproduce committed baselines; no network during build/tests.
+PASS: `cargo test -p kyubi-core --test adapter_agnostic` (1); `cargo tree -p kyubi-bin` excludes benchmark. All 25 original context-010/011 fixtures, r2 style files and Rieth files are byte-identical to HEAD. Pre-fill, shipped packs and runtime unchanged.
+Problems: none blocking; public keys remain DRAFT for OT review. Owner rules.md/local-demo.ps1 preserved; original Rieth source/hash provenance remains owner/reviewer supplied, unchanged.
 
 ## Review
 Verdict: REDO (r1, 2026-11-11). Every Check passes here on c48be5f: fmt, clippy, 387 tests,

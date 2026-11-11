@@ -59,6 +59,22 @@ pub struct Field {
     pub id: String,
     /// Pack-declared output column.
     pub column: String,
+    /// Whether truth names a vocabulary concept or a shown source identity.
+    #[serde(default)]
+    pub comparison: Comparison,
+    /// Template variable providing a labelled identity segment, when applicable.
+    pub source: Option<String>,
+}
+
+/// Independent vocabulary coverage and shown identity are different questions.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Comparison {
+    /// Compare the world's meaning through the selected vocabulary coverage.
+    #[default]
+    Concept,
+    /// Compare the source's shown identity using mapping-owned normalization.
+    Identity,
 }
 
 #[derive(Debug, Deserialize)]
@@ -85,6 +101,13 @@ impl Config {
             ensure!(
                 !field.id.is_empty() && !field.column.is_empty() && ids.insert(&field.id),
                 "invalid/duplicate score field"
+            );
+            ensure!(
+                match field.comparison {
+                    Comparison::Concept => field.source.is_none(),
+                    Comparison::Identity => field.source.as_ref().is_some_and(|s| !s.is_empty()),
+                },
+                "identity fields require a source variable; concept fields cannot have one"
             );
         }
         Ok(value)
@@ -115,7 +138,7 @@ pub struct Answer {
     pub tag_id: String,
     /// Configured truth field.
     pub field: String,
-    /// Stable world concept; never a predicted pack value.
+    /// World concept ID for vocabulary; exact shown segment for an identity field.
     pub concept: String,
     /// Review provenance, including DRAFT for public keys.
     pub review: String,
@@ -240,13 +263,14 @@ pub type Predictions = BTreeMap<(String, String), String>;
 /// World concept identifier to the selected pack set's exact term.
 pub type Coverage = BTreeMap<String, String>;
 
-/// Pure scorer: only exact covered terms are compared. Uncovered truth is an
-/// additional gap, counted unsure even when a predictor emits something else.
+/// Compare covered vocabulary terms, and shown identities normalized by the
+/// injected mapping schema. Uncovered vocabulary is a gap, never wrong.
 pub fn score_predictions(
     sets: &[Set],
     fields: &[Field],
     predictions: &[Predictions],
     coverage: &Coverage,
+    schema: &kyubi_context::mapping_schema::MappingSchema,
 ) -> Result<Report> {
     ensure!(
         sets.len() == predictions.len(),
@@ -280,15 +304,25 @@ pub fn score_predictions(
         report.sets.insert(set.id.clone(), Counts::default());
         let tags: BTreeMap<_, _> = set.tags.iter().map(|t| (&t.id, t)).collect();
         for answer in &set.answers {
-            ensure!(fields.iter().any(|f| f.id == answer.field), "unknown field");
+            let field = fields
+                .iter()
+                .find(|f| f.id == answer.field)
+                .context("unknown field")?;
             let tag = tags.get(&answer.tag_id).context("answer without tag")?;
             let value = predicted
                 .get(&(answer.tag_id.clone(), answer.field.clone()))
                 .map(String::as_str)
                 .unwrap_or_default();
-            let expected = coverage.get(&answer.concept);
+            let expected = match field.comparison {
+                Comparison::Concept => coverage.get(&answer.concept).cloned(),
+                Comparison::Identity => Some(schema.normalized(&field.column, &answer.concept)),
+            };
+            let value = match field.comparison {
+                Comparison::Concept => value.to_owned(),
+                Comparison::Identity => schema.normalized(&field.column, value),
+            };
             let uncovered = expected.is_none();
-            let right = !value.is_empty() && expected.is_some_and(|v| v == value);
+            let right = !value.is_empty() && expected.as_ref().is_some_and(|v| v == &value);
             let wrong = !value.is_empty() && expected.is_some() && !right;
             for counts in [
                 &mut report.total,
@@ -357,7 +391,13 @@ pub fn score(root: &Path, dirs: &[PathBuf], packs: Option<&Path>, empty: bool) -
         .iter()
         .map(|s| predict::run(s, &config.fields, &engine, &ontology))
         .collect::<Result<Vec<_>>>()?;
-    score_predictions(&sets, &config.fields, &predictions, &coverage)
+    score_predictions(
+        &sets,
+        &config.fields,
+        &predictions,
+        &coverage,
+        &engine.mapping_schema()?,
+    )
 }
 
 /// Short tabular rendering of the measured outcomes.

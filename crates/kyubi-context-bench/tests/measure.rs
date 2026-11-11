@@ -1,8 +1,8 @@
 //! Task 012 acceptance tests against offline, independent fixtures.
 #![allow(clippy::unwrap_used)]
 use kyubi_context_bench::{
-    Answer, Config, Counts, Coverage, Field, Predictions, Set, Tag, baseline, default_root,
-    gaps_text, generate, public_sets, score, score_predictions,
+    Answer, Comparison, Config, Counts, Coverage, Field, Predictions, Set, Tag, baseline,
+    default_root, gaps_text, generate, public_sets, score, score_predictions,
 };
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -36,6 +36,55 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
+fn mapping_schema() -> kyubi_context::mapping_schema::MappingSchema {
+    let root = default_root();
+    let config = Config::load(&root).unwrap();
+    let dir = root.join(config.shipped);
+    let profile: toml::Value =
+        toml::from_str(&fs::read_to_string(dir.join("profile.toml")).unwrap()).unwrap();
+    let names = |key: &str| {
+        profile[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let engine = kyubi_context::schema_pack::Catalog::load(
+        &dir.join(profile["schema_directory"].as_str().unwrap()),
+        config.pack_budget,
+    )
+    .unwrap()
+    .select(&kyubi_context::schema_pack::Selection {
+        packs: names("schema"),
+        ..Default::default()
+    })
+    .unwrap()
+    .with_naming(
+        kyubi_context::naming_pack::Naming::load(
+            &dir.join(profile["naming_directory"].as_str().unwrap()),
+            &names("naming"),
+            config.pack_budget,
+        )
+        .unwrap(),
+    );
+    engine.mapping_schema().unwrap()
+}
+
+fn vocabulary_answers(dir: &Path, fields: &[Field]) -> Vec<(String, String, String)> {
+    Set::load(dir, fields)
+        .unwrap()
+        .answers
+        .into_iter()
+        .filter(|a| {
+            fields
+                .iter()
+                .any(|f| f.id == a.field && f.comparison == Comparison::Concept)
+        })
+        .map(|a| (a.tag_id, a.field, a.concept))
+        .collect()
+}
+
 #[test]
 fn same_seed_is_byte_identical_and_empty_packs_never_guess() {
     let temp = tempfile::tempdir().unwrap();
@@ -49,7 +98,7 @@ fn same_seed_is_byte_identical_and_empty_packs_never_guess() {
     assert_eq!(report.total.right, 0);
     assert_eq!(report.total.wrong, 0);
     assert!(report.total.unsure > 0);
-    assert_eq!(report.total.unsure, report.total.uncovered);
+    assert!(report.total.unsure > report.total.uncovered);
     let labelled: usize = a
         .iter()
         .map(|d| {
@@ -67,6 +116,8 @@ fn scorer_counts_five_rows_including_uncovered_as_gap_never_wrong() {
     let fields = vec![Field {
         id: "meaning".into(),
         column: "arbitrary".into(),
+        comparison: Comparison::Concept,
+        source: None,
     }];
     let tags = (0..5)
         .map(|i| Tag {
@@ -97,7 +148,7 @@ fn scorer_counts_five_rows_including_uncovered_as_gap_never_wrong() {
         (("3".into(), "meaning".into()), "unexpected".into()),
     ]);
     let coverage = Coverage::from([("covered".into(), "term".into())]);
-    let r = score_predictions(&sets, &fields, &[p], &coverage).unwrap();
+    let r = score_predictions(&sets, &fields, &[p], &coverage, &mapping_schema()).unwrap();
     let expected = Counts {
         right: 1,
         wrong: 1,
@@ -180,7 +231,7 @@ fn folders_discover_new_world_style_public_set_and_score_field_without_engine_ch
 }
 
 #[test]
-fn missing_coverage_is_all_uncovered_even_with_real_predictions() {
+fn missing_vocabulary_coverage_does_not_hide_correct_identity_predictions() {
     let temp = tempfile::tempdir().unwrap();
     let root = default_root();
     let config = Config::load(&root).unwrap();
@@ -208,9 +259,19 @@ fn missing_coverage_is_all_uncovered_even_with_real_predictions() {
     .unwrap();
     let sets = generate(&root, 1, &temp.path().join("generated"), Some(2)).unwrap();
     let r = score(&root, &sets, Some(&custom), false).unwrap();
-    assert_eq!(r.total.right, 0);
-    assert_eq!(r.total.wrong, 0);
-    assert_eq!(r.total.unsure, r.total.uncovered);
+    for field in Config::load(&root)
+        .unwrap()
+        .fields
+        .iter()
+        .filter(|f| f.comparison == Comparison::Concept)
+    {
+        let counts = &r.fields[&field.id];
+        assert_eq!(counts.right, 0);
+        assert_eq!(counts.wrong, 0);
+        assert_eq!(counts.unsure, counts.uncovered);
+    }
+    assert!(r.fields["asset"].right > 0);
+    assert_eq!(r.fields["asset"].uncovered, 0);
 }
 
 #[test]
@@ -333,8 +394,8 @@ fn noise_changes_observations_not_truth_and_duplicates_keep_distinct_ids() {
     let fields = Config::load(&root).unwrap().fields;
     for (clean, noisy) in clean.iter().zip(&noisy) {
         assert_eq!(
-            fs::read(clean.join("answers.csv")).unwrap(),
-            fs::read(noisy.join("answers.csv")).unwrap()
+            vocabulary_answers(clean, &fields),
+            vocabulary_answers(noisy, &fields)
         );
     }
     assert!(noisy.iter().all(|d| {
@@ -420,11 +481,29 @@ fn world_places_asset_names_and_signal_sorts_are_measured_from_data() {
             let path: Vec<String> = serde_json::from_str(&tag.path).unwrap();
             assert_eq!(path.last(), Some(&tag.name));
             assert!(!path.is_empty());
-            for field in ["facility", "production_block", "workcell", "asset"] {
-                assert!(
-                    set.answers
-                        .iter()
-                        .any(|a| a.tag_id == tag.id && a.field == field)
+            let style: toml::Value = toml::from_str(
+                &fs::read_to_string(root.join("styles").join(format!("{}.toml", tag.style)))
+                    .unwrap(),
+            )
+            .unwrap();
+            for field in config
+                .fields
+                .iter()
+                .filter(|f| f.comparison == Comparison::Identity)
+            {
+                let placeholder = format!("{{{}}}", field.source.as_ref().unwrap());
+                let segment = style["path"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .position(|v| v.as_str().unwrap() == placeholder);
+                let answer = set
+                    .answers
+                    .iter()
+                    .find(|a| a.tag_id == tag.id && a.field == field.id);
+                assert_eq!(
+                    answer.map(|a| a.concept.as_str()),
+                    segment.map(|i| path[i].as_str())
                 );
             }
             assert!(path.iter().all(|p| !p.is_empty()));
@@ -436,7 +515,7 @@ fn world_places_asset_names_and_signal_sorts_are_measured_from_data() {
         assert!(counts.right + counts.wrong + counts.unsure > 0);
         assert_eq!(
             counts.uncovered, 0,
-            "place/name coverage must exist independently of guesses"
+            "identity comparisons never depend on vocabulary coverage"
         );
     }
 }
@@ -549,16 +628,32 @@ fn existing_typo_rate_reaches_place_and_asset_names_without_changing_truth() {
                     (candidate == damaged.name).then_some(at)
                 })
                 .unwrap();
-            for answer in clean.answers.iter().filter(|a| a.tag_id == original.id) {
-                let place = world["levels"]
-                    .as_array()
-                    .unwrap()
+            // Flat sources deliberately have no parent identity answer. This
+            // older noise check still inspects their visible name fragments.
+            let kind = clean
+                .answers
+                .iter()
+                .find(|a| a.tag_id == original.id && a.field == "machine")
+                .unwrap();
+            let equipment = world["equipment"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["concept"].as_str().unwrap() == kind.concept)
+                .unwrap();
+            let location = world["locations"][equipment["location"].as_str().unwrap()]
+                .as_array()
+                .unwrap();
+            for (concept, place) in
+                location
                     .iter()
-                    .any(|l| l["field"].as_str().unwrap() == answer.field);
-                if !place && answer.field != "asset" {
-                    continue;
-                }
-                let alias = style["words"][&answer.concept].as_str().unwrap();
+                    .map(|c| (c.as_str().unwrap(), true))
+                    .chain(std::iter::once((
+                        equipment["name"].as_str().unwrap(),
+                        false,
+                    )))
+            {
+                let alias = style["words"][concept].as_str().unwrap();
                 let start = original.name.find(alias).unwrap();
                 if (start..start + alias.len()).contains(&removed) {
                     if place {
@@ -635,7 +730,9 @@ fn arbitrary_hierarchy_vocabulary_and_rendered_place_changes_need_no_engine_edit
     let original = fs::read_to_string(root.join("score.toml")).unwrap();
     fs::write(
         root.join("score.toml"),
-        original.replace("id = \"facility\"", "id = \"custom_place\""),
+        original
+            .replace("id = \"facility\"", "id = \"custom_place\"")
+            .replace("source = \"campus\"", "source = \"geography\""),
     )
     .unwrap();
     for entry in fs::read_dir(root.join("styles")).unwrap() {
@@ -694,4 +791,188 @@ fn process_public_nodeset_adds_independently_labelled_readings_not_just_metadata
         .next()
         .unwrap();
     assert!(source.contains(revision));
+}
+
+#[test]
+fn renamed_identities_score_the_shown_segment_in_the_correct_field() {
+    let schema = mapping_schema();
+    let fields = vec![
+        Field {
+            id: "place-a".into(),
+            column: "area".into(),
+            comparison: Comparison::Identity,
+            source: Some("alpha".into()),
+        },
+        Field {
+            id: "place-b".into(),
+            column: "unit".into(),
+            comparison: Comparison::Identity,
+            source: Some("beta".into()),
+        },
+        Field {
+            id: "object-name".into(),
+            column: "equipment".into(),
+            comparison: Comparison::Identity,
+            source: Some("object".into()),
+        },
+    ];
+    let shown = [" Bâtiment Nord ", "Baie 42", "Pompe Acide"];
+    let set = Set {
+        id: "renamed".into(),
+        tags: vec![Tag {
+            id: "tag".into(),
+            style: "foreign".into(),
+            name: "Reading".into(),
+            path: serde_json::to_string(&shown).unwrap(),
+            unit: String::new(),
+            parent_type: String::new(),
+        }],
+        answers: fields
+            .iter()
+            .zip(shown)
+            .map(|(f, text)| Answer {
+                tag_id: "tag".into(),
+                field: f.id.clone(),
+                concept: text.into(),
+                review: "GENERATED".into(),
+            })
+            .collect(),
+    };
+    let coverage = Coverage::from([(shown[0].into(), "canonical-name-that-is-not-shown".into())]);
+    let correct: Predictions = fields
+        .iter()
+        .zip(shown)
+        .map(|(f, text)| {
+            (
+                ("tag".into(), f.id.clone()),
+                schema.normalized(&f.column, text),
+            )
+        })
+        .collect();
+    let report = score_predictions(
+        &[set],
+        &fields,
+        std::slice::from_ref(&correct),
+        &coverage,
+        &schema,
+    )
+    .unwrap();
+    assert_eq!(
+        report.total,
+        Counts {
+            right: 3,
+            ..Default::default()
+        }
+    );
+    let set = Set {
+        id: "renamed".into(),
+        tags: vec![Tag {
+            id: "tag".into(),
+            style: "foreign".into(),
+            name: "Reading".into(),
+            path: serde_json::to_string(&shown).unwrap(),
+            unit: String::new(),
+            parent_type: String::new(),
+        }],
+        answers: fields
+            .iter()
+            .zip(shown)
+            .map(|(f, text)| Answer {
+                tag_id: "tag".into(),
+                field: f.id.clone(),
+                concept: text.into(),
+                review: "GENERATED".into(),
+            })
+            .collect(),
+    };
+    let mut wrong = correct;
+    wrong.insert(("tag".into(), fields[0].id.clone()), shown[1].into());
+    wrong.insert(("tag".into(), fields[1].id.clone()), shown[0].into());
+    let report = score_predictions(&[set], &fields, &[wrong], &Coverage::new(), &schema).unwrap();
+    assert_eq!(
+        report.total,
+        Counts {
+            right: 1,
+            wrong: 2,
+            ..Default::default()
+        }
+    );
+    assert!(!report.gaps.iter().any(|g| g.kind == "concept"));
+}
+
+#[test]
+fn shown_identity_answers_follow_mess_and_flat_parent_cells_are_unlabelled() {
+    let root = default_root();
+    let fields = Config::load(&root).unwrap().fields;
+    let temp = tempfile::tempdir().unwrap();
+    let sets = generate(&root, 17, &temp.path().join("mixed"), Some(3)).unwrap();
+    for dir in sets {
+        let set = Set::load(&dir, &fields).unwrap();
+        let style: toml::Value = toml::from_str(
+            &fs::read_to_string(
+                root.join("styles")
+                    .join(format!("{}.toml", set.tags[0].style)),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let flat = style["path"].as_array().unwrap().len() == 1;
+        for tag in &set.tags {
+            let path: Vec<String> = serde_json::from_str(&tag.path).unwrap();
+            for field in fields
+                .iter()
+                .filter(|f| f.comparison == Comparison::Identity)
+            {
+                let answer = set
+                    .answers
+                    .iter()
+                    .find(|a| a.tag_id == tag.id && a.field == field.id);
+                if flat {
+                    assert!(answer.is_none());
+                } else {
+                    let key = format!("{{{}}}", field.source.as_ref().unwrap());
+                    let index = style["path"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .position(|part| part.as_str().unwrap() == key)
+                        .unwrap();
+                    assert_eq!(answer.unwrap().concept, path[index]);
+                }
+            }
+        }
+    }
+    let temp_root = temp.path().join("bench");
+    copy_tree(&root, &temp_root);
+    let mut mess: toml::Value =
+        toml::from_str(&fs::read_to_string(temp_root.join("mess.toml")).unwrap()).unwrap();
+    for rate in ["typo", "missing_unit", "duplicate", "spare_diagnostic"] {
+        mess[rate] = toml::Value::Float(0.0);
+    }
+    mess["abbreviation"] = toml::Value::Float(0.0);
+    mess["second_language"] = toml::Value::Float(0.0);
+    fs::write(temp_root.join("mess.toml"), toml::to_string(&mess).unwrap()).unwrap();
+    let before = generate(&temp_root, 17, &temp.path().join("before"), Some(1)).unwrap();
+    mess["abbreviation"] = toml::Value::Float(1.0);
+    mess["second_language"] = toml::Value::Float(1.0);
+    fs::write(temp_root.join("mess.toml"), toml::to_string(&mess).unwrap()).unwrap();
+    let after = generate(&temp_root, 17, &temp.path().join("after"), Some(1)).unwrap();
+    let mut changed = false;
+    for (a, b) in before.iter().zip(&after) {
+        assert_eq!(
+            vocabulary_answers(a, &fields),
+            vocabulary_answers(b, &fields)
+        );
+        let a = Set::load(a, &fields).unwrap();
+        let b = Set::load(b, &fields).unwrap();
+        changed |= a
+            .answers
+            .iter()
+            .zip(&b.answers)
+            .any(|(a, b)| a.field == b.field && a.concept != b.concept);
+    }
+    assert!(
+        changed,
+        "identity truth must follow shown aliases, not a world canonical name"
+    );
 }

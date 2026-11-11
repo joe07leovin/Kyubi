@@ -1,12 +1,13 @@
-# Fields are configurable; ids describe independent truth, columns select predictor output.
+# Fields select predictor output. Identity truth is the shown source segment;
+# vocabulary truth uses independent world concepts and the profile coverage file.
 shipped = "packs/shipped"
 pack_budget = 1048576
 baseline_seed = 1
 fields = [
-  { id = "facility", column = "site" },
-  { id = "production_block", column = "area" },
-  { id = "workcell", column = "unit" },
-  { id = "asset", column = "equipment" },
+  { id = "facility", column = "site", comparison = "identity", source = "campus" },
+  { id = "production_block", column = "area", comparison = "identity", source = "section" },
+  { id = "workcell", column = "unit", comparison = "identity", source = "cell" },
+  { id = "asset", column = "equipment", comparison = "identity", source = "asset" },
   { id = "machine", column = "equipment_class" },
   { id = "quantity", column = "signal_property" },
   { id = "measurement_unit", column = "uom" },
