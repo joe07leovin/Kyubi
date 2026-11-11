@@ -1,0 +1,31 @@
+format_version = 1
+[adapter]
+id = "iec104-channel"
+label = "IEC 104 point"
+description = "Address is casdu/ioa; payload is type id followed by exact information-element bytes"
+actions = []
+
+[[adapter.fields]]
+id = "casdu"
+label = "Common ASDU address"
+help = "Only supported monitoring type ids are admitted; no command permission."
+required = true
+max_bytes = 20
+default = "1"
+kind = { type = "unsigned", min = 1, max = 65534, unit = "wire value" }
+
+[[adapter.fields]]
+id = "ioa"
+label = "Information object address"
+help = "Only supported monitoring type ids are admitted; no command permission."
+required = true
+max_bytes = 20
+kind = { type = "unsigned", min = 0, max = 16777215, unit = "wire value" }
+
+[[adapter.fields]]
+id = "type_id"
+label = "Monitoring ASDU type id"
+help = "Only supported monitoring type ids are admitted; no command permission."
+required = true
+max_bytes = 20
+kind = { type = "unsigned", min = 1, max = 37, unit = "wire value" }

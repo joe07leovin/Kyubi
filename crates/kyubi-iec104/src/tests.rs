@@ -1,0 +1,335 @@
+#![allow(clippy::unwrap_used)]
+use super::*;
+use kyubi_core::{
+    GapCause, QualityClass, adapter_source::*, configuration::SecurityPolicy,
+    connection_setup::SetupDraft,
+};
+use kyubi_source_process::server::{Backend, RequestContext};
+use std::{
+    num::{NonZeroU32, NonZeroUsize},
+    sync::atomic::Ordering,
+    time::Duration,
+};
+#[path = "../tests/support/mod.rs"]
+mod simulator;
+mod tls_cases;
+fn security() -> SecurityPolicy {
+    SecurityPolicy {
+        certificate_bytes: NonZeroUsize::new(65536).unwrap(),
+        validity_days: NonZeroU32::new(1).unwrap(),
+    }
+}
+fn ctx() -> RequestContext {
+    RequestContext {
+        request_id: 1,
+        reply_bytes: NonZeroUsize::new(65536).unwrap(),
+    }
+}
+fn draft(endpoint: &str) -> SetupDraft {
+    let mut d = settings::declaration(package::ID)
+        .unwrap()
+        .initial_draft()
+        .unwrap();
+    for (k, v) in [
+        ("endpoints", endpoint),
+        ("transport", "tcp"),
+        ("acknowledge_insecure", "true"),
+        ("t0_ms", "100"),
+        ("t1_ms", "150"),
+        ("t2_ms", "50"),
+        ("t3_ms", "200"),
+        ("reconnect_ms", "1"),
+        ("pull_ms", "10"),
+        ("browse_timeout_ms", "1000"),
+    ] {
+        d.values.insert(k.into(), v.into());
+    }
+    d
+}
+fn channel() -> WireChannel {
+    WireChannel {
+        protocol: WireProtocol {
+            namespace: "iec104".into(),
+        },
+        address: "1/1".into(),
+        encoding: "bytes".into(),
+        settings: [
+            ("casdu".into(), "1".into()),
+            ("ioa".into(), "1".into()),
+            ("type_id".into(), "32".into()),
+        ]
+        .into(),
+    }
+}
+async fn open(d: SetupDraft, purpose: SourcePurpose) -> (tempfile::TempDir, package::Native) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut native = package::Native::new(dir.path().to_owned(), "test".into(), security());
+    let reply = native
+        .handle(
+            SourceOperation::Open {
+                connection: "test".into(),
+                purpose,
+                settings: d,
+                channels: if purpose == SourcePurpose::Collect {
+                    vec![channel()]
+                } else {
+                    vec![]
+                },
+            },
+            ctx(),
+        )
+        .await;
+    assert!(matches!(reply, SourceResult::Opened { .. }), "{reply:?}");
+    (dir, native)
+}
+async fn until(
+    native: &mut package::Native,
+    predicate: impl Fn(&WireEvent) -> bool,
+) -> Vec<WireEvent> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let mut all = Vec::new();
+        loop {
+            let reply = native
+                .handle(SourceOperation::Read { limit: 1 }, ctx())
+                .await;
+            let SourceResult::Events { events, .. } = reply else {
+                panic!("{reply:?}");
+            };
+            let found = events.iter().any(&predicate);
+            all.extend(events);
+            if found {
+                return all;
+            }
+        }
+    })
+    .await
+    .unwrap()
+}
+#[tokio::test]
+async fn reconnect_interrogates_and_gap_precedes_new_readings() {
+    let server = simulator::start(simulator::Mode::DropFirst).await;
+    let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
+    let initial = until(
+        &mut native,
+        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==GapCause::Disconnected.code()),
+    )
+    .await;
+    assert!(
+        initial
+            .iter()
+            .any(|e| matches!(e, WireEvent::Reading { .. }))
+    );
+    let after = until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await;
+    assert!(!after.is_empty());
+    assert!(server.interrogations.load(Ordering::SeqCst) >= 2);
+    assert!(server.starts.load(Ordering::SeqCst) >= 2);
+}
+#[tokio::test]
+async fn silence_and_failed_connect_gap_all_points_then_failover() {
+    let silent = simulator::start(simulator::Mode::Silent).await;
+    let live = simulator::start(simulator::Mode::Live).await;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = closed.local_addr().unwrap();
+    drop(closed);
+    let endpoints = format!("{address},{},{}", silent.address, live.address);
+    let (_dir, mut native) = open(draft(&endpoints), SourcePurpose::Collect).await;
+    let first = until(
+        &mut native,
+        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==1),
+    )
+    .await;
+    assert!(first.iter().any(|e| matches!(e, WireEvent::Notice { .. })));
+    until(
+        &mut native,
+        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==2),
+    )
+    .await;
+    until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await;
+    assert_eq!(live.starts.load(Ordering::SeqCst), 1);
+}
+#[tokio::test]
+async fn unknown_asdu_is_notice_and_visible_unencoded_gap() {
+    let server = simulator::start(simulator::Mode::Unknown).await;
+    let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
+    let events = until(
+        &mut native,
+        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==5),
+    )
+    .await;
+    assert!(events.iter().any(|e| matches!(e, WireEvent::Notice { .. })));
+}
+#[tokio::test]
+async fn fragmented_gi_browse_import_and_clean_stop() {
+    let server = simulator::start(simulator::Mode::Fragmented).await;
+    let mut config = draft(&server.address);
+    // Positive fragmentation test: allow Windows timer granularity under parallel RSA work.
+    // Failure-supervision tests use their own deliberately short deadlines.
+    for (k, v) in [
+        ("t1_ms", "2000"),
+        ("t3_ms", "3000"),
+        ("browse_timeout_ms", "5000"),
+    ] {
+        config.values.insert(k.into(), v.into());
+    }
+    let (_dir, mut native) = open(config.clone(), SourcePurpose::Browse).await;
+    let reply = native
+        .handle(
+            SourceOperation::Browse {
+                cursor: None,
+                limit: 1,
+            },
+            ctx(),
+        )
+        .await;
+    let SourceResult::Browsed {
+        channels,
+        names,
+        complete: true,
+        ..
+    } = reply
+    else {
+        panic!("{reply:?}");
+    };
+    assert_eq!(channels, vec![channel()]);
+    assert_eq!(names.len(), 1);
+    let validated = native.handle(SourceOperation::Close {}, ctx()).await;
+    assert!(matches!(validated, SourceResult::Closed {}));
+    let (_dir, mut native) = open(config, SourcePurpose::Collect).await;
+    until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await;
+    assert!(matches!(
+        native.handle(SourceOperation::StopIntake {}, ctx()).await,
+        SourceResult::IntakeStopped {}
+    ));
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if matches!(
+                native
+                    .handle(SourceOperation::Read { limit: 1 }, ctx())
+                    .await,
+                SourceResult::Events { finished: true, .. }
+            ) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+}
+#[test]
+fn all_supported_elements_are_lossless_with_correct_quality_and_time() {
+    for id in [1, 3, 5, 7, 9, 11, 13, 15, 30, 31, 32, 33, 34, 35, 36, 37] {
+        let (width, timed, q) = codec::layout(id).unwrap();
+        for flags in [0, 0x10, 0x20, 0x40, 0x80] {
+            let mut raw = vec![0; width];
+            raw[q] = flags;
+            if timed {
+                raw.extend([0, 0, 0, 0, 1, 1, 26]);
+            }
+            let bytes = simulator::value(id, 3, 7, &raw);
+            let codec::Asdu::Values { objects, .. } = codec::asdu(&bytes, 0).unwrap() else {
+                panic!()
+            };
+            assert_eq!(objects[0].payload, [vec![id], raw].concat());
+            assert_eq!(objects[0].status, flags);
+            assert_eq!(
+                objects[0].time,
+                if timed { Some(1767225600000) } else { None }
+            );
+            let expected = if flags == 0x80 {
+                QualityClass::Bad
+            } else if flags == 0 || flags == 0x10 && matches!(id, 15 | 37) {
+                QualityClass::Good
+            } else {
+                QualityClass::Uncertain
+            };
+            assert_eq!(objects[0].quality, expected, "id {id}, flags {flags}");
+        }
+    }
+    assert_eq!(codec::quality(1, 1), QualityClass::Good); // SPI is not OV.
+    assert_eq!(codec::quality(3, 3), QualityClass::Good); // DPI is not OV.
+}
+#[test]
+fn settings_are_declared_and_insecure_is_never_implicit() {
+    let manifest = package::manifest("source-adapter.exe".into(), "ab".repeat(32), 1).unwrap();
+    manifest.validate_credentials().unwrap();
+    assert!(manifest.credentials.is_empty());
+    let mut d = draft("127.0.0.1:2404");
+    d.values
+        .insert("acknowledge_insecure".into(), "false".into());
+    assert!(settings::Settings::parse(package::ID, &d).is_err());
+    d.values.insert("transport".into(), "tls".into());
+    assert!(settings::Settings::parse(package::ID, &d).is_ok());
+}
+
+#[tokio::test]
+async fn idle_testfr_and_missing_start_confirmation_make_silence_gaps() {
+    for mode in [simulator::Mode::Quiet, simulator::Mode::NoStart] {
+        let server = simulator::start(mode).await;
+        let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
+        let events = until(
+            &mut native,
+            |e| matches!(e,WireEvent::Gap{cause,..}if *cause==GapCause::Silence.code()),
+        )
+        .await;
+        assert!(!events.is_empty());
+    }
+}
+#[tokio::test]
+async fn every_selected_channel_gap_drains_before_redundant_link_starts() {
+    let live = simulator::start(simulator::Mode::Live).await;
+    let unavailable = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = unavailable.local_addr().unwrap();
+    drop(unavailable);
+    let dir = tempfile::tempdir().unwrap();
+    let mut native = package::Native::new(dir.path().to_owned(), "test".into(), security());
+    let mut second = channel();
+    second.address = "1/2".into();
+    second.settings.insert("ioa".into(), "2".into());
+    assert!(matches!(
+        native
+            .handle(
+                SourceOperation::Open {
+                    connection: "test".into(),
+                    purpose: SourcePurpose::Collect,
+                    settings: draft(&format!("{address},{}", live.address)),
+                    channels: vec![channel(), second]
+                },
+                ctx()
+            )
+            .await,
+        SourceResult::Opened { .. }
+    ));
+    for address in ["1/1", "1/2"] {
+        let events = until(&mut native, |e| matches!(e, WireEvent::Gap { .. })).await;
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e,WireEvent::Gap{channel,..}if channel.address==address))
+        );
+        assert_eq!(live.starts.load(Ordering::SeqCst), 0);
+    }
+    until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await;
+}
+#[tokio::test]
+async fn receive_window_acknowledgements_allow_more_than_one_window() {
+    let live = simulator::start(simulator::Mode::Live).await;
+    let (_dir, mut native) = open(draft(&live.address), SourcePurpose::Collect).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let mut readings = 0;
+        while readings < 20 {
+            let SourceResult::Events { events, .. } = native
+                .handle(SourceOperation::Read { limit: 1 }, ctx())
+                .await
+            else {
+                panic!()
+            };
+            assert!(!events.iter().any(|e| matches!(e, WireEvent::Gap { .. })));
+            readings += events
+                .iter()
+                .filter(|e| matches!(e, WireEvent::Reading { .. }))
+                .count();
+        }
+    })
+    .await
+    .unwrap();
+}

@@ -1,0 +1,5 @@
+# Clean-room loopback simulator qualification, not a field-hardware claim.
+values_per_second = 5
+warmup_ms = 500
+measurement_ms = 1500
+conditions = "One loopback IEC 104 simulator point, CP56 spontaneous events every 20 ms; default windows and timers, TCP explicitly acknowledged, 50 ms pulls, warmed test build and disposable local NTFS WAL."

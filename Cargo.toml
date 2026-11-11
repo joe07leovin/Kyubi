@@ -6,6 +6,7 @@ members = [
     "crates/kyubi-integration",
     "crates/kyubi-process",
     "crates/kyubi-source-process",
+    "crates/kyubi-iec104",
     "crates/kyubi-ingest-json",
     "crates/kyubi-command",
     "crates/kyubi-gateway",

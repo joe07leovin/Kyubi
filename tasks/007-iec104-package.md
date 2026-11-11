@@ -1,5 +1,5 @@
 # 007 — IEC 60870-5-104 read as a native installed package
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: WANT.md Next #2a. A clean-room Rust IEC 104 client shipped as an installed package; the
@@ -46,7 +46,13 @@ Check (rules.md env vars):
 - `git grep -n -E "lib60870|iec104 =|iec60870" -- Cargo.toml 'crates/*/Cargo.toml'` empty
 
 ## Result
-(Codex 2026-11-11: STUCK, source-v4 requires a declared credential. Claude: Brief error, fixed
-to source-v3 above; no core change. Rebuild from the Brief.)
+Commit: task-007-iec104-read (stable Git tag for this single task commit).
+Changed: Clean-room native source-v3 package; APCI/windows/timers, all requested monitoring types, CP56/quality, ordered GI/spontaneous intake, per-point gaps before reconnect/failover, paged GI Setup discovery; no host/core/bin changes.
+Changed: TLS 1.2/1.3 with client identity, connection-local CA trust, shared exact-review certificate preparation/receipts, expiry/rejection notices; explicit insecure opt-in; packaging script/rating/README.
+Check output: cargo fmt --check PASS; cargo clippy --workspace --all-targets -- -D warnings PASS.
+Check output: cargo test -p kyubi-iec104 -p kyubi-source-process -p kyubi-config PASS; 17 adapter unit/property tests plus installed-package qualification and existing consumer suites.
+Check output: Unchanged shared conformance runner PASS against independent in-repo simulator; child receives KYUBI_SOURCE_CONFORMANCE_CASES, verifies durable throughput against the 5 values/s declaration and independent sealed-WAL reopening.
+Check output: cargo test -p kyubi-core --test adapter_agnostic PASS; forbidden dependency grep empty (exit 1).
+Problems: None blocking. Hardware/external interop, Docker and non-Windows execution unverified/deferred per Brief. Unknown ASDU uses the fixed source-v3 ConnectionFailure notice plus EncodeFailure gaps; no new contract variant.
 
 ## Review

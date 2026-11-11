@@ -1,0 +1,38 @@
+format_version = 1
+[adapter]
+id = "iec104-security"
+label = "IEC 104 transport security"
+description = "TLS 1.2 or newer; mutual certificates required"
+[[adapter.actions]]
+id = "client_identity"
+label = "Create or show client certificate"
+[[adapter.actions]]
+id = "trust_server"
+label = "Review server CA trust"
+
+[[adapter.fields]]
+id = "transport"
+label = "Transport"
+help = "TLS requires a client identity and independently approved server CA. Plain TCP requires explicit acknowledgement."
+required = true
+max_bytes = 3
+default = "tls"
+kind = { type = "choice", options = [{value="tls",label="Mutual TLS"},{value="tcp",label="Unprotected TCP"}] }
+
+[[adapter.fields]]
+id = "acknowledge_insecure"
+label = "Acknowledge unprotected TCP"
+help = "TCP sends unencrypted unsigned process data. Never falls back automatically."
+required = true
+max_bytes = 5
+default = "false"
+kind = { type = "boolean" }
+
+[[adapter.fields]]
+id = "server_ca"
+label = "Server CA certificate to review"
+help = "Absolute path to a DER CA certificate. Used only by explicit trust review; not loaded as trust by connecting."
+required = false
+max_bytes = 4096
+default = ""
+kind = { type = "text" }

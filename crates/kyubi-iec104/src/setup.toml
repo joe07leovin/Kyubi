@@ -1,0 +1,140 @@
+format_version = 1
+[adapter]
+id = "iec104"
+label = "IEC 104 connection"
+description = "Read-only spontaneous events and general interrogation"
+actions = []
+
+[[adapter.fields]]
+id = "endpoints"
+label = "Ordered endpoints"
+help = "Comma-separated host:port endpoints. IPv6 uses [address]:port. Only one active link; failover follows this order."
+required = true
+max_bytes = 4096
+kind = { type = "text" }
+
+[[adapter.fields]]
+id = "casdu"
+label = "Common ASDU address"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "1"
+kind = { type = "unsigned", min = 1, max = 65534, unit = "address" }
+
+[[adapter.fields]]
+id = "k"
+label = "Maximum unacknowledged I frames"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "12"
+kind = { type = "unsigned", min = 1, max = 32767, unit = "frames" }
+
+[[adapter.fields]]
+id = "w"
+label = "Receive acknowledgement window"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "8"
+kind = { type = "unsigned", min = 1, max = 32767, unit = "frames" }
+
+[[adapter.fields]]
+id = "t0_ms"
+label = "Connection timeout"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "30000"
+kind = { type = "unsigned", min = 1, max = 3600000, unit = "ms" }
+
+[[adapter.fields]]
+id = "t1_ms"
+label = "Confirmation timeout"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "15000"
+kind = { type = "unsigned", min = 1, max = 3600000, unit = "ms" }
+
+[[adapter.fields]]
+id = "t2_ms"
+label = "Delayed acknowledgement timeout"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "10000"
+kind = { type = "unsigned", min = 1, max = 3600000, unit = "ms" }
+
+[[adapter.fields]]
+id = "t3_ms"
+label = "Idle test interval"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "20000"
+kind = { type = "unsigned", min = 1, max = 3600000, unit = "ms" }
+
+[[adapter.fields]]
+id = "reconnect_ms"
+label = "Reconnect delay"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "1000"
+kind = { type = "unsigned", min = 1, max = 3600000, unit = "ms" }
+
+[[adapter.fields]]
+id = "pull_ms"
+label = "Idle host pull interval"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "50"
+kind = { type = "unsigned", min = 1, max = 60000, unit = "ms" }
+
+[[adapter.fields]]
+id = "browse_points"
+label = "Maximum GI discovery points"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "100000"
+kind = { type = "unsigned", min = 1, max = 1000000, unit = "points" }
+
+[[adapter.fields]]
+id = "browse_timeout_ms"
+label = "General interrogation deadline"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "30000"
+kind = { type = "unsigned", min = 1, max = 3600000, unit = "ms" }
+
+[[adapter.fields]]
+id = "trust_files"
+label = "Maximum server trust files"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "64"
+kind = { type = "unsigned", min = 1, max = 10000, unit = "files" }
+
+[[adapter.fields]]
+id = "expiry_warning_days"
+label = "Client identity expiry warning"
+help = "Adapter-owned bound; changing this setting requires a new reviewed connection revision."
+required = true
+max_bytes = 20
+default = "30"
+kind = { type = "unsigned", min = 1, max = 3650, unit = "days" }
+
+[[adapter.fields]]
+id = "clock_offset_minutes"
+label = "Device clock UTC offset"
+help = "Signed minutes east of UTC. CP56 has no timezone; configure the device clock convention explicitly. Summer-time bit is retained in payload and is not guessed."
+required = true
+max_bytes = 6
+default = "0"
+kind = { type = "text" }
