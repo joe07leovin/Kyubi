@@ -104,3 +104,37 @@ Where this differs from the text above, this section wins.
   clustering algorithm: this refines "no ML" above, which still bans
   learned models); rule proposals. **ONT-001 is never changed
   automatically**; a person edits it.
+
+## Refinements (owner, 2026-11-11)
+
+Where this differs from the text above, this section wins.
+
+- **ONT-001 is a sample, not the seed.** Today only `tank` and `vessel` carry rules; the other
+  ten classes have none and `cannot_have` is unused. The real seed is context edition 1, built
+  from the 2a3a3 gap list (public sets plus generator) and reviewed by our OT engineer
+  (WANT 2a3a4); pilot decisions produce shipped seed v2 (WANT 2a3a5).
+- **No fallback.** "A bad file is refused and the shipped lists are used" above is replaced by
+  WANT 2a3a4: an invalid or unknown edition stops the site.
+- **Nothing loaded must work.** An empty dictionary is a valid state: no guesses, every row
+  unsure, no error (rules.md #10). It is also the baseline that 2a3a3 scores.
+- **Seed tiers (step 6), as data, never in code.** A prior is a Yes bucket and a No bucket of
+  pretend machines, 10 in total; belief = Yes / (Yes + No):
+
+  | Tier | Yes | No | Starts at |
+  |---|---|---|---|
+  | must-have | 9.5 | 0.5 | 0.95 |
+  | part. must-have | 7.5 | 2.5 | 0.75 |
+  | can-have | 3.0 | 7.0 | 0.30 |
+  | cannot-have | 0.2 | 9.8 | 0.02 |
+
+  This replaces "must-have level 10/10, can-have pressure 3/10". Neither bucket is ever 0.0, so
+  no belief is fixed at 0 or 1 and a site's evidence can always overturn a seed.
+- **Counted per machine, not per tag:** Yes = machines of the class that have the measure,
+  No = machines of the class that lack it.
+- **Where it is built:** the sentence grammar for these rules is WANT 2a3a3b; step 6 (the
+  tiers and counting above) is WANT 2a3a4b. The four tiers are the grammar's four verbs:
+  must have, usually has (part. must-have), can have, must not have.
+- **Open, decide when step 6 is briefed:** (a) the starting buckets for a pair no tier covers
+  (proposed: 0.5 / 0.5, worth one machine, so real machines outweigh it at once); (b) when a
+  machine counts as "lacks it" (proposed: only once its review is complete; an unmapped tag is
+  not evidence of absence); (c) which `if` conditions are allowed beyond "has a part" or "has a measure".

@@ -1,5 +1,5 @@
 # 011 — Context: naming as data (words, letters, tables leave the code)
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #2a3a2. The pre-fill, suggester and confidence code hold no vocabulary; every
@@ -53,3 +53,12 @@ brief error and is removed from Check. Transport batching, operation phases and 
 schema-pack keys (`batch_at`) are structure, not naming; leave them. Still required: no naming
 word, letter or table as a literal in mapping_prefill.rs, mapping_suggest.rs or
 mapping_confidence.rs; the reviewer reads those three files. Keep the captured golden as is.
+
+Review r1 (2026-11-11): Verdict: DONE. Checked 3876b20 here: fmt, clippy --workspace and the
+eight-crate suite pass (948 passed, 0 failed, 2 ignored); adapter_agnostic passes. golden.json
+has the SHA-256 recorded before any production edit, and testdata/context-010 is unchanged.
+mapping_prefill, mapping_suggest and mapping_confidence hold no word, letter or table; all of it
+is in context/naming/industrial.toml, selected by config (no pack name in code). No-pack and
+company-pack tests pass in kyubi-context and through the native CLI. Both 010 leftovers and the
+stale Operate snapshot from 009 are fixed. Note: equipment template stores of revision 1 are
+refused (dev phase, no migration).

@@ -32,7 +32,10 @@ reading the value back.
 - Context schema as data (kyubi-context): levels, roles, columns, checks, workbook, egress rows
   and Kokonoe topics come from schema packs (isa95, isa88, isa51, isa95+isa88; a company schema is
   one more file, zero engine edits); no pack = raw-address paths; isa95 output byte-identical
-  (naming words in pre-fill/suggest are still code; that is 2a3a2)
+- Context naming as data: every word, letter, pattern and transliteration the pre-fill,
+  suggester and confidence use comes from naming packs (context/naming, selected in config); a
+  company pack changes guesses with zero engine edits; no naming pack = nothing guessed, every
+  row unsure, no error; shipped pack guesses byte-identical
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
@@ -72,6 +75,14 @@ reading the value back.
     Foundation nodesets, MS OPC PLC, DEXPI if it has instrument tags; never SWaT/WADI, HAI,
     BATADAL). Schema, naming and dictionary are scored together (right / wrong / unsure),
     including all-empty; a baseline and a gap list come out
+2a3a3b. Context, dictionary as data: the dictionary becomes packs like schema and naming
+    (ONT-001 is only a sample). One small sentence grammar, every word from tables: `<kind>
+    <verb> <what> [if it has <part or measure>]`, plus `is a` and `has part`; verbs must have /
+    usually has / can have / must not have; what = a measure, optionally with its sort (reading,
+    setpoint, state, alarm), or `one of` several. Children add and never contradict; a
+    contradicting pack is refused. The 2a3a3 gap list decides further forms (how many, not
+    both). Mapping checks and the names rules use (2b) read it through ContextResolver; empty
+    dictionary = no hints, no error
 2a3a4. Context edition and the lock: one context edition = schema + naming + dictionary
     under one hash (decided 2026-11-11). Edition 1 fixed from the gap list and reviewed by our OT
     engineer; one shared edition line, each site pins an edition and hash, promotion moves the
@@ -81,9 +92,16 @@ reading the value back.
     engine, separate from the fact log (fact WAL format and seal order untouched), each change a
     signed record holding the previous hash; lookups in an embedded redb cache that a test
     deletes and rebuilds to identical answers; Git only as a read-only export. ADR 0040 amended
+2a3a4b. Context, evidence and weights (ADR 0017 step 6 with its 2026-11-11 refinements): each
+    verb is a seed prior of pretend machines (Yes/No buckets, never zero, as data); every
+    confirm, correct and reject is counted per machine and per site on top; weights are
+    recomputed from seeds plus the definitions log, never stored as truth, each site's influence
+    capped. Used to rank guesses, hint expected signals and set Confidence, always with a plain
+    reason; checked against the 2a3a3 answer key (a stated 0.9 is right about 9 times in 10).
+    No learned models
 2a3a5. Context: pilot loop with our OT engineers, each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
-    counted as evidence (ADR 0017 step 6), become proposals for the company edition, and a
+    counted as evidence (2a3a4b), become proposals for the company edition, and a
     scored, promoted edition 2 comes out (loop 1). An opt-in, anonymised export (words, kinds,
     synonyms, counts; never tags, values or site names), readable before it is sent, feeds our
     review of shipped seed v2 (loop 2). Naming patterns they bring become new generator styles
@@ -100,14 +118,21 @@ reading the value back.
     the shared conformance suite
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
     rules, seals each result as a derived record (rule id, version, input positions). Rules are
-    records in the definitions log (2a3a2), in one small Kyubi rule language (when / take / do / result, against
-    model names, expressions in CEL); each rule also states problem + measure, why (the sentence), where
+    records in the definitions log (2a3a4), in one small Kyubi rule language (when / take / do / result, against
+    the dictionary's names (2a3a3b): a named machine, or a kind = every machine of that kind;
+    expressions in CEL); each rule also states problem + measure, why (the sentence), where
     (plant/cloud, site scopes, destination) and who (owner, signer roles, notify; signatures sit
     beside the rule over its hash); one result per rule, rules chain; no rule keeps its own state
     (state is sealed records another rule takes); time comes from records, never the clock;
     rules are queryable; diagrams are drawn from the file.
     Test = replay over stored log ranges with outputs off. Runs at the plant by default; the
     same engine runs in the cloud only for rules whose inputs and outputs are all in the cloud
+2b2. Starter rules: rule templates per kind ship as packs in the context edition beside the
+    dictionary (for any tank: level above its high limit), and become one proposed rule per
+    machine of that kind at a site. Limits and durations are suggested from the site's sealed
+    history (ranges, counts, phase lengths; plain statistics, no learned models), each shown
+    with its evidence and its replay result. Everything is a proposal until signed; a rule
+    that writes still needs the separate write approval. No templates loaded = no proposals
 2c. Signing and roles: Ed25519 signatures on approvals, rules, schema changes and dictionary
     editions (adopting or changing one is signed); roles
     (who may sign what); actions need two different signers, except writes inside a signed
