@@ -13,3 +13,8 @@
 8. Shared code never knows a protocol. When OPC UA (or any vendor) logic turns up in shared code,
    don't ask: move it behind the adapter, pass neutral data into the core, fall back to the raw
    address/value. Only set STUCK if that would break a "Never break" item.
+9. Same principles when building and refactoring (SOLID): a new adapter is a new installed package
+   with zero engine edits; no hardcoded adapter lists, ids or limits (limits come from the package
+   manifest or a config TOML); small capability traits; dependencies injected at the kyubi-bin
+   composition root; every package passes the one shared contract suite. When you touch an area
+   that breaks this, fix it in the same task. The reviewer sets REDO for any violation.
