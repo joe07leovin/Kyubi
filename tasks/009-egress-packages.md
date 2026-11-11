@@ -1,5 +1,5 @@
 # 009 — Egress as installed packages: Kafka first, Kokonoe MQTT/Sparkplug on the same contract
-Status: BUILT
+Status: REDO
 
 ## Brief
 Goal: WANT.md Next #2a3. Every egress is an installed package reading sealed records through the 1c
@@ -60,3 +60,14 @@ Limits: real TLS/SASL brokers and Linux/Pi not exercised; Windows native tests e
 Preserved: user-owned tools/local-demo.ps1, data, WALs and credentials untouched; no old destination-config compatibility shim added.
 
 ## Review
+Verdict: REDO
+Checks re-run by reviewer: fmt, clippy, six-package tests, guard, cargo tree, git grep all PASS.
+Fixes:
+1. Kafka ignores the manifest in-flight window: `deliver` awaits each send before the next, so one
+   broker round-trip per record. Enqueue up to `policy.in_flight` sends, then await them in order
+   (idempotence keeps per-key order); ack N only after all <= N confirmed. Add a MockCluster test that
+   more than one send is outstanding.
+2. Positions are not one per destination: `run_kokonoe::namespace` keys the position directory by
+   package version + digest, so a package upgrade resets progress and republishes the whole log.
+   Key positions by destination id only (package data folder may stay digest-keyed). Test: upgrade
+   the fake package, restart, delivery resumes after the saved seq.
