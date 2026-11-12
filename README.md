@@ -28,10 +28,10 @@ flowchart LR
     GW[Write gateway — simulator only]
 ```
 
-Planned, in the order given in [WANT.md](WANT.md): setpoints told apart from readings;
-names read from controllers and from PLC and operator-screen files; a locked context
-edition with evidence counts; an adapter starter kit with version labels, then 25-30
-adapters each way built in batches; database and warehouse destinations; a rules engine
+Planned, in the order given in [WANT.md](WANT.md): an adapter starter kit with version
+labels, then 25-30 adapters each way built in batches beside the main work; setpoints told
+apart from readings; names read from controllers and from PLC and operator-screen files; a
+locked context edition with evidence counts; database and warehouse destinations; a rules engine
 that reads sealed values and seals its results back into the log
 ([ADR 0040](docs/adr/0040-rules-ask-signing-web.md)); write rules through the command
 gateway with two signers; Ask, a separate service that only proposes into Approvals;

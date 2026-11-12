@@ -1,5 +1,5 @@
 # 017 — Kyubi behaves the same on Linux as on Windows
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: owner decision 2026-11-12. The first full test run on Linux (a cloud machine: 1510 pass,
@@ -50,3 +50,14 @@ Linux rerun (kyubi-bin, TMPDIR on verified local/block storage): `mapping_review
 Problems: Linux execution remains for review; older development settings lacking the new required policy field are not migrated. Owner stores and concurrent documentation edits untouched. Native dependency linker warnings remain in the test log; tests passed.
 
 ## Review
+Verdict: DONE (r1). Commit 5903c7e. Run here on Windows: fmt, clippy on the seven touched crates,
+712 tests (0 failed, 2 ignored) including the two queue tests, the 30 MiB fingerprint test, the
+workbook platform test, the three mapping_review tests and adapter_agnostic; smoke run with Docker
+and Java: 14 PASS, 0 SKIP, 0 FAIL, volumes 33 -> 33, smoke temp folders 66 -> 66.
+Read in the diff: the queue wait is bounded by half the policy ack timeout and retries at the
+policy idle interval, nothing confirmed early; the storage check is untouched; zip 9.2.0 differs
+between OSes only in the platform byte for this workbook (file mode 0o600, no folders).
+Still owed, not blocking: the Linux re-run of the tests named in Result, plus the existing workbook
+golden tests that failed there (the new test alone cannot prove byte identity on Linux).
+Found: a plain build no longer works on this laptop; the checks needed the builder's temporary
+Perl/CMake/OpenSSL set-up under %TEMP% and target/task-017-*. To be made repeatable in 018.

@@ -55,6 +55,10 @@ reading the value back.
 - Tests and builds clean up after themselves: a test removes its container with its volume and
   its temp folder when it passes (kept on failure); tools/trim_build.py holds target/ under the
   limit in tools/smoke/settings.toml and runs at the start of every smoke run
+- Same behaviour on Linux as on Windows (Linux re-run still owed): a full local Kafka queue is
+  bounded waiting, not an error (order and window kept, limit from policy); fingerprinting an
+  executable has its own byte budget in config and names both numbers when exceeded; the mapping
+  workbook's ZIP platform byte is pinned so its bytes do not depend on the OS
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
@@ -100,6 +104,19 @@ reading the value back.
     study gap list go into a draft naming pack and a draft dictionary beside the shipped ones
     (shipped files and their goldens unchanged). Proof: on the unseen sets right goes up and
     wrong does not. Everything added stays DRAFT until the OT review in 2a3a4
+2a3a6. Adapter starter kit and version labels (decided 2026-11-12; moved here the same day:
+    built next after task 017, ahead of the context items below, because it depends on none of
+    them and the adapter side lanes wait on it): a template package per
+    direction (ingress, egress) that passes the shared suite as copied, with a short guide, so
+    an outside developer or a second build lane adds an adapter by filling in the contract's
+    answers and touches no engine code. Every manifest states the far-side versions it speaks
+    (MQTT 3.1.1 / 5, Sparkplug B, broker or server ranges) as data; the package reports what
+    the far side announced at connect and a version outside the range fails with a plain
+    cause; what a destination is served (protocol level, payload shape) is chosen per
+    destination from what the package declares, and a new shape is added beside the old one,
+    never replacing it; smoke cases pin exact simulator and broker image tags (no `latest`).
+    Needed before adapters are built in batches (side lanes: adapters only, five per batch,
+    merged only when all five pass the suite and the smoke run)
 2a3a3b. Context, dictionary as data: the dictionary becomes packs like schema and naming
     (ONT-001 is only a sample). One small sentence grammar, every word from tables: `<kind>
     <verb> <what> [if it has <part or measure>]`, plus `is a` and `has part`; verbs must have /
@@ -146,23 +163,12 @@ reading the value back.
     reason; checked against the 2a3a3 answer key (a stated 0.9 is right about 9 times in 10).
     No learned models
 2a3a5. Context: pilot loop with our OT engineers (runs alongside on their calendar and blocks
-    nothing: 2a3a6 is built straight after 2a3a4b; decided 2026-11-12), each running one site (simulator or test rig,
+    nothing; decided 2026-11-12), each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
     counted as evidence (2a3a4b), become proposals for the company edition, and a
     scored, promoted edition 2 comes out (loop 1). An opt-in, anonymised export (words, kinds,
     synonyms, counts; never tags, values or site names), readable before it is sent, feeds our
     review of shipped seed v2 (loop 2). Naming patterns they bring become new generator styles
-2a3a6. Adapter starter kit and version labels (decided 2026-11-12): a template package per
-    direction (ingress, egress) that passes the shared suite as copied, with a short guide, so
-    an outside developer or a second build lane adds an adapter by filling in the contract's
-    answers and touches no engine code. Every manifest states the far-side versions it speaks
-    (MQTT 3.1.1 / 5, Sparkplug B, broker or server ranges) as data; the package reports what
-    the far side announced at connect and a version outside the range fails with a plain
-    cause; what a destination is served (protocol level, payload shape) is chosen per
-    destination from what the package declares, and a new shape is added beside the old one,
-    never replacing it; smoke cases pin exact simulator and broker image tags (no `latest`).
-    Needed before adapters are built in batches (side lane: adapters only, five per batch,
-    merged only when all five pass the suite and the smoke run)
 2a3a7. Egress by demand, ahead of NATS and RabbitMQ (decided 2026-11-12 from a survey of what 13
     established products ship): SQL databases (PostgreSQL / TimescaleDB, SQL Server, MySQL),
     InfluxDB, Snowflake and Databricks as installed egress packages on the 2a3 contract, zero

@@ -4,6 +4,12 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- Kafka no longer fails when its local queue is briefly full; it waits a bounded time and keeps
+  the order. Large Linux programs can be fingerprinted, and the mapping workbook comes out the
+  same on every operating system. Checked on Windows; the Linux re-run is still to do. (017)
+- Decided: the adapter starter kit is built next, straight after the Linux fixes and ahead of
+  the remaining context work, so adapters can be built in batches in side lanes (Codex cloud
+  and Claude cloud) while the context work continues in the main lane. (WANT 2a3a6)
 - Decided: every adapter gets the same stress test (heavy load, long run, repeated outages, kill
   mid-run) with memory and CPU measured against a budget; to be built on Saturday 14 November.
   The daily smoke run should stop needing Docker. (WANT 2a3b2)
