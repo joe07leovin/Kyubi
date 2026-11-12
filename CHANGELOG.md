@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- Decided: database and warehouse outputs (SQL, InfluxDB, Snowflake, Databricks) come before NATS
+  and RabbitMQ, and the adapter target list is set from a survey of what the market ships. (WANT 2a3a7)
 - Tests and builds now clean up after themselves, so the dev disk stops filling: containers go
   with their volumes, passing runs delete their temp folders, the build folder has a size limit. (016)
 - Decided: Kyubi will read point names from controllers and from PLC and operator-screen files,

@@ -156,6 +156,11 @@ reading the value back.
     never replacing it; smoke cases pin exact simulator and broker image tags (no `latest`).
     Needed before adapters are built in batches (side lane: adapters only, five per batch,
     merged only when all five pass the suite and the smoke run)
+2a3a7. Egress by demand, ahead of NATS and RabbitMQ (decided 2026-11-12 from a survey of what 13
+    established products ship): SQL databases (PostgreSQL / TimescaleDB, SQL Server, MySQL),
+    InfluxDB, Snowflake and Databricks as installed egress packages on the 2a3 contract, zero
+    engine edits, each passing the shared egress suite; nothing marked sent before the
+    destination confirms it
 2a3b. NATS (JetStream, sent only after the server's ack) and RabbitMQ (AMQP 0-9-1, publisher
     confirms) as installed egress packages on the 2a3 contract with zero engine edits; both pass
     the shared egress suite. Permissive licences only
@@ -217,6 +222,16 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
 - In, business: generic REST/JSON · SAP · eMaint / openMAINT (item 3)
 - Out: MQTT JSON ✅ · Sparkplug B ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
+- Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
+  - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·
+    IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider
+  - In, data: MQTT · Sparkplug B · Kafka · NATS · AMQP · SQL polling · REST poll · CSV files ·
+    AVEVA PI · SAP · IBM Maximo
+  - Out: SQL Server · PostgreSQL / TimescaleDB · MySQL · InfluxDB · Snowflake · Databricks ·
+    AWS IoT · Azure IoT Hub · Google Pub/Sub · S3 · Kinesis · Azure Event Hubs · Azure Data Lake ·
+    REST / webhook · MongoDB · CSV file · OPC UA server · BigQuery · AVEVA PI · OpenTelemetry ·
+    Prometheus · business systems (work orders, tickets) through item 3
+  - Not planned: PROFINET and EtherCAT (control networks; the data is read from the controller)
 - Anything else is a package someone writes against the same contracts
 
 ## Targets (PLACEHOLDERS — owner to confirm)
