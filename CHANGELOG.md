@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- Decided: Kyubi must behave the same on Linux as on Windows before adapters are built in
+  batches. The first full Linux run found a real Kafka timing bug, a size limit set too small
+  and a Windows-only assumption in the workbook. This goes ahead of the error code library. (017)
 - An outage no longer floods the log: one gap per point, one "still down" line per source per
   interval, one "recovered" line, the same for every adapter. A point that never comes back
   does not hide later outages. (015)
