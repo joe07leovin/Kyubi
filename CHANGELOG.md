@@ -1,0 +1,48 @@
+# Change log
+
+Plain words, newest first. One entry per finished task or owner decision.
+Details are in the task file named at the end of each line.
+
+## 2026-11-12
+- Kyubi's vocabulary can now be improved and proven: draft word packs raise correct names on
+  plants nobody studied without raising wrong ones (reviewer's own exam: 826 → 908 right, wrong
+  unchanged). Machine words did not carry over to new spellings; measures and units did. The
+  draft packs are not switched on anywhere yet. (013)
+- First real run since the refactor, in throwaway folders: OPC UA, IEC 104, PLC4X (Modbus) and
+  Kafka all collect, seal, survive a kill and record gaps. Found: Kafka delivery silently never
+  starts when the workspace path is long; errors that hide the cause; gap records repeating on
+  every failed reconnect; demo scripts still writing the old config. (tasks to follow 013)
+- Omron FINS also runs end to end (UDP and TCP). Same outage fault, worst case seen: a dead UDP
+  endpoint wrote 90 gap sets per point in 10 seconds.
+- MQTT JSON and Sparkplug B also run end to end: nothing lost across a kill and a 33-second
+  broker stop, Sparkplug sequence unbroken. The deep-path fault is confirmed for MQTT too, and
+  a wrong broker password is just as silent.
+- Decision: how an outage is logged becomes the engine's job, not each adapter's: one gap per
+  point when the device drops, a "still down" heartbeat per device, values close the gap.
+- Decision: the Kafka long-path fault is fixed before the demo scripts are updated.
+- Decision (late): the destination start-up fix and the owned smoke run go first, as one task
+  (014). 013 is parked at REDO r2 and resumes straight after; its files stay uncommitted.
+- Order after that: 013 r2; outage logging in the engine; then a second builder lane for the
+  industry-common adapters. PLCs through PLC4X drivers: Siemens S7, EtherNet/IP (Rockwell),
+  Beckhoff ADS, wider Modbus. Business connectors: SAP (ERP), IBM Maximo (CMMS), Salesforce
+  (CRM), Microsoft Dynamics 365. Later: folder-vs-name disagreement in pre-fill, clearer errors.
+- Decision: Kyubi keeps learned vocabulary but stops guessing where a plant puts its area and
+  process unit in a tag name; that is learned from each site's confirmations later. The pass
+  rule for the gap-filling task changed to match. Task sent back to the builder. (013, open)
+
+## 2026-11-11
+- Kyubi's naming can now be scored: a generator makes practice plants, and a score says how
+  many names it got right, wrong or was unsure about, with a list of what is missing. (012)
+- All naming vocabulary (words, letters, tables) moved out of the code into data packs. (011)
+- The plant hierarchy (ISA-95 and others) became a data pack; the core knows no standard. (010)
+- Sending data out (Kafka, MQTT, Sparkplug) became installed packages on one contract. (009)
+- Omron FINS reading added as an installed package. (008)
+- IEC 60870-5-104 reading added as an installed package. (007)
+- Every secret is now a reference resolved in one place; no secrets in config. (006)
+- Shared code no longer knows any protocol; "weft" renamed Kokonoe. (002)
+- The heavy process documents were replaced by WANT.md, rules.md and tasks/. (001)
+
+## 2026-11-10
+- Kokonoe publishes from the live log or a verified copy through one reading port. (005)
+- The old built-in adapter path was deleted; only installed packages remain. (004)
+- Every adapter became an installed package; adding one never edits the engine. (003)

@@ -40,6 +40,9 @@ reading the value back.
   mess files plus five licence-clear public tag lists scores the real pre-fill right / wrong /
   unsure per field; baseline and ranked gap list in context/bench (shipped packs 2216 / 166 /
   4418 of 6800 cells, all empty 0 right; public answer keys still DRAFT)
+- Context, fill the gaps: the bench keeps study and unseen sets apart (unseen prints counts only);
+  DRAFT naming and dictionary packs beside the shipped ones raise right without raising wrong
+  (study 2216 → 2788, unseen 948 → 1413, reviewer-held 826 → 908); not a default anywhere
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

@@ -1,5 +1,5 @@
 # 013 — Context: split the exam, fill the gaps (draft packs)
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT.md Next #2a3a3a. Prove the measure-then-improve loop: draft packs raise the score on
@@ -46,13 +46,13 @@ PASS: same-seed CLI bytes, all three role-aware baseline profiles and gaps repro
 Limits: all additions remain DRAFT. This fixture's machine words overlap study, so its machine gain is not independent generalisation proof; reviewer-held results were not rerun here. ISA equipment-name/analytic-code ambiguities and setpoint-as-sort still need later code/grammar work. Public answer keys await OT review; approved single unseen asset error remains visible.
 
 ## Review
-Verdict: REDO r2 (2026-11-12). Stopping was right again; the per-field gate was mine and too strict.
-Reviewer-held set (brewery world, 2 styles, seed 4099, never in the repo; role added as data, zero
-code edits): shipped 826 / 35 / 1613, draft 908 / 35 / 1531. Quantity 195→243, units 148→182,
-machine 114→114, no field's wrong higher. Your unseen world shares its machine words with the
-study world, so its machine gain is not independent proof; the quantity and unit gains are. Fixes:
-1. Study regression you did not report: production_block right 182→66. The draft `area` and `unit`
-   fields replace the shipped ones. The draft must only add: keep every shipped pattern and
-   `nearest` for both fields and append the literal words. Study production_block right >= 182.
-2. Gate (owner to confirm): wrong not higher in total per role; a single field may rise by at
-   most 1. No field's right may drop on study. Then run every Check, set BUILT, commit.
+Verdict: DONE (r3, 2026-11-12). Earlier rounds: r1 REDO (place shape guesses), r2 REDO (draft
+replaced shipped area/unit rules; study areas 182→66).
+Checked on the commit: fmt, clippy --workspace, tests (576 passed with 014's crates), adapter_agnostic,
+bench not in kyubi-bin's tree. Only allowed files touched; the draft pack adds, never replaces.
+Study 2216/166/4418 → 2788/163/3849, no field loses right or gains wrong (areas 182→248).
+Unseen 948/25/2285 → 1413/15/1830; asset wrong 0→1 is inside the owner's allowance.
+Reviewer-held set (brewery, never in the repo): 826/35/1613 → 908/35/1531, no field worse.
+Honest limit: machine words did not generalise there (114→114); the gain is measures and units.
+Carried forward: when folder and tag name disagree, pre-fill silently trusts the name (the one
+unseen asset error); needs code, its own task. Draft packs stay DRAFT until the OT review.

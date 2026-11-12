@@ -19,6 +19,7 @@ Every task file starts with `Status:` — one of `BRIEF`, `BUILT`, `DONE`, `REDO
 | second `REDO` fails, or anyone is blocked | You | Status `STUCK` — you decide. |
 
 When a task is `DONE`, Claude also updates "Working now" in WANT.md if it changed.
+When a task is `DONE` or you make a decision, Claude adds one plain-words line to `CHANGELOG.md`.
 
 ## The prompt (same for both agents)
 
