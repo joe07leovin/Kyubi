@@ -1,5 +1,5 @@
 # 015 — Outage logging is the engine's job: one gap per point, one heartbeat per source
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: owner decision 2026-11-12 (CHANGELOG.md). An outage must not make the log grow without
@@ -63,3 +63,10 @@ Fixes:
    step; only a fixture session test does. Add it there so every installed package runs it.
 3. From 016: when tools/trim_build.py cannot take the Cargo lock or cannot meet the limit, the
    smoke run prints one warning line and continues; run alone it still exits non-zero. Test both.
+
+Verdict: DONE (r2). Commit 6711880. Run here: fmt, workspace clippy, 911 tests in the seven crates,
+adapter_agnostic, 18 smoke-tool tests, and the smoke run with Docker and Java: 14 PASS, 0 SKIP,
+0 FAIL, volumes 33 -> 33. Fix 1: the first good reading recovers the source; a point that never
+returns keeps its one gap and a later outage seals gaps for the rest (999 of 1000 in the test).
+Fix 2: the shared suite runs a real process-loss step for every source, and the smoke run calls
+the same suite. Fix 3: a blocked build clean-up is one warning line, the run continues.

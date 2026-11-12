@@ -24,3 +24,6 @@
 10. Same for context: a new standard, schema, language or naming style is a new data pack with
    zero engine edits. Shared code holds no vocabulary (no level names, role names, words, letters
    or unit tables); it gets them from injected packs. An empty pack set must work.
+11. Reuse before writing. Before adding code, find the existing piece that does the job and
+   extend it; anything two packages need lives in one shared place behind a small interface. A
+   second copy of something that exists (a reader, lock, cleanup, parser, test harness) is REDO.

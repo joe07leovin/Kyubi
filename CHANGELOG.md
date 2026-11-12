@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- An outage no longer floods the log: one gap per point, one "still down" line per source per
+  interval, one "recovered" line, the same for every adapter. A point that never comes back
+  does not hide later outages. (015)
 - Decided: the pilot with our OT engineers runs alongside on their calendar; the adapter starter
   kit is built without waiting for it. (WANT 2a3a5, 2a3a6)
 - Decided: database and warehouse outputs (SQL, InfluxDB, Snowflake, Databricks) come before NATS

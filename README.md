@@ -1,15 +1,19 @@
 # Kyubi
 
 Kyubi collects data from PLCs and business systems, seals readings in a local
-tamper-evident log, and publishes sealed data through MQTT and Sparkplug B.
+tamper-evident log, and delivers sealed data to MQTT, Sparkplug B and Kafka.
 Context connects readings with assets, meaning, documents and tickets. Approved
 writes use a separate execution path and independent readback; uncertain writes
 are never automatically retried. The write gateway is currently simulator-qualified.
 
-Source adapters own protocol/vendor behavior. Installed packages can run through
-language-neutral process contracts; PLC4X/Modbus collection is proven. Environment
-credential references keep secret values out of saved configuration. Business
-native reads and approved business actions remain in progress.
+Every adapter, in or out, is an installed package behind one contract; the engine
+knows no protocol. Working today against simulators: OPC UA, Modbus (PLC4X),
+IEC 60870-5-104 and Omron FINS in; MQTT JSON, Sparkplug B and Kafka out. An outage
+is logged once per point with one "still down" record per source, never per retry.
+Schema and naming come from data packs (ISA-95, ISA-88, ISA-5.1 or a company's own),
+and a bench scores how well names are guessed. One smoke run installs, runs, kills,
+verifies and resumes every package. Secrets are references, never stored values.
+Business native reads and approved business actions remain in progress.
 
 [Install](docs/install.md) · [Get started](docs/getting-started.md)
 
@@ -19,16 +23,20 @@ Today:
 
 ```mermaid
 flowchart LR
-    PLC[PLCs / systems] --> AD[Adapters] --> WAL[(Sealed local log)] --> KO[Kokonoe] --> MQ[MQTT / Sparkplug]
+    PLC[PLCs / systems] --> AD[Source packages] --> WAL[(Sealed local log)] --> EG[Destination packages] --> MQ[MQTT / Sparkplug / Kafka]
+    CX[Context packs] -.-> WAL
     GW[Write gateway — simulator only]
 ```
 
-Planned ([ADR 0040](docs/adr/0040-rules-ask-signing-web.md), order in [WANT.md](WANT.md)):
-a rules engine reads sealed values and seals its results back into the log (at the
-plant by default, in the cloud only for cloud-only rules); write rules go through the
-command gateway with two signers; Ask, a separate Python service, only proposes into
-Approvals; Ed25519 signing and roles; a verified cloud replica and Nexo; a web app
-built to the owner's design.
+Planned, in the order given in [WANT.md](WANT.md): setpoints told apart from readings;
+names read from controllers and from PLC and operator-screen files; a locked context
+edition with evidence counts; an adapter starter kit with version labels, then 25-30
+adapters each way built in batches; database and warehouse destinations; a rules engine
+that reads sealed values and seals its results back into the log
+([ADR 0040](docs/adr/0040-rules-ask-signing-web.md)); write rules through the command
+gateway with two signers; Ask, a separate service that only proposes into Approvals;
+Ed25519 signing and roles; a verified cloud replica and Nexo; a web app built to the
+owner's design.
 
 ## Main commands
 
@@ -39,6 +47,13 @@ built to the owner's design.
 - `kyubi open` — open the retained local operator interface.
 - `kyubi adapters` — review, install and list adapter packages.
 - `kyubi connections` — configure, review and test installed-source connections.
+- `kyubi browse` — list a source's points to review and paste; never subscribes.
+- `kyubi mapping` — export, check and import the tag mapping.
+- `kyubi model` / `kyubi ontology` — show what the mapping says the plant is made of, and the words it lacks.
+- `kyubi kokonoe` — deliver sealed data without starting collection.
+- `kyubi replica` — import acknowledged sealed data into a local replica.
+- `kyubi settings` — show or revise runtime settings.
+- `python tools/smoke/run.py` — smoke-test every installed package against a simulator.
 
 ## Guides
 

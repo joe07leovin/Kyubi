@@ -2,7 +2,8 @@
 
 ## The product
 Kyubi reads data from PLCs and business systems (CMMS/ERP), seals every
-reading into a local tamper-evident log, and publishes it over MQTT/Sparkplug.
+reading into a local tamper-evident log, and delivers it to other systems (MQTT,
+Sparkplug and Kafka today, more as installed packages).
 On top of that it adds context (assets, meaning, documents, tickets) and lets
 people send approved writes back to devices/business systems, confirmed by
 reading the value back.
@@ -22,7 +23,7 @@ reading the value back.
   failover, IEC 62351-3 TLS, points through Setup; passes the shared conformance suite
   against the in-repo simulator (not yet in the default catalogue; that is 2a4)
 - Omron FINS (CJ/CS/CP) read as a clean-room native installed package over UDP and TCP:
-  polled, coalesced reads, a gap for every failed poll, points and Browse through Setup;
+  polled, coalesced reads, loss reported to the host, points and Browse through Setup;
   passes the shared conformance suite against the in-repo simulator (not yet in the default
   catalogue; NX/NJ via OPC UA on a real controller is still an owner step)
 - Egress as installed packages on one sealed-delivery contract (sink-v1): Kafka (idempotent,
@@ -46,6 +47,11 @@ reading the value back.
 - Smoke run (tools/smoke/run.py): cases are data in connectors/*/smoke.toml; every package is
   installed, run, killed, verified and resumed against a simulator at a short and a deep state
   path; destinations start on any path depth and report their cause when down
+- Outage logging is the host's job, the same for every source: the first loss seals one gap per
+  point with its cause; while down, one "still down" record per source every heartbeat interval
+  (policy, not a literal); the first good reading seals one "recovered" record; a point that
+  never returns keeps its one gap; `read` and `status` show down since. Packages only report
+  loss. The shared suite and the smoke run prove it with a real outage for every source
 - Tests and builds clean up after themselves: a test removes its container with its volume and
   its temp folder when it passes (kept on failure); tools/trim_build.py holds target/ under the
   limit in tools/smoke/settings.toml and runs at the start of every smoke run
