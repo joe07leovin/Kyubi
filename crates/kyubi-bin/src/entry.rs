@@ -364,6 +364,9 @@ fn run() -> anyhow::Result<()> {
         Some(Command::Ontology(OntologyCommand::Proposals(args))) => {
             ontology_proposals::run(&cli.config, args)
         }
+        Some(Command::Ontology(OntologyCommand::RuleProposals(args))) => {
+            ontology_proposals::run_rule_proposals(&cli.config, args)
+        }
         Some(Command::Ontology(OntologyCommand::Show(args))) => {
             ontology_show::run(&cli.config, args)
         }

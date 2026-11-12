@@ -375,11 +375,14 @@ pub struct OntologyInfo {
     pub machine_types: Vec<TermInfo>,
     /// The measures (`signal_property`).
     pub measures: Vec<TermInfo>,
+    /// Core ontology with effective rules and hierarchy.
+    pub ontology: Ontology,
 }
 
 /// The configured ontology if it is valid, else the shipped one (the warning is given by
 /// [`load_or_shipped`]).
 pub fn info(path: Option<&Path>) -> Option<OntologyInfo> {
+    let ontology = load_or_shipped(path);
     let info = |terms: Vec<Term>| {
         terms
             .into_iter()
@@ -396,6 +399,7 @@ pub fn info(path: Option<&Path>) -> Option<OntologyInfo> {
         version: f.version,
         machine_types: info(f.equipment_classes),
         measures: info(f.signal_properties),
+        ontology,
     })
 }
 

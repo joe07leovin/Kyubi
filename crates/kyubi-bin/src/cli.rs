@@ -234,6 +234,14 @@ pub struct OntologyShowArgs {
     pub json: bool,
 }
 
+/// Arguments of `ontology rule-proposals`.
+#[derive(Debug, Args)]
+pub struct OntologyRuleProposalsArgs {
+    /// Print JSON instead of a table.
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// What to do with the ontology.
 #[derive(Debug, Subcommand)]
 pub enum OntologyCommand {
@@ -242,6 +250,13 @@ pub enum OntologyCommand {
     /// changes by itself.
     #[command(after_help = "Example:\n  kyubi ontology proposals")]
     Proposals(OntologyProposalsArgs),
+    /// List ONT-001 rule-refinement proposals when 2 or more confirmed machines of a class have
+    /// been marked `correct_as_is` on the same `must_have` or `cannot_have` rule. Read only;
+    /// nothing in ONT-001 changes by itself.
+    #[command(
+        after_help = "Examples:\n  kyubi ontology rule-proposals\n  kyubi ontology rule-proposals --json"
+    )]
+    RuleProposals(OntologyRuleProposalsArgs),
     /// Show ONT-001: the machine types and measures with their meaning, what each is a kind of
     /// and its synonyms, and which of them the current mapping uses and how often. Read only.
     #[command(after_help = "Examples:\n  kyubi ontology show\n  kyubi ontology show --json")]

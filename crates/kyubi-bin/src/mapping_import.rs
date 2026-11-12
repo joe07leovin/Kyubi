@@ -17,6 +17,7 @@ use anyhow::{Context as _, anyhow};
 use kyubi_context::MappingProblem;
 use kyubi_context::mapping_diff::{MappingChanges, diff_mappings};
 use kyubi_context::mapping_equipment::disagreements;
+use kyubi_context::mapping_evidence::{RuleAnswer, check_equipment_rules};
 use kyubi_context::mapping_ontology::{OntologyField, check_ontology};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
 use kyubi_context::mapping_schema::MappingSchema;
@@ -268,6 +269,15 @@ fn process(
             "{}",
             style::paint(Stream::Err, Tone::Warn, format!("warning: {found}."))
         )?;
+    }
+    for finding in check_equipment_rules(&ontology, &mapped) {
+        if finding.answer != Some(RuleAnswer::CorrectAsIs) {
+            writeln!(
+                problems,
+                "{}",
+                style::paint(Stream::Err, Tone::Warn, format!("warning: {finding}."))
+            )?;
+        }
     }
     if !check.proposals.is_empty() {
         writeln!(
@@ -1468,6 +1478,34 @@ mod tests {
                 b"kyubi_mapping_schema,1.1,base_digest,none\r\n"
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn equipment_rule_warnings_report_missing_must_have_unless_correct_as_is() {
+        let schema = schema_fixture::schema();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("demo.csv");
+        let store = dir.path().join("mapping.csv");
+        export_demo(&file, MappingFormat::Csv);
+        decided(&file, &["TK-201.TT-201"], "confirmed");
+        let (result, _, problems) = check_file(&file, &store);
+        assert_eq!(result.unwrap(), Outcome::Importable(1), "{problems}");
+        assert!(
+            problems.contains("missing required measure \"level\""),
+            "{problems}"
+        );
+        let mut rows = read_mapping(&schema, &std::fs::read(&file).unwrap()).unwrap();
+        for row in rows.iter_mut().filter(|r| r.status == "confirmed") {
+            row.set_cell(col::RULE_ANSWER, "Correct as is".into());
+            row.set_cell(col::RULE_NOTE, "sight glass only".into());
+        }
+        std::fs::write(&file, write_mapping(&schema, &rows).unwrap()).unwrap();
+        let (result, _, problems) = check_file(&file, &store);
+        assert_eq!(result.unwrap(), Outcome::Importable(1), "{problems}");
+        assert!(
+            !problems.contains("missing required measure \"level\""),
+            "{problems}"
         );
     }
 }

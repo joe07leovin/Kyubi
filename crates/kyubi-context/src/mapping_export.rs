@@ -1,10 +1,15 @@
 //! Existing naming suggestions and merge semantics, independent of schema selection.
-use crate::mapping_confidence::assess;
-use crate::mapping_equipment::fill_from_confirmed;
+use crate::mapping_confidence::assess_with_evidence;
+use crate::mapping_equipment::{fill_from_confirmed, infer_equipment_classes};
+use crate::mapping_evidence::{
+    DEFAULT_SHRINKAGE_GAMMA, DEFAULT_SITE_CAP, DEFAULT_TVERSKY_MIN_SCORE, EvidenceWeights,
+    SiteEvidenceInput, check_equipment_rules,
+};
 use crate::mapping_ontology::Ontology;
 use crate::mapping_prefill::{Known, Prefill, SiteRule};
 use crate::mapping_rules::{MappingStatus, RawMappingRow};
 use crate::mapping_schema::MappingSchema;
+use crate::mapping_suggest::suggest_segment;
 use kyubi_core::adapter_capabilities::BrowseIssue;
 use kyubi_core::discovery::{BrowseVariable, EngineeringProperties};
 use std::collections::{HashMap, HashSet};
@@ -62,6 +67,23 @@ pub fn merge(
             row.tag_name = variable.name.clone();
         }
     }
+    let exceptions = check_equipment_rules(suggest.ontology, &existing);
+    let site = suggest
+        .schema
+        .defaults()
+        .get("site")
+        .map(String::as_str)
+        .unwrap_or("default");
+    let weights = EvidenceWeights::recompute(
+        suggest.ontology,
+        &[SiteEvidenceInput {
+            site,
+            rows: &existing,
+            exceptions: &exceptions,
+        }],
+        DEFAULT_SITE_CAP,
+        DEFAULT_SHRINKAGE_GAMMA,
+    );
     let kept = existing.len();
     let mapped: HashSet<(String, String)> = existing
         .iter()
@@ -87,6 +109,7 @@ pub fn merge(
             suggest.known,
             suggest.schema,
         )
+        .with_weights(&weights)
         .fill_row(&mut row, variable, properties.get(&variable.node));
         rows.push(row);
         added += 1;
@@ -119,7 +142,24 @@ pub fn merge(
     }
     // One machine, one place: open rows take the shared fields an engineer confirmed for it.
     fill_from_confirmed(&mut rows, suggest.schema);
-    reassess(&mut rows, device, variables, properties, suggest.schema);
+    let inferred: HashSet<(String, String)> = infer_equipment_classes(
+        &mut rows,
+        suggest.ontology,
+        &weights,
+        DEFAULT_TVERSKY_MIN_SCORE,
+    )
+    .into_iter()
+    .map(|ic| (ic.device, ic.equipment))
+    .collect();
+    reassess_with_evidence(
+        &mut rows,
+        device,
+        variables,
+        properties,
+        suggest.schema,
+        &weights,
+        &inferred,
+    );
     // A tag the PLC no longer lists stays, marked; one it lists again is unmarked. A browse that
     // stopped at a limit proves nothing about the tags it did not reach.
     if suggest.complete {
@@ -162,6 +202,30 @@ pub fn reassess(
     properties: &HashMap<String, EngineeringProperties>,
     schema: &MappingSchema,
 ) {
+    let weights = EvidenceWeights::from_ontology(
+        &Ontology::new(Vec::new(), Vec::new(), Vec::new()),
+        DEFAULT_SHRINKAGE_GAMMA,
+    );
+    reassess_with_evidence(
+        rows,
+        device,
+        variables,
+        properties,
+        schema,
+        &weights,
+        &HashSet::new(),
+    );
+}
+
+fn reassess_with_evidence(
+    rows: &mut [RawMappingRow],
+    device: &str,
+    variables: &[BrowseVariable],
+    properties: &HashMap<String, EngineeringProperties>,
+    schema: &MappingSchema,
+    weights: &EvidenceWeights,
+    inferred_machines: &HashSet<(String, String)>,
+) {
     for row in rows.iter_mut() {
         let status = MappingStatus::parse(&row.status);
         if status == Some(MappingStatus::Ignore) {
@@ -185,7 +249,18 @@ pub fn reassess(
             })
             .flatten()
             .map(str::to_owned);
-        let (confidence, why) = assess(row, units_from_plc, suggest_no.as_deref(), schema);
+        let norm_eq = suggest_segment(row.equipment.trim())
+            .unwrap_or_else(|| row.equipment.trim().to_lowercase());
+        let class_from_sensors = status != Some(MappingStatus::Confirmed)
+            && inferred_machines.contains(&(row.device.clone(), norm_eq));
+        let (confidence, why) = assess_with_evidence(
+            row,
+            units_from_plc,
+            suggest_no.as_deref(),
+            schema,
+            weights,
+            class_from_sensors,
+        );
         confidence.as_str().clone_into(&mut row.confidence);
         row.confidence_reason = why;
     }

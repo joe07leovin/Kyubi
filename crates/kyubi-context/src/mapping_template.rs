@@ -1,7 +1,9 @@
 //! Reviewed equipment patterns propose semantic bindings; never approvals or collection.
 use crate::mapping_asset::{AssetKey, normalise_machine_type};
+use crate::mapping_evidence::{EvidenceWeights, SimilarEquipmentGroup};
 use crate::mapping_rules::{MappingStatus, RawMappingRow};
 use crate::mapping_schema::MappingSchema;
+use crate::mapping_suggest::suggest_segment;
 use crate::mapping_workspace::{MappingWorkspace, SignalKey};
 use crate::{DeviceId, PayloadEncoding};
 use std::collections::{BTreeMap, BTreeSet};
@@ -280,4 +282,146 @@ pub fn propose(
         matches,
         changes,
     })
+}
+
+/// Matches unconfirmed machines to confirmed machines by specificity-weighted Jaccard overlap of
+/// their observed measures, returning matches with `jaccard_score >= min_jaccard` in descending
+/// order.
+pub fn discover_similar_equipment(
+    rows: &[RawMappingRow],
+    weights: &EvidenceWeights,
+    min_jaccard: f64,
+) -> Vec<SimilarEquipmentGroup> {
+    #[derive(Default)]
+    struct Machine {
+        device: String,
+        equipment: String,
+        class: String,
+        confirmed: bool,
+        measures: BTreeSet<String>,
+    }
+    let mut machines: BTreeMap<(String, String), Machine> = BTreeMap::new();
+    for row in rows {
+        if MappingStatus::parse(&row.status) == Some(MappingStatus::Ignore) {
+            continue;
+        }
+        let equipment = suggest_segment(row.equipment.trim())
+            .unwrap_or_else(|| row.equipment.trim().to_lowercase());
+        if equipment.is_empty() {
+            continue;
+        }
+        let machine = machines
+            .entry((row.device.clone(), equipment.clone()))
+            .or_insert_with(|| Machine {
+                device: row.device.clone(),
+                equipment,
+                ..Machine::default()
+            });
+        if MappingStatus::parse(&row.status) == Some(MappingStatus::Confirmed) {
+            machine.confirmed = true;
+        }
+        let class = normalise_machine_type(&row.equipment_class);
+        if machine.class.is_empty() && !class.is_empty() {
+            machine.class = class;
+        }
+        let measure = row.signal_property.trim().to_lowercase();
+        if !measure.is_empty() {
+            machine.measures.insert(measure);
+        }
+    }
+    let mut specificity: BTreeMap<String, f64> = BTreeMap::new();
+    let mut points = |set: &mut dyn Iterator<Item = &String>| -> f64 {
+        set.map(|m| {
+            *specificity
+                .entry(m.clone())
+                .or_insert_with(|| weights.measure_specificity(m))
+        })
+        .sum()
+    };
+    let sources: Vec<&Machine> = machines
+        .values()
+        .filter(|m| m.confirmed && !m.class.is_empty() && !m.measures.is_empty())
+        .collect();
+    let mut found = Vec::new();
+    for target in machines
+        .values()
+        .filter(|m| !m.confirmed && !m.measures.is_empty())
+    {
+        let mut best: Option<(f64, &Machine)> = None;
+        for source in &sources {
+            let shared = points(&mut source.measures.intersection(&target.measures));
+            let all = points(&mut source.measures.union(&target.measures));
+            let score = if all > 0.0 { shared / all } else { 0.0 };
+            if best.is_none_or(|(top, _)| score > top) {
+                best = Some((score, source));
+            }
+        }
+        let Some((score, source)) = best else {
+            continue;
+        };
+        if score < min_jaccard {
+            continue;
+        }
+        found.push(SimilarEquipmentGroup {
+            source_device: source.device.clone(),
+            source_equipment: source.equipment.clone(),
+            target_device: target.device.clone(),
+            target_equipment: target.equipment.clone(),
+            equipment_class: source.class.clone(),
+            jaccard_score: score,
+            shared_measures: source
+                .measures
+                .intersection(&target.measures)
+                .cloned()
+                .collect(),
+        });
+    }
+    found.sort_by(|a, b| b.jaccard_score.total_cmp(&a.jaccard_score));
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mapping_ontology::fixture::ontology;
+
+    fn row(equipment: &str, class: &str, measure: &str, status: &str) -> RawMappingRow {
+        RawMappingRow {
+            device: "plc".into(),
+            equipment: equipment.into(),
+            equipment_class: class.into(),
+            signal_property: measure.into(),
+            status: status.into(),
+            ..RawMappingRow::default()
+        }
+    }
+
+    #[test]
+    fn weighted_jaccard_clusters_clones() {
+        let weights = EvidenceWeights::from_ontology(&ontology(), 0.5);
+        let mut rows = Vec::new();
+        for m in ["level", "temperature", "speed"] {
+            rows.push(row("U200.X201", "reactor", m, "confirmed"));
+            rows.push(row("U300.X301", "", m, "suggested"));
+        }
+        for m in ["pressure", "speed"] {
+            rows.push(row("U200.P205", "pump", m, "confirmed"));
+        }
+        let found = discover_similar_equipment(&rows, &weights, 0.0);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].target_equipment, "u300-x301");
+        assert_eq!(found[0].source_equipment, "u200-x201");
+        assert_eq!(found[0].equipment_class, "reactor");
+        assert!(found[0].jaccard_score > 0.99);
+        assert_eq!(found[0].shared_measures.len(), 3);
+        let mut pumpish = rows.clone();
+        pumpish.retain(|r| r.equipment != "U300.X301");
+        for m in ["pressure", "flow"] {
+            pumpish.push(row("U300.P305", "", m, "suggested"));
+        }
+        let found = discover_similar_equipment(&pumpish, &weights, 0.0);
+        assert_eq!(found[0].source_equipment, "u200-p205", "{found:?}");
+        let strict = discover_similar_equipment(&pumpish, &weights, 0.99);
+        assert!(strict.is_empty(), "{strict:?}");
+    }
 }
