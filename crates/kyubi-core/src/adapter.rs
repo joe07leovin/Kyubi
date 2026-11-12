@@ -163,6 +163,8 @@ pub struct AdapterManifest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PackageLimits {
+    /// Maximum bytes read to fingerprint a reviewed runtime executable.
+    pub executable_bytes: NonZeroUsize,
     /// Maximum encoded manifest/registry document bytes.
     pub document_bytes: NonZeroUsize,
     /// Maximum total bytes in one package, including its manifest.

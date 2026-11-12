@@ -246,16 +246,22 @@ pub fn read_bounded(path: &Path, limit: std::num::NonZeroUsize) -> std::io::Resu
         std::io::Error::other("Configuration byte budget exceeds reader representation")
     })?;
     if metadata.len() > ceiling {
-        return Err(std::io::Error::other(
-            "Configuration input exceeds its byte budget",
-        ));
+        return Err(std::io::Error::other(format!(
+            "Configuration input {} exceeds its byte budget: {} bytes > {} bytes",
+            path.display(),
+            metadata.len(),
+            ceiling
+        )));
     }
     let mut bytes = Vec::new();
     file.take(overrun).read_to_end(&mut bytes)?;
     if bytes.len() > limit.get() {
-        return Err(std::io::Error::other(
-            "Configuration input grew beyond its byte budget",
-        ));
+        return Err(std::io::Error::other(format!(
+            "Configuration input {} grew beyond its byte budget: at least {} bytes > {} bytes",
+            path.display(),
+            bytes.len(),
+            ceiling
+        )));
     }
     Ok(bytes)
 }

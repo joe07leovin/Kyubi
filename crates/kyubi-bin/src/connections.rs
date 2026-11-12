@@ -74,7 +74,7 @@ fn review(
         &crate::state::dir(config),
         &review.desired,
         policy.packages,
-        policy.admission.max_capacity,
+        policy.packages.executable_bytes,
     )
     .map_err(anyhow::Error::msg)?;
     for launch in &launches {
@@ -434,7 +434,7 @@ pub(crate) fn command(
                     let executable = std::path::absolute(program)?;
                     let sha256 = kyubi_config::installed_sources::fingerprint(
                         &executable,
-                        policy.admission.max_capacity,
+                        policy.packages.executable_bytes,
                     )
                     .map_err(anyhow::Error::msg)?;
                     candidate.runtimes.push(RuntimeProfile {

@@ -73,7 +73,7 @@ pub(super) fn installed_fixture_mode(mode: &str) -> (tempfile::TempDir, PathBuf)
         executable: python.to_str().unwrap().into(),
         sha256: kyubi_config::installed_sources::fingerprint(
             &python,
-            policy.admission.max_capacity,
+            policy.packages.executable_bytes,
         )
         .unwrap(),
         arguments: vec![

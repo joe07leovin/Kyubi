@@ -4,6 +4,62 @@ use kyubi_core::testing::{sample_log, sealed_chain};
 use rdkafka::mocking::MockCluster;
 use std::time::Duration;
 
+#[tokio::test(start_paused = true)]
+async fn queue_full_after_confirmation_keeps_order_and_window() {
+    use std::{cell::RefCell, rc::Rc};
+    for window in [1_usize, 3] {
+        let mut policy = policy().unwrap();
+        policy.in_flight = window.try_into().unwrap();
+        // The fake holds each slot for N admission attempts after confirmation.
+        let state = Rc::new(RefCell::new((0_usize, 0_usize, Vec::new(), Vec::new())));
+        let records: Vec<_> = (0..window * 3).collect();
+        deliver_window(records.clone(), &policy, |record| {
+            let mut current = state.borrow_mut();
+            if current.1 > 0 {
+                current.1 -= 1;
+                return Err((Error::Detail("local queue full".into()), true));
+            }
+            current.0 += 1;
+            assert!(current.0 <= window);
+            current.2.push(*record);
+            let state = state.clone();
+            let record = *record;
+            Ok(async move {
+                let mut current = state.borrow_mut();
+                current.0 -= 1;
+                current.1 = window;
+                current.3.push(record);
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let current = state.borrow();
+        assert_eq!(current.0, 0);
+        assert_eq!(current.2, records);
+        assert_eq!(current.3, records);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn queue_full_deadline_preserves_cause_without_confirmation() {
+    let policy = policy().unwrap();
+    let started = tokio::time::Instant::now();
+    let error = deliver_window(vec![()], &policy, |_| {
+        Err::<std::future::Ready<Result<(), Error>>, _>((
+            Error::Detail("local queue full".into()),
+            true,
+        ))
+    })
+    .await
+    .unwrap_err();
+    assert!(matches!(error, Error::Detail(ref cause) if cause == "local queue full"));
+    assert_eq!(
+        started.elapsed(),
+        Duration::from_millis(policy.ack_timeout_ms.get().div_ceil(2))
+    );
+}
+
 #[tokio::test]
 async fn broker_outage_keeps_the_declared_window_outstanding_until_confirmation() {
     // No confirmations can race the queue observation: the broker is down.

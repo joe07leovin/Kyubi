@@ -361,6 +361,8 @@ impl ConfigurationPolicy {
             ]
             .iter()
             .any(|v| v.get() > byte_bound)
+            || packages.executable_bytes.get() as u128
+                > self.admission.max_database_bytes.get() as u128
             || packages.installed_bytes.get() as u128
                 > self.admission.max_database_bytes.get() as u128
         {

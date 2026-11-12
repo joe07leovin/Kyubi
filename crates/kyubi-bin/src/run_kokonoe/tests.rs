@@ -111,7 +111,7 @@ fn prepare(
         &crate::state::dir(&path),
         &channels.installed,
         policy.packages,
-        policy.admission.max_capacity,
+        policy.packages.executable_bytes,
     )
     .unwrap();
     let outer = kyubi_process::fingerprint_directory(
@@ -198,7 +198,7 @@ async fn upgrade(root: &Path) {
         id: "fixture-python".into(),
         sha256: kyubi_config::installed_sources::fingerprint(
             &executable,
-            crate::settings::bootstrap().admission.max_capacity,
+            crate::settings::bootstrap().packages.executable_bytes,
         )
         .unwrap(),
         executable: executable.to_str().unwrap().into(),

@@ -398,7 +398,7 @@ impl Watch {
             &self.state,
             &channels.installed,
             policy.packages,
-            policy.admission.max_capacity,
+            policy.packages.executable_bytes,
         )
         .map_err(anyhow::Error::msg)?;
         kyubi_integration::sources::validate(

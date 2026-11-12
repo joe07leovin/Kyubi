@@ -509,6 +509,7 @@ mod tests {
     fn limits() -> PackageLimits {
         let nz = |n| NonZeroUsize::new(n).unwrap();
         PackageLimits {
+            executable_bytes: crate::bootstrap_policy().unwrap().packages.executable_bytes,
             document_bytes: nz(65536),
             package_bytes: nz(131072),
             files: nz(8),

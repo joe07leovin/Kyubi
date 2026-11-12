@@ -131,8 +131,12 @@ pub fn fingerprint(path: &Path, limit: NonZeroUsize) -> Result<String, String> {
     if !path.is_absolute() {
         return Err("Runtime executable must be an absolute path".into());
     }
-    let bytes = crate::input::read_bounded(path, limit)
-        .map_err(|_| "Cannot fingerprint runtime executable within its admission budget")?;
+    let bytes = crate::input::read_bounded(path, limit).map_err(|error| {
+        format!(
+            "Cannot fingerprint runtime executable {}: {error}",
+            path.display()
+        )
+    })?;
     Ok(Hash32::from_bytes(Sha256::digest(bytes).into()).to_string())
 }
 
@@ -500,11 +504,35 @@ mod tests {
     }
 
     #[test]
+    fn executable_fingerprint_uses_own_budget_and_reports_oversize_by_name() {
+        let policy = crate::bootstrap_policy().unwrap();
+        let limit = policy.packages.executable_bytes;
+        let fixture: toml::Table =
+            toml::from_str(include_str!("../../../testdata/portability.toml")).unwrap();
+        let size = fixture["executable_bytes"].as_integer().unwrap() as u64;
+        assert!(size > policy.admission.max_capacity.get() as u64);
+        assert!(size < limit.get() as u64);
+        let dir = tempfile::tempdir().unwrap();
+        let executable = dir.path().join("large-reviewed-interpreter");
+        let file = std::fs::File::create(&executable).unwrap();
+        file.set_len(size).unwrap();
+        let first = fingerprint(&executable, limit).unwrap();
+        assert_eq!(first, fingerprint(&executable, limit).unwrap());
+        let oversize = limit.get() as u64 + 1;
+        file.set_len(oversize).unwrap();
+        let cause = fingerprint(&executable, limit).unwrap_err();
+        assert!(cause.contains("large-reviewed-interpreter"));
+        assert!(cause.contains(&oversize.to_string()));
+        assert!(cause.contains(&limit.to_string()));
+        assert!(cause.contains("exceeds its byte budget"));
+    }
+
+    #[test]
     fn source_configuration_runtime_pin_and_explicit_argv_are_enforced() {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("runtime");
         std::fs::write(&exe, b"reviewed executable").unwrap();
-        let budget = NonZeroUsize::new(1024).unwrap();
+        let budget = crate::bootstrap_policy().unwrap().packages.executable_bytes;
         let mut sources = InstalledSources {
             runtimes: vec![RuntimeProfile {
                 id: "independent-runtime".into(),

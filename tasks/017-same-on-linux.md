@@ -1,5 +1,5 @@
 # 017 — Kyubi behaves the same on Linux as on Windows
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: owner decision 2026-11-12. The first full test run on Linux (a cloud machine: 1510 pass,
@@ -38,5 +38,15 @@ Check (rules.md env vars; build first, start Docker only for the smoke):
 - Result lists the exact test names the reviewer should have re-run on Linux
 
 ## Result
+Commit: `task-017-linux-portability` (this task's commit).
+Changed: Kafka retains each encoded record through bounded queue admission using the existing ordered window and policy deadline; runtime hashing uses captured `packages.executable_bytes`; the existing bounded reader reports actual/limit bytes and filename; workbook ZIP host metadata is pinned to DOS without recompression or changed Windows bytes.
+Check output: fmt PASS; all-targets Clippy -D warnings on kafka/config/core/fs/bin/mapping-xlsx/source-process PASS; requested crate suites plus config 712 PASS, 0 FAIL, 2 ignored (not run); explicit adapter_agnostic PASS; native smoke build PASS.
+Check output: Java/Docker `KYUBI_SKIP_DOCKER_TESTS=0 python tools/smoke/run.py --no-build`: 14 PASS, 0 SKIP, 0 FAIL; containers removed, volumes 33 -> 33. Logs: `%TEMP%/kyubi-017-{clippy,tests,guard,build,smoke-final}.log`; temporary Windows build environment: `%TEMP%/kyubi-017-env.ps1`.
+Mapping diagnosis: all three tests reach mapping_commit::commit -> mapping_history::append -> WalWriter::open -> recovery's trusted-filesystem check; overlay returns UnsafeStorage before locking/appending, wrapped as "history record was not sealed" and no "Stored 1". All three PASS on NTFS; no storage admission changes or bypasses.
+Linux rerun (kyubi-kafka): `tests::queue_full_after_confirmation_keeps_order_and_window`; `tests::queue_full_deadline_preserves_cause_without_confirmation` (broker/OS independent).
+Linux rerun (kyubi-config): `installed_sources::tests::executable_fingerprint_uses_own_budget_and_reports_oversize_by_name` (30 MiB fixture; budget+1 refused with both numbers and name).
+Linux rerun (kyubi-mapping-xlsx): `portability_tests::workbook_zip_platform_is_pinned_without_changing_windows_bytes`.
+Linux rerun (kyubi-bin, TMPDIR on verified local/block storage): `mapping_review::tests::first_import_accepted_and_history_record_matches`; `mapping_review::tests::stale_base_refused_when_another_commit_lands`; `mapping_review::integration::reviewed_answers_apply_import_show_and_save_agree`.
+Problems: Linux execution remains for review; older development settings lacking the new required policy field are not migrated. Owner stores and concurrent documentation edits untouched. Native dependency linker warnings remain in the test log; tests passed.
 
 ## Review

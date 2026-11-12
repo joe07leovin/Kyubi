@@ -605,7 +605,39 @@ pub fn write_workbook_with_properties(
     if let Some(context) = &data.workspace {
         workspace::write(&mut workbook, context, &data.rows)?;
     }
-    Ok(workbook.save_to_buffer()?)
+    pin_zip_platform(workbook.save_to_buffer()?)
+        .map_err(|error| MappingXlsxError::Write(rust_xlsxwriter::XlsxError::ZipError(error)))
+}
+
+// ZIP APPNOTE: the upper byte of "version made by" is the originating OS.
+// Pin DOS (the existing Windows output) without rewriting or recompressing any
+// entry. The ZIP reader supplies the central-directory offsets.
+const ZIP_MADE_BY_SYSTEM_OFFSET: usize = 5;
+const ZIP_SYSTEM_DOS: u8 = 0;
+fn pin_zip_platform(mut bytes: Vec<u8>) -> Result<Vec<u8>, zip::result::ZipError> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes))?;
+    let offsets = (0..archive.len())
+        .map(|index| {
+            archive
+                .by_index_raw(index)
+                .map(|entry| entry.central_header_start())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    drop(archive);
+    for offset in offsets {
+        let offset = usize::try_from(offset)
+            .ok()
+            .and_then(|value| value.checked_add(ZIP_MADE_BY_SYSTEM_OFFSET))
+            .ok_or(zip::result::ZipError::InvalidArchive(
+                "Invalid central directory offset".into(),
+            ))?;
+        *bytes
+            .get_mut(offset)
+            .ok_or(zip::result::ZipError::InvalidArchive(
+                "Missing ZIP platform byte".into(),
+            ))? = ZIP_SYSTEM_DOS;
+    }
+    Ok(bytes)
 }
 
 /// The top line of the Tags sheet: origin, device, when exported, schema version.
@@ -2165,3 +2197,30 @@ fn cell_text(cell: &Data) -> String {
 
 /// Optional workspace collection interchange.
 pub mod workspace;
+
+#[cfg(test)]
+mod portability_tests {
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn workbook_zip_platform_is_pinned_without_changing_windows_bytes() {
+        let mut workbook = rust_xlsxwriter::Workbook::new();
+        workbook
+            .add_worksheet()
+            .write_string(0, 0, "portable")
+            .unwrap();
+        let original = workbook.save_to_buffer().unwrap();
+        let pinned = super::pin_zip_platform(original.clone()).unwrap();
+        #[cfg(windows)]
+        assert_eq!(pinned, original);
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&pinned)).unwrap();
+        let mut other_platform = pinned.clone();
+        for index in 0..archive.len() {
+            let entry = archive.by_index_raw(index).unwrap();
+            assert_eq!(entry.system(), zip::System::Dos);
+            // ZIP APPNOTE host-system identifier for Unix.
+            other_platform
+                [entry.central_header_start() as usize + super::ZIP_MADE_BY_SYSTEM_OFFSET] = 3;
+        }
+        assert_eq!(super::pin_zip_platform(other_platform).unwrap(), pinned);
+    }
+}

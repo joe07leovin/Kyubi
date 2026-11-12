@@ -90,7 +90,7 @@ fn package_factory(
                     &state,
                     instance,
                     policy.packages,
-                    policy.admission.max_capacity,
+                    policy.packages.executable_bytes,
                 )
                 .map_err(anyhow::Error::msg)?;
                 let directory = state

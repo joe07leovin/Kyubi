@@ -625,7 +625,7 @@ fn admit_packages(config: &Path, active: &Channels, collection: &Collection) -> 
             &state,
             &active.installed,
             policy.packages,
-            policy.admission.max_capacity,
+            policy.packages.executable_bytes,
         )
         .map_err(anyhow::Error::msg)?;
     }

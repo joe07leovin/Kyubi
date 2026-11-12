@@ -11,7 +11,7 @@ use kyubi_sink_process::{Error, server::Backend};
 use rdkafka::{
     ClientConfig, ClientContext,
     config::RDKafkaLogLevel,
-    error::KafkaError,
+    error::{KafkaError, RDKafkaErrorCode},
     message::{Header, OwnedHeaders},
     producer::{FutureProducer, FutureRecord, Producer as _},
 };
@@ -206,41 +206,41 @@ impl Backend for Producer {
         // Enqueue in source order, then retire confirmations in that same order.
         // Delivery futures own their native message; awaiting one does not stall
         // the other messages already admitted into this bounded window.
-        let mut pending = FuturesOrdered::new();
-        for envelope in envelopes {
+        let records = envelopes.into_iter().map(|envelope| {
             let key = match envelope.record() {
                 Record::RawPayload(value) => value.channel.id().to_string(),
                 Record::DataGap(gap) => gap.channel.to_string(),
                 _ => log.to_string(),
             };
-            let bytes = envelope.to_bytes();
-            pending.push_back(
-                producer
-                    .send_result(
-                        FutureRecord::to(&self.topic)
-                            .key(&key)
-                            .payload(&bytes)
-                            .headers(OwnedHeaders::new().insert(Header {
-                                key: "kyubi-log",
-                                value: Some(log_identity.as_str()),
-                            })),
-                    )
-                    .map_err(|(error, _)| Error::Detail(error.to_string()))?,
-            );
-            if pending.len() == self.policy.in_flight.get() {
-                pending
-                    .next()
-                    .await
-                    .ok_or(Error::Protocol)?
-                    .map_err(|error| Error::Detail(error.to_string()))?
-                    .map_err(|(error, _)| Error::Detail(error.to_string()))?;
-            }
-        }
-        while let Some(delivery) = pending.next().await {
-            delivery
-                .map_err(|error| Error::Detail(error.to_string()))?
-                .map_err(|(error, _)| Error::Detail(error.to_string()))?;
-        }
+            (key, envelope.to_bytes())
+        });
+        deliver_window(records, &self.policy, |(key, bytes)| {
+            producer
+                .send_result(
+                    FutureRecord::to(&self.topic)
+                        .key(key)
+                        .payload(bytes)
+                        .headers(OwnedHeaders::new().insert(Header {
+                            key: "kyubi-log",
+                            value: Some(log_identity.as_str()),
+                        })),
+                )
+                .map(|delivery| async move {
+                    delivery
+                        .await
+                        .map_err(|error| Error::Detail(error.to_string()))?
+                        .map(|_| ())
+                        .map_err(|(error, _)| Error::Detail(error.to_string()))
+                })
+                .map_err(|(error, _)| {
+                    let full = matches!(
+                        error,
+                        KafkaError::MessageProduction(RDKafkaErrorCode::QueueFull)
+                    );
+                    (Error::Detail(error.to_string()), full)
+                })
+        })
+        .await?;
         Ok(through)
     }
     async fn close(&mut self) -> Result<(), Error> {
@@ -248,6 +248,47 @@ impl Backend for Producer {
         self.log = None;
         Ok(())
     }
+}
+
+// One window, with admission retried before advancing to the next record. The
+// native callback may wake its delivery future before releasing the queue slot.
+async fn deliver_window<T, F, D>(
+    records: impl IntoIterator<Item = T>,
+    policy: &DeliveryPolicy,
+    mut enqueue: F,
+) -> Result<(), Error>
+where
+    F: FnMut(&T) -> Result<D, (Error, bool)>,
+    D: std::future::Future<Output = Result<(), Error>>,
+{
+    use std::time::Duration;
+    use tokio::time::{Instant, sleep_until};
+    // Leave half the enclosing exchange for reporting the native cause to the host.
+    let deadline = Instant::now() + Duration::from_millis(policy.ack_timeout_ms.get().div_ceil(2));
+    let retry = Duration::from_millis(policy.idle_ms.get());
+    let mut pending = FuturesOrdered::new();
+    for record in records {
+        let delivery = loop {
+            match enqueue(&record) {
+                Ok(delivery) => break delivery,
+                Err((cause, true)) => {
+                    if Instant::now() >= deadline {
+                        return Err(cause);
+                    }
+                    sleep_until((Instant::now() + retry).min(deadline)).await;
+                }
+                Err((cause, false)) => return Err(cause),
+            }
+        };
+        pending.push_back(delivery);
+        if pending.len() == policy.in_flight.get() {
+            pending.next().await.ok_or(Error::Protocol)??;
+        }
+    }
+    while let Some(delivery) = pending.next().await {
+        delivery?;
+    }
+    Ok(())
 }
 
 #[derive(serde::Deserialize)]

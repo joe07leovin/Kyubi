@@ -149,7 +149,7 @@ pub(crate) fn prepare_setup(
         &crate::state::dir(config),
         &channels.installed,
         settings.packages,
-        settings.admission.max_capacity,
+        settings.packages.executable_bytes,
     )
     .map_err(anyhow::Error::msg)?;
     kyubi_integration::sources::validate(

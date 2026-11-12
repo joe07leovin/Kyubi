@@ -81,7 +81,7 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
                     &state,
                     instance,
                     policy.packages,
-                    policy.admission.max_capacity,
+                    policy.packages.executable_bytes,
                 )?;
                 if launch
                     .package

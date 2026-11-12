@@ -1,5 +1,6 @@
 # Host deployment defaults, captured at startup. Non-secret.
 [packages]
+executable_bytes = 67108864
 document_bytes = 262144
 package_bytes = 268435456
 files = 1024

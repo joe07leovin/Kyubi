@@ -1,6 +1,7 @@
 # Frozen initial package-policy interpretation of pre-package settings revisions.
 # Later default tuning must not change the meaning of existing revisions.
 [packages]
+executable_bytes = 67108864
 document_bytes = 262144
 package_bytes = 268435456
 files = 1024

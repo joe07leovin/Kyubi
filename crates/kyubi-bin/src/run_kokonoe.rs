@@ -112,7 +112,7 @@ impl Pinned {
             &crate::state::dir(&self.path),
             &installed,
             settings.packages,
-            settings.admission.max_capacity,
+            settings.packages.executable_bytes,
         )
         .map_err(anyhow::Error::msg)?;
 
