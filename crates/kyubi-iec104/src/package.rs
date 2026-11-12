@@ -28,6 +28,14 @@ use std::{
 use tokio::time::Instant;
 
 /// Installed implementation identity, independent of the source namespace.
+/// Package-owned far-side version declarations.
+pub fn compatibility() -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+    serde_json::from_str(include_str!(
+        "../../../connectors/native-iec104/versions.json"
+    ))
+    .map_err(|_| "Invalid package version declarations".into())
+}
+/// Stable identity owned by this installed implementation.
 pub const ID: &str = "kyubi-iec104-native";
 fn capabilities() -> Vec<ReadCapability> {
     vec![
@@ -48,6 +56,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid artifact inventory".into());
     }
     Ok(AdapterManifest {
+        compatibility: compatibility()?,
         outage_heartbeat_ms: None,
         format_version: PACKAGE_VERSION,
         id: ID.into(),
@@ -92,33 +101,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
 }
 /// Admit only explicit host-supplied frame budgets; there are no guessed limits.
 pub fn arguments(args: &[String]) -> Result<Limits, String> {
-    if args.len() != 6 {
-        return Err("Expected three frame budgets".into());
-    }
-    let mut values = BTreeMap::new();
-    for pair in args.as_chunks::<2>().0 {
-        if values
-            .insert(
-                pair[0].as_str(),
-                pair[1]
-                    .parse::<NonZeroUsize>()
-                    .map_err(|_| "Invalid frame budget")?,
-            )
-            .is_some()
-        {
-            return Err("Duplicate frame budget".into());
-        }
-    }
-    if values.len() != 3 {
-        return Err("Invalid frame budgets".into());
-    }
-    Ok(Limits {
-        request_bytes: *values
-            .get("--request-bytes")
-            .ok_or("Missing request budget")?,
-        reply_bytes: *values.get("--reply-bytes").ok_or("Missing reply budget")?,
-        json_depth: *values.get("--json-depth").ok_or("Missing depth budget")?,
-    })
+    kyubi_source_process::server::arguments(args)
 }
 /// Run one owned read-only source session on private standard pipes.
 pub async fn serve(limits: Limits) -> Result<(), String> {
@@ -709,6 +692,9 @@ fn security_failure(error: kyubi_security::Error) -> SourceFailure {
 }
 #[async_trait]
 impl Backend for Native {
+    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        compatibility().map(|v| v.unannounced()).unwrap_or_default()
+    }
     async fn handle(&mut self, op: SourceOperation, ctx: RequestContext) -> SourceResult {
         self.dispatch(op, ctx)
             .await

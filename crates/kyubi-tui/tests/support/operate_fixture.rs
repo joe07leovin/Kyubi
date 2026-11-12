@@ -26,6 +26,7 @@ pub fn snapshot() -> Snapshot {
         raw_head: Some(SeqId::new(1250).unwrap()),
         sources: vec![
             SourceStatus {
+                peer_versions: Vec::new(),
                 down_since: None,
                 device: DeviceId::new("batch-plc").unwrap(),
                 epoch: Some(RunId::new(1)),
@@ -38,6 +39,7 @@ pub fn snapshot() -> Snapshot {
                 last_received: Some(at),
             },
             SourceStatus {
+                peer_versions: Vec::new(),
                 down_since: None,
                 device: DeviceId::new("idle-plc").unwrap(),
                 epoch: Some(RunId::new(2)),
@@ -50,6 +52,7 @@ pub fn snapshot() -> Snapshot {
                 last_received: Some(TimestampMs::new(1000)),
             },
             SourceStatus {
+                peer_versions: Vec::new(),
                 down_since: None,
                 device: DeviceId::new("offline-plc").unwrap(),
                 epoch: Some(RunId::new(3)),
@@ -64,6 +67,7 @@ pub fn snapshot() -> Snapshot {
         ],
         faces: vec![
             FaceStatus {
+                peer_versions: Vec::new(),
                 name: "json".into(),
                 broker: Some("fixture-destination".into()),
                 link: Some(LinkSample {
@@ -77,6 +81,7 @@ pub fn snapshot() -> Snapshot {
                 diagnostic: None,
             },
             FaceStatus {
+                peer_versions: Vec::new(),
                 name: "secondary".into(),
                 broker: None,
                 link: Some(LinkSample {

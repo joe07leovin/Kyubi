@@ -1,0 +1,14 @@
+{
+  "speaks": [
+    {
+      "label": "Kafka broker",
+      "minimum": "0.11.0"
+    }
+  ],
+  "serves": [
+    {
+      "level": "api-negotiated",
+      "shape": "kyubi-envelope-v1"
+    }
+  ]
+}

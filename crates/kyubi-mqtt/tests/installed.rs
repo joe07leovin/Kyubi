@@ -82,6 +82,7 @@ impl KokonoeTransport for Fake {
     }
 }
 struct Installed {
+    installation: conformance::InstalledFixture,
     format: Format,
     directory: tempfile::TempDir,
     available: Arc<AtomicBool>,
@@ -89,9 +90,17 @@ struct Installed {
 }
 impl Installed {
     fn new(format: Format) -> Arc<Self> {
+        let directory = tempfile::tempdir().unwrap();
+        let installation = conformance::install_native(
+            directory.path(),
+            std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-mqtt-adapter")),
+            |artifact, hash, bytes| package::manifest(format, artifact, hash, bytes),
+        )
+        .unwrap();
         Arc::new(Self {
+            installation,
             format,
-            directory: tempfile::tempdir().unwrap(),
+            directory,
             available: Arc::new(AtomicBool::new(true)),
             confirmed: Arc::default(),
         })
@@ -149,6 +158,9 @@ impl DeliveryFactory for Installed {
     }
 }
 impl Fixture for Installed {
+    fn installation(&self) -> Option<&conformance::InstalledFixture> {
+        Some(&self.installation)
+    }
     fn policy(&self) -> kyubi_core::adapter_sink::DeliveryPolicy {
         let mut policy = package::policy().unwrap();
         policy.batch_records = 2.try_into().unwrap();

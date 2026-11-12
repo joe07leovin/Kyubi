@@ -1,0 +1,12 @@
+# Replace identity, endpoint fields and help with this package's actual settings.
+id = "template-source"
+label = "Source starter template"
+description = "Loopback fixture, not a production device protocol"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "Endpoint"
+help = "Loopback simulator host:port"
+required = true
+max_bytes = 256
+default = "127.0.0.1:0"

@@ -5,6 +5,29 @@ queues, revision approval and the sealed log. A package owns its protocol,
 addresses, device security, discovery, history and local preparation. The shared
 application never interprets adapter-owned settings or address syntax.
 
+## Peer versions and destination representations
+
+The existing `adapter.toml` manifest has optional `compatibility.speaks` entries:
+an opaque `label`, either exact `accepted` tokens or inclusive dotted-numeric
+`minimum`/`maximum` bounds. `compatibility.serves` lists supported `level`/`shape`
+pairs. A destination's `protocol_level` and `payload_shape` setup choices come
+from those pairs; an undeclared combination is refused. Package review/install
+refuses a new version that removes a previously declared representation.
+
+After Open, a declared source receives `operation: {"kind":"peer_versions"}`;
+its result is `{"kind":"peer_versions","versions":[{"label":"...","version":"..."}]}`.
+A sink receives `operation: {"op":"peer_versions"}` and returns an outcome with
+`result: "peer_versions"` and the same `versions` array. Existing correlation,
+wire versions, budgets and credential rules still apply. Legacy declarations
+without version metadata receive no additional query.
+
+Only report a version actually announced or confirmed by negotiation. Use
+`"version": null` when no version is announced; fixed wire standards and library
+release numbers are not peer announcements. The host checks reported values
+against the manifest before admitting data. A mismatch is a terminal refusal
+with both reported and supported versions. `status` (including JSON) and text
+`read` expose sampled peer evidence; this cache is not sealed historical proof.
+
 ## Install and configure
 
 1. Review a package directory with `kyubi adapters review <directory> --json`.

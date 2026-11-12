@@ -17,6 +17,10 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 /// Small destination-specific lifecycle. No command execution or WAL append exists.
 #[async_trait]
 pub trait Backend: Send {
+    /// Versions observed after successful connect, never guessed release numbers.
+    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        Vec::new()
+    }
     /// Validate adapter-owned fields; do not publish data or advance progress.
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error>;
     /// Open one destination with transient credentials and approved context.
@@ -91,6 +95,9 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
             }
             let closed = matches!(private.operation, Operation::Close {});
             let outcome = match private.operation {
+                Operation::PeerVersions {} if opened => Ok(Outcome::PeerVersions {
+                    versions: backend.peer_versions(),
+                }),
                 Operation::Validate { settings } if !opened => {
                     backend.validate(settings).await.map(|()| Outcome::Valid {})
                 }

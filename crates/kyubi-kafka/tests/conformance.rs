@@ -64,15 +64,24 @@ impl Drop for Cluster {
     }
 }
 struct Installed {
+    installation: conformance::InstalledFixture,
     cluster: Cluster,
     directory: tempfile::TempDir,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
 }
 impl Installed {
     fn new() -> Arc<Self> {
+        let directory = tempfile::tempdir().unwrap();
+        let installation = conformance::install_native(
+            directory.path(),
+            std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-kafka-adapter")),
+            kyubi_kafka::manifest,
+        )
+        .unwrap();
         Arc::new(Self {
+            installation,
             cluster: Cluster::new(),
-            directory: tempfile::tempdir().unwrap(),
+            directory,
             confirmed: Arc::default(),
         })
     }
@@ -113,6 +122,9 @@ impl DeliveryFactory for Installed {
     }
 }
 impl Fixture for Installed {
+    fn installation(&self) -> Option<&conformance::InstalledFixture> {
+        Some(&self.installation)
+    }
     fn policy(&self) -> kyubi_core::adapter_sink::DeliveryPolicy {
         let mut policy = kyubi_kafka::policy().unwrap();
         policy.batch_records = 2.try_into().unwrap();

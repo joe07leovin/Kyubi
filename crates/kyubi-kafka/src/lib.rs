@@ -16,6 +16,13 @@ use rdkafka::{
     producer::{FutureProducer, FutureRecord, Producer as _},
 };
 
+/// Package-owned far-side declarations.
+pub fn compatibility() -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+    serde_json::from_str(include_str!(
+        "../../../connectors/native-kafka/versions.json"
+    ))
+    .map_err(|_| "Invalid package version declarations".into())
+}
 /// Package-owned delivery policy, used by the artifact and its emitted manifest.
 pub fn policy() -> Result<DeliveryPolicy, String> {
     toml::from_str(include_str!(
@@ -26,6 +33,8 @@ pub fn policy() -> Result<DeliveryPolicy, String> {
 /// Package-owned setup descriptor.
 pub fn declaration() -> Result<SetupAdapter, String> {
     toml::from_str(include_str!("../../../connectors/native-kafka/setup.toml"))
+        .map(|setup| compatibility().map(|v| v.setup(setup)))
+        .map_err(|_| "Invalid package setup declaration".to_owned())?
         .map_err(|_| "Invalid package setup declaration".into())
 }
 /// Emit exact immutable installation metadata.
@@ -35,10 +44,13 @@ pub fn manifest(
     bytes: u64,
 ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
     kyubi_sink_process::package::manifest(
-        kyubi_core::adapter::PackageFile {
-            path: artifact,
-            sha256: hash,
-            bytes,
+        kyubi_sink_process::package::NativeArtifact {
+            file: kyubi_core::adapter::PackageFile {
+                path: artifact,
+                sha256: hash,
+                bytes,
+            },
+            version: env!("CARGO_PKG_VERSION").into(),
         },
         declaration()?,
         policy()?,
@@ -46,6 +58,7 @@ pub fn manifest(
             .map_err(|_| "Invalid reference rating")?,
         credentials()?,
         vec!["kafka".into()],
+        compatibility()?,
     )
 }
 /// Callback diagnostics are not logged. Typed failures cross only the redacted reply.
@@ -137,6 +150,9 @@ impl Producer {
 }
 #[async_trait]
 impl Backend for Producer {
+    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        compatibility().map(|v| v.unannounced()).unwrap_or_default()
+    }
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
         validate_settings(&settings)
     }

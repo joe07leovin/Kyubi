@@ -1,0 +1,66 @@
+# Add an installed adapter
+
+Copy `crates/template-source` and `connectors/template-source` for ingress, or the
+matching `template-sink` folders for egress. These are working loopback examples,
+excluded from the default catalogue. Rename the two folders, Cargo package/binary,
+Rust crate references (`template_source` / `template_sink`) and their `include_str!`
+paths within those copied folders. Cargo discovers `crates/*`; the smoke runner
+discovers `connectors/*/smoke.toml`. Cargo updates its generated lockfile; no engine,
+registration list or test list needs a driver entry.
+
+1. **Prepare tools.** Use Python 3.11+, the pinned Rust toolchain, a C/C++ compiler,
+   Perl and CMake. On Windows install MSVC Build Tools with the C++ workload and
+   Windows SDK; on Linux install the compiler toolchain, make, Perl and CMake.
+   `python tools/build_setup.py` checks each tool and names anything missing.
+   It prepares the compiler environment for commands without changing global settings.
+   Normal installations work; optional durable tools live in ignored `.build-tools/`
+   (`strawberry/perl`, `cmake/data`, `openssl`, `java`, `maven`). Temporary task folders
+   are refused. A prebuilt OpenSSL SDK is optional; otherwise the normal vendored
+   dependency build uses the checked compiler and Perl.
+2. **Declare the contract.** Edit your copied setup, policy, rating and version files.
+   Keep labels opaque to the host. Exact versions may be arbitrary tokens; ranges
+   use inclusive dotted-numeric bounds. Declare only levels/shapes the code actually
+   implements. Setup choices come from that list. Adding a representation is allowed;
+   deleting a previously declared one is refused at package review/install.
+3. **Replace the loopback behavior.** Implement `server::Backend` in the appropriate
+   process crate. Keep transport parsing, vendor rules, TLS and decoding inside your
+   package. Preserve source bytes/quality/time; report loss instead of fabricating
+   readings. A sink returns only destination confirmations, never local queue receipts.
+   Report actual peer versions after connect. An unsupported announcement is refused
+   by the host with the reported and accepted versions. Protocols with no announcement
+   report `None`; `status` and text `read` show “not announced”, never an invented release.
+4. **Run the same suite.** Keep the copied conformance test. Source cases call
+   `kyubi_source_process::conformance::qualify_cases`; sink fixtures call
+   `kyubi_sink_process::conformance::contract`. Both reuse the real copy/review/install
+   helper. Replace only the simulator, addresses and settings. Keep outage control,
+   independent confirmation, restart, ordering and version/shape rejection checks.
+
+   ```text
+   python tools/build_setup.py -- cargo test -p template-source -p template-sink
+   python tools/build_setup.py -- cargo clippy -p template-source -p template-sink --all-targets -- -D warnings
+   ```
+
+5. **Exercise the normal CLI.** Update the copied `smoke.toml` with build commands,
+   the simulator and points/settings. Egress points to a source feed and writes
+   independently consumed receipts. Docker cases declare `image_files` containing
+   exact broker/simulator tags or SHA-256 digests; missing tags and `latest` are refused.
+   Rust tests keep Docker skipped. The explicit deeper smoke enables it:
+
+   ```text
+   python tools/build_setup.py --require-java -- python tools/smoke/run.py --build-only
+   python tools/build_setup.py --require-java --docker -- python tools/smoke/run.py --no-build --case template-source
+   python tools/build_setup.py --require-java --docker -- python tools/smoke/run.py --no-build --case template-sink
+   ```
+
+   Full-project smoke also needs a JDK/Maven, the built PLC4X jar, and Python packages
+   from `tools/batch-demo/requirements.txt` (install normally or with pip's `--target
+   .build-tools/python-modules`). Rebuild Java with the preflight environment, the
+   package's `build-settings.xml` for both Maven settings files, and a persistent
+   Maven repository before full smoke. No build tool depends on a prior task's cache.
+
+6. **Review and install.** The shared suite must pass and smoke must pass at both
+   path depths. Generate the manifest using the copied binary's `--package-manifest`
+   command, then use normal `kyubi adapters review/install` and `connections
+   template/review/apply`. Installation is explicit code trust, not authentication
+   of an unverified publisher. Other languages implement the same bounded process
+   messages and credentials/confirmation rules; they do not need engine changes.

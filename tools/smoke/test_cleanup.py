@@ -17,6 +17,22 @@ STORAGE = runpy.run_path(str(HERE / "storage.py"))
 TRIM = runpy.run_path(str(ROOT / "tools/trim_build.py"))
 
 
+class ImageAdmission(unittest.TestCase):
+    def test_unpinned_and_latest_images_are_refused_before_any_docker_command(self):
+        runner = runpy.run_path(str(HERE / "run.py"))
+        with tempfile.TemporaryDirectory() as folder:
+            image_file = Path(folder) / "image.toml"
+            case = {"id": "fixture", "requires_commands": ["docker"], "image_files": [str(image_file)]}
+            for image in ("registry:5000/fixture", "fixture:latest", "fixture", "fixture@sha256:bad"):
+                image_file.write_text('image = "' + image + '"')
+                with self.assertRaisesRegex(RuntimeError, "exact tag"):
+                    runner["validate_images"](case)
+            image_file.write_text('image = "registry:5000/fixture:1.2.3"')
+            runner["validate_images"](case)
+            with self.assertRaisesRegex(RuntimeError, "image_files"):
+                runner["validate_images"]({"id": "fixture", "requires_commands": ["docker"]})
+
+
 class Cleanup(unittest.TestCase):
     def test_process_fault_proxy_observes_a_deep_marker_and_reaps_its_child(self):
         runner = runpy.run_path(str(HERE / "run.py"))

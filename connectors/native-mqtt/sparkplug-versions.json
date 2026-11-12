@@ -1,0 +1,22 @@
+{
+  "speaks": [
+    {
+      "label": "MQTT",
+      "accepted": [
+        "3.1.1"
+      ]
+    },
+    {
+      "label": "Sparkplug B",
+      "accepted": [
+        "3.0"
+      ]
+    }
+  ],
+  "serves": [
+    {
+      "level": "3.1.1",
+      "shape": "sparkplug-b"
+    }
+  ]
+}

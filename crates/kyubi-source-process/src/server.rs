@@ -119,6 +119,10 @@ impl EventsBudget {
 /// Read-only package dispatch. It has no WAL or collector-control capability.
 #[async_trait]
 pub trait Backend: Send {
+    /// Far-side evidence from the current connection. Legacy packages have no labels.
+    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        Vec::new()
+    }
     /// Fixed wire contract of this installed backend; never negotiated down.
     fn wire_version(&self) -> u32 {
         SOURCE_VERSION
@@ -289,15 +293,21 @@ where
             } else if private.credentials.is_some() {
                 return Err(Error::Protocol);
             }
-            let result = backend
-                .handle(
-                    operation,
-                    RequestContext {
-                        request_id: request.request_id,
-                        reply_bytes: limits.reply_bytes,
-                    },
-                )
-                .await;
+            let result = if matches!(operation, SourceOperation::PeerVersions {}) {
+                SourceResult::PeerVersions {
+                    versions: backend.peer_versions(),
+                }
+            } else {
+                backend
+                    .handle(
+                        operation,
+                        RequestContext {
+                            request_id: request.request_id,
+                            reply_bytes: limits.reply_bytes,
+                        },
+                    )
+                    .await
+            };
             let closed = matches!(result, SourceResult::Closed {});
             let failed = matches!(result, SourceResult::Failed { .. });
             // A successful close receipt is evidence of released resources. Do
@@ -580,3 +590,6 @@ mod private_open_tests {
         }
     }
 }
+
+mod arguments;
+pub use arguments::arguments;

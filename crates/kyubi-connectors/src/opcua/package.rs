@@ -22,6 +22,14 @@ use kyubi_source_process::server::{Backend, Limits, RequestContext};
 use std::{collections::BTreeMap, io::Read, num::NonZeroUsize, path::PathBuf};
 
 /// Default implementation identity belongs to this package, never to the engine.
+/// Package-owned far-side version declarations.
+pub fn compatibility() -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+    serde_json::from_str(include_str!(
+        "../../../../connectors/native-opcua/versions.json"
+    ))
+    .map_err(|_| "Invalid package version declarations".into())
+}
+/// Stable identity owned by this installed implementation.
 pub const ID: &str = "kyubi-opcua-native";
 
 fn capabilities() -> Vec<ReadCapability> {
@@ -46,6 +54,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid package inventory".into());
     }
     Ok(AdapterManifest {
+        compatibility: compatibility()?,
         outage_heartbeat_ms: None,
         format_version: CREDENTIAL_PACKAGE_VERSION,
         id: ID.into(),
@@ -262,6 +271,9 @@ impl Native {
         context: RequestContext,
     ) -> Result<SourceResult, SourceFailure> {
         match operation {
+            SourceOperation::PeerVersions {} => Ok(SourceResult::PeerVersions {
+                versions: self.manifest.compatibility.unannounced(),
+            }),
             SourceOperation::Describe {} => Ok(SourceResult::Described {
                 id: self.manifest.id.clone(),
                 version: self.manifest.version.clone(),
@@ -553,6 +565,9 @@ fn security_failure(error: kyubi_security::Error) -> SourceFailure {
 }
 #[async_trait]
 impl Backend for Native {
+    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        compatibility().map(|v| v.unannounced()).unwrap_or_default()
+    }
     fn wire_version(&self) -> u32 {
         CREDENTIAL_SOURCE_VERSION
     }

@@ -24,6 +24,18 @@ pub enum Format {
     /// Sparkplug birth/data/death lifecycle.
     Sparkplug,
 }
+/// Package-owned far-side versions and served representations.
+pub fn compatibility(
+    format: Format,
+) -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+    serde_json::from_str(match format {
+        Format::Json => include_str!("../../../connectors/native-mqtt/versions.json"),
+        Format::Sparkplug => {
+            include_str!("../../../connectors/native-mqtt/sparkplug-versions.json")
+        }
+    })
+    .map_err(|_| "Invalid package version declarations".into())
+}
 /// The same policy is emitted into the reviewed manifest and captured by the server.
 pub fn policy() -> Result<DeliveryPolicy, String> {
     toml::from_str(include_str!(
@@ -37,7 +49,8 @@ pub fn declaration(format: Format) -> Result<SetupAdapter, String> {
         Format::Json => include_str!("../../../connectors/native-mqtt/json-setup.toml"),
         Format::Sparkplug => include_str!("../../../connectors/native-mqtt/sparkplug-setup.toml"),
     })
-    .map_err(|_| "Invalid setup declaration".into())
+    .map(|setup| compatibility(format).map(|v| v.setup(setup)))
+    .map_err(|_| "Invalid setup declaration".to_owned())?
 }
 /// Exact artifact-bound installation inventory.
 pub fn manifest(
@@ -47,10 +60,13 @@ pub fn manifest(
     bytes: u64,
 ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
     let mut manifest = kyubi_sink_process::package::manifest(
-        kyubi_core::adapter::PackageFile {
-            path: artifact,
-            sha256: hash,
-            bytes,
+        kyubi_sink_process::package::NativeArtifact {
+            file: kyubi_core::adapter::PackageFile {
+                path: artifact,
+                sha256: hash,
+                bytes,
+            },
+            version: env!("CARGO_PKG_VERSION").into(),
         },
         declaration(format)?,
         policy()?,
@@ -61,6 +77,7 @@ pub fn manifest(
             Format::Json => vec!["mqtt".into()],
             Format::Sparkplug => vec!["mqtt".into(), "sparkplug-b".into()],
         },
+        compatibility(format)?,
     )?;
     if let kyubi_core::adapter::EntryPoint::Native { arguments, .. } = &mut manifest.entry {
         arguments.extend([
@@ -223,6 +240,20 @@ fn topic_maps(
 
 #[async_trait]
 impl<T: KokonoeTransport> Backend for Package<T> {
+    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        // A successful CONNACK confirms the requested MQTT level, not the broker's release.
+        compatibility(self.format)
+            .map(|metadata| {
+                let mut observations = metadata.unannounced();
+                if self.publisher.is_some()
+                    && let Some(confirmed) = observations.first_mut()
+                {
+                    confirmed.version = metadata.serves.first().map(|served| served.level.clone());
+                }
+                observations
+            })
+            .unwrap_or_default()
+    }
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
         validate_settings(self.format, &settings)
     }

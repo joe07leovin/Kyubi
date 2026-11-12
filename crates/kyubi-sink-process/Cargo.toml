@@ -7,9 +7,10 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-test-support = ["kyubi-core/test-support", "dep:kyubi-wal"]
+test-support = ["kyubi-core/test-support", "dep:kyubi-wal", "dep:kyubi-config"]
 
 [dependencies]
+kyubi-config = { workspace = true, optional = true, features = ["test-support"] }
 kyubi-core.workspace = true
 kyubi-wal = { workspace = true, optional = true }
 kyubi-process.workspace = true

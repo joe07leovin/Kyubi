@@ -3,3 +3,6 @@
 .DS_Store
 data/
 __pycache__/
+
+# Optional durable local build tools, never shipped or committed.
+/.build-tools/

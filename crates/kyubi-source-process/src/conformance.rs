@@ -1,7 +1,14 @@
 //! Shared package qualification. No identities, protocols, addresses or rates are
 //! selected here. Adapter fixtures supply reviewed definitions and a fresh WAL.
+/// One artifact-copy/review/install path for every reference package.
+pub use kyubi_config::packages::qualification::{
+    InstalledFixture, install_candidate, install_native,
+};
+
+mod installed;
 use crate::{Factory, InvocationPurpose};
 use futures_util::StreamExt;
+pub use installed::{case_document, installed_factory, qualify_cases};
 use kyubi_core::{
     LogStore, Record, SeqId, SourceEvent, TimeSpan,
     adapter::ReadCapability,

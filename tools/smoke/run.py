@@ -104,7 +104,25 @@ def wait(check, children=()):
     raise RuntimeError(last)
 
 
+def validate_images(case):
+    """Cases declare their image data files; no hidden or floating broker dependency."""
+    files = case.get("image_files", [])
+    if "docker" in case.get("requires_commands", []) and not files:
+        raise RuntimeError("Docker case must declare image_files: " + case["id"])
+    for filename in files:
+        image = tomllib.loads((ROOT / filename).read_text(encoding="utf-8")).get("image", "")
+        if "@sha256:" in image:
+            digest = image.rsplit("@sha256:", 1)[1]
+            if re.fullmatch(r"[0-9a-f]{64}", digest):
+                continue
+            raise RuntimeError("Simulator/broker image needs an exact tag or valid SHA-256 digest: " + image)
+        name = image.rsplit("/", 1)[-1]
+        if ":" not in name or not name.rsplit(":", 1)[1] or name.rsplit(":", 1)[1].lower() == "latest":
+            raise RuntimeError("Simulator/broker image needs an exact tag or digest: " + image)
+
+
 def prerequisites(case, variables):
+    validate_images(case)
     for name, value in case.get("skip_environment", {}).items():
         if os.environ.get(name) == value:
             raise Skip(f"{name}={value}")
@@ -220,6 +238,7 @@ def install(case, variables, cli):
         profile = next(item for item in document["runtime"] if item["id"] == runtime_id)
         profile["arguments"] = case["runtime"]["arguments"]
     apply_candidate(document, candidate, cli)
+    return [rule["label"] for rule in manifest.get("compatibility", {}).get("speaks", [])]
 
 
 def build_contract():
@@ -253,7 +272,7 @@ def qualify_sources(plan, variables, cli):
     config = tomllib.loads(Path(variables["config"]).read_text(encoding="utf-8"))
     cases["cases"] = [{"state": str(variables["state"]), "edge": config["edge"]["id"],
         "definition": {"connection": source, "runtime_profile": profiles.get(source.get("runtime")), "security": security},
-        "history": None} for source in document["source"] if source["id"] in selected]
+        "history": None, "candidate": str(Path(variables["work"]) / (source["id"] + "-package"))} for source in document["source"] if source["id"] in selected]
     if not cases["cases"]:
         raise RuntimeError("No source was selected for the shared outage contract")
     path = Path(variables["work"]) / "qualification.json"
@@ -358,6 +377,7 @@ def execute(case, shape, variables):
         def cli(*args):
             return command([variables["binary"], "--config", str(config), *map(str, args)], env=environment)
         simulations=[]
+        version_labels={}
         for item in plan:
             with socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
@@ -368,7 +388,7 @@ def execute(case, shape, variables):
                 command(argv, timeout=POLICY["prepare_seconds"])
             simulator=start_simulator(item, variables, owned)
             simulations.append((item, dict(variables), simulator))
-            install(item, variables, cli)
+            version_labels[item["id"]] = install(item, variables, cli)
         qualify_sources(plan, variables, cli)
         minimum = case.get("minimum_values", POLICY["minimum_values"])
         first = None
@@ -400,8 +420,18 @@ def execute(case, shape, variables):
                                 if row["kind"] in case["consumed_kinds"]}
                     if not relevant.issubset(receipts(variables)):
                         return False
+                for item in snapshot.get("sources", []) + snapshot.get("faces", []):
+                    owner = item.get("device", item.get("name"))
+                    expected_labels = version_labels.get(owner, [])
+                    if expected_labels and {peer["label"] for peer in item.get("peer_versions", [])} != set(expected_labels):
+                        return False
                 return current
             current = wait(observed, [collector])
+            for output in (cli("status"), cli("read", "--last", "1")):
+                for labels in version_labels.values():
+                    for label in labels:
+                        if label not in output:
+                            raise AssertionError(f"peer version label missing from operator output: {label}")
             if turn == 0:
                 exercise_outages(simulations, cli, owned, collector)
                 current = wait(observed, [collector])
@@ -544,6 +574,8 @@ def main():
     cases = [case for manifest in sorted((ROOT / "connectors").glob("*/smoke.toml"))
              for case in tomllib.loads(manifest.read_text(encoding="utf-8"))["case"]
              if not args.case or case["id"] == args.case]
+    for case in cases:
+        validate_images(case)
     if not PREBUILT:
         collect_builds(cases, variables, check_prerequisites=not args.build_only)
     if args.build_only:

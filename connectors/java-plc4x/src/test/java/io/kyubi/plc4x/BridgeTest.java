@@ -41,8 +41,9 @@ class BridgeTest {
         String input = """
             {"version":3,"request_id":1,"operation":{"kind":"describe"}}
             {"version":3,"request_id":2,"operation":{"kind":"open","connection":"fixture","purpose":"collect","settings":{"adapter":"kyubi-plc4x-java","values":{"endpoint":"simulated://localhost","request_timeout_ms":"2000"}},"channels":[{"protocol":{"namespace":"simulated"},"address":"RANDOM/value:INT","encoding":"i16be"}]}}
-            {"version":3,"request_id":3,"operation":{"kind":"read","limit":1}}
-            {"version":3,"request_id":4,"operation":{"kind":"close"}}
+            {"version":3,"request_id":3,"operation":{"kind":"peer_versions"}}
+            {"version":3,"request_id":4,"operation":{"kind":"read","limit":1}}
+            {"version":3,"request_id":5,"operation":{"kind":"close"}}
             """;
         var frames = frames();
         var output = new ByteArrayOutputStream();
@@ -50,6 +51,10 @@ class BridgeTest {
         var replies = input(output.toString(StandardCharsets.UTF_8));
         assertEquals("described", frames.read(replies).path("result").path("kind").asText());
         assertEquals("opened", frames.read(replies).path("result").path("kind").asText());
+        var versions = frames.read(replies).path("result");
+        assertEquals("peer_versions", versions.path("kind").asText());
+        assertFalse(versions.path("versions").isEmpty());
+        assertTrue(versions.path("versions").get(0).path("version").isNull());
         var read = frames.read(replies).path("result");
         assertEquals("read", read.path("kind").asText(), read.toString());
         assertEquals(2, read.path("samples").get(0).path("payload").size());

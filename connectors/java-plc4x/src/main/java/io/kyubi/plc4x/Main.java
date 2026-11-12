@@ -86,6 +86,19 @@ public final class Main implements AutoCloseable {
             return result;
         }
         if (!described) return failure("configuration");
+        // This is session evidence, not a PLC read or a guessed driver release.
+        // A peer that announces no release/version stays unknown; do not infer it from the driver.
+        if (kind.equals("peer_versions")) {
+            fields(operation, Set.of("kind"));
+            if (connection == null) return failure("configuration");
+            var reply = result("peer_versions");
+            var observations = reply.putArray("versions");
+            try (var input = Main.class.getResourceAsStream("/versions.json")) {
+                for (var rule : frames.json.readTree(input).path("speaks"))
+                    observations.addObject().put("label", rule.path("label").asText()).putNull("version");
+            }
+            return reply;
+        }
         if (kind.equals("validate")) {
             fields(operation, Set.of("kind", "settings"));
             validateSettings(operation.path("settings"));

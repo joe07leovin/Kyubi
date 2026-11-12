@@ -1,0 +1,35 @@
+# Tool discovery and build defaults. Install tools normally, or unpack them into
+# the ignored .build-tools folder. Never copy a prior task's temporary environment.
+[environment]
+CARGO_INCREMENTAL = "0"
+CARGO_BUILD_JOBS = "2"
+KYUBI_SKIP_DOCKER_TESTS = "1"
+MAVEN_SKIP_RC = "1"
+
+[docker_environment]
+KYUBI_SKIP_DOCKER_TESTS = "0"
+
+[tools]
+cargo = ["--version"]
+rustc = ["--version"]
+perl = ["--version"]
+cmake = ["--version"]
+
+[windows]
+paths = ["cmake/data/bin", "strawberry/perl/bin", "strawberry/c/bin", "java/bin", "maven/bin"]
+[[windows.compilers]]
+path = '%ProgramFiles(x86)%/Microsoft Visual Studio/2022/BuildTools/Common7/Tools/VsDevCmd.bat'
+generator = "Visual Studio 17 2022"
+[[windows.compilers]]
+path = '%ProgramFiles%/Microsoft Visual Studio/2022/Community/Common7/Tools/VsDevCmd.bat'
+generator = "Visual Studio 17 2022"
+[[windows.compilers]]
+path = '%ProgramFiles(x86)%/Microsoft Visual Studio/2019/Community/Common7/Tools/VsDevCmd.bat'
+generator = "Visual Studio 16 2019"
+
+[unix]
+paths = ["cmake/data/bin", "java/bin", "maven/bin"]
+compilers = ["cc", "clang", "gcc"]
+
+[unix.tools]
+make = ["--version"]

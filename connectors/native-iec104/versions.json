@@ -1,0 +1,10 @@
+{
+  "speaks": [
+    {
+      "label": "IEC 60870-5-104 edition",
+      "accepted": [
+        "2006"
+      ]
+    }
+  ]
+}

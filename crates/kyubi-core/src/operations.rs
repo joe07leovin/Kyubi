@@ -18,6 +18,8 @@ pub enum LinkState {
 }
 /// Optional, nonblocking transport-health observation port. Implementations must not panic.
 pub trait LinkObserver: Send + Sync + std::fmt::Debug {
+    /// Actual peer evidence from an admitted session; no inferred releases.
+    fn versions(&self, _versions: &[crate::adapter_versions::PeerVersion]) {}
     /// Record an actual session event, independently of value changes.
     fn link(&self, state: LinkState);
     /// Original host-observed outage time; cleared on a new reading.
@@ -83,6 +85,8 @@ impl Rate {
 /// Cumulative source-delivered observations for one currently owned worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceStatus {
+    /// Actual current peer versions, separate from historical sealed data.
+    pub peer_versions: Vec<crate::adapter_versions::PeerVersion>,
     /// Host-observed beginning of the active outage, if any.
     pub down_since: Option<TimestampMs>,
     /// Configured device identity.
@@ -101,6 +105,8 @@ pub struct SourceStatus {
 /// One observed publication face in this process.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FaceStatus {
+    /// Actual current peer versions, separate from historical sealed data.
+    pub peer_versions: Vec<crate::adapter_versions::PeerVersion>,
     /// Stable destination identity.
     pub name: String,
     /// Last connected broker host/port; absent before connection.

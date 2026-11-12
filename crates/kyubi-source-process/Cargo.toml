@@ -8,9 +8,12 @@ publish.workspace = true
 
 [features]
 # One reusable capability/WAL qualification suite for installed packages.
-test-support = []
+test-support = ["dep:kyubi-config", "dep:kyubi-wal", "dep:tempfile"]
 
 [dependencies]
+kyubi-wal = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+kyubi-config = { workspace = true, optional = true, features = ["test-support"] }
 serde.workspace = true
 zeroize.workspace = true
 kyubi-core.workspace = true

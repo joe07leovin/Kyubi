@@ -1,0 +1,4 @@
+# Replace this opaque label and supported versions with the actual far-side contract.
+[[speaks]]
+label = "Loopback fixture"
+accepted = ["1.0"]

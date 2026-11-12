@@ -102,8 +102,8 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "values_rate":rate_json(s.values_rate),"payload_rate":rate_json(s.payload_rate),
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
-    "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"down_since_ms":d.down_since.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
-    "faces":s.faces.iter().map(|f|json!({"name":f.name,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
+    "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
+    "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
 }
 fn number(v: &Value, k: &str) -> Result<u64> {
     v[k].as_u64()
@@ -236,6 +236,7 @@ fn decode(v: &Value) -> Result<Snapshot> {
             .iter()
             .map(|d| {
                 Ok(SourceStatus {
+                    peer_versions: peers(d)?,
                     device: DeviceId::new(text(d, "device")?)?,
                     down_since:opt_time(d,"down_since_ms")?,
                     epoch: opt_number(d, "epoch")?.map(kyubi_core::RunId::new),
@@ -255,6 +256,7 @@ fn decode(v: &Value) -> Result<Snapshot> {
                     "invalid destination"
                 );
                 Ok(FaceStatus {
+                    peer_versions: peers(f)?,
                     name: name.into(),
                     broker: if f["broker"].is_null() {
                         None
@@ -338,6 +340,7 @@ impl Inputs {
                     None
                 };
                 FaceStatus {
+                    peer_versions: sample.peer_versions,
                     name,
                     broker: sample.broker,
                     link: sample.link,
@@ -356,14 +359,16 @@ impl Inputs {
             .iter()
             .map(|s| {
                 let at = s.last_received.load(Ordering::Acquire);
+                let metrics = s.metrics.snapshot();
                 SourceStatus {
+                    peer_versions: metrics.peer_versions,
                     device: s.id.clone(),
                     down_since:{let at=s.down_since.load(Ordering::Acquire);(at!=i64::MIN).then(||TimestampMs::new(at))},
                     epoch: {
                         let value = s.epoch.load(Ordering::Acquire);
                         (value > 0).then(|| kyubi_core::RunId::new(value))
                     },
-                    link: s.metrics.snapshot().link,
+                    link: metrics.link,
                     received_values: load(&s.received),
                     payload_bytes: load(&s.payload_bytes),
                     last_received: (at != i64::MIN).then(|| TimestampMs::new(at)),
@@ -533,6 +538,22 @@ impl Drop for Monitor {
         }
     }
 }
+
+fn print_peers(owner: &str, versions: &[kyubi_core::adapter_versions::PeerVersion]) {
+    for peer in versions { println!("  {owner} | {}: {} (cached peer evidence)",peer.label,peer.version.as_deref().unwrap_or("not announced")); }
+}
+/// Expose sampled versions through the same bounded status reader, not the WAL.
+pub(crate) fn peer_versions(config: &Path, max_bytes: usize) -> Vec<(String, Vec<kyubi_core::adapter_versions::PeerVersion>)> {
+    let Ok(snapshot) = (Backend {state:crate::state::dir(config),max_bytes}).snapshot() else {return Vec::new()};
+    snapshot.sources.into_iter().map(|source|(source.device.to_string(),source.peer_versions)).chain(snapshot.faces.into_iter().map(|face|(face.name,face.peer_versions))).collect()
+}
+
+fn peers(value: &Value) -> Result<Vec<kyubi_core::adapter_versions::PeerVersion>> {
+    let peers:Vec<kyubi_core::adapter_versions::PeerVersion> = value.get("peer_versions").map(|v|serde_json::from_value(v.clone())).transpose()?.unwrap_or_default();
+    for peer in &peers { peer.validate().map_err(anyhow::Error::msg)?; }
+    Ok(peers)
+}
+
 #[cfg(test)]
 fn write(state: &Path, snapshot: &Snapshot) -> Result<()> {
     write_with_limit(
@@ -609,6 +630,7 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
         println!("Runtime: {:?} | {} | {}", d.outcome, d.record, d.reason);
     }
     for s in &snapshot.sources {
+        print_peers(&s.device.to_string(), &s.peer_versions);
         println!(
             "  {}: {} | {} source-delivered values | {} payload bytes{}",
             s.device,
@@ -619,6 +641,7 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
         );
     }
     for f in &snapshot.faces {
+        print_peers(&f.name, &f.peer_versions);
         println!(
             "  Kyubi Host {}: {} | backlog {} records | last PUBACK {}{}",
             f.name,

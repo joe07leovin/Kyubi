@@ -1,36 +1,6 @@
 [workspace]
 resolver = "3"
-members = [
-    "crates/kyubi-core",
-    "crates/kyubi-context",
-    "crates/kyubi-context-bench",
-    "crates/kyubi-config",
-    "crates/kyubi-integration",
-    "crates/kyubi-process",
-    "crates/kyubi-source-process",
-    "crates/kyubi-sink-process",
-    "crates/kyubi-kafka",
-    "crates/kyubi-iec104",
-    "crates/kyubi-fins",
-    "crates/kyubi-ingest-json",
-    "crates/kyubi-command",
-    "crates/kyubi-gateway",
-    "crates/kyubi-command-mqtt",
-    "crates/kyubi-opcua-write",
-    "crates/kyubi-opcua-common",
-    "crates/kyubi-fs",
-    "crates/kyubi-security",
-    "crates/kyubi-wal",
-    "crates/kyubi-parquet",
-    "crates/kyubi-connectors",
-    "crates/kyubi-checks",
-    "crates/kyubi-mapping-csv",
-    "crates/kyubi-mapping-xlsx",
-    "crates/kyubi-api",
-    "crates/kyubi-mqtt",
-    "crates/kyubi-tui",
-    "crates/kyubi-bin",
-]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"

@@ -62,6 +62,7 @@ fn later(delay: NonZeroU64) -> Result<Instant, SourceError> {
 
 pub(crate) fn failure(error: Error) -> SourceError {
     match error {
+        Error::Compatibility(cause) => SourceError::IncompatibleVersion(cause),
         Error::Rejected(SourceFailure::Unsupported) => SourceError::Unsupported,
         Error::Rejected(SourceFailure::IdentityExpired) => {
             SourceError::ClientCertificateExpired(Box::new(error))
@@ -503,6 +504,9 @@ impl Source for ProcessSource {
         match connected {
             Ok(session) => {
                 let link = session.link();
+                if let Some(observer) = &self.observer {
+                    observer.versions(session.peer_versions());
+                }
                 self.session = Some(session);
                 self.link(link);
                 Ok(())

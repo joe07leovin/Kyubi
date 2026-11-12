@@ -124,6 +124,8 @@ pub enum SourcePurpose {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SourceOperation {
+    /// Read actual far-side version evidence from the opened session.
+    PeerVersions {},
     /// Discover this running implementation before supplying connection settings.
     Describe {},
     /// Connect using reviewed settings and an exact requested signal selection.
@@ -292,6 +294,11 @@ pub struct SourceReply {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SourceResult {
+    /// Neutral version observations, including explicit unannounced values.
+    PeerVersions {
+        /// One observation per declared label.
+        versions: Vec<crate::adapter_versions::PeerVersion>,
+    },
     /// Running implementation must match the pinned installed package identity/version.
     Described {
         /// Independent implementation identity.

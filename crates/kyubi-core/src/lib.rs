@@ -118,3 +118,6 @@ pub mod appearance;
 pub mod credentials;
 pub mod inspect;
 pub mod installed_sources;
+
+/// Package-owned version compatibility, independent of protocol identities.
+pub mod adapter_versions;

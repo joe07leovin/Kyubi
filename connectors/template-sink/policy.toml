@@ -1,0 +1,7 @@
+# Replace fixture budgets and namespace with measured requirements; keep bounded I/O.
+namespace = "template-sink"
+runtime_threads = 2
+frame_bytes = 65536
+timeout_ms = 5000
+fixture_version = "1.0"
+unsupported_version = "0.1"

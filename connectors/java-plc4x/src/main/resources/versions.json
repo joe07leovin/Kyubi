@@ -1,0 +1,10 @@
+{
+  "speaks": [
+    {
+      "label": "Modbus application protocol",
+      "accepted": [
+        "1.1b3"
+      ]
+    }
+  ]
+}

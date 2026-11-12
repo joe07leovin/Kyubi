@@ -1,0 +1,12 @@
+# Replace destination settings/simulator; preserve independent receipts and replay checks.
+[[case]]
+id = "template-sink"
+artifact = "{root}/target/debug/template-sink{suffix}"
+manifest_command = ["{root}/target/debug/template-sink{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-sink"]]
+simulator_command = ["{root}/target/debug/template-sink{suffix}", "--simulate", "127.0.0.1:{port}", "{receipts}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { endpoint = "{endpoint}" }
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "identical-evidence"

@@ -522,6 +522,7 @@ async fn previous_source(
 }
 
 impl kyubi_core::operations::LinkObserver for DeviceState {
+    fn versions(&self, versions: &[kyubi_core::adapter_versions::PeerVersion]) { kyubi_core::operations::LinkObserver::versions(&self.metrics, versions); }
     fn outage_since(&self, since:Option<kyubi_core::TimestampMs>) { self.down_since.store(since.map_or(i64::MIN,kyubi_core::TimestampMs::get),Ordering::Release); }
     fn link(&self, state: kyubi_core::operations::LinkState) {
         kyubi_core::operations::LinkObserver::link(&self.metrics, state);

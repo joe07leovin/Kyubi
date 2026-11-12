@@ -29,12 +29,12 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
         toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
     delivery.batch_records = 2.try_into().unwrap();
     let mut manifest = kyubi_sink_process::package::manifest(
-        PackageFile {
+        kyubi_sink_process::package::NativeArtifact { file: PackageFile {
             path: "fixture.py".into(),
             sha256: kyubi_core::Hash32::from_bytes(Sha256::digest(script.as_bytes()).into())
                 .to_string(),
             bytes: script.len() as u64,
-        },
+        }, version: version.into() },
         SetupAdapter {
             id: "upgrade-fixture".into(),
             label: "Upgrade fixture".into(),
@@ -54,6 +54,7 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
         serde_json::from_str(include_str!("../../../../testdata/source-rating.json")).unwrap(),
         vec![],
         vec!["fixture-delivery".into()],
+        Default::default(),
     )
     .unwrap();
     manifest.version = version.into();

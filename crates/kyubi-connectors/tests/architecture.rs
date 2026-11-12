@@ -76,6 +76,28 @@ fn workspace_packages(meta: &Metadata) -> HashMap<String, &Package> {
         .collect()
 }
 
+fn installed_package(package: &Package) -> bool {
+    package.metadata["kyubi"]["package"].as_bool() == Some(true)
+}
+
+// Optional helpers are excluded only when enabled solely by the explicit
+// test-support feature, never by a default or production feature alias.
+fn test_support_only(package: &Package, dependency: &cargo_metadata::Dependency) -> bool {
+    let name = dependency.rename.as_ref().unwrap_or(&dependency.name);
+    let marker = format!("dep:{name}");
+    dependency.optional
+        && package
+            .features
+            .get("test-support")
+            .is_some_and(|values| values.contains(&marker))
+        && !package.features.iter().any(|(feature, values)| {
+            feature != "test-support"
+                && values.iter().any(|v| {
+                    v == &marker || v == "test-support" || v.starts_with(&format!("{name}/"))
+                })
+        })
+}
+
 /// Names of workspace crates that `package` depends on as normal dependencies.
 fn normal_workspace_deps(
     package: &Package,
@@ -84,7 +106,11 @@ fn normal_workspace_deps(
     package
         .dependencies
         .iter()
-        .filter(|d| d.kind == DependencyKind::Normal && workspace.contains_key(&d.name))
+        .filter(|d| {
+            d.kind == DependencyKind::Normal
+                && workspace.contains_key(&d.name)
+                && !test_support_only(package, d)
+        })
         .map(|d| d.name.clone())
         .collect()
 }
@@ -132,8 +158,13 @@ fn is_banned(name: &str) -> bool {
 #[test]
 fn workspace_has_the_expected_crates() {
     let meta = metadata();
-    let names: BTreeSet<String> = workspace_packages(&meta).into_keys().collect();
-    let expected: BTreeSet<String> = ADAPTERS
+    let workspace = workspace_packages(&meta);
+    let names: BTreeSet<String> = workspace
+        .iter()
+        .filter(|(_, package)| !installed_package(package))
+        .map(|(name, _)| name.clone())
+        .collect();
+    let mut expected: BTreeSet<String> = ADAPTERS
         .iter()
         .chain([
             &CORE,
@@ -151,6 +182,7 @@ fn workspace_has_the_expected_crates() {
         .chain(NEW.iter())
         .map(|s| s.to_string())
         .collect();
+    expected.retain(|name| !installed_package(workspace[name]));
     assert_eq!(
         names, expected,
         "update this test when crates are added or renamed"
@@ -194,12 +226,7 @@ fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
     );
     assert_eq!(
         normal_workspace_deps(workspace[SINK], &workspace),
-        BTreeSet::from([
-            CORE.to_owned(),
-            FS.to_owned(),
-            PROCESS.to_owned(),
-            "kyubi-wal".to_owned()
-        ])
+        BTreeSet::from([CORE.to_owned(), FS.to_owned(), PROCESS.to_owned(),])
     );
 }
 
@@ -251,6 +278,41 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
             deps.is_subset(&allowed),
             "{adapter} may depend only on {CORE}, found {deps:?}"
         );
+    }
+}
+
+#[test]
+fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastructure() {
+    let metadata = metadata();
+    let workspace = workspace_packages(&metadata);
+    let mut allowed = BTreeSet::from(
+        [
+            CORE,
+            FS,
+            SECURITY,
+            PROCESS,
+            CONTEXT,
+            "kyubi-source-process",
+            SINK,
+        ]
+        .map(str::to_owned),
+    );
+    for (name, package) in &workspace {
+        if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {
+            let dependencies = normal_workspace_deps(package, &workspace);
+            if dependencies.is_subset(&BTreeSet::from([CORE, FS, SECURITY].map(str::to_owned))) {
+                allowed.insert(name.clone());
+            }
+        }
+    }
+    for (name, package) in &workspace {
+        if installed_package(package) && package.targets.iter().any(|target| target.is_bin()) {
+            let dependencies = normal_workspace_deps(package, &workspace);
+            assert!(
+                dependencies.is_subset(&allowed),
+                "Installed package {name} crosses its ports: {dependencies:?}"
+            );
+        }
     }
 }
 

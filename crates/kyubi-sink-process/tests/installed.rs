@@ -51,11 +51,16 @@ impl Installed {
             actions: vec![],
         };
         let mut manifest = kyubi_sink_process::package::manifest(
-            kyubi_core::adapter::PackageFile {
-                path: "fixture.py".into(),
-                sha256: kyubi_core::Hash32::from_bytes(Sha256::digest(SCRIPT.as_bytes()).into())
+            kyubi_sink_process::package::NativeArtifact {
+                file: kyubi_core::adapter::PackageFile {
+                    path: "fixture.py".into(),
+                    sha256: kyubi_core::Hash32::from_bytes(
+                        Sha256::digest(SCRIPT.as_bytes()).into(),
+                    )
                     .to_string(),
-                bytes: SCRIPT.len() as u64,
+                    bytes: SCRIPT.len() as u64,
+                },
+                version: env!("CARGO_PKG_VERSION").into(),
             },
             setup,
             policy.clone(),
@@ -69,6 +74,7 @@ impl Installed {
                 value_max_bytes: 1024.try_into().unwrap(),
             }],
             vec!["fixture-delivery".into()],
+            Default::default(),
         )
         .unwrap();
         manifest.platforms = vec!["portable".into()];

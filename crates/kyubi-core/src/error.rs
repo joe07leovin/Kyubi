@@ -211,6 +211,10 @@ pub type AdapterError = Box<dyn std::error::Error + Send + Sync + 'static>;
 /// Failure of a [`Source`](crate::ports::Source).
 #[derive(Debug, thiserror::Error)]
 pub enum SourceError {
+    /// Credential-redacted, single-line compatibility refusal from a reviewed host.
+    /// Terminal: a retry cannot change the package's supported version range.
+    #[error("{0}")]
+    IncompatibleVersion(String),
     /// The package does not offer the requested read capability.
     #[error("source capability is unsupported")]
     Unsupported,
@@ -248,7 +252,10 @@ impl SourceError {
     /// were well. Every other failure is transient or operator-recoverable
     /// while the source keeps trying.
     pub fn is_terminal(&self) -> bool {
-        matches!(self, Self::Configuration(_) | Self::Unsupported)
+        matches!(
+            self,
+            Self::Configuration(_) | Self::Unsupported | Self::IncompatibleVersion(_)
+        )
     }
 }
 
@@ -348,9 +355,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_configuration_error_is_terminal() {
+    fn configuration_and_version_refusals_are_terminal() {
         let other: AdapterError = "x".into();
         assert!(SourceError::Configuration("missing cert".into()).is_terminal());
+        assert!(SourceError::IncompatibleVersion("unsupported peer version".into()).is_terminal());
         assert!(!SourceError::Connect("x".into()).is_terminal());
         assert!(!SourceError::ClientCertificateExpired("x".into()).is_terminal());
         assert!(!SourceError::Browse("x".into()).is_terminal());

@@ -1,0 +1,10 @@
+{
+  "speaks": [
+    {
+      "label": "OPC UA transport",
+      "accepted": [
+        "0"
+      ]
+    }
+  ]
+}

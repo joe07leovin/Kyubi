@@ -4,6 +4,7 @@ artifact = "{root}/target/debug/kyubi-kafka-adapter{suffix}"
 manifest_command = ["{root}/target/debug/kyubi-kafka-adapter{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
 feed = "connectors/native-iec104/smoke.toml"
 requires_commands = ["docker"]
+image_files = ["connectors/native-kafka/smoke-broker.toml"]
 skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
 prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-kafka"], ["cargo", "build", "--locked", "-p", "kyubi-kafka", "--example", "kafka_smoke_consumer"]]

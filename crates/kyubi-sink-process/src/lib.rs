@@ -22,6 +22,9 @@ use tokio::io::AsyncWriteExt;
 /// Diagnostics retain causes; private settings and credentials are never formatted.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Permanent, redacted far-side version mismatch; retry cannot repair it.
+    #[error("{0}")]
+    Compatibility(String),
     /// One-line, credential-redacted operation failure.
     #[error("{0}")]
     Detail(String),
@@ -83,6 +86,10 @@ pub struct Configuration {
 /// Small injected session capability also used by the common conformance fixture.
 #[async_trait]
 pub trait Delivery: Send {
+    /// Actual current peer evidence from the admitted destination.
+    fn peer_versions(&self) -> &[kyubi_core::adapter_versions::PeerVersion] {
+        &[]
+    }
     /// Confirm the whole batch at the destination, or fail without advancing progress.
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error>;
     /// Maintain adapter session obligations at an idle sealed head.
@@ -116,6 +123,10 @@ impl Host {
             .within(ceiling)
             .map_err(|_| Error::Protocol)?;
         let manifest = &configuration.package.manifest;
+        manifest
+            .compatibility
+            .check_selection(&configuration.settings)
+            .map_err(Error::Detail)?;
         manifest
             .validate_credentials()
             .map_err(|_| Error::Protocol)?;
@@ -219,6 +230,7 @@ impl Host {
             .take()
             .ok_or(Error::Io)?;
         Ok(Session {
+            peers: Vec::new(),
             child,
             stdin,
             input: framing::PrivateInput::new(stdout, self.configuration.policy.response_bytes),
@@ -246,10 +258,25 @@ impl DeliveryFactory for Host {
         if !matches!(outcome, Outcome::Opened {}) {
             return Err(Error::Protocol);
         }
+        let compatibility = &self.configuration.package.manifest.compatibility;
+        if !compatibility.speaks.is_empty() {
+            let Outcome::PeerVersions { versions } =
+                session.exchange(Operation::PeerVersions {}, None).await?
+            else {
+                return Err(Error::Protocol);
+            };
+            compatibility.check_peer(&versions).map_err(|cause| {
+                Error::Compatibility(
+                    Error::destination(cause, &self.configuration.credentials).to_string(),
+                )
+            })?;
+            session.peers = versions;
+        }
         Ok(Box::new(session))
     }
 }
 struct Session {
+    peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
     secrets: CredentialValues,
     child: ManagedChild,
@@ -327,6 +354,9 @@ impl Session {
 }
 #[async_trait]
 impl Delivery for Session {
+    fn peer_versions(&self) -> &[kyubi_core::adapter_versions::PeerVersion] {
+        &self.peers
+    }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
         kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
             .map_err(|_| Error::Protocol)?;
@@ -552,8 +582,12 @@ impl Sink for ProcessSink {
             if let Err(error) = &opened {
                 self.failed(error);
             }
+            if let Err(error @ Error::Compatibility(_)) = opened {
+                return Err(SinkError::Delivery(Box::new(error)));
+            }
             if let Ok(mut session) = opened {
                 if let Some(observer) = &self.observer {
+                    observer.versions(session.peer_versions());
                     observer.link(kyubi_core::operations::LinkState::Up);
                 }
                 loop {

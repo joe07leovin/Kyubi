@@ -1,0 +1,315 @@
+//! Copy this package; replace loopback I/O and decoding with your protocol.
+//! Keep the source server, bounded codec, declared budgets and shared qualification.
+use async_trait::async_trait;
+use futures_util::{SinkExt, StreamExt};
+use kyubi_core::{
+    adapter::*, adapter_source::*, adapter_versions::*, connection_setup::*, operations::LinkState,
+};
+use kyubi_source_process::server::{Backend, Limits, RequestContext};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    time::{Duration, timeout},
+};
+use tokio_util::codec::{Framed, LinesCodec};
+
+/// Replace these fixture settings in the adjacent connectors policy, not in code.
+#[derive(serde::Deserialize)]
+pub struct Policy {
+    /// Simulator/server worker threads, from fixture policy.
+    pub runtime_threads: std::num::NonZeroUsize,
+    /// Package-owned address namespace.
+    pub namespace: String,
+    /// Encoded simulator frame bound.
+    pub frame_bytes: std::num::NonZeroUsize,
+    /// Simulator I/O deadline, milliseconds.
+    pub timeout_ms: std::num::NonZeroU64,
+    /// Host pacing for the reference fixture, milliseconds.
+    pub poll_ms: std::num::NonZeroU64,
+    /// Simulator's actual hello version.
+    pub fixture_version: String,
+    /// Incompatible peer used by the negative qualification test.
+    pub unsupported_version: String,
+}
+/// Replace policy data when filling in your package.
+pub fn policy() -> Result<Policy, String> {
+    toml::from_str(include_str!(
+        "../../../connectors/template-source/policy.toml"
+    ))
+    .map_err(|e| e.to_string())
+}
+/// Declared far-side compatibility, separate from package version.
+pub fn compatibility() -> Result<Compatibility, String> {
+    toml::from_str(include_str!(
+        "../../../connectors/template-source/versions.toml"
+    ))
+    .map_err(|e| e.to_string())
+}
+/// Actual adapter form; replace fields in the adjacent descriptor.
+pub fn declaration() -> Result<SetupAdapter, String> {
+    toml::from_str(include_str!(
+        "../../../connectors/template-source/setup.toml"
+    ))
+    .map_err(|e| e.to_string())
+}
+/// Replace the sample point with protocol-derived addresses and encodings.
+pub fn channel() -> Result<WireChannel, String> {
+    Ok(WireChannel {
+        settings: Default::default(),
+        protocol: WireProtocol {
+            namespace: policy()?.namespace,
+        },
+        address: "counter".into(),
+        encoding: "u64be".into(),
+    })
+}
+/// Standard inventory generation; this is not a new manifest format or registration.
+pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
+    let mut manifest = AdapterManifest::native(
+        declaration()?,
+        PackageFile {
+            path,
+            sha256,
+            bytes,
+        },
+        env!("CARGO_PKG_VERSION"),
+        "source-v3",
+        ResourceKind::Signals,
+    )?;
+    manifest.compatibility = compatibility()?;
+    manifest.protocols = vec![policy()?.namespace];
+    manifest.capabilities = vec![
+        ReadCapability::Read,
+        ReadCapability::Browse,
+        ReadCapability::Setup,
+    ];
+    manifest.performance = Some(
+        toml::from_str(include_str!(
+            "../../../connectors/template-source/rating.toml"
+        ))
+        .map_err(|e| e.to_string())?,
+    );
+    if let EntryPoint::Native { arguments, .. } = &mut manifest.entry {
+        *arguments = [
+            "--request-bytes",
+            "{request_bytes}",
+            "--reply-bytes",
+            "{response_bytes}",
+            "--json-depth",
+            "{json_depth}",
+        ]
+        .map(Into::into)
+        .into();
+    }
+    Ok(manifest)
+}
+/// Package-local mutable session. Replace this transport, not the host lifecycle.
+#[derive(Default)]
+pub struct Native {
+    stream: Option<Framed<TcpStream, LinesCodec>>,
+    peers: Vec<PeerVersion>,
+    selected: Vec<WireChannel>,
+}
+impl Native {
+    async fn dispatch(
+        &mut self,
+        operation: SourceOperation,
+    ) -> Result<SourceResult, SourceFailure> {
+        match operation {
+            SourceOperation::Describe {} => Ok(SourceResult::Described {
+                id: declaration().map_err(|_| SourceFailure::Configuration)?.id,
+                version: env!("CARGO_PKG_VERSION").into(),
+                capabilities: vec![
+                    ReadCapability::Read,
+                    ReadCapability::Browse,
+                    ReadCapability::Setup,
+                ],
+                protocols: vec![
+                    channel()
+                        .map_err(|_| SourceFailure::Configuration)?
+                        .protocol,
+                ],
+                credentials: vec![],
+            }),
+            SourceOperation::Validate { settings } => {
+                declaration()
+                    .map_err(|_| SourceFailure::Configuration)?
+                    .validate_draft_details(&settings)
+                    .map_err(|_| SourceFailure::Configuration)?;
+                Ok(SourceResult::Validated {
+                    report: SetupReport {
+                        summary: "Settings accepted; not activated".into(),
+                        details: vec![],
+                    },
+                })
+            }
+            SourceOperation::Open {
+                settings, channels, ..
+            } => {
+                declaration()
+                    .map_err(|_| SourceFailure::Configuration)?
+                    .validate_draft_details(&settings)
+                    .map_err(|_| SourceFailure::Configuration)?;
+                let endpoint: std::net::SocketAddr = settings.values["endpoint"]
+                    .parse()
+                    .map_err(|_| SourceFailure::Configuration)?;
+                if !endpoint.ip().is_loopback() {
+                    return Err(SourceFailure::Configuration);
+                }
+                let policy = policy().map_err(|_| SourceFailure::Configuration)?;
+                let socket = timeout(
+                    Duration::from_millis(policy.timeout_ms.get()),
+                    TcpStream::connect(endpoint),
+                )
+                .await
+                .map_err(|_| SourceFailure::Unreachable)?
+                .map_err(|_| SourceFailure::Unreachable)?;
+                let mut stream = Framed::new(
+                    socket,
+                    LinesCodec::new_with_max_length(policy.frame_bytes.get()),
+                );
+                let hello = timeout(
+                    Duration::from_millis(policy.timeout_ms.get()),
+                    stream.next(),
+                )
+                .await
+                .map_err(|_| SourceFailure::Unreachable)?
+                .ok_or(SourceFailure::Disconnected)?
+                .map_err(|_| SourceFailure::Budget)?;
+                self.peers =
+                    serde_json::from_str(&hello).map_err(|_| SourceFailure::Configuration)?;
+                self.stream = Some(stream);
+                self.selected = channels;
+                Ok(SourceResult::Opened {
+                    link: LinkState::Up,
+                })
+            }
+            SourceOperation::Browse { cursor, limit } => {
+                if cursor.is_some() || limit == 0 {
+                    return Err(SourceFailure::Configuration);
+                }
+                Ok(SourceResult::Browsed {
+                    channels: vec![channel().map_err(|_| SourceFailure::Configuration)?],
+                    names: vec![],
+                    issues: vec![],
+                    next: None,
+                    complete: true,
+                })
+            }
+            SourceOperation::Read { limit } => {
+                let policy = policy().map_err(|_| SourceFailure::Configuration)?;
+                let stream = self.stream.as_mut().ok_or(SourceFailure::Disconnected)?;
+                let payload = timeout(Duration::from_millis(policy.timeout_ms.get()), async {
+                    stream
+                        .send("read".to_owned())
+                        .await
+                        .map_err(|_| SourceFailure::Disconnected)?;
+                    let line = stream
+                        .next()
+                        .await
+                        .ok_or(SourceFailure::Disconnected)?
+                        .map_err(|_| SourceFailure::Budget)?;
+                    serde_json::from_str::<Vec<u8>>(&line).map_err(|_| SourceFailure::Configuration)
+                })
+                .await
+                .map_err(|_| SourceFailure::Disconnected)??;
+                let samples = self
+                    .selected
+                    .iter()
+                    .take(limit)
+                    .map(|channel| WireSample {
+                        channel: channel.clone(),
+                        payload: payload.clone(),
+                        source_time_ms: None,
+                        quality: Some(kyubi_core::QualityClass::Good.code()),
+                        status: None,
+                    })
+                    .collect();
+                Ok(SourceResult::Read { samples })
+            }
+            SourceOperation::StopIntake {} => Ok(SourceResult::IntakeStopped {}),
+            SourceOperation::Close {} => {
+                self.stream = None;
+                Ok(SourceResult::Closed {})
+            }
+            _ => Err(SourceFailure::Unsupported),
+        }
+    }
+}
+#[async_trait]
+impl Backend for Native {
+    fn peer_versions(&self) -> Vec<PeerVersion> {
+        self.peers.clone()
+    }
+    async fn handle(&mut self, operation: SourceOperation, _: RequestContext) -> SourceResult {
+        self.dispatch(operation)
+            .await
+            .unwrap_or_else(|reason| SourceResult::Failed { reason })
+    }
+    async fn shutdown(&mut self) -> Result<(), SourceFailure> {
+        self.stream = None;
+        Ok(())
+    }
+}
+/// Own loopback simulator. Replace it with your protocol's controlled fixture.
+pub async fn simulate(listener: TcpListener, version: String) -> Result<(), String> {
+    if !listener
+        .local_addr()
+        .map_err(|e| e.to_string())?
+        .ip()
+        .is_loopback()
+    {
+        return Err("Template simulator requires loopback".into());
+    }
+    let policy = policy()?;
+    loop {
+        let (socket, _) = listener.accept().await.map_err(|e| e.to_string())?;
+        let hello = serde_json::to_string(&vec![PeerVersion {
+            label: compatibility()?.speaks[0].label.clone(),
+            version: Some(version.clone()),
+        }])
+        .map_err(|e| e.to_string())?;
+        let limit = policy.frame_bytes.get();
+        tokio::spawn(async move {
+            let mut stream = Framed::new(socket, LinesCodec::new_with_max_length(limit));
+            if stream.send(hello).await.is_err() {
+                return;
+            }
+            let mut value = 0_u64;
+            while let Some(Ok(request)) = stream.next().await {
+                if request != "read" {
+                    break;
+                }
+                value = value.wrapping_add(1); // Fixture counter arithmetic, never a device write.
+                let Ok(reply) = serde_json::to_string(&value.to_be_bytes().to_vec()) else {
+                    break;
+                };
+                if stream.send(reply).await.is_err() {
+                    break;
+                }
+            }
+        });
+    }
+}
+/// Standard server or disposable simulator; replace only package-specific behavior.
+pub async fn run(args: &[String]) -> Result<(), String> {
+    if args.first().is_some_and(|arg| arg == "--simulate") {
+        let endpoint = args.get(1).ok_or("Missing simulator endpoint")?;
+        let listener = TcpListener::bind(endpoint)
+            .await
+            .map_err(|e| e.to_string())?;
+        println!(
+            "READY {}",
+            listener.local_addr().map_err(|e| e.to_string())?
+        );
+        return simulate(listener, policy()?.fixture_version).await;
+    }
+    let limits: Limits = kyubi_source_process::server::arguments(args)?;
+    kyubi_source_process::server::serve(
+        tokio::io::stdin(),
+        tokio::io::stdout(),
+        &mut Native::default(),
+        limits,
+    )
+    .await
+    .map_err(|e| e.to_string())
+}

@@ -126,6 +126,9 @@ pub enum Error {
     /// Version, identity, shape, result kind or correlation was invalid.
     #[error("source process protocol mismatch; session closed")]
     Protocol,
+    /// The peer's reported version is outside the reviewed package declaration.
+    #[error("{0}")]
+    Compatibility(String),
     /// The adapter reported a fixed read-only failure class.
     #[error("source operation rejected: {0:?}")]
     Rejected(SourceFailure),
@@ -207,6 +210,7 @@ impl Host {
             .take()
             .ok_or(Error::Io)?;
         let mut session = Session {
+            peers: Vec::new(),
             path: self.spec.executable.clone(),
             io: Some(SessionIo {
                 child,
@@ -288,6 +292,7 @@ pub struct Batch {
 
 /// One explicit read-only lifecycle. Dropping/cancelling an exchange kills and reaps its child.
 pub struct Session {
+    peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
     io: Option<SessionIo>,
     phase: Phase,
@@ -303,6 +308,10 @@ pub struct Session {
     credentials: Arc<kyubi_core::credentials::CredentialValues>,
 }
 impl Session {
+    /// Actual current peer evidence, separate from sealed history.
+    pub fn peer_versions(&self) -> &[kyubi_core::adapter_versions::PeerVersion] {
+        &self.peers
+    }
     fn channel(&self, wire: &WireChannel, device: &DeviceId) -> Result<SourceChannel, Error> {
         if !self.protocols.contains(&wire.protocol) {
             return Err(Error::Protocol);
@@ -373,6 +382,10 @@ impl Session {
                 (_, SourceResult::Failed { .. })
                     | (SourceOperation::Describe {}, SourceResult::Described { .. })
                     | (SourceOperation::Open { .. }, SourceResult::Opened { .. })
+                    | (
+                        SourceOperation::PeerVersions {},
+                        SourceResult::PeerVersions { .. }
+                    )
                     | (SourceOperation::Browse { .. }, SourceResult::Browsed { .. })
                     | (SourceOperation::Read { .. }, SourceResult::Read { .. })
                     | (SourceOperation::Read { .. }, SourceResult::Events { .. })
@@ -497,6 +510,22 @@ impl Session {
                 self.selection = selection;
                 self.phase = Phase::Open;
                 self.purpose = purpose;
+                let compatibility = self.package.manifest.compatibility.clone();
+                if !compatibility.speaks.is_empty() {
+                    let SourceResult::PeerVersions { versions } =
+                        self.exchange(SourceOperation::PeerVersions {}).await?
+                    else {
+                        return Err(Error::Protocol);
+                    };
+                    if let Err(mut cause) = compatibility.check_peer(&versions) {
+                        for value in self.credentials.values() {
+                            cause = cause.replace(value.expose(), "[redacted]");
+                        }
+                        let _ = self.close().await;
+                        return Err(Error::Compatibility(cause));
+                    }
+                    self.peers = versions;
+                }
                 Ok(())
             }
             SourceResult::Failed { reason } => Err(Error::Rejected(reason)),

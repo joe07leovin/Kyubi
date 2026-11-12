@@ -5,6 +5,7 @@ Never executes a jar, downloads dependencies, installs a runtime or edits a stor
 import argparse
 import hashlib
 import json
+import runpy
 from pathlib import Path
 
 
@@ -31,6 +32,9 @@ def main():
     text = (text.replace("@PROTOCOLS@", json.dumps(namespaces))
             .replace("@SHA256@", hashlib.sha256(artifact).hexdigest())
             .replace("@BYTES@", str(len(artifact))))
+    value = runpy.run_path(str(Path(__file__).resolve().parents[2] / "tools/configuration.py"))["value"]
+    compatibility = json.loads(Path(__file__).with_name("src").joinpath("main/resources/versions.json").read_text())
+    text += "\n[compatibility]\nspeaks = " + value(compatibility["speaks"]) + "\n"
     args.out.mkdir(parents=False, exist_ok=False)
     (args.out / "bridge.jar").write_bytes(artifact)
     (args.out / "adapter.toml").write_text(text, encoding="utf-8")

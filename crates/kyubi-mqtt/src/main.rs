@@ -17,6 +17,12 @@ struct Native {
 }
 #[async_trait]
 impl Backend for Native {
+    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        self.package
+            .as_ref()
+            .map(Backend::peer_versions)
+            .unwrap_or_default()
+    }
     async fn validate(&mut self, settings: SetupDraft) -> Result<(), Error> {
         package::validate_settings(self.format, &settings)
     }
@@ -178,5 +184,25 @@ fn main() -> std::process::ExitCode {
     } else {
         eprintln!("Publisher package stopped; details withheld");
         std::process::ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn native_wrapper_preserves_package_peer_evidence() -> Result<(), String> {
+        for format in [Format::Json, Format::Sparkplug] {
+            let package = Package::new(format, package::policy()?, PathBuf::new(), None);
+            let expected = package.peer_versions();
+            assert!(!expected.is_empty());
+            let native = Native {
+                format,
+                package: Some(package),
+                directory: PathBuf::new(),
+            };
+            assert_eq!(native.peer_versions(), expected);
+        }
+        Ok(())
     }
 }

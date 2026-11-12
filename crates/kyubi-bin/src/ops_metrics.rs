@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Sample {
+    pub peer_versions: Vec<kyubi_core::adapter_versions::PeerVersion>,
     pub broker: Option<String>,
     pub diagnostic: Option<String>,
     pub acknowledged: Option<kyubi_core::SeqId>,
@@ -23,6 +24,7 @@ impl LinkMetrics {
     }
 }
 impl LinkObserver for LinkMetrics {
+    fn versions(&self, versions: &[kyubi_core::adapter_versions::PeerVersion]) { self.0.lock().unwrap_or_else(PoisonError::into_inner).peer_versions = versions.to_vec(); }
     fn link(&self, state: LinkState) {
         let mut sample = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         sample.link = Some(LinkSample {
@@ -109,6 +111,7 @@ struct Face {
     current: Arc<std::sync::atomic::AtomicU64>,
 }
 impl LinkObserver for Face {
+    fn versions(&self, versions: &[kyubi_core::adapter_versions::PeerVersion]) { self.sample.versions(versions); }
     fn link(&self, state: LinkState) {
         self.sample.link(state);
         self.current

@@ -296,6 +296,22 @@ impl DirectoryPackages {
         }
         let (registry, expected) = self.registry()?;
         let package = self.capture(path)?;
+        if !registry
+            .packages
+            .iter()
+            .any(|item| item.digest == package.digest)
+        {
+            for previous in registry
+                .packages
+                .iter()
+                .filter(|item| item.manifest.id == package.manifest.id)
+            {
+                package
+                    .manifest
+                    .compatibility
+                    .preserves(&previous.manifest.compatibility)?;
+            }
+        }
         if registry.packages.iter().any(|p| {
             p.manifest.id == package.manifest.id
                 && p.manifest.version == package.manifest.version
@@ -525,6 +541,7 @@ mod tests {
         let artifact = b"disposable bridge bytes, deliberately never executed";
         fs::write(path.join("bridge.jar"), artifact).unwrap();
         let manifest = AdapterManifest {
+            compatibility: Default::default(),
             outage_heartbeat_ms: None,
             performance: Some(
                 serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
@@ -894,3 +911,7 @@ mod tests {
         assert!(application.install(&review.review, true).is_err());
     }
 }
+
+/// Installation fixtures shared by the source and destination qualification suites.
+#[cfg(feature = "test-support")]
+pub mod qualification;

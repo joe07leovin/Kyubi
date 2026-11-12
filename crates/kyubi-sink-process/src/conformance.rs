@@ -2,6 +2,59 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use crate::{Delivery, DeliveryFactory, Error, FilePositions, ProcessSink, server::Backend};
 use async_trait::async_trait;
+/// One artifact-copy/review/install path for every reference package.
+pub use kyubi_config::packages::qualification::{
+    InstalledFixture, install_candidate, install_native,
+};
+
+/// Native fixture host through the real installed process path. Transport fault
+/// injection remains in each package's simulator, not in this helper.
+pub fn installed_host(
+    fixture: &InstalledFixture,
+    settings: kyubi_core::connection_setup::SetupDraft,
+    credentials: kyubi_core::credentials::CredentialValues,
+) -> Result<crate::Host, Error> {
+    let policy = kyubi_config::bootstrap_policy().map_err(|e| Error::Detail(e.to_string()))?;
+    let delivery = fixture
+        .package
+        .manifest
+        .sink
+        .as_ref()
+        .ok_or(Error::Protocol)?
+        .policy
+        .clone();
+    let kyubi_core::adapter::EntryPoint::Native { arguments, .. } = &fixture.package.manifest.entry
+    else {
+        return Err(Error::Protocol);
+    };
+    let directory = fixture.state.join("adapter-data");
+    let mut environment =
+        kyubi_config::installed_sources::environment(&directory.join("temporary"))
+            .map_err(Error::Detail)?;
+    environment.insert(
+        kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
+        directory.into_os_string(),
+    );
+    crate::Host::new(
+        crate::Configuration {
+            package: fixture.package.clone(),
+            process: kyubi_process::ProcessSpec {
+                executable: fixture.artifact.clone(),
+                arguments: arguments.iter().map(Into::into).collect(),
+                environment,
+            },
+            policy: delivery.clone(),
+            settings,
+            mappings: mappings(),
+            credentials,
+        },
+        &delivery,
+        Arc::new(
+            kyubi_process::Admission::new(policy.runtime.max_source_workers)
+                .map_err(|e| Error::Detail(e.to_string()))?,
+        ),
+    )
+}
 use kyubi_core::{
     Envelope, LogImport, LogStore, SeqId, Sink,
     adapter_sink::{DeliveryPolicy, PositionStore},
@@ -16,6 +69,10 @@ use std::{
 
 /// The implementation supplies only a real session factory and destination fault injection.
 pub trait Fixture: DeliveryFactory {
+    /// Real installed reference package; legacy synthetic sessions may have no representations.
+    fn installation(&self) -> Option<&InstalledFixture> {
+        None
+    }
     /// Same declaration used when opening package sessions.
     fn policy(&self) -> DeliveryPolicy;
     /// Destination confirmation availability, independently from host/ingestion state.
@@ -189,6 +246,9 @@ pub async fn contract<F: Fixture + 'static>(
     healthy: Arc<F>,
     replica_fixture: Arc<F>,
 ) {
+    if let Some(package) = fixture.installation() {
+        kyubi_config::packages::qualification::rejects_dropped_shape(package).unwrap();
+    }
     let directory = tempfile::tempdir().unwrap();
     let mut wal =
         WalWriter::<Sealing>::open(config(&directory.path().join("local"), LogMode::Sealing))

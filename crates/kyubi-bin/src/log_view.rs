@@ -78,6 +78,11 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
     let now = now();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
+    if !args.json && !history && args.log.is_none() {
+        for (owner, peers) in crate::operations::peer_versions(config, settings.runtime.operations_max_bytes.get()) {
+            for peer in peers { writeln!(out,"Peer {owner} | {}: {} (cached, not sealed history)",peer.label,peer.version.as_deref().unwrap_or("not announced"))?; }
+        }
+    }
     let shown = match show_with_policy(
         &reader,
         &names,

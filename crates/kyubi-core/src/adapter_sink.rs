@@ -116,6 +116,8 @@ pub struct Request {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
+    /// Inspect the opened destination's actual version evidence.
+    PeerVersions {},
     /// Validate settings without sending evidence or changing a position.
     Validate {
         /// Exact package settings.
@@ -144,6 +146,11 @@ pub enum Operation {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Outcome {
+    /// Actual far-side versions; missing announcements remain explicit unknowns.
+    PeerVersions {
+        /// One entry per manifest version label.
+        versions: Vec<crate::adapter_versions::PeerVersion>,
+    },
     /// Validated settings.
     Valid {},
     /// Destination session opened.

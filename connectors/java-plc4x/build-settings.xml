@@ -1,0 +1,11 @@
+<!-- Build-only public repository settings. Replace the mirror only with an
+     approved public source; never put credentials in this checked-in file. -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+  <mirrors>
+    <mirror>
+      <id>central</id>
+      <mirrorOf>*</mirrorOf>
+      <url>https://repo.maven.apache.org/maven2</url>
+    </mirror>
+  </mirrors>
+</settings>

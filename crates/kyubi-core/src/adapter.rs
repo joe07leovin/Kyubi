@@ -118,6 +118,12 @@ impl SourceRating {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdapterManifest {
+    /// Opaque far-side compatibility and offered destination representations.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::adapter_versions::Compatibility::is_empty"
+    )]
+    pub compatibility: crate::adapter_versions::Compatibility,
     /// Fixed manifest representation version.
     pub format_version: u32,
     /// Independent implementation identity; also the declaration's identity.
@@ -209,6 +215,51 @@ pub fn package_path(value: &str) -> bool {
 }
 
 impl AdapterManifest {
+    /// Common native inventory. Packages fill their own capabilities, policies,
+    /// protocol declarations and setup; no adapter is registered by this builder.
+    pub fn native(
+        setup: SetupAdapter,
+        file: PackageFile,
+        version: &str,
+        contract: &str,
+        resources: ResourceKind,
+    ) -> Result<Self, String> {
+        if !package_path(&file.path)
+            || file.path.contains('/')
+            || file.sha256.parse::<Hash32>().is_err()
+            || file.sha256 != file.sha256.to_ascii_lowercase()
+            || file.bytes == 0
+        {
+            return Err("Invalid native package inventory".into());
+        }
+        Ok(Self {
+            compatibility: Default::default(),
+            format_version: PACKAGE_VERSION,
+            id: setup.id.clone(),
+            version: version.into(),
+            publisher: "Local build; verify publisher independently".into(),
+            contract: contract.into(),
+            protocols: Vec::new(),
+            platforms: vec![format!(
+                "{}-{}",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            )],
+            resources,
+            capabilities: Vec::new(),
+            sink: None,
+            outage_heartbeat_ms: None,
+            performance: None,
+            setup,
+            channel_setup: None,
+            credentials: Vec::new(),
+            entry: EntryPoint::Native {
+                artifact: file.path.clone(),
+                arguments: Vec::new(),
+            },
+            files: vec![file],
+        })
+    }
     /// Validate opaque per-channel options against their package declaration.
     /// There is no interpretation of setting names or addresses in shared code.
     pub fn validate_channel_settings(
@@ -226,6 +277,7 @@ impl AdapterManifest {
     }
     /// Validate before showing Connect or admitting files; no code is launched.
     pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
+        self.compatibility.validate()?;
         let text = |value: &str| !value.trim().is_empty() && !value.chars().any(char::is_control);
         self.setup.validate().map_err(str::to_owned)?;
         if let Some(channel) = &self.channel_setup {
