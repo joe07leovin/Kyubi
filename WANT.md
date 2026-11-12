@@ -43,6 +43,9 @@ reading the value back.
 - Context, fill the gaps: the bench keeps study and unseen sets apart (unseen prints counts only);
   DRAFT naming and dictionary packs beside the shipped ones raise right without raising wrong
   (study 2216 → 2788, unseen 948 → 1413, reviewer-held 826 → 908); not a default anywhere
+- Smoke run (tools/smoke/run.py): cases are data in connectors/*/smoke.toml; every package is
+  installed, run, killed, verified and resumed against a simulator at a short and a deep state
+  path; destinations start on any path depth and report their cause when down
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

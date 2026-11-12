@@ -1,5 +1,5 @@
 # 014 — Destinations start on any path; one owned smoke run for every package
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: owner decision 2026-11-12 (CHANGELOG.md): every installed package is proven by one command
@@ -54,16 +54,11 @@ Status evidence: missing topic: `down: RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART`;
 Problems: Linux/macOS and production TLS/SASL brokers not exercised; fixture evidence: `%TEMP%/kyubi-014-r1-smoke.log` and owned `kyubi-smoke-*` folders.
 
 ## Review
-Verdict: REDO (r1, 2026-11-12). Good: fmt, clippy --workspace, 576 tests, adapter_agnostic pass;
-runner names no adapter; OPC UA, IEC 104, FINS PASS at both paths; with Docker, MQTT JSON and
-Sparkplug DID deliver under a 303-char state path, so the start-up fix works. But the cases you
-could not run fail when run (Docker 28.1.1, JRE on PATH), twice:
-1. kafka short+deep "deadline elapsed": smoke_broker.py never prints READY (its log is empty,
-   Kyubi never starts). Make it pass; pull the image outside the ready deadline and print why.
-2. mqtt-json / mqtt-sparkplug: "expected one downtime gap per channel, got {}" - run 2 is stopped
-   with only Started/Opened sealed. Also mqtt-json/short once: "duplicate consumed sequence across
-   restart" (JSON re-sends retained latest values on reconnect): fix it or declare it in the case.
-3. plc4x-modbus with Java: "kyubi: Required runtime profile is unavailable". The case must apply
-   its runtime the reviewed way. 4. Show step 2 in Result: exact `status` text for a wrong
-   password and a missing topic. Run the smoke yourself with Docker and Java: build first, start
-   Docker only for the run (16 GB machine). Evidence: %TEMP%\kyubi-smoke-* from 11:42 and later.
+Verdict: DONE (r2, 2026-11-12). r1 was REDO: the Docker and Java cases failed when run.
+Run by the reviewer on the commit, on main including the other team's merge 706a51c:
+fmt, clippy --workspace, 601 tests, adapter_agnostic pass; bench baseline still reproduces.
+`python tools/smoke/run.py` with Docker 28.1.1 and JRE 21: 14 PASS, 0 SKIP, 0 FAIL - OPC UA,
+IEC 104, FINS, PLC4X Modbus, Kafka, MQTT JSON, Sparkplug, each at a short and a deep path;
+no container left behind. Status causes are the builder's evidence, not re-run by me.
+Carried forward: Linux/macOS and TLS/SASL brokers not exercised; the runner needs Docker and
+Java on PATH to avoid SKIPs; on this 16 GB machine build first, then start Docker.
