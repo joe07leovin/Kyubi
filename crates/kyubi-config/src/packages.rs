@@ -524,6 +524,7 @@ mod tests {
         let artifact = b"disposable bridge bytes, deliberately never executed";
         fs::write(path.join("bridge.jar"), artifact).unwrap();
         let manifest = AdapterManifest {
+            outage_heartbeat_ms: None,
             performance: Some(
                 serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
             ),

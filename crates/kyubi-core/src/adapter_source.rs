@@ -246,6 +246,11 @@ pub enum SourceNotice {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WireEvent {
+    /// Source-wide loss report. The host owns per-channel gaps and retry evidence.
+    Loss {
+        /// Disconnected or silence canonical cause code.
+        cause: u8,
+    },
     /// Source diagnostic, independent of raw reading/gap order.
     Notice {
         /// Fixed diagnostic class and public certificate metadata only.

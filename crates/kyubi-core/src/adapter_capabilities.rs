@@ -62,6 +62,8 @@ impl SourceDefinition {
 
 /// Runtime evidence captured by the engine before opening one owned live session.
 pub struct SourceContext {
+    /// Host-captured lifecycle provenance; absent for non-worker reference runs.
+    pub lifecycle: Option<crate::source_lifecycle::SourceLifecycle>,
     /// This engine's run identity.
     pub run: RunId,
     /// Verified sealed observations for the selected ownership epoch.

@@ -369,7 +369,6 @@ fn with_channels(mut builder: kyubi_connectors::opcua::OpcUaDeviceBuilder) -> Op
     builder = builder
         .publishing_interval(Duration::from_millis(250))
         .reconnect(Duration::from_millis(200), Duration::from_secs(1))
-        .gap_heartbeat_secs(1)
         .timeouts(
             Duration::from_secs(10),
             Duration::from_secs(10),

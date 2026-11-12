@@ -152,15 +152,6 @@ default = "15000"
 kind = { type = "unsigned", min = 1000, max = 9223372036854775807, unit = "ms" }
 
 [[adapter.fields]]
-id = "gap_heartbeat_s"
-label = "Gap heartbeat"
-help = "Progress heartbeat while disconnected; takes effect after activation and collector restart"
-required = true
-max_bytes = 19
-default = "60"
-kind = { type = "unsigned", min = 1, max = 9223372036854775807, unit = "s" }
-
-[[adapter.fields]]
 id = "delivery_queue_max_mib"
 label = "Delivery memory cap"
 help = "Maximum queued delivery memory; checked for this platform; takes effect after activation and collector restart"

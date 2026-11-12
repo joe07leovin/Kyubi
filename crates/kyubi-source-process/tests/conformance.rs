@@ -142,6 +142,7 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
             &factory,
             &case.definition,
             kyubi_core::adapter_capabilities::SourceContext {
+                lifecycle: None,
                 run: RunId::new(7),
                 last_seen: BTreeMap::new(),
                 observer: Arc::new(Links),

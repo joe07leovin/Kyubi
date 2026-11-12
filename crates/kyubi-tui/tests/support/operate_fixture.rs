@@ -26,6 +26,7 @@ pub fn snapshot() -> Snapshot {
         raw_head: Some(SeqId::new(1250).unwrap()),
         sources: vec![
             SourceStatus {
+                down_since: None,
                 device: DeviceId::new("batch-plc").unwrap(),
                 epoch: Some(RunId::new(1)),
                 link: Some(LinkSample {
@@ -37,6 +38,7 @@ pub fn snapshot() -> Snapshot {
                 last_received: Some(at),
             },
             SourceStatus {
+                down_since: None,
                 device: DeviceId::new("idle-plc").unwrap(),
                 epoch: Some(RunId::new(2)),
                 link: Some(LinkSample {
@@ -48,6 +50,7 @@ pub fn snapshot() -> Snapshot {
                 last_received: Some(TimestampMs::new(1000)),
             },
             SourceStatus {
+                down_since: None,
                 device: DeviceId::new("offline-plc").unwrap(),
                 epoch: Some(RunId::new(3)),
                 link: Some(LinkSample {

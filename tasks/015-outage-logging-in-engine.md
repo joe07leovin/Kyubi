@@ -1,5 +1,5 @@
 # 015 — Outage logging is the engine's job: one gap per point, one heartbeat per source
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: owner decision 2026-11-12 (CHANGELOG.md). An outage must not make the log grow without
@@ -37,5 +37,14 @@ Check (rules.md env vars; on this 16 GB machine build first, start Docker only f
 - `python tools/smoke/run.py` with Docker and Java: 14 PASS, 0 SKIP, 0 FAIL, outage step included
 
 ## Result
+Commit: `task-015-outage-logging` (this task commit).
+Changed: Host-owned outage state seals one gap/channel with its first cause, bounded source heartbeats (codes 4/5 appended), and one recovery; read/status expose down-since evidence.
+Changed: Source-wide adapter loss reports replace retry gap floods; shared outage_heartbeat_ms policy/manifest seed replaces native gap_heartbeat_s; slow exchanges do not block heartbeats.
+Changed: One full-window history job per gap waits for the first sealed good live reading, indexed by channel; bad/backfill values cannot close it. Health records preserve gateway readback/epochs.
+Changed: Updated stale architecture assertions/descriptor fixtures; every smoke source gets an outage step. Documented QoS1 crash replays are counted and must retain identical metric evidence; raw receipts remain available.
+Check output: fmt and affected-crate all-targets Clippy -D warnings PASS; required seven-crate gate 909 PASS; explicit adapter_agnostic (1), gateway observation regression (1), Python runner contracts (10) PASS.
+Check output: 1000 channels / 60 s test time / 601 failed attempts seal exactly 1000 gaps + 60 source heartbeats; original frozen encodings PASS.
+Check output: Final Java 21 + Docker smoke: 14 PASS, 0 SKIP, 0 FAIL; both path depths, one gap/channel/outage, bounded heartbeats, resumed values, independent consumption, kill/restart and verify. Evidence: %TEMP%/kyubi-015-final-smoke.log and owned kyubi-smoke-* folders; containers removed.
+Problems: Windows/simulators only; applied dev source candidates need outage_heartbeat_ms. User state, context packs and WAL framing unchanged.
 
 ## Review

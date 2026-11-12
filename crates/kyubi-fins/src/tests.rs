@@ -137,13 +137,11 @@ async fn failed_polls_gap_every_point_without_partial_readings_then_recover() {
             SourcePurpose::Collect,
         )
         .await;
-        for address in ["DM0", "WR0"] {
-            let events = batch(&mut native, 1).await;
-            assert!(
-                matches!(&events[..],[WireEvent::Gap{channel,cause:code,..}]if channel.address==address&&*code==cause.code()),
-                "{events:?}"
-            );
-        }
+        let events = batch(&mut native, 1).await;
+        assert!(
+            matches!(&events[..],[WireEvent::Loss{cause:code}] if *code==cause.code()),
+            "{events:?}"
+        );
         let events = batch(&mut native, 10).await;
         assert_eq!(events.len(), 2);
         assert!(

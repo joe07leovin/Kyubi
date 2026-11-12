@@ -19,9 +19,6 @@ pub struct SetupTuning {
     /// Existing adapter operation budgets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeouts: Option<SetupTimeouts>,
-    /// Gap heartbeat period in seconds.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gap_heartbeat_s: Option<u64>,
     /// Delivery queue memory cap in MiB.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_queue_max_mib: Option<u64>,
@@ -211,7 +208,6 @@ impl SetupOptions {
             }),
             _ => return Err("Provide the complete operation timeout settings group".into()),
         };
-        let gap_heartbeat_s = take_number(&mut remaining, "gap_heartbeat_s")?;
         let delivery_queue_max_mib = take_number(&mut remaining, "delivery_queue_max_mib")?;
         let delivery_queue_size = remaining
             .remove("delivery_queue_size")
@@ -245,7 +241,6 @@ impl SetupOptions {
                 subscription_lifetime_s,
                 reconnect,
                 timeouts,
-                gap_heartbeat_s,
                 delivery_queue_max_mib,
                 delivery_queue_size,
                 delivery_queue_min_values,
@@ -310,9 +305,6 @@ impl SetupTuning {
                 .session_close_timeout(Duration::from_millis(timeouts.session_close_ms))
                 .dead_session(Duration::from_millis(timeouts.dead_session_ms));
         }
-        if let Some(secs) = self.gap_heartbeat_s {
-            builder = builder.gap_heartbeat_secs(secs);
-        }
         if let Some(mib) = self.delivery_queue_max_mib {
             builder = builder.delivery_queue_max_mib(mib);
         }
@@ -345,7 +337,6 @@ impl SetupTuning {
         for (label, value, unit) in [
             ("Publishing interval", self.publishing_interval_ms, "ms"),
             ("Subscription lifetime", self.subscription_lifetime_s, "s"),
-            ("Gap heartbeat", self.gap_heartbeat_s, "s"),
             ("Delivery memory cap", self.delivery_queue_max_mib, "MiB"),
         ] {
             if let Some(value) = value {

@@ -3,7 +3,7 @@ id = "fins"
 artifact = "{root}/target/debug/kyubi-fins-adapter{suffix}"
 manifest_command = ["{root}/target/debug/kyubi-fins-adapter{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-fins"], ["cargo", "build", "--locked", "-p", "kyubi-fins", "--example", "fins_smoke_fixture"]]
-simulator_command = ["{root}/target/debug/examples/fins_smoke_fixture{suffix}"]
+simulator_command = ["{root}/target/debug/examples/fins_smoke_fixture{suffix}", "127.0.0.1:{port}"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { "endpoint" = "{endpoint}", "transport" = "tcp", "acknowledge_insecure" = "true", "browse_ranges" = "DM0-2" }
 channels = [{ "protocol" = { "namespace" = "fins" }, "address" = "DM0", "encoding" = "bytes", "settings" = { "area" = "DM", "address" = "0", "bit" = "", "type" = "word" } }]

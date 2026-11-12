@@ -222,7 +222,10 @@ pub fn monitor_causes() -> Vec<u8> {
     .concat()
 }
 pub async fn start(mode: Mode) -> Server {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    start_at(mode, "127.0.0.1:0").await
+}
+pub async fn start_at(mode: Mode, address: &str) -> Server {
+    let listener = TcpListener::bind(address).await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let starts = Arc::new(AtomicUsize::new(0));
     let interrogations = Arc::new(AtomicUsize::new(0));

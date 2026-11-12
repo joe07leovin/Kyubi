@@ -7,3 +7,6 @@ minimum_values = 3
 build_seconds = 1200
 prepare_seconds = 600
 collector_ready_line = "Running; stop with"
+
+outage_seconds = 4
+outage_heartbeat_ms = 500

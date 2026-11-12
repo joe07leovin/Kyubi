@@ -46,6 +46,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid package inventory".into());
     }
     Ok(AdapterManifest {
+        outage_heartbeat_ms: None,
         format_version: CREDENTIAL_PACKAGE_VERSION,
         id: ID.into(),
         version: env!("CARGO_PKG_VERSION").into(),

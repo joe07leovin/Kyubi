@@ -196,7 +196,7 @@ async fn mutual_tls12_and_tls13_read_but_wrong_client_or_server_is_refused() {
         assert_eq!(refused.load(Ordering::SeqCst), 0);
         let (dir, mut native) = open(d.clone(), SourcePurpose::Collect).await;
         install(dir.path(), &wrong, &ca);
-        let events = until(&mut native, |e| matches!(e, WireEvent::Gap { .. })).await;
+        let events = until(&mut native, |e| matches!(e, WireEvent::Loss { .. })).await;
         assert!(
             !events
                 .iter()
@@ -206,7 +206,7 @@ async fn mutual_tls12_and_tls13_read_but_wrong_client_or_server_is_refused() {
         assert!(refused.load(Ordering::SeqCst) > 0);
         let (dir, mut native) = open(d.clone(), SourcePurpose::Collect).await;
         install(dir.path(), &client, &other_ca);
-        let events = until(&mut native, |e| matches!(e, WireEvent::Gap { .. })).await;
+        let events = until(&mut native, |e| matches!(e, WireEvent::Loss { .. })).await;
         assert!(events.iter().any(|e| matches!(
             e,
             WireEvent::Notice {

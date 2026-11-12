@@ -52,7 +52,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "subscription_close_timeout_ms",
         "session_close_ms",
         "dead_session_ms",
-        "gap_heartbeat_s",
         "delivery_queue_max_mib",
         "delivery_queue_min_values",
         "delivery_queue_publish_margin",

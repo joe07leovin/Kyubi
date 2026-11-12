@@ -316,6 +316,7 @@ async fn probe(
                         .collect::<std::result::Result<BTreeSet<_>, _>>()?;
                     let observed = Arc::new(crate::ops_metrics::LinkMetrics::default());
                     let context = SourceContext {
+        lifecycle: None,
                         run: kyubi_core::RunId::new(0), last_seen: BTreeMap::new(), observer: observed.clone(),
                         log: kyubi_core::LogId::raw(edge.clone()), alarms: alarms.clone(),
                     };
@@ -450,9 +451,10 @@ pub(crate) fn command(
             } else {
                 None
             };
-            let source_policy: SourcePolicy =
+            let mut source_policy: SourcePolicy =
                 kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)
                     .map_err(anyhow::Error::new)?;
+            if let Some(interval)=package.manifest.outage_heartbeat_ms { source_policy.outage_heartbeat_ms=interval; }
             candidate.connections.push(InstalledConnection {
                 resource: package.manifest.resources,
                 id: id.clone(),

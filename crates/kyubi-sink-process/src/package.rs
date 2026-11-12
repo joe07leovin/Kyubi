@@ -32,6 +32,7 @@ pub fn manifest(
         return Err("Invalid artifact inventory".into());
     }
     Ok(AdapterManifest {
+        outage_heartbeat_ms: None,
         format_version: CREDENTIAL_PACKAGE_VERSION,
         id: setup.id.clone(),
         version: env!("CARGO_PKG_VERSION").into(),

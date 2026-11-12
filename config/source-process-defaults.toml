@@ -2,6 +2,7 @@
 # Times: milliseconds; sizes: bytes; channels/values: item counts; depth: nesting levels.
 interval_ms = 1000
 reconnect_ms = 1000
+outage_heartbeat_ms = 60000
 request_timeout_ms = 10000
 close_timeout_ms = 5000
 request_bytes = 262144

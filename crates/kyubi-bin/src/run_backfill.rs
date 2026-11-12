@@ -225,6 +225,7 @@ struct Pending {
     max_age: Duration,
     next: Option<SeqId>,
     open: BTreeMap<RecordRef, DataGap>,
+    waiting: HashMap<ChannelId, Vec<RecordRef>>,
     since: Option<SeqId>,
 }
 
@@ -262,10 +263,31 @@ impl Pending {
             };
             match envelope.record() {
                 Record::DataGap(gap) if self.wanted.contains(&gap.channel) => {
+                    if matches!(gap.cause,kyubi_core::GapCause::Disconnected|kyubi_core::GapCause::Silence) {
+                        self.waiting.entry(gap.channel).or_default().push(at.clone());
+                    }
                     self.open.insert(at, gap.clone());
                 }
+                Record::RawPayload(reading) if reading.late.is_none() && reading.source_quality.is_none_or(|quality|quality.class==kyubi_core::QualityClass::Good) => {
+                    // The sealed first returning value closes the outage window.
+                    // Keep the original gap reference; heartbeats never create jobs.
+                    if let Some(references) = self.waiting.remove(&reading.channel.id()) {
+                        for at in references {
+                            if let Some(gap) = self.open.get_mut(&at) {
+                                gap.detected_at = gap.detected_at.max(reading.t_wall);
+                            }
+                        }
+                    }
+                }
                 Record::GapRecovery(link) => {
-                    self.open.remove(&link.gap);
+                    if let Some(gap) = self.open.remove(&link.gap)
+                        && let Some(references) = self.waiting.get_mut(&gap.channel)
+                    {
+                        references.retain(|at| at != &link.gap);
+                        if references.is_empty() {
+                            self.waiting.remove(&gap.channel);
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -389,6 +411,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
         max_age: b.settings.plan.max_age,
         next: None,
         open: BTreeMap::new(),
+        waiting: HashMap::new(),
         since: b.since,
     };
     let mut sent: HashSet<RecordRef> = HashSet::new();
@@ -403,7 +426,7 @@ pub async fn run(b: DeviceBackfill, stop: CancellationToken) {
             let fresh: Vec<(RecordRef, DataGap)> = pending
                 .open
                 .iter()
-                .filter(|(at, _)| !sent.contains(*at))
+                .filter(|(at, gap)| !sent.contains(*at) && !pending.waiting.get(&gap.channel).is_some_and(|references| references.contains(*at)))
                 .map(|(at, gap)| (at.clone(), gap.clone()))
                 .collect();
             if !fresh.is_empty() {
@@ -794,4 +817,36 @@ mod tests {
         assert_eq!(stored.confirmed_keys(&candidates).await, candidates);
         wal.close().await.unwrap();
     }
+    #[tokio::test]
+    async fn an_outage_is_one_history_job_through_the_first_sealed_good_reading() {
+        let directory=tempfile::tempdir().unwrap();
+        let log=LogId::raw(EdgeId::new("history-outage").unwrap());
+        let config=WalConfig::builder(directory.path(),log.clone(),LogMode::Sealing,Arc::new(RecordingAlarms::new())).build().unwrap();
+        let mut writer=WalWriter::<Sealing>::open(config).await.unwrap();
+        let gap=DataGap {channel:channel().id(),cause:kyubi_core::GapCause::Disconnected,
+            last_seen:TimestampMs::new(100),detected_at:TimestampMs::new(200)};
+        writer.append(vec![Record::DataGap(gap.clone())]).await.unwrap();
+        let mut pending=Pending {policy:kyubi_core::configuration::RecoveryPolicy::default(),reader:writer.reader(),log,
+            wanted:HashSet::from([channel().id()]),max_age:Duration::from_secs(3600),next:Some(SeqId::FIRST),
+            open:BTreeMap::new(),waiting:HashMap::new(),since:None};
+        pending.advance(TimestampMs::new(500)).await;
+        assert_eq!(pending.waiting.len(),1,"no job while the channel is still down");
+        let mut bad=reading(600,600,1,None);bad.source_quality=Some(kyubi_core::SourceQuality {class:kyubi_core::QualityClass::Bad,native:Some(0)});
+        writer.append(vec![Record::RawPayload(bad)]).await.unwrap();
+        pending.advance(TimestampMs::new(700)).await;
+        assert_eq!(pending.waiting.len(),1,"bad readings cannot close an outage");
+        writer.append(vec![Record::RawPayload(reading(800,800,2,Some(LateDelivery::Backfill {
+            gap:RecordRef {log:pending.log.clone(),seq:SeqId::FIRST},
+        })))]).await.unwrap();
+        pending.advance(TimestampMs::new(900)).await;
+        assert_eq!(pending.waiting.len(),1,"historical deliveries cannot close a live outage");
+        writer.append(vec![Record::RawPayload(reading(1000,1000,2,None)),Record::RawPayload(reading(1100,1100,3,None))]).await.unwrap();
+        pending.advance(TimestampMs::new(1200)).await;
+        assert!(pending.waiting.is_empty());assert_eq!(pending.open.len(),1);
+        let (reference,job)=pending.open.first_key_value().unwrap();
+        assert_eq!(reference.seq,SeqId::FIRST);assert_eq!(job.last_seen,gap.last_seen);
+        assert_eq!(job.detected_at,TimestampMs::new(1000),"the first good reading closes the whole interval once");
+        writer.close().await.unwrap();
+    }
+
 }

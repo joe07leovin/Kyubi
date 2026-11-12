@@ -139,6 +139,7 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
                 .recovery,
                 interval_ms: ms(1),
                 reconnect_ms: ms(1),
+                outage_heartbeat_ms: ms(1),
                 request_timeout_ms: ms(3000),
                 close_timeout_ms: ms(1000),
                 request_bytes: nz(4096),
@@ -184,6 +185,7 @@ fn source_context() -> kyubi_core::adapter_capabilities::SourceContext {
         fn link(&self, _: kyubi_core::operations::LinkState) {}
     }
     kyubi_core::adapter_capabilities::SourceContext {
+        lifecycle: None,
         run: kyubi_core::RunId::new(7),
         last_seen: BTreeMap::new(),
         observer: Arc::new(Observe),
@@ -234,6 +236,9 @@ async fn source_diagnostics_use_host_scope_without_confusing_process_admission_w
     let mut events = source.run(Box::pin(async move {
         let _ = stopped.await;
     }));
+    assert!(
+        matches!(events.next().await.unwrap().unwrap(),SourceEvent::Gap(gap) if gap.cause==kyubi_core::GapCause::Disconnected)
+    );
     let connection = events.next().await.unwrap().unwrap_err();
     assert!(!connection.is_terminal());
     let overflow = events.next().await.unwrap().unwrap_err();
@@ -583,6 +588,7 @@ async fn capability_history_stall_does_not_serialize_the_live_session() {
         &factory,
         &definition,
         SourceContext {
+            lifecycle: None,
             run: RunId::new(7),
             last_seen: BTreeMap::new(),
             observer: Arc::new(Observe),
@@ -760,6 +766,7 @@ async fn source_port_drains_admitted_batch_before_shutdown_and_preserves_times()
         Polling {
             interval_ms: NonZeroU64::new(10).unwrap(),
             reconnect_ms: NonZeroU64::new(10).unwrap(),
+            outage_heartbeat_ms: NonZeroU64::new(10).unwrap(),
         },
     )
     .unwrap();
@@ -804,6 +811,7 @@ async fn source_port_rejects_bad_correlation_with_gap_and_terminal_error() {
         Polling {
             interval_ms: NonZeroU64::new(10).unwrap(),
             reconnect_ms: NonZeroU64::new(10).unwrap(),
+            outage_heartbeat_ms: NonZeroU64::new(10).unwrap(),
         },
     )
     .unwrap();
@@ -835,6 +843,7 @@ async fn source_port_cancels_stalled_read_without_a_spurious_configuration_error
         Polling {
             interval_ms: NonZeroU64::new(10).unwrap(),
             reconnect_ms: NonZeroU64::new(10).unwrap(),
+            outage_heartbeat_ms: NonZeroU64::new(10).unwrap(),
         },
     )
     .unwrap();
@@ -874,6 +883,7 @@ async fn source_port_reconnects_after_real_child_exit_and_keeps_gap_evidence() {
         Polling {
             interval_ms: NonZeroU64::new(10).unwrap(),
             reconnect_ms: NonZeroU64::new(10).unwrap(),
+            outage_heartbeat_ms: NonZeroU64::new(10).unwrap(),
         },
     )
     .unwrap();
@@ -905,10 +915,7 @@ async fn source_port_reconnects_after_real_child_exit_and_keeps_gap_evidence() {
     })
     .await
     .unwrap();
-    assert!(
-        gaps >= 2,
-        "disconnect and recovered span must both be visible"
-    );
+    assert_eq!(gaps, 1, "reconnect must not emit a second gap");
     assert!(errors >= 1);
     stop.send(()).unwrap();
     assert!(events.next().await.is_none());
@@ -936,6 +943,7 @@ async fn source_port_restart_emits_prior_reading_downtime_before_new_values() {
         Polling {
             interval_ms: NonZeroU64::new(10).unwrap(),
             reconnect_ms: NonZeroU64::new(10).unwrap(),
+            outage_heartbeat_ms: NonZeroU64::new(10).unwrap(),
         },
     )
     .unwrap()
@@ -1102,5 +1110,83 @@ async fn credentials_v2_cancelled_private_open_reaps_and_cannot_reuse_session() 
     );
     assert!(matches!(session.read().await, Err(Error::Phase)));
     drop(session);
+    reaped(&pool).await;
+}
+
+#[tokio::test]
+async fn repeated_source_loss_is_one_gap_then_bounded_heartbeats_and_one_recovery() {
+    use futures_util::StreamExt;
+    use kyubi_core::{
+        RunId, Source, SourceEvent,
+        source_lifecycle::{SourceHistory, SourceLifecycle, SourceTransition},
+    };
+    let Some((host, pool)) = fixture("capabilities-events-outage") else {
+        return;
+    };
+    let mut source = kyubi_source_process::ProcessSource::new(
+        host,
+        DeviceId::new("device-1").unwrap(),
+        settings(),
+        vec![selected()],
+        RunId::new(7),
+        kyubi_source_process::Polling {
+            interval_ms: 10.try_into().unwrap(),
+            reconnect_ms: 10.try_into().unwrap(),
+            outage_heartbeat_ms: 50.try_into().unwrap(),
+        },
+    )
+    .unwrap()
+    .with_lifecycle(Some(SourceLifecycle {
+        by: kyubi_core::ActorId::new("fixture").unwrap(),
+        device: DeviceId::new("device-1").unwrap(),
+        origin: kyubi_core::Hash32::from_bytes([1; 32]),
+        selected: kyubi_core::Hash32::from_bytes([2; 32]),
+        history: SourceHistory::Legacy,
+        at: kyubi_core::TimestampMs::new(0),
+        transition: SourceTransition::Opened,
+    }));
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let started = std::time::Instant::now();
+    let mut gaps = 0;
+    let mut beats = 0;
+    let mut recovered = 0;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(event) = events.next().await {
+            match event.unwrap() {
+                SourceEvent::Gap(gap) if gap.cause == kyubi_core::GapCause::Silence => gaps += 1,
+                SourceEvent::Gap(gap) => assert_eq!(gap.cause, kyubi_core::GapCause::Overflow),
+                SourceEvent::Lifecycle(event) => {
+                    event.validate().unwrap();
+                    match event.transition {
+                        SourceTransition::StillDown {
+                            cause, attempts, ..
+                        } => {
+                            assert_eq!(cause, kyubi_core::GapCause::Silence);
+                            assert!(attempts > 0);
+                            beats += 1;
+                        }
+                        SourceTransition::Recovered { .. } => recovered += 1,
+                        _ => panic!("unexpected transition"),
+                    }
+                }
+                SourceEvent::Reading(_) => break,
+                _ => panic!("unexpected event"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(gaps, 1);
+    assert!(beats > 0 && beats <= started.elapsed().as_millis() / 50 + 1);
+    assert_eq!(recovered, 1);
+    stop.send(()).unwrap();
+    while let Some(event) = events.next().await {
+        assert!(!matches!(event.unwrap(), SourceEvent::Lifecycle(_)));
+    }
+    drop(events);
     reaped(&pool).await;
 }

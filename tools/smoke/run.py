@@ -202,6 +202,7 @@ def install(case, variables, cli):
                       version=manifest["version"], digest=review["package"]["digest"], enabled=True,
                       settings=dict(adapter=manifest["id"], values=settings), channels=channels,
                       policy=tomllib.loads((ROOT / "config/source-process-defaults.toml").read_text()))
+    definition["policy"]["outage_heartbeat_ms"] = POLICY["outage_heartbeat_ms"]
     candidate = Path(variables["work"]) / (case["id"] + "-candidate.toml")
     template = ["connections", "template", candidate, "--adapter", manifest["id"],
                 "--version", manifest["version"], "--id", case["id"]]
@@ -228,15 +229,16 @@ def apply_candidate(document, path, cli):
     cli("connections", "apply", path, "--confirm", digest, "--trust-runtime")
 
 
-def start_simulator(case, variables, owned):
+def start_simulator(case, variables, owned, suffix="simulator"):
     if "simulator_command" not in case:
         return
     child = Owned(expand(case["simulator_command"], variables),
-                  Path(variables["work"]) / (case["id"] + "-simulator.log"))
+                  Path(variables["work"]) / (case["id"] + "-" + suffix + ".log"))
     owned.append(child)
     pattern = re.compile(case["ready_line"])
     match = wait(lambda: pattern.search(child.path.read_text(encoding="utf-8", errors="replace")), [child])
     variables.update(match.groupdict())
+    return child
 
 
 def rows(cli):
@@ -267,7 +269,7 @@ def reading_floor(snapshot, checkpoint, selected):
 
 def check_delivery(case, current, events):
     policy = case.get("duplicates", "reject")
-    if policy not in ("reject", "identical-state"):
+    if policy not in ("reject", "identical-state", "identical-evidence"):
         raise RuntimeError("unknown declared duplicate policy")
     seen = {}
     for event in events:
@@ -275,13 +277,15 @@ def check_delivery(case, current, events):
         if sequence in seen:
             if policy == "reject":
                 raise RuntimeError("duplicate consumed sequence across restart")
-            if "payload" not in event or event["payload"] != seen[sequence].get("payload"):
+            field="evidence" if policy=="identical-evidence" else "payload"
+            if event.get(field) is None or event[field] != seen[sequence].get(field):
                 raise RuntimeError("repeated state changed the sealed payload")
         else:
             seen[sequence] = event
     expected = [row["record"] for row in current if row["kind"] in case["consumed_kinds"]]
     if [seq for seq in seen if seq in expected] != expected:
         raise RuntimeError("consumed sequence is missing or reordered")
+    return dict(unique=len(seen),replayed=len(events)-len(seen),policy=policy)
 
 
 def execute(case, shape, variables):
@@ -307,6 +311,7 @@ def execute(case, shape, variables):
         environment = os.environ.copy()
         def cli(*args):
             return command([variables["binary"], "--config", str(config), *map(str, args)], env=environment)
+        simulations=[]
         for item in plan:
             with socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
@@ -315,7 +320,8 @@ def execute(case, shape, variables):
             cleanup.extend(expand(item.get("cleanup_commands", []), variables))
             for argv in expand(item.get("prepare_commands", []), variables):
                 command(argv, timeout=POLICY["prepare_seconds"])
-            start_simulator(item, variables, owned)
+            simulator=start_simulator(item, variables, owned)
+            simulations.append((item, dict(variables), simulator))
             install(item, variables, cli)
         minimum = case.get("minimum_values", POLICY["minimum_values"])
         first = None
@@ -349,6 +355,9 @@ def execute(case, shape, variables):
                         return False
                 return current
             current = wait(observed, [collector])
+            if turn == 0:
+                exercise_outages(simulations, cli, owned, collector)
+                current = wait(observed, [collector])
             collector.stop()
             cli("verify")
             if turn == 0:
@@ -363,13 +372,60 @@ def execute(case, shape, variables):
                 if downtime != Counter({name: 1 for name in names}):
                     raise RuntimeError(f"expected one downtime gap per channel, got {dict(downtime)}")
                 if "feed" in case:
-                    check_delivery(case, current, receipt_events(variables))
+                    evidence=check_delivery(case, current, receipt_events(variables))
+                    (Path(variables["work"])/"delivery-evidence.json").write_text(json.dumps(evidence),encoding="utf-8")
         check_failures(case, variables, cli, owned, environment)
     finally:
         for child in reversed(owned):
             child.stop()
         for argv in reversed(cleanup):
             command(argv)
+
+
+def exercise_outages(simulations, cli, owned, collector):
+    evidence=[]
+    for case, variables, simulator in simulations:
+        if not case.get("channels"):
+            continue
+        before=rows(cli)
+        baseline=max(row["record"] for row in before)
+        names={row["name"] for row in before if row["kind"]=="reading" and row["name"].startswith(case["id"]+"/")}
+        if len(names)!=len(case["channels"]):
+            raise RuntimeError("outage fixture could not identify its source channels")
+        simulator.stop()
+        def losses():
+            current=rows(cli)
+            return [row for row in current if row["record"]>baseline and row["kind"]=="gap" and row["name"] in names and row["cause"] in ("disconnected","silence")]
+        opened=wait(lambda: losses() or False,[collector])
+        since=min(row["time_ms"] for row in opened)
+        until=time.monotonic()+POLICY["outage_seconds"]
+        wait(lambda: time.monotonic()>=until,[collector])
+        snapshot=json.loads(cli("status","--json"))
+        source=next(item for item in snapshot["sources"] if item["device"]==case["id"])
+        if source.get("down_since_ms") is None:
+            raise RuntimeError("status lost the original outage time")
+        floor=max(row["record"] for row in rows(cli))
+        start_simulator(case, variables, owned, suffix="resumed-simulator")
+        def recovered():
+            current=rows(cli)
+            counts=fresh_counts(current,floor)
+            return current if all(counts[name]>=POLICY["minimum_values"] for name in names) else False
+        current=wait(recovered,[collector])
+        gaps=[row for row in current if row["record"]>baseline and row["kind"]=="gap" and row["name"] in names and row["cause"] in ("disconnected","silence")]
+        if Counter(row["name"] for row in gaps)!=Counter({name:1 for name in names}):
+            raise RuntimeError("one outage produced repeated or missing channel gaps")
+        reports=[row for row in current if row["record"]>baseline and row["kind"]=="other"]
+        beats=[row for row in reports if row["text"].startswith("source "+case["id"]+" still down since ")]
+        recoveries=[row for row in reports if row["text"].startswith("source "+case["id"]+" recovered ")]
+        if len(recoveries)!=1:
+            raise RuntimeError("outage did not produce exactly one recovered lifecycle record")
+        duration=recoveries[0]["time_ms"]-since
+        limit=duration//POLICY["outage_heartbeat_ms"]+1
+        if not beats or len(beats)>limit:
+            raise RuntimeError("source-wide outage heartbeats are missing or unbounded")
+        evidence.append(dict(source=case["id"],gaps=len(gaps),heartbeats=len(beats),limit=limit,recovered=1))
+    if evidence:
+        (Path(simulations[0][1]["work"])/"outage-evidence.json").write_text(json.dumps(evidence),encoding="utf-8")
 
 
 def check_failures(case, variables, cli, owned, environment):

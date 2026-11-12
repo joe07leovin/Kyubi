@@ -20,6 +20,8 @@ pub enum LinkState {
 pub trait LinkObserver: Send + Sync + std::fmt::Debug {
     /// Record an actual session event, independently of value changes.
     fn link(&self, state: LinkState);
+    /// Original host-observed outage time; cleared on a new reading.
+    fn outage_since(&self, _since: Option<TimestampMs>) {}
 }
 /// Optional publish acknowledgement observations; durations include client queuing/retries.
 pub trait PublishObserver: LinkObserver {
@@ -81,6 +83,8 @@ impl Rate {
 /// Cumulative source-delivered observations for one currently owned worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceStatus {
+    /// Host-observed beginning of the active outage, if any.
+    pub down_since: Option<TimestampMs>,
     /// Configured device identity.
     pub device: DeviceId,
     /// Opening raw sequence identifies this worker; new epoch resets its counters.

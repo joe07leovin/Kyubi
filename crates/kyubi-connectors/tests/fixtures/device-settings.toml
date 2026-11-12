@@ -71,7 +71,6 @@ reconnect = { initial_ms = 500, max_ms = 30000, jitter_percent = 50 }
 # dropped without a delete or close and replaced; its keep-alive runs every
 # third of it, whatever the publishing interval. At least 1000 (ADR 0013).
 timeouts = { connect_ms = 10000, session_ms = 30000, close_ms = 30000, session_close_ms = 5000, dead_session_ms = 15000 }
-gap_heartbeat_s = 60
 # Values held between the OPC UA library and the stream. When it is full,
 # values are dropped and an Overflow gap is recorded. Left out, it is sized
 # when the subscription is created, from the server's revised rates: four

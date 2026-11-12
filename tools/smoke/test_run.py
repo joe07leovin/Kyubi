@@ -64,6 +64,15 @@ class Contract(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "changed"):
             RUN["check_delivery"](case, rows, messages[:-1]+[{"sequence":1,"payload":[9]}])
 
+    def test_replay_preserves_metric_evidence_and_reports_ambiguity(self):
+        case={"consumed_kinds":["reading"],"duplicates":"identical-evidence"}
+        rows=[{"kind":"reading","record":1}]
+        messages=[{"sequence":1,"payload":[1],"evidence":[9]},{"sequence":1,"payload":[2],"evidence":[9]}]
+        self.assertEqual(RUN["check_delivery"](case,rows,messages),{"unique":1,"replayed":1,"policy":"identical-evidence"})
+        messages[1]["evidence"]=[8]
+        with self.assertRaisesRegex(RuntimeError,"changed"):
+            RUN["check_delivery"](case,rows,messages)
+
     def test_refresh_policy_cannot_hide_missing_or_reordered_new_records(self):
         case = {"consumed_kinds":["reading"], "duplicates":"identical-state"}
         rows = [{"kind":"reading","record":1}, {"kind":"reading","record":2}]

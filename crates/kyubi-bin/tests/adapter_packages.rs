@@ -14,6 +14,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
     let bytes = b"Inert fixture, never executable";
     fs::write(source.join("bridge.jar"), bytes).unwrap();
     let manifest = AdapterManifest {
+        outage_heartbeat_ms: None,
         performance: Some(
             serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
         ),

@@ -19,6 +19,8 @@ pub struct SourcePolicy {
     pub interval_ms: NonZeroU64,
     /// Reconnect delay, ms.
     pub reconnect_ms: NonZeroU64,
+    /// Source-wide still-down evidence interval, milliseconds.
+    pub outage_heartbeat_ms: NonZeroU64,
     /// One request exchange deadline, ms.
     pub request_timeout_ms: NonZeroU64,
     /// Child close/exit deadline, ms.
@@ -58,6 +60,7 @@ impl SourcePolicy {
         .any(|n| n.get() > admission.max_capacity.get())
             || [
                 self.reconnect_ms,
+                self.outage_heartbeat_ms,
                 self.request_timeout_ms,
                 self.close_timeout_ms,
             ]

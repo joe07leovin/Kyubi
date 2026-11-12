@@ -17,6 +17,9 @@ const SECURITY: &str = "kyubi-security";
 const CONFIG: &str = "kyubi-config";
 const INTEGRATION: &str = "kyubi-integration";
 const PROCESS: &str = "kyubi-process";
+const CONTEXT: &str = "kyubi-context";
+const BENCH: &str = "kyubi-context-bench";
+const SINK: &str = "kyubi-sink-process";
 const COMMAND: &str = "kyubi-command";
 const NEW: [&str; 4] = [
     "kyubi-opcua-common",
@@ -36,6 +39,9 @@ const ADAPTERS: &[&str] = &[
     "kyubi-mapping-xlsx",
     "kyubi-mqtt",
     "kyubi-tui",
+    "kyubi-fins",
+    "kyubi-iec104",
+    "kyubi-kafka",
 ];
 
 /// Crates core must never pull in, directly or transitively.
@@ -138,6 +144,9 @@ fn workspace_has_the_expected_crates() {
             &CONFIG,
             &INTEGRATION,
             &PROCESS,
+            &CONTEXT,
+            &BENCH,
+            &SINK,
         ])
         .chain(NEW.iter())
         .map(|s| s.to_string())
@@ -175,7 +184,23 @@ fn onboarding_application_depends_only_on_core() {
 fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
     let meta = metadata();
     let workspace = workspace_packages(&meta);
-    assert!(normal_workspace_deps(workspace[PROCESS], &workspace).is_empty());
+    assert_eq!(
+        normal_workspace_deps(workspace[PROCESS], &workspace),
+        BTreeSet::from([FS.to_owned()])
+    );
+    assert_eq!(
+        normal_workspace_deps(workspace[CONTEXT], &workspace),
+        BTreeSet::from([CORE.to_owned()])
+    );
+    assert_eq!(
+        normal_workspace_deps(workspace[SINK], &workspace),
+        BTreeSet::from([
+            CORE.to_owned(),
+            FS.to_owned(),
+            PROCESS.to_owned(),
+            "kyubi-wal".to_owned()
+        ])
+    );
 }
 
 #[test]
@@ -204,6 +229,24 @@ fn adapters_depend_only_on_core_and_the_leaf_filesystem_utility() {
         if adapter == "kyubi-source-process" {
             allowed.insert(PROCESS.into());
         }
+        if matches!(
+            adapter,
+            "kyubi-mapping-csv" | "kyubi-mapping-xlsx" | "kyubi-mqtt" | "kyubi-tui"
+        ) {
+            allowed.insert(CONTEXT.into());
+        }
+        if adapter == "kyubi-mqtt" {
+            allowed.extend([PROCESS.into(), SINK.into()]);
+        }
+        if matches!(adapter, "kyubi-fins" | "kyubi-iec104") {
+            allowed.extend(["kyubi-source-process".into(), FS.into()]);
+        }
+        if adapter == "kyubi-iec104" {
+            allowed.insert(SECURITY.into());
+        }
+        if adapter == "kyubi-kafka" {
+            allowed.insert(SINK.into());
+        }
         assert!(
             deps.is_subset(&allowed),
             "{adapter} may depend only on {CORE}, found {deps:?}"
@@ -227,7 +270,7 @@ fn core_pulls_in_no_runtime_io_or_protocol_crate() {
 fn only_bin_depends_on_anyhow() {
     let meta = metadata();
     for package in meta.workspace_packages() {
-        if matches!(package.name.as_str(), BIN | "kyubi-gateway") {
+        if matches!(package.name.as_str(), BIN | "kyubi-gateway" | BENCH) {
             continue;
         }
         let uses_anyhow = package

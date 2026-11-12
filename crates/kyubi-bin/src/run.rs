@@ -576,6 +576,7 @@ impl SourceFactory {
                 id.clone(),
                 channels.iter().map(SourceChannel::id),
             ));
+            let by = kyubi_core::ActorId::new("run")?;
             let context = self.clone();
             let observed = state.clone();
             workers.push(crate::run_sources::Worker {id,origin,selected,state,launch:Box::new(move |stop,run,floor|Box::pin(async move {
@@ -589,6 +590,11 @@ impl SourceFactory {
                 // creating a Source does not start a process or device intake.
                 let packages=context.packages.clone();
                 let source_context=kyubi_core::adapter_capabilities::SourceContext {
+                    lifecycle:Some(kyubi_core::source_lifecycle::SourceLifecycle {
+                        by, device:observed.id.clone(),origin,selected,
+                        history:floor.map(|seq|kyubi_core::source_lifecycle::SourceHistory::Since(kyubi_core::RecordRef {log:LogId::raw(context.edge.clone()),seq})).unwrap_or(kyubi_core::source_lifecycle::SourceHistory::Legacy),
+                        at:crate::log_view::now(),transition:kyubi_core::source_lifecycle::SourceTransition::Opened,
+                    }),
                     run,last_seen:earlier.into_iter().collect(),observer:observed.clone(),
                     log:LogId::raw(context.edge.clone()),alarms:context.sink.clone(),
                 };
@@ -621,6 +627,7 @@ impl SourceFactory {
     }
 }
 
+
 async fn feed<S: Source + 'static>(
     mut source: S,
     state: Arc<DeviceState>,
@@ -634,13 +641,25 @@ async fn feed<S: Source + 'static>(
         () = stop.cancelled() => return FeedOutcome::Done,
         result = source.connect() => result,
     };
-    if let Err(e) = connected {
-        if e.is_terminal() {
-            return terminal(&state, &log, alarms.as_ref(), e);
+    let initial_terminal = match connected {
+        Err(error) if error.is_terminal() => {
+            state.fail();
+            Some(error)
         }
-        tracing::error!(device = %state.id, "{:#}", anyhow::Error::new(e));
-    }
-    let mut events = source.run(Box::pin(stop.cancelled_owned()));
+        Err(error) => {
+            tracing::error!(device=%state.id,"{:#}",anyhow::Error::new(error));
+            None
+        }
+        Ok(()) => None,
+    };
+    // Drain the source's first-loss evidence even when its first open failed terminally.
+    // A ready shutdown forbids another connection attempt.
+    let shutdown: kyubi_core::BoxFuture<'static, ()> = if initial_terminal.is_some() {
+        Box::pin(std::future::ready(()))
+    } else {
+        Box::pin(stop.cancelled_owned())
+    };
+    let mut events = source.run(shutdown);
     while let Some(item) = poll_fn(|cx| Pin::new(&mut events).poll_next(cx)).await {
         match item {
             Ok(mut event) => {
@@ -681,7 +700,10 @@ async fn feed<S: Source + 'static>(
             Err(e) => tracing::error!(device = %state.id, "{:#}", anyhow::Error::new(e)),
         }
     }
-    FeedOutcome::Done
+    match initial_terminal {
+        Some(error) => terminal(&state, &log, alarms.as_ref(), error),
+        None => FeedOutcome::Done,
+    }
 }
 
 /// Handles a terminal device failure at once: marks the device failed for the
@@ -1592,6 +1614,48 @@ mod tests {
         let failure = feeder_failure(handle.await).expect("a panic is a failure");
         assert!(failure.contains("a device task failed"), "{failure}");
     }
+    #[tokio::test]
+    async fn terminal_open_drains_first_loss_before_failing_without_reconnecting() {
+        let device = DeviceId::new("fixture").unwrap();
+        let channel = kyubi_core::adapter_source::WireChannel {
+            protocol: kyubi_core::adapter_source::WireProtocol {
+                namespace: "fixture".into(),
+            },
+            address: "point".into(),
+            encoding: "bytes".into(),
+            settings: Default::default(),
+        }
+        .source_channel(&device)
+        .unwrap();
+        let gap = kyubi_core::DataGap {
+            channel: channel.id(),
+            cause: GapCause::Disconnected,
+            last_seen: TimestampMs::new(1),
+            detected_at: TimestampMs::new(2),
+        };
+        let state = Arc::new(DeviceState::new(device));
+        let (to_log, mut logged) = mpsc::channel(2);
+        let outcome = feed(
+            kyubi_core::testing::FakeSource::new(
+                vec![channel],
+                vec![
+                    kyubi_core::testing::FakeEvent::AwaitShutdown,
+                    kyubi_core::testing::FakeEvent::Gap(gap.clone()),
+                ],
+            )
+            .failing_connect_terminal("fixture refusal"),
+            state.clone(),
+            to_log,
+            CancellationToken::new(),
+            LogId::raw(EdgeId::new("fixture").unwrap()),
+            Arc::new(kyubi_core::testing::RecordingAlarms::default()),
+        )
+        .await;
+        assert!(matches!(outcome, FeedOutcome::Terminal(_)));
+        assert_eq!(state.word(), "failed");
+        assert_eq!(logged.try_recv().unwrap(), Record::DataGap(gap));
+    }
+
 }
 
 #[cfg(test)]

@@ -22,6 +22,20 @@ pub enum SourceTransition {
     Closed(RecordRef),
     /// The worker failed; existing evidence must no longer authorize commands.
     Failed(RecordRef),
+    /// Bounded source-wide evidence while its original loss remains open.
+    StillDown {
+        /// First observed loss cause, unchanged by retries.
+        cause: crate::GapCause,
+        /// Original loss time.
+        since: TimestampMs,
+        /// Attempts observed in this outage.
+        attempts: u64,
+    },
+    /// Every selected channel has returned; each gap closed on its first good reading.
+    Recovered {
+        /// Original loss time.
+        since: TimestampMs,
+    },
 }
 /// Earliest safe history/dedupe context after an origin change.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -56,7 +70,9 @@ impl SourceLifecycle {
     pub fn validate(&self) -> Result<(), ValueError> {
         let valid =
             |s: &str| !s.trim().is_empty() && s.len() <= 128 && !s.chars().any(char::is_control);
-        if matches!(&self.history,SourceHistory::Since(r) if r.log.kind!=LogKind::Raw)
+        if matches!(&self.transition,SourceTransition::StillDown {cause,since,attempts} if !matches!(cause,crate::GapCause::Disconnected|crate::GapCause::Silence) || *attempts==0 || *since>self.at)
+            || matches!(&self.transition,SourceTransition::Recovered {since} if *since>self.at)
+            || matches!(&self.history,SourceHistory::Since(r) if r.log.kind!=LogKind::Raw)
             || !valid(self.by.as_str())
             || !valid(self.device.as_str())
             || matches!(&self.transition,SourceTransition::Closed(r)|SourceTransition::Failed(r) if r.log.kind!=LogKind::Raw)
@@ -95,6 +111,16 @@ impl SourceLifecycle {
                 e.u8(3);
                 r.encode(e);
             }
+            SourceTransition::StillDown {
+                cause,
+                since,
+                attempts,
+            } => {
+                e.u8(4).u8(cause.code()).i64(since.get()).u64(*attempts);
+            }
+            SourceTransition::Recovered { since } => {
+                e.u8(5).i64(since.get());
+            }
         }
     }
     pub(crate) fn decode(d: &mut Decoder<'_>) -> Result<Self, DecodeError> {
@@ -118,6 +144,20 @@ impl SourceLifecycle {
             1 => SourceTransition::Opened,
             2 => SourceTransition::Closed(RecordRef::decode(d)?),
             3 => SourceTransition::Failed(RecordRef::decode(d)?),
+            4 => SourceTransition::StillDown {
+                cause: {
+                    let code = d.u8()?;
+                    crate::GapCause::from_code(code).ok_or(DecodeError::UnknownCode {
+                        field: "outage cause",
+                        code,
+                    })?
+                },
+                since: TimestampMs::new(d.i64()?),
+                attempts: d.u64()?,
+            },
+            5 => SourceTransition::Recovered {
+                since: TimestampMs::new(d.i64()?),
+            },
             n => {
                 return Err(DecodeError::UnknownCode {
                     field: "source transition",
@@ -140,6 +180,28 @@ impl SourceLifecycle {
 }
 impl std::fmt::Display for SourceLifecycle {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.transition {
+            SourceTransition::StillDown {
+                since, attempts, ..
+            } => {
+                return write!(
+                    f,
+                    "source {} still down since {} ({} attempts)",
+                    self.device,
+                    since.get(),
+                    attempts
+                );
+            }
+            SourceTransition::Recovered { since } => {
+                return write!(
+                    f,
+                    "source {} recovered (down since {})",
+                    self.device,
+                    since.get()
+                );
+            }
+            _ => {}
+        }
         write!(
             f,
             "source {} {:?}; origin {}, snapshot {}",

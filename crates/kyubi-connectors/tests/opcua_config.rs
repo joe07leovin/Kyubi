@@ -136,7 +136,6 @@ identity = { kind = "username", username = "env:OPCUA_USERNAME", password = "env
 pki_dir = "/var/lib/kyubi/pki/plc-salts-01"
 publishing_interval_ms = 1000
 reconnect = { initial_ms = 500, max_ms = 30000 }
-gap_heartbeat_s = 60
 browse = { root = "i=85", max_depth = 10, max_nodes = 10000 }
 
 [[opcua.device.channel]]
@@ -261,7 +260,6 @@ fn defaults_follow_adr_0008() {
     assert_eq!(device.reconnect.initial, Duration::from_millis(500));
     assert_eq!(device.reconnect.max, Duration::from_secs(30));
     assert_eq!(device.reconnect.jitter, Jitter::percent(50).unwrap());
-    assert_eq!(device.gap_heartbeat, Duration::from_secs(60));
     assert_eq!(device.timeouts.connect, Duration::from_secs(10));
     assert_eq!(device.timeouts.session, Duration::from_secs(30));
     assert_eq!(device.timeouts.close, Duration::from_secs(30));
@@ -758,7 +756,6 @@ fn zero_intervals_counts_and_limits_are_refused() {
         ("publishing_interval_ms = 0", "publishing_interval_ms"),
         ("subscription_lifetime_s = 0", "subscription_lifetime_s"),
         ("reconnect = { initial_ms = 0 }", "reconnect.initial_ms"),
-        ("gap_heartbeat_s = 0", "gap_heartbeat_s"),
         ("timeouts = { connect_ms = 0 }", "timeouts.connect_ms"),
         ("timeouts = { session_ms = 0 }", "timeouts.session_ms"),
         ("timeouts = { close_ms = 0 }", "timeouts.close_ms"),
@@ -889,7 +886,6 @@ fn the_builder_applies_the_same_rules() {
         .user("test:user", "test:password")
         .publishing_interval(Duration::from_millis(250))
         .reconnect(Duration::from_millis(100), Duration::from_secs(5))
-        .gap_heartbeat_secs(30)
         .channel("nsu=urn:plc-1;s=Level", PayloadEncoding::F32Be)
         .build()
         .unwrap();

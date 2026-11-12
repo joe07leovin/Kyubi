@@ -36,7 +36,6 @@ fn device(proxy: &RecordingProxy) -> OpcUaDevice {
     let mut builder = OpcUaDevice::builder("opc-plc", proxy.url())
         .publishing_interval(Duration::from_millis(250))
         .reconnect(Duration::from_millis(200), Duration::from_secs(1))
-        .gap_heartbeat_secs(1)
         .timeouts(
             Duration::from_secs(10),
             Duration::from_secs(10),
@@ -133,7 +132,7 @@ fn check_outage(
             .filter(|g| g.detected_at >= from)
             .collect();
         assert!(
-            gaps.len() >= at_least,
+            gaps.len() == at_least,
             "{node}: {} Disconnected gaps, wanted {at_least}:\n{}",
             gaps.len(),
             summary(seen)
@@ -189,10 +188,10 @@ async fn a_network_cut_is_gaps_then_the_same_session_again() {
     );
     // The first gap, two or more repeats (1 s heartbeat, 3.5 s down), and
     // the closing one.
-    for closing in check_outage(&seen, &device, cut_at, 4) {
+    for closing in check_outage(&seen, &device, cut_at, 1) {
         assert!(
-            closing.detected_at >= restored_at,
-            "closing gap before the network was back"
+            closing.detected_at <= restored_at,
+            "loss report must precede recovery"
         );
     }
     // The session was reactivated, not recreated: one CreateSession, a
@@ -228,7 +227,6 @@ async fn silently_dropped_packets_are_gaps_then_a_new_session() {
     let mut builder = OpcUaDevice::builder("opc-plc", proxy.url())
         .publishing_interval(Duration::from_millis(250))
         .reconnect(Duration::from_millis(200), Duration::from_secs(1))
-        .gap_heartbeat_secs(1)
         .timeouts(connect, Duration::from_secs(10), Duration::from_secs(2));
     for (node, encoding) in NODES {
         builder = builder.channel(plc_node(node), encoding);
@@ -321,7 +319,6 @@ async fn a_dead_session_is_dropped_within_15_s_without_a_delete() {
     let mut builder = OpcUaDevice::builder("opc-plc", proxy.url())
         .publishing_interval(Duration::from_secs(1))
         .reconnect(Duration::from_millis(200), Duration::from_secs(1))
-        .gap_heartbeat_secs(1)
         .timeouts(Duration::from_secs(3), Duration::from_secs(10), close);
     for (node, encoding) in NODES {
         builder = builder.channel(plc_node(node), encoding);
@@ -429,7 +426,6 @@ async fn a_subscription_the_server_ended_is_replaced_on_the_same_session() {
         .publishing_interval(Duration::from_millis(100))
         .subscription_lifetime_secs(1)
         .reconnect(Duration::from_millis(200), Duration::from_secs(1))
-        .gap_heartbeat_secs(1)
         .timeouts(
             Duration::from_secs(10),
             Duration::from_secs(10),
@@ -531,7 +527,7 @@ async fn a_server_restart_rebuilds_the_subscription_by_namespace_uri() {
     // again by the time the new items report.) At least the first gap and
     // the closing one: a restart can take as little as the 1 s heartbeat,
     // so a repeat is not certain here (the cut test checks repeats).
-    check_outage(&seen, &device, lost_at, 2);
+    check_outage(&seen, &device, lost_at, 1);
     // A new session: the old subscription is dropped, the namespace array
     // read again, and the subscription and items created afresh.
     let requests = proxy.requests();
@@ -596,7 +592,7 @@ async fn the_watchdog_recovers_a_reactivated_session_that_does_not_publish() {
         "{}",
         summary(&seen)
     );
-    let closing = check_outage(&seen, &device, cut_at, 4);
+    let closing = check_outage(&seen, &device, cut_at, 1);
     for ((node, _), closing) in NODES.iter().zip(closing) {
         // Nothing came after the reconnect until the watchdog stepped in:
         // a Silence gap for the channel, after its closing gap.

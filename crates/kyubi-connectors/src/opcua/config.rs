@@ -133,8 +133,6 @@ pub struct OpcUaDevice {
     pub reconnect: Reconnect,
     /// How long connecting, waiting for the session and closing may take.
     pub timeouts: Timeouts,
-    /// While disconnected, a further gap per channel this often.
-    pub gap_heartbeat: Duration,
     /// Values held between the library and the device's stream. When it is
     /// full, values are dropped and an `Overflow` gap is recorded.
     pub delivery_queue_size: DeliveryQueueSize,
@@ -746,8 +744,6 @@ struct RawDevice {
     reconnect: RawReconnect,
     #[serde(default)]
     timeouts: RawTimeouts,
-    #[serde(default = "defaults::gap_heartbeat_s")]
-    gap_heartbeat_s: u64,
     delivery_queue_size: Option<u32>,
     #[serde(default = "defaults::delivery_queue_max_mib")]
     delivery_queue_max_mib: u64,
@@ -928,9 +924,6 @@ mod defaults {
     pub(super) fn reconnect_jitter_percent() -> u8 {
         declared::RECONNECT_JITTER_PERCENT
     }
-    pub(super) fn gap_heartbeat_s() -> u64 {
-        declared::GAP_HEARTBEAT_S
-    }
     /// Each connect attempt, and creating a subscription: on a network that
     /// drops packets silently, an attempt that gets no answer is given up
     /// after this, and a session that does not answer is replaced (ADR
@@ -1062,11 +1055,6 @@ impl RawDevice {
         self.read_limits
             .probe_interval(timeouts.dead_session)
             .map_err(|reason| at(Problem::ReadLimits { reason }))?;
-        if self.gap_heartbeat_s == 0 {
-            return Err(at(Problem::Zero {
-                field: "gap_heartbeat_s",
-            }));
-        }
         let browse = Browse {
             root: node(&self.browse.root, "browse.root").map_err(at)?,
             max_depth: non_zero(self.browse.max_depth, "browse.max_depth").map_err(at)?,
@@ -1129,7 +1117,6 @@ impl RawDevice {
             subscription_lifetime_count,
             reconnect,
             timeouts,
-            gap_heartbeat: Duration::from_secs(self.gap_heartbeat_s),
             delivery_queue_size,
             delivery_queue_policy,
             delivery_queue_max_bytes,
@@ -1410,7 +1397,6 @@ impl OpcUaDevice {
                 subscription_lifetime_s: defaults::subscription_lifetime_s(),
                 reconnect: RawReconnect::default(),
                 timeouts: RawTimeouts::default(),
-                gap_heartbeat_s: defaults::gap_heartbeat_s(),
                 delivery_queue_size: None,
                 delivery_queue_max_mib: defaults::delivery_queue_max_mib(),
                 delivery_queue_min_values: defaults::delivery_queue_min_values(),
@@ -1594,12 +1580,6 @@ impl OpcUaDeviceBuilder {
     /// Sets positive publishes' worth of delivery buffering.
     pub fn delivery_queue_publish_margin(mut self, publishes: usize) -> Self {
         self.raw.delivery_queue_publish_margin = publishes;
-        self
-    }
-
-    /// Sets the gap heartbeat, in whole seconds.
-    pub fn gap_heartbeat_secs(mut self, secs: u64) -> Self {
-        self.raw.gap_heartbeat_s = secs;
         self
     }
 

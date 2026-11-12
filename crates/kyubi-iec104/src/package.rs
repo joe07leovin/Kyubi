@@ -48,6 +48,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid artifact inventory".into());
     }
     Ok(AdapterManifest {
+        outage_heartbeat_ms: None,
         format_version: PACKAGE_VERSION,
         id: ID.into(),
         version: env!("CARGO_PKG_VERSION").into(),
@@ -178,8 +179,7 @@ struct Active {
     endpoint: usize,
     retry: Instant,
     pending: VecDeque<WireEvent>,
-    last_seen: BTreeMap<String, i64>,
-    opened: i64,
+
     stopping: bool,
     finished: bool,
     discovery: Option<Vec<DiscoveredChannel>>,
@@ -200,8 +200,7 @@ impl Active {
             endpoint: 0,
             retry: Instant::now(),
             pending: VecDeque::new(),
-            last_seen: BTreeMap::new(),
-            opened: tls::now(),
+
             stopping: false,
             finished: false,
             discovery: None,
@@ -216,19 +215,9 @@ impl Active {
         );
     }
     fn gaps(&mut self, cause: GapCause) {
-        let detected = tls::now();
-        self.pending.extend(self.channels.iter().map(|c| {
-            WireEvent::Gap {
-                channel: c.clone(),
-                cause: cause.code(),
-                last_seen_ms: self
-                    .last_seen
-                    .get(&c.address)
-                    .copied()
-                    .unwrap_or(self.opened),
-                detected_at_ms: detected,
-            }
-        }));
+        self.pending.push_back(WireEvent::Loss {
+            cause: cause.code(),
+        });
     }
     fn lost(&mut self, cause: GapCause) {
         self.link = None;
@@ -252,7 +241,7 @@ impl Active {
                         .get(&format!("{}/{}", object.casdu, object.ioa))
                     {
                         let channel = self.channels[*index].clone();
-                        self.last_seen.insert(channel.address.clone(), tls::now());
+
                         self.pending.push_back(WireEvent::Reading {
                             selected: channel.clone(),
                             sample: WireSample {

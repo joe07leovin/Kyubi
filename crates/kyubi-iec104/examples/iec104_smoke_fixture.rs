@@ -3,7 +3,10 @@
 mod support;
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    let server = support::start(support::Mode::UntimedLive).await;
+    let address = std::env::args()
+        .nth(1)
+        .ok_or(std::io::ErrorKind::InvalidInput)?;
+    let server = support::start_at(support::Mode::UntimedLive, &address).await;
     println!("READY {}", server.address);
     use std::io::Write as _;
     std::io::stdout().flush()?;

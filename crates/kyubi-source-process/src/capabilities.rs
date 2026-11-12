@@ -143,8 +143,10 @@ impl SourceFactory for Factory {
                 Polling {
                     interval_ms: connection.policy.interval_ms,
                     reconnect_ms: connection.policy.reconnect_ms,
+                    outage_heartbeat_ms: connection.policy.outage_heartbeat_ms,
                 },
             )?
+            .with_lifecycle(context.lifecycle)
             .with_last_seen(context.last_seen)?
             .with_link_observer(context.observer)
             .with_alarms(context.log, context.alarms),

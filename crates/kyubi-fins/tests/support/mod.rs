@@ -190,6 +190,9 @@ async fn tcp_session(mut stream: TcpStream, state: Arc<State>) -> std::io::Resul
     }
 }
 pub async fn start(tcp: bool, fault: Fault, after: usize) -> Server {
+    start_at(tcp, fault, after, "127.0.0.1:0").await
+}
+pub async fn start_at(tcp: bool, fault: Fault, after: usize, address: &str) -> Server {
     let state = Arc::new(State {
         reads: Mutex::new(Vec::new()),
         commands: Mutex::new(Vec::new()),
@@ -199,7 +202,7 @@ pub async fn start(tcp: bool, fault: Fault, after: usize) -> Server {
     });
     let shared = state.clone();
     let (address, task) = if tcp {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = TcpListener::bind(address).await.unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let task = tokio::spawn(async move {
             let mut children = tokio::task::JoinSet::new();
@@ -212,7 +215,7 @@ pub async fn start(tcp: bool, fault: Fault, after: usize) -> Server {
         });
         (address, task)
     } else {
-        let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let socket = UdpSocket::bind(address).await.unwrap();
         let address = socket.local_addr().unwrap().to_string();
         let task = tokio::spawn(async move {
             let mut buffer = [0; 2013];

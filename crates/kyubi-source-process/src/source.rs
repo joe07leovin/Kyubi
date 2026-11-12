@@ -11,6 +11,7 @@ use kyubi_core::{
 use std::{
     collections::{BTreeMap, VecDeque},
     num::NonZeroU64,
+    sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::time::Instant;
@@ -22,6 +23,8 @@ pub struct Polling {
     pub interval_ms: NonZeroU64,
     /// Delay before reconnect after transient failure or exhausted admission, milliseconds.
     pub reconnect_ms: NonZeroU64,
+    /// Shared source-wide outage evidence interval, milliseconds.
+    pub outage_heartbeat_ms: NonZeroU64,
 }
 
 /// Existing Source port implemented by a reviewed read-only installed process.
@@ -37,6 +40,7 @@ pub struct ProcessSource {
     mono: Instant,
     started: TimestampMs,
     prior: BTreeMap<ChannelId, TimestampMs>,
+    lifecycle: Option<kyubi_core::source_lifecycle::SourceLifecycle>,
     observer: Option<std::sync::Arc<dyn kyubi_core::operations::LinkObserver>>,
     alarms: Option<(kyubi_core::LogId, std::sync::Arc<dyn kyubi_core::AlarmSink>)>,
 }
@@ -95,13 +99,17 @@ impl ProcessSource {
             .map_err(|_| failure(Error::Configuration))?;
         if wires.is_empty()
             || wires.len() > host.limits.channels.get()
-            || [polling.interval_ms, polling.reconnect_ms]
-                .iter()
-                .any(|duration| {
-                    Instant::now()
-                        .checked_add(Duration::from_millis(duration.get()))
-                        .is_none()
-                })
+            || [
+                polling.interval_ms,
+                polling.reconnect_ms,
+                polling.outage_heartbeat_ms,
+            ]
+            .iter()
+            .any(|duration| {
+                Instant::now()
+                    .checked_add(Duration::from_millis(duration.get()))
+                    .is_none()
+            })
         {
             return Err(failure(Error::Configuration));
         }
@@ -132,6 +140,7 @@ impl ProcessSource {
             started: wall()?,
             prior: BTreeMap::new(),
             observer: None,
+            lifecycle: None,
             alarms: None,
         })
     }
@@ -149,6 +158,15 @@ impl ProcessSource {
         self.prior = prior;
         Ok(self)
     }
+    /// Bind lifecycle evidence to host-captured provenance, never package data.
+    pub fn with_lifecycle(
+        mut self,
+        lifecycle: Option<kyubi_core::source_lifecycle::SourceLifecycle>,
+    ) -> Self {
+        self.lifecycle = lifecycle;
+        self
+    }
+
     /// Observe actual session health independently of changing values or historical gaps.
     pub fn with_link_observer(
         mut self,
@@ -257,27 +275,66 @@ struct Running<'a> {
     pending: VecDeque<Result<SourceEvent, SourceError>>,
     last_seen: BTreeMap<ChannelId, TimestampMs>,
     next: Instant,
-    disconnected: bool,
+    outages: Arc<Mutex<super::outage::Outages>>,
     stopping: bool,
     finished: bool,
 }
 impl Running<'_> {
+    fn elapsed(&self) -> u64 {
+        u64::try_from(self.source.mono.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+    fn lifecycle(
+        &mut self,
+        transition: kyubi_core::source_lifecycle::SourceTransition,
+    ) -> Result<(), SourceError> {
+        if let Some(mut event) = self.source.lifecycle.clone() {
+            event.at = wall()?;
+            event.transition = transition;
+            self.pending.push_back(Ok(SourceEvent::Lifecycle(event)));
+        }
+        Ok(())
+    }
     fn gaps(&mut self) -> Result<(), SourceError> {
         self.gaps_for(GapCause::Disconnected)
     }
     fn gaps_for(&mut self, cause: GapCause) -> Result<(), SourceError> {
         let detected_at = wall()?;
-        for channel in &self.source.channels {
-            self.pending.push_back(Ok(SourceEvent::Gap(DataGap {
-                channel: channel.id(),
-                cause,
-                last_seen: self
-                    .last_seen
-                    .get(&channel.id())
-                    .copied()
-                    .unwrap_or(self.source.started),
-                detected_at,
-            })));
+        if matches!(cause, GapCause::Disconnected | GapCause::Silence) {
+            let elapsed = self.elapsed();
+            let channels = self.source.channels.iter().map(|channel| {
+                (
+                    channel.id(),
+                    self.last_seen
+                        .get(&channel.id())
+                        .copied()
+                        .unwrap_or(self.source.started),
+                )
+            });
+            let (gaps, since) = {
+                let mut outages = self.outages.lock().map_err(|_| {
+                    SourceError::Configuration("source outage state unavailable".into())
+                })?;
+                let gaps = outages.loss(cause, detected_at, elapsed, channels);
+                (gaps, outages.since())
+            };
+            self.pending
+                .extend(gaps.into_iter().map(|gap| Ok(SourceEvent::Gap(gap))));
+            if let Some(observer) = &self.source.observer {
+                observer.outage_since(since);
+            }
+        } else {
+            for channel in &self.source.channels {
+                self.pending.push_back(Ok(SourceEvent::Gap(DataGap {
+                    channel: channel.id(),
+                    cause,
+                    last_seen: self
+                        .last_seen
+                        .get(&channel.id())
+                        .copied()
+                        .unwrap_or(self.source.started),
+                    detected_at,
+                })));
+            }
         }
         Ok(())
     }
@@ -286,9 +343,32 @@ impl Running<'_> {
         let at = wall()?;
         let nanos = u64::try_from(self.source.mono.elapsed().as_nanos())
             .map_err(|_| SourceError::Configuration("monotonic receive clock exhausted".into()))?;
+        let explicit_loss = batch.events.iter().any(|event| match event {
+            WireEvent::Loss { .. } => true,
+            WireEvent::Gap { cause, .. } => matches!(
+                GapCause::from_code(*cause),
+                Some(GapCause::Disconnected | GapCause::Silence)
+            ),
+            _ => false,
+        });
+        let mut loss_reported = false;
         for event in batch.events {
             match event {
+                WireEvent::Loss { cause } => {
+                    self.gaps_for(
+                        GapCause::from_code(cause).ok_or_else(|| failure(Error::Protocol))?,
+                    )?;
+                    loss_reported = true;
+                }
                 WireEvent::Notice { notice } => {
+                    if matches!(
+                        notice,
+                        kyubi_core::adapter_source::SourceNotice::ConnectionFailure {}
+                    ) && !explicit_loss
+                    {
+                        self.gaps()?;
+                        loss_reported = true;
+                    }
                     if let Some(error) = self.source.notice(notice) {
                         self.pending.push_back(Err(error));
                     }
@@ -304,6 +384,13 @@ impl Running<'_> {
                         .map_err(|_| failure(Error::Protocol))?;
                     let cause =
                         GapCause::from_code(cause).ok_or_else(|| failure(Error::Protocol))?;
+                    if matches!(cause, GapCause::Disconnected | GapCause::Silence) {
+                        if !loss_reported {
+                            self.gaps_for(cause)?;
+                            loss_reported = true;
+                        }
+                        continue;
+                    }
                     self.pending.push_back(Ok(SourceEvent::Gap(DataGap {
                         channel: channel.id(),
                         cause,
@@ -320,6 +407,25 @@ impl Running<'_> {
                         .source_channel(&self.source.device)
                         .map_err(|_| failure(Error::Protocol))?;
                     self.last_seen.insert(selected.id(), at);
+                    let transition = if sample.quality.is_none_or(|quality| {
+                        kyubi_core::QualityClass::from_code(quality)
+                            == Some(kyubi_core::QualityClass::Good)
+                    }) {
+                        self.outages
+                            .lock()
+                            .map_err(|_| {
+                                SourceError::Configuration("source outage state unavailable".into())
+                            })?
+                            .reading(selected.id())
+                    } else {
+                        None
+                    };
+                    if let Some(transition) = transition {
+                        self.lifecycle(transition)?;
+                        if let Some(observer) = &self.source.observer {
+                            observer.outage_since(None);
+                        }
+                    }
                     self.pending.push_back(Ok(SourceEvent::Reading(RawReading {
                         channel,
                         payload: sample.payload.into(),
@@ -341,26 +447,29 @@ impl Running<'_> {
             }
         }
         if batch.finished && (!self.stopping || batch.issue.is_some()) {
-            self.failed(failure(Error::Rejected(
-                batch.issue.unwrap_or(SourceFailure::Disconnected),
-            )));
+            self.fail(
+                failure(Error::Rejected(
+                    batch.issue.unwrap_or(SourceFailure::Disconnected),
+                )),
+                !loss_reported,
+            );
         }
         Ok(())
     }
     fn failed(&mut self, error: SourceError) {
+        self.fail(error, true);
+    }
+    fn fail(&mut self, error: SourceError, report_loss: bool) {
         self.source.link(if error.is_terminal() {
             kyubi_core::operations::LinkState::Failed
         } else {
             kyubi_core::operations::LinkState::Down
         });
         self.source.session = None;
-        if !self.disconnected
-            && let Err(clock) = self.gaps()
-        {
+        if report_loss && let Err(clock) = self.gaps() {
             self.pending.push_back(Err(clock));
             self.stopping = true;
         }
-        self.disconnected = true;
         self.stopping |= error.is_terminal();
         self.pending.push_back(Err(error));
         match later(self.source.polling.reconnect_ms) {
@@ -415,13 +524,20 @@ impl Source for ProcessSource {
     ) -> BoxStream<'_, Result<SourceEvent, SourceError>> {
         let disconnected = self.session.is_none();
         let prior = self.prior.clone();
+        let outages = Arc::new(Mutex::new(super::outage::Outages::new(
+            self.polling.outage_heartbeat_ms,
+        )));
+        let timer_outages = outages.clone();
+        let lifecycle = self.lifecycle.clone();
+        let mono = self.mono;
+        let interval = self.polling.outage_heartbeat_ms;
         let mut state = Running {
             source: self,
             shutdown,
             pending: VecDeque::new(),
             last_seen: prior,
             next: Instant::now(),
-            disconnected,
+            outages,
             stopping: false,
             finished: false,
         };
@@ -435,9 +551,8 @@ impl Source for ProcessSource {
             state.pending.push_back(Err(error));
             state.stopping = true;
         }
-        Box::pin(futures_util::stream::unfold(
-            state,
-            |mut state| async move {
+        let events: BoxStream<'_, Result<SourceEvent, SourceError>> = Box::pin(
+            futures_util::stream::unfold(state, |mut state| async move {
                 loop {
                     if let Some(event) = state.pending.pop_front() {
                         return Some((event, state));
@@ -501,15 +616,7 @@ impl Source for ProcessSource {
                                 state.failed(error);
                                 continue;
                             }
-                            Some(Ok(())) => {
-                                if state.disconnected
-                                    && let Err(error) = state.gaps()
-                                {
-                                    state.failed(error);
-                                    continue;
-                                }
-                                state.disconnected = false;
-                            }
+                            Some(Ok(())) => {}
                         }
                     }
                     let Some(session) = state.source.session.as_mut() else {
@@ -552,6 +659,42 @@ impl Source for ProcessSource {
                                 state.failed(error);
                             }
                         }
+                    }
+                }
+            }),
+        );
+        Box::pin(futures_util::stream::unfold(
+            (events, timer_outages, lifecycle),
+            move |(mut events, outages, lifecycle)| async move {
+                use futures_util::StreamExt;
+                loop {
+                    let due = match outages.lock() {
+                        Ok(state) => state
+                            .next()
+                            .and_then(|ms| mono.checked_add(Duration::from_millis(ms))),
+                        Err(_) => {
+                            return Some((
+                                Err(SourceError::Configuration(
+                                    "source outage state unavailable".into(),
+                                )),
+                                (events, outages.clone(), lifecycle),
+                            ));
+                        }
+                    };
+                    tokio::select! {
+                        ()=tokio::time::sleep_until(due.unwrap_or_else(||Instant::now()+Duration::from_millis(interval.get()))),if due.is_some()=>{
+                            let elapsed=u64::try_from(mono.elapsed().as_millis()).unwrap_or(u64::MAX);
+                            let transition=match outages.lock() {
+                                Ok(mut state)=>state.heartbeat(elapsed),
+                                Err(_)=>return Some((Err(SourceError::Configuration("source outage state unavailable".into())),(events,outages.clone(),lifecycle))),
+                            };
+                            if let (Some(transition),Some(mut event))=(transition,lifecycle.clone()) {
+                                match wall() { Ok(at)=>event.at=at,Err(error)=>return Some((Err(error),(events,outages,lifecycle))), }
+                                event.transition=transition;
+                                return Some((Ok(SourceEvent::Lifecycle(event)),(events,outages,lifecycle)));
+                            }
+                        },
+                        event=events.next()=>return event.map(|event|(event,(events,outages,lifecycle))),
                     }
                 }
             },

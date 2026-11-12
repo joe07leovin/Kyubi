@@ -31,6 +31,7 @@ pub(crate) struct DeviceState {
     pub received: std::sync::atomic::AtomicU64,
     pub payload_bytes: std::sync::atomic::AtomicU64,
     pub last_received: std::sync::atomic::AtomicI64,
+    pub down_since: std::sync::atomic::AtomicI64,
     link: AtomicU8,
     history_link: tokio::sync::watch::Sender<kyubi_core::operations::LinkState>,
     pub reconfiguring: AtomicBool,
@@ -47,6 +48,7 @@ impl DeviceState {
             received: Default::default(),
             payload_bytes: Default::default(),
             last_received: std::sync::atomic::AtomicI64::new(i64::MIN),
+            down_since: std::sync::atomic::AtomicI64::new(i64::MIN),
             link: AtomicU8::new(0),
             history_link: tokio::sync::watch::channel(
                 kyubi_core::operations::LinkState::Connecting,
@@ -478,6 +480,7 @@ async fn previous_source(
             }
             if let Record::SourceLifecycle(event) = row.record()
                 && &event.device == device
+                && !matches!(event.transition,SourceTransition::StillDown{..}|SourceTransition::Recovered{..})
             {
                 found = Some((
                     RecordRef {
@@ -491,6 +494,7 @@ async fn previous_source(
         if let Some((at, event)) = found {
             match &event.transition {
                 SourceTransition::Opened => return Ok(Some((at, event))),
+                SourceTransition::StillDown{..}|SourceTransition::Recovered{..} => {},
                 SourceTransition::Closed(opened) | SourceTransition::Failed(opened) => {
                     ensure!(&opened.log == reader.log(), "foreign source epoch");
                     let mut rows = reader.replay(opened.seq);
@@ -518,6 +522,7 @@ async fn previous_source(
 }
 
 impl kyubi_core::operations::LinkObserver for DeviceState {
+    fn outage_since(&self, since:Option<kyubi_core::TimestampMs>) { self.down_since.store(since.map_or(i64::MIN,kyubi_core::TimestampMs::get),Ordering::Release); }
     fn link(&self, state: kyubi_core::operations::LinkState) {
         kyubi_core::operations::LinkObserver::link(&self.metrics, state);
         self.history_link.send_replace(state);

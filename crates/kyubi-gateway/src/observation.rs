@@ -52,7 +52,13 @@ impl Observations {
             .reader
             .rows_since_blocking(self.cursor, Limit::new(self.rows.get())?)?;
         for row in &rows {
-            if let Record::SourceLifecycle(event) = row.record() {
+            if let Record::SourceLifecycle(event) = row.record()
+                && !matches!(
+                    event.transition,
+                    kyubi_core::source_lifecycle::SourceTransition::StillDown { .. }
+                        | kyubi_core::source_lifecycle::SourceTransition::Recovered { .. }
+                )
+            {
                 use kyubi_core::source_lifecycle::{SourceTransition, source_origin};
                 if config
                     .points
@@ -66,6 +72,8 @@ impl Observations {
                         })
                     });
                     match &event.transition {
+                        SourceTransition::StillDown { .. } | SourceTransition::Recovered { .. } => {
+                        }
                         SourceTransition::Opened => {
                             self.epochs.remove(&event.device);
                             if config.points.iter().any(|p| {
@@ -253,6 +261,25 @@ mod tests {
         }
         limited.refresh(&config).unwrap();
         assert_eq!(limited.latest[&target.id()].value, 42);
+        // Health pulses never create a new epoch or erase already sealed readback.
+        for transition in [
+            SourceTransition::StillDown {
+                cause: kyubi_core::GapCause::Disconnected,
+                since: TimestampMs::new(100),
+                attempts: 3,
+            },
+            SourceTransition::Recovered {
+                since: TimestampMs::new(100),
+            },
+        ] {
+            writer
+                .append(vec![event(correct, transition)])
+                .await
+                .unwrap();
+            writer.record_acked_head().await.unwrap();
+            view.refresh(&config).unwrap();
+            assert_eq!(view.latest[&target.id()].value, 42);
+        }
         // A gateway restart reconstructs the same binding from the raw chain.
         view = Observations::open(&config).unwrap();
         view.refresh(&config).unwrap();

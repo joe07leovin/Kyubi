@@ -139,6 +139,9 @@ pub struct AdapterManifest {
     /// Delivery contract and budgets, required only for sink packages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sink: Option<crate::adapter_sink::Declaration>,
+    /// Optional candidate-generation seed for the shared source outage policy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outage_heartbeat_ms: Option<std::num::NonZeroU64>,
     /// Required for signal packages at installation; absent for business packages.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub performance: Option<SourceRating>,

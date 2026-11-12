@@ -236,7 +236,6 @@ fn per_device_tuning_roundtrips_and_reaches_every_existing_consumer_option() {
         ("subscription_close_timeout_ms", "2500"),
         ("session_close_ms", "750"),
         ("dead_session_ms", "5000"),
-        ("gap_heartbeat_s", "7"),
         ("delivery_queue_max_mib", "3"),
         ("delivery_queue_size", "64"),
     ] {
@@ -264,7 +263,6 @@ fn per_device_tuning_roundtrips_and_reaches_every_existing_consumer_option() {
     assert_eq!(device.timeouts.close, Duration::from_millis(2500));
     assert_eq!(device.timeouts.session_close, Duration::from_millis(750));
     assert_eq!(device.timeouts.dead_session, Duration::from_millis(5000));
-    assert_eq!(device.gap_heartbeat, Duration::from_secs(7));
     assert_eq!(device.delivery_queue_max_bytes.get(), 3 * 1024 * 1024);
     assert!(
         matches!(device.delivery_queue_size, DeliveryQueueSize::Configured(size) if size.get() == 64)

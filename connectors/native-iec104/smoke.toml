@@ -3,7 +3,7 @@ id = "iec104"
 artifact = "{root}/target/debug/kyubi-iec104-adapter{suffix}"
 manifest_command = ["{root}/target/debug/kyubi-iec104-adapter{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-iec104"], ["cargo", "build", "--locked", "-p", "kyubi-iec104", "--example", "iec104_smoke_fixture"]]
-simulator_command = ["{root}/target/debug/examples/iec104_smoke_fixture{suffix}"]
+simulator_command = ["{root}/target/debug/examples/iec104_smoke_fixture{suffix}", "127.0.0.1:{port}"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { "endpoints" = "{endpoint}", "transport" = "tcp", "acknowledge_insecure" = "true" }
 channels = [{ "protocol" = { "namespace" = "iec104" }, "address" = "1/1", "encoding" = "bytes", "settings" = { "casdu" = "1", "ioa" = "1", "type_id" = "1" } }]

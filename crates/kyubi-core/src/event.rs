@@ -6,9 +6,9 @@ use crate::record::Record;
 
 /// One item of a [`Source`](crate::Source)'s stream.
 ///
-/// Readings and gaps share one stream, so their order is kept: a reading,
+/// Readings, gaps and host lifecycle evidence share one stream: a reading,
 /// then the gap after it, then the next reading. A source can produce
-/// nothing else; check results and tombstones never come from a source.
+/// no check results or tombstones. Only the host can construct lifecycle evidence.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SourceEvent {
@@ -16,6 +16,8 @@ pub enum SourceEvent {
     Reading(RawReading),
     /// No data can exist for a channel over a span of time.
     Gap(DataGap),
+    /// Host-owned source outage evidence; never supplied by a package.
+    Lifecycle(crate::source_lifecycle::SourceLifecycle),
 }
 
 impl From<SourceEvent> for Record {
@@ -24,6 +26,7 @@ impl From<SourceEvent> for Record {
         match event {
             SourceEvent::Reading(reading) => Record::RawPayload(reading),
             SourceEvent::Gap(gap) => Record::DataGap(gap),
+            SourceEvent::Lifecycle(event) => Record::SourceLifecycle(event),
         }
     }
 }

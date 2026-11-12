@@ -111,7 +111,7 @@ async fn reconnect_interrogates_and_gap_precedes_new_readings() {
     let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
     let initial = until(
         &mut native,
-        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==GapCause::Disconnected.code()),
+        |e| matches!(e,WireEvent::Loss{cause,..}if *cause==GapCause::Disconnected.code()),
     )
     .await;
     assert!(
@@ -135,13 +135,13 @@ async fn silence_and_failed_connect_gap_all_points_then_failover() {
     let (_dir, mut native) = open(draft(&endpoints), SourcePurpose::Collect).await;
     let first = until(
         &mut native,
-        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==1),
+        |e| matches!(e,WireEvent::Loss{cause,..}if *cause==1),
     )
     .await;
     assert!(first.iter().any(|e| matches!(e, WireEvent::Notice { .. })));
     until(
         &mut native,
-        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==2),
+        |e| matches!(e,WireEvent::Loss{cause,..}if *cause==2),
     )
     .await;
     until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await;
@@ -162,7 +162,7 @@ async fn unknown_asdus_leave_collection_running_without_notices_or_gaps() {
             .count(),
         0
     );
-    assert!(!events.iter().any(|e| matches!(e, WireEvent::Gap { .. })));
+    assert!(!events.iter().any(|e| matches!(e, WireEvent::Loss { .. })));
     assert_eq!(server.starts.load(Ordering::SeqCst), 1);
 }
 #[tokio::test]
@@ -171,7 +171,7 @@ async fn unknown_types_do_not_change_real_disconnect_gap_or_reconnect_readings()
     let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
     let mut events = until(
         &mut native,
-        |e| matches!(e,WireEvent::Gap{cause,..}if *cause==GapCause::Disconnected.code()),
+        |e| matches!(e,WireEvent::Loss{cause,..}if *cause==GapCause::Disconnected.code()),
     )
     .await;
     events.extend(until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await);
@@ -185,7 +185,7 @@ async fn unknown_types_do_not_change_real_disconnect_gap_or_reconnect_readings()
     assert_eq!(
         events
             .iter()
-            .filter(|e| matches!(e, WireEvent::Gap { .. }))
+            .filter(|e| matches!(e, WireEvent::Loss { .. }))
             .count(),
         1
     );
@@ -224,7 +224,7 @@ async fn all_monitor_causes_and_flags_preserve_readings_quality_and_raw_status()
         |e| matches!(e,WireEvent::Reading{sample,..}if sample.payload[1]==last),
     )
     .await;
-    assert!(!events.iter().any(|e| matches!(e, WireEvent::Gap { .. })));
+    assert!(!events.iter().any(|e| matches!(e, WireEvent::Loss { .. })));
     let samples = events
         .iter()
         .filter_map(|e| match e {
@@ -359,7 +359,7 @@ async fn idle_testfr_and_missing_start_confirmation_make_silence_gaps() {
         let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
         let events = until(
             &mut native,
-            |e| matches!(e,WireEvent::Gap{cause,..}if *cause==GapCause::Silence.code()),
+            |e| matches!(e,WireEvent::Loss{cause,..}if *cause==GapCause::Silence.code()),
         )
         .await;
         assert!(!events.is_empty());
@@ -390,15 +390,15 @@ async fn every_selected_channel_gap_drains_before_redundant_link_starts() {
             .await,
         SourceResult::Opened { .. }
     ));
-    for address in ["1/1", "1/2"] {
-        let events = until(&mut native, |e| matches!(e, WireEvent::Gap { .. })).await;
-        assert!(
-            events
-                .iter()
-                .any(|e| matches!(e,WireEvent::Gap{channel,..}if channel.address==address))
-        );
-        assert_eq!(live.starts.load(Ordering::SeqCst), 0);
-    }
+    let events = until(&mut native, |e| matches!(e, WireEvent::Loss { .. })).await;
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, WireEvent::Loss { .. }))
+            .count(),
+        1
+    );
+    assert_eq!(live.starts.load(Ordering::SeqCst), 0);
     until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await;
 }
 #[tokio::test]
@@ -414,7 +414,7 @@ async fn receive_window_acknowledgements_allow_more_than_one_window() {
             else {
                 panic!()
             };
-            assert!(!events.iter().any(|e| matches!(e, WireEvent::Gap { .. })));
+            assert!(!events.iter().any(|e| matches!(e, WireEvent::Loss { .. })));
             readings += events
                 .iter()
                 .filter(|e| matches!(e, WireEvent::Reading { .. }))

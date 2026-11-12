@@ -1,5 +1,6 @@
 //! Bounded read-only source-v3/v4 sessions. Driver behavior and value conversion stay outside.
 mod capabilities;
+mod outage;
 mod source;
 pub use capabilities::{Factory, InvocationPurpose};
 #[cfg(feature = "test-support")]
@@ -714,6 +715,15 @@ impl Session {
             }
             let device = self.device.as_ref().ok_or(Error::Phase)?;
             for event in &events {
+                if let WireEvent::Loss { cause } = event {
+                    if !matches!(
+                        kyubi_core::GapCause::from_code(*cause),
+                        Some(kyubi_core::GapCause::Disconnected | kyubi_core::GapCause::Silence)
+                    ) {
+                        return Err(Error::Protocol);
+                    }
+                    continue;
+                }
                 if let WireEvent::Notice { notice } = event {
                     if matches!(
                         notice,
@@ -729,7 +739,9 @@ impl Session {
                         kyubi_core::GapCause::from_code(*cause).ok_or(Error::Protocol)?;
                         channel
                     }
-                    WireEvent::Notice { .. } => return Err(Error::Protocol),
+                    WireEvent::Notice { .. } | WireEvent::Loss { .. } => {
+                        return Err(Error::Protocol);
+                    }
                 };
                 let selected_channel = self.channel(selected, device)?;
                 if self.selected.get(&selected_channel.id()) != Some(&selected_channel)

@@ -102,7 +102,7 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "values_rate":rate_json(s.values_rate),"payload_rate":rate_json(s.payload_rate),
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
-    "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
+    "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"down_since_ms":d.down_since.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
     "faces":s.faces.iter().map(|f|json!({"name":f.name,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
 }
 fn number(v: &Value, k: &str) -> Result<u64> {
@@ -237,6 +237,7 @@ fn decode(v: &Value) -> Result<Snapshot> {
             .map(|d| {
                 Ok(SourceStatus {
                     device: DeviceId::new(text(d, "device")?)?,
+                    down_since:opt_time(d,"down_since_ms")?,
                     epoch: opt_number(d, "epoch")?.map(kyubi_core::RunId::new),
                     link: link(&d["link"])?,
                     received_values: number(d, "received_values")?,
@@ -357,6 +358,7 @@ impl Inputs {
                 let at = s.last_received.load(Ordering::Acquire);
                 SourceStatus {
                     device: s.id.clone(),
+                    down_since:{let at=s.down_since.load(Ordering::Acquire);(at!=i64::MIN).then(||TimestampMs::new(at))},
                     epoch: {
                         let value = s.epoch.load(Ordering::Acquire);
                         (value > 0).then(|| kyubi_core::RunId::new(value))
@@ -608,11 +610,12 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
     }
     for s in &snapshot.sources {
         println!(
-            "  {}: {} | {} source-delivered values | {} payload bytes",
+            "  {}: {} | {} source-delivered values | {} payload bytes{}",
             s.device,
             s.link.map_or("unavailable", |l| state_word(l.state)),
             s.received_values,
-            s.payload_bytes
+            s.payload_bytes,
+            s.down_since.map_or(String::new(),|at|format!(" | down since {}",at.get()))
         );
     }
     for f in &snapshot.faces {
@@ -723,7 +726,7 @@ mod tests {
     fn configured_source_counts_are_not_limited_by_a_second_fixed_decoder_cap() {
         let (_dir, _writer, inputs) = fixture();
         let mut value = encode(&inputs.capture(Phase::Running));
-        value["sources"]=json!((0..257).map(|i|json!({"device":format!("source-{i}"),"epoch":null,"link":null,"received_values":0,"payload_bytes":0,"last_received_ms":null})).collect::<Vec<_>>());
+        value["sources"]=json!((0..257).map(|i|json!({"device":format!("source-{i}"),"epoch":null,"link":null,"down_since_ms":null,"received_values":0,"payload_bytes":0,"last_received_ms":null})).collect::<Vec<_>>());
         assert_eq!(decode(&value).unwrap().sources.len(), 257);
     }
     #[test]

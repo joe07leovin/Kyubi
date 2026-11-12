@@ -135,6 +135,7 @@ async fn actual_plc4x_modbus_driver_through_rust_host_matches_independent_regist
         Polling {
             interval_ms: NonZeroU64::new(10).unwrap(),
             reconnect_ms: NonZeroU64::new(10).unwrap(),
+            outage_heartbeat_ms: NonZeroU64::new(10).unwrap(),
         },
     )
     .unwrap();

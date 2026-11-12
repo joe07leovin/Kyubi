@@ -21,7 +21,6 @@ use kyubi_source_process::server::{Backend, EventsBudget, Limits, ReplyBudget, R
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     num::NonZeroUsize,
-    time::{SystemTime, UNIX_EPOCH},
 };
 use tokio::time::Instant;
 /// Installed implementation identity, independent of the source namespace.
@@ -45,6 +44,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid artifact inventory".into());
     }
     Ok(AdapterManifest {
+        outage_heartbeat_ms: None,
         format_version: PACKAGE_VERSION,
         id: ID.into(),
         version: env!("CARGO_PKG_VERSION").into(),
@@ -168,18 +168,12 @@ struct Active {
     plan: Plan,
     purpose: SourcePurpose,
     pending: VecDeque<WireEvent>,
-    last_seen: BTreeMap<String, i64>,
-    opened: i64,
+
     next: Instant,
     stopping: bool,
     link: LinkState,
     discovery: Option<Vec<DiscoveredChannel>>,
     cursor: usize,
-}
-fn wall() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 impl Active {
     fn new(
@@ -207,8 +201,7 @@ impl Active {
             plan,
             purpose,
             pending: VecDeque::new(),
-            last_seen: BTreeMap::new(),
-            opened: wall(),
+
             next: Instant::now(),
             stopping: false,
             link: LinkState::Connecting,
@@ -269,34 +262,20 @@ impl Active {
                 self.next = Instant::now() + self.settings.poll;
                 match self.poll().await {
                     Ok(events) => {
-                        let time = wall();
-                        for (channel, _) in &self.points {
-                            self.last_seen.insert(channel.address.clone(), time);
-                        }
                         self.pending.extend(events);
                         self.link = LinkState::Up;
                     }
                     Err(error) => {
                         self.session.disconnect();
                         self.link = LinkState::Down;
-                        let time = wall();
                         let cause = if error == Error::Timeout {
                             GapCause::Silence
                         } else {
                             GapCause::Disconnected
                         };
-                        self.pending.extend(self.points.iter().map(|(channel, _)| {
-                            WireEvent::Gap {
-                                channel: channel.clone(),
-                                cause: cause.code(),
-                                last_seen_ms: self
-                                    .last_seen
-                                    .get(&channel.address)
-                                    .copied()
-                                    .unwrap_or(self.opened),
-                                detected_at_ms: time,
-                            }
-                        }));
+                        self.pending.push_back(WireEvent::Loss {
+                            cause: cause.code(),
+                        });
                     }
                 }
             }

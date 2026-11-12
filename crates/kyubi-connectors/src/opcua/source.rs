@@ -671,12 +671,6 @@ enum Served {
     CertificateExpired,
 }
 
-/// The connection is down.
-struct Down {
-    /// When the next repeat gap is due.
-    next_heartbeat: Instant,
-}
-
 struct Driver {
     device: Arc<OpcUaDevice>,
     edge: EdgeId,
@@ -692,7 +686,7 @@ struct Driver {
     last_seen: HashMap<ChannelId, TimestampMs>,
     /// When `run` started: the start of a channel's first gap.
     started: TimestampMs,
-    down: Option<Down>,
+    down: Option<()>,
     trigger_on_reactivation: bool,
     watchdog: bool,
     certificate_alarm: CertificateAlarm,
@@ -823,14 +817,10 @@ impl Driver {
                 },
             }
             let retry_at = Instant::now() + backoff.next_delay();
-            loop {
-                let heartbeat = self.next_heartbeat();
-                tokio::select! {
-                    biased;
-                    () = &mut *shutdown => return None,
-                    () = tokio::time::sleep_until(retry_at) => break,
-                    () = sleep_until(heartbeat) => self.heartbeat().await.ok()?,
-                }
+            tokio::select! {
+                biased;
+                () = &mut *shutdown => return None,
+                () = tokio::time::sleep_until(retry_at) => {},
             }
         }
     }
@@ -878,7 +868,6 @@ impl Driver {
             );
             let stall_at = (self.watchdog && connected && subscription.is_some())
                 .then(|| (*publish.borrow()).max(watched_since) + window);
-            let heartbeat = self.next_heartbeat();
             let dead_at = connected.then(|| alive.dead_at());
             let step = tokio::select! {
                 biased;
@@ -1007,7 +996,6 @@ impl Driver {
                             .await,
                     )
                 }
-                () = sleep_until(heartbeat) => self.heartbeat().await.map_err(|Closed| Served::Stop),
             };
             if let Err(served) = step {
                 break served;
@@ -1314,35 +1302,21 @@ impl Driver {
     }
 
     /// Records the loss of the connection: a gap per channel, then one
-    /// every `gap_heartbeat`. Nothing if already down.
+    /// loss report. Nothing if already down; repeat evidence belongs to the host.
     async fn mark_down(&mut self) -> Result<(), Closed> {
         if self.down.is_some() {
             return Ok(());
         }
-        self.down = Some(Down {
-            next_heartbeat: Instant::now() + self.device.gap_heartbeat,
-        });
+        self.down = Some(());
         self.gaps(GapCause::Disconnected).await
     }
 
-    /// Records the reconnection: the closing gap per channel. Nothing if
-    /// not down.
+    /// Clears the adapter loss flag. The host waits for readings before recovery.
     async fn mark_up(&mut self) -> Result<(), Closed> {
         if self.down.take().is_none() {
             return Ok(());
         }
-        self.gaps(GapCause::Disconnected).await
-    }
-
-    async fn heartbeat(&mut self) -> Result<(), Closed> {
-        if let Some(down) = self.down.as_mut() {
-            down.next_heartbeat += self.device.gap_heartbeat;
-        }
-        self.gaps(GapCause::Disconnected).await
-    }
-
-    fn next_heartbeat(&self) -> Option<Instant> {
-        self.down.as_ref().map(|d| d.next_heartbeat)
+        Ok(())
     }
 
     /// A gap of `cause` for each gap channel, from its last reading to now.

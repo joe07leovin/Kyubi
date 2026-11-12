@@ -253,7 +253,6 @@ async fn a_busy_stream_does_not_delay_the_client_certificate_expiry() {
     let mut builder = OpcUaDevice::builder("opc-plc", format!("opc.tcp://{}", plc.addr()))
         .secured_strongest(true, pki.path())
         .publishing_interval(Duration::from_millis(50))
-        .gap_heartbeat_secs(3600)
         .reconnect(Duration::from_millis(200), Duration::from_secs(1));
     for node in ["StepUp", "RandomSignedInt32", "RandomUnsignedInt32"] {
         builder = builder.channel(
