@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- Decided: tests and builds must clean up after themselves (the dev disk filled up with left-over
+  Docker volumes, temp folders and old build files). Done before the outage fixes. (016, 015)
 - Kafka and MQTT no longer fail silently: destinations start under any folder depth and say why
   when they cannot (wrong password, missing topic). One command now smoke-tests every package
   against a simulator: 14 of 14 pass (OPC UA, IEC 104, FINS, PLC4X Modbus, Kafka, MQTT, Sparkplug,
