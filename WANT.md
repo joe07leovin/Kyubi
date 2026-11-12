@@ -171,6 +171,16 @@ reading the value back.
 2a3b. NATS (JetStream, sent only after the server's ack) and RabbitMQ (AMQP 0-9-1, publisher
     confirms) as installed egress packages on the 2a3 contract with zero engine edits; both pass
     the shared egress suite. Permissive licences only
+2a3b2. Stress test, the same for every package (decided 2026-11-12; build it on Saturday
+    2026-11-14, tasks before it keep their order): the shared suites gain a load step (thousands
+    of points changing fast), a long run (hours), repeated outages and a kill mid-run, each
+    against the package's simulator. Measured and written down per package: values per second
+    kept up with, memory, CPU, and readings lost (must be zero; every outage logged once). A
+    stated memory and CPU budget for Kyubi itself that a later change may not exceed. Sizes,
+    durations and budgets are data. A short form runs in every smoke run, the long form
+    overnight. Also here: the smoke run needs no Docker for its daily form (light local stand-ins
+    for the Kafka and MQTT test brokers, verified to exist first); Docker stays as the deeper
+    check against real brokers
 2a3c. Adapter health and data, the same for every ingress and egress package (host-observed,
     no protocol in shared code): the host seals adapter up/down, package crash/restart and
     destination stalled/recovered as records, so every destination and later rules see them;

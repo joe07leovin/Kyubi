@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- Decided: every adapter gets the same stress test (heavy load, long run, repeated outages, kill
+  mid-run) with memory and CPU measured against a budget; to be built on Saturday 14 November.
+  The daily smoke run should stop needing Docker. (WANT 2a3b2)
 - Decided: Kyubi must behave the same on Linux as on Windows before adapters are built in
   batches. The first full Linux run found a real Kafka timing bug, a size limit set too small
   and a Windows-only assumption in the workbook. This goes ahead of the error code library. (017)
