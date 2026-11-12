@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use crate::schema_fixture;
 use anyhow::{Context as _, anyhow};
+use kyubi_context::mapping_evidence::{RuleAnswer, check_equipment_rules};
 use kyubi_context::mapping_ontology::check_ontology;
 use kyubi_context::mapping_prefill::{Known, SiteRule, propose_rules};
 use kyubi_context::mapping_rules::{MappingStatus, RawMappingRow};
@@ -169,6 +170,14 @@ pub fn run(
             "{}",
             style::paint(Stream::Err, Tone::Warn, format!("warning: {warning}"))
         );
+    }
+    for finding in check_equipment_rules(&ontology, &merged.rows) {
+        if finding.answer != Some(RuleAnswer::CorrectAsIs) {
+            eprintln!(
+                "{}",
+                style::paint(Stream::Err, Tone::Warn, format!("warning: {finding}"))
+            );
+        }
     }
     let bytes = match format {
         MappingFormat::Csv => {
@@ -1563,5 +1572,52 @@ mod tests {
             kept_file(&config, &args(Some(&out), Some(&keep))),
             Some(keep)
         );
+    }
+
+    #[test]
+    fn merge_infers_equipment_classes_and_evidence_confidence_on_opaque_tags() {
+        let mut ontology = crate::ontology::shipped();
+        let mut classes = ontology.classes().to_vec();
+        if let Some(reactor) = classes.iter_mut().find(|t| t.name == "reactor") {
+            reactor.must_have = vec!["level".into(), "temperature".into()];
+            reactor.can_have = vec!["pressure".into(), "speed".into(), "state".into()];
+            reactor.parts = vec!["agitator".into(), "heat-exchanger".into()];
+        }
+        if let Some(pump) = classes.iter_mut().find(|t| t.name == "pump") {
+            pump.must_have = vec!["speed".into()];
+            pump.can_have = vec!["pressure".into(), "flow".into()];
+        }
+        ontology = Ontology::new(
+            classes,
+            ontology.properties().to_vec(),
+            ontology.units().to_vec(),
+        );
+        let suggest = Suggest {
+            ontology: &ontology,
+            ..suggest()
+        };
+        let tags = [
+            variable("U200.X201_LT", &["Salts Area", "U200.X201_LT"]),
+            variable("U200.X201_TT_JKT", &["Salts Area", "U200.X201_TT_JKT"]),
+            variable("U200.X201_SI_AGIT", &["Salts Area", "U200.X201_SI_AGIT"]),
+            variable("U200.M305_PT", &["Salts Area", "U200.M305_PT"]),
+            variable("U200.M305_SI", &["Salts Area", "U200.M305_SI"]),
+            variable("SYS_PLC_CPU_LOAD", &["Salts Area", "SYS_PLC_CPU_LOAD"]),
+        ];
+        let merged = merge(Vec::new(), "d", &tags, &[], &HashMap::new(), &suggest);
+        assert_eq!(merged.rows[0].equipment, "X-201");
+        assert_eq!(merged.rows[0].equipment_class, "reactor");
+        assert_eq!(merged.rows[1].equipment, "X-201");
+        assert_eq!(merged.rows[1].equipment_class, "reactor");
+        assert_eq!(merged.rows[2].equipment, "X-201");
+        assert_eq!(merged.rows[2].equipment_class, "reactor");
+        assert_eq!(merged.rows[2].signal, "speed-agit");
+        assert_eq!(merged.rows[3].equipment, "M-305");
+        assert_eq!(merged.rows[3].equipment_class, "pump");
+        assert_eq!(merged.rows[4].equipment, "M-305");
+        assert_eq!(merged.rows[4].equipment_class, "pump");
+        assert_eq!(merged.rows[5].equipment, "");
+        assert_eq!(merged.rows[5].equipment_class, "");
+        assert_eq!(merged.rows[5].confidence, "Low");
     }
 }

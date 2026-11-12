@@ -155,6 +155,16 @@ impl Ontology {
         }
     }
 
+    /// The equipment classes, in file order.
+    pub fn classes(&self) -> &[Term] {
+        &self.classes
+    }
+
+    /// The signal properties, in file order.
+    pub fn properties(&self) -> &[Term] {
+        &self.properties
+    }
+
     /// Whether `class` is a known equipment class.
     pub fn has_class(&self, class: &str) -> bool {
         self.classes.iter().any(|t| t.name == class)

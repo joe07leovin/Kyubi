@@ -6,6 +6,11 @@ use std::io::Write;
 use std::path::Path;
 
 use anyhow::anyhow;
+use kyubi_context::mapping_evidence::{
+    DEFAULT_SHRINKAGE_GAMMA, DEFAULT_SITE_CAP, EvidenceWeights, SiteEvidenceInput,
+    check_equipment_rules,
+};
+use kyubi_context::mapping_ontology::RuleEntry;
 use kyubi_core::ports::{WorkspaceReference, WorkspaceReferenceEntry};
 use serde_json::json;
 use termtree::Tree;
@@ -16,12 +21,69 @@ use crate::mapping_view::Stored;
 use crate::ontology::{OntologyInfo, TermInfo};
 use crate::style::{self, Stream, Tone};
 
+fn compute_weights(info: &OntologyInfo, stored: &Stored) -> EvidenceWeights {
+    let exceptions = check_equipment_rules(&info.ontology, &stored.rows);
+    let site = stored
+        .rows
+        .iter()
+        .find_map(|r| {
+            let s = r.cell("site");
+            (!s.is_empty()).then_some(s)
+        })
+        .unwrap_or("default");
+    EvidenceWeights::recompute(
+        &info.ontology,
+        &[SiteEvidenceInput {
+            site,
+            rows: &stored.rows,
+            exceptions: &exceptions,
+        }],
+        DEFAULT_SITE_CAP,
+        DEFAULT_SHRINKAGE_GAMMA,
+    )
+}
+
+fn format_inherited_rules(class: &str, rules: &[RuleEntry]) -> String {
+    if rules.is_empty() {
+        return "-".to_owned();
+    }
+    rules
+        .iter()
+        .map(|rule| {
+            if rule.origin == class {
+                rule.measure.clone()
+            } else {
+                format!("{} (from {})", rule.measure, rule.origin)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn format_top_weights(weights: &EvidenceWeights, class: &str) -> String {
+    let mut pairs: Vec<(&str, f64)> = weights
+        .edges()
+        .filter_map(|(c, m, w)| (c == class && w.mean() >= 0.30).then_some((m, w.mean())))
+        .collect();
+    pairs.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    if pairs.is_empty() {
+        return "-".to_owned();
+    }
+    pairs
+        .into_iter()
+        .take(5)
+        .map(|(m, theta)| format!("{m} ({theta:.2})"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
     let channels = Channels::load(config).ok();
     let path = channels.as_ref().and_then(|c| c.ontology.as_deref());
     let info = crate::ontology::info(path).ok_or_else(|| anyhow!("no ontology can be read"))?;
-    let ontology = crate::ontology::load_or_shipped(path);
+    let ontology = &info.ontology;
     let stored = crate::mapping_view::load(config)?;
+    let weights = compute_weights(&info, &stored);
     let usage = counts(&stored, |row| row.equipment_class.as_str());
     let mut entries: Vec<_> =
         info.machine_types
@@ -45,6 +107,10 @@ pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
                     details.extend(rules.into_iter().map(|rule| {
                         format!("{label}: {} (defined by {})", rule.measure, rule.origin)
                     }));
+                }
+                let top_weights = format_top_weights(&weights, &term.name);
+                if top_weights != "-" {
+                    details.push(format!("Evidence weights: {top_weights}"));
                 }
                 WorkspaceReferenceEntry {
                     label: term.name.clone(),
@@ -122,26 +188,64 @@ pub fn render(
 ) -> anyhow::Result<()> {
     let types = counts(stored, |r| r.equipment_class.as_str());
     let measures = counts(stored, |r| r.signal_property.as_str());
+    let weights = compute_weights(info, stored);
     if json {
-        let list = |terms: &[TermInfo], used: &BTreeMap<&str, usize>| {
-            terms
+        let rule_json = |rules: &[RuleEntry]| {
+            rules
                 .iter()
-                .map(|t| {
-                    json!({
-                        "name": t.name,
-                        "meaning": t.description,
-                        "kind_of": t.parent,
-                        "synonyms": t.synonyms,
-                        "used_tags": used.get(t.name.as_str()).copied().unwrap_or(0),
-                    })
-                })
+                .map(|r| json!({ "measure": r.measure, "defined_by": r.origin }))
                 .collect::<Vec<_>>()
         };
+        let machine_types: Vec<_> = info
+            .machine_types
+            .iter()
+            .map(|t| {
+                let rules = info.ontology.effective_rules(&t.name);
+                let mut evidence = serde_json::Map::new();
+                for (c, m, w) in weights.edges() {
+                    if c == t.name {
+                        evidence.insert(
+                            m.to_owned(),
+                            json!({
+                                "theta": w.mean(),
+                                "alpha": w.alpha,
+                                "beta": w.beta,
+                            }),
+                        );
+                    }
+                }
+                json!({
+                    "name": t.name,
+                    "meaning": t.description,
+                    "kind_of": t.parent,
+                    "synonyms": t.synonyms,
+                    "used_tags": types.get(t.name.as_str()).copied().unwrap_or(0),
+                    "must_have": rule_json(&rules.must_have),
+                    "can_have": rule_json(&rules.can_have),
+                    "cannot_have": rule_json(&rules.cannot_have),
+                    "parts": rule_json(&rules.parts),
+                    "evidence_weights": evidence,
+                })
+            })
+            .collect();
+        let measure_list: Vec<_> = info
+            .measures
+            .iter()
+            .map(|t| {
+                json!({
+                    "name": t.name,
+                    "meaning": t.description,
+                    "kind_of": t.parent,
+                    "synonyms": t.synonyms,
+                    "used_tags": measures.get(t.name.as_str()).copied().unwrap_or(0),
+                })
+            })
+            .collect();
         let value = json!({
             "id": info.id,
             "version": info.version,
-            "machine_types": list(&info.machine_types, &types),
-            "measures": list(&info.measures, &measures),
+            "machine_types": machine_types,
+            "measures": measure_list,
         });
         writeln!(out, "{}", serde_json::to_string_pretty(&value)?)?;
         return Ok(());
@@ -173,6 +277,31 @@ pub fn render(
         }
         writeln!(out, "{table}")?;
     }
+    writeln!(
+        out,
+        "\nInherited machine rules & evidence weights ({}):",
+        info.machine_types.len()
+    )?;
+    let mut rules_table = crate::style::table(&[
+        "Machine type",
+        "Must have",
+        "Can have",
+        "Cannot have",
+        "Parts",
+        "Evidence weights (θ >= 0.30)",
+    ]);
+    for t in &info.machine_types {
+        let rules = info.ontology.effective_rules(&t.name);
+        rules_table.add_row([
+            style::paint(Stream::Out, Tone::Bold, &t.name),
+            format_inherited_rules(&t.name, &rules.must_have),
+            format_inherited_rules(&t.name, &rules.can_have),
+            format_inherited_rules(&t.name, &rules.cannot_have),
+            format_inherited_rules(&t.name, &rules.parts),
+            format_top_weights(&weights, &t.name),
+        ]);
+    }
+    writeln!(out, "{rules_table}")?;
     Ok(())
 }
 
@@ -240,5 +369,31 @@ mod tests {
             .unwrap();
         assert_eq!(tank["used_tags"], 2);
         assert_eq!(tank["synonyms"][0], "tk");
+        assert!(
+            tank["must_have"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["measure"] == "level"),
+            "{tank}"
+        );
+        assert!(tank["evidence_weights"]["level"]["theta"].as_f64().unwrap() > 0.85);
+    }
+
+    #[test]
+    fn inherited_rules_and_evidence_weights_are_shown() {
+        let text = shown(false);
+        assert!(
+            text.contains("Inherited machine rules & evidence weights"),
+            "{text}"
+        );
+        assert!(
+            text.contains("vessel)"),
+            "inherited rules show ancestor origin: {text}"
+        );
+        assert!(
+            text.contains("(0.9"),
+            "posterior weights appear in the table: {text}"
+        );
     }
 }

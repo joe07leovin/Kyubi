@@ -48,6 +48,10 @@ pub mod col {
     pub const CONFIDENCE_REASON: &str = "confidence_reason";
     /// `yes` when the tag was not found in the PLC the last time the mapping was exported.
     pub const NOT_FOUND: &str = "not_found";
+    /// Engineer's answer to an equipment rule warning (`Fix later`, `Correct as is`, `Wrong machine type`).
+    pub const RULE_ANSWER: &str = "rule_answer";
+    /// Engineer's note explaining an equipment rule exception.
+    pub const RULE_NOTE: &str = "rule_note";
 }
 
 /// Source identity and review evidence are not semantic edits, regardless of pack labels.

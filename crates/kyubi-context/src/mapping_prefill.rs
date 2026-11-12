@@ -1,11 +1,12 @@
 //! Data-driven unapproved naming proposals and confirmed-correction learning.
+use crate::mapping_evidence::EvidenceWeights;
 use crate::mapping_suggest::strip_parent_prefix;
 use crate::{
     mapping_ontology::Ontology,
     mapping_rules::{MappingStatus, RawMappingRow},
     mapping_schema::{MappingSchema, col},
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// Immutable interchange filename, shared by existing store readers and writers.
 pub const RULES_FILE: &str = include_str!("../../../context/rules-file.txt");
 /// An arbitrary named destination and its operator-visible kind.
@@ -182,6 +183,7 @@ pub struct Prefill<'a> {
     rules: &'a [SiteRule],
     known: &'a Known,
     schema: &'a MappingSchema,
+    weights: Option<&'a EvidenceWeights>,
 }
 fn words(name: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -224,7 +226,15 @@ impl<'a> Prefill<'a> {
             rules,
             known,
             schema,
+            weights: None,
         }
+    }
+    /// Attaches evidence weights to disambiguate conflicting measure candidates for a known
+    /// equipment class.
+    #[must_use]
+    pub fn with_weights(mut self, weights: &'a EvidenceWeights) -> Self {
+        self.weights = Some(weights);
+        self
     }
     fn slug(&self, tokens: &[String]) -> String {
         let all: Vec<String> = tokens.iter().flat_map(|t| words(t)).collect();
@@ -314,6 +324,76 @@ impl<'a> Prefill<'a> {
         }
         None
     }
+    fn opaque_object_in(&self, tokens: &[String]) -> Option<(String, Vec<usize>)> {
+        let naming = self.schema.namer();
+        tokens.iter().enumerate().find_map(|(i, token)| {
+            let letters = token.chars().take_while(char::is_ascii_uppercase).count();
+            let digits = &token[letters..];
+            let shaped = (1..=2).contains(&letters)
+                && digits.len() >= 3
+                && digits.chars().all(|c| c.is_ascii_digit());
+            let matches_pattern = naming
+                .data()
+                .fields
+                .iter()
+                .any(|f| !f.patterns.is_empty() && naming.matches(&f.name, token));
+            if !shaped || matches_pattern {
+                return None;
+            }
+            let name = format!("{}-{digits}", &token[..letters]);
+            let claimed = self.classification(token).is_some()
+                || self.ontology.suggest_class(None, &name).is_some();
+            (!claimed).then(|| (name, vec![i]))
+        })
+    }
+    fn bare_code(&self, token: &str) -> Option<String> {
+        if !(2..=3).contains(&token.len()) {
+            return None;
+        }
+        let (measure, digits) = self.classification(token)?;
+        let is_class = self
+            .ontology
+            .suggest_class(None, &format!("{token}-1"))
+            .is_some();
+        (digits.is_empty() && !is_class && self.ontology.has_property(&measure)).then_some(measure)
+    }
+    fn weighed_measure(
+        &self,
+        class: &str,
+        uom: Option<&str>,
+        own: &str,
+        coded: Option<String>,
+    ) -> Option<String> {
+        let weights = self.weights?;
+        if class.is_empty()
+            || uom
+                .and_then(|u| self.ontology.suggest_property(Some(u), ""))
+                .is_some()
+        {
+            return None;
+        }
+        let mut candidates: Vec<(String, f64)> = Vec::new();
+        if let Some(m) = coded {
+            candidates.push((m, 0.85));
+        }
+        for token in split_tag(own) {
+            if let Some(m) = self.ontology.suggest_property(None, &token) {
+                candidates.push((m, 0.55));
+            }
+        }
+        let distinct: BTreeSet<&str> = candidates.iter().map(|(m, _)| m.as_str()).collect();
+        if distinct.len() < 2 {
+            return None;
+        }
+        candidates
+            .iter()
+            .map(|(m, s)| (m, s * weights.theta(class, m)))
+            .fold(None::<(&String, f64)>, |best, (m, score)| match best {
+                Some((_, top)) if top >= score => best,
+                _ => Some((m, score)),
+            })
+            .map(|(m, _)| m.clone())
+    }
     fn grouping(&self, name: &str) -> bool {
         let naming = self.schema.namer();
         let lower = name.to_lowercase();
@@ -349,12 +429,14 @@ impl<'a> Prefill<'a> {
         let mut guess = base;
         let mut object_found = false;
         let mut used = Vec::new();
+        let mut coded_measure: Option<String> = None;
         for (depth, name) in names.iter().rev().enumerate() {
             let tokens = split_tag(name);
             if guess.cell(&t.code).is_empty()
                 && let Some((tag, property, span)) = self.code_in(&tokens)
             {
                 guess.set(&t.code, tag);
+                coded_measure = Some(property.clone());
                 guess.set(&t.property, property);
                 if depth == 0 {
                     used.extend(span);
@@ -381,6 +463,33 @@ impl<'a> Prefill<'a> {
                 }
             }
         }
+        let mut opaque_object = false;
+        if !object_found
+            && (guess.cell(&t.object).is_empty() || self.grouping(guess.cell(&t.object)))
+            && let Some((object, span)) = self.opaque_object_in(&split_tag(own))
+        {
+            object_found = true;
+            opaque_object = true;
+            guess.set(&t.object, object);
+            used.extend(span);
+        }
+        let mut bare_code = false;
+        if opaque_object && guess.cell(&t.code).is_empty() {
+            let tokens = split_tag(own);
+            if let Some((at, measure)) = tokens
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !used.contains(i))
+                .find_map(|(i, token)| self.bare_code(token).map(|m| (i, m)))
+            {
+                used.push(at);
+                bare_code = true;
+                coded_measure = Some(measure.clone());
+                if guess.cell(&t.property).is_empty() {
+                    guess.set(&t.property, measure);
+                }
+            }
+        }
         if !object_found && self.grouping(guess.cell(&t.object)) {
             guess.set(&t.object, "");
             guess.set(&t.class, "");
@@ -390,7 +499,14 @@ impl<'a> Prefill<'a> {
         let rest: Vec<String> = own_tokens
             .iter()
             .enumerate()
-            .filter(|(i, _)| !used.contains(i))
+            .filter(|(i, token)| {
+                !used.contains(i)
+                    && !naming
+                        .data()
+                        .fields
+                        .iter()
+                        .any(|f| !f.patterns.is_empty() && naming.matches(&f.name, token))
+            })
             .map(|(_, t)| t.clone())
             .collect();
         if used.is_empty() {
@@ -400,6 +516,10 @@ impl<'a> Prefill<'a> {
             }
         } else if rest.is_empty() {
             guess.set(&t.member, guess.cell(&t.property).to_owned());
+        } else if bare_code && !guess.cell(&t.property).is_empty() {
+            let mut words = vec![guess.cell(&t.property).to_owned()];
+            words.extend(rest.iter().cloned());
+            guess.set(&t.member, self.slug(&words));
         } else {
             guess.set(&t.member, self.slug(&rest));
         }
@@ -418,6 +538,12 @@ impl<'a> Prefill<'a> {
             })
         {
             guess.set(&t.property, found);
+        }
+        if guess.cell(&t.code).is_empty()
+            && let Some(chosen) =
+                self.weighed_measure(guess.cell(&t.class), uom, own, coded_measure)
+        {
+            guess.set(&t.property, chosen);
         }
         let all_words: Vec<String> = names.iter().flat_map(|name| words(name)).collect();
         let own_words = words(own);

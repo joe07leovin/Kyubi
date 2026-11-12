@@ -1,6 +1,7 @@
 //! How sure the export is about a tag's suggested parts (ADR 0009): High, Medium or Low, with the
 //! reason in plain words. Engineers filter the workbook by it to approve the sure ones in bulk.
 
+use crate::mapping_evidence::EvidenceWeights;
 use crate::mapping_rules::RawMappingRow;
 use crate::mapping_schema::MappingSchema;
 
@@ -65,6 +66,43 @@ pub fn assess(
     }
 }
 
+const RARE: f64 = 0.05;
+
+/// Evaluates row confidence with ontology evidence weights: downgrades prohibited or rare
+/// `(class, measure)` pairs (`theta < 0.05`) to `Low`, and caps sensor-inferred equipment classes
+/// at `Medium` until confirmed.
+pub fn assess_with_evidence(
+    row: &RawMappingRow,
+    units_from_plc: bool,
+    suggest_no: Option<&str>,
+    schema: &MappingSchema,
+    weights: &EvidenceWeights,
+    class_from_sensors: bool,
+) -> (Confidence, String) {
+    let (level, why) = assess(row, units_from_plc, suggest_no, schema);
+    if suggest_no.is_some() {
+        return (level, why);
+    }
+    let class = row.equipment_class.trim().to_lowercase();
+    let measure = row.signal_property.trim().to_lowercase();
+    if !class.is_empty() && !measure.is_empty() && weights.theta(&class, &measure) < RARE {
+        return (
+            Confidence::Low,
+            format!(
+                "A {class} rarely has {measure} (ontology rules and confirmed machines); check the machine type or the measure."
+            ),
+        );
+    }
+    if class_from_sensors {
+        let note = "Machine type guessed from the machine's sensor set; please confirm.";
+        return match level {
+            Confidence::High => (Confidence::Medium, note.to_owned()),
+            other => (other, format!("{why} {note}")),
+        };
+    }
+    (level, why)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,5 +153,36 @@ mod tests {
         );
         assert_eq!(level, Confidence::Low);
         assert!(why.contains("counter"), "{why}");
+    }
+
+    fn weights() -> EvidenceWeights {
+        use crate::mapping_ontology::{Ontology, Term};
+        let mut tank = Term::new("tank");
+        tank.must_have = vec!["level".into()];
+        tank.cannot_have = vec!["speed".into()];
+        let properties = ["level", "speed"].into_iter().map(Term::new).collect();
+        EvidenceWeights::from_ontology(&Ontology::new(vec![tank], properties, Vec::new()), 0.5)
+    }
+
+    #[test]
+    fn a_measure_the_type_rarely_has_is_low() {
+        let schema = crate::test_schema::schema();
+        let mut row = full();
+        row.signal_property = "speed".into();
+        let (level, why) = assess_with_evidence(&row, true, None, &schema, &weights(), false);
+        assert_eq!(level, Confidence::Low);
+        assert!(why.contains("rarely has speed"), "{why}");
+        assert_eq!(
+            assess_with_evidence(&full(), true, None, &schema, &weights(), false).0,
+            Confidence::High
+        );
+    }
+
+    #[test]
+    fn a_type_guessed_from_sensors_is_never_high() {
+        let schema = crate::test_schema::schema();
+        let (level, why) = assess_with_evidence(&full(), true, None, &schema, &weights(), true);
+        assert_eq!(level, Confidence::Medium);
+        assert!(why.contains("sensor set"), "{why}");
     }
 }

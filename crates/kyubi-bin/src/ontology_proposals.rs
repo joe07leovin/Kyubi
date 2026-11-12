@@ -8,10 +8,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, anyhow};
-use kyubi_context::mapping_ontology::{OntologyField, OntologyWarning};
+use kyubi_context::mapping_evidence::{
+    EquipmentRuleKind, OntologyRuleProposal, propose_ontology_rules,
+};
+use kyubi_context::mapping_ontology::{Ontology, OntologyField, OntologyWarning};
+use kyubi_context::mapping_rules::RawMappingRow;
 use kyubi_core::TimestampMs;
 
-use crate::cli::OntologyProposalsArgs;
+use crate::channels::Channels;
+use crate::cli::{OntologyProposalsArgs, OntologyRuleProposalsArgs};
 use crate::style::{self, Stream, Tone};
 
 /// The proposals file beside `store` (the stored mapping file).
@@ -199,4 +204,151 @@ pub fn show(file: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
     }
     writeln!(out, "{table}")?;
     Ok(())
+}
+
+/// Runs `kyubi ontology rule-proposals` on the terminal.
+pub fn run_rule_proposals(config: &Path, args: &OntologyRuleProposalsArgs) -> anyhow::Result<()> {
+    let channels = Channels::load(config).ok();
+    let path = channels.as_ref().and_then(|c| c.ontology.as_deref());
+    let ontology = crate::ontology::load_or_shipped(path);
+    let stored = crate::mapping_view::load(config)?;
+    render_rule_proposals(&ontology, &stored.rows, args.json, &mut std::io::stdout())
+}
+
+/// Renders `ONT-001` rule-refinement proposals when at least two confirmed machines of a class are
+/// marked `correct_as_is` on the same `must_have` or `cannot_have` rule.
+pub fn render_rule_proposals(
+    ontology: &Ontology,
+    rows: &[RawMappingRow],
+    json: bool,
+    out: &mut dyn Write,
+) -> anyhow::Result<()> {
+    let proposals: Vec<OntologyRuleProposal> = propose_ontology_rules(ontology, rows);
+    if json {
+        let items: Vec<_> = proposals
+            .iter()
+            .map(|p| {
+                let kind = match p.kind {
+                    EquipmentRuleKind::MissingMustHave => "must_have",
+                    EquipmentRuleKind::PresentCannotHave => "cannot_have",
+                };
+                serde_json::json!({
+                    "equipment_class": p.equipment_class,
+                    "rule_kind": kind,
+                    "measure": p.measure,
+                    "confirmed_machines": p.total_machines,
+                    "correct_as_is_machines": p.excepted_machines,
+                    "notes": p.notes,
+                })
+            })
+            .collect();
+        writeln!(out, "{}", serde_json::to_string_pretty(&items)?)?;
+        return Ok(());
+    }
+    if proposals.is_empty() {
+        writeln!(
+            out,
+            "No proposed ONT-001 rule changes (fewer than 2 confirmed machines marked correct_as_is on the same rule)."
+        )?;
+        return Ok(());
+    }
+    writeln!(
+        out,
+        "{} proposed ONT-001 rule refinement{} (nothing in ONT-001 changes by itself):",
+        proposals.len(),
+        if proposals.len() == 1 { "" } else { "s" }
+    )?;
+    let mut table = crate::style::table(&[
+        "Class",
+        "Rule",
+        "Measure",
+        "Confirmed machines",
+        "Correct as is",
+        "Notes",
+    ]);
+    for p in &proposals {
+        let rule_label = match p.kind {
+            EquipmentRuleKind::MissingMustHave => "relax must_have -> can_have",
+            EquipmentRuleKind::PresentCannotHave => "relax cannot_have -> can_have",
+        };
+        table.add_row([
+            style::paint(Stream::Out, Tone::Bold, &p.equipment_class),
+            style::paint(Stream::Out, Tone::Warn, rule_label),
+            p.measure.clone(),
+            p.total_machines.to_string(),
+            p.excepted_machines.to_string(),
+            if p.notes.is_empty() {
+                "-".to_owned()
+            } else {
+                p.notes.join("; ")
+            },
+        ]);
+    }
+    writeln!(out, "{table}")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use kyubi_context::mapping_evidence::{RULE_ANSWER_COLUMN, RULE_NOTE_COLUMN};
+
+    use super::*;
+
+    fn row_with_exception(
+        equipment: &str,
+        class: &str,
+        measure: &str,
+        answer: &str,
+        note: &str,
+    ) -> RawMappingRow {
+        let mut r = RawMappingRow {
+            equipment: equipment.into(),
+            equipment_class: class.into(),
+            signal: measure.into(),
+            signal_property: measure.into(),
+            status: "confirmed".into(),
+            ..RawMappingRow::default()
+        };
+        r.set_cell(RULE_ANSWER_COLUMN, answer.to_owned());
+        r.set_cell(RULE_NOTE_COLUMN, note.to_owned());
+        r
+    }
+
+    #[test]
+    fn rule_proposals_renders_table_and_json_when_two_machines_agree() {
+        let ontology = crate::ontology::shipped();
+        let rows = vec![
+            row_with_exception(
+                "TK-101",
+                "tank",
+                "temperature",
+                "Correct as is",
+                "sight glass",
+            ),
+            row_with_exception(
+                "TK-102",
+                "tank",
+                "temperature",
+                "Correct as is",
+                "no LT fitted",
+            ),
+        ];
+        let mut text_out = Vec::new();
+        render_rule_proposals(&ontology, &rows, false, &mut text_out).unwrap();
+        let text = String::from_utf8(text_out).unwrap();
+        assert!(text.contains("tank"), "{text}");
+        assert!(text.contains("must_have ->"), "{text}");
+        assert!(text.contains("sight glass"), "{text}");
+
+        let mut json_out = Vec::new();
+        render_rule_proposals(&ontology, &rows, true, &mut json_out).unwrap();
+        let val: serde_json::Value = serde_json::from_slice(&json_out).unwrap();
+        let arr = val.as_array().unwrap();
+        assert_eq!(arr.len(), 1);
+        assert_eq!(arr[0]["equipment_class"], "tank");
+        assert_eq!(arr[0]["rule_kind"], "must_have");
+        assert_eq!(arr[0]["measure"], "level");
+        assert_eq!(arr[0]["confirmed_machines"], 2);
+        assert_eq!(arr[0]["correct_as_is_machines"], 2);
+    }
 }
