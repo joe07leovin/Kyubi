@@ -98,7 +98,28 @@ reading the value back.
     setpoint, state, alarm), or `one of` several. Children add and never contradict; a
     contradicting pack is refused. The 2a3a3 gap list decides further forms (how many, not
     both). Mapping checks and the names rules use (2b) read it through ContextResolver; empty
-    dictionary = no hints, no error
+    dictionary = no hints, no error. The sort is its own schema field, apart from the measure
+    (today `TK201_LVL` and `TK201_LVL_SP` both guess "level"; decided 2026-11-12): the words
+    that reveal it (SP, SV, PV, CMD, ALM ...) come from naming packs per style; the bench scores
+    sort on its own (right / wrong / unsure); no rule attaches to a point whose sort is unsure;
+    names read from controllers or project files carry the sort when the source states it
+2a3a3c. Context, names from where they already exist (decided 2026-11-12): a bare PLC gives
+    only addresses, yet its builders already wrote the names. (1) Where a controller holds its
+    own names, the adapter returns them when it lists points. (2) For the rest, reader packages
+    open PLC project/symbol files, HMI/SCADA tag and screen files and alarm lists; each format is
+    an installed package (zero engine edits, no vendor names in shared code, one shared suite)
+    that only extracts: address, name, comment, type, unit, scaling, sort, and the screen or
+    program block it came from. (3) Two ways in, one path after: given access (shared folder,
+    SCADA server, backup system) Kyubi watches in the background and picks up changes; without
+    it the engineer drops the file on screen. No spreadsheet step. Everything is a proposal
+    showing its source; disagreeing sources are shown side by side; a changed name is a new
+    proposal and a vanished one is flagged, never removed. Read-only everywhere; logins go
+    through the credential resolver; the file is kept as evidence by hash. Only confirmed names
+    count as evidence (2a3a4b), and each source earns its own trust from its confirm/correct
+    counts; name-and-comment pairs propose new naming-pack words. Proof on the bench: a world
+    with addresses only reaches a stated share right from its files alone. First formats: Omron
+    symbol export, PLCopen XML, Rockwell L5X; Siemens tag-table export next (licence and layout
+    of each checked in the task brief)
 2a3a4. Context edition and the lock: one context edition = schema + naming + dictionary
     under one hash (decided 2026-11-11). Edition 1 fixed from the gap list and reviewed by our OT
     engineer; one shared edition line, each site pins an edition and hash, promotion moves the
@@ -121,6 +142,17 @@ reading the value back.
     scored, promoted edition 2 comes out (loop 1). An opt-in, anonymised export (words, kinds,
     synonyms, counts; never tags, values or site names), readable before it is sent, feeds our
     review of shipped seed v2 (loop 2). Naming patterns they bring become new generator styles
+2a3a6. Adapter starter kit and version labels (decided 2026-11-12): a template package per
+    direction (ingress, egress) that passes the shared suite as copied, with a short guide, so
+    an outside developer or a second build lane adds an adapter by filling in the contract's
+    answers and touches no engine code. Every manifest states the far-side versions it speaks
+    (MQTT 3.1.1 / 5, Sparkplug B, broker or server ranges) as data; the package reports what
+    the far side announced at connect and a version outside the range fails with a plain
+    cause; what a destination is served (protocol level, payload shape) is chosen per
+    destination from what the package declares, and a new shape is added beside the old one,
+    never replacing it; smoke cases pin exact simulator and broker image tags (no `latest`).
+    Needed before adapters are built in batches (side lane: adapters only, five per batch,
+    merged only when all five pass the suite and the smoke run)
 2a3b. NATS (JetStream, sent only after the server's ack) and RabbitMQ (AMQP 0-9-1, publisher
     confirms) as installed egress packages on the 2a3 contract with zero engine edits; both pass
     the shared egress suite. Permissive licences only

@@ -4,6 +4,11 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- Decided: Kyubi will read point names from controllers and from PLC and operator-screen files,
+  watching in the background when given access, so nobody types them into a spreadsheet.
+  Setpoints get told apart from readings before any rule may use them. (WANT 2a3a3b, 2a3a3c)
+- Decided: an adapter starter kit, and every adapter states which outside versions it speaks.
+  A second build lane will then add adapters five at a time. (WANT 2a3a6)
 - Decided: tests and builds must clean up after themselves (the dev disk filled up with left-over
   Docker volumes, temp folders and old build files). Done before the outage fixes. (016, 015)
 - Kafka and MQTT no longer fail silently: destinations start under any folder depth and say why
