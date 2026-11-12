@@ -139,7 +139,8 @@ reading the value back.
     capped. Used to rank guesses, hint expected signals and set Confidence, always with a plain
     reason; checked against the 2a3a3 answer key (a stated 0.9 is right about 9 times in 10).
     No learned models
-2a3a5. Context: pilot loop with our OT engineers, each running one site (simulator or test rig,
+2a3a5. Context: pilot loop with our OT engineers (runs alongside on their calendar and blocks
+    nothing: 2a3a6 is built straight after 2a3a4b; decided 2026-11-12), each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
     counted as evidence (2a3a4b), become proposals for the company edition, and a
     scored, promoted edition 2 comes out (loop 1). An opt-in, anonymised export (words, kinds,
