@@ -19,6 +19,10 @@ use std::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Cases {
+    history_window_ms: NonZeroU64,
+    outage_ms: NonZeroU64,
+    outage_poll_ms: NonZeroU64,
+    outage_heartbeat_ms: NonZeroU64,
     deadline_ms: NonZeroU64,
     pages: NonZeroUsize,
     batch: NonZeroUsize,
@@ -54,7 +58,8 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
         "An empty case list is not qualification"
     );
     let policy = kyubi_config::bootstrap_policy().unwrap();
-    for case in cases.cases {
+    for mut case in cases.cases {
+        case.definition.connection.policy.outage_heartbeat_ms = cases.outage_heartbeat_ms;
         assert!(
             case.state
                 .canonicalize()
@@ -62,11 +67,15 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
                 .starts_with(std::env::temp_dir().canonicalize().unwrap()),
             "Qualification state must be a disposable temporary fixture"
         );
+        let storage = tempfile::Builder::new()
+            .prefix("source-qualification-")
+            .tempdir_in(&case.state)
+            .unwrap();
         let state = case.state;
         let edge = EdgeId::new(&case.edge).unwrap();
         let admission =
             Arc::new(kyubi_process::Admission::new(policy.runtime.max_source_workers).unwrap());
-        let factory = Factory::new(move |instance, _, _| {
+        let factory = Factory::new(move |instance, settings, _| {
             let prepare = || -> Result<Host, String> {
                 let launch = kyubi_config::installed_sources::resolve_instance(
                     &state,
@@ -74,7 +83,17 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
                     policy.packages,
                     policy.admission.max_capacity,
                 )?;
-                if !launch.package.manifest.credentials.is_empty() {
+                if launch
+                    .package
+                    .manifest
+                    .credentials
+                    .iter()
+                    .any(|credential| {
+                        settings
+                            .and_then(|draft| draft.values.get(&credential.field))
+                            .is_some_and(|value| !value.is_empty())
+                    })
+                {
                     return Err("This reference fixture must not resolve user credentials".into());
                 }
                 let directory = state
@@ -123,7 +142,6 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
                 SourceError::Configuration("Reference package preparation failed".into())
             })
         });
-        let storage = tempfile::tempdir().unwrap();
         let log = LogId::raw(EdgeId::new("source-reference-wal").unwrap());
         let alarms = Arc::new(Alarms);
         let configuration = kyubi_wal::WalConfig::builder(
@@ -138,11 +156,19 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
         let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(configuration.clone())
             .await
             .unwrap();
-        let report = conformance::exercise(
+        let outcome = conformance::exercise(
             &factory,
             &case.definition,
             kyubi_core::adapter_capabilities::SourceContext {
-                lifecycle: None,
+                lifecycle: Some(kyubi_core::source_lifecycle::SourceLifecycle {
+                    by: kyubi_core::ActorId::new("qualification").unwrap(),
+                    device: kyubi_core::DeviceId::new(&case.definition.connection.id).unwrap(),
+                    origin: kyubi_core::Hash32::from_bytes([1; 32]),
+                    selected: kyubi_core::Hash32::from_bytes([2; 32]),
+                    history: kyubi_core::source_lifecycle::SourceHistory::Legacy,
+                    at: TimestampMs::new(0),
+                    transition: kyubi_core::source_lifecycle::SourceTransition::Opened,
+                }),
                 run: RunId::new(7),
                 last_seen: BTreeMap::new(),
                 observer: Arc::new(Links),
@@ -151,17 +177,54 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
             },
             &mut writer,
             conformance::Policy {
+                outage: conformance::OutageFixture {
+                    program: std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON")
+                        .expect("qualification needs its explicit fixture interpreter")
+                        .into(),
+                    proxy: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                        .join("../kyubi-source-process/tests/fixtures/outage_proxy.py"),
+                    marker: storage.path().join("outage-control"),
+                    duration: Duration::from_millis(cases.outage_ms.get()),
+                    poll: Duration::from_millis(cases.outage_poll_ms.get()),
+                },
                 deadline: Duration::from_millis(cases.deadline_ms.get()),
                 pages: cases.pages,
                 batch: cases.batch,
-                history_span: case.history.map(|[start, end]| TimeSpan {
-                    start: TimestampMs::new(start),
-                    end: TimestampMs::new(end),
-                }),
+                history_span: case
+                    .history
+                    .map(|[start, end]| TimeSpan {
+                        start: TimestampMs::new(start),
+                        end: TimestampMs::new(end),
+                    })
+                    .or_else(|| {
+                        let end = i64::try_from(
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap()
+                                .as_millis(),
+                        )
+                        .unwrap();
+                        Some(TimeSpan {
+                            start: TimestampMs::new(
+                                end - i64::try_from(cases.history_window_ms.get()).unwrap(),
+                            ),
+                            end: TimestampMs::new(end),
+                        })
+                    }),
             },
         )
-        .await
-        .unwrap();
+        .await;
+        let report = match outcome {
+            Ok(report) => report,
+            Err(error) => {
+                let evidence = storage.keep();
+                let _ = writer.close().await;
+                panic!(
+                    "Shared source qualification failed: {error}; WAL evidence: {}",
+                    evidence.display()
+                );
+            }
+        };
         let head = writer.head();
         writer.close().await.unwrap();
         // Reopen from files through the independent reader: no source session,
@@ -177,6 +240,11 @@ async fn installed_packages_pass_the_same_capability_and_wal_rate_contract() {
         }
         assert!(values >= report.sealed_values);
         assert!(report.sealed_values > 0);
+        assert_eq!(
+            report.outage_gaps,
+            case.definition.connection.channels.len()
+        );
+        assert!(report.outage_heartbeats > 0);
         if case.history.is_some() {
             assert!(
                 report.historical > 0,

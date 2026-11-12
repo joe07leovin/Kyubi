@@ -6,6 +6,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import unittest
 import uuid
@@ -17,6 +18,55 @@ TRIM = runpy.run_path(str(ROOT / "tools/trim_build.py"))
 
 
 class Cleanup(unittest.TestCase):
+    def test_process_fault_proxy_observes_a_deep_marker_and_reaps_its_child(self):
+        runner = runpy.run_path(str(HERE / "run.py"))
+        with tempfile.TemporaryDirectory() as temporary:
+            evidence = STORAGE["Evidence"](temporary)
+            marker = evidence.path / ("deep-directory/" * 24) / "fault"
+            STORAGE["native_path"](marker.parent).mkdir(parents=True)
+            proxy = ROOT / "crates/kyubi-source-process/tests/fixtures/outage_proxy.py"
+            child = runner["Owned"]([sys.executable, "-I", str(proxy), str(marker), "0.01", "1000",
+                sys.executable, "-u", "-c", "import sys\nfor line in sys.stdin: print(line.strip(),flush=True)"],
+                evidence.path / "proxy.log")
+            try:
+                child.process.stdin.write(b"ready\n")
+                child.process.stdin.flush()
+                until = time.monotonic() + 5
+                while "ready" not in child.path.read_text():
+                    self.assertIsNone(child.process.poll())
+                    self.assertLess(time.monotonic(), until)
+                    time.sleep(0.01)
+                STORAGE["native_path"](marker).write_text("fault")
+                self.assertEqual(child.process.wait(timeout=5), 1)
+            finally:
+                child.stop()
+                evidence.finish(True)
+
+    def test_standalone_main_exits_nonzero_for_lock_and_protected_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            target = root / "target"
+            profile = target / "debug"
+            profile.mkdir(parents=True)
+            (profile / "foreign-artifact").write_text("protected dependency output")
+            metadata = json.dumps({"target_directory": str(target), "packages": []})
+            script = (
+                "import runpy,json; from pathlib import Path; "
+                f"m=runpy.run_path({str(ROOT / 'tools/trim_build.py')!r}); "
+                "g=m['main'].__globals__; "
+                f"g['ROOT']=Path({str(root)!r}); "
+                f"g['subprocess'].check_output=lambda *a,**k:{metadata!r}.encode(); "
+                "g['POLICY']=dict(build_limit_bytes=1,build_stale_seconds=1); m['main']()"
+            )
+            with STORAGE["lease"](profile / ".cargo-lock"):
+                locked = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+            self.assertNotEqual(locked.returncode, 0)
+            self.assertIn("Error", locked.stderr)
+            limited = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+            self.assertNotEqual(limited.returncode, 0)
+            self.assertIn("fresh and third-party artifacts were preserved", limited.stderr)
+            self.assertTrue((profile / "foreign-artifact").exists())
+
     def test_success_removes_deep_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             evidence = STORAGE["Evidence"](temporary)

@@ -1,16 +1,31 @@
 """Small contract checks for the data-driven rehearsal, not simulator substitutes."""
 import json
+import contextlib
+import io
 from pathlib import Path
 import runpy
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = runpy.run_path(str(Path(__file__).with_name("run.py")))
 
 
 class Contract(unittest.TestCase):
+    def test_housekeeping_failure_warns_once_and_does_not_stop_smoke(self):
+        for error in ("Cargo lock busy", "limit cannot be met\nprotected artifacts retained"):
+            output = io.StringIO()
+            def failed(*args, **kwargs):
+                raise RuntimeError(error)
+            with patch.dict(RUN["trim_build"].__globals__, command=failed), contextlib.redirect_stdout(output):
+                RUN["trim_build"]()
+                continued = True
+            self.assertTrue(continued)
+            self.assertEqual(len(output.getvalue().splitlines()), 1)
+            self.assertTrue(output.getvalue().startswith("WARNING: build cleanup deferred:"))
+
     def test_runner_does_not_name_an_adapter_or_protocol(self):
         text = Path(__file__).with_name("run.py").read_text().lower()
         for name in ("opcua", "opc ua", "iec104", "iec 104", "fins", "plc4x",

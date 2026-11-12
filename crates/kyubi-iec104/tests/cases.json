@@ -2,5 +2,9 @@
   "deadline_ms": 30000,
   "pages": 100,
   "batch": 32,
-  "cases": []
+  "cases": [],
+  "outage_ms": 200,
+  "outage_poll_ms": 10,
+  "outage_heartbeat_ms": 50,
+  "history_window_ms": 2000
 }

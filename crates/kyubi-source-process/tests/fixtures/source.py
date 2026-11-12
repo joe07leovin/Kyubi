@@ -96,6 +96,15 @@ for line in sys.stdin:
         if mode == "capabilities-events-read-delay" and not stopped:
             time.sleep(0.1)
         sample = {"channel": channel, "payload": list((99 if stopped else 7).to_bytes(8, "big")), "source_time_ms": 123, "quality": 1, "status": 0}
+        if mode == "capabilities-events-partial" and not stopped:
+            loss_reads += 1
+            lost = loss_reads in (1, 5)
+            reply = {"version":3, "request_id":request["request_id"], "result": {
+                "kind":"events", "events": ([{"kind":"loss","cause":1}] if lost else
+                    [{"kind":"reading","selected":channel,"sample":sample}]),
+                "link":"down" if lost else "up", "finished":False}}
+            print(json.dumps(reply),flush=True)
+            continue
         if mode == "capabilities-events-outage" and not stopped:
             loss_reads += 1
             if loss_reads <= 20:

@@ -31,7 +31,7 @@ pub enum SourceTransition {
         /// Attempts observed in this outage.
         attempts: u64,
     },
-    /// Every selected channel has returned; each gap closed on its first good reading.
+    /// The first good reading restored the source; other channel gaps may remain open.
     Recovered {
         /// Original loss time.
         since: TimestampMs,

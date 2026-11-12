@@ -25,6 +25,7 @@ PREBUILT = False
 BATCH = []
 BATCH_COMMAND = None
 STORAGE = runpy.run_path(str(Path(__file__).with_name("storage.py")))
+CONTRACT = ROOT / "target/debug" / ("kyubi-source-contract.exe" if os.name == "nt" else "kyubi-source-contract")
 
 
 class Skip(Exception):
@@ -201,6 +202,7 @@ def install(case, variables, cli):
                       version=manifest["version"], digest=review["package"]["digest"], enabled=True,
                       settings=dict(adapter=manifest["id"], values=settings), channels=channels,
                       policy=tomllib.loads((ROOT / "config/source-process-defaults.toml").read_text()))
+    definition["policy"].update(expand(case.get("policy", {}), variables))
     definition["policy"]["outage_heartbeat_ms"] = POLICY["outage_heartbeat_ms"]
     candidate = Path(variables["work"]) / (case["id"] + "-candidate.toml")
     template = ["connections", "template", candidate, "--adapter", manifest["id"],
@@ -218,6 +220,51 @@ def install(case, variables, cli):
         profile = next(item for item in document["runtime"] if item["id"] == runtime_id)
         profile["arguments"] = case["runtime"]["arguments"]
     apply_candidate(document, candidate, cli)
+
+
+def build_contract():
+    if PREBUILT:
+        if not CONTRACT.is_file():
+            raise RuntimeError("Build the shared source contract with --build-only before --no-build")
+        return
+    output = command(["cargo", "test", "--locked", "--no-run", "-p", "kyubi-source-process",
+                      "--test", "conformance", "--message-format=json"], timeout=POLICY["build_seconds"])
+    executables = [row["executable"] for line in output.splitlines() if line.startswith("{")
+                   for row in [json.loads(line)] if row.get("reason") == "compiler-artifact"
+                   and row.get("executable") and row.get("target", {}).get("name") == "conformance"]
+    if len(executables) != 1:
+        raise RuntimeError("Shared source contract build did not produce exactly one test executable")
+    shutil.copy2(executables[0], CONTRACT)
+
+
+def qualify_sources(plan, variables, cli):
+    candidate = Path(variables["work"]) / "qualification-sources.toml"
+    cli("connections", "export", candidate)
+    document = tomllib.loads(candidate.read_text(encoding="utf-8"))
+    cases = tomllib.loads((ROOT / "config/runtime-defaults.toml").read_text())
+    security = cases["security"]
+    cases = json.loads((ROOT / "testdata/source-conformance.json").read_text())
+    cases.pop("request_timeout_ms")
+    cases.pop("mixed")
+    cases["outage_ms"] = round(POLICY["outage_seconds"] * 1000)
+    cases["outage_heartbeat_ms"] = POLICY["outage_heartbeat_ms"]
+    selected = {item["id"] for item in plan if item.get("channels")}
+    profiles = {profile["id"]: profile for profile in document.get("runtime", [])}
+    config = tomllib.loads(Path(variables["config"]).read_text(encoding="utf-8"))
+    cases["cases"] = [{"state": str(variables["state"]), "edge": config["edge"]["id"],
+        "definition": {"connection": source, "runtime_profile": profiles.get(source.get("runtime")), "security": security},
+        "history": None} for source in document["source"] if source["id"] in selected]
+    if not cases["cases"]:
+        raise RuntimeError("No source was selected for the shared outage contract")
+    path = Path(variables["work"]) / "qualification.json"
+    path.write_text(json.dumps(cases), encoding="utf-8")
+    environment = dict(os.environ, KYUBI_SOURCE_CONFORMANCE_CASES=str(path), KYUBI_TEST_PLUGIN_PYTHON=sys.executable)
+    result = subprocess.run([str(CONTRACT), "--nocapture"], cwd=ROOT, env=environment,
+                            capture_output=True, timeout=POLICY["command_seconds"])
+    log = Path(variables["work"]) / "qualification.log"
+    log.write_bytes(result.stdout + result.stderr)
+    if result.returncode:
+        raise RuntimeError("Shared source capability/WAL/outage contract failed; see " + str(log))
 
 
 def apply_candidate(document, path, cli):
@@ -322,6 +369,7 @@ def execute(case, shape, variables):
             simulator=start_simulator(item, variables, owned)
             simulations.append((item, dict(variables), simulator))
             install(item, variables, cli)
+        qualify_sources(plan, variables, cli)
         minimum = case.get("minimum_values", POLICY["minimum_values"])
         first = None
         for turn in range(2):
@@ -472,6 +520,14 @@ def check_failures(case, variables, cli, owned, environment):
         (Path(variables["work"]) / "failure-status.json").write_text(json.dumps(evidence), encoding="utf-8")
 
 
+def trim_build():
+    try:
+        command([sys.executable, str(ROOT / "tools/trim_build.py")], timeout=POLICY["build_seconds"])
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+        lines = str(error).splitlines()
+        print("WARNING: build cleanup deferred: " + (lines[-1] if lines else type(error).__name__), flush=True)
+
+
 def main():
     global PREBUILT
     parser = argparse.ArgumentParser(description=__doc__)
@@ -481,7 +537,7 @@ def main():
     parser.add_argument("--build-only", action="store_true", help="Build declared artifacts before starting external services")
     args = parser.parse_args()
     STORAGE["expire"](POLICY["evidence_retention_seconds"])
-    command([sys.executable, str(ROOT / "tools/trim_build.py")], timeout=POLICY["build_seconds"])
+    trim_build()
     PREBUILT = args.no_build
     variables = dict(root=ROOT, python=sys.executable, suffix=".exe" if os.name == "nt" else "",
                      binary=str(args.binary.resolve()))
@@ -493,9 +549,11 @@ def main():
     if args.build_only:
         if BATCH_COMMAND:
             command(BATCH_COMMAND, timeout=POLICY["build_seconds"])
+        build_contract()
         print("Built declared smoke artifacts", flush=True)
         return 0
     failures = 0
+    build_contract()
     found = False
     for case in cases:
         found = True

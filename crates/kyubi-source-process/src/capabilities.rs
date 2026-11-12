@@ -50,7 +50,7 @@ impl Factory {
         }
     }
 
-    fn host(
+    pub(crate) fn host(
         &self,
         instance: &PackageInstance,
         settings: Option<&SetupDraft>,

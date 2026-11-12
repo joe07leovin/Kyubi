@@ -1,5 +1,5 @@
 # 015 — Outage logging is the engine's job: one gap per point, one heartbeat per source
-Status: REDO
+Status: BUILT
 
 ## Brief
 Goal: owner decision 2026-11-12 (CHANGELOG.md). An outage must not make the log grow without
@@ -37,15 +37,15 @@ Check (rules.md env vars; on this 16 GB machine build first, start Docker only f
 - `python tools/smoke/run.py` with Docker and Java: 14 PASS, 0 SKIP, 0 FAIL, outage step included
 
 ## Result
-Commit: `task-015-outage-logging` (this task commit).
-Changed: Host-owned outage state seals one gap/channel with its first cause, bounded source heartbeats (codes 4/5 appended), and one recovery; read/status expose down-since evidence.
-Changed: Source-wide adapter loss reports replace retry gap floods; shared outage_heartbeat_ms policy/manifest seed replaces native gap_heartbeat_s; slow exchanges do not block heartbeats.
-Changed: One full-window history job per gap waits for the first sealed good live reading, indexed by channel; bad/backfill values cannot close it. Health records preserve gateway readback/epochs.
-Changed: Updated stale architecture assertions/descriptor fixtures; every smoke source gets an outage step. Documented QoS1 crash replays are counted and must retain identical metric evidence; raw receipts remain available.
-Check output: fmt and affected-crate all-targets Clippy -D warnings PASS; required seven-crate gate 909 PASS; explicit adapter_agnostic (1), gateway observation regression (1), Python runner contracts (10) PASS.
-Check output: 1000 channels / 60 s test time / 601 failed attempts seal exactly 1000 gaps + 60 source heartbeats; original frozen encodings PASS.
-Check output: Final Java 21 + Docker smoke: 14 PASS, 0 SKIP, 0 FAIL; both path depths, one gap/channel/outage, bounded heartbeats, resumed values, independent consumption, kill/restart and verify. Evidence: %TEMP%/kyubi-015-final-smoke.log and owned kyubi-smoke-* folders; containers removed.
-Problems: Windows/simulators only; applied dev source candidates need outage_heartbeat_ms. User state, context packs and WAL framing unchanged.
+Commit: `task-015-outage-logging-r2` (this revision commit; original evidence remains at task-015-outage-logging).
+Changed: The first good reading recovers the source and clears down-since/heartbeats; missing channels retain their original gaps, while later outages seal new gaps for channels that returned.
+Changed: Shared qualification requires a real process-loss step, sealed gap/heartbeat/recovery evidence and resumed values; every smoke source runs it through the same Factory and WAL ports. Anonymous declarations are admitted without resolving secrets; configured credential references remain refused.
+Changed: Fixture policies and the existing reference server now match declared rate/sampling conditions; the transparent fault proxy preserves runtime spelling and handles deep Windows paths with owned-child teardown.
+Changed: Smoke housekeeping emits one warning and continues when trimming is blocked or cannot reach its limit; standalone trimming still fails. No production adapter behavior, WAL framing or context packs changed.
+Check output: Required seven-crate gate 911 PASS; explicit adapter_agnostic PASS; fmt and all-targets Clippy -D warnings on core/source-process/FINS/IEC104 PASS; focused shared/native qualification PASS.
+Check output: 1000 channels/601 failed attempts seal 1000 gaps + 60 bounded heartbeats; after partial recovery with one point missing, the second outage seals exactly 999 gaps. Real source-port regression verifies up status and retained missing gap; frozen encodings PASS.
+Check output: 19 Python checks PASS, including standalone lock/size failure, nonfatal smoke warning, deep-marker process loss and owned-child cleanup. Final Java/Docker smoke 14 PASS, 0 SKIP, 0 FAIL, both path depths, shared qualification + actual simulator outage/restart + independent consumption/WAL readback. Logs: %TEMP%/kyubi-015-r2-{tests-final,clippy-final,python-final,acceptance-final}.log.
+Problems: Windows/simulators exercised; Linux/macOS and physical devices unverified. Existing user/demo state and roadmap-only commit cbd5a95 preserved.
 
 ## Review
 Verdict: REDO (r1). Commit 907dbd4. fmt, clippy, 910 tests and adapter_agnostic pass here. Smoke not

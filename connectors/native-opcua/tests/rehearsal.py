@@ -87,7 +87,7 @@ def independent_history(package, directory, definition):
         process.stdout.close()
 
 
-async def serve(directory):
+async def serve(directory, port=0):
     from asyncua import Server, ua
     from asyncua.server.history import HistoryDict
 
@@ -105,9 +105,11 @@ async def serve(directory):
     server = Server()
     await server.init()
     server.iserver.history_manager.set_storage(PagedFixtureHistory())
-    with socket.socket() as candidate:
-        candidate.bind(("127.0.0.1", 0))
-        port = candidate.getsockname()[1]
+    directory.mkdir(parents=True, exist_ok=True)
+    if not port:
+        with socket.socket() as candidate:
+            candidate.bind(("127.0.0.1", 0))
+            port = candidate.getsockname()[1]
     endpoint = f"opc.tcp://127.0.0.1:{port}"
     server.set_endpoint(endpoint)
     server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
@@ -118,6 +120,7 @@ async def serve(directory):
     async with server:
         await server.historize_node_data_change(node, count=1000)
         (directory / "ready.json").write_text(json.dumps({"endpoint": endpoint, "address": f"nsu={namespace};s=Counter", "browse_root": f"nsu={namespace};s=Fixture"}), encoding="utf-8")
+        print(f"READY endpoint={endpoint} address=nsu={namespace};s=Counter browse_root=nsu={namespace};s=Fixture", flush=True)
         value = 0
         while not (directory / "stop").exists():
             value += 1
@@ -199,8 +202,9 @@ def rehearse(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", type=Path)
+    parser.add_argument("--port", type=int, default=0)
     arguments = parser.parse_args()
     if arguments.serve:
-        asyncio.run(serve(arguments.serve))
+        asyncio.run(serve(arguments.serve, arguments.port))
     else:
         rehearse(Path(__file__).resolve().parents[3])

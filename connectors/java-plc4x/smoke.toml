@@ -1,5 +1,6 @@
 [[case]]
 id = "plc4x-modbus"
+policy = { interval_ms = 100 }
 artifact = "{root}/connectors/java-plc4x/target/kyubi-plc4x-java-0.1.0.jar"
 requires_files = ["{root}/connectors/java-plc4x/target/kyubi-plc4x-java-0.1.0.jar"]
 requires_commands = ["java"]

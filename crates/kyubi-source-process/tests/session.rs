@@ -65,6 +65,11 @@ fn fixture_with_admission(
             .capabilities
             .push(kyubi_core::adapter::ReadCapability::Subscribe);
     }
+    if mode == "capabilities-qualification" {
+        package.manifest.performance = Some(
+            serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap(),
+        );
+    }
     if mode.starts_with("capabilities") {
         package.manifest.capabilities.extend([
             kyubi_core::adapter::ReadCapability::History,
@@ -1187,6 +1192,188 @@ async fn repeated_source_loss_is_one_gap_then_bounded_heartbeats_and_one_recover
     while let Some(event) = events.next().await {
         assert!(!matches!(event.unwrap(), SourceEvent::Lifecycle(_)));
     }
+    drop(events);
+    reaped(&pool).await;
+}
+
+#[tokio::test]
+async fn shared_qualification_requires_a_real_process_outage_and_sealed_recovery() {
+    use kyubi_source_process::conformance;
+    let Some(factory) = capability_factory("capabilities-qualification") else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let mut context = source_context();
+    let mut definition = capability_definition();
+    definition.connection.policy.outage_heartbeat_ms = 50.try_into().unwrap();
+    context.lifecycle = Some(kyubi_core::source_lifecycle::SourceLifecycle {
+        by: kyubi_core::ActorId::new("qualification").unwrap(),
+        device: DeviceId::new(&definition.connection.id).unwrap(),
+        origin: kyubi_core::Hash32::from_bytes([1; 32]),
+        selected: kyubi_core::Hash32::from_bytes([2; 32]),
+        history: kyubi_core::source_lifecycle::SourceHistory::Legacy,
+        at: kyubi_core::TimestampMs::new(0),
+        transition: kyubi_core::source_lifecycle::SourceTransition::Opened,
+    });
+    let config = kyubi_wal::WalConfig::builder(
+        directory.path().join("wal"),
+        context.log.clone(),
+        kyubi_wal::LogMode::Sealing,
+        context.alarms.clone(),
+    )
+    .build()
+    .unwrap();
+    let mut writer = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(config.clone())
+        .await
+        .unwrap();
+    let report = conformance::exercise(
+        &factory,
+        &definition,
+        context,
+        &mut writer,
+        conformance::Policy {
+            deadline: Duration::from_secs(20),
+            pages: 10.try_into().unwrap(),
+            batch: 8.try_into().unwrap(),
+            history_span: Some(kyubi_core::TimeSpan {
+                start: kyubi_core::TimestampMs::new(100),
+                end: kyubi_core::TimestampMs::new(200),
+            }),
+            outage: conformance::OutageFixture {
+                program: std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap().into(),
+                proxy: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/outage_proxy.py"),
+                marker: directory.path().join("outage-control"),
+                duration: Duration::from_millis(200),
+                poll: Duration::from_millis(10),
+            },
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(report.outage_gaps, 1);
+    assert!(report.outage_heartbeats > 0);
+    writer.close().await.unwrap();
+    use futures_util::StreamExt;
+    use kyubi_core::{LogReplay, Record, SeqId};
+    let reader = kyubi_wal::WalReader::open_detached(config).unwrap();
+    let mut records = reader.replay(SeqId::FIRST);
+    let mut gaps = 0;
+    let mut recovered = 0;
+    while let Some(envelope) = records.next().await {
+        match envelope.unwrap().record() {
+            Record::DataGap(gap)
+                if matches!(
+                    gap.cause,
+                    kyubi_core::GapCause::Disconnected | kyubi_core::GapCause::Silence
+                ) =>
+            {
+                gaps += 1
+            }
+            Record::SourceLifecycle(life)
+                if matches!(
+                    life.transition,
+                    kyubi_core::source_lifecycle::SourceTransition::Recovered { .. }
+                ) =>
+            {
+                recovered += 1
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(gaps, 1);
+    assert_eq!(recovered, 1);
+}
+
+#[tokio::test]
+async fn partial_recovery_restores_status_and_the_next_outage_keeps_the_missing_gap() {
+    use futures_util::StreamExt;
+    use kyubi_core::{
+        Source, SourceEvent,
+        operations::{LinkObserver, LinkState},
+        source_lifecycle::{SourceHistory, SourceLifecycle, SourceTransition},
+    };
+    use std::sync::Mutex;
+    #[derive(Debug, Default)]
+    struct Links {
+        link: Mutex<Option<LinkState>>,
+        since: Mutex<Option<kyubi_core::TimestampMs>>,
+    }
+    impl LinkObserver for Links {
+        fn link(&self, value: LinkState) {
+            *self.link.lock().unwrap() = Some(value);
+        }
+        fn outage_since(&self, value: Option<kyubi_core::TimestampMs>) {
+            *self.since.lock().unwrap() = value;
+        }
+    }
+    let Some((host, pool)) = fixture("capabilities-events-partial") else {
+        return;
+    };
+    let device = DeviceId::new("device-1").unwrap();
+    let returning = selected();
+    let mut missing = selected();
+    missing.address = "never-returns".into();
+    let missing_id = missing.source_channel(&device).unwrap().id();
+    let links = Arc::new(Links::default());
+    let mut source = kyubi_source_process::ProcessSource::new(
+        host,
+        device.clone(),
+        settings(),
+        vec![returning, missing],
+        kyubi_core::RunId::new(7),
+        kyubi_source_process::Polling {
+            interval_ms: 10.try_into().unwrap(),
+            reconnect_ms: 10.try_into().unwrap(),
+            outage_heartbeat_ms: 50.try_into().unwrap(),
+        },
+    )
+    .unwrap()
+    .with_link_observer(links.clone())
+    .with_lifecycle(Some(SourceLifecycle {
+        by: kyubi_core::ActorId::new("fixture").unwrap(),
+        device,
+        origin: kyubi_core::Hash32::from_bytes([1; 32]),
+        selected: kyubi_core::Hash32::from_bytes([2; 32]),
+        history: SourceHistory::Legacy,
+        at: kyubi_core::TimestampMs::new(0),
+        transition: SourceTransition::Opened,
+    }));
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let mut gaps = Vec::new();
+    let mut recovered = 0;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(event) = events.next().await {
+            match event.unwrap() {
+                SourceEvent::Gap(gap) => gaps.push(gap),
+                SourceEvent::Lifecycle(life) => match life.transition {
+                    SourceTransition::Recovered { .. } => {
+                        recovered += 1;
+                        assert_eq!(*links.link.lock().unwrap(), Some(LinkState::Up));
+                        assert!(links.since.lock().unwrap().is_none());
+                    }
+                    SourceTransition::StillDown { .. } => assert!(
+                        recovered == 0 || (recovered == 1 && gaps.len() == 3),
+                        "heartbeats are allowed only during an open source outage"
+                    ),
+                    _ => {}
+                },
+                SourceEvent::Reading(_) if recovered == 2 => break,
+                _ => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(recovered, 2);
+    assert_eq!(gaps.len(), 3);
+    assert_eq!(gaps.iter().filter(|g| g.channel == missing_id).count(), 1);
+    stop.send(()).unwrap();
+    while events.next().await.is_some() {}
     drop(events);
     reaped(&pool).await;
 }

@@ -12,10 +12,14 @@ use kyubi_core::{
 };
 use std::{collections::BTreeSet, num::NonZeroUsize, time::Duration};
 use tokio::time::Instant;
+mod outage;
+pub use outage::OutageFixture;
 
 /// Fixture-owned admission for the shared suite. There are no implicit timers,
 /// page limits or throughput targets in this module.
 pub struct Policy {
+    /// Disposable process fault control and outage timing, supplied by the fixture.
+    pub outage: OutageFixture,
     /// Whole-case bound including independent capability sessions and cleanup.
     pub deadline: Duration,
     /// Bound on discovery and history continuation pages.
@@ -29,6 +33,10 @@ pub struct Policy {
 /// Actual durable measurement and capability evidence; no sampled payloads.
 #[derive(Debug)]
 pub struct Report {
+    /// Independently sealed channel losses in the qualification outage.
+    pub outage_gaps: usize,
+    /// Bounded source-wide outage evidence.
+    pub outage_heartbeats: usize,
     /// Manifest-declared minimum under its reference conditions.
     pub declared_values_per_second: u64,
     /// Values acknowledged durably during the timed phase and final drain.
@@ -184,6 +192,14 @@ pub async fn exercise(
     store: &mut dyn LogStore,
     policy: Policy,
 ) -> Result<Report, String> {
+    let outage_context = SourceContext {
+        lifecycle: context.lifecycle.clone(),
+        run: context.run,
+        last_seen: context.last_seen.clone(),
+        observer: context.observer.clone(),
+        log: context.log.clone(),
+        alarms: context.alarms.clone(),
+    };
     let result = async {
         if store.head().is_some() || definition.connection.channels.is_empty() {
             return Err("Conformance requires a fresh disposable WAL and selected channels".into());
@@ -367,7 +383,11 @@ pub async fn exercise(
         };
         let (collected, historical) = tokio::join!(collection, history_future);
         let (sealed_values, elapsed) = collected?;
+        let (outage_gaps, outage_heartbeats) =
+            outage::exercise(factory, definition, outage_context, store, &policy.outage).await?;
         let report = Report {
+            outage_gaps,
+            outage_heartbeats,
             declared_values_per_second: rating.values_per_second.get(),
             sealed_values,
             elapsed,

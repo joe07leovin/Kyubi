@@ -67,9 +67,6 @@ impl Outages {
     }
     pub fn reading(&mut self, channel: ChannelId) -> Option<SourceTransition> {
         self.open.remove(&channel);
-        if !self.open.is_empty() {
-            return None;
-        }
         let loss = self.loss.as_mut().filter(|loss| !loss.recovered)?;
         loss.recovered = true;
         Some(SourceTransition::Recovered { since: loss.since })
@@ -192,29 +189,19 @@ mod tests {
             sealed, 1060,
             "1000 gaps plus exactly 60 source-wide heartbeats are sealed"
         );
-        writer.close().await.unwrap();
-        assert!(state.reading(channels[0].0).is_none());
+        assert!(matches!(
+            state.reading(channels[0].0),
+            Some(SourceTransition::Recovered { .. })
+        ));
+        assert!(state.since().is_none());
         assert!(
-            state
-                .loss(
-                    GapCause::Disconnected,
-                    TimestampMs::new(70000),
-                    70000,
-                    channels.clone()
-                )
-                .is_empty()
-        );
-        assert!(
-            state.heartbeat(70000).is_some(),
-            "partial recovery remains a source outage"
+            state.heartbeat(70000).is_none(),
+            "first good reading ends source outage"
         );
         for (channel, _) in &channels[1..channels.len() - 1] {
             assert!(state.reading(*channel).is_none());
         }
-        assert!(matches!(
-            state.reading(channels.last().unwrap().0),
-            Some(SourceTransition::Recovered { .. })
-        ));
+        // The final channel never returns; its original gap must stay open.
         assert!(state.reading(channels[0].0).is_none());
         assert!(state.heartbeat(120000).is_none());
         let next = state.loss(
@@ -225,8 +212,20 @@ mod tests {
         );
         assert_eq!(
             next.len(),
-            1000,
-            "a separate outage starts after all channels recover"
+            999,
+            "a later outage seals gaps for returned channels, leaving the missing channel's original gap"
         );
+        assert!(
+            !next
+                .iter()
+                .any(|gap| gap.channel == channels.last().unwrap().0)
+        );
+        let second = next.into_iter().map(Record::DataGap).collect::<Vec<_>>();
+        let mut second_sealed = 0;
+        for batch in second.chunks(64) {
+            second_sealed += writer.append(batch.to_vec()).await.unwrap().len();
+        }
+        assert_eq!(second_sealed, 999);
+        writer.close().await.unwrap();
     }
 }
