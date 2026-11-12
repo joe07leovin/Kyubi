@@ -55,12 +55,12 @@ def command(argv, *, timeout=None, **kwargs):
 
 
 class Owned:
-    def __init__(self, argv, path):
+    def __init__(self, argv, path, *, env=None):
         self.path = path
         self.output = path.open("wb")
         self.tree = None
         self.process = subprocess.Popen(argv, cwd=ROOT, stdin=subprocess.PIPE,
-                                        stdout=self.output, stderr=subprocess.STDOUT,
+                                        stdout=self.output, stderr=subprocess.STDOUT, env=env,
                                         start_new_session=os.name != "nt",
                                         creationflags=(0x08000000 | 0x4) if os.name == "nt" else 0)  # CREATE_NO_WINDOW | CREATE_SUSPENDED.
         if os.name == "nt":
@@ -138,7 +138,7 @@ def build(case, variables):
                 BUILT.add(key)
 
 
-def collect_builds(cases, variables):
+def collect_builds(cases, variables, check_prerequisites=True):
     """One Cargo feature graph for all runnable packages, avoiding repeated relinks."""
     global BATCH_COMMAND
     packages = set()
@@ -146,7 +146,8 @@ def collect_builds(cases, variables):
         plan = tomllib.loads((ROOT / case["feed"]).read_text())["case"] + [case] if "feed" in case else [case]
         try:
             for item in plan:
-                prerequisites(item, variables)
+                if check_prerequisites:
+                    prerequisites(item, variables)
         except Skip:
             continue
         for item in plan:
@@ -201,17 +202,30 @@ def install(case, variables, cli):
                       version=manifest["version"], digest=review["package"]["digest"], enabled=True,
                       settings=dict(adapter=manifest["id"], values=settings), channels=channels,
                       policy=tomllib.loads((ROOT / "config/source-process-defaults.toml").read_text()))
-    runtime = ""
+    candidate = Path(variables["work"]) / (case["id"] + "-candidate.toml")
+    template = ["connections", "template", candidate, "--adapter", manifest["id"],
+                "--version", manifest["version"], "--id", case["id"]]
     if "runtime" in case:
         executable = Path(shutil.which(case["runtime"]["executable"])).resolve()
-        runtime_id = case["id"] + "-runtime"
-        definition["runtime"] = runtime_id
-        runtime = "\n[[runtime]]\n" + "\n".join(key + " = " + VALUE(value) for key, value in dict(
-            id=runtime_id, executable=str(executable), arguments=case["runtime"]["arguments"],
-            sha256=hashlib.sha256(executable.read_bytes()).hexdigest()).items()) + "\n"
-    with Path(variables["config"]).open("a", encoding="utf-8") as output:
-        output.write(runtime + "\n[[source]]\n" + "\n".join(key + " = " + VALUE(value)
-                                                             for key, value in definition.items()) + "\n")
+        template.extend(["--program", executable])
+    cli(*template)
+    document = tomllib.loads(candidate.read_text(encoding="utf-8"))
+    selected = next(item for item in document["source"] if item["id"] == case["id"])
+    selected.update(definition)
+    if "runtime" in case:
+        runtime_id = manifest["entry"]["runtime"]
+        selected["runtime"] = runtime_id
+        profile = next(item for item in document["runtime"] if item["id"] == runtime_id)
+        profile["arguments"] = case["runtime"]["arguments"]
+    apply_candidate(document, candidate, cli)
+
+
+def apply_candidate(document, path, cli):
+    path.write_text("\n".join(key + " = " + VALUE(value) for key, value in document.items()) + "\n", encoding="utf-8")
+    reviewed = cli("connections", "review", path)
+    digest = next(line.removeprefix("Review digest: ") for line in reviewed.splitlines()
+                  if line.startswith("Review digest: "))
+    cli("connections", "apply", path, "--confirm", digest, "--trust-runtime")
 
 
 def start_simulator(case, variables, owned):
@@ -229,13 +243,45 @@ def rows(cli):
     return [json.loads(line) for line in cli("read", "--since", "1", "--json").splitlines() if line.strip()]
 
 
-def receipts(variables):
+def receipt_events(variables):
     path = Path(variables["receipts"])
     if not path.exists():
         return []
-    lines = path.read_text(encoding="utf-8").splitlines()
-    # An observer may currently be writing its last line.
-    return [json.loads(line)["sequence"] for line in lines if line.endswith("}")]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.endswith("}")]
+
+
+def receipts(variables):
+    return [event["sequence"] for event in receipt_events(variables)]
+
+
+def fresh_counts(current, checkpoint):
+    return Counter(row["name"] for row in current if row["kind"] == "reading" and row["record"] > checkpoint)
+
+
+def reading_floor(snapshot, checkpoint, selected):
+    epochs = {source["device"]: source.get("epoch") for source in snapshot.get("sources", [])}
+    if any(epochs.get(device) is None or epochs[device] <= checkpoint for device in selected):
+        return None
+    return max((epochs[device] for device in selected), default=checkpoint)
+
+
+def check_delivery(case, current, events):
+    policy = case.get("duplicates", "reject")
+    if policy not in ("reject", "identical-state"):
+        raise RuntimeError("unknown declared duplicate policy")
+    seen = {}
+    for event in events:
+        sequence = event["sequence"]
+        if sequence in seen:
+            if policy == "reject":
+                raise RuntimeError("duplicate consumed sequence across restart")
+            if "payload" not in event or event["payload"] != seen[sequence].get("payload"):
+                raise RuntimeError("repeated state changed the sealed payload")
+        else:
+            seen[sequence] = event
+    expected = [row["record"] for row in current if row["kind"] in case["consumed_kinds"]]
+    if [seq for seq in seen if seq in expected] != expected:
+        raise RuntimeError("consumed sequence is missing or reordered")
 
 
 def execute(case, shape, variables):
@@ -258,14 +304,17 @@ def execute(case, shape, variables):
         config = Path(variables["work"]) / "channels.toml"
         variables.update(state=state, config=config, receipts=Path(variables["work"]) / "receipts.jsonl")
         config.write_text(CONFIG("smoke", state), encoding="utf-8")
+        environment = os.environ.copy()
         def cli(*args):
-            return command([variables["binary"], "--config", str(config), *map(str, args)])
+            return command([variables["binary"], "--config", str(config), *map(str, args)], env=environment)
         for item in plan:
             with socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
                 variables["port"] = listener.getsockname()[1]
             # Cleanup declarations refer only to this case's random ownership id.
             cleanup.extend(expand(item.get("cleanup_commands", []), variables))
+            for argv in expand(item.get("prepare_commands", []), variables):
+                command(argv, timeout=POLICY["prepare_seconds"])
             start_simulator(item, variables, owned)
             install(item, variables, cli)
         minimum = case.get("minimum_values", POLICY["minimum_values"])
@@ -274,15 +323,24 @@ def execute(case, shape, variables):
             collector = Owned([variables["binary"], "--config", str(config), "run"],
                               Path(variables["work"]) / f"run-{turn}.log")
             owned.append(collector)
-            old_counts = Counter(row["name"] for row in (first or []) if row["kind"] == "reading")
+            # Do not open the configuration DB while the collector is bootstrapping it.
+            wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
+            checkpoint = max((row["record"] for row in (first or [])), default=0)
             def observed():
                 snapshot = json.loads(cli("status", "--json"))
                 if any((source.get("link") or {}).get("state") == "failed" for source in snapshot.get("sources", [])):
                     raise AssertionError(f"source failed; see {collector.path}")
                 current = rows(cli)
-                counts = Counter(row["name"] for row in current if row["kind"] == "reading")
+                selected = [item["id"] for item in plan if item.get("channels")]
+                floor = reading_floor(snapshot, checkpoint, selected)
+                if floor is None:
+                    return False
+                counts = fresh_counts(current, floor)
                 expected = sum(len(item.get("channels", [])) for item in plan)
-                if len(counts) != expected or any(counts[key] < old_counts[key] + minimum for key in counts):
+                (Path(variables["work"]) / f"observe-{turn}.json").write_text(json.dumps(dict(
+                    checkpoint=checkpoint, worker_floor=floor, head=max((row["record"] for row in current), default=0),
+                    counts=counts, minimum=minimum, expected=expected)), encoding="utf-8")
+                if len(counts) != expected or any(counts[key] < minimum for key in counts):
                     return False
                 if "feed" in case:
                     relevant = {row["record"] for row in current
@@ -295,27 +353,59 @@ def execute(case, shape, variables):
             cli("verify")
             if turn == 0:
                 first = rows(cli)
+                (Path(variables["work"]) / "checkpoint.json").write_text(json.dumps(first), encoding="utf-8")
             else:
                 final = rows(cli)
-                new = [row for row in final if row["record"] > first[-1]["record"]]
+                new = [row for row in final if row["record"] > checkpoint]
                 downtime = Counter(row["name"] for row in new
                                    if row["kind"] == "gap" and row["cause"] == "downtime")
                 names = {row["name"] for row in first if row["kind"] == "reading"}
                 if downtime != Counter({name: 1 for name in names}):
                     raise RuntimeError(f"expected one downtime gap per channel, got {dict(downtime)}")
                 if "feed" in case:
-                    delivered = receipts(variables)
-                    if len(delivered) != len(set(delivered)):
-                        raise RuntimeError("duplicate consumed sequence across restart")
-                    # No holes in the evidence this destination is declared to publish.
-                    expected = [row["record"] for row in current if row["kind"] in case["consumed_kinds"]]
-                    if [seq for seq in delivered if seq in expected] != expected:
-                        raise RuntimeError("consumed sequence is missing or reordered")
+                    check_delivery(case, current, receipt_events(variables))
+        check_failures(case, variables, cli, owned, environment)
     finally:
         for child in reversed(owned):
             child.stop()
         for argv in reversed(cleanup):
             command(argv)
+
+
+def check_failures(case, variables, cli, owned, environment):
+    evidence = []
+    for check in case.get("failure_checks", []):
+        path = Path(variables["work"]) / (check["id"] + "-candidate.toml")
+        cli("connections", "export", path)
+        document = tomllib.loads(path.read_text(encoding="utf-8"))
+        selected = next(item for item in document["source"] if item["id"] == case["id"])
+        selected["settings"]["values"].update(expand(check["settings"], variables))
+        private = expand(check.get("environment", {}), variables)
+        environment.update(private)
+        apply_candidate(document, path, cli)
+        collector = Owned([variables["binary"], "--config", str(variables["config"]), "run"],
+                          Path(variables["work"]) / (check["id"] + "-run.log"), env=environment)
+        owned.append(collector)
+        wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
+        def failed():
+            snapshot = json.loads(cli("status", "--json"))
+            for face in snapshot.get("faces", []):
+                reason = face.get("diagnostic") or ""
+                if face["name"] == case["id"] and (face.get("link") or {}).get("state") == "down":
+                    if not re.search(check["expect"], reason):
+                        raise AssertionError("destination failure has the wrong cause: " + reason)
+                    return reason
+            return False
+        reason = wait(failed, [collector])
+        text = cli("status")
+        if any(value and value in text for value in private.values()):
+            raise AssertionError("private fixture credential appeared in status")
+        (Path(variables["work"]) / (check["id"] + "-status.txt")).write_text(text, encoding="utf-8")
+        evidence.append(dict(id=check["id"], diagnostic=reason))
+        collector.stop()
+        cli("verify")
+    if evidence:
+        (Path(variables["work"]) / "failure-status.json").write_text(json.dumps(evidence), encoding="utf-8")
 
 
 def main():
@@ -324,6 +414,7 @@ def main():
     parser.add_argument("--case", help="Run one declared case id")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/debug" / ("kyubi.exe" if os.name == "nt" else "kyubi"))
     parser.add_argument("--no-build", action="store_true", help="Use artifacts already built by the scoped gate")
+    parser.add_argument("--build-only", action="store_true", help="Build declared artifacts before starting external services")
     args = parser.parse_args()
     PREBUILT = args.no_build
     variables = dict(root=ROOT, python=sys.executable, suffix=".exe" if os.name == "nt" else "",
@@ -332,7 +423,12 @@ def main():
              for case in tomllib.loads(manifest.read_text(encoding="utf-8"))["case"]
              if not args.case or case["id"] == args.case]
     if not PREBUILT:
-        collect_builds(cases, variables)
+        collect_builds(cases, variables, check_prerequisites=not args.build_only)
+    if args.build_only:
+        if BATCH_COMMAND:
+            command(BATCH_COMMAND, timeout=POLICY["build_seconds"])
+        print("Built declared smoke artifacts", flush=True)
+        return 0
     failures = 0
     found = False
     for case in cases:

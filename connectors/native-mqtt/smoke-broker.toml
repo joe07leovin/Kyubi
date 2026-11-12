@@ -1,0 +1,4 @@
+image = "eclipse-mosquitto:2.0.22"
+deadline_seconds = 60
+command_seconds = 90
+poll_seconds = 0.2

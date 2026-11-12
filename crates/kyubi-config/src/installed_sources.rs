@@ -160,6 +160,7 @@ fn arguments(
         .map(|argument| {
             Ok(match argument.as_str() {
                 "{artifact}" => artifact.as_os_str().to_owned(),
+                "{artifact_absolute}" => absolute_spelling(artifact).into_os_string(),
                 "{request_bytes}" => policy.request_bytes.get().to_string().into(),
                 "{response_bytes}" => policy.response_bytes.get().to_string().into(),
                 "{json_depth}" => policy.json_depth.get().to_string().into(),
@@ -170,6 +171,39 @@ fn arguments(
             })
         })
         .collect()
+}
+
+// Some runtimes require an ordinary absolute argument even when the verified
+// artifact uses Windows extended-length spelling. Selection belongs to the
+// reviewed runtime profile, never to language or adapter identity.
+fn absolute_spelling(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        let mut components = path.components();
+        if let Some(Component::Prefix(prefix)) = components.next() {
+            let ordinary = match prefix.kind() {
+                Prefix::VerbatimDisk(drive) => {
+                    Some(PathBuf::from(format!("{}:", char::from(drive))))
+                }
+                Prefix::VerbatimUNC(server, share) => {
+                    let mut root = PathBuf::from(r"\\");
+                    root.push(server);
+                    root.push(share);
+                    Some(root)
+                }
+                _ => None,
+            };
+            if let Some(mut ordinary) = ordinary {
+                // RootDir must remain attached to the drive/UNC prefix.
+                for component in components {
+                    ordinary.push(component.as_os_str());
+                }
+                return ordinary;
+            }
+        }
+    }
+    path.to_owned()
 }
 
 /// Resolve all installed sources from one verified package/runtime snapshot, never per observation.
@@ -444,6 +478,27 @@ mod tests {
         assert!(bad.validate(admission).is_err());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn runtime_can_select_ordinary_artifact_spelling_without_changing_default() {
+        let policy: SourcePolicy = crate::input::parse_toml(DEFAULTS).unwrap();
+        for (extended, ordinary) in [
+            (
+                r"\\?\C:\folder with spaces\source",
+                r"C:\folder with spaces\source",
+            ),
+            (r"\\?\UNC\server\share\source", r"\\server\share\source"),
+        ] {
+            let argv = arguments(
+                &["{artifact}".into(), "{artifact_absolute}".into()],
+                Path::new(extended),
+                &policy,
+            )
+            .unwrap();
+            assert_eq!(argv, [OsString::from(extended), OsString::from(ordinary)]);
+        }
+    }
+
     #[test]
     fn source_configuration_runtime_pin_and_explicit_argv_are_enforced() {
         let dir = tempfile::tempdir().unwrap();
@@ -473,6 +528,11 @@ mod tests {
         .unwrap();
         assert_eq!(argv[1], "artifact with spaces");
         assert_eq!(argv[2], OsString::from(policy.response_bytes.to_string()));
+        sources.runtimes[0].arguments[1] = "{artifact_absolute}".into();
+        verify_runtimes(&sources, budget).unwrap();
+        sources.runtimes[0].arguments.push("{artifact}".into());
+        assert!(verify_runtimes(&sources, budget).is_err());
+        sources.runtimes[0].arguments.pop();
         sources.runtimes[0].arguments.push("{unknown}".into());
         assert!(
             arguments(

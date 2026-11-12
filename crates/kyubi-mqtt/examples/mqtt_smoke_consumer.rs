@@ -41,7 +41,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     vec![]
                 };
                 for sequence in sequences {
-                    writeln!(file, "{}", serde_json::json!({"sequence": sequence}))?;
+                    writeln!(
+                        file,
+                        "{}",
+                        serde_json::json!({"sequence": sequence, "payload": message.payload.as_ref()})
+                    )?;
                 }
                 file.flush()?;
             }

@@ -5,3 +5,5 @@ deep_path_chars = 210
 deep_component = "disposable-state-path"
 minimum_values = 3
 build_seconds = 1200
+prepare_seconds = 600
+collector_ready_line = "Running; stop with"

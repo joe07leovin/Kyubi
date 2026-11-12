@@ -133,9 +133,9 @@ impl ManagedChild {
                 "absolute executable required",
             ));
         }
-        // Canonical Windows paths carry the extended-length prefix for CreateProcessW.
-        let executable = std::fs::canonicalize(&spec.executable)?;
-        let mut command = tokio::process::Command::new(executable);
+        // Preserve the reviewed executable spelling. Some runtimes derive their
+        // resource location from the launch name; artifact resolution owns normalization.
+        let mut command = tokio::process::Command::new(&spec.executable);
         command
             .args(&spec.arguments)
             .env_clear()
@@ -187,5 +187,57 @@ impl Drop for ManagedChild {
             });
         }
         // Outside a runtime, kill_on_drop remains the final immediate-child safeguard.
+    }
+}
+
+#[cfg(test)]
+mod launch_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn launch_path_child() {
+        if std::env::var_os("KYUBI_LAUNCH_PROBE").is_some() {
+            println!("ARGV0={}", std::env::args().next().unwrap());
+        }
+    }
+
+    #[test]
+    fn child_receives_the_reviewed_executable_spelling() {
+        let program = std::env::current_exe().unwrap();
+        let name = program.to_string_lossy();
+        // A registered ordinary Windows path must remain ordinary. This is a
+        // launch contract, independently of which runtime uses its resource path.
+        let program = PathBuf::from(name.strip_prefix(r"\\?\").unwrap_or(name.as_ref()));
+        let spec = ProcessSpec {
+            executable: program.clone(),
+            arguments: vec![
+                "--exact".into(),
+                "launch_tests::launch_path_child".into(),
+                "--nocapture".into(),
+            ],
+            environment: BTreeMap::from([("KYUBI_LAUNCH_PROBE".into(), "1".into())]),
+        };
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let admission = Admission::new(1.try_into().unwrap()).unwrap();
+                let mut owned = ManagedChild::spawn(&spec, admission.acquire().unwrap()).unwrap();
+                let output = owned
+                    .child
+                    .take()
+                    .unwrap()
+                    .wait_with_output()
+                    .await
+                    .unwrap();
+                assert!(output.status.success());
+                assert!(
+                    String::from_utf8(output.stdout)
+                        .unwrap()
+                        .contains(&format!("ARGV0={}", program.display()))
+                );
+            });
     }
 }

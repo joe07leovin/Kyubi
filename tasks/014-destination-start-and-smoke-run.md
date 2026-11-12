@@ -1,5 +1,5 @@
 # 014 — Destinations start on any path; one owned smoke run for every package
-Status: REDO
+Status: BUILT
 
 ## Brief
 Goal: owner decision 2026-11-12 (CHANGELOG.md): every installed package is proven by one command
@@ -43,14 +43,15 @@ Check (rules.md env vars):
 - a test asserts tools/smoke/run.py contains no adapter or protocol name
 
 ## Result
-Commit: `task-014-destination-smoke` (this task commit).
-Changed: Configured short collision-checked data namespaces; extended Windows paths and private temp roots; redacted destination causes in status/run; honest settings-only validation.
-Changed: Seven manifest-driven smoke cases, dev-only simulators/consumers, owned child-tree/container cleanup, and one shared config/TOML writer; fmt-only bin normalisation needed by the format gate.
-Check output: `cargo fmt --check` and touched-crate all-targets Clippy `-D warnings` PASS.
-Check output: Required five-crate suites PASS (424 tests); destination start/resume beyond 260 characters PASS.
-Check output: fs/process (6), installed-source config (5), `adapter_agnostic` (1), long-temp client (1), MQTT installed (3), IEC fixture (2), Python runner contracts (5): PASS.
-Check output: `python tools/smoke/run.py` exit 0: 6 PASS, 8 SKIP, 0 FAIL; both paths verify review/install/run/read/kill/verify/restart and one downtime gap/channel.
-Problems: Java unavailable; Docker cases explicitly skipped with `KYUBI_SKIP_DOCKER_TESTS=1` (daemon also absent). Real broker consumption/restart and JVM execution remain unverified.
+Commit: `task-014-r1` (this task commit; preserves upstream merge `706a51c`).
+Changed: Broker image preparation precedes readiness; fixtures report failures and use reachable internal/external listeners; connections/runtime profiles use reviewed CLI apply.
+Changed: Preserve reviewed executable spelling; explicit `{artifact_absolute}` runtime argument supports ordinary Windows artifact paths without changing `{artifact}` behavior.
+Changed: Restart waits for readings beyond the new worker epoch, then checks one downtime gap/channel; JSON retained refreshes explicitly allow only identical payloads.
+Check output: fmt and touched-crate all-targets Clippy `-D warnings` PASS; required five-crate suites plus process PASS (431 tests, ignored tests not run).
+Check output: Installed-source config (6), adapter-agnostic guard (1), Python runner contracts (9) PASS.
+Check output: Full Windows smoke with Java 21 and Docker: 14 PASS, 0 SKIP, 0 FAIL, including short/deep delivery, kill/verify/restart and independent consumers; owned containers removed, Docker stopped.
+Status evidence: missing topic: `down: RD_KAFKA_RESP_ERR_UNKNOWN_TOPIC_OR_PART`; wrong password: ``down: 127.0.0.1:62718: Connection refused, return code: `NotAuthorized` ``.
+Problems: Linux/macOS and production TLS/SASL brokers not exercised; fixture evidence: `%TEMP%/kyubi-014-r1-smoke.log` and owned `kyubi-smoke-*` folders.
 
 ## Review
 Verdict: REDO (r1, 2026-11-12). Good: fmt, clippy --workspace, 576 tests, adapter_agnostic pass;

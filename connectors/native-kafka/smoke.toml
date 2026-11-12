@@ -7,8 +7,11 @@ requires_commands = ["docker"]
 skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
 prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-kafka"], ["cargo", "build", "--locked", "-p", "kyubi-kafka", "--example", "kafka_smoke_consumer"]]
+prepare_commands = [["{python}", "{root}/connectors/native-kafka/smoke_broker.py", "--prepare"]]
 simulator_command = ["{python}", "{root}/connectors/native-kafka/smoke_broker.py", "{owner}", "{port}", "{receipts}"]
 ready_line = "READY"
 cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
 consumed_kinds = ["reading", "gap", "other"]
 settings = { "brokers" = "127.0.0.1:{port}", "topic" = "evidence", "security_protocol" = "plaintext" }
+
+failure_checks = [{ id = "missing-topic", settings = { topic = "missing-evidence" }, expect = "UNKNOWN_TOPIC|UnknownTopic|Unknown topic|does not exist|missing" }]

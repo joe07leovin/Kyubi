@@ -4,7 +4,7 @@ artifact = "{root}/connectors/java-plc4x/target/kyubi-plc4x-java-0.1.0.jar"
 requires_files = ["{root}/connectors/java-plc4x/target/kyubi-plc4x-java-0.1.0.jar"]
 requires_commands = ["java"]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin"]]
-runtime = { "executable" = "java", "arguments" = ["-jar", "{artifact}"] }
+runtime = { "executable" = "java", "arguments" = ["-jar", "{artifact_absolute}", "--request-bytes", "{request_bytes}", "--reply-bytes", "{response_bytes}", "--json-depth", "{json_depth}"] }
 package_command = ["{python}", "{root}/connectors/java-plc4x/tests/smoke_package.py", "{package}"]
 simulator_command = ["{python}", "{root}/connectors/java-plc4x/tests/smoke_server.py", "{port}"]
 ready_line = "READY (?P<port>\\d+)"

@@ -46,6 +46,39 @@ class Contract(unittest.TestCase):
             path.write_text(json.dumps({"sequence": 1}) + '\n{"sequence":')
             self.assertEqual(RUN["receipts"]({"receipts": path}), [1])
 
+    def test_restart_counts_only_new_records_even_when_old_names_differ(self):
+        old = [{"kind":"reading", "record":1, "name":"old-label"}]
+        opened = [{"kind":"other", "record":2}]
+        self.assertEqual(RUN["fresh_counts"](old + opened, 1), {})
+        fresh = [{"kind":"reading", "record":3, "name":"new-label"}]
+        self.assertEqual(RUN["fresh_counts"](old + opened + fresh, 1), {"new-label":1})
+
+    def test_only_declared_identical_refreshes_can_repeat(self):
+        rows = [{"kind":"reading", "record":1}, {"kind":"reading", "record":2}]
+        messages = [{"sequence":1,"payload":[1]}, {"sequence":2,"payload":[2]}, {"sequence":1,"payload":[1]}]
+        case = {"consumed_kinds":["reading"]}
+        with self.assertRaisesRegex(RuntimeError, "duplicate"):
+            RUN["check_delivery"](case, rows, messages)
+        case["duplicates"] = "identical-state"
+        RUN["check_delivery"](case, rows, messages)
+        with self.assertRaisesRegex(RuntimeError, "changed"):
+            RUN["check_delivery"](case, rows, messages[:-1]+[{"sequence":1,"payload":[9]}])
+
+    def test_refresh_policy_cannot_hide_missing_or_reordered_new_records(self):
+        case = {"consumed_kinds":["reading"], "duplicates":"identical-state"}
+        rows = [{"kind":"reading","record":1}, {"kind":"reading","record":2}]
+        for messages in [[{"sequence":1}], [{"sequence":2},{"sequence":1}]]:
+            with self.assertRaisesRegex(RuntimeError, "missing or reordered"):
+                RUN["check_delivery"](case, rows, messages)
+
+    def test_recovered_tail_and_previous_worker_cannot_satisfy_restart(self):
+        selected = ["source"]
+        self.assertIsNone(RUN["reading_floor"]({"sources":[{"device":"source","epoch":1}]},21,selected))
+        floor = RUN["reading_floor"]({"sources":[{"device":"source","epoch":35}]},21,selected)
+        recovered = [{"kind":"reading","record":22,"name":"point"}, {"kind":"other","record":35}]
+        self.assertEqual(RUN["fresh_counts"](recovered, floor), {})
+        self.assertEqual(RUN["fresh_counts"](recovered+[{"kind":"reading","record":37,"name":"point"}],floor), {"point":1})
+
 
 if __name__ == "__main__":
     unittest.main()

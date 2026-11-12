@@ -124,7 +124,7 @@ pub struct RuntimeProfile {
     pub executable: String,
     /// Exact executable SHA-256 captured for review.
     pub sha256: String,
-    /// Fixed argv with exactly one standalone {artifact}; host budget tokens are allowed.
+    /// Fixed argv with exactly one {artifact} or {artifact_absolute}; host budget tokens allowed.
     pub arguments: Vec<String>,
 }
 impl RuntimeProfile {
@@ -139,7 +139,7 @@ impl RuntimeProfile {
             || self
                 .arguments
                 .iter()
-                .filter(|a| a.as_str() == "{artifact}")
+                .filter(|a| matches!(a.as_str(), "{artifact}" | "{artifact_absolute}"))
                 .count()
                 != 1
             || self
@@ -148,7 +148,7 @@ impl RuntimeProfile {
                 .any(|a| a.chars().any(char::is_control))
         {
             return Err(
-                "Invalid runtime identity, fingerprint or invocation; use one {artifact} argument"
+                "Invalid runtime identity, fingerprint or invocation; use one {artifact} or {artifact_absolute} argument"
                     .into(),
             );
         }
