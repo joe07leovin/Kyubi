@@ -61,3 +61,5 @@ Fixes:
    second outage seals exactly 999 gaps; no heartbeat between the outages; status shows up.
 2. Brief step 7: the shared contract suite (kyubi-source-process/src/conformance.rs) has no outage
    step; only a fixture session test does. Add it there so every installed package runs it.
+3. From 016: when tools/trim_build.py cannot take the Cargo lock or cannot meet the limit, the
+   smoke run prints one warning line and continues; run alone it still exits non-zero. Test both.

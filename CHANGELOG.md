@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- Tests and builds now clean up after themselves, so the dev disk stops filling: containers go
+  with their volumes, passing runs delete their temp folders, the build folder has a size limit. (016)
 - Decided: Kyubi will read point names from controllers and from PLC and operator-screen files,
   watching in the background when given access, so nobody types them into a spreadsheet.
   Setpoints get told apart from readings before any rule may use them. (WANT 2a3a3b, 2a3a3c)

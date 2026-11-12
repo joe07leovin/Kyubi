@@ -1,5 +1,5 @@
 # 016 — Tests and builds clean up after themselves
-Status: BUILT
+Status: DONE
 
 Order (owner decision 2026-11-12): this goes before the 015 fixes. 015 stays REDO and is the
 current task again as soon as this one is DONE.
@@ -48,3 +48,11 @@ Check output: Two Java/Docker smoke runs: 14 PASS, 0 SKIP, 0 FAIL each; volumes 
 Problems: Unmarked legacy folders are preserved. Windows exercised; Linux/macOS and separate legacy rehearsal bodies were not rerun. User data, demo state, engine/adapter code and 015 fixes untouched.
 
 ## Review
+Verdict: DONE (r1). Commit 2c5bf79. Run here: fmt, clippy (kyubi-connectors, kyubi-bin), 238
+connector tests, 16 Python tests with the Docker safety case switched on, trim alone (34.4 GB ->
+under the 32 GiB limit), and the smoke run twice with Docker and Java: 14 PASS each, volumes
+33 -> 33 -> 33, smoke temp folders 179 -> 179 -> 179, the owner's four containers untouched.
+Carried to 015 as fix 3 (small, not worth its own round): tools/trim_build.py exits 1 when
+another build holds the Cargo lock (an IDE check is enough) or when the limit cannot be met
+from stale files, and run.py then aborts before any case. Housekeeping must not stop the run.
+Left as found: folders and volumes from before this task carry no marker and are not removed.

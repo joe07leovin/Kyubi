@@ -46,6 +46,9 @@ reading the value back.
 - Smoke run (tools/smoke/run.py): cases are data in connectors/*/smoke.toml; every package is
   installed, run, killed, verified and resumed against a simulator at a short and a deep state
   path; destinations start on any path depth and report their cause when down
+- Tests and builds clean up after themselves: a test removes its container with its volume and
+  its temp folder when it passes (kept on failure); tools/trim_build.py holds target/ under the
+  limit in tools/smoke/settings.toml and runs at the start of every smoke run
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
