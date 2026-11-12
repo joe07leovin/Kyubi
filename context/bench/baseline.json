@@ -1,54 +1,3341 @@
 {
-  "empty": {
-    "tags": 1565,
-    "unlabelled": 4155,
+  "draft": {
+    "tags": 2069,
+    "unlabelled": 4425,
     "total": {
-      "right": 0,
-      "wrong": 0,
-      "unsure": 6800,
-      "uncovered": 3272
+      "right": 4201,
+      "wrong": 178,
+      "unsure": 5679,
+      "uncovered": 530
     },
     "fields": {
       "asset": {
-        "right": 0,
-        "wrong": 0,
-        "unsure": 882,
+        "right": 1258,
+        "wrong": 128,
+        "unsure": 0,
         "uncovered": 0
       },
       "facility": {
         "right": 0,
         "wrong": 0,
-        "unsure": 882,
+        "unsure": 1386,
+        "uncovered": 0
+      },
+      "machine": {
+        "right": 488,
+        "wrong": 21,
+        "unsure": 1171,
+        "uncovered": 238
+      },
+      "measurement_unit": {
+        "right": 710,
+        "wrong": 0,
+        "unsure": 316,
+        "uncovered": 0
+      },
+      "production_block": {
+        "right": 248,
+        "wrong": 0,
+        "unsure": 1138,
+        "uncovered": 0
+      },
+      "quantity": {
+        "right": 1410,
+        "wrong": 29,
+        "unsure": 369,
+        "uncovered": 292
+      },
+      "workcell": {
+        "right": 87,
+        "wrong": 0,
+        "unsure": 1299,
+        "uncovered": 0
+      }
+    },
+    "sets": {
+      "dexpi-instruments": {
+        "right": 1,
+        "wrong": 0,
+        "unsure": 2,
+        "uncovered": 0
+      },
+      "iot-plc": {
+        "right": 4,
+        "wrong": 0,
+        "unsure": 2,
+        "uncovered": 2
+      },
+      "process-world--honeywell": {
+        "right": 384,
+        "wrong": 0,
+        "unsure": 402,
+        "uncovered": 62
+      },
+      "process-world--isa51": {
+        "right": 662,
+        "wrong": 163,
+        "unsure": 1137,
+        "uncovered": 62
+      },
+      "process-world--rockwell": {
+        "right": 938,
+        "wrong": 0,
+        "unsure": 1024,
+        "uncovered": 62
+      },
+      "process-world--siemens-db": {
+        "right": 729,
+        "wrong": 0,
+        "unsure": 1233,
+        "uncovered": 62
+      },
+      "rieth": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 3,
+        "uncovered": 0
+      },
+      "ua-di": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 46,
+        "uncovered": 46
+      },
+      "ua-padim-process": {
+        "right": 70,
+        "wrong": 0,
+        "unsure": 0,
+        "uncovered": 0
+      },
+      "water-pilot--district-register": {
+        "right": 713,
+        "wrong": 0,
+        "unsure": 916,
+        "uncovered": 117
+      },
+      "water-pilot--shift-log": {
+        "right": 700,
+        "wrong": 15,
+        "unsure": 914,
+        "uncovered": 117
+      }
+    },
+    "styles": {
+      "dexpi-instruments": {
+        "right": 1,
+        "wrong": 0,
+        "unsure": 2,
+        "uncovered": 0
+      },
+      "district-register": {
+        "right": 713,
+        "wrong": 0,
+        "unsure": 916,
+        "uncovered": 117
+      },
+      "honeywell": {
+        "right": 384,
+        "wrong": 0,
+        "unsure": 402,
+        "uncovered": 62
+      },
+      "iot-plc": {
+        "right": 4,
+        "wrong": 0,
+        "unsure": 2,
+        "uncovered": 2
+      },
+      "isa51": {
+        "right": 662,
+        "wrong": 163,
+        "unsure": 1137,
+        "uncovered": 62
+      },
+      "opaque-column": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 3,
+        "uncovered": 0
+      },
+      "padim-process": {
+        "right": 70,
+        "wrong": 0,
+        "unsure": 0,
+        "uncovered": 0
+      },
+      "rockwell": {
+        "right": 938,
+        "wrong": 0,
+        "unsure": 1024,
+        "uncovered": 62
+      },
+      "shift-log": {
+        "right": 700,
+        "wrong": 15,
+        "unsure": 914,
+        "uncovered": 117
+      },
+      "siemens-db": {
+        "right": 729,
+        "wrong": 0,
+        "unsure": 1233,
+        "uncovered": 62
+      },
+      "ua-di": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 46,
+        "uncovered": 46
+      }
+    },
+    "review": {
+      "DRAFT": 128,
+      "GENERATED": 9930
+    },
+    "roles": {
+      "study": {
+        "total": {
+          "right": 2788,
+          "wrong": 163,
+          "unsure": 3849,
+          "uncovered": 296
+        },
+        "fields": {
+          "asset": {
+            "right": 755,
+            "wrong": 127,
+            "unsure": 0,
+            "uncovered": 0
+          },
+          "facility": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 882,
+            "uncovered": 0
+          },
+          "machine": {
+            "right": 110,
+            "wrong": 21,
+            "unsure": 1045,
+            "uncovered": 112
+          },
+          "measurement_unit": {
+            "right": 556,
+            "wrong": 0,
+            "unsure": 236,
+            "uncovered": 0
+          },
+          "production_block": {
+            "right": 248,
+            "wrong": 0,
+            "unsure": 634,
+            "uncovered": 0
+          },
+          "quantity": {
+            "right": 1032,
+            "wrong": 15,
+            "unsure": 257,
+            "uncovered": 184
+          },
+          "workcell": {
+            "right": 87,
+            "wrong": 0,
+            "unsure": 795,
+            "uncovered": 0
+          }
+        },
+        "sets": {
+          "dexpi-instruments": {
+            "right": 1,
+            "wrong": 0,
+            "unsure": 2,
+            "uncovered": 0
+          },
+          "iot-plc": {
+            "right": 4,
+            "wrong": 0,
+            "unsure": 2,
+            "uncovered": 2
+          },
+          "process-world--honeywell": {
+            "right": 384,
+            "wrong": 0,
+            "unsure": 402,
+            "uncovered": 62
+          },
+          "process-world--isa51": {
+            "right": 662,
+            "wrong": 163,
+            "unsure": 1137,
+            "uncovered": 62
+          },
+          "process-world--rockwell": {
+            "right": 938,
+            "wrong": 0,
+            "unsure": 1024,
+            "uncovered": 62
+          },
+          "process-world--siemens-db": {
+            "right": 729,
+            "wrong": 0,
+            "unsure": 1233,
+            "uncovered": 62
+          },
+          "rieth": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 3,
+            "uncovered": 0
+          },
+          "ua-di": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 46,
+            "uncovered": 46
+          },
+          "ua-padim-process": {
+            "right": 70,
+            "wrong": 0,
+            "unsure": 0,
+            "uncovered": 0
+          }
+        },
+        "styles": {
+          "dexpi-instruments": {
+            "right": 1,
+            "wrong": 0,
+            "unsure": 2,
+            "uncovered": 0
+          },
+          "honeywell": {
+            "right": 384,
+            "wrong": 0,
+            "unsure": 402,
+            "uncovered": 62
+          },
+          "iot-plc": {
+            "right": 4,
+            "wrong": 0,
+            "unsure": 2,
+            "uncovered": 2
+          },
+          "isa51": {
+            "right": 662,
+            "wrong": 163,
+            "unsure": 1137,
+            "uncovered": 62
+          },
+          "opaque-column": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 3,
+            "uncovered": 0
+          },
+          "padim-process": {
+            "right": 70,
+            "wrong": 0,
+            "unsure": 0,
+            "uncovered": 0
+          },
+          "rockwell": {
+            "right": 938,
+            "wrong": 0,
+            "unsure": 1024,
+            "uncovered": 62
+          },
+          "siemens-db": {
+            "right": 729,
+            "wrong": 0,
+            "unsure": 1233,
+            "uncovered": 62
+          },
+          "ua-di": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 46,
+            "uncovered": 46
+          }
+        }
+      },
+      "unseen": {
+        "total": {
+          "right": 1413,
+          "wrong": 15,
+          "unsure": 1830,
+          "uncovered": 234
+        },
+        "fields": {
+          "asset": {
+            "right": 503,
+            "wrong": 1,
+            "unsure": 0,
+            "uncovered": 0
+          },
+          "facility": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          },
+          "machine": {
+            "right": 378,
+            "wrong": 0,
+            "unsure": 126,
+            "uncovered": 126
+          },
+          "measurement_unit": {
+            "right": 154,
+            "wrong": 0,
+            "unsure": 80,
+            "uncovered": 0
+          },
+          "production_block": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          },
+          "quantity": {
+            "right": 378,
+            "wrong": 14,
+            "unsure": 112,
+            "uncovered": 108
+          },
+          "workcell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          }
+        },
+        "sets": {
+          "water-pilot--district-register": {
+            "right": 713,
+            "wrong": 0,
+            "unsure": 916,
+            "uncovered": 117
+          },
+          "water-pilot--shift-log": {
+            "right": 700,
+            "wrong": 15,
+            "unsure": 914,
+            "uncovered": 117
+          }
+        },
+        "styles": {
+          "district-register": {
+            "right": 713,
+            "wrong": 0,
+            "unsure": 916,
+            "uncovered": 117
+          },
+          "shift-log": {
+            "right": 700,
+            "wrong": 15,
+            "unsure": 914,
+            "uncovered": 117
+          }
+        }
+      }
+    },
+    "gaps": [
+      {
+        "kind": "token",
+        "value": "value",
+        "count": 697
+      },
+      {
+        "kind": "token",
+        "value": "pv",
+        "count": 581
+      },
+      {
+        "kind": "token",
+        "value": "bay",
+        "count": 572
+      },
+      {
+        "kind": "token",
+        "value": "building",
+        "count": 568
+      },
+      {
+        "kind": "token",
+        "value": "01",
+        "count": 411
+      },
+      {
+        "kind": "token",
+        "value": "hw",
+        "count": 410
+      },
+      {
+        "kind": "token",
+        "value": "harbour",
+        "count": 336
+      },
+      {
+        "kind": "token",
+        "value": "rw",
+        "count": 313
+      },
+      {
+        "kind": "token",
+        "value": "20",
+        "count": 309
+      },
+      {
+        "kind": "token",
+        "value": "trip",
+        "count": 306
+      },
+      {
+        "kind": "token",
+        "value": "hafenwerk",
+        "count": 305
+      },
+      {
+        "kind": "token",
+        "value": "02",
+        "count": 297
+      },
+      {
+        "kind": "token",
+        "value": "utl",
+        "count": 296
+      },
+      {
+        "kind": "token",
+        "value": "huegelwerk",
+        "count": 244
+      },
+      {
+        "kind": "token",
+        "value": "ridge",
+        "count": 236
+      },
+      {
+        "kind": "token",
+        "value": "meas",
+        "count": 232
+      },
+      {
+        "kind": "token",
+        "value": "103",
+        "count": 226
+      },
+      {
+        "kind": "token",
+        "value": "30",
+        "count": 217
+      },
+      {
+        "kind": "token",
+        "value": "u",
+        "count": 212
+      },
+      {
+        "kind": "token",
+        "value": "ut4",
+        "count": 209
+      },
+      {
+        "kind": "token",
+        "value": "hw1",
+        "count": 202
+      },
+      {
+        "kind": "token",
+        "value": "011",
+        "count": 199
+      },
+      {
+        "kind": "token",
+        "value": "syn",
+        "count": 193
+      },
+      {
+        "kind": "token",
+        "value": "flow",
+        "count": 187
+      },
+      {
+        "kind": "token",
+        "value": "status",
+        "count": 178
+      },
+      {
+        "kind": "token",
+        "value": "running",
+        "count": 177
+      },
+      {
+        "kind": "token",
+        "value": "ha1",
+        "count": 163
+      },
+      {
+        "kind": "token",
+        "value": "rw2",
+        "count": 162
+      },
+      {
+        "kind": "token",
+        "value": "temperature",
+        "count": 162
+      },
+      {
+        "kind": "token",
+        "value": "10",
+        "count": 157
+      },
+      {
+        "kind": "token",
+        "value": "setpoint",
+        "count": 157
+      },
+      {
+        "kind": "token",
+        "value": "204",
+        "count": 155
+      },
+      {
+        "kind": "token",
+        "value": "r401",
+        "count": 153
+      },
+      {
+        "kind": "token",
+        "value": "022",
+        "count": 151
+      },
+      {
+        "kind": "token",
+        "value": "bu4",
+        "count": 147
+      },
+      {
+        "kind": "token",
+        "value": "fault",
+        "count": 145
+      },
+      {
+        "kind": "token",
+        "value": "s",
+        "count": 138
+      },
+      {
+        "kind": "token",
+        "value": "a103",
+        "count": 136
+      },
+      {
+        "kind": "token",
+        "value": "pressure",
+        "count": 133
+      },
+      {
+        "kind": "token",
+        "value": "diagnostic",
+        "count": 132
+      },
+      {
+        "kind": "token",
+        "value": "sp",
+        "count": 131
+      },
+      {
+        "kind": "token",
+        "value": "mat",
+        "count": 128
+      },
+      {
+        "kind": "token",
+        "value": "ri2",
+        "count": 128
+      },
+      {
+        "kind": "token",
+        "value": "usinehavre",
+        "count": 127
+      },
+      {
+        "kind": "token",
+        "value": "ma3",
+        "count": 121
+      },
+      {
+        "kind": "token",
+        "value": "spare",
+        "count": 121
+      },
+      {
+        "kind": "token",
+        "value": "spd",
+        "count": 120
+      },
+      {
+        "kind": "token",
+        "value": "alm",
+        "count": 118
+      },
+      {
+        "kind": "token",
+        "value": "sts",
+        "count": 118
+      },
+      {
+        "kind": "token",
+        "value": "301",
+        "count": 114
+      },
+      {
+        "kind": "token",
+        "value": "101",
+        "count": 110
+      },
+      {
+        "kind": "token",
+        "value": "air",
+        "count": 110
+      },
+      {
+        "kind": "token",
+        "value": "t301",
+        "count": 110
+      },
+      {
+        "kind": "token",
+        "value": "e101",
+        "count": 106
+      },
+      {
+        "kind": "token",
+        "value": "runn",
+        "count": 105
+      },
+      {
+        "kind": "token",
+        "value": "transfer",
+        "count": 102
+      },
+      {
+        "kind": "token",
+        "value": "401",
+        "count": 100
+      },
+      {
+        "kind": "token",
+        "value": "m",
+        "count": 97
+      },
+      {
+        "kind": "token",
+        "value": "synthesewerk",
+        "count": 97
+      },
+      {
+        "kind": "token",
+        "value": "blend",
+        "count": 95
+      },
+      {
+        "kind": "token",
+        "value": "p601",
+        "count": 95
+      },
+      {
+        "kind": "token",
+        "value": "xs",
+        "count": 95
+      },
+      {
+        "kind": "token",
+        "value": "a113",
+        "count": 94
+      },
+      {
+        "kind": "token",
+        "value": "sy5",
+        "count": 94
+      },
+      {
+        "kind": "token",
+        "value": "1013",
+        "count": 93
+      },
+      {
+        "kind": "token",
+        "value": "steam",
+        "count": 93
+      },
+      {
+        "kind": "token",
+        "value": "usinecolline",
+        "count": 93
+      },
+      {
+        "kind": "token",
+        "value": "utilites",
+        "count": 93
+      },
+      {
+        "kind": "token",
+        "value": "rcv",
+        "count": 91
+      },
+      {
+        "kind": "token",
+        "value": "bu3",
+        "count": 90
+      },
+      {
+        "kind": "token",
+        "value": "40",
+        "count": 89
+      },
+      {
+        "kind": "token",
+        "value": "speed",
+        "count": 89
+      },
+      {
+        "kind": "token",
+        "value": "xa",
+        "count": 89
+      },
+      {
+        "kind": "token",
+        "value": "pkg",
+        "count": 87
+      },
+      {
+        "kind": "token",
+        "value": "db2",
+        "count": 80
+      },
+      {
+        "kind": "token",
+        "value": "level",
+        "count": 80
+      },
+      {
+        "kind": "token",
+        "value": "db5",
+        "count": 79
+      },
+      {
+        "kind": "token",
+        "value": "db8",
+        "count": 79
+      },
+      {
+        "kind": "token",
+        "value": "press",
+        "count": 77
+      },
+      {
+        "kind": "token",
+        "value": "db6",
+        "count": 76
+      },
+      {
+        "kind": "token",
+        "value": "r411",
+        "count": 76
+      },
+      {
+        "kind": "token",
+        "value": "601",
+        "count": 75
+      },
+      {
+        "kind": "token",
+        "value": "ba13",
+        "count": 74
+      },
+      {
+        "kind": "token",
+        "value": "db7",
+        "count": 74
+      },
+      {
+        "kind": "token",
+        "value": "s403",
+        "count": 74
+      },
+      {
+        "kind": "token",
+        "value": "r",
+        "count": 73
+      },
+      {
+        "kind": "token",
+        "value": "50",
+        "count": 72
+      },
+      {
+        "kind": "token",
+        "value": "db40104",
+        "count": 70
+      },
+      {
+        "kind": "token",
+        "value": "db9",
+        "count": 69
+      },
+      {
+        "kind": "token",
+        "value": "vibration",
+        "count": 69
+      },
+      {
+        "kind": "token",
+        "value": "s414",
+        "count": 68
+      },
+      {
+        "kind": "token",
+        "value": "4011",
+        "count": 67
+      },
+      {
+        "kind": "token",
+        "value": "stellventil",
+        "count": 67
+      },
+      {
+        "kind": "token",
+        "value": "305",
+        "count": 66
+      },
+      {
+        "kind": "token",
+        "value": "temp",
+        "count": 66
+      },
+      {
+        "kind": "token",
+        "value": "tripa",
+        "count": 65
+      },
+      {
+        "kind": "token",
+        "value": "filling",
+        "count": 64
+      },
+      {
+        "kind": "token",
+        "value": "versorgung",
+        "count": 64
+      },
+      {
+        "kind": "token",
+        "value": "torque",
+        "count": 63
+      },
+      {
+        "kind": "token",
+        "value": "4014",
+        "count": 62
+      },
+      {
+        "kind": "token",
+        "value": "bu5",
+        "count": 61
+      },
+      {
+        "kind": "token",
+        "value": "f602",
+        "count": 61
+      },
+      {
+        "kind": "token",
+        "value": "power",
+        "count": 61
+      },
+      {
+        "kind": "token",
+        "value": "b101",
+        "count": 60
+      },
+      {
+        "kind": "token",
+        "value": "reactionvessel",
+        "count": 60
+      },
+      {
+        "kind": "token",
+        "value": "us1",
+        "count": 60
+      },
+      {
+        "kind": "token",
+        "value": "synthese",
+        "count": 59
+      },
+      {
+        "kind": "token",
+        "value": "db15",
+        "count": 58
+      },
+      {
+        "kind": "concept",
+        "value": "machine.conveying",
+        "count": 56
+      },
+      {
+        "kind": "concept",
+        "value": "machine.filling",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "ba14",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "db1",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "db10103",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "db11",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "db14",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "p",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "pression",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "set",
+        "count": 56
+      },
+      {
+        "kind": "token",
+        "value": "309",
+        "count": 55
+      },
+      {
+        "kind": "token",
+        "value": "ba11",
+        "count": 55
+      },
+      {
+        "kind": "token",
+        "value": "d501",
+        "count": 55
+      },
+      {
+        "kind": "token",
+        "value": "db10",
+        "count": 55
+      },
+      {
+        "kind": "token",
+        "value": "t39",
+        "count": 55
+      },
+      {
+        "kind": "token",
+        "value": "us2",
+        "count": 55
+      },
+      {
+        "kind": "token",
+        "value": "dampf",
+        "count": 54
+      },
+      {
+        "kind": "token",
+        "value": "db3",
+        "count": 54
+      },
+      {
+        "kind": "token",
+        "value": "db30102",
+        "count": 54
+      },
+      {
+        "kind": "token",
+        "value": "p301",
+        "count": 54
+      },
+      {
+        "kind": "token",
+        "value": "luftverdichter",
+        "count": 53
+      },
+      {
+        "kind": "token",
+        "value": "pk7",
+        "count": 53
+      },
+      {
+        "kind": "token",
+        "value": "reaktionsbehaelter",
+        "count": 53
+      },
+      {
+        "kind": "token",
+        "value": "separation",
+        "count": 53
+      },
+      {
+        "kind": "token",
+        "value": "tt",
+        "count": 53
+      },
+      {
+        "kind": "token",
+        "value": "pt",
+        "count": 52
+      },
+      {
+        "kind": "token",
+        "value": "1010",
+        "count": 50
+      },
+      {
+        "kind": "token",
+        "value": "db60216",
+        "count": 50
+      },
+      {
+        "kind": "token",
+        "value": "e110",
+        "count": 50
+      },
+      {
+        "kind": "token",
+        "value": "ph",
+        "count": 49
+      },
+      {
+        "kind": "token",
+        "value": "db12",
+        "count": 48
+      },
+      {
+        "kind": "token",
+        "value": "m48",
+        "count": 48
+      },
+      {
+        "kind": "token",
+        "value": "runns",
+        "count": 48
+      },
+      {
+        "kind": "token",
+        "value": "403",
+        "count": 47
+      },
+      {
+        "kind": "token",
+        "value": "501",
+        "count": 47
+      },
+      {
+        "kind": "token",
+        "value": "d55",
+        "count": 47
+      },
+      {
+        "kind": "token",
+        "value": "db13",
+        "count": 47
+      },
+      {
+        "kind": "concept",
+        "value": "source.metadata",
+        "count": 46
+      },
+      {
+        "kind": "token",
+        "value": "feedpump",
+        "count": 46
+      },
+      {
+        "kind": "token",
+        "value": "jt",
+        "count": 46
+      },
+      {
+        "kind": "token",
+        "value": "abfuellung",
+        "count": 45
+      },
+      {
+        "kind": "token",
+        "value": "ba9",
+        "count": 45
+      },
+      {
+        "kind": "token",
+        "value": "w104",
+        "count": 45
+      },
+      {
+        "kind": "token",
+        "value": "507",
+        "count": 44
+      },
+      {
+        "kind": "token",
+        "value": "bu7",
+        "count": 44
+      },
+      {
+        "kind": "token",
+        "value": "db10614",
+        "count": 44
+      },
+      {
+        "kind": "token",
+        "value": "f106",
+        "count": 44
+      },
+      {
+        "kind": "token",
+        "value": "k17",
+        "count": 44
+      },
+      {
+        "kind": "token",
+        "value": "materialien",
+        "count": 44
+      },
+      {
+        "kind": "token",
+        "value": "reaktion",
+        "count": 44
+      },
+      {
+        "kind": "token",
+        "value": "steammaker",
+        "count": 44
+      },
+      {
+        "kind": "token",
+        "value": "at",
+        "count": 43
+      },
+      {
+        "kind": "token",
+        "value": "dampfkessel",
+        "count": 43
+      },
+      {
+        "kind": "token",
+        "value": "db10412",
+        "count": 43
+      },
+      {
+        "kind": "token",
+        "value": "m402",
+        "count": 43
+      },
+      {
+        "kind": "token",
+        "value": "wt",
+        "count": 43
+      },
+      {
+        "kind": "token",
+        "value": "8",
+        "count": 42
+      },
+      {
+        "kind": "token",
+        "value": "aircomprime",
+        "count": 42
+      },
+      {
+        "kind": "token",
+        "value": "db4",
+        "count": 42
+      },
+      {
+        "kind": "token",
+        "value": "e16",
+        "count": 42
+      },
+      {
+        "kind": "token",
+        "value": "k103",
+        "count": 42
+      },
+      {
+        "kind": "token",
+        "value": "6",
+        "count": 41
+      },
+      {
+        "kind": "token",
+        "value": "ba10",
+        "count": 41
+      },
+      {
+        "kind": "token",
+        "value": "bottlefiller",
+        "count": 41
+      },
+      {
+        "kind": "token",
+        "value": "db10307",
+        "count": 41
+      },
+      {
+        "kind": "token",
+        "value": "db50105",
+        "count": 41
+      },
+      {
+        "kind": "token",
+        "value": "position",
+        "count": 41
+      },
+      {
+        "kind": "token",
+        "value": "torq",
+        "count": 41
+      },
+      {
+        "kind": "token",
+        "value": "c105",
+        "count": 40
+      },
+      {
+        "kind": "token",
+        "value": "ft",
+        "count": 40
+      },
+      {
+        "kind": "token",
+        "value": "p32",
+        "count": 40
+      },
+      {
+        "kind": "token",
+        "value": "pr5",
+        "count": 40
+      },
+      {
+        "kind": "token",
+        "value": "29",
+        "count": 39
+      },
+      {
+        "kind": "token",
+        "value": "b615",
+        "count": 39
+      },
+      {
+        "kind": "token",
+        "value": "db16",
+        "count": 39
+      },
+      {
+        "kind": "token",
+        "value": "flowt",
+        "count": 39
+      },
+      {
+        "kind": "token",
+        "value": "p616",
+        "count": 39
+      },
+      {
+        "kind": "token",
+        "value": "13",
+        "count": 38
+      },
+      {
+        "kind": "token",
+        "value": "2",
+        "count": 38
+      },
+      {
+        "kind": "token",
+        "value": "38",
+        "count": 38
+      },
+      {
+        "kind": "token",
+        "value": "ai7",
+        "count": 38
+      },
+      {
+        "kind": "token",
+        "value": "d512",
+        "count": 38
+      },
+      {
+        "kind": "token",
+        "value": "st",
+        "count": 38
+      },
+      {
+        "kind": "token",
+        "value": "12",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "14",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "21",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "3",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "5012",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "alarm",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "foerderung",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "gaswasher",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "humidite",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "matieres",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "trennung",
+        "count": 37
+      },
+      {
+        "kind": "token",
+        "value": "vt",
+        "count": 37
+      },
+      {
+        "kind": "concept",
+        "value": "source.diagnostic",
+        "count": 36
+      },
+      {
+        "kind": "token",
+        "value": "0",
+        "count": 36
+      },
+      {
+        "kind": "token",
+        "value": "22",
+        "count": 36
+      },
+      {
+        "kind": "token",
+        "value": "db21",
+        "count": 36
+      },
+      {
+        "kind": "token",
+        "value": "debit",
+        "count": 36
+      },
+      {
+        "kind": "token",
+        "value": "fe2",
+        "count": 36
+      },
+      {
+        "kind": "token",
+        "value": "16",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "26",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "airmachine",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "db40208",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "reaction",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "ruehrmotor",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "spdt",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "temperatura",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "weight",
+        "count": 35
+      },
+      {
+        "kind": "token",
+        "value": "18",
+        "count": 34
+      },
+      {
+        "kind": "token",
+        "value": "33",
+        "count": 34
+      },
+      {
+        "kind": "token",
+        "value": "bl8",
+        "count": 34
+      },
+      {
+        "kind": "token",
+        "value": "cond",
+        "count": 34
+      },
+      {
+        "kind": "token",
+        "value": "db10206",
+        "count": 34
+      },
+      {
+        "kind": "token",
+        "value": "e102",
+        "count": 34
+      },
+      {
+        "kind": "token",
+        "value": "34",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "5",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "b601",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "cv9",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "db18",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "db37",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "db40310",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "fe9",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "pl6",
+        "count": 33
+      },
+      {
+        "kind": "token",
+        "value": "vapeur",
+        "count": 33
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.torque",
+        "count": 32
+      },
+      {
+        "kind": "concept",
+        "value": "source.spare",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "1",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "201",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "28",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "32",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "9",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "blendmotor",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "db0",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "db10513",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "db28",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "db29",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "db34",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "druckluft",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "s201",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "transfert",
+        "count": 32
+      },
+      {
+        "kind": "token",
+        "value": "11",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "17",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "19",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "25",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "4",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "6016",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "7",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "ba12",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "c404",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "current",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "db17",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "db40411",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "drying",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "rueckgewinnung",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "spinseparator",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "weig",
+        "count": 31
+      },
+      {
+        "kind": "token",
+        "value": "ai13",
+        "count": 30
+      },
+      {
+        "kind": "token",
+        "value": "curr",
+        "count": 30
+      },
+      {
+        "kind": "token",
+        "value": "db19",
+        "count": 30
+      },
+      {
+        "kind": "token",
+        "value": "db33",
+        "count": 30
+      },
+      {
+        "kind": "token",
+        "value": "db38",
+        "count": 30
+      },
+      {
+        "kind": "token",
+        "value": "plateexchanger",
+        "count": 30
+      },
+      {
+        "kind": "token",
+        "value": "24",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "31",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "35",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "36",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "37",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "ba15",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "be15",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "co7",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db22",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db24",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db25",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db26",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db30",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db31",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db35",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db36",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "f114",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "lt",
+        "count": 29
+      },
+      {
+        "kind": "token",
+        "value": "db32",
+        "count": 28
+      },
+      {
+        "kind": "token",
+        "value": "extractfan",
+        "count": 28
+      },
+      {
+        "kind": "token",
+        "value": "powe",
+        "count": 28
+      },
+      {
+        "kind": "token",
+        "value": "storage",
+        "count": 28
+      },
+      {
+        "kind": "token",
+        "value": "v21",
+        "count": 28
+      },
+      {
+        "kind": "token",
+        "value": "15",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "406",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "ba16",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "bu6",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "c411",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "energy",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "moist",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "rc6",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "s410",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "spdic",
+        "count": 27
+      },
+      {
+        "kind": "token",
+        "value": "23",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "27",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "crystalvessel",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "db23",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "db27",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "kuehlung",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "plattenwaermer",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "recuperation",
+        "count": 26
+      },
+      {
+        "kind": "token",
+        "value": "39",
+        "count": 25
+      },
+      {
+        "kind": "token",
+        "value": "conditionnement",
+        "count": 25
+      },
+      {
+        "kind": "token",
+        "value": "db39",
+        "count": 25
+      },
+      {
+        "kind": "token",
+        "value": "ex14",
+        "count": 25
+      },
+      {
+        "kind": "token",
+        "value": "oxygen",
+        "count": 25
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.moisture",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "105",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "beltdrive",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "db20",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "db20101",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "posi",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "sp10",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "tic",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "v201",
+        "count": 24
+      },
+      {
+        "kind": "token",
+        "value": "1015",
+        "count": 23
+      },
+      {
+        "kind": "token",
+        "value": "cuvereaction",
+        "count": 23
+      },
+      {
+        "kind": "token",
+        "value": "db60115",
+        "count": 23
+      },
+      {
+        "kind": "token",
+        "value": "emballage",
+        "count": 23
+      },
+      {
+        "kind": "token",
+        "value": "niveau",
+        "count": 23
+      },
+      {
+        "kind": "token",
+        "value": "presst",
+        "count": 23
+      },
+      {
+        "kind": "token",
+        "value": "productdryer",
+        "count": 23
+      },
+      {
+        "kind": "token",
+        "value": "b13",
+        "count": 22
+      },
+      {
+        "kind": "token",
+        "value": "count",
+        "count": 22
+      },
+      {
+        "kind": "token",
+        "value": "cv302",
+        "count": 22
+      },
+      {
+        "kind": "token",
+        "value": "db30209",
+        "count": 22
+      },
+      {
+        "kind": "token",
+        "value": "pressiont",
+        "count": 22
+      },
+      {
+        "kind": "token",
+        "value": "buffervessel",
+        "count": 21
+      },
+      {
+        "kind": "token",
+        "value": "re11",
+        "count": 21
+      },
+      {
+        "kind": "token",
+        "value": "debitt",
+        "count": 20
+      },
+      {
+        "kind": "token",
+        "value": "feedregulator",
+        "count": 20
+      },
+      {
+        "kind": "token",
+        "value": "se14",
+        "count": 20
+      },
+      {
+        "kind": "token",
+        "value": "tempt",
+        "count": 20
+      },
+      {
+        "kind": "token",
+        "value": "waterchiller",
+        "count": 20
+      },
+      {
+        "kind": "token",
+        "value": "c115",
+        "count": 19
+      },
+      {
+        "kind": "token",
+        "value": "currt",
+        "count": 19
+      },
+      {
+        "kind": "token",
+        "value": "lager",
+        "count": 19
+      },
+      {
+        "kind": "token",
+        "value": "torqt",
+        "count": 19
+      },
+      {
+        "kind": "token",
+        "value": "bu1",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "chaudiereprincipale",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "cooling",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "cr11",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "ener",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "se5",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "st3",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "va10",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "vitesse",
+        "count": 18
+      },
+      {
+        "kind": "token",
+        "value": "208",
+        "count": 17
+      },
+      {
+        "kind": "token",
+        "value": "c113",
+        "count": 17
+      },
+      {
+        "kind": "token",
+        "value": "gaswaescher",
+        "count": 17
+      },
+      {
+        "kind": "token",
+        "value": "remplisseuse",
+        "count": 17
+      },
+      {
+        "kind": "token",
+        "value": "s28",
+        "count": 17
+      },
+      {
+        "kind": "token",
+        "value": "tr9",
+        "count": 17
+      },
+      {
+        "kind": "token",
+        "value": "trocknung",
+        "count": 17
+      },
+      {
+        "kind": "token",
+        "value": "foerderband",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "humiditeic",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "it",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "sechage",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "speisepumpe",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "vibr",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "weigt",
+        "count": 16
+      },
+      {
+        "kind": "token",
+        "value": "ba8",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "condt",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "verpackung",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "wa13",
+        "count": 15
+      },
+      {
+        "kind": "token",
+        "value": "kaeltemaschine",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "laveurgaz",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "pompealimentation",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "powet",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "se12",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "sechoirproduit",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "ventilateurextraction",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "zic",
+        "count": 14
+      },
+      {
+        "kind": "token",
+        "value": "abfueller",
+        "count": 13
+      },
+      {
+        "kind": "token",
+        "value": "centrifugeuse",
+        "count": 13
+      },
+      {
+        "kind": "token",
+        "value": "mo8",
+        "count": 13
+      },
+      {
+        "kind": "token",
+        "value": "tempic",
+        "count": 13
+      },
+      {
+        "kind": "token",
+        "value": "va9",
+        "count": 13
+      },
+      {
+        "kind": "token",
+        "value": "w112",
+        "count": 13
+      },
+      {
+        "kind": "concept",
+        "value": "quantity.oxygen",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "ec6",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "produkttrockner",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "pufferbehaelter",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "temperaturat",
+        "count": 12
+      },
+      {
+        "kind": "token",
+        "value": "compresseurair",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "coun",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "echangeurplaques",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "ga12",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "kristallbehaelter",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "moistt",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "po2",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "r44",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "sic",
+        "count": 11
+      },
+      {
+        "kind": "token",
+        "value": "b1",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "em16",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "groupefroid",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "lic",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "moisture",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "moteurmelange",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "re6",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "w",
+        "count": 10
+      },
+      {
+        "kind": "token",
+        "value": "ce10",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "cuvecristaux",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "fic",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "niveaut",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "oxyg",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "pic",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "pressic",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "re4",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "temperaturaic",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "ve14",
+        "count": 9
+      },
+      {
+        "kind": "token",
+        "value": "bandetransport",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "cu11",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "dens",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "density",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "enert",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "manufacturer",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "re1",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "re15",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "softwarerevision",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "stockage",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "vannereglage",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "vibrt",
+        "count": 8
+      },
+      {
+        "kind": "token",
+        "value": "c11",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "ch3",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "conductivity",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "manufactureruri",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "refroidissement",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "reservoirtampon",
+        "count": 7
+      },
+      {
+        "kind": "token",
+        "value": "f616",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "gr13",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "m40",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "m48wt",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "q",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "qt",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "sy",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "vitesseic",
+        "count": 6
+      },
+      {
+        "kind": "token",
+        "value": "30401",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "b3",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "bu",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "cv9posit",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db4028",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "db4030",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "hafenwrk",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "namespaceuri",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "posit",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "r2",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "rnns",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "runs",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "rw2pk7",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "s5",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "sn",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "st8",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "staus",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "ubay",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "vibraton",
+        "count": 5
+      },
+      {
+        "kind": "token",
+        "value": "0120",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "201010",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "404",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "abfuellng",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "alue",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "b10103",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "b26",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "cu4",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "currpv",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "dampfkesse",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "denst",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "dt",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "e01",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "flowic",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "h",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "habour",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "kaelemaschine",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "kaelteaschine",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "la12",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "model",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "pht",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "prest",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "ri",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "rige",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "run",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "runing",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "runnig",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "sped",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "t30",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "tmperatura",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "trcknung",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "trennng",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "unn",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "utle110",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "vale",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "vitesset",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "w2",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "xygt",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "zt",
+        "count": 4
+      },
+      {
+        "kind": "token",
+        "value": "ba",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "ba1",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "bo16",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "bulding",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "db60115spd",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "devicerevision",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "fult",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "h1",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "hardwarerevision",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "hugelwerk",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "l8",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "laer",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "pressionic",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "productcode",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "ridgebuilding",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "serialnumber",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "spdpv",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "spre",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "stammaker",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "steammaer",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "temperaturapv",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "unning",
+        "count": 3
+      },
+      {
+        "kind": "token",
+        "value": "xmeas",
+        "count": 3
+      },
+      {
+        "kind": "concept",
+        "value": "source.health",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "am",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "devicehealth",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "m3",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "moteurmelage",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "reactionmoteurmelange",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "recuperaion",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "se",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "spae",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "toque",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "usinehare",
+        "count": 2
+      },
+      {
+        "kind": "token",
+        "value": "03",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "4712",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "4750",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "alar",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "bandtransport",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "dmpfkessel",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "emballae",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "haudiereprincipale",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "lavurgaz",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "mas",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "matiers",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "mo8speed",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "namespacepublicationdate",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "namespaceversion",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "pess",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "picsa",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "re16",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "se14cu11",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "sinecolline",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "temperatra",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "tempmeas",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "ticsa",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "transert",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "uinehavre",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "usinecollinesy5",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "usinehavreutilites",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "usnecolline",
+        "count": 1
+      },
+      {
+        "kind": "token",
+        "value": "utilite",
+        "count": 1
+      }
+    ]
+  },
+  "empty": {
+    "tags": 2069,
+    "unlabelled": 4425,
+    "total": {
+      "right": 0,
+      "wrong": 0,
+      "unsure": 10058,
+      "uncovered": 4514
+    },
+    "fields": {
+      "asset": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 1386,
+        "uncovered": 0
+      },
+      "facility": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 1386,
         "uncovered": 0
       },
       "machine": {
         "right": 0,
         "wrong": 0,
-        "unsure": 1176,
-        "uncovered": 1176
+        "unsure": 1680,
+        "uncovered": 1680
       },
       "measurement_unit": {
         "right": 0,
         "wrong": 0,
-        "unsure": 792,
-        "uncovered": 792
+        "unsure": 1026,
+        "uncovered": 1026
       },
       "production_block": {
         "right": 0,
         "wrong": 0,
-        "unsure": 882,
+        "unsure": 1386,
         "uncovered": 0
       },
       "quantity": {
         "right": 0,
         "wrong": 0,
-        "unsure": 1304,
-        "uncovered": 1304
+        "unsure": 1808,
+        "uncovered": 1808
       },
       "workcell": {
         "right": 0,
         "wrong": 0,
-        "unsure": 882,
+        "unsure": 1386,
         "uncovered": 0
       }
     },
@@ -106,6 +3393,18 @@
         "wrong": 0,
         "unsure": 70,
         "uncovered": 70
+      },
+      "water-pilot--district-register": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 1629,
+        "uncovered": 621
+      },
+      "water-pilot--shift-log": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 1629,
+        "uncovered": 621
       }
     },
     "styles": {
@@ -114,6 +3413,12 @@
         "wrong": 0,
         "unsure": 3,
         "uncovered": 3
+      },
+      "district-register": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 1629,
+        "uncovered": 621
       },
       "honeywell": {
         "right": 0,
@@ -151,6 +3456,12 @@
         "unsure": 1962,
         "uncovered": 786
       },
+      "shift-log": {
+        "right": 0,
+        "wrong": 0,
+        "unsure": 1629,
+        "uncovered": 621
+      },
       "siemens-db": {
         "right": 0,
         "wrong": 0,
@@ -166,7 +3477,253 @@
     },
     "review": {
       "DRAFT": 128,
-      "GENERATED": 6672
+      "GENERATED": 9930
+    },
+    "roles": {
+      "study": {
+        "total": {
+          "right": 0,
+          "wrong": 0,
+          "unsure": 6800,
+          "uncovered": 3272
+        },
+        "fields": {
+          "asset": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 882,
+            "uncovered": 0
+          },
+          "facility": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 882,
+            "uncovered": 0
+          },
+          "machine": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1176,
+            "uncovered": 1176
+          },
+          "measurement_unit": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 792,
+            "uncovered": 792
+          },
+          "production_block": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 882,
+            "uncovered": 0
+          },
+          "quantity": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1304,
+            "uncovered": 1304
+          },
+          "workcell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 882,
+            "uncovered": 0
+          }
+        },
+        "sets": {
+          "dexpi-instruments": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 3,
+            "uncovered": 3
+          },
+          "iot-plc": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 6,
+            "uncovered": 6
+          },
+          "process-world--honeywell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 786,
+            "uncovered": 786
+          },
+          "process-world--isa51": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1962,
+            "uncovered": 786
+          },
+          "process-world--rockwell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1962,
+            "uncovered": 786
+          },
+          "process-world--siemens-db": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1962,
+            "uncovered": 786
+          },
+          "rieth": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 3,
+            "uncovered": 3
+          },
+          "ua-di": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 46,
+            "uncovered": 46
+          },
+          "ua-padim-process": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 70,
+            "uncovered": 70
+          }
+        },
+        "styles": {
+          "dexpi-instruments": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 3,
+            "uncovered": 3
+          },
+          "honeywell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 786,
+            "uncovered": 786
+          },
+          "iot-plc": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 6,
+            "uncovered": 6
+          },
+          "isa51": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1962,
+            "uncovered": 786
+          },
+          "opaque-column": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 3,
+            "uncovered": 3
+          },
+          "padim-process": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 70,
+            "uncovered": 70
+          },
+          "rockwell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1962,
+            "uncovered": 786
+          },
+          "siemens-db": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1962,
+            "uncovered": 786
+          },
+          "ua-di": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 46,
+            "uncovered": 46
+          }
+        }
+      },
+      "unseen": {
+        "total": {
+          "right": 0,
+          "wrong": 0,
+          "unsure": 3258,
+          "uncovered": 1242
+        },
+        "fields": {
+          "asset": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          },
+          "facility": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          },
+          "machine": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 504
+          },
+          "measurement_unit": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 234,
+            "uncovered": 234
+          },
+          "production_block": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          },
+          "quantity": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 504
+          },
+          "workcell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          }
+        },
+        "sets": {
+          "water-pilot--district-register": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1629,
+            "uncovered": 621
+          },
+          "water-pilot--shift-log": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1629,
+            "uncovered": 621
+          }
+        },
+        "styles": {
+          "district-register": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1629,
+            "uncovered": 621
+          },
+          "shift-log": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 1629,
+            "uncovered": 621
+          }
+        }
+      }
     },
     "gaps": [
       {
@@ -3352,17 +6909,17 @@
     ]
   },
   "shipped": {
-    "tags": 1565,
-    "unlabelled": 4155,
+    "tags": 2069,
+    "unlabelled": 4425,
     "total": {
-      "right": 2216,
-      "wrong": 166,
-      "unsure": 4418,
-      "uncovered": 844
+      "right": 3164,
+      "wrong": 191,
+      "unsure": 6703,
+      "uncovered": 1534
     },
     "fields": {
       "asset": {
-        "right": 755,
+        "right": 1259,
         "wrong": 127,
         "unsure": 0,
         "uncovered": 0
@@ -3370,37 +6927,37 @@
       "facility": {
         "right": 0,
         "wrong": 0,
-        "unsure": 882,
+        "unsure": 1386,
         "uncovered": 0
       },
       "machine": {
         "right": 82,
         "wrong": 21,
-        "unsure": 1073,
-        "uncovered": 316
+        "unsure": 1577,
+        "uncovered": 820
       },
       "measurement_unit": {
-        "right": 476,
+        "right": 630,
         "wrong": 0,
-        "unsure": 316,
+        "unsure": 396,
         "uncovered": 112
       },
       "production_block": {
         "right": 182,
         "wrong": 0,
-        "unsure": 700,
+        "unsure": 1204,
         "uncovered": 0
       },
       "quantity": {
-        "right": 721,
-        "wrong": 18,
-        "unsure": 565,
-        "uncovered": 416
+        "right": 1011,
+        "wrong": 43,
+        "unsure": 754,
+        "uncovered": 602
       },
       "workcell": {
         "right": 0,
         "wrong": 0,
-        "unsure": 882,
+        "unsure": 1386,
         "uncovered": 0
       }
     },
@@ -3458,6 +7015,18 @@
         "wrong": 0,
         "unsure": 0,
         "uncovered": 0
+      },
+      "water-pilot--district-register": {
+        "right": 486,
+        "wrong": 0,
+        "unsure": 1143,
+        "uncovered": 345
+      },
+      "water-pilot--shift-log": {
+        "right": 462,
+        "wrong": 25,
+        "unsure": 1142,
+        "uncovered": 345
       }
     },
     "styles": {
@@ -3466,6 +7035,12 @@
         "wrong": 0,
         "unsure": 2,
         "uncovered": 0
+      },
+      "district-register": {
+        "right": 486,
+        "wrong": 0,
+        "unsure": 1143,
+        "uncovered": 345
       },
       "honeywell": {
         "right": 292,
@@ -3503,6 +7078,12 @@
         "unsure": 1196,
         "uncovered": 199
       },
+      "shift-log": {
+        "right": 462,
+        "wrong": 25,
+        "unsure": 1142,
+        "uncovered": 345
+      },
       "siemens-db": {
         "right": 585,
         "wrong": 0,
@@ -3518,7 +7099,253 @@
     },
     "review": {
       "DRAFT": 128,
-      "GENERATED": 6672
+      "GENERATED": 9930
+    },
+    "roles": {
+      "study": {
+        "total": {
+          "right": 2216,
+          "wrong": 166,
+          "unsure": 4418,
+          "uncovered": 844
+        },
+        "fields": {
+          "asset": {
+            "right": 755,
+            "wrong": 127,
+            "unsure": 0,
+            "uncovered": 0
+          },
+          "facility": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 882,
+            "uncovered": 0
+          },
+          "machine": {
+            "right": 82,
+            "wrong": 21,
+            "unsure": 1073,
+            "uncovered": 316
+          },
+          "measurement_unit": {
+            "right": 476,
+            "wrong": 0,
+            "unsure": 316,
+            "uncovered": 112
+          },
+          "production_block": {
+            "right": 182,
+            "wrong": 0,
+            "unsure": 700,
+            "uncovered": 0
+          },
+          "quantity": {
+            "right": 721,
+            "wrong": 18,
+            "unsure": 565,
+            "uncovered": 416
+          },
+          "workcell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 882,
+            "uncovered": 0
+          }
+        },
+        "sets": {
+          "dexpi-instruments": {
+            "right": 1,
+            "wrong": 0,
+            "unsure": 2,
+            "uncovered": 0
+          },
+          "iot-plc": {
+            "right": 2,
+            "wrong": 0,
+            "unsure": 4,
+            "uncovered": 2
+          },
+          "process-world--honeywell": {
+            "right": 292,
+            "wrong": 0,
+            "unsure": 494,
+            "uncovered": 199
+          },
+          "process-world--isa51": {
+            "right": 500,
+            "wrong": 166,
+            "unsure": 1296,
+            "uncovered": 199
+          },
+          "process-world--rockwell": {
+            "right": 766,
+            "wrong": 0,
+            "unsure": 1196,
+            "uncovered": 199
+          },
+          "process-world--siemens-db": {
+            "right": 585,
+            "wrong": 0,
+            "unsure": 1377,
+            "uncovered": 199
+          },
+          "rieth": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 3,
+            "uncovered": 0
+          },
+          "ua-di": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 46,
+            "uncovered": 46
+          },
+          "ua-padim-process": {
+            "right": 70,
+            "wrong": 0,
+            "unsure": 0,
+            "uncovered": 0
+          }
+        },
+        "styles": {
+          "dexpi-instruments": {
+            "right": 1,
+            "wrong": 0,
+            "unsure": 2,
+            "uncovered": 0
+          },
+          "honeywell": {
+            "right": 292,
+            "wrong": 0,
+            "unsure": 494,
+            "uncovered": 199
+          },
+          "iot-plc": {
+            "right": 2,
+            "wrong": 0,
+            "unsure": 4,
+            "uncovered": 2
+          },
+          "isa51": {
+            "right": 500,
+            "wrong": 166,
+            "unsure": 1296,
+            "uncovered": 199
+          },
+          "opaque-column": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 3,
+            "uncovered": 0
+          },
+          "padim-process": {
+            "right": 70,
+            "wrong": 0,
+            "unsure": 0,
+            "uncovered": 0
+          },
+          "rockwell": {
+            "right": 766,
+            "wrong": 0,
+            "unsure": 1196,
+            "uncovered": 199
+          },
+          "siemens-db": {
+            "right": 585,
+            "wrong": 0,
+            "unsure": 1377,
+            "uncovered": 199
+          },
+          "ua-di": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 46,
+            "uncovered": 46
+          }
+        }
+      },
+      "unseen": {
+        "total": {
+          "right": 948,
+          "wrong": 25,
+          "unsure": 2285,
+          "uncovered": 690
+        },
+        "fields": {
+          "asset": {
+            "right": 504,
+            "wrong": 0,
+            "unsure": 0,
+            "uncovered": 0
+          },
+          "facility": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          },
+          "machine": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 504
+          },
+          "measurement_unit": {
+            "right": 154,
+            "wrong": 0,
+            "unsure": 80,
+            "uncovered": 0
+          },
+          "production_block": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          },
+          "quantity": {
+            "right": 290,
+            "wrong": 25,
+            "unsure": 189,
+            "uncovered": 186
+          },
+          "workcell": {
+            "right": 0,
+            "wrong": 0,
+            "unsure": 504,
+            "uncovered": 0
+          }
+        },
+        "sets": {
+          "water-pilot--district-register": {
+            "right": 486,
+            "wrong": 0,
+            "unsure": 1143,
+            "uncovered": 345
+          },
+          "water-pilot--shift-log": {
+            "right": 462,
+            "wrong": 25,
+            "unsure": 1142,
+            "uncovered": 345
+          }
+        },
+        "styles": {
+          "district-register": {
+            "right": 486,
+            "wrong": 0,
+            "unsure": 1143,
+            "uncovered": 345
+          },
+          "shift-log": {
+            "right": 462,
+            "wrong": 25,
+            "unsure": 1142,
+            "uncovered": 345
+          }
+        }
+      }
     },
     "gaps": [
       {

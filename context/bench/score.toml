@@ -2,7 +2,7 @@
 # vocabulary truth uses independent world concepts and the profile coverage file.
 shipped = "packs/shipped"
 pack_budget = 1048576
-baseline_seed = 1
+default_role = "study"
 fields = [
   { id = "facility", column = "site", comparison = "identity", source = "campus" },
   { id = "production_block", column = "area", comparison = "identity", source = "section" },
@@ -12,3 +12,21 @@ fields = [
   { id = "quantity", column = "signal_property" },
   { id = "measurement_unit", column = "uom" },
 ]
+
+[roles.study]
+directory = "."
+seed = 1
+gaps = true
+public = true
+[roles.unseen]
+directory = "unseen"
+seed = 731
+# Only aggregates may leave the held-out scorer.
+gaps = false
+public = false
+[profiles.shipped]
+packs = "packs/shipped"
+[profiles.draft]
+packs = "packs/draft"
+[profiles.empty]
+empty = true

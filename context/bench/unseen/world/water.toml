@@ -1,0 +1,194 @@
+# Frozen holdout authored before study gaps; physical meanings, not pack output.
+id = "water-pilot"
+levels = [{ id = "campus", field = "facility" }, { id = "section", field = "production_block" }, { id = "cell", field = "workcell" }]
+[locations]
+first = ["place.delta", "place.environment", "place.release"]
+second = ["place.highland", "place.processing", "place.sludge"]
+
+[concepts."water.drying"]
+label = "dryer"
+
+[concepts."water.cooling"]
+label = "chiller"
+
+[concepts."water.ventilation"]
+label = "fan"
+
+[concepts."water.conveying"]
+label = "conveyor"
+
+[concepts."physical.heat"]
+label = "temperature"
+unit = "degC"
+
+[concepts."physical.load"]
+label = "weight"
+unit = "kg"
+
+[concepts."physical.speed"]
+label = "speed"
+unit = "rpm"
+
+[concepts."physical.demand"]
+label = "power"
+unit = "kW"
+
+[concepts."physical.flow"]
+label = "flow"
+unit = "m3/h"
+
+[concepts."physical.trip"]
+label = "fault"
+
+[concepts."physical.condition"]
+label = "state"
+
+[concepts."physical.target"]
+label = "setpoint"
+
+[concepts."measure.celsius"]
+label = "degree Celsius"
+
+[concepts."measure.kg"]
+label = "kilogram"
+
+[concepts."measure.rpm"]
+label = "revolutions per minute"
+
+[concepts."measure.kw"]
+label = "kilowatt"
+
+[concepts."measure.flow"]
+label = "cubic metre per hour"
+
+[concepts."place.delta"]
+label = "Delta Works"
+
+[concepts."place.highland"]
+label = "Highland Works"
+
+[concepts."place.environment"]
+label = "Environment"
+
+[concepts."place.processing"]
+label = "Processing"
+
+[concepts."place.release"]
+label = "Release"
+
+[concepts."place.sludge"]
+label = "Sludge treatment"
+
+[concepts."object.drying"]
+label = "Dryer 31"
+
+[concepts."object.cooling"]
+label = "Chiller 32"
+
+[concepts."object.ventilation"]
+label = "Fan 33"
+
+[concepts."object.conveying"]
+label = "Conveyor 34"
+
+[concepts."source.spare"]
+label = "spare"
+
+[concepts."source.diagnostic"]
+label = "diagnostic"
+
+[[equipment]]
+concept = "water.drying"
+name = "object.drying"
+location = "first"
+answers = { machine = "water.drying", asset = "object.drying" }
+[[equipment.signals]]
+concept = "physical.heat"
+answers = { quantity = "physical.heat", measurement_unit = "measure.celsius" }
+[[equipment.signals]]
+concept = "physical.load"
+answers = { quantity = "physical.load", measurement_unit = "measure.kg" }
+[[equipment.signals]]
+concept = "physical.demand"
+answers = { quantity = "physical.demand", measurement_unit = "measure.kw" }
+[[equipment.signals]]
+concept = "physical.trip"
+answers = { quantity = "physical.trip" }
+[[equipment.signals]]
+concept = "physical.condition"
+answers = { quantity = "physical.condition" }
+[[equipment.signals]]
+concept = "physical.target"
+answers = { quantity = "physical.target" }
+
+[[equipment]]
+concept = "water.cooling"
+name = "object.cooling"
+location = "second"
+answers = { machine = "water.cooling", asset = "object.cooling" }
+[[equipment.signals]]
+concept = "physical.heat"
+answers = { quantity = "physical.heat", measurement_unit = "measure.celsius" }
+[[equipment.signals]]
+concept = "physical.flow"
+answers = { quantity = "physical.flow", measurement_unit = "measure.flow" }
+[[equipment.signals]]
+concept = "physical.demand"
+answers = { quantity = "physical.demand", measurement_unit = "measure.kw" }
+[[equipment.signals]]
+concept = "physical.trip"
+answers = { quantity = "physical.trip" }
+[[equipment.signals]]
+concept = "physical.condition"
+answers = { quantity = "physical.condition" }
+[[equipment.signals]]
+concept = "physical.target"
+answers = { quantity = "physical.target" }
+
+[[equipment]]
+concept = "water.ventilation"
+name = "object.ventilation"
+location = "first"
+answers = { machine = "water.ventilation", asset = "object.ventilation" }
+[[equipment.signals]]
+concept = "physical.speed"
+answers = { quantity = "physical.speed", measurement_unit = "measure.rpm" }
+[[equipment.signals]]
+concept = "physical.flow"
+answers = { quantity = "physical.flow", measurement_unit = "measure.flow" }
+[[equipment.signals]]
+concept = "physical.demand"
+answers = { quantity = "physical.demand", measurement_unit = "measure.kw" }
+[[equipment.signals]]
+concept = "physical.trip"
+answers = { quantity = "physical.trip" }
+[[equipment.signals]]
+concept = "physical.condition"
+answers = { quantity = "physical.condition" }
+[[equipment.signals]]
+concept = "physical.target"
+answers = { quantity = "physical.target" }
+
+[[equipment]]
+concept = "water.conveying"
+name = "object.conveying"
+location = "second"
+answers = { machine = "water.conveying", asset = "object.conveying" }
+[[equipment.signals]]
+concept = "physical.speed"
+answers = { quantity = "physical.speed", measurement_unit = "measure.rpm" }
+[[equipment.signals]]
+concept = "physical.load"
+answers = { quantity = "physical.load", measurement_unit = "measure.kg" }
+[[equipment.signals]]
+concept = "physical.demand"
+answers = { quantity = "physical.demand", measurement_unit = "measure.kw" }
+[[equipment.signals]]
+concept = "physical.trip"
+answers = { quantity = "physical.trip" }
+[[equipment.signals]]
+concept = "physical.condition"
+answers = { quantity = "physical.condition" }
+[[equipment.signals]]
+concept = "physical.target"
+answers = { quantity = "physical.target" }

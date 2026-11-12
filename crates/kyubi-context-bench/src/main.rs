@@ -1,7 +1,9 @@
 //! Standalone offline benchmark command; not a runtime subcommand.
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use kyubi_context_bench::{baseline, default_root, gaps_text, generate, score, table};
+use kyubi_context_bench::{
+    baseline, default_root, gaps_text, generate, generate_role, score, table,
+};
 use std::{fs, path::PathBuf};
 
 #[derive(Parser)]
@@ -21,6 +23,9 @@ enum Command {
         out: PathBuf,
         #[arg(long)]
         size: Option<usize>,
+        /// Declared input role; omitted uses the configured default.
+        #[arg(long)]
+        role: Option<String>,
     },
     Score {
         /// Immediate set directories; omitted means all discovered public sets.
@@ -33,7 +38,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Reproduce both committed profiles using a fresh, caller-owned output directory.
+    /// Reproduce every declared profile and role in a fresh output directory.
     Baseline {
         #[arg(long)]
         generated: PathBuf,
@@ -46,8 +51,18 @@ enum Command {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        Command::Generate { seed, out, size } => {
-            for path in generate(&cli.root, seed, &out, size)? {
+        Command::Generate {
+            seed,
+            out,
+            size,
+            role,
+        } => {
+            let paths = if let Some(role) = role {
+                generate_role(&cli.root, &role, seed, &out, size)?
+            } else {
+                generate(&cli.root, seed, &out, size)?
+            };
+            for path in paths {
                 println!("{}", path.display());
             }
         }

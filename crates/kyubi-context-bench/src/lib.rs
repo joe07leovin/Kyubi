@@ -11,7 +11,7 @@ use std::{
 
 mod generate;
 mod predict;
-pub use generate::generate;
+pub use generate::{generate, generate_role};
 
 /// Checked-in benchmark inputs, independent of the current working directory.
 pub fn default_root() -> PathBuf {
@@ -87,14 +87,114 @@ pub struct Config {
     pub shipped: PathBuf,
     /// Context pack parser budget in bytes.
     pub pack_budget: NonZeroUsize,
-    /// Seed of the committed synthetic baseline.
-    pub baseline_seed: u64,
+    /// Role used by ordinary generation and external sets without metadata.
+    pub default_role: String,
+    /// Data-defined evaluation roles and their visibility policy.
+    pub roles: BTreeMap<String, Role>,
+    /// Explicit profiles included in the baseline.
+    pub profiles: BTreeMap<String, Profile>,
+}
+
+/// A frozen input group, with gap visibility independent of its name.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Role {
+    /// World/style input directory relative to the benchmark root.
+    pub directory: PathBuf,
+    /// Reproducible seed for this input group.
+    pub seed: u64,
+    /// Whether diagnostic tokens and concepts may be exposed.
+    pub gaps: bool,
+    /// Whether discovered public sets belong to this role.
+    #[serde(default)]
+    pub public: bool,
+}
+
+/// Explicit pack selection for one baseline profile.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    /// Profile directory; absent only for all-empty evaluation.
+    pub packs: Option<PathBuf>,
+    /// Whether all context inputs are empty.
+    #[serde(default)]
+    pub empty: bool,
+}
+
+/// Role policy carried separately from observations and truth.
+#[derive(Clone, Debug)]
+pub struct Assignment {
+    /// Configured role identity.
+    pub role: String,
+    /// Whether diagnostic gaps may be collected.
+    pub gaps: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct SetRole {
+    pub role: String,
 }
 
 impl Config {
+    fn assignment(&self, root: &Path, directory: &Path) -> Result<Assignment> {
+        let directory = directory.canonicalize()?;
+        let mut located = None;
+        for (name, role) in &self.roles {
+            let input = root.join(&role.directory);
+            if input.try_exists()? {
+                let input = input.canonicalize()?;
+                if directory.starts_with(&input) {
+                    let depth = input.components().count();
+                    if located.as_ref().is_none_or(|(_, prior)| depth > *prior) {
+                        located = Some((name, depth));
+                    }
+                }
+            }
+        }
+        let metadata = directory.join("role.toml");
+        let name = if metadata.try_exists()? {
+            let declared = read::<SetRole>(&metadata)?.role;
+            if let Some((location, depth)) = located
+                && depth > root.canonicalize()?.components().count()
+            {
+                ensure!(
+                    location == &declared,
+                    "set role conflicts with its declared input directory"
+                );
+            }
+            declared
+        } else {
+            located
+                .map(|(name, _)| name)
+                .unwrap_or(&self.default_role)
+                .clone()
+        };
+        let definition = self.roles.get(&name).context("unknown set role")?;
+        Ok(Assignment {
+            role: name,
+            gaps: definition.gaps,
+        })
+    }
     /// Load and validate score.toml.
     pub fn load(root: &Path) -> Result<Self> {
         let value: Self = read(&root.join("score.toml"))?;
+        ensure!(
+            value.roles.contains_key(&value.default_role) && !value.profiles.is_empty(),
+            "missing default role or profiles"
+        );
+        ensure!(
+            value.roles.values().filter(|r| r.public).count() == 1,
+            "exactly one role must own public sets"
+        );
+        for name in value.roles.keys() {
+            safe_id(name)?;
+        }
+        for profile in value.profiles.values() {
+            ensure!(
+                profile.empty != profile.packs.is_some(),
+                "profile must select packs or empty"
+            );
+        }
         ensure!(!value.fields.is_empty(), "no scored fields configured");
         let mut ids = BTreeSet::new();
         for field in &value.fields {
@@ -254,8 +354,23 @@ pub struct Report {
     pub styles: BTreeMap<String, Counts>,
     /// Labelled cells grouped by answer review state.
     pub review: BTreeMap<String, u64>,
+    /// Count-only breakdown per configured role; no held-out evidence text.
+    pub roles: BTreeMap<String, RoleCounts>,
     /// Uncovered concepts and tokens behind wrong or unsure outcomes.
     pub gaps: Vec<Gap>,
+}
+
+/// Count-only role aggregate, with no gap vocabulary.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+pub struct RoleCounts {
+    /// Labelled cells in this role.
+    pub total: Counts,
+    /// Labelled cells by field within this role.
+    pub fields: BTreeMap<String, Counts>,
+    /// Labelled cells by set within this role.
+    pub sets: BTreeMap<String, Counts>,
+    /// Labelled cells by style within this role.
+    pub styles: BTreeMap<String, Counts>,
 }
 
 /// (Tag identifier, truth field) to real predicted cell value.
@@ -271,9 +386,10 @@ pub fn score_predictions(
     predictions: &[Predictions],
     coverage: &Coverage,
     schema: &kyubi_context::mapping_schema::MappingSchema,
+    assignments: &[Assignment],
 ) -> Result<Report> {
     ensure!(
-        sets.len() == predictions.len(),
+        sets.len() == predictions.len() && sets.len() == assignments.len(),
         "prediction/set count mismatch"
     );
     let mut report = Report {
@@ -284,10 +400,12 @@ pub fn score_predictions(
         sets: BTreeMap::new(),
         styles: BTreeMap::new(),
         review: BTreeMap::new(),
+        roles: BTreeMap::new(),
         gaps: Vec::new(),
     };
     let mut gaps = BTreeMap::<(String, String), u64>::new();
-    for (set, predicted) in sets.iter().zip(predictions) {
+    for ((set, predicted), assignment) in sets.iter().zip(predictions).zip(assignments) {
+        let role = report.roles.entry(assignment.role.clone()).or_default();
         report.tags += set.tags.len();
         report.unlabelled += set
             .tags
@@ -329,6 +447,10 @@ pub fn score_predictions(
                 report.fields.entry(answer.field.clone()).or_default(),
                 report.sets.get_mut(&set.id).context("missing set counts")?,
                 report.styles.entry(tag.style.clone()).or_default(),
+                &mut role.total,
+                role.fields.entry(answer.field.clone()).or_default(),
+                role.sets.entry(set.id.clone()).or_default(),
+                role.styles.entry(tag.style.clone()).or_default(),
             ] {
                 counts.right += u64::from(right);
                 counts.wrong += u64::from(wrong);
@@ -336,12 +458,12 @@ pub fn score_predictions(
                 counts.uncovered += u64::from(uncovered);
             }
             *report.review.entry(answer.review.clone()).or_default() += 1;
-            if uncovered {
+            if uncovered && assignment.gaps {
                 *gaps
                     .entry(("concept".into(), answer.concept.clone()))
                     .or_default() += 1;
             }
-            if !right {
+            if !right && assignment.gaps {
                 // Unique observation tokens per scored cell; no vocabulary or stop-list.
                 let tokens: BTreeSet<_> = tag
                     .name
@@ -382,6 +504,10 @@ pub fn score(root: &Path, dirs: &[PathBuf], packs: Option<&Path>, empty: bool) -
         .iter()
         .map(|d| Set::load(d, &config.fields))
         .collect::<Result<Vec<_>>>()?;
+    let assignments = directories
+        .iter()
+        .map(|dir| config.assignment(root, dir))
+        .collect::<Result<Vec<_>>>()?;
     let (engine, ontology, coverage) = predict::load(
         packs.unwrap_or(&root.join(&config.shipped)),
         empty,
@@ -397,6 +523,7 @@ pub fn score(root: &Path, dirs: &[PathBuf], packs: Option<&Path>, empty: bool) -
         &predictions,
         &coverage,
         &engine.mapping_schema()?,
+        &assignments,
     )
 }
 
@@ -410,6 +537,12 @@ pub fn table(report: &Report) -> String {
         ))
     };
     row("total", &report.total);
+    for (name, role) in &report.roles {
+        row(&format!("role:{name}"), &role.total);
+        for (field, c) in &role.fields {
+            row(&format!("role:{name}/field:{field}"), c);
+        }
+    }
     for (name, c) in &report.fields {
         row(&format!("field:{name}"), c);
     }
@@ -426,12 +559,30 @@ pub fn table(report: &Report) -> String {
 /// timestamp nor machine path is serialized. No checked-in fixture is rewritten.
 pub fn baseline(root: &Path, generated_out: &Path) -> Result<BTreeMap<String, Report>> {
     let config = Config::load(root)?;
-    let mut dirs = generate(root, config.baseline_seed, generated_out, None)?;
-    dirs.extend(public_sets(root)?);
-    Ok(BTreeMap::from([
-        ("shipped".into(), score(root, &dirs, None, false)?),
-        ("empty".into(), score(root, &dirs, None, true)?),
-    ]))
+    let mut dirs = Vec::new();
+    for (name, role) in &config.roles {
+        dirs.extend(generate_role(
+            root,
+            name,
+            role.seed,
+            &generated_out.join(name),
+            None,
+        )?);
+        if role.public {
+            dirs.extend(public_sets(root)?);
+        }
+    }
+    config
+        .profiles
+        .iter()
+        .map(|(name, profile)| {
+            let packs = profile.packs.as_ref().map(|p| root.join(p));
+            Ok((
+                name.clone(),
+                score(root, &dirs, packs.as_deref(), profile.empty)?,
+            ))
+        })
+        .collect()
 }
 
 /// Stable human-readable baseline and descending gap rankings.

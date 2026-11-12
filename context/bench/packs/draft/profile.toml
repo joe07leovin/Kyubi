@@ -1,0 +1,6 @@
+schema_directory = "../../../schema"
+schema = ["isa95-isa88", "isa51"]
+naming_directory = "../../../naming"
+naming = ["industrial", "draft-013"]
+dictionary = "dictionary.json"
+coverage = "coverage.toml"

@@ -1,0 +1,26 @@
+id = "district-register"
+name = "{asset}.{signal}"
+path = ["{campus}", "{section}", "{cell}", "{asset}", "{name}"]
+[words]
+"place.delta" = "DW"
+"place.highland" = "HLW"
+"place.environment" = "Env_77"
+"place.processing" = "Proc_88"
+"place.release" = "Release_19"
+"place.sludge" = "Sludge_28"
+
+[abbreviations]
+"place.delta" = "DW"
+"place.highland" = "HLW"
+"place.environment" = "Env"
+"place.processing" = "Pro"
+"place.release" = "Rel"
+"place.sludge" = "Slu"
+
+[second_language]
+"place.delta" = "DWb"
+"place.highland" = "HLWb"
+"place.environment" = "Env_77b"
+"place.processing" = "Proc_88b"
+"place.release" = "Release_19b"
+"place.sludge" = "Sludge_28b"

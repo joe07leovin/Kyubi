@@ -1,15 +1,651 @@
 Counts are scored cells; tokens count once per wrong/unsure cell. Uncovered is a subset of unsure. Public answer keys are DRAFT. Unlabelled cells are not scored.
 
+draft
+scope	right	wrong	unsure	uncovered
+total	4201	178	5679	530
+role:study	2788	163	3849	296
+role:study/field:asset	755	127	0	0
+role:study/field:facility	0	0	882	0
+role:study/field:machine	110	21	1045	112
+role:study/field:measurement_unit	556	0	236	0
+role:study/field:production_block	248	0	634	0
+role:study/field:quantity	1032	15	257	184
+role:study/field:workcell	87	0	795	0
+role:unseen	1413	15	1830	234
+role:unseen/field:asset	503	1	0	0
+role:unseen/field:facility	0	0	504	0
+role:unseen/field:machine	378	0	126	126
+role:unseen/field:measurement_unit	154	0	80	0
+role:unseen/field:production_block	0	0	504	0
+role:unseen/field:quantity	378	14	112	108
+role:unseen/field:workcell	0	0	504	0
+field:asset	1258	128	0	0
+field:facility	0	0	1386	0
+field:machine	488	21	1171	238
+field:measurement_unit	710	0	316	0
+field:production_block	248	0	1138	0
+field:quantity	1410	29	369	292
+field:workcell	87	0	1299	0
+set:dexpi-instruments	1	0	2	0
+set:iot-plc	4	0	2	2
+set:process-world--honeywell	384	0	402	62
+set:process-world--isa51	662	163	1137	62
+set:process-world--rockwell	938	0	1024	62
+set:process-world--siemens-db	729	0	1233	62
+set:rieth	0	0	3	0
+set:ua-di	0	0	46	46
+set:ua-padim-process	70	0	0	0
+set:water-pilot--district-register	713	0	916	117
+set:water-pilot--shift-log	700	15	914	117
+style:dexpi-instruments	1	0	2	0
+style:district-register	713	0	916	117
+style:honeywell	384	0	402	62
+style:iot-plc	4	0	2	2
+style:isa51	662	163	1137	62
+style:opaque-column	0	0	3	0
+style:padim-process	70	0	0	0
+style:rockwell	938	0	1024	62
+style:shift-log	700	15	914	117
+style:siemens-db	729	0	1233	62
+style:ua-di	0	0	46	46
+
+count	kind	value
+697	token	value
+581	token	pv
+572	token	bay
+568	token	building
+411	token	01
+410	token	hw
+336	token	harbour
+313	token	rw
+309	token	20
+306	token	trip
+305	token	hafenwerk
+297	token	02
+296	token	utl
+244	token	huegelwerk
+236	token	ridge
+232	token	meas
+226	token	103
+217	token	30
+212	token	u
+209	token	ut4
+202	token	hw1
+199	token	011
+193	token	syn
+187	token	flow
+178	token	status
+177	token	running
+163	token	ha1
+162	token	rw2
+162	token	temperature
+157	token	10
+157	token	setpoint
+155	token	204
+153	token	r401
+151	token	022
+147	token	bu4
+145	token	fault
+138	token	s
+136	token	a103
+133	token	pressure
+132	token	diagnostic
+131	token	sp
+128	token	mat
+128	token	ri2
+127	token	usinehavre
+121	token	ma3
+121	token	spare
+120	token	spd
+118	token	alm
+118	token	sts
+114	token	301
+110	token	101
+110	token	air
+110	token	t301
+106	token	e101
+105	token	runn
+102	token	transfer
+100	token	401
+97	token	m
+97	token	synthesewerk
+95	token	blend
+95	token	p601
+95	token	xs
+94	token	a113
+94	token	sy5
+93	token	1013
+93	token	steam
+93	token	usinecolline
+93	token	utilites
+91	token	rcv
+90	token	bu3
+89	token	40
+89	token	speed
+89	token	xa
+87	token	pkg
+80	token	db2
+80	token	level
+79	token	db5
+79	token	db8
+77	token	press
+76	token	db6
+76	token	r411
+75	token	601
+74	token	ba13
+74	token	db7
+74	token	s403
+73	token	r
+72	token	50
+70	token	db40104
+69	token	db9
+69	token	vibration
+68	token	s414
+67	token	4011
+67	token	stellventil
+66	token	305
+66	token	temp
+65	token	tripa
+64	token	filling
+64	token	versorgung
+63	token	torque
+62	token	4014
+61	token	bu5
+61	token	f602
+61	token	power
+60	token	b101
+60	token	reactionvessel
+60	token	us1
+59	token	synthese
+58	token	db15
+56	concept	machine.conveying
+56	concept	machine.filling
+56	token	ba14
+56	token	db1
+56	token	db10103
+56	token	db11
+56	token	db14
+56	token	p
+56	token	pression
+56	token	set
+55	token	309
+55	token	ba11
+55	token	d501
+55	token	db10
+55	token	t39
+55	token	us2
+54	token	dampf
+54	token	db3
+54	token	db30102
+54	token	p301
+53	token	luftverdichter
+53	token	pk7
+53	token	reaktionsbehaelter
+53	token	separation
+53	token	tt
+52	token	pt
+50	token	1010
+50	token	db60216
+50	token	e110
+49	token	ph
+48	token	db12
+48	token	m48
+48	token	runns
+47	token	403
+47	token	501
+47	token	d55
+47	token	db13
+46	concept	source.metadata
+46	token	feedpump
+46	token	jt
+45	token	abfuellung
+45	token	ba9
+45	token	w104
+44	token	507
+44	token	bu7
+44	token	db10614
+44	token	f106
+44	token	k17
+44	token	materialien
+44	token	reaktion
+44	token	steammaker
+43	token	at
+43	token	dampfkessel
+43	token	db10412
+43	token	m402
+43	token	wt
+42	token	8
+42	token	aircomprime
+42	token	db4
+42	token	e16
+42	token	k103
+41	token	6
+41	token	ba10
+41	token	bottlefiller
+41	token	db10307
+41	token	db50105
+41	token	position
+41	token	torq
+40	token	c105
+40	token	ft
+40	token	p32
+40	token	pr5
+39	token	29
+39	token	b615
+39	token	db16
+39	token	flowt
+39	token	p616
+38	token	13
+38	token	2
+38	token	38
+38	token	ai7
+38	token	d512
+38	token	st
+37	token	12
+37	token	14
+37	token	21
+37	token	3
+37	token	5012
+37	token	alarm
+37	token	foerderung
+37	token	gaswasher
+37	token	humidite
+37	token	matieres
+37	token	trennung
+37	token	vt
+36	concept	source.diagnostic
+36	token	0
+36	token	22
+36	token	db21
+36	token	debit
+36	token	fe2
+35	token	16
+35	token	26
+35	token	airmachine
+35	token	db40208
+35	token	reaction
+35	token	ruehrmotor
+35	token	spdt
+35	token	temperatura
+35	token	weight
+34	token	18
+34	token	33
+34	token	bl8
+34	token	cond
+34	token	db10206
+34	token	e102
+33	token	34
+33	token	5
+33	token	b601
+33	token	cv9
+33	token	db18
+33	token	db37
+33	token	db40310
+33	token	fe9
+33	token	pl6
+33	token	vapeur
+32	concept	quantity.torque
+32	concept	source.spare
+32	token	1
+32	token	201
+32	token	28
+32	token	32
+32	token	9
+32	token	blendmotor
+32	token	db0
+32	token	db10513
+32	token	db28
+32	token	db29
+32	token	db34
+32	token	druckluft
+32	token	s201
+32	token	transfert
+31	token	11
+31	token	17
+31	token	19
+31	token	25
+31	token	4
+31	token	6016
+31	token	7
+31	token	ba12
+31	token	c404
+31	token	current
+31	token	db17
+31	token	db40411
+31	token	drying
+31	token	rueckgewinnung
+31	token	spinseparator
+31	token	weig
+30	token	ai13
+30	token	curr
+30	token	db19
+30	token	db33
+30	token	db38
+30	token	plateexchanger
+29	token	24
+29	token	31
+29	token	35
+29	token	36
+29	token	37
+29	token	ba15
+29	token	be15
+29	token	co7
+29	token	db22
+29	token	db24
+29	token	db25
+29	token	db26
+29	token	db30
+29	token	db31
+29	token	db35
+29	token	db36
+29	token	f114
+29	token	lt
+28	token	db32
+28	token	extractfan
+28	token	powe
+28	token	storage
+28	token	v21
+27	token	15
+27	token	406
+27	token	ba16
+27	token	bu6
+27	token	c411
+27	token	energy
+27	token	moist
+27	token	rc6
+27	token	s410
+27	token	spdic
+26	token	23
+26	token	27
+26	token	crystalvessel
+26	token	db23
+26	token	db27
+26	token	kuehlung
+26	token	plattenwaermer
+26	token	recuperation
+25	token	39
+25	token	conditionnement
+25	token	db39
+25	token	ex14
+25	token	oxygen
+24	concept	quantity.moisture
+24	token	105
+24	token	beltdrive
+24	token	db20
+24	token	db20101
+24	token	posi
+24	token	sp10
+24	token	tic
+24	token	v201
+23	token	1015
+23	token	cuvereaction
+23	token	db60115
+23	token	emballage
+23	token	niveau
+23	token	presst
+23	token	productdryer
+22	token	b13
+22	token	count
+22	token	cv302
+22	token	db30209
+22	token	pressiont
+21	token	buffervessel
+21	token	re11
+20	token	debitt
+20	token	feedregulator
+20	token	se14
+20	token	tempt
+20	token	waterchiller
+19	token	c115
+19	token	currt
+19	token	lager
+19	token	torqt
+18	token	bu1
+18	token	chaudiereprincipale
+18	token	cooling
+18	token	cr11
+18	token	ener
+18	token	se5
+18	token	st3
+18	token	va10
+18	token	vitesse
+17	token	208
+17	token	c113
+17	token	gaswaescher
+17	token	remplisseuse
+17	token	s28
+17	token	tr9
+17	token	trocknung
+16	token	foerderband
+16	token	humiditeic
+16	token	it
+16	token	sechage
+16	token	speisepumpe
+16	token	vibr
+16	token	weigt
+15	token	ba8
+15	token	condt
+15	token	verpackung
+15	token	wa13
+14	token	kaeltemaschine
+14	token	laveurgaz
+14	token	pompealimentation
+14	token	powet
+14	token	se12
+14	token	sechoirproduit
+14	token	ventilateurextraction
+14	token	zic
+13	token	abfueller
+13	token	centrifugeuse
+13	token	mo8
+13	token	tempic
+13	token	va9
+13	token	w112
+12	concept	quantity.oxygen
+12	token	ec6
+12	token	produkttrockner
+12	token	pufferbehaelter
+12	token	temperaturat
+11	token	compresseurair
+11	token	coun
+11	token	echangeurplaques
+11	token	ga12
+11	token	kristallbehaelter
+11	token	moistt
+11	token	po2
+11	token	r44
+11	token	sic
+10	token	b1
+10	token	em16
+10	token	groupefroid
+10	token	lic
+10	token	moisture
+10	token	moteurmelange
+10	token	re6
+10	token	w
+9	token	ce10
+9	token	cuvecristaux
+9	token	fic
+9	token	niveaut
+9	token	oxyg
+9	token	pic
+9	token	pressic
+9	token	re4
+9	token	temperaturaic
+9	token	ve14
+8	token	bandetransport
+8	token	cu11
+8	token	dens
+8	token	density
+8	token	enert
+8	token	manufacturer
+8	token	re1
+8	token	re15
+8	token	softwarerevision
+8	token	stockage
+8	token	vannereglage
+8	token	vibrt
+7	token	c11
+7	token	ch3
+7	token	conductivity
+7	token	manufactureruri
+7	token	refroidissement
+7	token	reservoirtampon
+6	token	f616
+6	token	gr13
+6	token	m40
+6	token	m48wt
+6	token	q
+6	token	qt
+6	token	sy
+6	token	vitesseic
+5	token	30401
+5	token	b3
+5	token	bu
+5	token	cv9posit
+5	token	db4028
+5	token	db4030
+5	token	hafenwrk
+5	token	namespaceuri
+5	token	posit
+5	token	r2
+5	token	rnns
+5	token	runs
+5	token	rw2pk7
+5	token	s5
+5	token	sn
+5	token	st8
+5	token	staus
+5	token	ubay
+5	token	vibraton
+4	token	0120
+4	token	201010
+4	token	404
+4	token	abfuellng
+4	token	alue
+4	token	b10103
+4	token	b26
+4	token	cu4
+4	token	currpv
+4	token	dampfkesse
+4	token	denst
+4	token	dt
+4	token	e01
+4	token	flowic
+4	token	h
+4	token	habour
+4	token	kaelemaschine
+4	token	kaelteaschine
+4	token	la12
+4	token	model
+4	token	pht
+4	token	prest
+4	token	ri
+4	token	rige
+4	token	run
+4	token	runing
+4	token	runnig
+4	token	sped
+4	token	t30
+4	token	tmperatura
+4	token	trcknung
+4	token	trennng
+4	token	unn
+4	token	utle110
+4	token	vale
+4	token	vitesset
+4	token	w2
+4	token	xygt
+4	token	zt
+3	token	ba
+3	token	ba1
+3	token	bo16
+3	token	bulding
+3	token	db60115spd
+3	token	devicerevision
+3	token	fult
+3	token	h1
+3	token	hardwarerevision
+3	token	hugelwerk
+3	token	l8
+3	token	laer
+3	token	pressionic
+3	token	productcode
+3	token	ridgebuilding
+3	token	serialnumber
+3	token	spdpv
+3	token	spre
+3	token	stammaker
+3	token	steammaer
+3	token	temperaturapv
+3	token	unning
+3	token	xmeas
+2	concept	source.health
+2	token	am
+2	token	devicehealth
+2	token	m3
+2	token	moteurmelage
+2	token	reactionmoteurmelange
+2	token	recuperaion
+2	token	se
+2	token	spae
+2	token	toque
+2	token	usinehare
+1	token	03
+1	token	4712
+1	token	4750
+1	token	alar
+1	token	bandtransport
+1	token	dmpfkessel
+1	token	emballae
+1	token	haudiereprincipale
+1	token	lavurgaz
+1	token	mas
+1	token	matiers
+1	token	mo8speed
+1	token	namespacepublicationdate
+1	token	namespaceversion
+1	token	pess
+1	token	picsa
+1	token	re16
+1	token	se14cu11
+1	token	sinecolline
+1	token	temperatra
+1	token	tempmeas
+1	token	ticsa
+1	token	transert
+1	token	uinehavre
+1	token	usinecollinesy5
+1	token	usinehavreutilites
+1	token	usnecolline
+1	token	utilite
+
 empty
 scope	right	wrong	unsure	uncovered
-total	0	0	6800	3272
-field:asset	0	0	882	0
-field:facility	0	0	882	0
-field:machine	0	0	1176	1176
-field:measurement_unit	0	0	792	792
-field:production_block	0	0	882	0
-field:quantity	0	0	1304	1304
-field:workcell	0	0	882	0
+total	0	0	10058	4514
+role:study	0	0	6800	3272
+role:study/field:asset	0	0	882	0
+role:study/field:facility	0	0	882	0
+role:study/field:machine	0	0	1176	1176
+role:study/field:measurement_unit	0	0	792	792
+role:study/field:production_block	0	0	882	0
+role:study/field:quantity	0	0	1304	1304
+role:study/field:workcell	0	0	882	0
+role:unseen	0	0	3258	1242
+role:unseen/field:asset	0	0	504	0
+role:unseen/field:facility	0	0	504	0
+role:unseen/field:machine	0	0	504	504
+role:unseen/field:measurement_unit	0	0	234	234
+role:unseen/field:production_block	0	0	504	0
+role:unseen/field:quantity	0	0	504	504
+role:unseen/field:workcell	0	0	504	0
+field:asset	0	0	1386	0
+field:facility	0	0	1386	0
+field:machine	0	0	1680	1680
+field:measurement_unit	0	0	1026	1026
+field:production_block	0	0	1386	0
+field:quantity	0	0	1808	1808
+field:workcell	0	0	1386	0
 set:dexpi-instruments	0	0	3	3
 set:iot-plc	0	0	6	6
 set:process-world--honeywell	0	0	786	786
@@ -19,13 +655,17 @@ set:process-world--siemens-db	0	0	1962	786
 set:rieth	0	0	3	3
 set:ua-di	0	0	46	46
 set:ua-padim-process	0	0	70	70
+set:water-pilot--district-register	0	0	1629	621
+set:water-pilot--shift-log	0	0	1629	621
 style:dexpi-instruments	0	0	3	3
+style:district-register	0	0	1629	621
 style:honeywell	0	0	786	786
 style:iot-plc	0	0	6	6
 style:isa51	0	0	1962	786
 style:opaque-column	0	0	3	3
 style:padim-process	0	0	70	70
 style:rockwell	0	0	1962	786
+style:shift-log	0	0	1629	621
 style:siemens-db	0	0	1962	786
 style:ua-di	0	0	46	46
 
@@ -669,14 +1309,30 @@ count	kind	value
 
 shipped
 scope	right	wrong	unsure	uncovered
-total	2216	166	4418	844
-field:asset	755	127	0	0
-field:facility	0	0	882	0
-field:machine	82	21	1073	316
-field:measurement_unit	476	0	316	112
-field:production_block	182	0	700	0
-field:quantity	721	18	565	416
-field:workcell	0	0	882	0
+total	3164	191	6703	1534
+role:study	2216	166	4418	844
+role:study/field:asset	755	127	0	0
+role:study/field:facility	0	0	882	0
+role:study/field:machine	82	21	1073	316
+role:study/field:measurement_unit	476	0	316	112
+role:study/field:production_block	182	0	700	0
+role:study/field:quantity	721	18	565	416
+role:study/field:workcell	0	0	882	0
+role:unseen	948	25	2285	690
+role:unseen/field:asset	504	0	0	0
+role:unseen/field:facility	0	0	504	0
+role:unseen/field:machine	0	0	504	504
+role:unseen/field:measurement_unit	154	0	80	0
+role:unseen/field:production_block	0	0	504	0
+role:unseen/field:quantity	290	25	189	186
+role:unseen/field:workcell	0	0	504	0
+field:asset	1259	127	0	0
+field:facility	0	0	1386	0
+field:machine	82	21	1577	820
+field:measurement_unit	630	0	396	112
+field:production_block	182	0	1204	0
+field:quantity	1011	43	754	602
+field:workcell	0	0	1386	0
 set:dexpi-instruments	1	0	2	0
 set:iot-plc	2	0	4	2
 set:process-world--honeywell	292	0	494	199
@@ -686,13 +1342,17 @@ set:process-world--siemens-db	585	0	1377	199
 set:rieth	0	0	3	0
 set:ua-di	0	0	46	46
 set:ua-padim-process	70	0	0	0
+set:water-pilot--district-register	486	0	1143	345
+set:water-pilot--shift-log	462	25	1142	345
 style:dexpi-instruments	1	0	2	0
+style:district-register	486	0	1143	345
 style:honeywell	292	0	494	199
 style:iot-plc	2	0	4	2
 style:isa51	500	166	1296	199
 style:opaque-column	0	0	3	0
 style:padim-process	70	0	0	0
 style:rockwell	766	0	1196	199
+style:shift-log	462	25	1142	345
 style:siemens-db	585	0	1377	199
 style:ua-di	0	0	46	46
 

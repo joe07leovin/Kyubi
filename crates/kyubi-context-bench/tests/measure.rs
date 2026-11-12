@@ -1,8 +1,9 @@
-//! Task 012 acceptance tests against offline, independent fixtures.
+//! Offline context measurement and data-only role acceptance tests.
 #![allow(clippy::unwrap_used)]
 use kyubi_context_bench::{
-    Answer, Comparison, Config, Counts, Coverage, Field, Predictions, Set, Tag, baseline,
-    default_root, gaps_text, generate, public_sets, score, score_predictions,
+    Answer, Assignment, Comparison, Config, Counts, Coverage, Field, Predictions, Set, Tag,
+    baseline, default_root, gaps_text, generate, generate_role, public_sets, score,
+    score_predictions,
 };
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -34,6 +35,13 @@ fn copy_tree(from: &Path, to: &Path) {
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
         fs::write(dest, bytes).unwrap();
     }
+}
+
+fn visible_fixture() -> Vec<Assignment> {
+    vec![Assignment {
+        role: "fixture".into(),
+        gaps: true,
+    }]
 }
 
 fn mapping_schema() -> kyubi_context::mapping_schema::MappingSchema {
@@ -148,7 +156,15 @@ fn scorer_counts_five_rows_including_uncovered_as_gap_never_wrong() {
         (("3".into(), "meaning".into()), "unexpected".into()),
     ]);
     let coverage = Coverage::from([("covered".into(), "term".into())]);
-    let r = score_predictions(&sets, &fields, &[p], &coverage, &mapping_schema()).unwrap();
+    let r = score_predictions(
+        &sets,
+        &fields,
+        &[p],
+        &coverage,
+        &mapping_schema(),
+        &visible_fixture(),
+    )
+    .unwrap();
     let expected = Counts {
         right: 1,
         wrong: 1,
@@ -348,11 +364,16 @@ fn cli_generate_twice_and_score_each_profile_reproduce_committed_bytes() {
     dirs.extend(public_sets(&root).unwrap());
     let baseline: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("baseline.json")).unwrap()).unwrap();
-    for (profile, option) in [("shipped", None), ("empty", Some("--empty"))] {
+    let config = Config::load(&root).unwrap();
+    for (profile, definition) in &config.profiles {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_kyubi-context-bench"));
         command.args(["score", "--json", "--set"]).args(&dirs);
-        if let Some(option) = option {
-            command.arg(option);
+        if definition.empty {
+            command.arg("--empty");
+        } else {
+            command
+                .arg("--packs")
+                .arg(root.join(definition.packs.as_ref().unwrap()));
         }
         let output = command.output().unwrap();
         assert!(
@@ -361,7 +382,10 @@ fn cli_generate_twice_and_score_each_profile_reproduce_committed_bytes() {
             String::from_utf8_lossy(&output.stderr)
         );
         let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(report, baseline[profile]);
+        assert_eq!(
+            report["roles"][&config.default_role],
+            baseline[profile]["roles"][&config.default_role]
+        );
     }
 }
 
@@ -855,6 +879,7 @@ fn renamed_identities_score_the_shown_segment_in_the_correct_field() {
         std::slice::from_ref(&correct),
         &coverage,
         &schema,
+        &visible_fixture(),
     )
     .unwrap();
     assert_eq!(
@@ -888,7 +913,15 @@ fn renamed_identities_score_the_shown_segment_in_the_correct_field() {
     let mut wrong = correct;
     wrong.insert(("tag".into(), fields[0].id.clone()), shown[1].into());
     wrong.insert(("tag".into(), fields[1].id.clone()), shown[0].into());
-    let report = score_predictions(&[set], &fields, &[wrong], &Coverage::new(), &schema).unwrap();
+    let report = score_predictions(
+        &[set],
+        &fields,
+        &[wrong],
+        &Coverage::new(),
+        &schema,
+        &visible_fixture(),
+    )
+    .unwrap();
     assert_eq!(
         report.total,
         Counts {
@@ -975,4 +1008,216 @@ fn shown_identity_answers_follow_mess_and_flat_parent_cells_are_unlabelled() {
         changed,
         "identity truth must follow shown aliases, not a world canonical name"
     );
+}
+
+#[test]
+fn withheld_role_has_counts_but_no_tokens_or_concepts_in_gap_output() {
+    let schema = mapping_schema();
+    let fields = vec![Field {
+        id: "measure".into(),
+        column: "signal_property".into(),
+        comparison: Comparison::Concept,
+        source: None,
+    }];
+    let make = |id: &str, token: &str, concept: &str| Set {
+        id: id.into(),
+        tags: vec![Tag {
+            id: "t".into(),
+            style: id.into(),
+            name: token.into(),
+            path: "[]".into(),
+            unit: String::new(),
+            parent_type: String::new(),
+        }],
+        answers: vec![Answer {
+            tag_id: "t".into(),
+            field: "measure".into(),
+            concept: concept.into(),
+            review: "GENERATED".into(),
+        }],
+    };
+    let sets = vec![
+        make("visible-set", "PUBLICMARKER", "known-gap"),
+        make("private-set", "OPAQUESECRET725", "private-concept"),
+    ];
+    let assignments = vec![
+        Assignment {
+            role: "examples".into(),
+            gaps: true,
+        },
+        Assignment {
+            role: "reserved".into(),
+            gaps: false,
+        },
+    ];
+    let report = score_predictions(
+        &sets,
+        &fields,
+        &[Predictions::new(), Predictions::new()],
+        &Coverage::new(),
+        &schema,
+        &assignments,
+    )
+    .unwrap();
+    assert_eq!(
+        report.roles["reserved"].total,
+        Counts {
+            unsure: 1,
+            uncovered: 1,
+            ..Default::default()
+        }
+    );
+    assert_eq!(report.roles["reserved"].fields["measure"].unsure, 1);
+    assert_eq!(report.roles["reserved"].sets["private-set"].unsure, 1);
+    assert_eq!(report.roles["reserved"].styles["private-set"].unsure, 1);
+    let output = gaps_text(&BTreeMap::from([("profile".into(), report)]));
+    assert!(output.contains("publicmarker") && output.contains("known-gap"));
+    assert!(!output.to_lowercase().contains("opaquesecret725"));
+    assert!(!output.contains("private-concept"));
+}
+
+#[test]
+fn adding_a_count_only_role_is_data_only_and_directory_policy_survives_missing_metadata() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("bench");
+    copy_tree(&default_root(), &root);
+    let extra = root.join("new-inputs");
+    fs::create_dir_all(extra.join("world")).unwrap();
+    fs::create_dir_all(extra.join("styles")).unwrap();
+    let source = fs::read_to_string(root.join("world/process.toml"))
+        .unwrap()
+        .replace("process-world", "extra-world");
+    fs::write(extra.join("world/new.toml"), source).unwrap();
+    fs::copy(
+        root.join("styles/rockwell.toml"),
+        extra.join("styles/new.toml"),
+    )
+    .unwrap();
+    let config_path = root.join("score.toml");
+    let mut config = fs::read_to_string(&config_path).unwrap();
+    config += "\n[roles.external_review]\ndirectory = \"new-inputs\"\nseed = 923\ngaps = false\n";
+    fs::write(&config_path, config).unwrap();
+    let config = Config::load(&root).unwrap();
+    assert!(!config.roles["external_review"].public);
+    let role = &config.roles["external_review"];
+    let sets = generate_role(
+        &root,
+        "external_review",
+        role.seed,
+        &extra.join("generated"),
+        Some(1),
+    )
+    .unwrap();
+    let report = score(&root, &sets, None, true).unwrap();
+    assert!(report.roles["external_review"].total.unsure > 0);
+    assert!(report.gaps.is_empty());
+    let directory = &sets[0];
+    let metadata = directory.join("role.toml");
+    fs::remove_file(&metadata).unwrap();
+    let report = score(&root, &sets, None, true).unwrap();
+    assert!(report.roles.contains_key("external_review"));
+    assert!(report.gaps.is_empty());
+    fs::write(metadata, format!("role = \"{}\"\n", config.default_role)).unwrap();
+    assert!(
+        score(&root, &sets, None, true).is_err(),
+        "metadata cannot relabel a declared count-only directory as study"
+    );
+}
+
+#[test]
+fn accepted_study_totals_and_amended_draft_gate_hold_for_every_role_and_field() {
+    let root = default_root();
+    let config = Config::load(&root).unwrap();
+    let reports: BTreeMap<String, kyubi_context_bench::Report> =
+        serde_json::from_slice(&fs::read(root.join("baseline.json")).unwrap()).unwrap();
+    let shipped = &reports["shipped"];
+    let draft = &reports["draft"];
+    let study = &config.default_role;
+    assert_eq!(
+        shipped.roles[study].total,
+        Counts {
+            right: 2216,
+            wrong: 166,
+            unsure: 4418,
+            uncovered: 844
+        }
+    );
+    assert_eq!(
+        reports["empty"].roles[study].total,
+        Counts {
+            right: 0,
+            wrong: 0,
+            unsure: 6800,
+            uncovered: 3272
+        }
+    );
+    for role in config.roles.keys() {
+        let base = &shipped.roles[role];
+        let candidate = &draft.roles[role];
+        assert!(
+            candidate.total.wrong <= base.total.wrong,
+            "wrong increased for role {role}"
+        );
+        let mut fields_with_more_wrong = 0;
+        for (field, counts) in &base.fields {
+            let current = &candidate.fields[field];
+            if current.wrong > counts.wrong {
+                fields_with_more_wrong += 1;
+                assert_eq!(
+                    current.wrong - counts.wrong,
+                    1,
+                    "more than the approved single-error allowance for role {role} field {field}"
+                );
+            }
+            if role == study {
+                assert!(
+                    current.right >= counts.right,
+                    "study right regressed for field {field}"
+                );
+            }
+        }
+        assert!(
+            fields_with_more_wrong <= 1,
+            "wrong increased in multiple fields for role {role}"
+        );
+        for field in ["machine", "quantity"] {
+            assert!(
+                candidate.fields[field].right > base.fields[field].right,
+                "required right gain absent for role {role} field {field}"
+            );
+        }
+    }
+}
+
+#[test]
+fn draft_place_recognition_preserves_shipped_strategies_and_appends_only_literal_words() {
+    let root = default_root();
+    let directory = root.join("../naming");
+    let base: toml::Value =
+        toml::from_str(&fs::read_to_string(directory.join("industrial.toml")).unwrap()).unwrap();
+    let draft: toml::Value =
+        toml::from_str(&fs::read_to_string(directory.join("draft-013.toml")).unwrap()).unwrap();
+    for extension in draft["fields"].as_array().unwrap() {
+        let original = base["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["name"] == extension["name"])
+            .unwrap();
+        for (key, value) in original.as_table().unwrap() {
+            if key != "patterns" {
+                assert_eq!(&extension[key], value, "shipped strategy changed for {key}");
+            }
+        }
+        let prior = original["patterns"].as_array().unwrap();
+        let combined = extension["patterns"].as_array().unwrap();
+        assert!(combined.starts_with(prior));
+        assert!(
+            combined[prior.len()..].iter().all(|v| v
+                .as_str()
+                .unwrap()
+                .chars()
+                .all(char::is_alphabetic))
+        );
+    }
 }

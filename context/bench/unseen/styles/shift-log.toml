@@ -1,0 +1,26 @@
+id = "shift-log"
+name = "{cell}_{asset}_{signal}"
+path = ["{campus}", "{section}", "{cell}", "{asset}", "{name}"]
+[words]
+"place.delta" = "Estuaire"
+"place.highland" = "Plateau"
+"place.environment" = "SecteurEst"
+"place.processing" = "SecteurOuest"
+"place.release" = "Poste19"
+"place.sludge" = "Poste28"
+
+[abbreviations]
+"place.delta" = "Est"
+"place.highland" = "Pla"
+"place.environment" = "Sec"
+"place.processing" = "Sec"
+"place.release" = "Pos"
+"place.sludge" = "Pos"
+
+[second_language]
+"place.delta" = "Estuaireb"
+"place.highland" = "Plateaub"
+"place.environment" = "SecteurEstb"
+"place.processing" = "SecteurOuestb"
+"place.release" = "Poste19b"
+"place.sludge" = "Poste28b"

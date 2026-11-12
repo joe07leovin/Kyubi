@@ -1,0 +1,45 @@
+# DRAFT — task 013: additive study-word proposals, not a production default.
+# Preserve every shipped field strategy; append only literal study place words.
+id = "draft-013"
+
+[[fields]]
+name = "area"
+nearest = 3
+patterns = ["(?:area|zone|hall|building)[ _-]*[\\p{L}\\p{N}].*", ".+[ _-](?:area|zone|hall|building)", "materialien", "versorgung", "synthesewerk", "rueckgewinnung", "verpackung"]
+rule_kind = "area"
+propose = true
+record = true
+
+[[fields]]
+name = "unit"
+nearest = 2
+patterns = ["(?:unit|line|cell|train|u)[ _-]*[0-9].*", "lager", "foerderung", "dampf", "reaktion", "trocknung", "druckluft", "trennung", "kuehlung", "abfuellung"]
+rule_kind = "process unit"
+propose = true
+record = true
+
+[[words]]
+field = "equipment_class"
+words = ["dryer"]
+value = "dryer"
+
+[[words]]
+field = "equipment_class"
+words = ["chiller"]
+value = "chiller"
+
+[[words]]
+field = "equipment_class"
+words = ["fan"]
+value = "fan"
+
+[[words]]
+field = "signal_property"
+words = ["trip", "fault", "alm", "alarm", "xa"]
+value = "alarm"
+
+[[words]]
+field = "signal_property"
+words = ["running", "runn", "state", "status", "sts", "xs"]
+value = "state"
+# DRAFT: setpoint is a signal sort, not a physical measure; no unsafe property override.

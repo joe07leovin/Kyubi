@@ -1,4 +1,4 @@
-# Independent world concepts -> selected mapping cell terms (not topic slugs).
+# World-to-profile vocabulary coverage only; not predictor input.
 "machine.storage" = "tank"
 "machine.transfer" = "pump"
 "machine.heating" = "boiler"
@@ -35,3 +35,14 @@
 "unit.kilogram" = "kg"
 "unit.kilowatt" = "kW"
 "unit.kilowatt-hour" = "kWh"
+"physical.heat" = "temperature"
+"physical.load" = "weight"
+"physical.speed" = "speed"
+"physical.demand" = "power"
+"physical.flow" = "flow"
+"physical.condition" = "state"
+"measure.celsius" = "degC"
+"measure.kg" = "kg"
+"measure.rpm" = "rpm"
+"measure.kw" = "kW"
+"measure.flow" = "m3/h"

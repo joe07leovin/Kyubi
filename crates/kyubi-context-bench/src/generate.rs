@@ -119,6 +119,20 @@ fn word(id: &str, world: &World, style: &Style, mess: &Mess, rng: &mut Rng) -> R
 /// cycling a world's named assets gives repeated observations, not invented assets.
 pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Result<Vec<PathBuf>> {
     let config = Config::load(root)?;
+    generate_role(root, &config.default_role, seed, out, size)
+}
+
+/// Generate one declared role from its own frozen world/style directory.
+pub fn generate_role(
+    root: &Path,
+    role: &str,
+    seed: u64,
+    out: &Path,
+    size: Option<usize>,
+) -> Result<Vec<PathBuf>> {
+    let config = Config::load(root)?;
+    let definition = config.roles.get(role).context("unknown generation role")?;
+    let inputs = root.join(&definition.directory);
     let mess: Mess = read(&root.join("mess.toml"))?;
     for rate in [
         mess.abbreviation,
@@ -133,11 +147,11 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
             "invalid mess probability"
         );
     }
-    let worlds = files(&root.join("world"), "toml")?
+    let worlds = files(&inputs.join("world"), "toml")?
         .into_iter()
         .map(|p| read::<World>(&p))
         .collect::<Result<Vec<_>>>()?;
-    let styles = files(&root.join("styles"), "toml")?
+    let styles = files(&inputs.join("styles"), "toml")?
         .into_iter()
         .map(|p| read::<Style>(&p))
         .collect::<Result<Vec<_>>>()?;
@@ -362,6 +376,12 @@ pub fn generate(root: &Path, seed: u64, out: &Path, size: Option<usize>) -> Resu
             fs::create_dir_all(&dest)?;
             csv_write(&dest.join("tags.csv"), &tags)?;
             csv_write(&dest.join("answers.csv"), &answers)?;
+            fs::write(
+                dest.join("role.toml"),
+                toml::to_string(&crate::SetRole {
+                    role: role.to_owned(),
+                })?,
+            )?;
             fs::write(
                 dest.join("SOURCE.md"),
                 format!(
