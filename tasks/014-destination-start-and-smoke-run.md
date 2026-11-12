@@ -1,5 +1,5 @@
 # 014 — Destinations start on any path; one owned smoke run for every package
-Status: BUILT
+Status: REDO
 
 ## Brief
 Goal: owner decision 2026-11-12 (CHANGELOG.md): every installed package is proven by one command
@@ -53,3 +53,16 @@ Check output: `python tools/smoke/run.py` exit 0: 6 PASS, 8 SKIP, 0 FAIL; both p
 Problems: Java unavailable; Docker cases explicitly skipped with `KYUBI_SKIP_DOCKER_TESTS=1` (daemon also absent). Real broker consumption/restart and JVM execution remain unverified.
 
 ## Review
+Verdict: REDO (r1, 2026-11-12). Good: fmt, clippy --workspace, 576 tests, adapter_agnostic pass;
+runner names no adapter; OPC UA, IEC 104, FINS PASS at both paths; with Docker, MQTT JSON and
+Sparkplug DID deliver under a 303-char state path, so the start-up fix works. But the cases you
+could not run fail when run (Docker 28.1.1, JRE on PATH), twice:
+1. kafka short+deep "deadline elapsed": smoke_broker.py never prints READY (its log is empty,
+   Kyubi never starts). Make it pass; pull the image outside the ready deadline and print why.
+2. mqtt-json / mqtt-sparkplug: "expected one downtime gap per channel, got {}" - run 2 is stopped
+   with only Started/Opened sealed. Also mqtt-json/short once: "duplicate consumed sequence across
+   restart" (JSON re-sends retained latest values on reconnect): fix it or declare it in the case.
+3. plc4x-modbus with Java: "kyubi: Required runtime profile is unavailable". The case must apply
+   its runtime the reviewed way. 4. Show step 2 in Result: exact `status` text for a wrong
+   password and a missing topic. Run the smoke yourself with Docker and Java: build first, start
+   Docker only for the run (16 GB machine). Evidence: %TEMP%\kyubi-smoke-* from 11:42 and later.

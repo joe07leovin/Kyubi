@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-12
+- Destinations now start under a deep folder path (MQTT and Sparkplug delivered there), and one
+  command smoke-tests the packages. OPC UA, IEC 104 and FINS pass; the Kafka, MQTT and PLC4X
+  cases fail when actually run with Docker and Java, so the task went back to the builder. (014, open)
 - Kyubi's vocabulary can now be improved and proven: draft word packs raise correct names on
   plants nobody studied without raising wrong ones (reviewer's own exam: 826 → 908 right, wrong
   unchanged). Machine words did not carry over to new spellings; measures and units did. The
