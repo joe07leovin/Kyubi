@@ -10,12 +10,29 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 
 fn wide(path: &Path) -> io::Result<Vec<u16>> {
-    let mut value: Vec<u16> = path.as_os_str().encode_wide().collect();
+    // Win32 APIs do not all opt into long paths merely because Rust file I/O
+    // does. Resolve relative components before adding the extended-length prefix;
+    // unlike canonicalize this also works for a not-yet-published destination.
+    let absolute = std::path::absolute(path)?;
+    let mut value: Vec<u16> = absolute.as_os_str().encode_wide().collect();
     if value.contains(&0) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "path contains NUL",
         ));
+    }
+    let extended: Vec<u16> = r"\\?\".encode_utf16().collect();
+    let device: Vec<u16> = r"\\.\".encode_utf16().collect();
+    if !value.starts_with(&extended) && !value.starts_with(&device) {
+        let unc: Vec<u16> = r"\\".encode_utf16().collect();
+        value = if value.starts_with(&unc) {
+            r"\\?\UNC\"
+                .encode_utf16()
+                .chain(value.into_iter().skip(unc.len()))
+                .collect()
+        } else {
+            extended.into_iter().chain(value).collect()
+        };
     }
     value.push(0);
     Ok(value)

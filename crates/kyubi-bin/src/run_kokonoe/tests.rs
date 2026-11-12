@@ -114,10 +114,13 @@ fn prepare(
         policy.admission.max_capacity,
     )
     .unwrap();
-    let receipt = root
-        .join("delivery/packages")
-        .join(namespace(&launches[0]).unwrap())
-        .join(sample_log().genesis().to_string())
+    let outer = kyubi_process::fingerprint_directory(
+        &root.join("delivery/packages"),
+        &namespace(&launches[0]).unwrap(),
+    )
+    .unwrap();
+    let receipt = kyubi_process::fingerprint_directory(&outer, &sample_log().genesis().to_string())
+        .unwrap()
         .join("delivered.txt");
     let metrics = Arc::new(crate::ops_metrics::Metrics::default());
     let prepared = Pinned::capture_startup(
@@ -180,15 +183,13 @@ async fn deliver(
     assert_eq!(report.position, Some(through));
 }
 
-#[tokio::test]
-async fn upgraded_installed_package_resumes_the_destination_without_republishing_its_prefix() {
-    let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("channels.toml");
+async fn upgrade(root: &Path) {
+    let path = root.join("channels.toml");
     std::fs::write(
         &path,
         format!(
             "[edge]\nid='upgrade-fixture'\nstate_dir={:?}\n",
-            root.path().join("state")
+            root.join("state")
         ),
     )
     .unwrap();
@@ -204,7 +205,7 @@ async fn upgraded_installed_package_resumes_the_destination_without_republishing
         arguments: vec!["{artifact}".into()],
     };
     let config = WalConfig::builder(
-        root.path().join("wal"),
+        root.join("wal"),
         sample_log(),
         LogMode::Sealing,
         Arc::new(RecordingAlarms::default()),
@@ -213,8 +214,8 @@ async fn upgraded_installed_package_resumes_the_destination_without_republishing
     .unwrap();
     let mut wal = WalWriter::<Sealing>::open(config).await.unwrap();
     wal.append(sample_records(1..5)).await.unwrap();
-    let first = install(root.path(), "1.0.0");
-    let (prepared, old_receipt, metrics) = prepare(root.path(), first.clone(), &runtime);
+    let first = install(root, "1.0.0");
+    let (prepared, old_receipt, metrics) = prepare(root, first.clone(), &runtime);
     deliver(
         prepared,
         &wal.reader(),
@@ -224,9 +225,9 @@ async fn upgraded_installed_package_resumes_the_destination_without_republishing
     )
     .await;
     wal.append(sample_records(5..7)).await.unwrap();
-    let upgraded = install(root.path(), "2.0.0");
+    let upgraded = install(root, "2.0.0");
     assert_ne!(upgraded.digest, first.digest);
-    let (prepared, new_receipt, metrics) = prepare(root.path(), upgraded, &runtime);
+    let (prepared, new_receipt, metrics) = prepare(root, upgraded, &runtime);
     assert_ne!(
         old_receipt, new_receipt,
         "package-owned state remains pin-specific"
@@ -253,10 +254,27 @@ async fn upgraded_installed_package_resumes_the_destination_without_republishing
             .collect::<Vec<_>>(),
         ["5", "6"]
     );
-    let positions = kyubi_sink_process::FilePositions::new(root.path().join("delivery/positions"));
+    let positions = kyubi_sink_process::FilePositions::new(root.join("delivery/positions"));
     assert_eq!(
         positions.load("destination", wal.reader().log()).unwrap(),
         Some(SeqId::new(6).unwrap())
     );
     wal.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn upgraded_installed_package_resumes_the_destination_without_republishing_its_prefix() {
+    let root = tempfile::tempdir().unwrap();
+    upgrade(root.path()).await;
+}
+
+#[tokio::test]
+async fn destination_starts_and_resumes_beyond_windows_legacy_path_limit() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut root = temp.path().to_owned();
+    while root.as_os_str().len() <= 260 {
+        root = root.join("disposable-deep-destination-fixture");
+    }
+    std::fs::create_dir_all(&root).unwrap();
+    upgrade(&root).await;
 }

@@ -24,30 +24,13 @@ def prepare(out, lines=2, port=50020, mqtt_port=None):
             signals.append(item)
     (out / "signals.json").write_text(json.dumps(signals, indent=2) + "\n")
     quote = json.dumps
-    config = f'''[edge]
-id = "batch-demo"
-enterprise = "gis"
-site = "pbg"
-ontology = {quote(str(ROOT / 'ontology/ont-001.json'))}
-standards = ["isa95", "isa88"]
-state_dir = {quote(str(out / 'state'))}
-log_dir = {quote(str(out / 'state/raw'))}
-'''
+    import runpy
+    config = runpy.run_path(str(ROOT / "tools/configuration.py"))["document"](
+        "batch-demo", out / "state", schema=("isa95", "isa88"),
+        defaults={"enterprise": "gis", "site": "pbg"}, ontology=ROOT / "ontology/ont-001.json")
     # Intentionally NO channel list: the workspace must choose collection.
     if mqtt_port is not None:
-        config += f'''\n[kokonoe]
-enabled = true
-publish_unmapped = false
-sparkplug_group = "plant"
-sparkplug_edge_node = "batch-demo"
-shutdown_timeout_ms = 3000
-[[kokonoe.broker]]
-host = "127.0.0.1"
-port = {mqtt_port}
-[kokonoe.credentials]
-username = "env:KYUBI_MQTT_USERNAME"
-password = "env:KYUBI_MQTT_PASSWORD"
-'''
+        raise ValueError("Configure publishing with an installed destination package, not the retired kokonoe section")
     config_path = out / "channels.toml"
     config_path.write_text(config, encoding="utf-8")
     import runpy

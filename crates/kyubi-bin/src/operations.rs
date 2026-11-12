@@ -249,13 +249,21 @@ fn decode(v: &Value) -> Result<Snapshot> {
             .iter()
             .map(|f| {
                 let name = text(f, "name")?;
-                ensure!(!name.is_empty() && !name.chars().any(char::is_control), "invalid destination");
+                ensure!(
+                    !name.is_empty() && !name.chars().any(char::is_control),
+                    "invalid destination"
+                );
                 Ok(FaceStatus {
                     name: name.into(),
                     broker: if f["broker"].is_null() {
                         None
                     } else {
-                        Some(f["broker"].as_str().ok_or_else(|| anyhow!("invalid destination address"))?.to_owned())
+                        Some(
+                            f["broker"]
+                                .as_str()
+                                .ok_or_else(|| anyhow!("invalid destination address"))?
+                                .to_owned(),
+                        )
                     },
                     link: link(&f["link"])?,
                     acknowledged: opt_number(f, "acknowledged")?.map(SeqId::new).transpose()?,
@@ -317,11 +325,13 @@ impl Inputs {
             .faces()
             .into_iter()
             .map(|(name, sample)| {
-                let acknowledged=sample.acknowledged;
-                let diagnostic = acknowledged.is_none().then(|| {
-                    "No destination-confirmed position observed".to_owned()
+                let acknowledged = sample.acknowledged;
+                let diagnostic = sample.diagnostic.or_else(|| {
+                    acknowledged
+                        .is_none()
+                        .then(|| "No destination-confirmed position observed".to_owned())
                 });
-                let backlog_records = if diagnostic.is_none() {
+                let backlog_records = if acknowledged.is_some() {
                     raw_head.and_then(|h| h.get().checked_sub(acknowledged.map_or(0, SeqId::get)))
                 } else {
                     None
@@ -774,7 +784,10 @@ mod tests {
                 .contains("No destination-confirmed position")
         );
         face.delivered(Some(SeqId::FIRST));
-        assert_eq!(inputs.capture(Phase::Running).faces[0].acknowledged, Some(SeqId::FIRST));
+        assert_eq!(
+            inputs.capture(Phase::Running).faces[0].acknowledged,
+            Some(SeqId::FIRST)
+        );
         assert_eq!(inputs.capture(Phase::Running).faces[0].diagnostic, None);
         face.link(LinkState::Down);
         assert_eq!(inputs.capture(Phase::Running).faces[0].puback, None);

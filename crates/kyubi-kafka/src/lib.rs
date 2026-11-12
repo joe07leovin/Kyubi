@@ -13,7 +13,7 @@ use rdkafka::{
     config::RDKafkaLogLevel,
     error::KafkaError,
     message::{Header, OwnedHeaders},
-    producer::{FutureProducer, FutureRecord},
+    producer::{FutureProducer, FutureRecord, Producer as _},
 };
 
 /// Package-owned delivery policy, used by the artifact and its emitted manifest.
@@ -48,12 +48,28 @@ pub fn manifest(
         vec!["kafka".into()],
     )
 }
-/// Vendor diagnostics are deliberately withheld, including callbacks during authentication failure.
-#[derive(Clone)]
-pub struct QuietContext;
+/// Callback diagnostics are not logged. Typed failures cross only the redacted reply.
+#[derive(Clone, Default)]
+pub struct QuietContext(std::sync::Arc<std::sync::Mutex<Option<String>>>);
+impl QuietContext {
+    fn failure(&self, fallback: impl std::fmt::Display) -> Error {
+        Error::Detail(
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone()
+                .unwrap_or_else(|| fallback.to_string()),
+        )
+    }
+}
 impl ClientContext for QuietContext {
     fn log(&self, _level: RDKafkaLogLevel, _facility: &str, _message: &str) {}
-    fn error(&self, _error: KafkaError, _reason: &str) {}
+    fn error(&self, error: KafkaError, _reason: &str) {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(error.to_string());
+    }
 }
 /// One owned idempotent producer; no shared mutable session between destinations.
 pub struct Producer {
@@ -137,11 +153,48 @@ impl Backend for Producer {
             .get("topic")
             .cloned()
             .ok_or(Error::Protocol)?;
+        let context = QuietContext::default();
         self.producer = Some(
             config
-                .create_with_context(QuietContext)
-                .map_err(|_| Error::Destination)?,
+                .create_with_context(context.clone())
+                .map_err(|error| Error::Detail(error.to_string()))?,
         );
+        let producer = self.producer.as_ref().ok_or(Error::Protocol)?.clone();
+        let topic = self.topic.clone();
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct ConnectionPolicy {
+            metadata_timeout_ms: std::num::NonZeroU64,
+        }
+        let connection: ConnectionPolicy = toml::from_str(include_str!(
+            "../../../connectors/native-kafka/connection.toml"
+        ))
+        .map_err(|_| Error::Protocol)?;
+        // The metadata attempt uses at most half the enclosing exchange so its
+        // own failure can be returned before the host's confirmation deadline.
+        let timeout = std::time::Duration::from_millis(
+            connection
+                .metadata_timeout_ms
+                .get()
+                .min(self.policy.ack_timeout_ms.get().div_ceil(2)),
+        );
+        tokio::task::spawn_blocking(move || {
+            let metadata = producer
+                .client()
+                .fetch_metadata(Some(&topic), timeout)
+                .map_err(|error| context.failure(error))?;
+            let found = metadata
+                .topics()
+                .iter()
+                .find(|item| item.name() == topic)
+                .ok_or_else(|| Error::Detail("destination topic is missing".into()))?;
+            if let Some(error) = found.error() {
+                return Err(Error::Detail(format!("{error:?}")));
+            }
+            Ok::<_, Error>(())
+        })
+        .await
+        .map_err(|error| Error::Detail(error.to_string()))??;
         self.log = Some(log);
         Ok(())
     }
@@ -172,21 +225,21 @@ impl Backend for Producer {
                                 value: Some(log_identity.as_str()),
                             })),
                     )
-                    .map_err(|_| Error::Destination)?,
+                    .map_err(|(error, _)| Error::Detail(error.to_string()))?,
             );
             if pending.len() == self.policy.in_flight.get() {
                 pending
                     .next()
                     .await
                     .ok_or(Error::Protocol)?
-                    .map_err(|_| Error::Destination)?
-                    .map_err(|_| Error::Destination)?;
+                    .map_err(|error| Error::Detail(error.to_string()))?
+                    .map_err(|(error, _)| Error::Detail(error.to_string()))?;
             }
         }
         while let Some(delivery) = pending.next().await {
             delivery
-                .map_err(|_| Error::Destination)?
-                .map_err(|_| Error::Destination)?;
+                .map_err(|error| Error::Detail(error.to_string()))?
+                .map_err(|(error, _)| Error::Detail(error.to_string()))?;
         }
         Ok(through)
     }

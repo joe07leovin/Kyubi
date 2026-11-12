@@ -23,6 +23,8 @@ pub trait LinkObserver: Send + Sync + std::fmt::Debug {
 }
 /// Optional publish acknowledgement observations; durations include client queuing/retries.
 pub trait PublishObserver: LinkObserver {
+    /// Last credential-redacted destination failure; cleared after recovery.
+    fn failure(&self, _reason: &str) {}
     /// Contiguous destination-confirmed progress, after durable storage.
     fn delivered(&self, _through: Option<SeqId>) {}
     /// Last broker actually connected; excludes credentials and client secrets.

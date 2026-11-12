@@ -70,6 +70,7 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     let mut expected = 1_u64;
     let mut opened = false;
     let mut released = false;
+    let mut secrets = CredentialValues::new();
     let result = async {
         loop {
             let bytes = input.frame().await?;
@@ -98,12 +99,13 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                     settings,
                     mappings,
                 } if !opened => {
-                    let credentials = private
+                    let credentials: CredentialValues = private
                         .credentials
                         .ok_or(Error::Protocol)?
                         .into_iter()
                         .map(|(key, value)| (key, value.0))
                         .collect();
+                    secrets = credentials.clone();
                     let log = log.parse::<LogId>().map_err(|_| Error::Protocol)?;
                     backend
                         .open(log, settings, mappings, credentials)
@@ -135,15 +137,36 @@ pub async fn serve<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 _ => return Err(Error::Protocol),
             };
             let failed = outcome.is_err();
-            let reply = Reply {
+            let mut reply = Reply {
                 version: VERSION,
                 request_id: request.request_id,
-                outcome: outcome.unwrap_or(Outcome::Failed {}),
+                outcome: outcome.unwrap_or_else(|error| Outcome::Rejected {
+                    reason: Error::destination(error, &secrets).to_string(),
+                }),
             };
-            let bytes = kyubi_process::encode_private(&reply, policy.response_bytes.get())
-                .map_err(|_| Error::Protocol)?;
-            output.write_all(&bytes).await.map_err(|_| Error::Io)?;
-            output.flush().await.map_err(|_| Error::Io)?;
+            let bytes = loop {
+                match kyubi_process::encode_private(&reply, policy.response_bytes.get()) {
+                    Ok(bytes) => break bytes,
+                    Err(_) => match &mut reply.outcome {
+                        Outcome::Rejected { reason } if !reason.is_empty() => {
+                            let mut end = reason.len() / 2;
+                            while !reason.is_char_boundary(end) {
+                                end -= 1;
+                            }
+                            reason.truncate(end);
+                        }
+                        _ => return Err(Error::Protocol),
+                    },
+                }
+            };
+            output
+                .write_all(&bytes)
+                .await
+                .map_err(|error| Error::io(std::path::Path::new("stdout"), error))?;
+            output
+                .flush()
+                .await
+                .map_err(|error| Error::io(std::path::Path::new("stdout"), error))?;
             if failed {
                 return Err(Error::Destination);
             }

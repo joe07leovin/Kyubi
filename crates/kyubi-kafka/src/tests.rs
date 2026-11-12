@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 use kyubi_core::testing::{sample_log, sealed_chain};
-use rdkafka::{mocking::MockCluster, producer::Producer as _};
+use rdkafka::mocking::MockCluster;
 use std::time::Duration;
 
 #[tokio::test]

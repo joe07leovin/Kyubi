@@ -249,15 +249,21 @@ fn create_workspace(
 /// Only packages shipped beside this executable are default-trusted. Missing
 /// catalogue means a bare developer binary; malformed supplied data is an error.
 pub(crate) fn install_bundled(state: &Path, executable: &Path) -> anyhow::Result<()> {
-    let catalog = executable.parent().context("Cannot locate installed distribution")?
+    let catalog = executable
+        .parent()
+        .context("Cannot locate installed distribution")?
         .join(kyubi_config::packages::DISTRIBUTION_CATALOG);
-    if !catalog.try_exists()? { return Ok(()); }
+    if !catalog.try_exists()? {
+        return Ok(());
+    }
     let policy = crate::settings::existing_at(state)?
         .map_or_else(crate::settings::bootstrap, |snapshot| snapshot.policy);
-    let mut repository = kyubi_config::packages::DirectoryPackages::in_state(
-        state, policy.packages,
-    ).map_err(anyhow::Error::msg)?;
-    repository.install_bundled(&catalog).map_err(anyhow::Error::msg)?;
+    let mut repository =
+        kyubi_config::packages::DirectoryPackages::in_state(state, policy.packages)
+            .map_err(anyhow::Error::msg)?;
+    repository
+        .install_bundled(&catalog)
+        .map_err(anyhow::Error::msg)?;
     Ok(())
 }
 

@@ -1,0 +1,363 @@
+"""Run installed package cases declared beside their packages. No production state."""
+import argparse
+from collections import Counter
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+POLICY = tomllib.loads(Path(__file__).with_name("settings.toml").read_text())
+HELPER = runpy.run_path(str(ROOT / "tools/configuration.py"))
+CONFIG, VALUE = HELPER["document"], HELPER["value"]
+BUILT = set()
+PREBUILT = False
+BATCH = []
+BATCH_COMMAND = None
+
+
+class Skip(Exception):
+    """A declared external prerequisite is unavailable."""
+
+
+def expand(value, variables):
+    if isinstance(value, str):
+        # Replace only declared placeholders; JSON and TOML braces remain data.
+        for name, replacement in variables.items():
+            value = value.replace("{" + name + "}", str(replacement))
+        return value
+    if isinstance(value, list):
+        return [expand(item, variables) for item in value]
+    if isinstance(value, dict):
+        return {key: expand(item, variables) for key, item in value.items()}
+    return value
+
+
+def command(argv, *, timeout=None, **kwargs):
+    result = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
+                            encoding="utf-8", errors="replace",
+                            timeout=timeout or POLICY["command_seconds"], **kwargs)
+    if result.returncode:
+        raise RuntimeError(f"{Path(argv[0]).name} exited {result.returncode}: {result.stderr.strip()}")
+    return result.stdout
+
+
+class Owned:
+    def __init__(self, argv, path):
+        self.path = path
+        self.output = path.open("wb")
+        self.tree = None
+        self.process = subprocess.Popen(argv, cwd=ROOT, stdin=subprocess.PIPE,
+                                        stdout=self.output, stderr=subprocess.STDOUT,
+                                        start_new_session=os.name != "nt",
+                                        creationflags=(0x08000000 | 0x4) if os.name == "nt" else 0)  # CREATE_NO_WINDOW | CREATE_SUSPENDED.
+        if os.name == "nt":
+            try:
+                tree = runpy.run_path(str(Path(__file__).with_name("owned.py")))["Tree"]
+                self.tree = tree(self.process)
+            except BaseException:
+                self.process.kill()
+                self.process.wait()
+                self.output.close()
+                raise
+
+    def stop(self):
+        if self.output.closed:
+            return
+        try:
+            if self.tree:
+                self.tree.close()
+            elif self.process.poll() is None:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            self.process.wait(timeout=POLICY["command_seconds"])
+        finally:
+            self.process.stdin.close()
+            self.output.close()
+
+
+def wait(check, children=()):
+    until = time.monotonic() + POLICY["deadline_seconds"]
+    last = "deadline elapsed"
+    while time.monotonic() < until:
+        for child in children:
+            if child.process.poll() is not None:
+                raise RuntimeError(f"child exited; see {child.path}")
+        try:
+            result = check()
+            if result:
+                return result
+        except (RuntimeError, json.JSONDecodeError, OSError) as error:
+            last = str(error)
+        time.sleep(POLICY["poll_seconds"])
+    raise RuntimeError(last)
+
+
+def prerequisites(case, variables):
+    for name, value in case.get("skip_environment", {}).items():
+        if os.environ.get(name) == value:
+            raise Skip(f"{name}={value}")
+    for executable in case.get("requires_commands", []):
+        if not shutil.which(executable):
+            raise Skip(f"missing command: {executable}")
+    for filename in expand(case.get("requires_files", []), variables):
+        if not Path(filename).is_file():
+            raise Skip(f"missing file: {filename}")
+    for module in case.get("requires_modules", []):
+        if importlib.util.find_spec(module) is None:
+            raise Skip(f"missing module: {module}; install tools/batch-demo/requirements.txt")
+    for argv in expand(case.get("prerequisite_commands", []), variables):
+        try:
+            command(argv)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+            raise Skip(str(error)) from error
+
+
+def build(case, variables):
+    if PREBUILT:
+        return
+    for argv in expand(case.get("build_commands", []), variables):
+        key = tuple(argv)
+        if key not in BUILT:
+            if key in BATCH:
+                command(BATCH_COMMAND, timeout=POLICY["build_seconds"])
+                BUILT.update(BATCH)
+            else:
+                command(argv, timeout=POLICY["build_seconds"])
+                BUILT.add(key)
+
+
+def collect_builds(cases, variables):
+    """One Cargo feature graph for all runnable packages, avoiding repeated relinks."""
+    global BATCH_COMMAND
+    packages = set()
+    for case in cases:
+        plan = tomllib.loads((ROOT / case["feed"]).read_text())["case"] + [case] if "feed" in case else [case]
+        try:
+            for item in plan:
+                prerequisites(item, variables)
+        except Skip:
+            continue
+        for item in plan:
+            for argv in expand(item.get("build_commands", []), variables):
+                if argv[:3] != ["cargo", "build", "--locked"]:
+                    continue
+                args = iter(argv[3:])
+                selected = []
+                supported = True
+                for arg in args:
+                    if arg in ("-p", "--package"):
+                        selected.append(next(args))
+                    elif arg == "--example":
+                        next(args)  # The batch builds the selected packages' dev examples.
+                    else:
+                        supported = False
+                        break
+                if supported and selected:
+                    packages.update(selected)
+                    BATCH.append(tuple(argv))
+    if packages:
+        BATCH_COMMAND = ["cargo", "build", "--locked", "--bins", "--examples",
+                         *[arg for package in sorted(packages) for arg in ("-p", package)]]
+
+
+def install(case, variables, cli):
+    artifact = Path(expand(case["artifact"], variables))
+    package = Path(variables["work"]) / (case["id"] + "-package")
+    with artifact.open("rb") as contents:
+        digest = hashlib.file_digest(contents, "sha256").hexdigest()
+    variables = dict(variables, package=package, artifact_name=artifact.name,
+                     artifact_hash=digest,
+                     artifact_bytes=artifact.stat().st_size)
+    if "package_command" in case:
+        command(expand(case["package_command"], variables))
+    else:
+        package.mkdir()
+        shutil.copy2(artifact, package / artifact.name)
+        manifest = command(expand(case["manifest_command"], variables))
+        (package / "adapter.toml").write_text(manifest, encoding="utf-8")
+    manifest = tomllib.loads((package / "adapter.toml").read_text(encoding="utf-8"))
+    review = json.loads(cli("adapters", "review", package, "--json"))
+    cli("adapters", "install", package, "--confirm", review["review"], "--trust-code")
+    settings = {field["id"]: field.get("default", "") for field in manifest["setup"]["fields"]}
+    settings.update(expand(case.get("settings", {}), variables))
+    channel_defaults = {field["id"]: field.get("default", "")
+                        for field in (manifest.get("channel_setup") or {}).get("fields", [])}
+    channels = expand(case.get("channels", []), variables)
+    for channel in channels:
+        channel["settings"] = dict(channel_defaults, **channel.get("settings", {}))
+    definition = dict(id=case["id"], resource=manifest["resources"], adapter=manifest["id"],
+                      version=manifest["version"], digest=review["package"]["digest"], enabled=True,
+                      settings=dict(adapter=manifest["id"], values=settings), channels=channels,
+                      policy=tomllib.loads((ROOT / "config/source-process-defaults.toml").read_text()))
+    runtime = ""
+    if "runtime" in case:
+        executable = Path(shutil.which(case["runtime"]["executable"])).resolve()
+        runtime_id = case["id"] + "-runtime"
+        definition["runtime"] = runtime_id
+        runtime = "\n[[runtime]]\n" + "\n".join(key + " = " + VALUE(value) for key, value in dict(
+            id=runtime_id, executable=str(executable), arguments=case["runtime"]["arguments"],
+            sha256=hashlib.sha256(executable.read_bytes()).hexdigest()).items()) + "\n"
+    with Path(variables["config"]).open("a", encoding="utf-8") as output:
+        output.write(runtime + "\n[[source]]\n" + "\n".join(key + " = " + VALUE(value)
+                                                             for key, value in definition.items()) + "\n")
+
+
+def start_simulator(case, variables, owned):
+    if "simulator_command" not in case:
+        return
+    child = Owned(expand(case["simulator_command"], variables),
+                  Path(variables["work"]) / (case["id"] + "-simulator.log"))
+    owned.append(child)
+    pattern = re.compile(case["ready_line"])
+    match = wait(lambda: pattern.search(child.path.read_text(encoding="utf-8", errors="replace")), [child])
+    variables.update(match.groupdict())
+
+
+def rows(cli):
+    return [json.loads(line) for line in cli("read", "--since", "1", "--json").splitlines() if line.strip()]
+
+
+def receipts(variables):
+    path = Path(variables["receipts"])
+    if not path.exists():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    # An observer may currently be writing its last line.
+    return [json.loads(line)["sequence"] for line in lines if line.endswith("}")]
+
+
+def execute(case, shape, variables):
+    owned = []
+    cleanup = []
+    try:
+        plan = []
+        if "feed" in case:
+            document = tomllib.loads((ROOT / case["feed"]).read_text())
+            plan.extend(document["case"])
+        plan.append(case)
+        for item in plan:
+            prerequisites(item, variables)
+        for item in plan:
+            build(item, variables)
+        state = Path(variables["work"]) / "state"
+        if shape == "deep":
+            while len(str(state)) <= POLICY["deep_path_chars"]:
+                state /= POLICY["deep_component"]
+        config = Path(variables["work"]) / "channels.toml"
+        variables.update(state=state, config=config, receipts=Path(variables["work"]) / "receipts.jsonl")
+        config.write_text(CONFIG("smoke", state), encoding="utf-8")
+        def cli(*args):
+            return command([variables["binary"], "--config", str(config), *map(str, args)])
+        for item in plan:
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                variables["port"] = listener.getsockname()[1]
+            # Cleanup declarations refer only to this case's random ownership id.
+            cleanup.extend(expand(item.get("cleanup_commands", []), variables))
+            start_simulator(item, variables, owned)
+            install(item, variables, cli)
+        minimum = case.get("minimum_values", POLICY["minimum_values"])
+        first = None
+        for turn in range(2):
+            collector = Owned([variables["binary"], "--config", str(config), "run"],
+                              Path(variables["work"]) / f"run-{turn}.log")
+            owned.append(collector)
+            old_counts = Counter(row["name"] for row in (first or []) if row["kind"] == "reading")
+            def observed():
+                snapshot = json.loads(cli("status", "--json"))
+                if any((source.get("link") or {}).get("state") == "failed" for source in snapshot.get("sources", [])):
+                    raise AssertionError(f"source failed; see {collector.path}")
+                current = rows(cli)
+                counts = Counter(row["name"] for row in current if row["kind"] == "reading")
+                expected = sum(len(item.get("channels", [])) for item in plan)
+                if len(counts) != expected or any(counts[key] < old_counts[key] + minimum for key in counts):
+                    return False
+                if "feed" in case:
+                    relevant = {row["record"] for row in current
+                                if row["kind"] in case["consumed_kinds"]}
+                    if not relevant.issubset(receipts(variables)):
+                        return False
+                return current
+            current = wait(observed, [collector])
+            collector.stop()
+            cli("verify")
+            if turn == 0:
+                first = rows(cli)
+            else:
+                final = rows(cli)
+                new = [row for row in final if row["record"] > first[-1]["record"]]
+                downtime = Counter(row["name"] for row in new
+                                   if row["kind"] == "gap" and row["cause"] == "downtime")
+                names = {row["name"] for row in first if row["kind"] == "reading"}
+                if downtime != Counter({name: 1 for name in names}):
+                    raise RuntimeError(f"expected one downtime gap per channel, got {dict(downtime)}")
+                if "feed" in case:
+                    delivered = receipts(variables)
+                    if len(delivered) != len(set(delivered)):
+                        raise RuntimeError("duplicate consumed sequence across restart")
+                    # No holes in the evidence this destination is declared to publish.
+                    expected = [row["record"] for row in current if row["kind"] in case["consumed_kinds"]]
+                    if [seq for seq in delivered if seq in expected] != expected:
+                        raise RuntimeError("consumed sequence is missing or reordered")
+    finally:
+        for child in reversed(owned):
+            child.stop()
+        for argv in reversed(cleanup):
+            command(argv)
+
+
+def main():
+    global PREBUILT
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", help="Run one declared case id")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/debug" / ("kyubi.exe" if os.name == "nt" else "kyubi"))
+    parser.add_argument("--no-build", action="store_true", help="Use artifacts already built by the scoped gate")
+    args = parser.parse_args()
+    PREBUILT = args.no_build
+    variables = dict(root=ROOT, python=sys.executable, suffix=".exe" if os.name == "nt" else "",
+                     binary=str(args.binary.resolve()))
+    cases = [case for manifest in sorted((ROOT / "connectors").glob("*/smoke.toml"))
+             for case in tomllib.loads(manifest.read_text(encoding="utf-8"))["case"]
+             if not args.case or case["id"] == args.case]
+    if not PREBUILT:
+        collect_builds(cases, variables)
+    failures = 0
+    found = False
+    for case in cases:
+        found = True
+        for shape in ("short", "deep"):
+            # Keep failed disposable evidence for diagnosis. Only owned processes stop.
+            work = Path(tempfile.mkdtemp(prefix="kyubi-smoke-"))
+            current = dict(variables, work=work, owner="kyubi-smoke-" + uuid.uuid4().hex)
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                current["port"] = listener.getsockname()[1]
+            try:
+                execute(case, shape, current)
+                print(f"PASS {case['id']}/{shape}", flush=True)
+            except Skip as error:
+                reason = " ".join(str(error).splitlines())
+                print(f"SKIP {case['id']}/{shape}: {reason}", flush=True)
+            except Exception as error:
+                failures += 1
+                reason = str(error).replace("\n", " ").replace("\r", " ")
+                print(f"FAIL {case['id']}/{shape}: {reason}; evidence {work}", flush=True)
+    if not found:
+        parser.error("no matching declared cases")
+    return int(failures != 0)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

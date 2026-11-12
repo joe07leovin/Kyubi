@@ -165,7 +165,7 @@ impl Edit {
             kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)?;
         let definition = SourceDefinition {
             connection: InstalledConnection {
-        resource: kyubi_core::adapter::ResourceKind::Signals,
+                resource: kyubi_core::adapter::ResourceKind::Signals,
                 id: id.clone(),
                 adapter: package.manifest.id.clone(),
                 version: package.manifest.version.clone(),

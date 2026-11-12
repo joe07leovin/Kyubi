@@ -27,6 +27,9 @@ struct Fake {
 }
 #[async_trait]
 impl KokonoeTransport for Fake {
+    fn failure_reason(&self) -> Option<String> {
+        (!self.available.load(Ordering::SeqCst)).then(|| "fixture broker connection lost".into())
+    }
     async fn connect(&mut self) -> Result<(), KokonoeTransportError> {
         if self.available.load(Ordering::SeqCst) {
             self.session = true;
@@ -179,4 +182,19 @@ async fn installed_sparkplug_delivery_contract() {
         Installed::new(Format::Sparkplug),
     )
     .await;
+}
+
+#[tokio::test]
+async fn delivery_preserves_transport_cause_instead_of_hiding_it_until_timeout() {
+    let installed = Installed::new(Format::Json);
+    let log = kyubi_core::testing::sample_log();
+    let mut session = installed.open(&log).await.unwrap();
+    installed.available(false);
+    let records = kyubi_core::testing::sealed_chain(&log, 2)
+        .into_iter()
+        .map(|envelope| envelope.to_bytes())
+        .collect();
+    let error = session.deliver(records).await.unwrap_err();
+    assert!(error.to_string().contains("fixture broker connection lost"));
+    assert!(installed.confirmed().is_empty());
 }

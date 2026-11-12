@@ -1,0 +1,7 @@
+deadline_seconds = 90
+poll_seconds = 0.2
+command_seconds = 120
+deep_path_chars = 210
+deep_component = "disposable-state-path"
+minimum_values = 3
+build_seconds = 1200

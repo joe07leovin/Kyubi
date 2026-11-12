@@ -24,6 +24,7 @@ futures-util.workspace = true
 tokio = { workspace = true, features = ["io-std", "time", "rt", "macros"] }
 
 [dev-dependencies]
+serde_json.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 

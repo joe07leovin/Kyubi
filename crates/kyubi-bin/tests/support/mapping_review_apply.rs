@@ -57,9 +57,18 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
         status: "suggested".into(),
         confidence: "High".into(),
         ..Default::default()
-    }.with_cells([("site", "s1".into()), ("area", "old".into()), ("unit", "u200".into())]);
+    }
+    .with_cells([
+        ("site", "s1".into()),
+        ("area", "old".into()),
+        ("unit", "u200".into()),
+    ]);
     let draft = dir.path().join("draft.csv");
-    std::fs::write(&draft, write_mapping(&schema_fixture::schema(), std::slice::from_ref(&row)).unwrap()).unwrap();
+    std::fs::write(
+        &draft,
+        write_mapping(&schema_fixture::schema(), std::slice::from_ref(&row)).unwrap(),
+    )
+    .unwrap();
     let meta = std::fs::metadata(&draft).unwrap();
     let captured = Arc::new(Mutex::new(None));
     let mut app = kyubi_tui::App::new_with_context(
@@ -90,8 +99,12 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
         },
     );
     app.session.answer(0, MappingStatus::Confirmed);
-    app.session.entries_mut()[0].row.set_cell("area", "mixing".into());
-    app.session.entries_mut()[0].row.set_cell("unit", "u300".into());
+    app.session.entries_mut()[0]
+        .row
+        .set_cell("area", "mixing".into());
+    app.session.entries_mut()[0]
+        .row
+        .set_cell("unit", "u300".into());
     let key = |c| {
         crossterm::event::KeyEvent::new(
             crossterm::event::KeyCode::Char(c),
@@ -106,8 +119,14 @@ fn reviewed_mapping_roundtrip(tag_name: &str) {
     assert!(app.status_message.as_ref().unwrap().contains("Stored 1"));
     let held = crate::mapping_bundle::current(&store).unwrap();
     let bytes = std::fs::read(held.mapping).unwrap();
-    assert_eq!(read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].status, "confirmed");
-    assert_eq!(read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].tag_name, tag_name);
+    assert_eq!(
+        read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].status,
+        "confirmed"
+    );
+    assert_eq!(
+        read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].tag_name,
+        tag_name
+    );
     assert_eq!(
         read_mapping(&schema_fixture::schema(), &bytes).unwrap()[0].display_name,
         "Human browse label"

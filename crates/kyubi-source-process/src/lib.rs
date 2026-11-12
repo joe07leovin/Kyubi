@@ -101,6 +101,9 @@ pub struct Limits {
 /// Fixed diagnostics never contain child output, settings or submitted credentials.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Operating-system failure with the selected executable path.
+    #[error("{0}")]
+    Detail(String),
     /// Captured package/settings/limits are invalid.
     #[error("invalid installed source configuration")]
     Configuration,
@@ -183,21 +186,27 @@ impl Host {
     }
     /// Spawn and verify running identity/capabilities before sending connection settings.
     pub async fn start(&self) -> Result<Session, Error> {
-        let mut child = ManagedChild::spawn(&self.spec, self.admission.acquire()?)
-            .map_err(|_| Error::Launch)?;
+        let mut child =
+            ManagedChild::spawn(&self.spec, self.admission.acquire()?).map_err(|error| {
+                Error::Detail(
+                    format!("{}: {error}", self.spec.executable.display())
+                        .replace(['\r', '\n'], " "),
+                )
+            })?;
         let input = child
             .get()
-            .map_err(|_| Error::Io)?
+            .map_err(|error| Error::Detail(format!("{}: {error}", self.spec.executable.display())))?
             .stdin
             .take()
             .ok_or(Error::Io)?;
         let output = child
             .get()
-            .map_err(|_| Error::Io)?
+            .map_err(|error| Error::Detail(format!("{}: {error}", self.spec.executable.display())))?
             .stdout
             .take()
             .ok_or(Error::Io)?;
         let mut session = Session {
+            path: self.spec.executable.clone(),
             io: Some(SessionIo {
                 child,
                 input,
@@ -278,6 +287,7 @@ pub struct Batch {
 
 /// One explicit read-only lifecycle. Dropping/cancelling an exchange kills and reaps its child.
 pub struct Session {
+    path: std::path::PathBuf,
     io: Option<SessionIo>,
     phase: Phase,
     purpose: SourcePurpose,
@@ -339,14 +349,15 @@ impl Session {
         let reply = tokio::time::timeout(
             Duration::from_millis(self.limits.request_timeout_ms.get()),
             async {
-                let write = async {
-                    pipes
-                        .input
-                        .write_all(&encoded)
-                        .await
-                        .map_err(|_| Error::Io)?;
-                    pipes.input.flush().await.map_err(|_| Error::Io)
-                };
+                let write =
+                    async {
+                        pipes.input.write_all(&encoded).await.map_err(|error| {
+                            Error::Detail(format!("{}: {error}", self.path.display()))
+                        })?;
+                        pipes.input.flush().await.map_err(|error| {
+                            Error::Detail(format!("{}: {error}", self.path.display()))
+                        })
+                    };
                 let read = read_frame(&mut pipes.output, self.limits.response_bytes.get());
                 let (_, bytes) = tokio::try_join!(write, read)?;
                 serde_json::from_slice::<SourceReply>(&bytes).map_err(|_| Error::Protocol)
@@ -843,7 +854,10 @@ async fn read_frame<R: tokio::io::AsyncBufRead + Unpin>(
 ) -> Result<Vec<u8>, Error> {
     let mut frame = Vec::new();
     loop {
-        let available = reader.fill_buf().await.map_err(|_| Error::Io)?;
+        let available = reader
+            .fill_buf()
+            .await
+            .map_err(|error| Error::Detail(error.to_string()))?;
         if available.is_empty() {
             return Err(Error::Io);
         }

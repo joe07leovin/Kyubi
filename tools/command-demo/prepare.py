@@ -44,24 +44,9 @@ def prepare(out, broker_port=18840, plc_port=50000):
     acl += "\nuser operator-b\ntopic write kyubi-command/return-demo/operator-b/approve\ntopic read kyubi-result/return-demo/#\n\nuser observer\ntopic read kyubi-result/return-demo/#\ntopic read kokonoe/#\ntopic read kokonoe-meta/#\n"
     (out / "acl").write_text(acl)
     (out / "mosquitto.conf").write_text(f"listener {broker_port} 127.0.0.1\nallow_anonymous false\npassword_file {out/'passwd'}\nacl_file {out/'acl'}\npersistence false\n")
-    (out / "channels.toml").write_text(f'''[edge]
-id = "return-demo"
-enterprise = "gis"
-site = "pbg"
-state_dir = {q(str(out/'state'))}
-log_dir = {q(str(out/'state/raw'))}
-[kokonoe]
-enabled = true
-publish_unmapped = true
-sparkplug_group = "plant"
-sparkplug_edge_node = "return-demo"
-[[kokonoe.broker]]
-host = "127.0.0.1"
-port = {broker_port}
-[kokonoe.credentials]
-username = "env:KYUBI_MQTT_USERNAME"
-password = "env:KYUBI_MQTT_PASSWORD"
-''')
+    import runpy
+    (out / "channels.toml").write_text(runpy.run_path(str(ROOT / "tools/configuration.py"))["document"](
+        "return-demo", out / "state", schema=("isa95",), defaults={"enterprise": "gis", "site": "pbg"}), encoding="utf-8")
     import runpy
     runpy.run_path(str(ROOT / "tools/package_demo.py"))["append"](out / "channels.toml", "opc-plc", {
         "endpoint": f"opc.tcp://127.0.0.1:{plc_port}", "security_mode": "none", "acknowledge_insecure": "true",

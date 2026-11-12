@@ -254,10 +254,10 @@ pub(crate) fn host(
         }
     }
     let identity = namespace(&launch)?;
-    let directory = root.join("packages").join(identity);
+    let directory = kyubi_process::fingerprint_directory(&root.join("packages"), &identity)?;
     let mut environment =
         kyubi_config::installed_sources::environment(&directory.join("temporary"))
-            .map_err(anyhow::Error::msg)?;
+            .map_err(std::io::Error::other)?;
     environment.insert(
         kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
         directory.as_os_str().to_owned(),

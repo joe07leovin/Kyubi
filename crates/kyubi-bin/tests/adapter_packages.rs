@@ -789,7 +789,7 @@ fn installed_destination_uses_existing_review_test_apply_and_export_without_engi
             &["test", candidate.to_str().unwrap(), "--trust-runtime"],
             true
         )
-        .contains("Validated destination destination")
+        .contains("Destination destination: settings valid, not connected")
     );
     assert!(
         !root.join("raw").exists(),

@@ -1,0 +1,2 @@
+# Package-owned metadata probe deadline. The host exchange reserves reply time as well.
+metadata_timeout_ms = 5000

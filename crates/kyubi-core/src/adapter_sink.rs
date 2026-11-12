@@ -159,6 +159,11 @@ pub enum Outcome {
     Closed {},
     /// Fixed failure category; vendor diagnostics and credentials never cross the pipe.
     Failed {},
+    /// Credential-redacted package failure, bounded by the reply budget.
+    Rejected {
+        /// One plain line owned by the destination adapter.
+        reason: String,
+    },
 }
 /// Correlated package reply.
 #[derive(Clone, Debug, Serialize, Deserialize)]

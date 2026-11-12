@@ -6,6 +6,7 @@ use std::time::Duration;
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Sample {
     pub broker: Option<String>,
+    pub diagnostic: Option<String>,
     pub acknowledged: Option<kyubi_core::SeqId>,
     pub link: Option<LinkSample>,
     pub puback: Option<Duration>,
@@ -28,6 +29,9 @@ impl LinkObserver for LinkMetrics {
             state,
             at: crate::log_view::now(),
         });
+        if state == LinkState::Up {
+            sample.diagnostic = None;
+        }
         if state != LinkState::Up {
             sample.puback = None;
             sample.puback_at = None;
@@ -35,6 +39,12 @@ impl LinkObserver for LinkMetrics {
     }
 }
 impl PublishObserver for LinkMetrics {
+    fn failure(&self, reason: &str) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .diagnostic = Some(reason.into());
+    }
     fn delivered(&self, through: Option<kyubi_core::SeqId>) {
         self.0
             .lock()
@@ -120,6 +130,9 @@ impl LinkObserver for Face {
     }
 }
 impl PublishObserver for Face {
+    fn failure(&self, reason: &str) {
+        self.sample.failure(reason);
+    }
     fn delivered(&self, through: Option<kyubi_core::SeqId>) {
         self.sample.delivered(through);
     }
@@ -194,5 +207,28 @@ mod retirement_tests {
                 .len()
                 <= 1
         );
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+    #[test]
+    fn destination_failure_survives_until_an_actual_recovery() {
+        let metrics = Arc::new(Metrics::default());
+        let face = metrics.face("destination");
+        face.failure("down: fixture path: connection refused (os error 10061)");
+        face.link(LinkState::Down);
+        let sample = &metrics.faces()[0].1;
+        assert_eq!(sample.link.unwrap().state, LinkState::Down);
+        assert!(
+            sample
+                .diagnostic
+                .as_ref()
+                .unwrap()
+                .contains("os error 10061")
+        );
+        face.link(LinkState::Up);
+        assert!(metrics.faces()[0].1.diagnostic.is_none());
     }
 }

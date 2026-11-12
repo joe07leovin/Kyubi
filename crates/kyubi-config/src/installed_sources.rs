@@ -82,6 +82,12 @@ fn invocation(
     runtime: Option<&RuntimeProfile>,
     policy: &SourcePolicy,
 ) -> Result<(PathBuf, Vec<OsString>), String> {
+    // Verified artifacts must also be usable by runtimes that do not opt into
+    // Windows long paths themselves. This preserves the extended-length prefix.
+    let artifact = artifact
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", artifact.display()))?;
+    let artifact = artifact.as_path();
     // Delivery frames are declared by the pinned package, independently of
     // source read/recovery admission. Only the shared invocation tokens are used.
     let mut policy = policy.clone();
@@ -225,9 +231,12 @@ pub fn environment(temporary: &Path) -> Result<BTreeMap<OsString, OsString>, Str
         return Err("Package temporary location must be an absolute regular directory".into());
     }
     kyubi_fs::create_dir_durable(temporary)
-        .map_err(|_| "Cannot create package temporary directory")?;
+        .map_err(|error| format!("{}: {error}", temporary.display()))?;
     kyubi_fs::private_directory(temporary)
-        .map_err(|_| "Cannot protect package temporary directory")?;
+        .map_err(|error| format!("{}: {error}", temporary.display()))?;
+    let temporary = temporary
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", temporary.display()))?;
     Ok(["TMPDIR", "TMP", "TEMP"]
         .into_iter()
         .map(|key| (key.into(), temporary.as_os_str().to_owned()))
@@ -248,7 +257,7 @@ mod tests {
         for key in ["TMPDIR", "TMP", "TEMP"] {
             assert_eq!(
                 environment.get(std::ffi::OsStr::new(key)),
-                Some(&temporary.as_os_str().to_owned())
+                Some(&temporary.canonicalize().unwrap().as_os_str().to_owned())
             );
         }
         assert!(temporary.is_dir());
@@ -272,7 +281,11 @@ mod tests {
             }
         })).unwrap();
         let policy: SourcePolicy = crate::input::parse_toml(DEFAULTS).unwrap();
-        let artifact = Path::new("artifact with spaces");
+        let root = tempfile::tempdir().unwrap();
+        let artifact = root.path().join("artifact with spaces");
+        std::fs::write(&artifact, b"x").unwrap();
+        let artifact = artifact.canonicalize().unwrap();
+        let artifact = artifact.as_path();
         let (program, argv) = invocation(&package, artifact, None, &policy).unwrap();
         assert_eq!(program, artifact);
         assert_eq!(

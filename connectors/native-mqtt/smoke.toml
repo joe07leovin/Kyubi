@@ -1,0 +1,29 @@
+[[case]]
+id = "mqtt-json"
+artifact = "{root}/target/debug/kyubi-mqtt-adapter{suffix}"
+manifest_command = ["{root}/target/debug/kyubi-mqtt-adapter{suffix}", "--format", "json", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/native-iec104/smoke.toml"
+requires_commands = ["docker"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-mqtt"], ["cargo", "build", "--locked", "-p", "kyubi-mqtt", "--example", "mqtt_smoke_consumer"]]
+simulator_command = ["{python}", "{root}/connectors/native-mqtt/smoke_broker.py", "{owner}", "{port}", "{receipts}"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
+consumed_kinds = ["reading", "gap"]
+settings = { "host" = "127.0.0.1", "port" = "{port}", "client_id" = "{owner}", "tls" = "false", "publish_unmapped" = "true" }
+
+[[case]]
+id = "mqtt-sparkplug"
+artifact = "{root}/target/debug/kyubi-mqtt-adapter{suffix}"
+manifest_command = ["{root}/target/debug/kyubi-mqtt-adapter{suffix}", "--format", "sparkplug", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/native-iec104/smoke.toml"
+requires_commands = ["docker"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-mqtt"], ["cargo", "build", "--locked", "-p", "kyubi-mqtt", "--example", "mqtt_smoke_consumer"]]
+simulator_command = ["{python}", "{root}/connectors/native-mqtt/smoke_broker.py", "{owner}", "{port}", "{receipts}"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
+consumed_kinds = ["reading", "gap"]
+settings = { "host" = "127.0.0.1", "port" = "{port}", "client_id" = "{owner}", "tls" = "false", "publish_unmapped" = "true", "group" = "smoke", "edge_node" = "smoke" }

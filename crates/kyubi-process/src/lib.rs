@@ -6,6 +6,9 @@ use std::{
 };
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+mod storage;
+pub use storage::fingerprint_directory;
+
 /// Serialize a protocol document under its captured encoded-output byte limit.
 /// Shares the existing business wire serializer with the source host; allocator
 /// capacity and serializer overhead are not represented as payload bytes.
@@ -130,7 +133,9 @@ impl ManagedChild {
                 "absolute executable required",
             ));
         }
-        let mut command = tokio::process::Command::new(&spec.executable);
+        // Canonical Windows paths carry the extended-length prefix for CreateProcessW.
+        let executable = std::fs::canonicalize(&spec.executable)?;
+        let mut command = tokio::process::Command::new(executable);
         command
             .args(&spec.arguments)
             .env_clear()

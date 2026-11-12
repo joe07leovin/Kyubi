@@ -40,7 +40,7 @@ impl<R: AsyncRead + Unpin> PrivateInput<R> {
                 .input
                 .read(&mut self.bytes[self.used..])
                 .await
-                .map_err(|_| Error::Io)?;
+                .map_err(|error| Error::Detail(error.to_string()))?;
             if count == 0 {
                 return Err(Error::Io);
             }

@@ -1328,6 +1328,31 @@ mod tests {
     }
 
     #[test]
+    fn long_private_temp_root_builds_an_insecure_client() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut root = temp.path().to_owned();
+        while root.as_os_str().len() <= 260 {
+            root = root.join("disposable-private-session-temp");
+        }
+        std::fs::create_dir_all(&root).unwrap();
+        let temporary = Insecure::new_in(root).unwrap();
+        let device = insecure();
+        let client = insecure::quietly(Some(&temporary), || {
+            client_builder(
+                &device,
+                &EdgeId::new("fixture").unwrap(),
+                temporary.pki_dir().to_owned(),
+                device
+                    .read_limits
+                    .probe_interval(device.timeouts.dead_session)
+                    .unwrap(),
+            )
+            .client()
+        });
+        assert!(client.is_ok(), "{:?}", client.err());
+    }
+
+    #[test]
     fn a_client_without_security_logs_no_missing_certificate_error() {
         let errors = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let subscriber = CountErrors(errors.clone());

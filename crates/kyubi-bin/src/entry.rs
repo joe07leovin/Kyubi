@@ -99,10 +99,13 @@ fn package_factory(
                     .join(id.as_str());
                 let mut environment =
                     kyubi_config::installed_sources::environment(&directory.join("temporary"))
-                        .map_err(anyhow::Error::msg)?;
+                        .map_err(std::io::Error::other)?;
                 environment.insert(COLLECTOR_ID_ENV.into(), OsString::from(edge.as_str()));
                 environment.insert(SOURCE_ID_ENV.into(), OsString::from(id.as_str()));
-                environment.insert(DATA_DIRECTORY_ENV.into(), directory.into_os_string());
+                environment.insert(
+                    DATA_DIRECTORY_ENV.into(),
+                    directory.canonicalize()?.into_os_string(),
+                );
                 environment.insert(
                     SECURITY_POLICY_ENV.into(),
                     serde_json::to_string(&instance.security)?.into(),
@@ -157,6 +160,11 @@ fn package_factory(
                 {
                     return SourceError::Configuration(error.to_string().into());
                 }
+                if error.downcast_ref::<std::io::Error>().is_some() {
+                    return SourceError::Configuration(
+                        format!("{error:#}").replace(['\r', '\n'], " ").into(),
+                    );
+                }
                 SourceError::Configuration(
                     "Package preparation failed; review the pinned runtime, package and settings"
                         .into(),
@@ -170,6 +178,13 @@ fn package_factory(
 /// "(os error N)" tail.
 fn plain_error(error: &anyhow::Error) -> String {
     let text = format!("{error:#}");
+    if error.chain().any(|cause| {
+        cause.is::<std::io::Error>()
+            || cause.is::<kyubi_sink_process::Error>()
+            || cause.is::<kyubi_source_process::Error>()
+    }) {
+        return text.replace(['\r', '\n'], " ");
+    }
     match text.rfind(" (os error ") {
         Some(at) if text.ends_with(')') => text[..at].to_owned(),
         _ => text,

@@ -1,0 +1,3 @@
+# Number of hexadecimal characters retained in process data directory names.
+# The complete fingerprint is checked in an exclusive identity file before use.
+fingerprint_prefix = 12

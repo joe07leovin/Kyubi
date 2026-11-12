@@ -2157,6 +2157,7 @@ dependencies = [
  "kyubi-sink-process",
  "rdkafka",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "toml",
@@ -2264,10 +2265,13 @@ dependencies = [
 name = "kyubi-process"
 version = "0.1.0"
 dependencies = [
+ "kyubi-fs",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
+ "toml",
  "zeroize",
 ]
 

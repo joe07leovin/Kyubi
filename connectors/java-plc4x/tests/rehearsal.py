@@ -22,7 +22,8 @@ describe.write_text(json.dumps(replies[0]),encoding='utf-8')
 package=fixture/'package'
 run([sys.executable,str(root/'connectors/java-plc4x/package.py'),'--jar',str(jar),'--describe',str(describe),'--out',str(package)])
 config=fixture/'channels.toml'
-config.write_text(f"[edge]\nid='plc4x-rehearsal'\nstate_dir='{fixture/'state'}'\nlog_dir='{fixture/'raw'}'\n",encoding='utf-8')
+import runpy
+config.write_text(runpy.run_path(str(root/'tools/configuration.py'))['document']('plc4x-rehearsal',fixture/'state',fixture/'raw'),encoding='utf-8')
 kyubi=[str(root/'target/debug/kyubi.exe'),'--config',str(config),'adapters']
 review=json.loads(run(kyubi+['review',str(package),'--json']))
 receipt=json.loads(run(kyubi+['install',str(package),'--confirm',review['review'],'--trust-code','--json']))

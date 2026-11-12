@@ -12,6 +12,11 @@ tokio = { workspace = true, features = ["process", "sync", "rt"] }
 thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
+kyubi-fs.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

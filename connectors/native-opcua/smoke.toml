@@ -1,0 +1,10 @@
+[[case]]
+id = "opcua"
+artifact = "{root}/target/debug/kyubi-opcua-adapter{suffix}"
+manifest_command = ["{root}/target/debug/kyubi-opcua-adapter{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "kyubi-connectors"]]
+requires_modules = ["asyncua"]
+simulator_command = ["{python}", "{root}/tools/batch-demo/simulator.py", "--port", "{port}", "--phase-seconds", "2"]
+ready_line = "READY:.*port (?P<port>\\d+)"
+settings = { "endpoint" = "opc.tcp://127.0.0.1:{port}", "security_mode" = "none", "acknowledge_insecure" = "true" }
+channels = [{ "protocol" = { "namespace" = "opcua" }, "address" = "nsu=urn:kyubi:demo:batch;s=U200.TK-201.feed_level", "encoding" = "f64be" }]

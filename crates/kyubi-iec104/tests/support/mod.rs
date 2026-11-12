@@ -24,6 +24,7 @@ impl Drop for Server {
 #[derive(Clone, Copy)]
 pub enum Mode {
     Live,
+    UntimedLive,
     DropFirst,
     Silent,
     Unknown,
@@ -130,12 +131,18 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
         .await?;
     }
     information(&mut stream, &mut seq, receive, &gi(7), false).await?;
-    let element = [1, 0, 0, 0, 0, 0, 1, 1, 26]; // M_ST_TB: VTI,QDS,2026-01-01 UTC.
+    // Keep the dated unit-test fixture unchanged; the live smoke fixture uses
+    // receive time so a new session is not pinned to an old device timestamp.
+    let (type_id, element) = if matches!(mode, Mode::UntimedLive) {
+        (1, vec![1]) // M_SP_NA, no device timestamp.
+    } else {
+        (32, vec![1, 0, 0, 0, 0, 0, 1, 1, 26]) // M_ST_TB, 2026-01-01 UTC.
+    };
     information(
         &mut stream,
         &mut seq,
         receive,
-        &value(32, 20, 1, &element),
+        &value(type_id, 20, 1, &element),
         matches!(mode, Mode::Fragmented),
     )
     .await?;
@@ -157,7 +164,7 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     }
     if matches!(mode, Mode::Causes) {
         for cot in monitor_causes() {
-            let mut element = element;
+            let mut element = element.clone();
             element[0] = cot;
             element[1] = if cot & 0x40 != 0 { 0x80 } else { 0 };
             information(
@@ -185,7 +192,7 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
             loop {
                 tokio::select! {
                     bytes=&mut reading=>break bytes?,
-                    ()=sleep(Duration::from_millis(20)), if (seq.wrapping_sub(acknowledged)&0x7fff)<12=>{information(&mut writer,&mut seq,receive,&value(32,3,1,&element),false).await?;},
+                    ()=sleep(Duration::from_millis(20)), if (seq.wrapping_sub(acknowledged)&0x7fff)<12=>{information(&mut writer,&mut seq,receive,&value(type_id,3,1,&element),false).await?;},
                 }
             }
         };

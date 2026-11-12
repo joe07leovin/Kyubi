@@ -10,17 +10,8 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def value(item):
-    """Encode the small TOML value subset used by the package contract."""
-    if isinstance(item, str):
-        return json.dumps(item)
-    if isinstance(item, bool):
-        return str(item).lower()
-    if isinstance(item, dict):
-        return "{ " + ", ".join(json.dumps(key) + " = " + value(val) for key, val in item.items()) + " }"
-    if isinstance(item, list):
-        return "[" + ", ".join(map(value, item)) + "]"
-    return str(item)
+import runpy
+value = runpy.run_path(str(ROOT / "tools/configuration.py"))["value"]
 
 
 def append(config, source_id, settings, channels=()):

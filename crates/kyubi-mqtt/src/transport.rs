@@ -62,6 +62,7 @@ impl PkidCorrelator {
 /// State shared between the transport and its driver task.
 #[derive(Debug, Default)]
 struct Shared {
+    failure: Option<String>,
     correlator: PkidCorrelator,
     session_present: Option<bool>,
     pending_session: Option<bool>,
@@ -217,6 +218,9 @@ impl MqttKokonoeTransport {
 
 #[async_trait]
 impl KokonoeTransport for MqttKokonoeTransport {
+    fn failure_reason(&self) -> Option<String> {
+        lock(&self.shared).failure.clone()
+    }
     async fn connect(&mut self) -> Result<(), KokonoeTransportError> {
         if self.is_connected() {
             return Ok(());
@@ -244,12 +248,16 @@ impl KokonoeTransport for MqttKokonoeTransport {
         // Every usable broker, in failover order starting at `current`.
         let n = self.brokers.len();
         let mut candidates = Vec::with_capacity(n);
+        let mut cause = None;
         for step in 0..n {
             let index = (self.current + step) % n;
             let broker = &self.brokers[index];
             match self.mqtt_options(broker) {
                 Ok(options) => candidates.push((index, options)),
-                Err(err) => tracing::warn!(%broker, error = %err, "skipping broker"),
+                Err(err) => {
+                    cause = Some(format!("{broker}: {err}"));
+                    tracing::warn!(%broker, error = %err, "skipping broker");
+                }
             }
         }
 
@@ -302,6 +310,7 @@ impl KokonoeTransport for MqttKokonoeTransport {
                         lock(&self.shared).observer = observer;
                         {
                             let mut shared = lock(&self.shared);
+                            shared.failure = None;
                             shared.session_present = Some(ack.session_present);
                             shared.pending_session =
                                 Some(shared.pending_session.unwrap_or(true) && ack.session_present);
@@ -328,12 +337,15 @@ impl KokonoeTransport for MqttKokonoeTransport {
                         return Ok(());
                     }
                     Ok(Ok(other)) => {
+                        cause = Some(format!("{broker}: unexpected initial broker response"));
                         tracing::warn!(%broker, attempt, event = ?other, "unexpected first event");
                     }
                     Ok(Err(err)) => {
+                        cause = Some(format!("{broker}: {err}"));
                         tracing::warn!(%broker, attempt, error = %err, "broker refused connection");
                     }
                     Err(_elapsed) => {
+                        cause = Some(format!("{broker}: connection deadline elapsed"));
                         tracing::warn!(%broker, attempt, "broker connect timed out");
                     }
                 }
@@ -344,7 +356,10 @@ impl KokonoeTransport for MqttKokonoeTransport {
         if let Some(observer) = &lock(&self.shared).observer {
             observer.link(LinkState::Down);
         }
-        Err(KokonoeTransportError::AllBrokersUnreachable)
+        Err(cause.map_or(
+            KokonoeTransportError::AllBrokersUnreachable,
+            KokonoeTransportError::Connection,
+        ))
     }
 
     fn set_will(&mut self, topic: &str, payload: Vec<u8>) {
@@ -628,6 +643,7 @@ fn spawn_driver(
                 }
                 Ok(_) => {}
                 Err(err) => {
+                    lock(&shared).failure = Some(err.to_string());
                     if let Some(observer) = &lock(&shared).observer {
                         observer.link(LinkState::Down);
                     }
@@ -889,7 +905,7 @@ mod tests {
             .unwrap();
 
         let err = transport.connect().await.unwrap_err();
-        assert!(matches!(err, KokonoeTransportError::AllBrokersUnreachable));
+        assert!(matches!(err, KokonoeTransportError::Connection(_)));
         assert!(!transport.is_connected());
     }
 
@@ -915,7 +931,7 @@ mod tests {
             .unwrap();
 
         let err = transport.connect().await.unwrap_err();
-        assert!(matches!(err, KokonoeTransportError::AllBrokersUnreachable));
+        assert!(matches!(err, KokonoeTransportError::Connection(_)));
         assert!(!transport.is_connected());
     }
 

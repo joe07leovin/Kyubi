@@ -114,8 +114,14 @@ fn package_workspace_browse_uses_entry_host_preserves_edits_and_retains_omitted_
     // Semantic edits need an explicitly selected schema, independent of the source package.
     let schemas = config.parent().unwrap().join("review-schema");
     std::fs::create_dir(&schemas).unwrap();
-    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema/common.toml"), schemas.join("common.toml")).unwrap();
-    std::fs::write(schemas.join("review.toml"), r#"id='review'
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/schema/common.toml"),
+        schemas.join("common.toml"),
+    )
+    .unwrap();
+    std::fs::write(
+        schemas.join("review.toml"),
+        r#"id='review'
 extends=['common']
 [[columns]]
 name='signal'
@@ -133,12 +139,24 @@ always_visible=true
 enabled_for=[]
 required_always=false
 required_for=[]
-"#).unwrap();
-    let mut document: toml::Value = toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
-    document.as_table_mut().unwrap().insert("context".into(), toml::Value::Table(toml::Table::from_iter([
-        ("directory".into(), toml::Value::String(schemas.to_str().unwrap().into())),
-        ("packs".into(), toml::Value::Array(vec![toml::Value::String("review".into())])),
-    ])));
+"#,
+    )
+    .unwrap();
+    let mut document: toml::Value =
+        toml::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+    document.as_table_mut().unwrap().insert(
+        "context".into(),
+        toml::Value::Table(toml::Table::from_iter([
+            (
+                "directory".into(),
+                toml::Value::String(schemas.to_str().unwrap().into()),
+            ),
+            (
+                "packs".into(),
+                toml::Value::Array(vec![toml::Value::String("review".into())]),
+            ),
+        ])),
+    );
     std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
     let mut backend = Backend::new(&config, None).unwrap();
     assert_eq!(backend.connections().len(), 2);

@@ -319,6 +319,23 @@ mod tests {
 #[allow(clippy::unwrap_used)]
 mod windows_tests {
     #[test]
+    fn publication_and_permissions_work_beyond_legacy_path_limit() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut directory = temp.path().to_owned();
+        while directory.as_os_str().len() <= 260 {
+            directory = directory.join("disposable-long-path");
+        }
+        std::fs::create_dir_all(&directory).unwrap();
+        super::private_directory(&directory).unwrap();
+        let from = directory.join("temporary");
+        let to = directory.join("published");
+        std::fs::write(&from, b"sealed fixture").unwrap();
+        super::owner_only(&from).unwrap();
+        super::rename(&from, &to).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"sealed fixture");
+        assert!(!from.exists());
+    }
+    #[test]
     fn local_ntfs_detection_is_not_unknown() {
         let dir = tempfile::tempdir().unwrap();
         let kind = super::filesystem(dir.path()).unwrap();

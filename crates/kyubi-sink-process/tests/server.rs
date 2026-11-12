@@ -15,6 +15,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 #[derive(Default)]
 struct Native {
+    fail: bool,
     opened: bool,
     maintained: bool,
     closed: bool,
@@ -38,6 +39,11 @@ impl Backend for Native {
                 .is_some_and(|secret| secret.expose() == "PRIVATE-CREDENTIAL-CANARY")
         );
         self.opened = true;
+        if self.fail {
+            return Err(Error::Detail(
+                "broker rejected login PRIVATE-CREDENTIAL-CANARY\ncheck destination".into(),
+            ));
+        }
         Ok(())
     }
     async fn deliver(&mut self, _: Vec<Envelope>) -> Result<SeqId, Error> {
@@ -51,6 +57,36 @@ impl Backend for Native {
         self.closed = true;
         Ok(())
     }
+}
+
+#[tokio::test]
+async fn package_failure_preserves_cause_but_never_credential_or_control_characters() {
+    let policy: DeliveryPolicy = toml::from_str(kyubi_config::installed_sinks::DEFAULTS).unwrap();
+    let request = serde_json::json!({"version":1,"request_id":1,"operation":{
+        "op":"open","log":kyubi_core::testing::sample_log().to_string(),
+        "settings":{"adapter":"fixture","values":{"token":"fixture:token"}},
+        "mappings":[],"credentials":{"token":"PRIVATE-CREDENTIAL-CANARY"}
+    }});
+    let mut native = Native {
+        fail: true,
+        ..Native::default()
+    };
+    let mut output = vec![];
+    let input = format!("{request}\n");
+    assert!(
+        server::serve(input.as_bytes(), &mut output, &mut native, policy)
+            .await
+            .is_err()
+    );
+    let reply: Reply = serde_json::from_slice(&output).unwrap();
+    let Outcome::Rejected { reason } = reply.outcome else {
+        panic!("missing cause")
+    };
+    assert!(reason.contains("broker rejected login"));
+    assert!(reason.contains("[redacted]"));
+    assert!(!reason.contains("PRIVATE-CREDENTIAL-CANARY"));
+    assert!(!reason.chars().any(char::is_control));
+    assert!(native.closed);
 }
 
 #[tokio::test]

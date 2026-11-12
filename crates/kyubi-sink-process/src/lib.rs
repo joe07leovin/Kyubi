@@ -19,9 +19,12 @@ use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::io::AsyncWriteExt;
 
-/// Fixed diagnostics never contain package input, settings or destination exceptions.
+/// Diagnostics retain causes; private settings and credentials are never formatted.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// One-line, credential-redacted operation failure.
+    #[error("{0}")]
+    Detail(String),
     /// Child or pipe unavailable.
     #[error("delivery process connection closed")]
     Io,
@@ -37,6 +40,28 @@ pub enum Error {
     /// Resources could not be released.
     #[error("delivery resource shutdown failed")]
     Shutdown,
+}
+
+impl Error {
+    /// Retain an operating-system error together with the failed path.
+    pub fn io(path: &std::path::Path, error: impl std::fmt::Display) -> Self {
+        Self::Detail(format!("{}: {error}", path.display()).replace(['\r', '\n'], " "))
+    }
+    /// Retain a package-owned cause, removing resolved credentials before exposure.
+    pub fn destination(error: impl std::fmt::Display, secrets: &CredentialValues) -> Self {
+        let mut reason = error.to_string();
+        let mut values: Vec<_> = secrets.values().collect();
+        values.sort_by_key(|value| std::cmp::Reverse(value.expose().len()));
+        for secret in values {
+            reason = reason.replace(secret.expose(), "[redacted]");
+        }
+        Self::Detail(
+            reason
+                .chars()
+                .map(|ch| if ch.is_control() { ' ' } else { ch })
+                .collect(),
+        )
+    }
 }
 
 /// Private settings captured at activation, not fetched from ambient state by a child.
@@ -168,25 +193,28 @@ impl Host {
             if !root.is_absolute() {
                 return Err(Error::Protocol);
             }
-            let directory = root.join(log.genesis().to_string());
-            kyubi_fs::create_dir_durable(&directory).map_err(|_| Error::Io)?;
-            kyubi_fs::private_directory(&directory).map_err(|_| Error::Io)?;
+            let directory = kyubi_process::fingerprint_directory(&root, &log.genesis().to_string())
+                .map_err(|error| Error::io(&root, error))?;
             specification.environment.insert(
                 kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
                 directory.into_os_string(),
             );
         }
-        let permit = self.admission.acquire().map_err(|_| Error::Io)?;
-        let mut child = ManagedChild::spawn(&specification, permit).map_err(|_| Error::Io)?;
+        let permit = self
+            .admission
+            .acquire()
+            .map_err(|error| Error::io(&specification.executable, error))?;
+        let mut child = ManagedChild::spawn(&specification, permit)
+            .map_err(|error| Error::io(&specification.executable, error))?;
         let stdin = child
             .get()
-            .map_err(|_| Error::Io)?
+            .map_err(|error| Error::io(&specification.executable, error))?
             .stdin
             .take()
             .ok_or(Error::Io)?;
         let stdout = child
             .get()
-            .map_err(|_| Error::Io)?
+            .map_err(|error| Error::io(&specification.executable, error))?
             .stdout
             .take()
             .ok_or(Error::Io)?;
@@ -195,6 +223,8 @@ impl Host {
             stdin,
             input: framing::PrivateInput::new(stdout, self.configuration.policy.response_bytes),
             next: 1,
+            path: specification.executable,
+            secrets: self.configuration.credentials.clone(),
             policy: self.configuration.policy.clone(),
         })
     }
@@ -220,6 +250,8 @@ impl DeliveryFactory for Host {
     }
 }
 struct Session {
+    path: std::path::PathBuf,
+    secrets: CredentialValues,
     child: ManagedChild,
     stdin: tokio::process::ChildStdin,
     input: framing::PrivateInput<tokio::process::ChildStdout>,
@@ -259,9 +291,19 @@ impl Session {
         let reply = tokio::time::timeout(
             Duration::from_millis(self.policy.ack_timeout_ms.get()),
             async {
-                self.stdin.write_all(&bytes).await.map_err(|_| Error::Io)?;
-                self.stdin.flush().await.map_err(|_| Error::Io)?;
-                let frame = self.input.frame().await?;
+                self.stdin
+                    .write_all(&bytes)
+                    .await
+                    .map_err(|error| Error::io(&self.path, error))?;
+                self.stdin
+                    .flush()
+                    .await
+                    .map_err(|error| Error::io(&self.path, error))?;
+                let frame = self
+                    .input
+                    .frame()
+                    .await
+                    .map_err(|error| Error::io(&self.path, error))?;
                 if !framing::within_depth(frame, self.policy.json_depth.get()) {
                     return Err(Error::Protocol);
                 }
@@ -278,6 +320,7 @@ impl Session {
         self.next = self.next.checked_add(1).ok_or(Error::Protocol)?;
         match reply.outcome {
             Outcome::Failed {} => Err(Error::Destination),
+            Outcome::Rejected { reason } => Err(Error::destination(reason, &self.secrets)),
             outcome => Ok(outcome),
         }
     }
@@ -312,10 +355,16 @@ impl Delivery for Session {
         ) {
             return Err(Error::Protocol);
         }
-        self.stdin.shutdown().await.map_err(|_| Error::Io)?;
+        self.stdin
+            .shutdown()
+            .await
+            .map_err(|error| Error::io(&self.path, error))?;
         let status = tokio::time::timeout(
             Duration::from_millis(self.policy.ack_timeout_ms.get()),
-            self.child.get().map_err(|_| Error::Io)?.wait(),
+            self.child
+                .get()
+                .map_err(|error| Error::io(&self.path, error))?
+                .wait(),
         )
         .await
         .map_err(|_| Error::Timeout)?
@@ -364,6 +413,13 @@ impl ProcessSink {
         self.observer = Some(observer);
         self
     }
+    fn failed(&self, error: &Error) {
+        let reason = format!("down: {error}");
+        if let Some(observer) = &self.observer {
+            observer.failure(&reason);
+        }
+        eprintln!("{}: {reason}", self.destination);
+    }
     async fn finish(
         &mut self,
         log: &mut dyn LogReplay,
@@ -399,7 +455,7 @@ impl ProcessSink {
             self.position = self
                 .positions
                 .load(&self.destination, log.log())
-                .map_err(|_| Error::Io)?;
+                .map_err(|error| Error::Detail(error.to_string()))?;
             self.log = Some(log.log().clone());
             if self.position > log.head().map(|head| head.id()) {
                 self.position = None;
@@ -429,7 +485,7 @@ impl ProcessSink {
             let Some(next) = replay.next().await else {
                 break;
             };
-            let envelope = next.map_err(|_| Error::Io)?;
+            let envelope = next.map_err(|error| Error::Detail(error.to_string()))?;
             let id = envelope.id();
             if id != through.and_then(|id: SeqId| id.next().ok()).unwrap_or(from) {
                 return Err(Error::Protocol);
@@ -464,7 +520,7 @@ impl ProcessSink {
         }
         self.positions
             .save(&self.destination, log.log(), ack)
-            .map_err(|_| Error::Io)?;
+            .map_err(|error| Error::Detail(error.to_string()))?;
         self.position = Some(ack);
         if let Some(observer) = &self.observer {
             observer.delivered(Some(ack));
@@ -488,12 +544,18 @@ impl Sink for ProcessSink {
             .positions
             .load(&self.destination, log.log())
             .map_err(SinkError::Position)?;
+        if let Some(observer) = &self.observer {
+            observer.link(kyubi_core::operations::LinkState::Connecting);
+        }
         loop {
-            if let Some(observer) = &self.observer {
-                observer.link(kyubi_core::operations::LinkState::Connecting);
-            }
             let opened = tokio::select! { _=&mut shutdown=>return Ok(()), opened=self.factory.open(log.log())=>opened };
+            if let Err(error) = &opened {
+                self.failed(error);
+            }
             if let Ok(mut session) = opened {
+                if let Some(observer) = &self.observer {
+                    observer.link(kyubi_core::operations::LinkState::Up);
+                }
                 loop {
                     let (result, stopping) = {
                         let turn = tokio::time::timeout(
@@ -519,7 +581,14 @@ impl Sink for ProcessSink {
                         Ok(Ok(false)) => {
                             tokio::select! {_=&mut shutdown=>{return self.finish(log,&mut *session).await;},_=tokio::time::sleep(Duration::from_millis(self.policy.idle_ms.get()))=>{}}
                         }
-                        _ => break,
+                        Ok(Err(error)) => {
+                            self.failed(&error);
+                            break;
+                        }
+                        Err(_) => {
+                            self.failed(&Error::Timeout);
+                            break;
+                        }
                     }
                 }
             }

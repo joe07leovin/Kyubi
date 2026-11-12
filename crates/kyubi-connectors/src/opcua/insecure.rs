@@ -47,7 +47,14 @@ const LOCK_FILE: &str = ".kyubi-in-use";
 impl Insecure {
     /// Creates the folder, and the filter in front of the current subscriber.
     pub(super) fn new() -> std::io::Result<Self> {
-        let pki = tempfile::Builder::new().prefix(PREFIX).tempdir()?;
+        Self::new_in(temporary_root())
+    }
+
+    /// Use the host's explicit private directory without Win32 GetTempPath's
+    /// legacy length fallback. This also keeps the fixture independent of env mutation.
+    pub(super) fn new_in(root: PathBuf) -> std::io::Result<Self> {
+        let root = root.canonicalize()?;
+        let pki = tempfile::Builder::new().prefix(PREFIX).tempdir_in(root)?;
         let lock = File::create(pki.path().join(LOCK_FILE))?;
         lock.lock()?;
         let current = tracing::dispatcher::get_default(Dispatch::clone);
@@ -69,6 +76,14 @@ impl Insecure {
     }
 }
 
+// The process host supplies TMPDIR explicitly on every platform. Reading it
+// directly avoids Windows GetTempPath falling back when that path is long.
+fn temporary_root() -> PathBuf {
+    std::env::var_os("TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+}
+
 /// What [`remove_stale_insecure_folders`] did.
 #[derive(Debug, Default)]
 pub struct StaleFolders {
@@ -84,7 +99,7 @@ pub struct StaleFolders {
 /// whose lock file is held belongs to a live session and is kept, however
 /// old. Symbolic links and other files are never touched.
 pub fn remove_stale_insecure_folders(older_than: Duration) -> StaleFolders {
-    remove_stale_in(&std::env::temp_dir(), older_than, SystemTime::now())
+    remove_stale_in(&temporary_root(), older_than, SystemTime::now())
 }
 
 fn remove_stale_in(temp: &Path, older_than: Duration, now: SystemTime) -> StaleFolders {

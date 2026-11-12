@@ -237,8 +237,10 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         if !self.directory.is_absolute() {
             return Err(Error::Protocol);
         }
-        kyubi_fs::create_dir_durable(&self.directory).map_err(|_| Error::Io)?;
-        kyubi_fs::private_directory(&self.directory).map_err(|_| Error::Io)?;
+        kyubi_fs::create_dir_durable(&self.directory)
+            .map_err(|error| Error::io(&self.directory, error))?;
+        kyubi_fs::private_directory(&self.directory)
+            .map_err(|error| Error::io(&self.directory, error))?;
         self.cache_records = settings
             .values
             .get("cache_records")
@@ -288,7 +290,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     Ok(file) => serde_json::from_reader(file.take(self.cache_bytes))
                         .map_err(|_| Error::Protocol)?,
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
-                    Err(_) => return Err(Error::Io),
+                    Err(error) => return Err(Error::io(&previous_path, error)),
                 };
                 let clears: Vec<_> = previous
                     .into_iter()
@@ -308,7 +310,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     .transport_mut()
                     .connect()
                     .await
-                    .map_err(|_| Error::Destination)?;
+                    .map_err(|error| Error::Detail(error.to_string()))?;
                 if !publisher.clear(&clears, config.ack_timeout).await {
                     return Err(Error::Destination);
                 }
@@ -334,16 +336,20 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 )
                 .map_err(|_| Error::Protocol)?;
                 let map = SparkplugMap::build(group, node, points).map_err(|_| Error::Protocol)?;
-                Publisher::Sparkplug(Box::new(
-                    SparkplugPublisher::open(
-                        transport,
-                        SparkplugFace::new(log.clone(), map, None),
-                        position,
-                        log,
-                        config,
-                    )
-                    .map_err(|_| Error::Protocol)?,
-                ))
+                let mut publisher = SparkplugPublisher::open(
+                    transport,
+                    SparkplugFace::new(log.clone(), map, None),
+                    position,
+                    log,
+                    config,
+                )
+                .map_err(|_| Error::Protocol)?;
+                publisher
+                    .transport_mut()
+                    .connect()
+                    .await
+                    .map_err(|error| Error::Detail(error.to_string()))?;
+                Publisher::Sparkplug(Box::new(publisher))
             }
         });
         Ok(())
@@ -374,6 +380,13 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                             p.persisted()
                         }
                     };
+                    let cause = match publisher {
+                        Publisher::Json(p) => p.transport().failure_reason(),
+                        Publisher::Sparkplug(p) => p.transport().failure_reason(),
+                    };
+                    if let Some(cause) = cause {
+                        return Err(Error::Detail(cause));
+                    }
                     if position >= Some(through) {
                         return Ok::<_, Error>(());
                     }
@@ -391,6 +404,13 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         match publisher {
             Publisher::Json(p) => p.turn(evidence).await,
             Publisher::Sparkplug(p) => p.turn(evidence).await,
+        }
+        let cause = match publisher {
+            Publisher::Json(p) => p.transport().failure_reason(),
+            Publisher::Sparkplug(p) => p.transport().failure_reason(),
+        };
+        if let Some(cause) = cause {
+            return Err(Error::Detail(cause));
         }
         Ok(())
     }
@@ -413,11 +433,15 @@ impl<T: KokonoeTransport> Backend for Package<T> {
 }
 fn atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     let temporary = path.with_extension("next");
-    let mut file = std::fs::File::create(&temporary).map_err(|_| Error::Io)?;
-    file.write_all(bytes).map_err(|_| Error::Io)?;
-    file.sync_all().map_err(|_| Error::Io)?;
-    kyubi_fs::rename(&temporary, path).map_err(|_| Error::Io)?;
-    kyubi_fs::sync_dir(path.parent().ok_or(Error::Protocol)?).map_err(|_| Error::Io)
+    let mut file =
+        std::fs::File::create(&temporary).map_err(|error| Error::io(&temporary, error))?;
+    file.write_all(bytes)
+        .map_err(|error| Error::io(&temporary, error))?;
+    file.sync_all()
+        .map_err(|error| Error::io(&temporary, error))?;
+    kyubi_fs::rename(&temporary, path).map_err(|error| Error::io(path, error))?;
+    kyubi_fs::sync_dir(path.parent().ok_or(Error::Protocol)?)
+        .map_err(|error| Error::io(path, error))
 }
 
 #[derive(serde::Deserialize)]

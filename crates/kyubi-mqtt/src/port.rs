@@ -5,6 +5,9 @@ use kyubi_core::AdapterError;
 /// Failure of a [`KokonoeTransport`](crate::KokonoeTransport) (ADR 0018).
 #[derive(Debug, thiserror::Error)]
 pub enum KokonoeTransportError {
+    /// Last broker-owned connection cause; exposed only through a redacted package reply.
+    #[error("{0}")]
+    Connection(String),
     /// The adapter's broker failover list is empty.
     #[error("no broker configured")]
     NoBrokers,
@@ -42,6 +45,10 @@ pub enum KokonoeTransportError {
 /// M6** (README M6 row).
 #[async_trait]
 pub trait KokonoeTransport: Send {
+    /// Latest transport failure for the private, credential-redacted package reply.
+    fn failure_reason(&self) -> Option<String> {
+        None
+    }
     /// Connects, trying each broker in the adapter's failover list in
     /// order, moving to the next after the adapter's configured number of
     /// consecutive failures. Fails only once every broker has failed.
