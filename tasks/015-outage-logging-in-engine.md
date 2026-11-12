@@ -1,5 +1,5 @@
 # 015 — Outage logging is the engine's job: one gap per point, one heartbeat per source
-Status: BUILT
+Status: REDO
 
 ## Brief
 Goal: owner decision 2026-11-12 (CHANGELOG.md). An outage must not make the log grow without
@@ -48,3 +48,16 @@ Check output: Final Java 21 + Docker smoke: 14 PASS, 0 SKIP, 0 FAIL; both path d
 Problems: Windows/simulators only; applied dev source candidates need outage_heartbeat_ms. User state, context packs and WAL framing unchanged.
 
 ## Review
+Verdict: REDO (r1). Commit 907dbd4. fmt, clippy, 910 tests and adapter_agnostic pass here. Smoke not
+re-run: fix 1 is a silent-loss bug the smoke cannot see, so the verdict does not depend on it.
+Fixes:
+1. Silent loss after a partial recovery. outage.rs keeps the outage open until every channel
+   returns, and `loss()` seals nothing while it is open (its own test asserts this, lines 196-206).
+   One point that never comes back (deleted tag, bad address) leaves the source "still down" for
+   ever, and every later outage seals no gap for the channels that had returned. Brief step 3: the
+   source is recovered on the first good reading after the loss (seal Recovered, heartbeats stop);
+   channels not yet back keep their one open gap and get no further record. A later loss is a new
+   outage: one gap for every channel not already open. Test: 1000 channels, one never returns,
+   second outage seals exactly 999 gaps; no heartbeat between the outages; status shows up.
+2. Brief step 7: the shared contract suite (kyubi-source-process/src/conformance.rs) has no outage
+   step; only a fixture session test does. Add it there so every installed package runs it.
