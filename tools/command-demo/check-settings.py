@@ -88,7 +88,7 @@ def check(out, image, binary):
         if container and re.fullmatch(r"[0-9a-f]{64}", container):
             logs = subprocess.run(["docker", "logs", container], capture_output=True, check=False)
             (out / "broker.log").write_bytes(logs.stdout + logs.stderr)
-            subprocess.run(["docker", "rm", "-f", container], capture_output=True, check=False)
+            subprocess.run(["docker", "rm", "-f", "-v", container], capture_output=True, check=False)
 
 
 if __name__ == "__main__":

@@ -13,10 +13,8 @@ import signal
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import tomllib
-import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY = tomllib.loads(Path(__file__).with_name("settings.toml").read_text())
@@ -26,6 +24,7 @@ BUILT = set()
 PREBUILT = False
 BATCH = []
 BATCH_COMMAND = None
+STORAGE = runpy.run_path(str(Path(__file__).with_name("storage.py")))
 
 
 class Skip(Exception):
@@ -376,10 +375,19 @@ def execute(case, shape, variables):
                     (Path(variables["work"])/"delivery-evidence.json").write_text(json.dumps(evidence),encoding="utf-8")
         check_failures(case, variables, cli, owned, environment)
     finally:
+        errors = []
         for child in reversed(owned):
-            child.stop()
+            try:
+                child.stop()
+            except Exception as error:
+                errors.append(str(error))
         for argv in reversed(cleanup):
-            command(argv)
+            try:
+                command(argv)
+            except Exception as error:
+                errors.append(str(error))
+        if errors:
+            raise RuntimeError("Fixture cleanup failed: " + "; ".join(errors))
 
 
 def exercise_outages(simulations, cli, owned, collector):
@@ -472,6 +480,8 @@ def main():
     parser.add_argument("--no-build", action="store_true", help="Use artifacts already built by the scoped gate")
     parser.add_argument("--build-only", action="store_true", help="Build declared artifacts before starting external services")
     args = parser.parse_args()
+    STORAGE["expire"](POLICY["evidence_retention_seconds"])
+    command([sys.executable, str(ROOT / "tools/trim_build.py")], timeout=POLICY["build_seconds"])
     PREBUILT = args.no_build
     variables = dict(root=ROOT, python=sys.executable, suffix=".exe" if os.name == "nt" else "",
                      binary=str(args.binary.resolve()))
@@ -491,21 +501,26 @@ def main():
         found = True
         for shape in ("short", "deep"):
             # Keep failed disposable evidence for diagnosis. Only owned processes stop.
-            work = Path(tempfile.mkdtemp(prefix="kyubi-smoke-"))
-            current = dict(variables, work=work, owner="kyubi-smoke-" + uuid.uuid4().hex)
-            with socket.socket() as listener:
-                listener.bind(("127.0.0.1", 0))
-                current["port"] = listener.getsockname()[1]
+            evidence = STORAGE["Evidence"]()
+            work = evidence.path
+            current = dict(variables, work=work, owner=evidence.owner)
             try:
+                with socket.socket() as listener:
+                    listener.bind(("127.0.0.1", 0))
+                    current["port"] = listener.getsockname()[1]
                 execute(case, shape, current)
+                evidence.finish(True)
                 print(f"PASS {case['id']}/{shape}", flush=True)
             except Skip as error:
                 reason = " ".join(str(error).splitlines())
+                evidence.finish(True)
                 print(f"SKIP {case['id']}/{shape}: {reason}", flush=True)
             except Exception as error:
                 failures += 1
                 reason = str(error).replace("\n", " ").replace("\r", " ")
                 print(f"FAIL {case['id']}/{shape}: {reason}; evidence {work}", flush=True)
+            finally:
+                evidence.finish(False)
     if not found:
         parser.error("no matching declared cases")
     return int(failures != 0)

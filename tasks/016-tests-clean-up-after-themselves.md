@@ -1,5 +1,5 @@
 # 016 — Tests and builds clean up after themselves
-Status: BRIEF
+Status: BUILT
 
 Order (owner decision 2026-11-12): this goes before the 015 fixes. 015 stays REDO and is the
 current task again as soon as this one is DONE.
@@ -37,5 +37,14 @@ Check (rules.md env vars; build first, start Docker only for the smoke):
   `cargo build` recompiles no third-party crate
 
 ## Result
+Commit: `task-016-cleanup` (this task commit).
+Changed: Every explicit fixture-container removal now includes anonymous volumes; ownership names/labels remain mandatory, with no prune and no named-volume removal.
+Changed: Successful smoke/rehearsal temp folders are removed after teardown; failures print and retain evidence. Smoke leftovers expire by workspace marker, age and inactive lease; Windows deep paths and links/junctions are handled safely.
+Changed: tools/trim_build.py runs standalone and at smoke startup; Cargo profile locks protect active builds, only stale workspace artifacts/hard-linked public outputs are trimmed, and dependency caches stay intact. Limits/retention live in settings.toml.
+Check output: cargo fmt --check; kyubi-connectors and kyubi-bin all-targets Clippy -D warnings PASS; 238 connector tests PASS (Docker disabled for the Rust gate).
+Check output: 16 Python safety/runner tests PASS, including real Docker anonymous-volume cleanup and foreign container/volume survival, foreign folders, active leases, deep paths and junction refusal. Changed Python entry points compile; empty target reports zero.
+Check output: Standalone above-limit target trim finished below the 32 GiB limit; the next aggregate smoke build reused 454 artifacts with zero third-party rebuilds. Evidence: %TEMP%/kyubi-016-trim*.log and kyubi-016-build.{log,jsonl}.
+Check output: Two Java/Docker smoke runs: 14 PASS, 0 SKIP, 0 FAIL each; volumes 33 -> 33 -> 33, kyubi-* temp folders 227 -> 227 -> 227. Evidence: %TEMP%/kyubi-016-final-smoke-{1,2}.log and kyubi-016-final-counts-{1,2}.json.
+Problems: Unmarked legacy folders are preserved. Windows exercised; Linux/macOS and separate legacy rehearsal bodies were not rerun. User data, demo state, engine/adapter code and 015 fixes untouched.
 
 ## Review

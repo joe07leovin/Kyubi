@@ -10,3 +10,6 @@ collector_ready_line = "Running; stop with"
 
 outage_seconds = 4
 outage_heartbeat_ms = 500
+evidence_retention_seconds = 86400
+build_stale_seconds = 86400
+build_limit_bytes = 34359738368

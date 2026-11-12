@@ -238,4 +238,11 @@ if __name__ == "__main__":
     out = args.out.resolve() if args.out else Path(tempfile.mkdtemp(prefix="kyubi-batch-rehearsal-"))
     if args.out:
         out.mkdir(parents=True, exist_ok=False)
-    print(json.dumps(run(args.bin.resolve(), out), indent=2))
+    try:
+        print(json.dumps(run(args.bin.resolve(), out), indent=2))
+    except BaseException:
+        print("Failed rehearsal evidence: " + str(out), file=sys.stderr)
+        raise
+    else:
+        if not args.out:
+            shutil.rmtree(out)

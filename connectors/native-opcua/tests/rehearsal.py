@@ -6,6 +6,7 @@ The simulator is read-only to the client; only its own update loop changes value
 import argparse
 import asyncio
 import json
+import runpy
 import os
 from pathlib import Path
 import queue
@@ -125,75 +126,74 @@ async def serve(directory):
 
 
 def rehearse(root):
-    directory = Path(tempfile.mkdtemp(prefix="kyubi-003-native-cli-"))
-    env = os.environ.copy()
-    env["XDG_CONFIG_HOME"] = str(directory / "profile")
-    binary = root / "target/debug/kyubi.exe"
-    config = directory / "channels.toml"
-    config.write_text('[edge]\nid="native-package-fixture"\nstate_dir=' + json.dumps(str(directory / "state")) + '\nlog_dir=' + json.dumps(str(directory / "raw")) + '\n', encoding="utf-8")
-    package = directory / "package"
-    packaged = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "connectors/native-opcua/package.ps1"), "-Executable", str(root / "target/debug/kyubi-opcua-adapter.exe"), "-Output", str(package)], capture_output=True, timeout=30)
-    if packaged.returncode:
-        raise RuntimeError("Packaging failed: " + packaged.stderr.decode(errors="replace"))
+    with runpy.run_path(str(root / "tools/smoke/storage.py"))["temporary_evidence"]("kyubi-003-native-cli-") as directory:
+        env = os.environ.copy()
+        env["XDG_CONFIG_HOME"] = str(directory / "profile")
+        binary = root / "target/debug/kyubi.exe"
+        config = directory / "channels.toml"
+        config.write_text('[edge]\nid="native-package-fixture"\nstate_dir=' + json.dumps(str(directory / "state")) + '\nlog_dir=' + json.dumps(str(directory / "raw")) + '\n', encoding="utf-8")
+        package = directory / "package"
+        packaged = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(root / "connectors/native-opcua/package.ps1"), "-Executable", str(root / "target/debug/kyubi-opcua-adapter.exe"), "-Output", str(package)], capture_output=True, timeout=30)
+        if packaged.returncode:
+            raise RuntimeError("Packaging failed: " + packaged.stderr.decode(errors="replace"))
 
-    def cli(*arguments):
-        result = subprocess.run([str(binary), "--config", str(config), *map(str, arguments)], capture_output=True, env=env, timeout=60)
-        if result.returncode:
-            raise RuntimeError(f"{arguments[0]} failed: {result.stderr.decode(errors='replace')}")
-        return result.stdout.decode(errors="replace")
+        def cli(*arguments):
+            result = subprocess.run([str(binary), "--config", str(config), *map(str, arguments)], capture_output=True, env=env, timeout=60)
+            if result.returncode:
+                raise RuntimeError(f"{arguments[0]} failed: {result.stderr.decode(errors='replace')}")
+            return result.stdout.decode(errors="replace")
 
-    with (directory / "server.log").open("wb") as output:
-        server = subprocess.Popen([sys.executable, __file__, "--serve", str(directory)], stdout=output, stderr=subprocess.STDOUT)
-        try:
-            deadline = time.monotonic() + 30
-            while not (directory / "ready.json").exists():
-                if server.poll() is not None or time.monotonic() > deadline:
-                    raise RuntimeError("Disposable simulator failed; see " + str(directory / "server.log"))
-                time.sleep(0.1)
-            ready = json.loads((directory / "ready.json").read_text())
-            review = json.loads(cli("adapters", "review", package, "--json"))
-            cli("adapters", "install", package, "--confirm", review["review"], "--trust-code")
-            candidate = directory / "source.toml"
-            cli("connections", "template", candidate, "--adapter", "kyubi-opcua-native", "--version", "0.1.0", "--id", "native-plc")
-            text = candidate.read_text(encoding="utf-8")
-            text = text.replace('endpoint = ""', 'endpoint = ' + json.dumps(ready["endpoint"]))
-            text = text.replace('browse_root = "i=85"', 'browse_root = ' + json.dumps(ready["browse_root"]))
-            text = text.replace('security_mode = "sign_and_encrypt"', 'security_mode = "none"').replace('acknowledge_insecure = "false"', 'acknowledge_insecure = "true"')
-            channel = '{protocol={namespace="opcua"},address=' + json.dumps(ready["address"]) + ',encoding="u64be",settings={sampling_interval_ms="",queue_size=""}}'
-            text = text.replace("channels = []", "channels = [" + channel + "]")
-            candidate.write_text(text, encoding="utf-8")
-            discovery = cli("connections", "discover", candidate, "--id", "native-plc")
-            (directory / "discovery.log").write_text(discovery, encoding="utf-8")
-            assert ready["address"] in discovery, discovery
-            assert "incomplete snapshot" not in discovery, discovery
-            cli("connections", "test", candidate)
-            review = cli("connections", "review", candidate)
-            digest = next(line.removeprefix("Review digest: ") for line in review.splitlines() if line.startswith("Review digest: "))
-            cli("connections", "apply", candidate, "--confirm", digest)
-            startup = subprocess.STARTUPINFO()
-            startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
-            startup.wShowWindow = subprocess.SW_HIDE
-            prefix = directory / "run"
-            result = subprocess.run([str(Path(tempfile.gettempdir()) / "kyubi-003-console.exe"), str(binary), str(config), str(prefix), "-", "15000"], env=env, creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup, timeout=45)
-            assert result.returncode == 0, prefix.with_suffix(".err").read_text()
-            records = cli("read", "--last", "100", "--json")
-            readings = [json.loads(line) for line in records.splitlines() if line.startswith("{") and json.loads(line).get("kind") == "reading"]
-            assert readings, records
-            assert all(row["plc_tag"].startswith("native-plc ") for row in readings), readings
-            verified = cli("verify")
-            assert "Hash chain: OK" in verified, verified
-            (directory / "verify.log").write_text(verified, encoding="utf-8")
-            (directory / "read.jsonl").write_text(records, encoding="utf-8")
-            independent_history(package, directory, tomllib.loads(text)["source"][0])
-            print(f"PASS native executable package install/discover/test/apply/run; {len(readings)} sealed readings; independent WAL verification")
-        finally:
-            (directory / "stop").touch()
+        with (directory / "server.log").open("wb") as output:
+            server = subprocess.Popen([sys.executable, __file__, "--serve", str(directory)], stdout=output, stderr=subprocess.STDOUT)
             try:
-                server.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                server.terminate()  # Only this disposable simulator child.
-                server.wait(timeout=10)
-            print("Fixture:", directory, flush=True)
+                deadline = time.monotonic() + 30
+                while not (directory / "ready.json").exists():
+                    if server.poll() is not None or time.monotonic() > deadline:
+                        raise RuntimeError("Disposable simulator failed; see " + str(directory / "server.log"))
+                    time.sleep(0.1)
+                ready = json.loads((directory / "ready.json").read_text())
+                review = json.loads(cli("adapters", "review", package, "--json"))
+                cli("adapters", "install", package, "--confirm", review["review"], "--trust-code")
+                candidate = directory / "source.toml"
+                cli("connections", "template", candidate, "--adapter", "kyubi-opcua-native", "--version", "0.1.0", "--id", "native-plc")
+                text = candidate.read_text(encoding="utf-8")
+                text = text.replace('endpoint = ""', 'endpoint = ' + json.dumps(ready["endpoint"]))
+                text = text.replace('browse_root = "i=85"', 'browse_root = ' + json.dumps(ready["browse_root"]))
+                text = text.replace('security_mode = "sign_and_encrypt"', 'security_mode = "none"').replace('acknowledge_insecure = "false"', 'acknowledge_insecure = "true"')
+                channel = '{protocol={namespace="opcua"},address=' + json.dumps(ready["address"]) + ',encoding="u64be",settings={sampling_interval_ms="",queue_size=""}}'
+                text = text.replace("channels = []", "channels = [" + channel + "]")
+                candidate.write_text(text, encoding="utf-8")
+                discovery = cli("connections", "discover", candidate, "--id", "native-plc")
+                (directory / "discovery.log").write_text(discovery, encoding="utf-8")
+                assert ready["address"] in discovery, discovery
+                assert "incomplete snapshot" not in discovery, discovery
+                cli("connections", "test", candidate)
+                review = cli("connections", "review", candidate)
+                digest = next(line.removeprefix("Review digest: ") for line in review.splitlines() if line.startswith("Review digest: "))
+                cli("connections", "apply", candidate, "--confirm", digest)
+                startup = subprocess.STARTUPINFO()
+                startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+                startup.wShowWindow = subprocess.SW_HIDE
+                prefix = directory / "run"
+                result = subprocess.run([str(Path(tempfile.gettempdir()) / "kyubi-003-console.exe"), str(binary), str(config), str(prefix), "-", "15000"], env=env, creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup, timeout=45)
+                assert result.returncode == 0, prefix.with_suffix(".err").read_text()
+                records = cli("read", "--last", "100", "--json")
+                readings = [json.loads(line) for line in records.splitlines() if line.startswith("{") and json.loads(line).get("kind") == "reading"]
+                assert readings, records
+                assert all(row["plc_tag"].startswith("native-plc ") for row in readings), readings
+                verified = cli("verify")
+                assert "Hash chain: OK" in verified, verified
+                (directory / "verify.log").write_text(verified, encoding="utf-8")
+                (directory / "read.jsonl").write_text(records, encoding="utf-8")
+                independent_history(package, directory, tomllib.loads(text)["source"][0])
+                print(f"PASS native executable package install/discover/test/apply/run; {len(readings)} sealed readings; independent WAL verification")
+            finally:
+                (directory / "stop").touch()
+                try:
+                    server.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    server.terminate()  # Only this disposable simulator child.
+                    server.wait(timeout=10)
 
 
 if __name__ == "__main__":

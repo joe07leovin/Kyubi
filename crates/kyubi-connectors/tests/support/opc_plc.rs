@@ -337,7 +337,7 @@ fn remove_orphans() {
         if !alive {
             eprintln!("removing orphaned opc-plc container {id} (process {pid} is gone)");
             let _ = Command::new("docker")
-                .args(["rm", "--force", id])
+                .args(["rm", "--force", "--volumes", id])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status();
@@ -353,7 +353,7 @@ fn start_reaper(label: &str) -> (Child, ChildStdin) {
             "-c",
             r#"trap '' INT TERM HUP
 cat >/dev/null
-docker ps --all --quiet --filter "label=$1" | xargs docker rm --force >/dev/null 2>&1"#,
+docker ps --all --quiet --filter "label=$1" | xargs docker rm --force --volumes >/dev/null 2>&1"#,
             "kyubi-opc-plc-reaper",
             label,
         ])
@@ -377,7 +377,7 @@ fn start_watcher(owner: u32, name: &str) -> Child {
             "-c",
             r#"trap '' INT TERM HUP
 while ps -p "$1" >/dev/null 2>&1; do sleep 1; done
-docker rm --force "$2" >/dev/null 2>&1"#,
+docker rm --force --volumes "$2" >/dev/null 2>&1"#,
             "kyubi-opc-plc-watcher",
             &owner.to_string(),
             name,

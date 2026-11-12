@@ -49,9 +49,16 @@ def load_proto():
         cmd = ["protoc", f"--python_out={out}", f"--proto_path={HERE}", "sparkplug_b.proto"]
     else:
         cmd = [sys.executable, "-m", "grpc_tools.protoc", f"--python_out={out}", f"-I{HERE}", "sparkplug_b.proto"]
-    subprocess.run(cmd, check=True)
-    sys.path.insert(0, out)
-    import sparkplug_b_pb2  # noqa: E402  (generated above)
+    try:
+        subprocess.run(cmd, check=True)
+        sys.path.insert(0, out)
+        import sparkplug_b_pb2  # noqa: E402  (generated above)
+    except BaseException:
+        print("Failed decoder evidence: " + out, file=sys.stderr)
+        raise
+    else:
+        sys.path.remove(out)
+        shutil.rmtree(out)
 
     return sparkplug_b_pb2
 

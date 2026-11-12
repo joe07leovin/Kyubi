@@ -6,6 +6,7 @@ import http.server
 import json
 import os
 import signal
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -107,6 +108,7 @@ def launch(prefix, secret, profile, duration):
     threading.Thread(target=stop, daemon=True).start()
     return child
 
+passed = False
 try:
     package = fixture / "package"
     package.mkdir()
@@ -230,7 +232,7 @@ bytes={len(raw)}
             data = path.read_bytes()
             assert first.encode() not in data and rotated.encode() not in data, "Credential canary leaked into fixture evidence"
     print("PASS credential-aware CLI apply/reopen/run/reconnect/rotation/restart, native ingress authorization/durable duplicate receipt, WAL verification and canary scan")
-    print("Fixture:", fixture)
+    passed = True
 finally:
     if active is not None and active.poll() is None:
         if os.name == "nt":
@@ -241,3 +243,7 @@ finally:
     server.shutdown()
     server.server_close()
     thread.join(timeout=5)
+    if passed:
+        shutil.rmtree(fixture)
+    else:
+        print("Failed credential workflow evidence:", fixture)

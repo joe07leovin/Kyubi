@@ -12,4 +12,4 @@ if result.returncode:
 containers = json.loads(result.stdout)
 if len(containers) != 1 or containers[0].get("Config", {}).get("Labels", {}).get("kyubi.smoke") != owner:
     raise RuntimeError("refusing cleanup: fixture ownership label does not match")
-subprocess.run(["docker", "rm", "-f", owner], check=True, capture_output=True, timeout=30)
+subprocess.run(["docker", "rm", "-f", "-v", owner], check=True, capture_output=True, timeout=30)
