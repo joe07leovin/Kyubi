@@ -1,0 +1,11 @@
+{"version":1,"fields":[
+ {"from":"/href","to":"/id","required":true,"kind":"string","pattern":"^https?://[^/?#]+(/[^/?#]+)*/oslc/os/mxapiasset/[^/?#]+$"},
+ {"from":"/_rowstamp","to":"/rowstamp","required":true,"kind":"string","pattern":"^[0-9]+$"},
+ {"from":"/assetnum","to":"/key/assetnum","required":true,"kind":"string"},
+ {"from":"/siteid","to":"/key/siteid","required":true,"kind":"string"},
+ {"from":"/description","to":"/description","required":false,"kind":"string"},
+ {"from":"/location","to":"/location","required":false,"kind":"string"},
+ {"from":"/status","to":"/status","required":false,"kind":"string"},
+ {"from":"/status_description","to":"/status_description","required":false,"kind":"string"},
+ {"from":"/changedate","to":"/changedate","required":false,"kind":"string","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}$"}
+]}
