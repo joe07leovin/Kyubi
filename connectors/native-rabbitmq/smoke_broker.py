@@ -28,7 +28,10 @@ if sys.argv[1:] == ['--prepare']:
     raise SystemExit(0)
 
 owner, port, receipts = sys.argv[1:]
-config = HERE / POLICY['config']
+# RabbitMQ's config parser refuses CR line ends, and a Windows checkout may turn the
+# repository file into CRLF: mount an LF-only copy from this run's own folder.
+config = Path(receipts).resolve().parent / 'rabbitmq-smoke.conf'
+config.write_text((HERE / POLICY['config']).read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
 print('Starting owned broker ' + owner, flush=True)
 run('docker', 'run', '--pull', 'never', '-d', '--name', owner, '--label', f'kyubi.smoke={owner}',
     '--memory', POLICY['memory'], '--cpus', POLICY['cpus'],
@@ -41,6 +44,13 @@ while True:
             timeout=POLICY['probe_seconds'])
         break
     except (RuntimeError, subprocess.TimeoutExpired):
+        state = subprocess.run(['docker', 'container', 'inspect', '-f', '{{.State.Running}}', owner],
+                               capture_output=True, text=True, timeout=POLICY['command_seconds'])
+        if state.stdout.strip() != 'true':
+            # The broker stopped by itself: show why instead of waiting for the deadline.
+            print(subprocess.run(['docker', 'logs', owner], capture_output=True, text=True,
+                                 timeout=POLICY['command_seconds']).stdout, file=sys.stderr, flush=True)
+            raise RuntimeError('owned broker stopped during startup; its log is above')
         if time.monotonic() > deadline:
             print(run('docker', 'logs', owner), file=sys.stderr, flush=True)
             raise
