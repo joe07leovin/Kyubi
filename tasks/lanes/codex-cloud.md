@@ -118,3 +118,23 @@ Fixes before merge:
    (`env:KYUBI_SQL_IN_USER`), a third name beside the batch 1 ones. Cases must run unaided.
 Not run: the SQL in real-server cases (they depend on 1 and 4; the SQL Server one also on batch
 1 fix 1). Batch 2 cannot merge before batch 1.
+
+### Batch 3 — reviewed 2026-11-13 on the laptop: REDO, not merged (branch at 8bc7a90)
+Passed here: fmt; clippy on the six crates; 19 tests (wire probes and unit tests); loopback
+smoke at both depths for Mitsubishi MC, MTConnect, BACnet and DNP3. Every file is inside the
+lane's folders.
+Fixes before merge:
+1. The shared source contract fails for all five in `cargo test`:
+   `installed_shared_source_contract` panics at crates/kyubi-plant-source/src/qualification.rs:84
+   (no "READY" line). Likely cause, the same in batch 2: the harness calls `canonicalize()` on the
+   repository root, which on Windows gives a `\?\` path, and then joins it with forward
+   slashes for the simulator script; that path is not valid there.
+2. This is the third copy of an install-and-qualify harness in this lane (kyubi-sql-sink,
+   kyubi-plant-source) beside 018's shared helper. One helper, the existing one in
+   kyubi-source-process (rules.md 11). Fix it once for batches 2 and 3.
+3. SNMP fails the smoke run's shared contract at both depths: "Reference package could not be
+   resolved", after first needing a hand-set `KYUBI_SNMP_COMMUNITY`. Cases must run unaided
+   (batch 1 fix 2) and this one must PASS.
+Not run: the real snmpd and MTConnect agent cases in Docker (after the fixes). Not checked
+yet: how much of each protocol is implemented against what the README claims; none of the
+five has met real equipment.
