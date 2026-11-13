@@ -1,5 +1,5 @@
-# Lane: Claude cloud
-Branch: `lane/claude-cloud-batch-1`
+# Lane: messaging and business
+Branch: `adapters/messaging`
 
 ## Batch 1 — messaging out and in (WANT 2a3b and "Ships with")
 Status: BRIEF
@@ -28,7 +28,7 @@ Could not run here:
 
 ## Batch 2 — more out, and the batch 1 brokers in (owner decision 2026-11-13: keep going)
 Status: WAITING (starts when batch 1 is BUILT and its pull request is open)
-Branch: `lane/claude-cloud-batch-2`, made from the batch 1 branch so its code can be reused;
+Branch: `adapters/messaging-and-files`, made from the batch 1 branch so its code can be reused;
 its own pull request. Same rules as batch 1.
 1-3 are destinations on the sink contract; 4-5 are sources on the source contract.
 Shared crate allowed: one per broker family if the in and out packages of NATS or of RabbitMQ
@@ -53,7 +53,7 @@ Could not run here:
 ## Batch 3 — business systems in (WANT 2a3a6b; owner request 2026-11-13)
 Status: WAITING (starts only when main-lane task 020 is DONE on main: it supplies the
 `template-business` package and the shared business suite; do not start from anything older)
-Branch: `lane/claude-cloud-batch-3`, made from main at that point. Read-only adapters; no work
+Branch: `adapters/business-systems-in`, made from main at that point. Read-only adapters; no work
 orders or other writes. Each is a copy of `template-business` and passes the shared business
 suite unchanged, including every field-mismatch case.
 The first one is the fix the owner asked for: openMAINT stops depending on the old Python

@@ -1,5 +1,5 @@
-# Lane: Codex cloud
-Branch: `lane/codex-cloud-batch-1`
+# Lane: data and plant
+Branch: `adapters/databases-out`
 
 ## Batch 1 — databases out (WANT 2a3a7)
 Status: BRIEF
@@ -26,7 +26,7 @@ the idempotent key, table set-up); the SQL dialect and driver stay in each packa
 Could not run here:
 
 ## Batch 2 — three more ways in (owner decision 2026-11-13: ten in, ten out)
-Status: WAITING (starts when batch 1 is BUILT; branch `lane/codex-cloud-batch-2`)
+Status: WAITING (starts when batch 1 is BUILT; branch `adapters/sql-rest-csv-in`)
 All three are sources on the source contract, polled. Every poll that fails is reported as
 loss; a row or line is read once (keep the position the way the templates do); values keep
 the time the far side gives them where it gives one. Read-only: never write to the far side.
@@ -46,7 +46,7 @@ Could not run here:
 
 ## Batch 3 — plant protocols in (WANT "Target, In, plant"; owner decision 2026-11-13)
 Status: BRIEF
-Branch: `lane/codex-cloud-batch-3`, made from origin/main (it needs nothing from batches 1-2).
+Branch: `adapters/plant-protocols-in`, made from origin/main (it needs nothing from batches 1-2).
 Five sources on the source contract, each a copy of `template-source`. Read-only: never write,
 command, acknowledge an alarm or change a device. Polled ones report every failed poll as loss;
 event ones report a lost session as loss. Keep the device's own time and quality where the
