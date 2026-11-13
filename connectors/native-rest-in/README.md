@@ -28,3 +28,14 @@ operator output reports the version as not announced.
 
 Budgets live in `policy.toml`. See `docs/tutorials/adapter-native-rest-in.md` for an
 owned loopback walkthrough and the unchanged installed source/WAL/outage suite.
+
+## Generic profile
+
+This folder is data for `native-http-json`; the old `native-rest-in` executable is
+only a compatibility launcher. The single shared implementation is
+`kyubi-http-json-reader`, extracted from the business lane's existing reader.
+`profile.toml` declares metadata, bounds, credentials and headers. Another profile
+requires data only, with no engine edit. See the generic reader's README for exact
+packaging commands and captured profile inventory. The business lane should adopt
+this shared crate while retaining its collection CLI; no shared source lifecycle
+was consolidated across branches in this audit.

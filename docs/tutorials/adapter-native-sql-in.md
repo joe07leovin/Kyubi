@@ -1,73 +1,52 @@
-# Read an immutable SQL event log
+# Read an existing SQL table
 
-This source is like an inbox with numbered envelopes: the next request retires the previous offered page. It only reads the source;
-Kyubi owns sealing the observations and reporting poll failures as loss.
+Like a bookmark in a published ledger, this source reads immutable rows after the
+stored key. It never writes a source table. May repeat after a crash, never skips:
+only the host's following Read stores the last offered position; Close, EOF and
+restart do not seal an offer. Every payload identifies the source table and key.
 
-## Try it
+In Windows PowerShell at the checkout, using your installed Python 3.11+ path:
 
-From the repository root with Python 3.11+, the pinned Rust toolchain and build
-prerequisites installed (use `python` instead of `python3` on Windows):
-
-```text
-python3 tools/build_setup.py -- cargo build --locked -p native-sql-in
-python3 crates/kyubi-source-process/tests/source_probe.py connectors/native-sql-in/smoke.toml
+```powershell
+$python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+& $python tools/build_setup.py -- cargo build --locked -p native-sql-in -p native-mysql -p native-sqlserver
+& $python tools/build_setup.py -- python crates/kyubi-poll-source/tests/probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-postgres
+& $python tools/build_setup.py -- python crates/kyubi-poll-source/tests/probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-mysql
+& $python tools/build_setup.py -- python crates/kyubi-poll-source/tests/probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-sqlserver
 ```
 
-The probe starts an owned loopback simulator, supplies only synthetic credentials,
-opens the actual native process contract, and checks original source timestamps.
-It terminates the processes and removes only its own disposable state.
-It kills a reader after a batch, verifies exact replay after restart, requests the
-next Read, kills the reader again, and checks that only the previous batch moved.
-Expect:
+Each probe prints PASS after native read/restart/private-position checks. Credentials
+come from the case data; no hand-set exports are required. The adapter wrapper supplies
+the case environment to metadata too, then delegates to the unchanged shared probe.
+A full host smoke also needs trusted WAL storage; overlay is correctly refused.
 
-```text
-PASS: may repeat after a crash, never skips; exact row identity and source time
+Choose an engine's data file under `connectors/native-sql-in/profiles`. It selects
+an existing wire executable and SELECT grammar; there is no engine-name match in
+the reader. Packaging captures the profile's defaults in the manifest; its entry
+arguments select source mode. Use a SELECT-only account. Profile templates are
+reviewed SQL data, never arbitrary operator queries or mutation instructions.
+
+Setup defines the table, key column/type, value columns/types, optional clock column
+and clock format. For example, `key_column=event_number`, `value_columns` as
+`[{"column":"temperature","type":"signed"},{"column":"running","type":"boolean"}]`,
+`time_column=captured_at`, `time_format=rfc3339`. No source column name is fixed in
+Rust. Types are json, text, signed, unsigned, float, boolean; clocks are unix_ms,
+checked unix_s, RFC3339 or an explicit chrono format (naive means UTC). SQL Server's
+profile uses lossless float conversion style 3. Credential purposes are declared
+in setup.toml, not guessed from field names.
+
+Keys are positive signed/unsigned integers supported by the existing durable cursor.
+Gaps and a first key other than 1 are valid by default; `key_policy=contiguous`
+explicitly selects the no-gap rule. Rows must be immutable and published in key order.
+UUID/text cursors are not implemented; they are refused rather than fabricated.
+
+Run the data-schema and gap examples without a database:
+
+```powershell
+& $python tools/build_setup.py -- cargo test --locked -p native-sql-in --lib
 ```
 
-**may repeat after a crash, never skips**. The source contract has no "sealed through"
-acknowledgement. The owner-approved interim rule commits a position only when the
-next Read arrives. Close and EOF never advance it. This is not exactly-once delivery.
-Stable identities make repeated payloads recognisable; no remote acknowledgement,
-file marking or deletion is sent ahead of that position.
-
-The first probe uses PostgreSQL. Exercise both other reused drivers too:
-
-```text
-python3 crates/kyubi-source-process/tests/source_probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-mysql
-python3 crates/kyubi-source-process/tests/source_probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-sqlserver
-```
-
-For real input, use a SELECT-only account and an immutable append table with
-`id BIGINT PRIMARY KEY`, `value` as non-null JSON text, and nullable
-`source_time_ms BIGINT`. Publish contiguous positive keys from 1 in visible commit
-order. Missing keys stop polling instead of being skipped; auto-increment holes
-must be resolved upstream. Preserve source rows for replay. The reading contains
-`identity: {table, key}` and exact `value_json` text; source time is not invented.
-Only PostgreSQL 16.4, MySQL 8.4.3 and SQL Server 16.0.4165.4 are initially declared.
-The three `*-server` smoke cases pin those Batch 1 container images and independently
-create SELECT-only fixture accounts. SQL Server's fixture password is
-`Fixture-source-123!`; the other source-reader fixtures use `fixture-secret`.
-These are disposable test credentials, never production defaults.
-
-## Installed qualification
-
-```text
-python3 tools/build_setup.py -- cargo test --locked -p native-sql-in
-python3 tools/build_setup.py -- cargo clippy --locked -p native-sql-in --all-targets -- -D warnings
-```
-
-The installed shared source contract includes real process outage/restart, rate and
-WAL confirmation checks. It requires trusted local storage; overlay storage is
-correctly refused. Do not disable that guard. The direct process probe above does
-not need a WAL and remains useful in that environment. The ordinary CLI smoke case
-lives in the package's `smoke.toml` and uses review/install/test/apply normally.
-
-## When it fails
-
-A missing declared field, bad timestamp or malformed source document is an explicit
-configuration failure. A failed poll reports loss through the existing host path.
-An over-budget record is refused rather than dropped or truncated. A missing source
-or HTTP/database failure leaves uncommitted positions replayable. Install missing
-build tools named by preflight; inspect the fixed failure category without copying
-credentials or source data into logs. See the package README for its exact schema,
-retention requirements and bounded resource limits.
+Expect the renamed multi-column and increasing-key tests to pass. A duplicate,
+backwards key, invalid JSON/type, missing clock, SQL refusal or disconnected server
+fails visibly before an offer can move the stored position. The engine contract
+still lacks a sealed-through acknowledgement; repeating after a crash is allowed.

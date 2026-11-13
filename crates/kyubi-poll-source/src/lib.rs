@@ -83,24 +83,30 @@ use std::collections::VecDeque;
 /// Source-owned inventory documents; no protocol registration list.
 pub struct SourceDocuments {
     /// Typed connection form.
-    pub setup: &'static str,
+    pub setup: std::borrow::Cow<'static, str>,
     /// Actual peer declarations.
-    pub versions: &'static str,
+    pub versions: std::borrow::Cow<'static, str>,
     /// Reference rating conditions.
-    pub rating: &'static str,
+    pub rating: std::borrow::Cow<'static, str>,
     /// Source-owned address namespace.
-    pub namespace: &'static str,
+    pub namespace: std::borrow::Cow<'static, str>,
     /// Existing source wire version, selected explicitly for credentials.
     pub contract: u32,
 }
 impl SourceDocuments {
     /// Parse the typed source form.
     pub fn declaration(&self) -> Result<SetupAdapter, String> {
-        toml::from_str(self.setup).map_err(|_| "Invalid source declaration".into())
+        let mut data: toml::Value =
+            toml::from_str(&self.setup).map_err(|_| "Invalid source declaration")?;
+        data.as_table_mut()
+            .ok_or("Invalid source declaration")?
+            .remove("credential_purposes");
+        data.try_into()
+            .map_err(|_| "Invalid source declaration".into())
     }
     /// Parse version admission data.
     pub fn compatibility(&self) -> Result<Compatibility, String> {
-        toml::from_str(self.versions).map_err(|_| "Invalid source versions".into())
+        toml::from_str(&self.versions).map_err(|_| "Invalid source versions".into())
     }
     /// Advertise only implemented polling, discovery and validation.
     pub fn capabilities(&self) -> Vec<ReadCapability> {
@@ -112,24 +118,39 @@ impl SourceDocuments {
     }
     /// Derive transient credentials from declared reference fields.
     pub fn credentials(&self) -> Result<Vec<CredentialDeclaration>, String> {
-        Ok(self
-            .declaration()?
-            .fields
+        let data: toml::Value =
+            toml::from_str(&self.setup).map_err(|_| "Invalid source declaration")?;
+        let purposes: BTreeMap<String, CredentialPurpose> = data
+            .get("credential_purposes")
+            .cloned()
+            .map(toml::Value::try_into)
+            .transpose()
+            .map_err(|_| "Invalid credential purposes")?
+            .unwrap_or_default();
+        let fields = self.declaration()?.fields;
+        if purposes.keys().any(|key| {
+            !fields
+                .iter()
+                .any(|f| &f.id == key && matches!(f.kind, SetupValueKind::Reference))
+        }) {
+            return Err("Credential purpose has no reference field".into());
+        }
+        fields
             .into_iter()
             .filter(|f| matches!(f.kind, SetupValueKind::Reference))
-            .map(|f| CredentialDeclaration {
-                field: f.id.clone(),
-                purpose: if f.id == "username" {
-                    CredentialPurpose::Username
-                } else if f.id == "token" {
-                    CredentialPurpose::Token
-                } else {
-                    CredentialPurpose::Password
-                },
-                value_max_bytes: f.max_bytes,
+            .map(|f| {
+                Ok(CredentialDeclaration {
+                    purpose: purposes
+                        .get(&f.id)
+                        .cloned()
+                        .ok_or("Reference field needs a credential purpose")?,
+                    field: f.id,
+                    value_max_bytes: f.max_bytes,
+                })
             })
-            .collect())
+            .collect()
     }
+
     /// Build the installed source inventory using the existing native contract.
     pub fn manifest(
         &self,
@@ -156,10 +177,10 @@ impl SourceDocuments {
             m.format_version = kyubi_core::adapter::CREDENTIAL_PACKAGE_VERSION;
         }
         m.compatibility = self.compatibility()?;
-        m.protocols = vec![self.namespace.into()];
+        m.protocols = vec![self.namespace.to_string()];
         m.capabilities = self.capabilities();
         m.credentials = self.credentials()?;
-        m.performance = Some(toml::from_str(self.rating).map_err(|_| "Invalid source rating")?);
+        m.performance = Some(toml::from_str(&self.rating).map_err(|_| "Invalid source rating")?);
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
             *arguments = [
                 "--request-bytes",
@@ -179,7 +200,7 @@ impl SourceDocuments {
         WireChannel {
             settings: BTreeMap::new(),
             protocol: WireProtocol {
-                namespace: self.namespace.into(),
+                namespace: self.namespace.to_string(),
             },
             address: address.into(),
             encoding: "json".into(),
@@ -258,7 +279,7 @@ impl<S: PollSource> Polling<S> {
                 version: env!("CARGO_PKG_VERSION").into(),
                 capabilities: docs.capabilities(),
                 protocols: vec![WireProtocol {
-                    namespace: docs.namespace.into(),
+                    namespace: docs.namespace.to_string(),
                 }],
                 credentials: docs
                     .credentials()
@@ -441,10 +462,74 @@ impl<S: PollSource> Backend for Polling<S> {
     }
 }
 
+/// Convert a declared clock without overflow, local-time guesses, or submillisecond truncation.
+pub fn parse_time(text: &str, format: &str) -> Result<i64, SourceFailure> {
+    let timestamp = match format {
+        "unix_ms" => return text.parse().map_err(|_| SourceFailure::Configuration),
+        "unix_s" => {
+            return text
+                .parse::<i64>()
+                .map_err(|_| SourceFailure::Configuration)?
+                .checked_mul(1000)
+                .ok_or(SourceFailure::Configuration);
+        }
+        "rfc3339" => {
+            chrono::DateTime::parse_from_rfc3339(text).map(|t| t.with_timezone(&chrono::Utc))
+        }
+        format => chrono::DateTime::parse_from_str(text, format)
+            .map(|t| t.with_timezone(&chrono::Utc))
+            .or_else(|_| chrono::NaiveDateTime::parse_from_str(text, format).map(|t| t.and_utc())),
+    }
+    .map_err(|_| SourceFailure::Configuration)?;
+    if timestamp.timestamp_subsec_nanos() % 1_000_000 != 0 {
+        return Err(SourceFailure::Configuration);
+    }
+    Ok(timestamp.timestamp_millis())
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    #[test]
+    fn credential_roles_are_declared_even_for_unrelated_field_names() {
+        let docs = SourceDocuments {
+            setup: std::borrow::Cow::Borrowed(
+                r#"credential_purposes={account_ref="username",secret_ref="password"}
+id="fixture"
+label="Fixture"
+description="Fixture"
+actions=[]
+[[fields]]
+id="account_ref"
+label="Account"
+help="Reference"
+required=true
+max_bytes=64
+default="env:ACCOUNT"
+[fields.kind]
+type="reference"
+[[fields]]
+id="secret_ref"
+label="Password"
+help="Reference"
+required=true
+max_bytes=64
+default="env:SECRET"
+[fields.kind]
+type="reference"
+"#,
+            ),
+            versions: std::borrow::Cow::Borrowed(""),
+            rating: std::borrow::Cow::Borrowed(""),
+            namespace: std::borrow::Cow::Borrowed("fixture"),
+            contract: CREDENTIAL_SOURCE_VERSION,
+        };
+        let credentials = docs.credentials().unwrap();
+        assert_eq!(credentials[0].field, "account_ref");
+        assert_eq!(credentials[0].purpose, CredentialPurpose::Username);
+        assert_eq!(credentials[1].purpose, CredentialPurpose::Password);
+    }
     #[test]
     fn last_offer_replays_after_drop_and_only_next_read_advances() {
         let d = tempfile::tempdir().unwrap();

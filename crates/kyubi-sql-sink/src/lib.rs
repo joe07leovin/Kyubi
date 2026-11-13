@@ -581,3 +581,4 @@ mod tests {
 
 /// Read-only row driver port and consuming-source handoff cursor.
 pub mod poll;
+pub mod source;

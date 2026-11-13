@@ -10,6 +10,13 @@ fn main() -> std::process::ExitCode {
 }
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--poll-source") {
+        return kyubi_sql_sink::source::command::<native_mysql::Mysql>(&args[1..]);
+    }
+    if kyubi_sql_sink::source::fixture_mode() {
+        return kyubi_sql_sink::source::command::<native_mysql::Mysql>(&args);
+    }
+
     if args.first().is_some_and(|a| a == "--package-manifest") {
         if args.len() != 4 {
             return Err("Expected artifact, fingerprint and length".into());

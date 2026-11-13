@@ -1,0 +1,8 @@
+id="native-sql-in-postgres"
+versions=["16.4"]
+artifact="native-sql-in"
+arguments=["--poll-source"]
+public_reference="https://www.postgresql.org/docs/16/sql-select.html"
+[settings]
+query_template="SELECT {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column} LIMIT {limit}"
+cast_template="CAST({column} AS TEXT)"

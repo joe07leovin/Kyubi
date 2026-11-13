@@ -36,10 +36,14 @@ pub fn policy() -> Result<Policy, String> {
 }
 /// Actual source form and protocol declaration.
 pub static DOCUMENTS: SourceDocuments = SourceDocuments {
-    setup: include_str!("../../../connectors/native-csv-in/setup.toml"),
-    versions: include_str!("../../../connectors/native-csv-in/versions.toml"),
-    rating: include_str!("../../../connectors/native-csv-in/rating.toml"),
-    namespace: "csv-file",
+    setup: std::borrow::Cow::Borrowed(include_str!("../../../connectors/native-csv-in/setup.toml")),
+    versions: std::borrow::Cow::Borrowed(include_str!(
+        "../../../connectors/native-csv-in/versions.toml"
+    )),
+    rating: std::borrow::Cow::Borrowed(include_str!(
+        "../../../connectors/native-csv-in/rating.toml"
+    )),
+    namespace: std::borrow::Cow::Borrowed("csv-file"),
     contract: SOURCE_VERSION,
 };
 /// Installed source inventory.
@@ -52,6 +56,47 @@ pub type Native = Polling<Csv>;
 pub struct Csv {
     folder: PathBuf,
     timestamp: String,
+    format: Format,
+}
+#[derive(Clone)]
+struct Format {
+    extension: String,
+    delimiter: u8,
+    header: usize,
+    columns: Vec<String>,
+    time: String,
+}
+impl Format {
+    fn parse(s: &SetupDraft) -> Result<Self, SourceFailure> {
+        let delimiter = s.values["delimiter"].as_bytes();
+        let extension = s.values["extension"].clone();
+        if delimiter.len() != 1
+            || !delimiter[0].is_ascii()
+            || matches!(delimiter[0], 0 | b'\r' | b'\n' | b'"')
+            || extension.is_empty()
+            || extension.contains(['/', '\\', '.'])
+        {
+            return Err(SourceFailure::Configuration);
+        }
+        let header = s.values["header_row"]
+            .parse()
+            .map_err(|_| SourceFailure::Configuration)?;
+        let columns: Vec<String> =
+            serde_json::from_str(&s.values["columns"]).map_err(|_| SourceFailure::Configuration)?;
+        if header == 0 && columns.is_empty() {
+            return Err(SourceFailure::Configuration);
+        }
+        Ok(Self {
+            extension,
+            delimiter: delimiter[0],
+            header,
+            columns,
+            time: s.values["time_format"].clone(),
+        })
+    }
+    fn timestamp(&self, text: &str) -> Result<i64, SourceFailure> {
+        kyubi_poll_source::parse_time(text, &self.time)
+    }
 }
 #[async_trait]
 impl PollSource for Csv {
@@ -64,6 +109,7 @@ impl PollSource for Csv {
             .map_err(|_| SourceFailure::Configuration)?
             .validate_draft_details(s)
             .map_err(|_| SourceFailure::Configuration)?;
+        Format::parse(s)?;
         if !PathBuf::from(&s.values["folder"]).is_absolute() {
             return Err(SourceFailure::Configuration);
         }
@@ -89,6 +135,7 @@ impl PollSource for Csv {
         Ok((
             Self {
                 folder,
+                format: Format::parse(s)?,
                 timestamp: s.values["timestamp_column"].clone(),
             },
             DOCUMENTS
@@ -108,7 +155,11 @@ impl PollSource for Csv {
         let mut files = Vec::new();
         for entry in std::fs::read_dir(&self.folder).map_err(|_| SourceFailure::Unreachable)? {
             let entry = entry.map_err(|_| SourceFailure::Unreachable)?;
-            if entry.path().extension().is_none_or(|s| s != "csv") {
+            if entry
+                .path()
+                .extension()
+                .is_none_or(|s| s != self.format.extension.as_str())
+            {
                 continue;
             }
             if !entry
@@ -141,13 +192,25 @@ impl PollSource for Csv {
             let resource = format!("{name}\0{digest}");
             let after = cursors.stored(&resource)?;
             let mut reader = csv::ReaderBuilder::new()
-                .has_headers(true)
-                .flexible(false)
+                .delimiter(self.format.delimiter)
+                .has_headers(false)
+                .flexible(true)
                 .from_reader(bytes.as_slice());
-            let headers = reader
-                .headers()
-                .map_err(|_| SourceFailure::Configuration)?
-                .clone();
+            let mut records = reader.records();
+            let headers = if self.format.header == 0 {
+                csv::StringRecord::from(self.format.columns.clone())
+            } else {
+                let mut header = None;
+                for _ in 0..self.format.header {
+                    header = Some(
+                        records
+                            .next()
+                            .ok_or(SourceFailure::Configuration)?
+                            .map_err(|_| SourceFailure::Configuration)?,
+                    );
+                }
+                header.ok_or(SourceFailure::Configuration)?
+            };
             if headers.is_empty()
                 || headers.iter().any(str::is_empty)
                 || headers
@@ -168,8 +231,11 @@ impl PollSource for Csv {
                         .ok_or(SourceFailure::Configuration)?,
                 )
             };
-            for record in reader.records() {
+            for record in records {
                 let record = record.map_err(|_| SourceFailure::Configuration)?;
+                if record.len() != headers.len() {
+                    return Err(SourceFailure::Configuration);
+                }
                 let position = record.position().ok_or(SourceFailure::Configuration)?;
                 let mut start =
                     usize::try_from(position.byte()).map_err(|_| SourceFailure::Budget)?;
@@ -193,11 +259,8 @@ impl PollSource for Csv {
                 }
                 let at = time_column
                     .map(|index| {
-                        record
-                            .get(index)
-                            .ok_or(SourceFailure::Configuration)?
-                            .parse::<i64>()
-                            .map_err(|_| SourceFailure::Configuration)
+                        self.format
+                            .timestamp(record.get(index).ok_or(SourceFailure::Configuration)?)
                     })
                     .transpose()?;
                 let fields = headers
@@ -329,5 +392,63 @@ mod tests {
             csv.poll(&c, &[DOCUMENTS.channel("rows")], 1).await,
             Err(SourceFailure::Unreachable)
         ));
+    }
+    #[tokio::test]
+    async fn headerless_semicolon_and_rfc3339_are_selected_without_code_changes() {
+        let d = tempfile::tempdir().unwrap();
+        let inbox = d.path().join("inbox");
+        std::fs::create_dir(&inbox).unwrap();
+        std::fs::write(
+            inbox.join("batch.dat"),
+            "水;2023-11-14T22:13:20.123Z\nnext;2023-11-14T22:13:21.456Z\n",
+        )
+        .unwrap();
+        let mut s = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+        for (k, v) in [
+            ("folder", inbox.display().to_string()),
+            ("extension", "dat".into()),
+            ("delimiter", ";".into()),
+            ("header_row", "0".into()),
+            ("columns", r#"["reading","captured"]"#.into()),
+            ("timestamp_column", "captured".into()),
+            ("time_format", "rfc3339".into()),
+        ] {
+            s.values.insert(k.into(), v);
+        }
+        let (mut csv, _) = Csv::connect(&s, &CredentialValues::new()).await.unwrap();
+        let c = Cursors::open(d.path().join("private"), "fixture".into()).unwrap();
+        let rows = csv.poll(&c, &[DOCUMENTS.channel("rows")], 2).await.unwrap();
+        assert_eq!(rows[0].position, 1);
+        assert_eq!(rows[1].position, 2);
+        assert_eq!(rows[0].sample.source_time_ms, Some(1700000000123));
+        let body: serde_json::Value = serde_json::from_slice(&rows[0].sample.payload).unwrap();
+        assert_eq!(body["fields"]["reading"], "水");
+    }
+    #[tokio::test]
+    async fn header_record_and_naive_utc_format_are_data() {
+        let d = tempfile::tempdir().unwrap();
+        let inbox = d.path().join("inbox");
+        std::fs::create_dir(&inbox).unwrap();
+        std::fs::write(
+            inbox.join("batch.txt"),
+            "published by system\nname;clock\nvalue;14/11/2023 22:13:20\n",
+        )
+        .unwrap();
+        let mut s = DOCUMENTS.declaration().unwrap().initial_draft().unwrap();
+        for (k, v) in [
+            ("folder", inbox.display().to_string()),
+            ("extension", "txt".into()),
+            ("delimiter", ";".into()),
+            ("header_row", "2".into()),
+            ("timestamp_column", "clock".into()),
+            ("time_format", "%d/%m/%Y %H:%M:%S".into()),
+        ] {
+            s.values.insert(k.into(), v);
+        }
+        let (mut csv, _) = Csv::connect(&s, &CredentialValues::new()).await.unwrap();
+        let c = Cursors::open(d.path().join("private"), "fixture".into()).unwrap();
+        let rows = csv.poll(&c, &[DOCUMENTS.channel("rows")], 2).await.unwrap();
+        assert_eq!(rows[0].position, 3);
+        assert_eq!(rows[0].sample.source_time_ms, Some(1700000000000));
     }
 }

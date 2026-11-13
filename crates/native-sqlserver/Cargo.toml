@@ -24,6 +24,7 @@ futures-util = { workspace = true, features = ["sink"] }
 tiberius = { version = "0.12", default-features = false, features = ["tds73", "rustls"] }
 tokio-util = { workspace = true, features = ["codec", "compat"] }
 [dev-dependencies]
+kyubi-source-process = { workspace=true, features=["test-support"] }
 kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
 kyubi-config.workspace = true
 kyubi-sink-process = { workspace = true, features = ["test-support"] }

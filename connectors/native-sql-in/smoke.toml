@@ -1,95 +1,95 @@
 [[case]]
-environment = { KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
+environment = { KYUBI_SQL_SOURCE_MODE = "1", KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
 id = "native-sql-in-postgres"
 policy = { interval_ms = 100 }
 artifact = "{root}/target/debug/native-sql-in{suffix}"
-manifest_command = ["{root}/target/debug/native-sql-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+manifest_command = ["{root}/target/debug/native-sql-in{suffix}", "--poll-source", "--profile", "{root}/connectors/native-sql-in/profiles/postgres.toml", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sql-in"]]
 delivery_semantics = "may repeat after a crash, never skips"
 simulator_command = ["{python}", "{root}/connectors/native-sql-in/simulate.py", "postgres", "{port}", "{receipts}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
-settings = {"dialect" = "postgres", "host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD"}
+settings = {"host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD", "query_template" = "SELECT {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column} LIMIT {limit}", "cast_template" = "CAST({column} AS TEXT)"}
 channels = [{ protocol = { namespace = "sql-poll" }, address = "source_events", encoding = "json" }]
 
 [[case]]
-environment = { KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
+environment = { KYUBI_SQL_SOURCE_MODE = "1", KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
 id = "native-sql-in-postgres-server"
 policy = { interval_ms = 100 }
 artifact = "{root}/target/debug/native-sql-in{suffix}"
-manifest_command = ["{root}/target/debug/native-sql-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+manifest_command = ["{root}/target/debug/native-sql-in{suffix}", "--poll-source", "--profile", "{root}/connectors/native-sql-in/profiles/postgres.toml", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sql-in"]]
 delivery_semantics = "may repeat after a crash, never skips"
 simulator_command = ["{python}", "{root}/connectors/native-sql-in/smoke_server.py", "postgres", "{owner}", "{port}", "{receipts}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
-settings = {"dialect" = "postgres", "host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD"}
+settings = {"host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD", "query_template" = "SELECT {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column} LIMIT {limit}", "cast_template" = "CAST({column} AS TEXT)"}
 channels = [{ protocol = { namespace = "sql-poll" }, address = "source_events", encoding = "json" }]
 requires_commands = ["docker"]
 image_files = ["connectors/native-sql-in/postgres-server.toml"]
-skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+skip_environment = { KYUBI_SQL_SOURCE_MODE = "1", "KYUBI_SKIP_DOCKER_TESTS" = "1" }
 prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
 prepare_commands = [["{python}", "{root}/connectors/native-sql-in/smoke_server.py", "postgres", "--prepare"]]
 cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
 
 [[case]]
-environment = { KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
+environment = { KYUBI_SQL_SOURCE_MODE = "1", KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
 id = "native-sql-in-mysql"
 policy = { interval_ms = 100 }
-artifact = "{root}/target/debug/native-sql-in{suffix}"
-manifest_command = ["{root}/target/debug/native-sql-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sql-in"]]
+artifact = "{root}/target/debug/native-mysql{suffix}"
+manifest_command = ["{root}/target/debug/native-mysql{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mysql"]]
 delivery_semantics = "may repeat after a crash, never skips"
 simulator_command = ["{python}", "{root}/connectors/native-sql-in/simulate.py", "mysql", "{port}", "{receipts}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
-settings = {"dialect" = "mysql", "host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD"}
+settings = {"host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD", "query_template" = "SELECT {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column} LIMIT {limit}", "cast_template" = "CAST({column} AS CHAR)"}
 channels = [{ protocol = { namespace = "sql-poll" }, address = "source_events", encoding = "json" }]
 
 [[case]]
-environment = { KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
+environment = { KYUBI_SQL_SOURCE_MODE = "1", KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
 id = "native-sql-in-mysql-server"
 policy = { interval_ms = 100 }
-artifact = "{root}/target/debug/native-sql-in{suffix}"
-manifest_command = ["{root}/target/debug/native-sql-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sql-in"]]
+artifact = "{root}/target/debug/native-mysql{suffix}"
+manifest_command = ["{root}/target/debug/native-mysql{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mysql"]]
 delivery_semantics = "may repeat after a crash, never skips"
 simulator_command = ["{python}", "{root}/connectors/native-sql-in/smoke_server.py", "mysql", "{owner}", "{port}", "{receipts}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
-settings = {"dialect" = "mysql", "host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD"}
+settings = {"host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD", "query_template" = "SELECT {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column} LIMIT {limit}", "cast_template" = "CAST({column} AS CHAR)"}
 channels = [{ protocol = { namespace = "sql-poll" }, address = "source_events", encoding = "json" }]
 requires_commands = ["docker"]
 image_files = ["connectors/native-sql-in/mysql-server.toml"]
-skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+skip_environment = { KYUBI_SQL_SOURCE_MODE = "1", "KYUBI_SKIP_DOCKER_TESTS" = "1" }
 prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
 prepare_commands = [["{python}", "{root}/connectors/native-sql-in/smoke_server.py", "mysql", "--prepare"]]
 cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
 
 [[case]]
-environment = { KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
+environment = { KYUBI_SQL_SOURCE_MODE = "1", KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "fixture-secret" }
 id = "native-sql-in-sqlserver"
 policy = { interval_ms = 100 }
-artifact = "{root}/target/debug/native-sql-in{suffix}"
-manifest_command = ["{root}/target/debug/native-sql-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sql-in"]]
+artifact = "{root}/target/debug/native-sqlserver{suffix}"
+manifest_command = ["{root}/target/debug/native-sqlserver{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sqlserver"]]
 delivery_semantics = "may repeat after a crash, never skips"
 simulator_command = ["{python}", "{root}/connectors/native-sql-in/simulate.py", "sqlserver", "{port}", "{receipts}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
-settings = {"dialect" = "sqlserver", "host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD"}
+settings = {"host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD", "query_template" = "SELECT TOP ({limit}) {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column}", "cast_template" = "CAST({column} AS VARCHAR(MAX))", "type_casts" = "{\"float\": \"CONVERT(VARCHAR(MAX),{column},3)\", \"rfc3339\": \"CONVERT(VARCHAR(MAX),{column},127)\"}"}
 channels = [{ protocol = { namespace = "sql-poll" }, address = "source_events", encoding = "json" }]
 
 [[case]]
-environment = { KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "Fixture-source-123!" }
+environment = { KYUBI_SQL_SOURCE_MODE = "1", KYUBI_SQL_IN_USER = "source_reader", KYUBI_SQL_IN_PASSWORD = "Fixture-source-123!" }
 id = "native-sql-in-sqlserver-server"
 policy = { interval_ms = 100 }
-artifact = "{root}/target/debug/native-sql-in{suffix}"
-manifest_command = ["{root}/target/debug/native-sql-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sql-in"]]
+artifact = "{root}/target/debug/native-sqlserver{suffix}"
+manifest_command = ["{root}/target/debug/native-sqlserver{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-sqlserver"]]
 delivery_semantics = "may repeat after a crash, never skips"
 simulator_command = ["{python}", "{root}/connectors/native-sql-in/smoke_server.py", "sqlserver", "{owner}", "{port}", "{receipts}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
-settings = {"dialect" = "sqlserver", "host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD"}
+settings = {"host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled", "username" = "env:KYUBI_SQL_IN_USER", "password" = "env:KYUBI_SQL_IN_PASSWORD", "query_template" = "SELECT TOP ({limit}) {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column}", "cast_template" = "CAST({column} AS VARCHAR(MAX))", "type_casts" = "{\"float\": \"CONVERT(VARCHAR(MAX),{column},3)\", \"rfc3339\": \"CONVERT(VARCHAR(MAX),{column},127)\"}"}
 channels = [{ protocol = { namespace = "sql-poll" }, address = "source_events", encoding = "json" }]
 requires_commands = ["docker"]
 image_files = ["connectors/native-sql-in/sqlserver-server.toml"]
-skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+skip_environment = { KYUBI_SQL_SOURCE_MODE = "1", "KYUBI_SKIP_DOCKER_TESTS" = "1" }
 prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
 prepare_commands = [["{python}", "{root}/connectors/native-sql-in/smoke_server.py", "sqlserver", "--prepare"]]
 cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]

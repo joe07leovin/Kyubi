@@ -1,8 +1,8 @@
 //! HTTP behavior and bounded polling through the same package backend used by the process server.
 #![allow(clippy::unwrap_used)]
 use kyubi_core::{adapter_source::*, connection_setup::SetupDraft};
+use kyubi_http_json_reader::source::{Native, Simulator};
 use kyubi_source_process::server::{Backend, RequestContext};
-use native_rest_in::{Native, Simulator};
 use std::{num::NonZeroUsize, sync::Arc};
 use tokio::{net::TcpListener, sync::Mutex};
 fn context(bytes: usize) -> RequestContext {
@@ -29,8 +29,11 @@ impl Fixture {
             body: body.map(Into::into),
             ..Default::default()
         }));
-        let task = tokio::spawn(native_rest_in::simulate(listener, state.clone()));
-        let mut settings = native_rest_in::declaration()
+        let task = tokio::spawn(kyubi_http_json_reader::source::simulate(
+            listener,
+            state.clone(),
+        ));
+        let mut settings = kyubi_http_json_reader::source::declaration()
             .unwrap()
             .initial_draft()
             .unwrap();
@@ -61,7 +64,7 @@ impl Fixture {
                     settings,
                     channels: paths
                         .iter()
-                        .map(|p| native_rest_in::channel(p).unwrap())
+                        .map(|p| kyubi_http_json_reader::source::channel(p).unwrap())
                         .collect(),
                 },
                 context(65536),
@@ -172,7 +175,7 @@ async fn malformed_missing_ambiguous_and_bad_time_never_return_partial_success()
                     connection: "bad".into(),
                     purpose: SourcePurpose::Collect,
                     settings: f.settings.clone(),
-                    channels: vec![native_rest_in::channel("/value").unwrap()],
+                    channels: vec![kyubi_http_json_reader::source::channel("/value").unwrap()],
                 },
                 context(65536),
             )

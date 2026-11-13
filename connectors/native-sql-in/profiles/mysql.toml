@@ -1,0 +1,8 @@
+id="native-sql-in-mysql"
+versions=["8.4.3"]
+artifact="native-mysql"
+arguments=["--poll-source"]
+public_reference="https://dev.mysql.com/doc/refman/8.4/en/select.html"
+[settings]
+query_template="SELECT {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column} LIMIT {limit}"
+cast_template="CAST({column} AS CHAR)"

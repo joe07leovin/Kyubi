@@ -37,3 +37,16 @@ published inputs: there is no upstream deletion acknowledgement in this contract
 Run `docs/tutorials/adapter-native-csv-in.md`. The simulator owns its own temporary
 inbox and publishes immutable parts. The shared source suite tests real process
 loss, restart, outage evidence and WAL receipts without changing the engine.
+
+## File format as setup data
+
+`extension` (without a dot), one ASCII `delimiter`, `header_row` (one-based CSV
+record number; zero means headerless), headerless `columns` (JSON name array),
+`timestamp_column` and `time_format` are setup data. Headers may follow published
+preamble records. Duplicate/empty headers and rows with the wrong width fail;
+quoted multiline values keep their original physical line identity.
+
+Time formats are unix_ms, checked unix_s, RFC3339 or an explicit chrono format.
+A format without an offset is explicitly interpreted as UTC, never machine-local
+time. Missing optional source time stays absent. File bytes are never changed.
+May repeat after a crash, never skips; only the following Read persists an offer.

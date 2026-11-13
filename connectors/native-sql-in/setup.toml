@@ -1,18 +1,8 @@
+credential_purposes = { username = "username", password = "password" }
 id = "native-sql-in"
 label = "SQL polling source"
 description = "Read-only source; may repeat after a crash, never skips"
 actions = []
-
-[[fields]]
-id = "dialect"
-label = "Database driver"
-help = "Source-owned setting; never an inline credential"
-required = true
-max_bytes = 4096
-default = "postgres"
-[fields.kind]
-type = "choice"
-options = [{value="postgres",label="PostgreSQL"},{value="mysql",label="MySQL"},{value="sqlserver",label="SQL Server"}]
 
 [[fields]]
 id = "host"
@@ -76,3 +66,75 @@ max_bytes = 4096
 default = "env:KYUBI_DATABASE_PASSWORD"
 [fields.kind]
 type = "reference"
+
+[[fields]]
+id="key_column"
+label="Increasing key column"
+help="Read-only source schema/profile data"
+required=true
+max_bytes=65536
+default="id"
+
+[[fields]]
+id="key_type"
+label="unsigned or signed positive integer key"
+help="Read-only source schema/profile data"
+required=true
+max_bytes=65536
+default="unsigned"
+
+[[fields]]
+id="value_columns"
+label="JSON array of source column and type declarations"
+help="Read-only source schema/profile data"
+required=true
+max_bytes=65536
+default="[{\"column\":\"value\",\"type\":\"json\"}]"
+
+[[fields]]
+id="time_column"
+label="Optional source clock column"
+help="Read-only source schema/profile data"
+required=true
+max_bytes=65536
+default="source_time_ms"
+
+[[fields]]
+id="time_format"
+label="unix_ms, unix_s, rfc3339, or a chrono format"
+help="Read-only source schema/profile data"
+required=true
+max_bytes=65536
+default="unix_ms"
+
+[[fields]]
+id="key_policy"
+label="increasing, or explicitly contiguous"
+help="Read-only source schema/profile data"
+required=true
+max_bytes=65536
+default="increasing"
+
+[[fields]]
+id="query_template"
+label="Reviewed SELECT grammar from the engine profile"
+help="Read-only source schema/profile data"
+required=true
+max_bytes=65536
+default="SELECT {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column} LIMIT {limit}"
+
+[[fields]]
+id="cast_template"
+label="Reviewed scalar-to-text SQL expression"
+help="Read-only source schema/profile data"
+required=true
+max_bytes=65536
+default="CAST({column} AS TEXT)"
+
+[[fields]]
+id="type_casts"
+label="JSON SQL conversion expressions by declared type"
+help="Reviewed profile expressions; for example SQL Server float style 3"
+required=true
+max_bytes=65536
+default="{}"

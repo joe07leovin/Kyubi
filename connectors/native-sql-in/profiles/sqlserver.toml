@@ -1,0 +1,9 @@
+id="native-sql-in-sqlserver"
+versions=["16.0.4165.4"]
+artifact="native-sqlserver"
+arguments=["--poll-source"]
+public_reference="https://learn.microsoft.com/en-us/sql/t-sql/queries/select-transact-sql ; https://learn.microsoft.com/en-us/sql/t-sql/functions/cast-and-convert-transact-sql (float style 3)"
+[settings]
+query_template="SELECT TOP ({limit}) {key}, {values}, {time} FROM {table} WHERE {key_column} > {after} ORDER BY {key_column}"
+cast_template="CAST({column} AS VARCHAR(MAX))"
+type_casts = "{\"float\": \"CONVERT(VARCHAR(MAX),{column},3)\", \"rfc3339\": \"CONVERT(VARCHAR(MAX),{column},127)\"}"

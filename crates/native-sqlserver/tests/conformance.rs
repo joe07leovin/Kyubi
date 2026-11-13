@@ -49,3 +49,38 @@ async fn unsupported_peer_is_refused_without_remote_rows() {
 async fn missing_confirmation_never_advances_remote_rows() {
     kyubi_sql_sink::qualification::blocked(fixture(None)).await;
 }
+
+#[test]
+fn source_profile_native_process_probe() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = std::process::Command::new(
+        std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap_or_else(|| "python3".into()),
+    )
+    .current_dir(&root)
+    .arg(root.join("crates/kyubi-poll-source/tests/probe.py"))
+    .arg(root.join("connectors/native-sql-in/smoke.toml"))
+    .args([
+        "--case",
+        "native-sql-in-sqlserver",
+        "--binary",
+        env!("CARGO_BIN_EXE_native-sqlserver"),
+    ])
+    .output()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+#[tokio::test(flavor = "multi_thread")]
+async fn source_profile_shared_contract() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    kyubi_source_process::conformance::qualify_smoke(
+        Path::new(env!("CARGO_BIN_EXE_native-sqlserver")),
+        kyubi_sql_sink::source::manifest,
+        &root.join("connectors/native-sql-in/smoke.toml"),
+        "native-sql-in-sqlserver",
+    )
+    .await;
+}

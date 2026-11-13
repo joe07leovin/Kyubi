@@ -2305,6 +2305,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-http-authorization"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+]
+
+[[package]]
+name = "kyubi-http-json-reader"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-http-authorization",
+ "kyubi-ingest-json",
+ "kyubi-process",
+ "kyubi-security",
+ "kyubi-source-process",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-iec104"
 version = "0.1.0"
 dependencies = [
@@ -2478,6 +2508,7 @@ name = "kyubi-poll-source"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-sink-process",
@@ -2565,7 +2596,11 @@ dependencies = [
  "async-trait",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-fs",
+ "kyubi-poll-source",
+ "kyubi-process",
  "kyubi-sink-process",
+ "kyubi-source-process",
  "serde",
  "serde_json",
  "tempfile",
@@ -2912,6 +2947,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-http-json"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-http-json-reader",
+ "kyubi-source-process",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "native-influxdb"
 version = "0.1.0"
 dependencies = [
@@ -2942,6 +2992,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-process",
  "kyubi-sink-process",
+ "kyubi-source-process",
  "kyubi-sql-sink",
  "mysql_async",
  "serde",
@@ -2978,18 +3029,7 @@ dependencies = [
 name = "native-rest-in"
 version = "0.1.0"
 dependencies = [
- "async-trait",
- "axum",
- "kyubi-config",
- "kyubi-core",
- "kyubi-ingest-json",
- "kyubi-process",
- "kyubi-source-process",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "toml",
+ "kyubi-http-json-reader",
 ]
 
 [[package]]
@@ -3005,9 +3045,7 @@ dependencies = [
  "kyubi-sink-process",
  "kyubi-source-process",
  "kyubi-sql-sink",
- "native-mysql",
  "native-postgres",
- "native-sqlserver",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -3026,6 +3064,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-process",
  "kyubi-sink-process",
+ "kyubi-source-process",
  "kyubi-sql-sink",
  "serde",
  "serde_json",

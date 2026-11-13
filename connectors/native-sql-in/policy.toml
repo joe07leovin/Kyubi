@@ -3,3 +3,7 @@ rows = 128
 row_bytes = 1048576
 timeout_ms = 5000
 poll_ms = 100
+
+profile_bytes = 8192
+
+mode_environment = "KYUBI_SQL_SOURCE_MODE"

@@ -10,9 +10,9 @@ pub struct PollRow {
     /// Optional source-owned Unix milliseconds.
     pub source_time_ms: Option<i64>,
 }
-/// Reused native driver; the source calls only connect, version discovery and SELECT.
+/// Reused native driver, exposing SELECT cells without schema assumptions.
 #[async_trait]
 pub trait PollDatabase: Send {
-    /// Ordered immutable rows strictly after the stored key, under an explicit page limit.
-    async fn poll(&mut self, after: u64, limit: usize) -> Result<Vec<PollRow>, Error>;
+    /// Execute the reviewed read-only query and return nullable text cells in projection order.
+    async fn select(&mut self, query: &str) -> Result<Vec<Vec<Option<String>>>, Error>;
 }

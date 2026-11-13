@@ -18,3 +18,43 @@ help = "Source-owned setting; never an inline credential"
 required = false
 max_bytes = 4096
 default = ""
+
+[[fields]]
+id="extension"
+label="Published extension"
+help="CSV parsing data; immutable files are never changed"
+required=true
+max_bytes=4096
+default="csv"
+
+[[fields]]
+id="delimiter"
+label="One ASCII delimiter"
+help="CSV parsing data; immutable files are never changed"
+required=true
+max_bytes=4096
+default=","
+
+[[fields]]
+id="header_row"
+label="Header record, one based; zero means headerless"
+help="CSV parsing data; immutable files are never changed"
+required=true
+max_bytes=4096
+default="1"
+
+[[fields]]
+id="columns"
+label="JSON column names when headerless"
+help="CSV parsing data; immutable files are never changed"
+required=true
+max_bytes=4096
+default="[]"
+
+[[fields]]
+id="time_format"
+label="unix_ms, unix_s, rfc3339, or a chrono format"
+help="CSV parsing data; immutable files are never changed"
+required=true
+max_bytes=4096
+default="unix_ms"

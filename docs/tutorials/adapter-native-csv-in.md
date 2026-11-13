@@ -1,62 +1,36 @@
-# Read published CSV files without changing them
+# Read published delimited files
 
-This source is like reading a stack of dated sheets: the filename and physical line identify each observation. It only reads the source;
-Kyubi owns sealing the observations and reporting poll failures as loss.
+Like keeping a bookmark beside each sealed file, this source identifies a row by
+file name, exact content hash and physical line. It never changes, renames or removes
+an input. May repeat after a crash, never skips: an offered row becomes stored only
+when the host asks for the following Read; restart replays the last unsealed offer.
 
-## Try it
+In Windows PowerShell at the checkout, with Python 3.11+ at your installed path:
 
-From the repository root with Python 3.11+, the pinned Rust toolchain and build
-prerequisites installed (use `python` instead of `python3` on Windows):
-
-```text
-python3 tools/build_setup.py -- cargo build --locked -p native-csv-in
-python3 crates/kyubi-source-process/tests/source_probe.py connectors/native-csv-in/smoke.toml
+```powershell
+$python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+& $python tools/build_setup.py -- cargo build --locked -p native-csv-in
+& $python tools/build_setup.py -- python crates/kyubi-poll-source/tests/probe.py connectors/native-csv-in/smoke.toml --case native-csv-in
+& $python tools/build_setup.py -- cargo test --locked -p native-csv-in --lib
 ```
 
-The probe starts an owned loopback simulator, supplies only synthetic credentials,
-opens the actual native process contract, and checks original source timestamps.
-It terminates the processes and removes only its own disposable state.
-It kills a reader after a batch, verifies exact replay after restart, requests the
-next Read, kills the reader again, and checks that only the previous batch moved.
-Expect:
+The process probe prints PASS after native read/restart checks. Unit examples prove
+multiline and headerless records keep their physical line, semicolon `.dat` files
+with RFC3339 clocks work, and a header after a preamble works. Fixtures are temporary
+and need no credentials or hand-set exports. Full host smoke requires trusted WAL
+storage; an overlay refusal must not be bypassed.
 
-```text
-PASS: may repeat after a crash, never skips; exact row identity and source time
-```
+Setup data chooses `extension` without a dot, one ASCII `delimiter`, `header_row`
+(one-based CSV record; zero means headerless), headerless `columns` as a JSON array,
+optional `timestamp_column` and `time_format`. For a headerless semicolon file use:
+`extension=dat`, `delimiter=;`, `header_row=0`, `columns=["reading","captured"]`,
+`timestamp_column=captured`, `time_format=rfc3339`. A second-record header uses
+`header_row=2`. No code change is required.
 
-**may repeat after a crash, never skips**. The source contract has no "sealed through"
-acknowledgement. The owner-approved interim rule commits a position only when the
-next Read arrives. Close and EOF never advance it. This is not exactly-once delivery.
-Stable identities make repeated payloads recognisable; no remote acknowledgement,
-file marking or deletion is sent ahead of that position.
-
-For real input, configure an absolute watched folder and optional `timestamp_column`.
-Publish UTF-8 header CSV using a temporary non-`.csv` name followed by an atomic
-rename. Retain published files unchanged. Each logical row includes
-`identity: {file, sha256, line}` (physical record start line) and exact field strings.
-Quoted multiline fields and CRLF are supported. A changed full-file digest is a
-new version, never mistaken for an already-consumed file. A producer must not delete
-inputs based on these provisional adapter positions.
-
-## Installed qualification
-
-```text
-python3 tools/build_setup.py -- cargo test --locked -p native-csv-in
-python3 tools/build_setup.py -- cargo clippy --locked -p native-csv-in --all-targets -- -D warnings
-```
-
-The installed shared source contract includes real process outage/restart, rate and
-WAL confirmation checks. It requires trusted local storage; overlay storage is
-correctly refused. Do not disable that guard. The direct process probe above does
-not need a WAL and remains useful in that environment. The ordinary CLI smoke case
-lives in the package's `smoke.toml` and uses review/install/test/apply normally.
-
-## When it fails
-
-A missing declared field, bad timestamp or malformed source document is an explicit
-configuration failure. A failed poll reports loss through the existing host path.
-An over-budget record is refused rather than dropped or truncated. A missing source
-or HTTP/database failure leaves uncommitted positions replayable. Install missing
-build tools named by preflight; inspect the fixed failure category without copying
-credentials or source data into logs. See the package README for its exact schema,
-retention requirements and bounded resource limits.
+Time formats are unix_ms, checked unix_s, RFC3339 or a chrono format such as
+`%d/%m/%Y %H:%M:%S`. A format without an offset explicitly means UTC. Missing optional
+time stays absent; values are exact source strings. Overflow or unrepresentable
+submillisecond time is refused. Duplicate/empty headers, inconsistent row width,
+invalid times or a removed inbox fail visibly; publish a corrected immutable file
+and retry. Changed bytes have a new content identity and are read as a new publication.
+The engine still has no sealed-through acknowledgement, so crash repeats remain possible.

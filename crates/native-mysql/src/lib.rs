@@ -102,24 +102,17 @@ impl Database for Mysql {
 
 #[async_trait]
 impl kyubi_sql_sink::poll::PollDatabase for Mysql {
-    async fn poll(
-        &mut self,
-        after: u64,
-        limit: usize,
-    ) -> Result<Vec<kyubi_sql_sink::poll::PollRow>, Error> {
-        let query = format!(
-            "SELECT CAST(id AS CHAR), value, CAST(source_time_ms AS CHAR) FROM {} WHERE id > {after} ORDER BY id LIMIT {limit}",
-            self.table
-        );
-        let rows: Vec<(String, String, Option<String>)> =
-            self.connection.query(query).await.map_err(failure)?;
+    async fn select(&mut self, query: &str) -> Result<Vec<Vec<Option<String>>>, Error> {
+        let rows: Vec<mysql_async::Row> = self.connection.query(query).await.map_err(failure)?;
         rows.into_iter()
-            .map(|(key, value, time)| {
-                Ok(kyubi_sql_sink::poll::PollRow {
-                    key: key.parse().map_err(failure)?,
-                    value,
-                    source_time_ms: time.map(|t| t.parse()).transpose().map_err(failure)?,
-                })
+            .map(|row| {
+                (0..row.len())
+                    .map(|i| {
+                        row.get_opt::<Option<String>, _>(i)
+                            .ok_or(Error::Protocol)?
+                            .map_err(failure)
+                    })
+                    .collect()
             })
             .collect()
     }
