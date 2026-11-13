@@ -12,7 +12,8 @@ IEC 60870-5-104 and Omron FINS in; MQTT JSON, Sparkplug B and Kafka out. An outa
 is logged once per point with one "still down" record per source, never per retry.
 Schema and naming come from data packs (ISA-95, ISA-88, ISA-5.1 or a company's own),
 and a bench scores how well names are guessed. One smoke run installs, runs, kills,
-verifies and resumes every package. Secrets are references, never stored values.
+verifies and resumes every package. A new adapter starts from a template
+([guide](docs/adapter-starter-kit.md)) and every adapter states the versions it speaks. Secrets are references, never stored values.
 Business native reads and approved business actions remain in progress.
 
 [Install](docs/install.md) · [Get started](docs/getting-started.md)
@@ -28,8 +29,8 @@ flowchart LR
     GW[Write gateway — simulator only]
 ```
 
-Planned, in the order given in [WANT.md](WANT.md): an adapter starter kit with version
-labels, then 25-30 adapters each way built in batches beside the main work; setpoints told
+Planned, in the order given in [WANT.md](WANT.md): 25-30 adapters each way built in
+batches from the starter kit beside the main work; setpoints told
 apart from readings; names read from controllers and from PLC and operator-screen files; a
 locked context edition with evidence counts; database and warehouse destinations; a rules engine
 that reads sealed values and seals its results back into the log

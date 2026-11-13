@@ -2,6 +2,7 @@
 
 1. Read WANT.md and your task file in tasks/. Work only on that task.
 2. Make the smallest change that works. No new docs, stories or diagrams unless the task says so.
+   The one standing exception is the task's tutorial (rule 12).
    The old story/design/approval process (AI_PLAYBOOK, long AGENTS.md) is retired; ignore any copy.
    The task Brief is the design; start building once its status is BRIEF or REDO.
 3. Never break the "Never break" list in WANT.md.
@@ -27,3 +28,8 @@
 11. Reuse before writing. Before adding code, find the existing piece that does the job and
    extend it; anything two packages need lives in one shared place behind a small interface. A
    second copy of something that exists (a reader, lock, cleanup, parser, test harness) is REDO.
+12. Every task that changes what a user can do ships one tutorial, docs/tutorials/NNN-name.md,
+   one page: what it is in plain words (one everyday comparison), "try it" as exact commands
+   against a simulator with the output to expect, and what you see when it goes wrong. No task
+   numbers or crate names in it. The reviewer follows it step by step on a clean state; a step
+   that does not give the stated output is REDO. A task with nothing to try says so in Result.

@@ -59,6 +59,14 @@ reading the value back.
   bounded waiting, not an error (order and window kept, limit from policy); fingerprinting an
   executable has its own byte budget in config and names both numbers when exceeded; the mapping
   workbook's ZIP platform byte is pinned so its bytes do not depend on the OS
+- Adapter starter kit: a source and a destination template with their own simulators pass the
+  shared suite and the smoke run as copied; a new package is two folders and no other edit
+  (packages, tests and smoke cases are discovered); one shared install-and-qualify helper; guide
+  in docs/adapter-starter-kit.md; tools/build_setup.py names missing build tools
+- Version labels as data: every manifest states what it speaks and, for destinations, what it can
+  serve; the host checks what the far side announced at connect and refuses a version outside
+  the range; `status` and `read` show it ("not announced" when the protocol has none); an
+  undeclared choice, a dropped shape and an unpinned smoke image are refused
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
@@ -154,7 +162,12 @@ reading the value back.
     promoted if the 2a3a3 score drops. Storage (decided 2026-11-11): a definitions log on the WAL
     engine, separate from the fact log (fact WAL format and seal order untouched), each change a
     signed record holding the previous hash; lookups in an embedded redb cache that a test
-    deletes and rebuilds to identical answers; Git only as a read-only export. ADR 0040 amended
+    deletes and rebuilds to identical answers; Git only as a read-only export. ADR 0040 amended.
+    The plant's memory (decided 2026-11-12): this log is where what experienced people know is
+    kept before they leave. Kyubi makes the first pass (names from files, guesses from the
+    packs) so the expert only confirms, rejects or corrects; every correction, limit and rule
+    carries one plain sentence of why, with who and when, and is never deleted, only superseded.
+    No separate knowledge base to fill in
 2a3a4b. Context, evidence and weights (ADR 0017 step 6 with its 2026-11-11 refinements): each
     verb is a seed prior of pretend machines (Yes/No buckets, never zero, as data); every
     confirm, correct and reject is counted per machine and per site on top; weights are
@@ -204,14 +217,22 @@ reading the value back.
     beside the rule over its hash); one result per rule, rules chain; no rule keeps its own state
     (state is sealed records another rule takes); time comes from records, never the clock;
     rules are queryable; diagrams are drawn from the file.
-    Test = replay over stored log ranges with outputs off. Runs at the plant by default; the
+    Test = replay over stored log ranges with outputs off. Rehearsal (decided 2026-11-12):
+    nothing is signed without one; a new or changed rule, limit or write policy is replayed
+    over a stated range of sealed history and its result (how often it fired, what it would
+    have written, what it would have caught) is sealed beside it as evidence. Runs at the plant by default; the
     same engine runs in the cloud only for rules whose inputs and outputs are all in the cloud
 2b2. Starter rules: rule templates per kind ship as packs in the context edition beside the
     dictionary (for any tank: level above its high limit), and become one proposed rule per
     machine of that kind at a site. Limits and durations are suggested from the site's sealed
     history (ranges, counts, phase lengths; plain statistics, no learned models), each shown
     with its evidence and its replay result. Everything is a proposal until signed; a rule
-    that writes still needs the separate write approval. No templates loaded = no proposals
+    that writes still needs the separate write approval. No templates loaded = no proposals.
+    Doubtful readings (decided 2026-11-12): templates also state what cannot be true for a
+    kind (a tank's level rising with no inflow, a running pump with zero current, a value
+    frozen to the last digit, two sensors on one pipe drifting apart). When one fires, a
+    "doubtful" record is sealed beside the reading with its reason in plain words; the raw
+    value is never changed; every rule and destination sees the doubt
 2c. Signing and roles: Ed25519 signatures on approvals, rules, schema changes and dictionary
     editions (adopting or changing one is signed); roles
     (who may sign what); actions need two different signers, except writes inside a signed
@@ -227,7 +248,11 @@ reading the value back.
    "NCMD never subscribed"). Writes go through write-capable installed packages: the gateway
    knows no protocol (OPC UA write code moves out of kyubi-gateway into the OPC UA package), and
    the adapter-agnostic guard test covers every shared crate (gateway, command, config, api,
-   tui ...), not only today's list
+   tui ...), not only today's list.
+   The gate for AI (decided 2026-11-12): an outside AI agent, from any vendor, can only hand
+   in a request at one small door; it then takes the same path as any other write (signed
+   policy or two signers, expiry, readback, every step sealed). An agent's policy is signed
+   only after its rehearsal (2b) over sealed history; an agent never signs or approves
 5. Edge/cloud split: Nexo, sites, outbound-only mTLS link with per-collector keys, verified
    cloud replica, segment archive (S3/Blob/GCS, immutable, customer keys), cloud egress adapters
 6. Ask: separate Python service behind one API. Reads schema, tags, samples, signed names and

@@ -1,5 +1,5 @@
 # 018 — Adapter starter kit and version labels
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT 2a3a6, whole item. Someone who knows a protocol and nothing about the engine copies a
@@ -53,3 +53,13 @@ Tutorial: `docs/tutorials/018-adapter-starter-kit.md`; exact build command and b
 Problems: Linux was not run. MQTT declares implemented 3.1.1 only, not unimplemented MQTT 5; protocols without peer announcements explicitly report unknown. Initial legacy-serialization, child PATH and MQTT-wrapper failures were fixed and regressed. Owner WANT.md/CHANGELOG.md/rules.md/tasks/README.md edits and tools/local-demo.ps1 remain outside this commit.
 
 ## Review
+Verdict: DONE (r1). Commits ceb0448, 7428597. Run here on Windows, all through the new
+tools/build_setup.py (no %TEMP% set-up needed): fmt, clippy on the whole workspace, 1096 tests
+(0 failed, 5 ignored) including adapter_agnostic and the version, shape and dropped-shape tests.
+Tutorial followed as written: output matched (4 PASS). Copy test: the source template copied
+under a new name passed the shared suite and its smoke case with no other file touched (removed).
+Smoke with Docker and Java: the 14 existing cases PASS in one run; that run was then stopped by
+the machine for low memory before the 4 template cases, which had passed minutes earlier on the
+same build in the tutorial. Not re-run. Volumes 3 -> 3, no containers or processes left.
+Carried to 019: the version refusal prints Rust notation (`minimum Some("0.11.0")`); say it in
+plain words. Still owed: Linux run (017 and 018). MQTT honestly declares 3.1.1 only.

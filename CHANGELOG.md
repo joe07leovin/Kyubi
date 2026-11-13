@@ -3,7 +3,20 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-11-13
+- A starter kit for adapters: copy a template, fill in the protocol, and it passes the same exam
+  as every other adapter without touching the engine. Every adapter now states which versions
+  it speaks, and Kyubi refuses a mismatch with a clear message. One script checks a machine has
+  the tools to build. (018)
+
 ## 2026-11-12
+- Decided: every finished feature comes with a one-page tutorial (plain words, exact steps to try
+  it, what to expect). The reviewer follows it step by step, so it also catches bugs. (rules 12)
+- Decided: Kyubi keeps the plant's knowledge so it does not retire with its people: every
+  correction, limit and rule is stored with who, when and a plain sentence of why. Three things
+  stand on that: readings that make no physical sense are marked doubtful, nothing goes live
+  before it is rehearsed on real history, and outside AI agents can act only through the signed
+  write gate. (WANT 2a3a4, 2b, 2b2, 4)
 - Kafka no longer fails when its local queue is briefly full; it waits a bounded time and keeps
   the order. Large Linux programs can be fingerprinted, and the mapping workbook comes out the
   same on every operating system. Checked on Windows; the Linux re-run is still to do. (017)

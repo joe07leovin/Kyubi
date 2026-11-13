@@ -19,6 +19,7 @@ Every task file starts with `Status:` — one of `BRIEF`, `BUILT`, `DONE`, `REDO
 | second `REDO` fails, or anyone is blocked | You | Status `STUCK` — you decide. |
 
 When a task is `DONE`, Claude also updates "Working now" in WANT.md if it changed.
+Before `DONE`, Claude follows the task's tutorial step by step (rules.md 12).
 When a task is `DONE` or you make a decision, Claude adds one plain-words line to `CHANGELOG.md`.
 
 ## The prompt (same for both agents)
@@ -43,6 +44,7 @@ Check: exact commands that must pass, and what "works" looks like.
 Commit: <hash>
 Changed: ...
 Check output: pass/fail per command, one line each.
+Tutorial: docs/tutorials/NNN-name.md (rules.md 12), or "nothing to try" and why.
 Problems: ...
 
 ## Review           (Claude writes — ≤ 10 lines)
