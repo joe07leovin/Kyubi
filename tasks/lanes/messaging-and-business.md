@@ -442,3 +442,20 @@ choice in the shared transport (a read may carry a body), to add once, on the ma
 Not run: `native-openmaint-real`, which needs the owner's own openMAINT containers.
 All of these are built from public documentation against simulators: not proven on a real
 system.
+
+## Main-lane fix — a read may carry a body (2026-11-13 night)
+Status: BRIEF
+Branch: `main-work/read-with-body`, made from origin/main. Shared code, so keep it small.
+Why: eMaint is on main but cannot read. Its profile asks with a POST query; the shared read
+transport (`crates/kyubi-ingest-json/src/http_read.rs`) sends GET only and a read plan has
+no body, so nothing is sent. Other systems ask the same way (a query language in the request).
+Change: a read plan may state a method from a small closed set of read-safe choices and an
+optional bounded body, declared by the profile as data. The transport keeps every guard it
+has today (fixed origin, no redirect, no proxy, no automatic retry, bounded sizes, admission
+released on cancel). A body-carrying read is still a read: it is refused unless the profile
+declares it, and the durable-ingress POST the host already has stays separate. No vendor name
+in shared code; the guard passes.
+Check: format, clippy -D warnings, tests of the touched crates; the shared business suite
+passes for every profile on main; the `native-emaint` smoke case now PASSES, short and deep,
+where it SKIPs today; a profile that declares a body over the size limit is refused with its
+cause. Say in Result what the cloud could not run.
