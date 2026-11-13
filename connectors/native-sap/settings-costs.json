@@ -1,0 +1,1 @@
+{"scope":"sap-demo","instance":"s4-a","entity_kind":"maintenance-order-cost-item","service":["sap","opu","odata","sap","API_MAINTENANCEORDER"],"entity_set":"MaintOrderActlPlndCostItm","parameters":{"P_GLAccountHierarchy":"DEMO-HIERARCHY"},"navigation":"Set","records":"/d/results","identity":"/__metadata/uri"}
