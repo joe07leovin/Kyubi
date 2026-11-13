@@ -268,11 +268,15 @@ def qualify_sources(plan, variables, cli, fixture_environment):
     cases["outage_ms"] = round(POLICY["outage_seconds"] * 1000)
     cases["outage_heartbeat_ms"] = POLICY["outage_heartbeat_ms"]
     selected = {item["id"] for item in plan if item.get("channels")}
+    fixture_cases = {item["id"]: item for item in plan}
     profiles = {profile["id"]: profile for profile in document.get("runtime", [])}
     config = tomllib.loads(Path(variables["config"]).read_text(encoding="utf-8"))
     cases["cases"] = [{"state": str(variables["state"]), "edge": config["edge"]["id"],
         "definition": {"connection": source, "runtime_profile": profiles.get(source.get("runtime")), "security": security},
-        "history": None, "candidate": str(Path(variables["work"]) / (source["id"] + "-package"))} for source in document["source"] if source["id"] in selected]
+        "history": None, "candidate": str(Path(variables["work"]) / (source["id"] + "-package")),
+        "fixture_credentials": {field: fixture_cases[source["id"]].get("environment", {})[reference[4:]]
+            for field, reference in source["settings"]["values"].items()
+            if isinstance(reference, str) and reference.startswith("env:") and reference[4:] in fixture_cases[source["id"]].get("environment", {})}} for source in document["source"] if source["id"] in selected]
     if not cases["cases"]:
         raise RuntimeError("No source was selected for the shared outage contract")
     path = Path(variables["work"]) / "qualification.json"
