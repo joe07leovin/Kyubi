@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: Tulip joins the business adapters (second in the next cloud batch; Maximo moves one
+  batch later), and batches become context: a batch is tied to its asset and time window so
+  readings can be queried by batch. (WANT 2a3a6b, 2a3a4a2)
 - Decided: the context goes out with the data. Databases receive tables of assets, parts and
   points beside the readings, so relationships can be queried; built after the context is
   locked into editions. (WANT 2a3a4a)

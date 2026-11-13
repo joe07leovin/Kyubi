@@ -146,7 +146,9 @@ reading the value back.
     silently), and a layout change while running. No case may lose a record or guess silently.
     Read-only here; work orders and other writes stay with item 4. Passes a shared business
     suite as copied, with its own loopback simulator. Then a side-lane batch: generic REST/JSON,
-    openMAINT (proven against the local server), eMaint, SAP and IBM Maximo (against simulators
+    openMAINT (proven against the local server), Tulip (added 2026-11-13: most plants the owner
+    meets run it; tables and completion records in, and a tested recipe for Tulip reading Kyubi
+    over MQTT), eMaint, SAP, then IBM Maximo (against simulators
     from public documentation; marked not proven on a real system until one is available)
 2a3a3b. Context, dictionary as data: the dictionary becomes packs like schema and naming
     (ONT-001 is only a sample). One small sentence grammar, every word from tables: `<kind>
@@ -212,6 +214,13 @@ reading the value back.
     row with its edition and time, the old one is closed, never overwritten, so a past reading
     is still explained by the context of its day. Broker ways out carry the same as a retained
     context message per asset. Part of the shared sink suite; no vendor name in shared code
+2a3a4a2. Batches as context (decided 2026-11-13): a batch (product, recipe, steps, material
+    lots, start and end, who signed) arrives as business records from wherever it lives (Tulip,
+    an ERP, the PLC). Kyubi ties it to the asset it ran on and to its time window, as a proposal
+    until confirmed, so every reading in that window is known to belong to that batch. Delivered
+    with the context (2a3a4a) as one more table, so "the temperature during batch 123" is one
+    plain query. The words for batch, step and lot come from dictionary packs, none in shared
+    code; an overlapping or open-ended batch is shown as such, never guessed
 2a3a4b. Context, evidence and weights (ADR 0017 step 6 with its 2026-11-11 refinements): each
     verb is a seed prior of pretend machines (Yes/No buckets, never zero, as data); every
     confirm, correct and reject is counted per machine and per site on top; weights are
@@ -325,7 +334,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
 - In, devices: OPC UA ✅ · Modbus TCP ✅ (PLC4X) · Siemens S7 (PLC4X driver) ·
   EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
-- In, business: generic REST/JSON · SAP · eMaint / openMAINT (item 3)
+- In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT (item 3)
 - Out: MQTT JSON ✅ · Sparkplug B ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
 - Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
   - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·

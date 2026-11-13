@@ -65,12 +65,17 @@ answer key: the same records must come out. Do not delete or change the Python c
 | # | Adapter | Folder name | Proof available |
 |---|---|---|---|
 | 1 | openMAINT / CMDBuild (REST v3) | `native-openmaint` | fixtures from the Python connector; a real server on the laptop |
-| 2 | Generic REST / JSON business records | `native-rest-business` | loopback only |
-| 3 | eMaint (CMMS) | `native-emaint` | simulator from public documentation; not proven on a real system |
-| 4 | SAP equipment, orders, costs (OData) | `native-sap` | simulator from public documentation; not proven on a real system |
-| 5 | IBM Maximo (REST / OSLC) | `native-maximo` | simulator from public documentation; not proven on a real system |
+| 2 | Tulip (tables and completion records, public API) | `native-tulip` | simulator from public documentation; not proven on a real system |
+| 3 | Generic REST / JSON business records | `native-rest-business` | loopback only |
+| 4 | eMaint (CMMS) | `native-emaint` | simulator from public documentation; not proven on a real system |
+| 5 | SAP equipment, orders, costs (OData) | `native-sap` | simulator from public documentation; not proven on a real system |
 
-For 3-5: cite the public documentation page each request and field comes from; where the
+Tulip (added 2026-11-13, owner: most plants he meets run it). Confirm every request and field
+against Tulip's public API documentation before writing code; if it cannot be confirmed, stop
+that adapter and say so. Its tutorial also shows the other direction with what exists today:
+Tulip reading Kyubi's MQTT output, as written steps marked "not proven on a real Tulip".
+IBM Maximo moves to the next batch.
+For 2, 4 and 5: cite the public documentation page each request and field comes from; where the
 documentation is unclear, leave the field unmapped and say so; never guess a field's meaning.
 State "not proven on a real system" in the adapter's README and tutorial.
 
