@@ -4,6 +4,11 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: the context goes out with the data. Databases receive tables of assets, parts and
+  points beside the readings, so relationships can be queried; built after the context is
+  locked into editions. (WANT 2a3a4a)
+- Decided: database adapters write readable rows (time, point, value, quality) beside the sealed
+  evidence, on by default; required before the database batch merges.
 - Decided: Kyubi will tell every source "sealed up to here", so a source that takes from a
   queue, table or file confirms to the far side only what is safely in the log. Built right
   after names-from-files. (WANT 2a3a3d)

@@ -201,6 +201,17 @@ reading the value back.
     packs) so the expert only confirms, rejects or corrects; every correction, limit and rule
     carries one plain sentence of why, with who and when, and is never deleted, only superseded.
     No separate knowledge base to fill in
+2a3a4a. Context delivered alongside the data (decided 2026-11-13: "what is the use of building
+    an ontology if you can't use it"): every way out that can hold tables or documents also
+    receives the confirmed context, not only the readings. One neutral, declared shape for all
+    of them: assets (each with its kind), parts (which asset belongs to which), points (which
+    signal belongs to which asset, with measure, unit and sort), each row carrying the context
+    edition it came from. Readings join to it by point, so "all temperatures on line 2" is one
+    plain query in the customer's own database. Only confirmed context is delivered; unsure is
+    left empty, never guessed. When the context changes the tables follow: a change is a new
+    row with its edition and time, the old one is closed, never overwritten, so a past reading
+    is still explained by the context of its day. Broker ways out carry the same as a retained
+    context message per asset. Part of the shared sink suite; no vendor name in shared code
 2a3a4b. Context, evidence and weights (ADR 0017 step 6 with its 2026-11-11 refinements): each
     verb is a seed prior of pretend machines (Yes/No buckets, never zero, as data); every
     confirm, correct and reject is counted per machine and per site on top; weights are
