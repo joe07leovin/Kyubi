@@ -267,6 +267,18 @@ impl<P: Protocol> Package<P> {
                     Err(_) => Self::lost(active, retry),
                 }
             }
+            // Take what has already arrived too, up to this read's capacity, so the
+            // rate never depends on one pipe round trip per message.
+            while active.pending.len() < limit && !active.finished {
+                let Some((subscription, decoder)) = active.link.as_mut() else {
+                    break;
+                };
+                match subscription.next(Instant::now()).await {
+                    Ok(Some(publish)) => decoder.accept(publish, &mut active.pending),
+                    Ok(None) => break,
+                    Err(_) => Self::lost(active, retry),
+                }
+            }
         }
         let mut budget = EventsBudget::new(ctx)?;
         let mut events = Vec::new();

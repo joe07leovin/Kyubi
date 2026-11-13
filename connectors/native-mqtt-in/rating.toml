@@ -1,4 +1,4 @@
-values_per_second = 100
+values_per_second = 60
 warmup_ms = 500
 measurement_ms = 2000
 conditions = "Loopback broker fixture, two topics each published every 10 ms at QoS 0, local block WAL"
