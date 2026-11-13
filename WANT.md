@@ -284,8 +284,13 @@ reading the value back.
     user's face (ADR 0040): people say a sentence and approve; Kyubi keeps the history. A team
     that uses Git can connect a repository: bundles are written to it, and a change arriving
     from it enters as a proposal with the same rehearsal and signature, never as a live edit.
-    No YAML, pipeline or script is asked of the user. Built after 2a3a4 for context and
-    settings; rules join with 2b
+    No YAML, pipeline or script is asked of the user. (6) Conflicts, one rule everywhere: no
+    silent winner. Every change is made against a named bundle; if the bundle moved meanwhile
+    (a second person, head office, Git), the change is not applied: it is shown beside what
+    changed underneath, in plain words, rehearsed again on the new base, and a person signs
+    which stands, both, or neither. Changes that touch different things go through without
+    asking. The decision is sealed and kept as evidence, so the same conflict is not asked
+    twice. Built after 2a3a4 for context and settings; rules join with 2b
 2a3a4d. Starter recipes for a new site (decided 2026-11-13: "recipe is the best, we involve
     devops as well"): a site with nothing gets a working setup without Kyubi shipping anyone
     else's software. A recipe is data: one open-source program (a broker, a database, charts,
