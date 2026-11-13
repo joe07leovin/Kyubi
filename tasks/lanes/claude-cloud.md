@@ -78,4 +78,85 @@ Could not run here: every Docker smoke case (no Docker in this sandbox). The smo
 `USER` set (sandbox has none). `--build-only` across the whole repo fails here on kyubi-kafka's
 rdkafka build (missing curl headers), unrelated to this batch; each case was built with `--case`.
 
+## Batch 2 — more out, and the batch 1 brokers in (owner decision 2026-11-13: keep going)
+Status: BUILT
+Branch: `lane/claude-cloud-batch-2`, made from the batch 1 branch so its code can be reused;
+its own pull request. Same rules as batch 1.
+1-3 are destinations on the sink contract; 4-5 are sources on the source contract.
+Shared crate allowed: one per broker family if the in and out packages of NATS or of RabbitMQ
+share code (connection, credentials); never a second copy (rules.md 11).
+Built: `kyubi-nats-common` (NATS wire, client/login, simulator loop; used by native-nats and
+native-nats-in), `kyubi-amqp-common` (AMQP codec, connection/login, simulator core; used by
+native-rabbitmq and native-rabbitmq-in), `kyubi-source-position` (durable package-local read
+position for consuming sources; used by native-nats-in, meant for Kafka/SQL/CSV in too).
+
+| # | Adapter | Folder name | Real server for the second smoke case |
+|---|---|---|---|
+| 1 | MongoDB out (one document per sealed record, key = log identity and position) | `native-mongodb` | `mongo`, exact tag |
+| 2 | CSV file out (append, a row counts as sent after it is flushed to disk) | `native-csv-out` | none; a temp folder |
+| 3 | OpenTelemetry out (OTLP over HTTP, sent only on a 2xx reply) | `native-otlp` | none; loopback only |
+| 4 | NATS JetStream consume in | `native-nats-in` | the batch 1 `nats` image |
+| 5 | RabbitMQ consume in (AMQP 0-9-1, ack to the broker only after sealing) | `native-rabbitmq-in` | the batch 1 `rabbitmq` image |
+
+## Batch 2 Result
+1. native-mongodb: BUILT. Hand-written MongoDB client (isMaster handshake, OP_MSG, BSON subset,
+   SCRAM-SHA-256 on sha2); one document per sealed record `{_id: "<log>:<seq>", log, seq, key,
+   kind, evidence}`; sent only after an ordered insert reply with ok, n = all documents and no
+   writeConcernError (w majority or 1, journaled); a duplicate _id counts as stored only after
+   reading back an identical document; one insert in flight and ordered inserts stop at the first
+   refusal, so per-key order holds; peer version from buildInfo, minimum 3.6.0; plaintext, single
+   endpoint. fmt/clippy clean; tests 10 + 3 (shared contract, undeclared shape, 3.4.24 refused);
+   loopback smoke PASS short/deep (`duplicates = "reject"`). Docker case `native-mongodb-server`
+   (`mongo:7.0.14`, wrong-login check).
+2. native-csv-out: BUILT. One append-only file per log in a chosen folder, one row per sealed
+   record (sequence, log, key, kind, base64 evidence); a batch counts only after it is flushed to
+   disk; on open the last complete row says what is on disk, so a replay writes no row twice, and a
+   torn last row is cut off. fmt/clippy clean; tests 3 (shared contract with the folder moved away
+   as the outage, refusals, replay/torn row); loopback smoke PASS short/deep (independent file
+   reader, missing-folder failure check). No container case (local folder).
+3. native-otlp: BUILT. OTLP/HTTP logs, JSON encoding only; a record counts only on an HTTP 2xx with
+   no rejected records (partial success = not sent; 429/502/503/504 = busy, retried); one record
+   per request, one request at a time, so per-key order holds; optional header token by reference
+   (https or loopback only); receiver version not announced. fmt/clippy clean; tests 8 + 3;
+   loopback smoke PASS short/deep (404 failure check). No container case (loopback only).
+4. native-nats-in: BUILT. One ephemeral pull consumer per session with ack_policy none: nothing is
+   ever acknowledged. Channel = exact stream subject (bytes/utf8/json; a value not fitting kept as
+   bytes), data with the stream's stored time. Position = last stream sequence handed to the host,
+   stored only when the host asks for the next Read; a restart replays from it: may repeat after a
+   crash, never skips. Disconnect = loss; messages removed before reading = overflow on every
+   selected subject (the server cannot say which); values over 64 KiB = encode-failure gap; missing
+   stream refused. Peer version from INFO, minimum 2.10.0 (several filter subjects). fmt/clippy
+   clean; tests 1 + 1 + 7 (shared suite ~195 values/s, declared 100); loopback smoke PASS
+   short/deep. Docker case `nats-in-server` (`nats:2.10.22 -js`, TCP relay so the outage is a real
+   disconnect).
+5. native-rabbitmq-in: BUILT. Channel = an existing queue (passive declare; missing = configuration
+   error). Deliveries are acknowledged (basic.ack multiple) only when the host asks for the next
+   Read, and only on the connection that gave them; the broker holds the position and redelivers
+   the rest: may repeat after a crash, never skips; redeliveries status 1; timestamp property as
+   source time. PLAIN or ANONYMOUS, minimum 3.8.0, plaintext. fmt/clippy clean; tests 1 + 5 (+4 in
+   kyubi-amqp-common); loopback smoke PASS short/deep. Docker case `rabbitmq-in-broker`
+   (`rabbitmq:4.1.0`, batch 1 conf, TCP relay outage).
+The batch 1 sinks native-nats and native-rabbitmq now use the shared crates; their tests are
+unchanged and pass, and their loopback smoke cases were run again: PASS short/deep.
+Contract gaps for the main lane: (a) no sealed-through acknowledgement for sources: 4 and 5 move
+position / acknowledge when the next Read arrives, i.e. after hand-over to the host, not after
+sealing; a host crash after the next Read but before the previous batch is sealed loses that
+batch for both (4 has saved its position past it, 5 has acked it). A sealed-through
+acknowledgement in the source contract closes this. (b) WireSample has
+no field for a message identity (stream/sequence, message-id): repeats are byte-identical but not
+marked, except RabbitMQ's redelivered flag. (c) The smoke harness reads `duplicates` only for
+destination feeds, so the sources' smoke.toml state "may repeat after a crash, never skips" as a
+comment. (d) The sink error has no retryable-versus-permanent kind (OTLP busy vs refused differ
+only in text). (e) An outage that a consuming source later replays is still recorded as a
+disconnected gap. (f) Batch 1 native-kafka-in now follows the consume rule too (batch 1 review fix 3).
+Review fixes (after the 2026-11-13 review):
+1. RabbitMQ real-broker cases: same cause and fix as batch 1 fix 2 (LF-only config copy, broker
+   log on early stop), applied to the RabbitMQ in fixture too; native-rabbitmq-broker gets it
+   through batch 1. Not re-run here (no Docker). This branch is rebuilt on the fixed batch 1, so
+   it also carries the MQTT in rate and Kafka in position fixes.
+Could not run here: every Docker smoke case (no Docker); nothing against a real MongoDB, NATS,
+RabbitMQ or OpenTelemetry Collector, and no https. Smoke runs needed `USER` set; the whole-repo
+`--build-only` fails here on kyubi-kafka's rdkafka build (missing curl headers), unrelated; each
+case was built with `--case`.
+
 ## Review
