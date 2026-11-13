@@ -1133,8 +1133,18 @@ fn accepted_study_totals_and_amended_draft_gate_hold_for_every_role_and_field() 
     let shipped = &reports["shipped"];
     let draft = &reports["draft"];
     let study = &config.default_role;
+    let legacy = |role: &kyubi_context_bench::RoleCounts| {
+        let sort = &role.fields["signal_sort"];
+        let total = &role.total;
+        Counts {
+            right: total.right - sort.right,
+            wrong: total.wrong - sort.wrong,
+            unsure: total.unsure - sort.unsure,
+            uncovered: total.uncovered - sort.uncovered,
+        }
+    };
     assert_eq!(
-        shipped.roles[study].total,
+        legacy(&shipped.roles[study]),
         Counts {
             right: 2216,
             wrong: 166,
@@ -1143,7 +1153,7 @@ fn accepted_study_totals_and_amended_draft_gate_hold_for_every_role_and_field() 
         }
     );
     assert_eq!(
-        reports["empty"].roles[study].total,
+        legacy(&reports["empty"].roles[study]),
         Counts {
             right: 0,
             wrong: 0,

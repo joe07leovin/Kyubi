@@ -1,0 +1,315 @@
+//! The selected dictionary is the same input to hints, checks and the resolver.
+#![allow(clippy::unwrap_used)]
+use kyubi_context::{
+    dictionary_pack::Dictionary,
+    mapping_evidence::check_equipment_rules,
+    mapping_ontology::{Ontology, Term, Unit},
+    mapping_rules::RawMappingRow,
+};
+use kyubi_core::context::{ContextResolver, ExpectationEffect, Knowledge};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroUsize,
+    path::Path,
+};
+const SAMPLE: &str = include_str!("../../../context/dictionary/ont-001.toml");
+fn budget() -> NonZeroUsize {
+    NonZeroUsize::new(1_048_576).unwrap()
+}
+fn sample() -> Dictionary {
+    Dictionary::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context/dictionary"),
+        &["ONT-001".into()],
+        budget(),
+    )
+    .unwrap()
+}
+fn child(sentence: &str) -> String {
+    let mut value: toml::Value = toml::from_str(SAMPLE).unwrap();
+    for key in ["equipment_classes", "signal_properties", "units", "sorts"] {
+        value.as_table_mut().unwrap().remove(key);
+    }
+    value["id"] = "company".into();
+    value
+        .as_table_mut()
+        .unwrap()
+        .insert("extends".into(), toml::Value::Array(vec!["ONT-001".into()]));
+    value["sentences"] = toml::Value::Array(vec![sentence.into()]);
+    toml::to_string(&value).unwrap()
+}
+#[test]
+fn sample_preserves_every_legacy_term_rule_and_mapping_warning() {
+    let old: serde_json::Value =
+        serde_json::from_str(include_str!("../../../ontology/ont-001.json")).unwrap();
+    let terms = |name: &str| {
+        old[name]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                let words = |key: &str| {
+                    t[key]
+                        .as_array()
+                        .map(|a| a.iter().map(|s| s.as_str().unwrap().to_owned()).collect())
+                        .unwrap_or_default()
+                };
+                let mut term =
+                    Term::new(t["name"].as_str().unwrap()).with_synonyms(words("synonyms"));
+                term.parent = t["parent"].as_str().map(str::to_owned);
+                term.isa_letter = t["isa_letter"].as_str().and_then(|s| s.chars().next());
+                term.must_have = words("must_have");
+                term.can_have = words("can_have");
+                term.cannot_have = words("cannot_have");
+                term.parts = words("parts");
+                term
+            })
+            .collect()
+    };
+    let units = old["units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| Unit {
+            code: u["code"].as_str().unwrap().into(),
+            display: u["display"].as_str().unwrap().into(),
+            measures: u["measures"].as_str().map(str::to_owned),
+        })
+        .collect();
+    let legacy = Ontology::new(
+        terms("equipment_classes"),
+        terms("signal_properties"),
+        units,
+    );
+    let loaded = sample();
+    assert_eq!(loaded.ontology.classes(), legacy.classes());
+    assert_eq!(loaded.ontology.properties(), legacy.properties());
+    assert_eq!(loaded.ontology.units(), legacy.units());
+    for kind in legacy.classes() {
+        for measure in
+            std::iter::once("").chain(legacy.properties().iter().map(|p| p.name.as_str()))
+        {
+            let rows = [RawMappingRow {
+                device: "fixture".into(),
+                equipment: "one".into(),
+                equipment_class: kind.name.clone(),
+                signal_property: measure.into(),
+                ..Default::default()
+            }];
+            assert_eq!(
+                check_equipment_rules(&loaded.ontology, &rows),
+                check_equipment_rules(&legacy, &rows)
+            );
+        }
+    }
+}
+#[test]
+fn layered_contradiction_names_both_sentences_and_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    std::fs::write(
+        dir.path().join("company.toml"),
+        child("tank must not have level"),
+    )
+    .unwrap();
+    let error =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap_err();
+    for expected in [
+        "base.toml",
+        "company.toml",
+        "tank must have level",
+        "tank must not have level",
+    ] {
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
+fn contradictory_inheritance_preserves_both_source_statements() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    std::fs::write(dir.path().join("company.toml"), child("vessel is a tank")).unwrap();
+    let cause =
+        Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap_err();
+    for text in [
+        "base.toml",
+        "company.toml",
+        "tank is a vessel",
+        "vessel is a tank",
+    ] {
+        assert!(cause.contains(text), "{cause}");
+    }
+}
+#[test]
+fn same_grammar_supports_another_language_and_conditional_alternatives() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    let text =
+        child("pump must have one of flow as reading or pressure as reading if it has state")
+            .replace("must have", "doit avoir")
+            .replace("if it has", "si present")
+            .replace("one of", "un parmi")
+            .replace("\"or\"", "\"ou\"")
+            .replace("reading or pressure", "reading ou pressure");
+    std::fs::write(dir.path().join("company.toml"), text).unwrap();
+    let d = Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap();
+    let rule = d
+        .ontology
+        .expected("pump")
+        .into_iter()
+        .find(|r| r.effect == ExpectationEffect::Required)
+        .unwrap();
+    assert_eq!(rule.alternatives.len(), 2);
+    assert_eq!(rule.condition.as_deref(), Some("state"));
+    assert!(
+        rule.alternatives
+            .iter()
+            .all(|s| s.sort.as_deref() == Some("reading"))
+    );
+}
+#[test]
+fn empty_selection_does_not_read_a_directory_or_invent_knowledge() {
+    let d = Dictionary::load(Path::new("does-not-exist"), &[], budget()).unwrap();
+    assert!(d.ontology.expected("tank").is_empty());
+    assert_eq!(
+        d.ontology.point(&BTreeMap::new(), &BTreeSet::new()).sort,
+        Knowledge::Unsure
+    );
+}
+#[test]
+fn sort_requires_its_own_confirmation_and_recognized_value() {
+    let d = sample();
+    let mut fields = BTreeMap::from([
+        ("equipment_class".into(), "tank".into()),
+        ("signal_property".into(), "level".into()),
+        ("signal_sort".into(), "setpoint".into()),
+    ]);
+    let mut confirmed = BTreeSet::from(["equipment_class".into(), "signal_property".into()]);
+    assert!(
+        d.ontology
+            .point(&fields, &confirmed)
+            .measure
+            .value()
+            .is_some()
+    );
+    assert!(d.ontology.point(&fields, &confirmed).sort.value().is_none());
+    confirmed.insert("signal_sort".into());
+    assert_eq!(
+        d.ontology
+            .point(&fields, &confirmed)
+            .sort
+            .value()
+            .map(String::as_str),
+        Some("setpoint")
+    );
+    fields.insert("signal_sort".into(), "unknown".into());
+    assert!(d.ontology.point(&fields, &confirmed).sort.value().is_none());
+}
+#[test]
+fn naming_distinguishes_measure_and_sort_without_a_default_sort() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context");
+    let engine = kyubi_context::schema_pack::Catalog::load(&root.join("schema"), budget())
+        .unwrap()
+        .select(&kyubi_context::schema_pack::Selection {
+            packs: vec!["isa95".into()],
+            ..Default::default()
+        })
+        .unwrap()
+        .with_naming(
+            kyubi_context::naming_pack::Naming::load(
+                &root.join("naming"),
+                &["industrial".into()],
+                budget(),
+            )
+            .unwrap(),
+        );
+    let schema = engine.mapping_schema().unwrap();
+    let d = sample();
+    let known = kyubi_context::mapping_prefill::Known::default();
+    let guesser = kyubi_context::mapping_prefill::Prefill::new(&d.ontology, &[], &known, &schema);
+    for (name, expected) in [
+        ("TK201_LVL_SP", "setpoint"),
+        ("TK201_LVL_PV", "reading"),
+        ("TK201_LVL", ""),
+    ] {
+        let guess = guesser.guess(&[name], name, None, Default::default());
+        assert_eq!(
+            guess.cells.get("signal_property").map(String::as_str),
+            Some("level")
+        );
+        assert_eq!(
+            guess
+                .cells
+                .get("signal_sort")
+                .map(String::as_str)
+                .unwrap_or(""),
+            expected
+        );
+    }
+}
+
+#[test]
+fn mapping_checks_conditions_alternatives_and_confirmed_sort_through_the_port() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();
+    std::fs::write(
+        dir.path().join("company.toml"),
+        child("pump must have one of flow as reading or pressure as reading if it has state"),
+    )
+    .unwrap();
+    let d = Dictionary::load(dir.path(), &["ONT-001".into(), "company".into()], budget()).unwrap();
+    let point = |measure: &str, sort: &str| {
+        RawMappingRow {
+            device: "fixture".into(),
+            equipment: "one".into(),
+            equipment_class: "pump".into(),
+            signal_property: measure.into(),
+            status: "confirmed".into(),
+            ..Default::default()
+        }
+        .with_cells([("signal_sort", sort.into())])
+    };
+    assert!(check_equipment_rules(&d.ontology, &[point("flow", "setpoint")]).is_empty());
+    assert_eq!(
+        check_equipment_rules(
+            &d.ontology,
+            &[point("state", ""), point("flow", "setpoint")]
+        )
+        .len(),
+        1
+    );
+    assert!(
+        check_equipment_rules(&d.ontology, &[point("state", ""), point("flow", "reading")])
+            .is_empty()
+    );
+    let mut unsure = point("flow", "reading");
+    unsure.guessed = "signal_sort=reading".into();
+    assert_eq!(
+        check_equipment_rules(&d.ontology, &[point("state", ""), unsure]).len(),
+        1
+    );
+}
+
+#[test]
+fn company_columns_reach_the_same_checker_without_fixed_field_names() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("sample.toml"),
+        SAMPLE
+            .replace("kind = \"equipment_class\"", "kind = \"machine_kind\"")
+            .replace("measure = \"signal_property\"", "measure = \"quantity\""),
+    )
+    .unwrap();
+    let d = Dictionary::load(dir.path(), &["ONT-001".into()], budget()).unwrap();
+    let row = RawMappingRow {
+        device: "fixture".into(),
+        equipment: "one".into(),
+        ..Default::default()
+    }
+    .with_cells([
+        ("machine_kind", "tank".into()),
+        ("quantity", "temperature".into()),
+    ]);
+    let findings = check_equipment_rules(&d.ontology, &[row]);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].measure, "level");
+}

@@ -367,6 +367,7 @@ impl Catalog {
 /// One captured schema; immutable and safe to share between readers.
 #[derive(Clone, Debug)]
 pub struct Engine {
+    dictionary: crate::dictionary_pack::Dictionary,
     naming: crate::naming_pack::Naming,
     /// Resolved metadata, including columns and declared roles.
     pub pack: SchemaPack,
@@ -384,6 +385,7 @@ impl Engine {
     )]
     pub fn empty(limit: NonZeroUsize) -> Self {
         Self {
+            dictionary: Default::default(),
             naming: Default::default(),
             pack: toml::from_str(include_str!("../../../context/schema/common.toml"))
                 .expect("valid neutral file metadata"),
@@ -516,6 +518,7 @@ impl Engine {
             return Err(invalid("topic_template", "publication template required"));
         }
         let engine = Self {
+            dictionary: Default::default(),
             naming: Default::default(),
             pack,
             active,
@@ -552,6 +555,12 @@ impl Engine {
     #[must_use]
     pub fn with_naming(mut self, naming: crate::naming_pack::Naming) -> Self {
         self.naming = naming;
+        self
+    }
+    /// Attach explicitly selected dictionary data.
+    #[must_use]
+    pub fn with_dictionary(mut self, dictionary: crate::dictionary_pack::Dictionary) -> Self {
+        self.dictionary = dictionary;
         self
     }
     /// Captured defaults; no level has privileged treatment.
@@ -596,6 +605,20 @@ impl Engine {
     }
 }
 impl ContextResolver for Engine {
+    fn expected(&self, kind: &str) -> Vec<kyubi_core::context::Expectation> {
+        self.dictionary.ontology.expected(kind)
+    }
+    fn parts(&self, kind: &str) -> Vec<String> {
+        self.dictionary.ontology.parts(kind)
+    }
+    fn point(
+        &self,
+        fields: &BTreeMap<String, String>,
+        confirmed: &BTreeSet<String>,
+    ) -> kyubi_core::context::PointMeaning {
+        self.dictionary.ontology.point(fields, confirmed)
+    }
+
     fn resolve(
         &self,
         fields: &BTreeMap<String, String>,

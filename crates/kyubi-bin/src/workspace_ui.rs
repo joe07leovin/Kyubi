@@ -1330,7 +1330,7 @@ impl WorkspaceIo for Backend {
                 writeln!(output, "Collect - {}:{}", c.device, c.address)?;
             }
             let ontology =
-                crate::ontology::load_or_shipped(load_for_edit(&self.config)?.ontology.as_deref());
+                crate::ontology::selected(load_for_edit(&self.config)?.ontology.as_ref());
             for warning in
                 kyubi_context::mapping_ontology::check_ontology(&ontology, &revision.mapping.rows)
                     .warnings
@@ -1493,7 +1493,7 @@ pub(crate) fn export_book(config: &Path, out: &Path) -> anyhow::Result<()> {
     let bytes = kyubi_mapping_xlsx::write_workbook_with_policy(
         &channels.context.mapping_schema()?,
         &data,
-        &crate::ontology::allowed_values(channels.ontology.as_deref()),
+        &crate::ontology::allowed_values(channels.ontology.as_ref()),
         crate::settings::presentation(config)?,
     )?;
     let _lock = crate::mapping_export::lock_destination(out)?;

@@ -208,9 +208,9 @@ pub fn show(file: &Path, out: &mut dyn Write) -> anyhow::Result<()> {
 
 /// Runs `kyubi ontology rule-proposals` on the terminal.
 pub fn run_rule_proposals(config: &Path, args: &OntologyRuleProposalsArgs) -> anyhow::Result<()> {
-    let channels = Channels::load(config).ok();
-    let path = channels.as_ref().and_then(|c| c.ontology.as_deref());
-    let ontology = crate::ontology::load_or_shipped(path);
+    let channels = if config.try_exists()? { Some(Channels::load(config)?) } else { None };
+    let path = channels.as_ref().and_then(|c| c.ontology.as_ref());
+    let ontology = crate::ontology::selected(path);
     let stored = crate::mapping_view::load(config)?;
     render_rule_proposals(&ontology, &stored.rows, args.json, &mut std::io::stdout())
 }

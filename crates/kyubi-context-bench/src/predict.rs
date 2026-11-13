@@ -1,7 +1,7 @@
 use crate::{Coverage, Field, Predictions, Result, Set, read};
 use kyubi_context::{
     mapping_export::{Suggest, merge},
-    mapping_ontology::{Ontology, Term, Unit},
+    mapping_ontology::Ontology,
     mapping_prefill::Known,
     naming_pack::Naming,
     schema_pack::{Catalog, Engine, Selection},
@@ -13,7 +13,6 @@ use kyubi_core::{
 use serde::Deserialize;
 use std::{
     collections::HashMap,
-    fs,
     num::NonZeroUsize,
     path::{Path, PathBuf},
 };
@@ -26,51 +25,8 @@ struct Profile {
     naming_directory: PathBuf,
     naming: Vec<String>,
     dictionary: PathBuf,
+    dictionary_packs: Vec<String>,
     coverage: PathBuf,
-}
-
-// Serialization projection only: the dictionary itself supplies all vocabulary.
-#[derive(Deserialize)]
-struct Dictionary {
-    equipment_classes: Vec<Word>,
-    signal_properties: Vec<Word>,
-    units: Vec<Measure>,
-}
-#[derive(Deserialize)]
-struct Word {
-    name: String,
-    #[serde(default)]
-    synonyms: Vec<String>,
-    isa_letter: Option<char>,
-    parent: Option<String>,
-    #[serde(default)]
-    must_have: Vec<String>,
-    #[serde(default)]
-    can_have: Vec<String>,
-    #[serde(default)]
-    cannot_have: Vec<String>,
-    #[serde(default)]
-    parts: Vec<String>,
-}
-impl From<Word> for Term {
-    fn from(w: Word) -> Self {
-        Self {
-            name: w.name,
-            synonyms: w.synonyms,
-            isa_letter: w.isa_letter,
-            parent: w.parent,
-            must_have: w.must_have,
-            can_have: w.can_have,
-            cannot_have: w.cannot_have,
-            parts: w.parts,
-        }
-    }
-}
-#[derive(Deserialize)]
-struct Measure {
-    code: String,
-    display: String,
-    measures: Option<String>,
 }
 
 pub(crate) fn load(
@@ -95,28 +51,13 @@ pub(crate) fn load(
             Naming::load(&dir.join(profile.naming_directory), &profile.naming, budget)
                 .map_err(anyhow::Error::msg)?,
         );
-    let dictionary: Dictionary = serde_json::from_slice(&fs::read(dir.join(profile.dictionary))?)?;
-    let ontology = Ontology::new(
-        dictionary
-            .equipment_classes
-            .into_iter()
-            .map(Into::into)
-            .collect(),
-        dictionary
-            .signal_properties
-            .into_iter()
-            .map(Into::into)
-            .collect(),
-        dictionary
-            .units
-            .into_iter()
-            .map(|m| Unit {
-                code: m.code,
-                display: m.display,
-                measures: m.measures,
-            })
-            .collect(),
-    );
+    let dictionary = kyubi_context::dictionary_pack::Dictionary::load(
+        &dir.join(profile.dictionary),
+        &profile.dictionary_packs,
+        budget,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let ontology = dictionary.ontology;
     let path = dir.join(profile.coverage);
     let coverage: Coverage = if path.try_exists()? {
         read(&path)?

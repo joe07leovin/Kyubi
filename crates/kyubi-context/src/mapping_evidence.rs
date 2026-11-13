@@ -481,10 +481,36 @@ pub fn check_equipment_rules(
     rows: &[RawMappingRow],
 ) -> Vec<EquipmentRuleFinding> {
     let mut findings = Vec::new();
+    let kind_field = if ontology.bindings.kind.is_empty() {
+        col::EQUIPMENT_CLASS
+    } else {
+        &ontology.bindings.kind
+    };
+    let measure_field = if ontology.bindings.measure.is_empty() {
+        col::SIGNAL_PROPERTY
+    } else {
+        &ontology.bindings.measure
+    };
+    let class_of = |row: &RawMappingRow| {
+        let value = row.cell(kind_field).trim();
+        if ontology.has_class(value) {
+            value.to_owned()
+        } else {
+            normalise_machine_type(value)
+        }
+    };
+    let measure_of = |row: &RawMappingRow| {
+        let value = row.cell(measure_field).trim();
+        if ontology.has_property(value) {
+            value.to_owned()
+        } else {
+            value.to_lowercase()
+        }
+    };
     for ((device, equipment), members) in rule_machines(rows) {
         let class = members
             .iter()
-            .map(|r| normalise_machine_type(&r.equipment_class))
+            .map(|row| class_of(row))
             .find(|c| !c.is_empty())
             .unwrap_or_default();
         if !ontology.has_class(&class) {
@@ -492,7 +518,7 @@ pub fn check_equipment_rules(
         }
         let measures: BTreeSet<String> = members
             .iter()
-            .map(|r| r.signal_property.trim().to_lowercase())
+            .map(|row| measure_of(row))
             .filter(|m| !m.is_empty())
             .collect();
         let answer = members
@@ -504,25 +530,65 @@ pub fn check_equipment_rules(
             .find(|n| !n.is_empty())
             .unwrap_or_default()
             .to_owned();
-        let rules = ontology.effective_rules(&class);
-        let missing = rules
-            .must_have
-            .into_iter()
-            .filter(|rule| !measures.contains(&rule.measure))
-            .map(|rule| (EquipmentRuleKind::MissingMustHave, rule));
-        let forbidden = rules
-            .cannot_have
-            .into_iter()
-            .filter(|rule| measures.contains(&rule.measure))
-            .map(|rule| (EquipmentRuleKind::PresentCannotHave, rule));
-        for (kind, rule) in missing.chain(forbidden) {
+        use kyubi_core::context::{ContextResolver, ExpectationEffect};
+        let rules = ontology.expected(&class);
+        for rule in rules {
+            if rule.condition.as_ref().is_some_and(|condition| {
+                !measures.contains(condition)
+                    && !members
+                        .iter()
+                        .any(|row| ontology.is_a(&class_of(row), condition))
+            }) {
+                continue;
+            }
+            let present = rule.alternatives.iter().any(|target| {
+                members.iter().any(|row| {
+                    if measure_of(row) != target.measure {
+                        return false;
+                    }
+                    if let Some(wanted) = &target.sort {
+                        let field = &ontology.bindings.sort;
+                        let fields = std::collections::BTreeMap::from([(
+                            field.clone(),
+                            row.cell(field).to_owned(),
+                        )]);
+                        let confirmed = if MappingStatus::parse(&row.status)
+                            == Some(MappingStatus::Confirmed)
+                            && !row.is_guess(field)
+                        {
+                            std::collections::BTreeSet::from([field.clone()])
+                        } else {
+                            Default::default()
+                        };
+                        ontology.point(&fields, &confirmed).sort.value() == Some(wanted)
+                    } else {
+                        true
+                    }
+                })
+            });
+            let kind = match rule.effect {
+                ExpectationEffect::Required if !present => EquipmentRuleKind::MissingMustHave,
+                ExpectationEffect::Forbidden if present => EquipmentRuleKind::PresentCannotHave,
+                _ => continue,
+            };
+            let measure = rule
+                .alternatives
+                .iter()
+                .map(|target| {
+                    target.sort.as_ref().map_or_else(
+                        || target.measure.clone(),
+                        |sort| format!("{} ({sort})", target.measure),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" | ");
             findings.push(EquipmentRuleFinding {
                 device: device.clone(),
                 equipment: equipment.clone(),
                 equipment_class: class.clone(),
                 kind,
-                measure: rule.measure,
-                origin_class: rule.origin,
+                measure,
+                origin_class: rule.kind,
                 answer,
                 note: note.clone(),
             });

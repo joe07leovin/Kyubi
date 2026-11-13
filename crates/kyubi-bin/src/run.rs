@@ -98,9 +98,6 @@ pub(crate) fn prepare_setup(
         ));
     }
     let edge = channels.edge_id(args.edge.as_deref())?;
-    // Read now so that an unusable ontology file is warned about at startup, as for the mapping
-    // commands; `run` itself needs no term of it.
-    let _ = crate::ontology::load_or_shipped(channels.ontology.as_deref());
     let names = Names::from_channels(config, &channels);
     let configured = crate::workspace::sources(&channels);
     let mut reload =

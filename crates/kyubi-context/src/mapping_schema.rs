@@ -832,7 +832,8 @@ mod tests {
                 "not_found",
                 "confidence",
                 "confidence_reason",
-                "tag_name"
+                "tag_name",
+                "signal_sort"
             ]
         );
     }
@@ -880,7 +881,8 @@ mod tests {
                 "not_found",
                 "confidence",
                 "confidence_reason",
-                "tag_name"
+                "tag_name",
+                "signal_sort"
             ]
         );
     }

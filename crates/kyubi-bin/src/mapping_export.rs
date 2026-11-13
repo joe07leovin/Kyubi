@@ -114,7 +114,7 @@ pub fn run(
         (id.to_owned(), snapshot.report, snapshot.properties)
     };
 
-    let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
+    let ontology = crate::ontology::selected(channels.ontology.as_ref());
     // The pattern's rules are the Yes lines of the workbook's pattern rules sheet (ADR 0009).
     let rules: Vec<SiteRule> = rule_lines
         .iter()
@@ -200,7 +200,7 @@ pub fn run(
                     },
                     bulk: EquipmentAnswers::default(),
                 },
-                &crate::ontology::allowed_values(channels.ontology.as_deref()),
+                &crate::ontology::allowed_values(channels.ontology.as_ref()),
                 crate::settings::presentation(config)?,
             )?
         }
@@ -586,7 +586,7 @@ pub(crate) fn workspace_rows(
     rules: &[RuleLine],
     schema: &MappingSchema,
 ) -> Vec<RawMappingRow> {
-    let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
+    let ontology = crate::ontology::selected(channels.ontology.as_ref());
     let confirmed: Vec<SiteRule> = rules
         .iter()
         .filter(|r| r.status == MappingStatus::Confirmed)
@@ -1214,7 +1214,7 @@ mod tests {
             "isa88".to_owned(),
             "isa51".to_owned(),
         ]));
-        let allowed = crate::ontology::allowed_values(None);
+        let allowed = crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()));
         let bytes = kyubi_mapping_xlsx::write_workbook(
             &schema,
             &WorkbookData {
@@ -1369,7 +1369,7 @@ mod tests {
             ("area", "salts".into()),
             ("unit", "u200".into()),
         ]);
-        let allowed = crate::ontology::allowed_values(None);
+        let allowed = crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()));
         std::fs::write(
             &path,
             write_xlsx(
@@ -1411,7 +1411,7 @@ mod tests {
                 write_xlsx(
                     &schema_fixture::schema(),
                     std::slice::from_ref(&edited),
-                    &crate::ontology::allowed_values(None),
+                    &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
                 )
                 .unwrap(),
             ),
@@ -1437,7 +1437,7 @@ mod tests {
                 write_xlsx(
                     &schema_fixture::schema(),
                     &merged.rows,
-                    &crate::ontology::allowed_values(None),
+                    &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
                 )
                 .unwrap()
             };

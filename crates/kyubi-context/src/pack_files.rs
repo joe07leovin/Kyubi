@@ -5,6 +5,16 @@ pub(crate) fn read(
     limit: NonZeroUsize,
     kind: &str,
 ) -> Result<Vec<String>, String> {
+    Ok(documents(directory, limit, kind)?
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect())
+}
+pub(crate) fn documents(
+    directory: &Path,
+    limit: NonZeroUsize,
+    kind: &str,
+) -> Result<Vec<(std::path::PathBuf, String)>, String> {
     let mut entries = std::fs::read_dir(directory)
         .map_err(|_| format!("cannot read {kind} directory"))?
         .collect::<Result<Vec<_>, _>>()
@@ -32,7 +42,7 @@ pub(crate) fn read(
         remaining = remaining
             .checked_sub(text.len())
             .ok_or_else(|| format!("{kind} byte budget exceeded"))?;
-        texts.push(text);
+        texts.push((entry.path(), text));
     }
     Ok(texts)
 }

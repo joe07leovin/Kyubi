@@ -1,3 +1,4 @@
+isolate_sort_noise = true
 # Frozen holdout authored before study gaps; physical meanings, not pack output.
 id = "water-pilot"
 levels = [{ id = "campus", field = "facility" }, { id = "section", field = "production_block" }, { id = "cell", field = "workcell" }]
@@ -103,23 +104,29 @@ name = "object.drying"
 location = "first"
 answers = { machine = "water.drying", asset = "object.drying" }
 [[equipment.signals]]
+sort = "sort.reading"
 concept = "physical.heat"
-answers = { quantity = "physical.heat", measurement_unit = "measure.celsius" }
+answers = { signal_sort = "sort.reading", quantity = "physical.heat", measurement_unit = "measure.celsius" }
 [[equipment.signals]]
+sort = "sort.setpoint"
 concept = "physical.load"
-answers = { quantity = "physical.load", measurement_unit = "measure.kg" }
+answers = { signal_sort = "sort.setpoint", quantity = "physical.load", measurement_unit = "measure.kg" }
 [[equipment.signals]]
+sort = "sort.state"
 concept = "physical.demand"
-answers = { quantity = "physical.demand", measurement_unit = "measure.kw" }
+answers = { signal_sort = "sort.state", quantity = "physical.demand", measurement_unit = "measure.kw" }
 [[equipment.signals]]
+sort = "sort.alarm"
 concept = "physical.trip"
-answers = { quantity = "physical.trip" }
+answers = { signal_sort = "sort.alarm", quantity = "physical.trip" }
 [[equipment.signals]]
+sort = "sort.reading"
 concept = "physical.condition"
-answers = { quantity = "physical.condition" }
+answers = { signal_sort = "sort.reading", quantity = "physical.condition" }
 [[equipment.signals]]
+sort = "sort.setpoint"
 concept = "physical.target"
-answers = { quantity = "physical.target" }
+answers = { signal_sort = "sort.setpoint", quantity = "physical.target" }
 
 [[equipment]]
 concept = "water.cooling"
@@ -127,23 +134,29 @@ name = "object.cooling"
 location = "second"
 answers = { machine = "water.cooling", asset = "object.cooling" }
 [[equipment.signals]]
+sort = "sort.state"
 concept = "physical.heat"
-answers = { quantity = "physical.heat", measurement_unit = "measure.celsius" }
+answers = { signal_sort = "sort.state", quantity = "physical.heat", measurement_unit = "measure.celsius" }
 [[equipment.signals]]
+sort = "sort.alarm"
 concept = "physical.flow"
-answers = { quantity = "physical.flow", measurement_unit = "measure.flow" }
+answers = { signal_sort = "sort.alarm", quantity = "physical.flow", measurement_unit = "measure.flow" }
 [[equipment.signals]]
+sort = "sort.reading"
 concept = "physical.demand"
-answers = { quantity = "physical.demand", measurement_unit = "measure.kw" }
+answers = { signal_sort = "sort.reading", quantity = "physical.demand", measurement_unit = "measure.kw" }
 [[equipment.signals]]
+sort = "sort.setpoint"
 concept = "physical.trip"
-answers = { quantity = "physical.trip" }
+answers = { signal_sort = "sort.setpoint", quantity = "physical.trip" }
 [[equipment.signals]]
+sort = "sort.state"
 concept = "physical.condition"
-answers = { quantity = "physical.condition" }
+answers = { signal_sort = "sort.state", quantity = "physical.condition" }
 [[equipment.signals]]
+sort = "sort.alarm"
 concept = "physical.target"
-answers = { quantity = "physical.target" }
+answers = { signal_sort = "sort.alarm", quantity = "physical.target" }
 
 [[equipment]]
 concept = "water.ventilation"
@@ -151,23 +164,29 @@ name = "object.ventilation"
 location = "first"
 answers = { machine = "water.ventilation", asset = "object.ventilation" }
 [[equipment.signals]]
+sort = "sort.reading"
 concept = "physical.speed"
-answers = { quantity = "physical.speed", measurement_unit = "measure.rpm" }
+answers = { signal_sort = "sort.reading", quantity = "physical.speed", measurement_unit = "measure.rpm" }
 [[equipment.signals]]
+sort = "sort.setpoint"
 concept = "physical.flow"
-answers = { quantity = "physical.flow", measurement_unit = "measure.flow" }
+answers = { signal_sort = "sort.setpoint", quantity = "physical.flow", measurement_unit = "measure.flow" }
 [[equipment.signals]]
+sort = "sort.state"
 concept = "physical.demand"
-answers = { quantity = "physical.demand", measurement_unit = "measure.kw" }
+answers = { signal_sort = "sort.state", quantity = "physical.demand", measurement_unit = "measure.kw" }
 [[equipment.signals]]
+sort = "sort.alarm"
 concept = "physical.trip"
-answers = { quantity = "physical.trip" }
+answers = { signal_sort = "sort.alarm", quantity = "physical.trip" }
 [[equipment.signals]]
+sort = "sort.reading"
 concept = "physical.condition"
-answers = { quantity = "physical.condition" }
+answers = { signal_sort = "sort.reading", quantity = "physical.condition" }
 [[equipment.signals]]
+sort = "sort.setpoint"
 concept = "physical.target"
-answers = { quantity = "physical.target" }
+answers = { signal_sort = "sort.setpoint", quantity = "physical.target" }
 
 [[equipment]]
 concept = "water.conveying"
@@ -175,20 +194,38 @@ name = "object.conveying"
 location = "second"
 answers = { machine = "water.conveying", asset = "object.conveying" }
 [[equipment.signals]]
+sort = "sort.state"
 concept = "physical.speed"
-answers = { quantity = "physical.speed", measurement_unit = "measure.rpm" }
+answers = { signal_sort = "sort.state", quantity = "physical.speed", measurement_unit = "measure.rpm" }
 [[equipment.signals]]
+sort = "sort.alarm"
 concept = "physical.load"
-answers = { quantity = "physical.load", measurement_unit = "measure.kg" }
+answers = { signal_sort = "sort.alarm", quantity = "physical.load", measurement_unit = "measure.kg" }
 [[equipment.signals]]
+sort = "sort.reading"
 concept = "physical.demand"
-answers = { quantity = "physical.demand", measurement_unit = "measure.kw" }
+answers = { signal_sort = "sort.reading", quantity = "physical.demand", measurement_unit = "measure.kw" }
 [[equipment.signals]]
+sort = "sort.setpoint"
 concept = "physical.trip"
-answers = { quantity = "physical.trip" }
+answers = { signal_sort = "sort.setpoint", quantity = "physical.trip" }
 [[equipment.signals]]
+sort = "sort.state"
 concept = "physical.condition"
-answers = { quantity = "physical.condition" }
+answers = { signal_sort = "sort.state", quantity = "physical.condition" }
 [[equipment.signals]]
+sort = "sort.alarm"
 concept = "physical.target"
-answers = { quantity = "physical.target" }
+answers = { signal_sort = "sort.alarm", quantity = "physical.target" }
+
+[concepts."sort.reading"]
+label = "zzca"
+
+[concepts."sort.setpoint"]
+label = "zzcb"
+
+[concepts."sort.state"]
+label = "zzcc"
+
+[concepts."sort.alarm"]
+label = "zzcd"
