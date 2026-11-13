@@ -1,0 +1,101 @@
+{
+ "package": "native-http-json",
+ "name": "native-autodesk-docs",
+ "settings": "settings.json",
+ "mapping": "mapping.json",
+ "record": "record.json",
+ "real_settings": "real-settings.json",
+ "citations": "citations.json",
+ "simulator": {
+  "base": "data/v1/projects/b.demo-project/folders/urn:adsk.wipprod:fs.folder:co.demo-folder/"
+ },
+ "suite": {
+  "other_instance": "aps-folder-b",
+  "cases": {
+   "unmapped": {
+    "set": {
+     "meta_note": "kept without guessing"
+    }
+   },
+   "renamed": {
+    "rename": {
+     "type": "kind"
+    }
+   },
+   "layout": {
+    "rename": {
+     "type": "kind"
+    }
+   },
+   "removed": {
+    "remove": [
+     "relationships"
+    ]
+   },
+   "required": {
+    "remove": [
+     "type"
+    ]
+   },
+   "type": {
+    "set": {
+     "type": 7
+    }
+   },
+   "date_format": {
+    "set": {
+     "attributes": {
+      "name": "P-101 general arrangement.pdf",
+      "versionNumber": 3,
+      "mimeType": "application/pdf",
+      "fileType": "pdf",
+      "storageSize": 482113,
+      "createTime": "04/05/2026 09:12:00",
+      "createUserName": "Designer",
+      "lastModifiedTime": "2026-05-04T09:12:41+00:00",
+      "lastModifiedUserName": "Designer"
+     }
+    }
+   },
+   "empty": {
+    "set": {
+     "attributes": {
+      "name": "",
+      "versionNumber": 3,
+      "mimeType": "application/pdf",
+      "fileType": "pdf",
+      "storageSize": 482113,
+      "createTime": "2026-05-04T09:12:00+00:00",
+      "createUserName": "Designer",
+      "lastModifiedTime": "2026-05-04T09:12:41+00:00",
+      "lastModifiedUserName": "Designer"
+     }
+    }
+   },
+   "reformatted_id": {
+    "set": {
+     "id": "urn%3Aadsk.wipprod%3Afs.file%3Avf.4cW918j8QsynzG0oZ6_Nbg%3Fversion%3D3"
+    }
+   },
+   "disagreement": {
+    "set": {
+     "attributes": {
+      "name": "P-101 general arrangement (other folder).pdf",
+      "versionNumber": 3,
+      "mimeType": "application/pdf",
+      "fileType": "pdf",
+      "storageSize": 482113,
+      "createTime": "2026-05-04T09:12:00+00:00",
+      "createUserName": "Designer",
+      "lastModifiedTime": "2026-05-04T09:12:41+00:00",
+      "lastModifiedUserName": "Designer"
+     }
+    }
+   }
+  },
+  "not_expressible": {
+   "changed_number_format_refused_record_retained": "The version attributes document no number written as text: versionNumber and storageSize are JSON numbers (a changed type is the Type case).",
+   "changed_unit_format_refused_record_retained": "No unit is documented on a version."
+  }
+ }
+}

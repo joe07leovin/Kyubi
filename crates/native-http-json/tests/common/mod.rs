@@ -23,6 +23,7 @@ pub const SECRETS: &[(&str, &str)] = &[
     ("env:EMAINT_PASSWORD", "fixture-password"),
     ("env:OPENMAINT_SESSION", "fixture-session"),
     ("env:VAULT_ACCESS_TOKEN", "V:fixture-session"),
+    ("env:APS_ACCESS_TOKEN", "fixture-aps-token"),
 ];
 
 pub fn resolve(reference: &str) -> Result<String, String> {

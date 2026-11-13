@@ -35,7 +35,7 @@ python3 tools/build_setup.py -- python3 tools/smoke/run.py --case native-openmai
 
 The rehearsal starts a loopback server shaped by the profile's own settings
 that accepts only the fixture session, reviews and installs the generic
-package, runs the shared business checks over every profile (`native-openmaint/settings.json: 14 shared cases passed`, then `All profile parts: 166 shared cases passed`),
+package, runs the shared business checks over every profile (`native-openmaint/settings.json: 14 shared cases passed`, then `All profile parts: 178 shared cases passed`),
 collects the `DemoAsset` card twice (the repeat seals nothing new) and then
 edits the card on the running server; the second edit keeps the first, so its
 earlier proposals repeat. Expect, among the output:

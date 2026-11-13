@@ -16,6 +16,7 @@ own. This folder holds only the package's own files: `policy.toml` (budgets),
 | `connectors/native-openmaint` | openMAINT / CMDBuild REST v3 cards and workflow instances | records equal to the earlier Python runner's frozen fixtures; a real-server case for the laptop |
 | `connectors/native-sap` | SAP equipment, maintenance orders (version 2 and the retiring service) and order cost items, over OData V2 | simulator from public documentation; not proven on a real system |
 | `connectors/native-autodesk-vault` | Autodesk Vault file versions (documents with revision), item versions (parts), one item's bill of materials and its associated files, as proposals for context | simulator from Autodesk's published specification; not proven on a real system |
+| `connectors/native-autodesk-docs` | Autodesk document versions in one folder tree (Data Management API: Construction Cloud / BIM 360 Docs and Fusion Team), as proposals for context | simulator from Autodesk's published specification; not proven on a real system |
 
 It sends no write, ever: GET list requests (and, once the shared transport has
 one, a POST *query*). Records are snapshots, not complete change history.
@@ -143,7 +144,7 @@ only and changes nothing.
 - `tests/conformance.rs`: the unchanged shared business suite, one child run
   per profile part of every folder with a `profile.json` (no list in code); a
   part's skipped cases are named with reasons in its `not_expressible` data.
-- `tests/profiles.rs`: each paging style, Vault's server-root next URLs, policy bounds, references only,
+- `tests/profiles.rs`: each paging style, Vault's server-root next URLs, the Autodesk documents folder endpoint and its encoded next links, policy bounds, references only,
   Maximo's next-page walk, Tulip's offset walk, eMaint's login, body and
   refusals, the login server check, every SAP part read exactly through next
   links, key predicates, `$select` from the mapping, OData next links, one

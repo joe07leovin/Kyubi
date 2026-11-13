@@ -234,6 +234,53 @@ fn autodesk_vault_follows_server_root_next_urls() -> Result<(), String> {
     }
 }
 
+/// The documents profile's endpoint is the folder (its URN holds `:`, which a
+/// planned path segment may not); next links arrive percent-encoded and are
+/// accepted only for that folder's search on the same origin.
+#[test]
+fn autodesk_docs_reads_a_folder_endpoint_through_encoded_next_links() -> Result<(), String> {
+    let record = read_json(&common::connectors().join("native-autodesk-docs/record.json"))?;
+    let versions: Vec<Value> = (1..=5)
+        .map(|n| {
+            let mut v = record.clone();
+            v["id"] = json!(format!("urn:adsk.wipprod:fs.file:vf.Doc{n}?version={n}"));
+            v
+        })
+        .collect();
+    let rig = Rig::new("native-autodesk-docs", None, Some(&versions), true)?;
+    let mapping = rig.mapping("mapping.json")?;
+    let mut settings = rig.settings("real-settings.json", &mapping)?;
+    settings["endpoint"] = json!(rig.endpoint);
+    let (result, ids) = rig.collect(&settings, &mapping, &limits()?)?;
+    let report = result.map_err(|e| e.to_string())?;
+    if ids.len() != 5 || !ids[4].ends_with("Doc5?version=5") || report.pages != 3 {
+        return Err(format!("Read {ids:?} in {} pages", report.pages));
+    }
+    let base = "/data/v1/projects/b.p/folders/urn:adsk.wipprod:fs.folder:co.f/";
+    let search = vec!["search".to_owned()];
+    let origin = Some("https://developer.api.autodesk.com");
+    let encoded = "/data/v1/projects/b.p/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.f/search?page%5Bnumber%5D=1";
+    if native_http_json::link_query(encoded, &search, origin, Some(base))? != "page%5Bnumber%5D=1" {
+        return Err("Encoded next link not accepted".into());
+    }
+    for refused in [
+        "https://elsewhere.example/data/v1/projects/b.p/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.f/search?page%5Bnumber%5D=1",
+        "/data/v1/projects/b.p/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.other/search?page%5Bnumber%5D=1",
+    ] {
+        if native_http_json::link_query(refused, &search, origin, Some(base)).is_ok() {
+            return Err(format!("Next link accepted: {refused}"));
+        }
+    }
+    let demo = rig.settings("settings.json", &mapping)?;
+    match rig.page(&demo, None) {
+        Err(e) if e.contains("HTTP 401") && e.contains("env: reference") => Ok(()),
+        other => Err(format!(
+            "Missing token not refused visibly: {:?}",
+            other.err()
+        )),
+    }
+}
+
 #[test]
 fn tulip_reads_past_one_request_by_offset() -> Result<(), String> {
     let records: Vec<Value> = (1..=150)

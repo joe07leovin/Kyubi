@@ -1,0 +1,32 @@
+{
+ "profile": "native-autodesk-docs/folder-versions",
+ "status": "current: Data Management API (paths /data/v1, specification version 1.0); no end announced in the cited specification",
+ "scope": "demo",
+ "instance": "aps-folder-a",
+ "entity_kind": "engineering_document_version",
+ "list_path": [
+  "search"
+ ],
+ "records": "/data",
+ "identity": "/id",
+ "paging": {
+  "style": "next_link",
+  "next": "/links/next/href",
+  "endpoint_origin": true
+ },
+ "headers": [],
+ "refusals": [
+  {
+   "status": 401,
+   "message": "Autodesk refused the token (documented 401: the Authorization header is not valid or the token's scope is not acceptable). The APS access token (data:read and data:search scopes) is obtained outside Kyubi and lasts about an hour (expires_in 3599 in the authentication specification); renew it and check the env: reference"
+  },
+  {
+   "status": 403,
+   "message": "Autodesk denied the read (documented 403: permission is not granted, or the application has not been allowed access to this hub)"
+  },
+  {
+   "status": 404,
+   "message": "Autodesk does not know this project or folder (documented 404): check the endpoint, which ends with the folder"
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{"version":1,"fields":[
+ {"from": "/type", "to": "/type", "required": true, "kind": "string", "pattern": "^versions$"},
+ {"from": "/id", "to": "/id", "required": true, "kind": "string", "pattern": "^urn:adsk\\.[a-z]+:fs\\.file:vf\\.[A-Za-z0-9_-]+\\?version=[0-9]+$"},
+ {"from": "/attributes/name", "to": "/name", "required": true, "kind": "string"},
+ {"from": "/attributes/versionNumber", "to": "/version_number", "required": true, "kind": "number"},
+ {"from": "/attributes/mimeType", "to": "/mime_type", "required": false, "kind": "string"},
+ {"from": "/attributes/fileType", "to": "/file_type", "required": false, "kind": "string"},
+ {"from": "/attributes/storageSize", "to": "/size_bytes", "required": false, "kind": "number"},
+ {"from": "/attributes/createTime", "to": "/created", "required": true, "kind": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"},
+ {"from": "/attributes/createUserName", "to": "/created_by", "required": true, "kind": "string"},
+ {"from": "/attributes/lastModifiedTime", "to": "/last_modified", "required": true, "kind": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"},
+ {"from": "/attributes/lastModifiedUserName", "to": "/last_modified_by", "required": true, "kind": "string"},
+ {"from": "/relationships/item/data/type", "to": "/document/type", "required": false, "kind": "string", "pattern": "^items$"},
+ {"from": "/relationships/item/data/id", "to": "/document/id", "required": false, "kind": "string"}
+]}

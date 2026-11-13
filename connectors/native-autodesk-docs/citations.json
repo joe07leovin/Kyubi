@@ -1,0 +1,185 @@
+{
+ "note": "Every request and mapped field of the Autodesk documents profile (Data Management API: documents in Autodesk Construction Cloud / BIM 360 Docs projects, called 'Forma' projects in the current specification, and in Fusion Team hubs), from Autodesk's Apache-2.0 OpenAPI specifications in github.com/autodesk-platform-services/aps-sdk-openapi at commit 1e2490246 (2026-11-05). aps.autodesk.com was refused by the build sandbox network, so nothing here comes from it. Not proven on a real system.",
+ "sources": {
+  "dm": {
+   "url": "https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/datamanagement/datamanagement.yaml",
+   "used_for": "Autodesk's Data Management API OpenAPI 3.0.1 specification (info.version 1.0, server https://developer.api.autodesk.com), in the Apache-2.0 repository autodesk-platform-services/aps-sdk-openapi at commit 1e2490246 (2026-11-05), from which Autodesk generates its APS SDKs. Read as documentation only. Line numbers below are of this file at this commit."
+  },
+  "auth": {
+   "url": "https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/authentication/authentication.yaml",
+   "used_for": "Autodesk's Authentication API (OAuth 2.0) specification in the same repository and commit: POST /authentication/v2/token, two- and three-legged grants, expires_in 3599 in every token example."
+  },
+  "repo": {
+   "url": "https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/README.md",
+   "used_for": "Repository README: 'the OpenAPI specifications used for generating the APS SDKs'; Apache License."
+  },
+  "reference": {
+   "url": "https://aps.autodesk.com/en/docs/data/v2/reference/http",
+   "used_for": "The Data Management API reference on aps.autodesk.com. Not reachable from the build sandbox; check against it before trusting a field.",
+   "reachable": false
+  }
+ },
+ "requests": {
+  "settings.json": {
+   "sources": [
+    "dm"
+   ],
+   "documented": "GET https://developer.api.autodesk.com/data/v1/projects/{project_id}/folders/{folder_id}/search (operationId getFolderSearch, lines 1313-1624): 'Searches the specified folder and its subfolders and returns a list of the latest versions of the items you can access'; 'works with both BIM 360 Projects and Forma Projects'. Scopes data:read and data:search (two- or three-legged). project_id: a BIM 360 or Forma project id prefixed with 'b.' (parameter project_id, line 8014). folder_id is a URN (examples urn:adsk.wipprod:fs.folder:co....). Answer schema Search (lines 4897-4929): data, an array of VersionData (lines 5325-5390); links, PaginationInfo (lines 7595-7629) whose next.href is 'the link to the next page' and is 'available only if the response is split across multiple pages'; example links are paths from the server root (/data/v1/projects/.../contents?page%5Bnumber%5D=4, folder contents example lines 862-871). page[number] is 0-based (line 7999). The folder id holds ':' which the shared read transport refuses inside a path segment, so the folder's address is the endpoint (https://developer.api.autodesk.com/data/v1/projects/{project_id}/folders/{folder_id}/) and this profile adds only 'search'. Documented refusals: 400, 403, 404 (403-general line 8211, 404-general line 8292); 401-general (line 8203) is the documented answer to an invalid Authorization header elsewhere in the same API."
+  },
+  "real-settings.json": {
+   "sources": [
+    "dm",
+    "auth"
+   ],
+   "documented": "As settings.json, plus Authorization: Bearer {token} from env:APS_ACCESS_TOKEN. Security schemes 2-legged (clientCredentials) and 3-legged (authorizationCode), token URL https://developer.api.autodesk.com/authentication/v2/token (dm securitySchemes, line 4224). Getting a token is a POST with client credentials (auth spec, /authentication/v2/token, line 205), which this reader does not send; the token is obtained outside Kyubi and named by reference. Every token example answers expires_in: 3599 (auth spec lines 270-300)."
+  }
+ },
+ "mappings": {
+  "mapping.json": {
+   "/type": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionData.type, TypeVersion (line 7759): 'Possible values are versions.' Required in VersionData.",
+    "format": "Exactly 'versions'."
+   },
+   "/id": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionData.id: 'URN of the version object.' Required. The record identity, kept exactly as sent.",
+    "format": "Every example is urn:adsk.<env>:fs.file:vf.<id>?version=<n> (e.g. urn:adsk.wipprod:fs.file:vf.4cW918j8QsynzG0oZ6_Nbg?version=1); the prose states no format, so the pattern follows the examples and a different spelling (for example the percent-encoded form used inside links) is shown as a format change, never normalised."
+   },
+   "/attributes/name": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.name: 'The file name to be used when synced to local disk.' Required. (displayName is 'reserved for future releases and should not be used' for BIM 360 projects: 'Use a version's attributes.name for the file name.')",
+    "format": "Not documented; no pattern applied."
+   },
+   "/attributes/versionNumber": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.versionNumber: 'Version number of this versioned file.' Required.",
+    "format": "JSON integer (int32)."
+   },
+   "/attributes/mimeType": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.mimeType: 'The MIME type of the content of the version.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/attributes/fileType": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.fileType: 'File type, only present if this version represents a file.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/attributes/storageSize": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.storageSize: 'File size in bytes, only present if this version represents a file.'",
+    "format": "JSON integer (int64), bytes."
+   },
+   "/attributes/createTime": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.createTime: 'The time that the resource was created at.' Required.",
+    "format": "OpenAPI format date-time; the examples use 2016-11-09T13:11:27+00:00 and 2015-11-27T11:11:23.000Z; checked by an RFC 3339 pattern."
+   },
+   "/attributes/createUserName": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.createUserName: 'The user name of the user that created the version.' Required.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/attributes/lastModifiedTime": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.lastModifiedTime: 'The time that the version was last modified.' Required.",
+    "format": "OpenAPI format date-time; the examples use 2016-11-09T13:11:27+00:00 and 2015-11-27T11:11:23.000Z; checked by an RFC 3339 pattern."
+   },
+   "/attributes/lastModifiedUserName": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionAttributes.lastModifiedUserName: 'The user name of the user that last modified the version.' Required.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/relationships/item/data/type": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionData.relationships.item: 'Contains information about the item this is a version of'; data is a JsonApiTypeId; the examples carry type 'items'.",
+    "format": "'items' in every example."
+   },
+   "/relationships/item/data/id": {
+    "sources": [
+     "dm"
+    ],
+    "documented": "VersionData.relationships.item.data.id: 'The URN of the resource': the item (document lineage) this version belongs to, e.g. urn:adsk.wipprod:dm.lineage:4cW918j8QsynzG0oZ6_Nbg.",
+    "format": "Not documented; no pattern applied."
+   }
+  }
+ },
+ "left_unmapped": {
+  "mapping.json": [
+   {
+    "from": "/attributes/displayName",
+    "why": "Documented as reserved for future releases for BIM 360 projects; name is used instead.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/datamanagement/datamanagement.yaml"
+    ]
+   },
+   {
+    "from": "/attributes/createUserId, /attributes/lastModifiedUserId",
+    "why": "Documented user ids; the user names are mapped. Kept raw, shown unmapped.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/datamanagement/datamanagement.yaml"
+    ]
+   },
+   {
+    "from": "/attributes/extension",
+    "why": "A type-specific extension object (type, version, schema link, data such as processState, storageUrn, conformingStatus) whose contents depend on the extension type; kept raw, shown unmapped.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/datamanagement/datamanagement.yaml"
+    ]
+   },
+   {
+    "from": "/links, /relationships/item/links, /relationships/refs, /relationships/links, /relationships/storage, /relationships/derivatives, /relationships/thumbnails, /relationships/downloadFormats",
+    "why": "Hypertext links and storage pointers, not engineering content; kept raw, shown unmapped. Links hold the project and file URNs; never followed.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/datamanagement/datamanagement.yaml"
+    ]
+   },
+   {
+    "from": "included (beside data), meta.approximateNumberOfPages",
+    "why": "Parts of the answer outside the records pointer: the items whose tip versions are listed, and an approximate page count; not read.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/datamanagement/datamanagement.yaml"
+    ]
+   },
+   {
+    "from": "any other field",
+    "why": "Kept raw and shown as unmapped. Never guessed.",
+    "urls": []
+   }
+  ]
+ },
+ "versions": {
+  "speaks": "Data Management API paths /data/v1 (specification info.version 1.0; the reference lives under /en/docs/data/v2 on aps.autodesk.com).",
+  "announced_end": "None in the cited specification; aps.autodesk.com could not be read here, so an announcement there is not excluded."
+ },
+ "not_built": {
+  "login": "No token request: POST /authentication/v2/token is a POST with client credentials; the token is obtained outside Kyubi and named by reference.",
+  "parts": "Fusion part structures (Manufacturing Data Model API, GraphQL over POST) and ACC/BIM 360 asset or BOM data are not part of this API; not built.",
+  "writes": "Creating folders, items, versions, uploads and commands exist in the specification; none is sent."
+ }
+}

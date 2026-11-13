@@ -137,8 +137,9 @@ what that is. If a profile cannot express something, name it in Result; do not f
 Result goes under "Batch 3 Result" as item 6.
 
 ## Batch 3c — Infor, NetSuite and Autodesk, as profiles (owner 2026-11-13)
-Status: WAITING (starts only after "Catch up with main" in tasks/lanes/README.md is done for
-`adapters/business-systems-in` and that branch says "caught up")
+Status: BUILT for Autodesk (Vault; Construction Cloud / BIM 360 Docs / Fusion Team documents);
+STOPPED for Infor (M3, LN, CloudSuite, EAM), Oracle NetSuite and Fusion part structures (see
+Batch 3c Result)
 Branch: `adapters/business-systems-in`. Why: these are common across industry, and context is
 only useful if it spans the systems a plant runs.
 Rule 13 is the whole batch: each product is a `connectors/<name>` folder of data over the
@@ -346,6 +347,119 @@ by package tests.
 parsing in simulators, Python-compatible record rewriting (openMAINT).
 Could not run here: any real openMAINT, SAP or Maximo system; Windows / PowerShell tutorial steps
 (Linux forms run); Docker (none needed). Smoke runs needed `USER` set.
+
+## Batch 3c Result
+First step: do a vendor's products share one login and one style of API? (read 2026-11-13;
+vendor sites docs.infor.com, docs.hexagonppm.com, docs.oracle.com, system.netsuite.com and
+aps.autodesk.com are refused by the build sandbox, so the sources are the vendors' own GitHub
+repositories, read as documentation only; nothing copied into code)
+- Infor: one login, not one API style. Every CloudSuite product is reached through the ION API
+  Gateway with OAuth 2.0 (authorization code, implicit, resource owner for backend service
+  accounts, SAML bearer); the downloaded `.ionapi` file holds the token URL (`pu`+`ot`), client
+  id and secret (`ci`, `cs`) and service-account keys (`saak`, `sask`):
+  https://github.com/infor-cloud/ion-api-sdk/blob/478e77c631b3a259e42de9e57072ba46f0b24a74/README.md
+  and https://github.com/infor-cloud/xtendm3/blob/7c234e99ce215375eeaea17b7fe42d3f2bac207b/docs/documentation/local-workspace.md
+  (both Apache-2.0). Behind it each product has its own style: M3 runs MI program transactions,
+  `/M3/m3api-rest/v2/execute/{program}/{transaction}` answering `results[0].records`
+  (https://github.com/infor-cloud/m3-h5-sdk/blob/6a89ffca1397e13850900405091df82bc76aad2b/m3-odin/projects/infor-up/m3-odin/src/lib/mi/runtime.ts,
+  Apache-2.0); LN has its own OData REST APIs whose Swagger is shown per tenant in API Gateway
+  (https://docs.infor.com/ln/2026.x/en-us/lnesolh/lnrestapiag/hro1698236728175.html, seen only
+  as a search excerpt); EAM's REST documentation is now published by Hexagon as HxGN EAM, with
+  tenant / organization headers and Swagger served per server
+  (https://docs.hexagonppm.com/r/en-US/HxGN-EAM-Rest-Web-Services/1264219, search excerpt only).
+  So Infor would be one profile family per product, sharing a login style.
+- Oracle NetSuite: one product, one login style and one API style. SuiteTalk REST web services
+  (record service `/services/rest/record/v1/{type}`, search as SuiteQL `POST /services/rest/query/v1/suiteql`)
+  with OAuth 2.0 (client credentials or authorization code; token-based authentication is a
+  legacy exception); SOAP gets no new endpoints after 2025.2 and is disabled in 2028.2:
+  https://github.com/oracle/netsuite-suitecloud-sdk/blob/25488efa43523be7dccb9fe6bbefdbd8ae7a5806/packages/agent-skills/netsuite-sdf-safe-guide/references/appendices/appendix-suitetalk-rest.md
+  and appendix-soap-rest-migration.md beside it, and Oracle's SuiteWorld 2024 Postman collection
+  https://github.com/oracle-samples/netsuite-suitecloud-samples/blob/6892219591f25486b4469b34dc514d04e521b3fd/suiteworld-samples/suiteworld2024-code-samples/suitetalk-rest-apis/rest.json
+  (both UPL-1.0). One profile family.
+- Autodesk: not one. Construction Cloud / BIM 360 Docs projects (called "Forma" projects in
+  the current specification) and Fusion Team hubs share one login (APS OAuth 2.0, two- or
+  three-legged, `https://developer.api.autodesk.com/authentication/v2/token`) and one API (Data
+  Management, JSON:API):
+  https://github.com/autodesk-platform-services/aps-sdk-openapi/blob/1e2490246ad3e05c86bc97ca20719054fce54a9e/datamanagement/datamanagement.yaml
+  (Apache-2.0). Vault is a per-site server with its own REST style (Vault Data API v2, cursor
+  paging) and its own session sign-in, though it also accepts an Autodesk ID three-legged token
+  when account mapping is on:
+  https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/README.md
+  (no licence stated). Fusion's part structures are a third style: the Manufacturing Data
+  Model API, GraphQL sent by POST to `developer.api.autodesk.com/mfg/graphql`
+  (https://aps.autodesk.com/en/docs/mfgdataapi/v2/reference, search excerpt only). So two
+  profile families were built (documents; Vault) and Fusion parts stopped.
+Per product:
+1. Infor M3, LN, CloudSuite, EAM: STOPPED (no read could be cited honestly). Reachable: the
+   login (above), M3's request and answer shape (above) and the extension framework docs; not
+   reachable: any list transaction or field of items, orders, production orders or equipment
+   (M3 MI program documentation, LN OData metadata and EAM Swagger live on docs.infor.com,
+   docs.hexagonppm.com or the customer's own tenant / server, all refused here or private).
+   Without a documented identity field no profile can be written. Also: the ION token request
+   is a POST (password grant), so a token would be given by reference.
+2. Oracle NetSuite: STOPPED. Reachable (Oracle, UPL): login style, REST verbs, that a record
+   collection GET takes `q`, `limit`, `offset`, that search is `POST /query/v1/suiteql` with a
+   `{"q": ...}` body and `limit`, maximum 1,000 results per page, and SuiteQL transaction type
+   codes (`SalesOrd`, `PurchOrd`, `WorkOrd`). Not reachable: the response body of a record
+   collection or of SuiteQL, and the record fields of items, work orders, purchase and sales
+   orders and assemblies (docs.oracle.com and the per-account REST API browser). Collection
+   GETs are documented by third parties as returning id stubs only, so full records need
+   SuiteQL, a POST read: the known eMaint gap (g). Both reasons stop it.
+3. Autodesk Vault: BUILT, `connectors/native-autodesk-vault`, not proven on a real system.
+   Reads (GET only, endpoint `.../AutodeskDM/Services/api/vault/v2/`, `endpoint_suffix`
+   checked): file versions `vaults/{vault}/file-versions?option[latestOnly]=true&limit=100`,
+   item versions `vaults/{vault}/item-versions?...`, one item version's bill of materials
+   `vaults/{vault}/item-versions/{item_version}/bill-of-materials` (`itemBomLinks`: which part
+   belongs to which, with quantity) and its associated files `.../associated-files` (which file
+   documents that item, `Primary` / `Secondary` ...). Paging by `pagination.nextUrl` (paths from
+   the server root, same origin and resource only; the BOM is one answer). Every request and
+   mapped field cites the Vault Data API specification 2.0.17 by line
+   (https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml),
+   the repository READMEs and Autodesk's own Power BI sample (citations.json). Unclear fields
+   left unmapped and listed (whether `parentItemId` / `childItemId` are master or iteration ids
+   is kept as sent; quantity and units stay text). Token: `Authorization: Bearer` from
+   `env:VAULT_ACCESS_TOKEN` (a Vault `V:` session or an Autodesk ID token obtained outside Kyubi;
+   Vault's sign-in is `POST /sessions` with the password, not sent). Versions: speaks Vault Data
+   API v2; no end announced in the cited specification (developer guide unreachable).
+   Shared suite: 10 / 9 / 9 / 10 cases; skipped with reasons: no documented required field, id
+   format, number-as-text or unit format; no date on item versions and BOM links.
+4. Autodesk Construction Cloud / BIM 360 Docs / Fusion Team documents: BUILT,
+   `connectors/native-autodesk-docs`, not proven on a real system. One read: `GET {folder}/search`,
+   the latest version of every document in a folder tree (`data`: version URN, file name,
+   version number, MIME and file type, size, created / modified time and user, the document
+   lineage), next page by `links.next.href` (percent-encoded paths, accepted only for that
+   folder's search on the endpoint's origin). Cites the Data Management and Authentication
+   OpenAPI specifications by line (aps-sdk-openapi commit 1e2490246, Apache-2.0). Token:
+   `Authorization: Bearer` from `env:APS_ACCESS_TOKEN` (`data:read`, `data:search`;
+   `expires_in: 3599` in every token example; token request is a POST, not sent). Versions:
+   `/data/v1` paths, specification 1.0; no end announced in the cited specification. The folder
+   URN holds `:`, which the shared transport refuses in a planned path segment, so the folder's
+   address is the endpoint and the profile plans only `search`. Shared suite: 12 cases (skips:
+   no number written as text, no unit).
+5. Autodesk Fusion part structures: STOPPED. The Manufacturing Data Model API is GraphQL over
+   POST (gap g) and its reference (aps.autodesk.com) is unreachable here. Fusion Team documents
+   are covered by item 4.
+Engineering knowledge as proposals: both Autodesk profiles deliver records through the existing
+business envelope with source (scope, instance, entity kind such as
+`engineering_bom_link_{item_version}` or `engineering_item_file_{item_version}`) and revision
+(mapped revision label / version number, plus the byte hash); nothing creates or links a model
+asset. Gap (i): the business contract has no record type that is a proposal to link a record to
+an asset, and no step where a person accepts it; today the proposal is the record itself.
+Generic-reader choices added: none; every product was said with existing settings. Test harness
+only: the conformance driver now requires the main part's real credentials on the main part
+only (an entity part has no real settings), and the fixture resolver knows the two new
+references.
+Checks (Linux): fmt --check, clippy -D warnings, native-http-json tests 46 passed (conformance 15
+with 15 child runs: All profile parts 178 shared cases passed; profiles 20; answer key 7;
+runtime documents 2; unit 2); `adapter_agnostic` 1 passed; `kyubi-connectors` architecture
+13 passed, 2 failed, both from main and not touched here (`native-telegraf-in` crosses its ports into `kyubi-push-source`, and `kyubi-push-source` is missing from the expected-crate list); tools/smoke/test_run.py 12 passed. Smoke short and deep: PASS for the five new cases (`native-autodesk-docs`, `native-autodesk-vault-file-versions`, `-item-versions`, `-bom`, `-item-files`) and for the existing `native-rest-business`, `native-maximo`, `native-tulip`, `native-openmaint` and the five SAP cases; `native-emaint` SKIPs for the POST gap as before; `native-openmaint-real` not run (needs the owner's server). Not run: Windows / PowerShell steps, any real Autodesk, Infor or NetSuite system.
+Gaps for the main lane (shared code not edited): (g) POST reads, now also NetSuite SuiteQL,
+Fusion GraphQL and every vendor token request (Vault sessions, APS, ION); (h) the shared read
+transport refuses `:` in a path segment: ids that are URNs (APS folders, items) must sit in the
+endpoint, so per-document version history cannot be read by a profile; (i) above; (a)
+business manifests still cannot declare credentials; tokens obtained outside Kyubi expire
+(APS about an hour) and nothing renews them.
+Commits: 3d202fa Autodesk Vault as a profile over the generic HTTP JSON reader; then Autodesk documents as a profile, with this Result.
 
 ## Review
 
