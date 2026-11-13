@@ -167,6 +167,7 @@ rules as before; both are copies of `template-source` and pass the shared source
 2. HTTP push in: the same listener idea for systems that can only post JSON. Field names by
    setup data (name, value, time, quality by JSON pointer); bounded body; token by reference.
 One shared listener crate for both, no copies. Smoke cases need no hand-set variables.
+Shared listener: `crates/kyubi-push-source`; protocol parsing stays in each concrete package.
 
 ## Batch 4 Result
 1.
