@@ -401,6 +401,17 @@ reading the value back.
     `kyubi status` shows per adapter its channels with last value, quality, time and rate, and
     per destination the acknowledged position, records still to send and last ack time; one
     metrics endpoint (Prometheus/OpenTelemetry) exports the same numbers. Read-only
+2a3c2. Certificates a person can follow (decided 2026-11-13; today a certificate can be
+    created, reviewed and trusted for OPC UA, and brokers take a CA file, but nothing warns
+    before one runs out). (1) Expiry is health: `status` shows for every source and
+    destination which certificates it uses and until when, and warns a stated number of days
+    ahead (policy, not a literal); an expired one stops that source with a plain cause and its
+    outage is logged like any other. (2) Waiting is a state, not an error: when the far
+    side's owner has not yet accepted Kyubi's certificate, `status` says so. (3) Renewal:
+    replace before expiry through the existing review, keep the old one until the new one is
+    accepted, undo in one step. (4) The same steps for business systems over HTTPS, declared
+    by the package (no protocol in shared code). Private keys are never shown or exported.
+    Connecting a company's own certificate authority comes later
 2a4. Ship the basics (see "Ships with" below): every row there installed by default and passing
     the shared conformance suite
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed

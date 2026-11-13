@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: certificates get a warning before they expire, a plain "waiting for the other
+  side to accept" state, and renewal, the same for every source and destination. (WANT 2a3c2)
 - Kyubi can now receive what a plant's existing Telegraf sends, and JSON posted by other
   systems; a sender that goes quiet is logged as an outage. (tasks/lanes/data-and-plant.md)
 - Decided: Infor, NetSuite and Autodesk join the adapter targets, as profiles over the generic
