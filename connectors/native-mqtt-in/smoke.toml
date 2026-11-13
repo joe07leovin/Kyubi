@@ -1,0 +1,28 @@
+# Loopback broker fixture, then a real Mosquitto broker in Docker (exact tag).
+[[case]]
+id = "mqtt-in"
+policy = { interval_ms = 50 }
+artifact = "{root}/target/debug/native-mqtt-in{suffix}"
+manifest_command = ["{root}/target/debug/native-mqtt-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mqtt-in"]]
+simulator_command = ["{root}/target/debug/native-mqtt-in{suffix}", "--simulate", "127.0.0.1:{port}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { host = "127.0.0.1", port = "{port}", client_id = "{owner}" }
+channels = [{ protocol = { namespace = "mqtt" }, address = "plant/line1/temperature", encoding = "utf8" }, { protocol = { namespace = "mqtt" }, address = "plant/line1/count", encoding = "json" }]
+
+[[case]]
+id = "mqtt-in-mosquitto"
+policy = { interval_ms = 50 }
+artifact = "{root}/target/debug/native-mqtt-in{suffix}"
+manifest_command = ["{root}/target/debug/native-mqtt-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+requires_commands = ["docker"]
+image_files = ["connectors/native-mqtt-in/smoke-broker.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mqtt-in"]]
+prepare_commands = [["{python}", "{root}/connectors/native-mqtt-in/smoke_broker.py", "--prepare"]]
+simulator_command = ["{python}", "{root}/connectors/native-mqtt-in/smoke_broker.py", "{owner}", "{port}", "{root}/target/debug/native-mqtt-in{suffix}", "plant/line1/temperature"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
+settings = { host = "127.0.0.1", port = "{port}", client_id = "{owner}" }
+channels = [{ protocol = { namespace = "mqtt" }, address = "plant/line1/temperature", encoding = "utf8" }, { protocol = { namespace = "mqtt" }, address = "plant/line1/count", encoding = "json" }]
