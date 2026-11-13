@@ -13,6 +13,6 @@ async def request(reader, limit):
     return method, target, headers, await reader.readexactly(count)
 
 
-async def reply(writer, status):
-    writer.write(f'HTTP/1.1 {status} Fixture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'.encode())
+async def reply(writer, status, body=b''):
+    writer.write(f'HTTP/1.1 {status} Fixture\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n'.encode()+body)
     await writer.drain()

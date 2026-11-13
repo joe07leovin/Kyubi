@@ -94,7 +94,7 @@ impl Backend for Native {
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         for envelope in envelopes {
             let key = format!("{}:{}", log.genesis(), envelope.id().get());
-            let body = serde_json::json!({"log":log.to_string(),"sequence":envelope.id().get(),"evidence":kyubi_sql_sink::hex(&envelope.to_bytes())});
+            let body = serde_json::json!({"log":log.to_string(),"sequence":envelope.id().get(),"log_id":log.genesis().to_string(),"position":envelope.id().get().to_string(),"readable":kyubi_sql_sink::Readable::from_envelope(&envelope),"evidence":kyubi_sql_sink::hex(&envelope.to_bytes())});
             confirmed(
                 self.client
                     .as_ref()
