@@ -4,6 +4,11 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: starter recipes for a new site. Kyubi installs open-source programs (broker,
+  database, charts, openMAINT) from their official source after approval, connects to them and
+  watches them; recipes are promoted and undone like any other change. (WANT 2a3a4d)
+- Decided: spreadsheets into tickets. Maintenance kept in Excel is rehearsed, approved and
+  written into openMAINT, each ticket read back. (WANT 4)
 - From an OT engineer: Telegraf becomes a way in (Kyubi accepts what Telegraf sends), and the
   NATS adapters must be proven on a leaf node joined to a hub. New adapter branches are named
   by what is in them (`adapters/...`).

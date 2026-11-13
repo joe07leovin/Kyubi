@@ -264,6 +264,19 @@ reading the value back.
     from it enters as a proposal with the same rehearsal and signature, never as a live edit.
     No YAML, pipeline or script is asked of the user. Built after 2a3a4 for context and
     settings; rules join with 2b
+2a3a4d. Starter recipes for a new site (decided 2026-11-13: "recipe is the best, we involve
+    devops as well"): a site with nothing gets a working setup without Kyubi shipping anyone
+    else's software. A recipe is data: one open-source program (a broker, a database, charts,
+    openMAINT), its exact version from its official source, its settings, a health check and
+    the Kyubi adapter that connects to it. The customer approves; Kyubi installs it from the
+    official source, connects the adapter and watches its health; `status` shows it as "not
+    ours, you own it". Recipes are the same pinned versions the smoke run already starts, so
+    each one is tested on every run. They travel in the site bundle (2a3a4c): tried on a copy,
+    promoted with a signature, undone in one step, offered to many sites; an upgrade is a new
+    recipe version through the same path, with the program's data kept. Heavy programs go on a
+    second box, never beside the log. Open source only, each licence checked before a recipe
+    ships; no commercial program; secrets created at install are references, never in the
+    recipe or the bundle
 2a3a5. Context: pilot loop with our OT engineers (runs alongside on their calendar and blocks
     nothing; decided 2026-11-12), each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
@@ -342,6 +355,13 @@ reading the value back.
    in a request at one small door; it then takes the same path as any other write (signed
    policy or two signers, expiry, readback, every step sealed). An agent's policy is signed
    only after its rehearsal (2b) over sealed history; an agent never signs or approves
+   Spreadsheets into tickets (decided 2026-11-13): a plant that runs maintenance from Excel
+   gets a real system filled from the files it has. Kyubi reads the sheet through the tested
+   field mapping (2a3a6b), shows a rehearsal (so many assets and work orders would be created,
+   these rows are unclear), and after approval writes them to openMAINT (first) through the
+   gateway, each one read back; the same sheet twice creates nothing twice; an unclear row is
+   left for a person, never guessed. With the recipes (2a3a4d) a site goes from spreadsheets
+   to a running maintenance system
 5. Edge/cloud split: Nexo, sites, outbound-only mTLS link with per-collector keys, verified
    cloud replica, segment archive (S3/Blob/GCS, immutable, customer keys), cloud egress adapters
 6. Ask: separate Python service behind one API. Reads schema, tags, samples, signed names and
