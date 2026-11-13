@@ -108,20 +108,40 @@ State "not proven on a real system" in the adapter's README and tutorial.
    from IBM's public Maximo REST API guide, read from its published gh-pages source on GitHub
    because the site and ibm.com/docs were unreachable here. Work orders not built: the guide gives
    no response fields for them. Suite 14/14 + 7 own tests; smoke PASS short/deep.
-6. native-tulip (batch 3b): BUILT for tables only, not proven on a real system. Read-only GET of
-   Tulip Table records and table definitions over API v3, HTTP Basic from `env:` references.
-   Every request and mapped field (`id`, `_createdAt`, `_updatedAt`, `_sequenceNumber`; table
-   `id`, `label`, `description`, `columns`) cited from Tulip-published material: its certified
-   Power Platform connector (microsoft/PowerPlatformConnectors c5f24b6b, certified-connectors/Tulip)
-   and tulip/tulip-mcp f05cd517 (= npm @tulip/mcp-server 1.4.0); support.tulip.co unreachable here.
-   Completion records STOPPED: no documented endpoint found. Tulip reading Kyubi's MQTT is in the
-   tutorial as unconfirmed written steps. One request of up to 99 records per table (the shared
-   decode gets no cursor, so offset paging cannot be carried; a fuller page is refused, never cut).
-   Suite 14/14 + 10 own tests; smoke PASS short/deep. The Basic/Bearer header builders now live
-   once in the shared crate `kyubi-http-authorization` (used by native-sap and native-tulip).
-   eMaint stays stopped until its documentation can be read.
+6. Batch 3b and generic first (rules.md 13): vendors are now profiles over two generic readers.
+   OData: crates/native-sap became the generic OData V2 reader `native-odata` (d.results,
+   __next on the same origin and path, key predicates, matrix parameters, $select from the
+   mapping, Basic/Bearer via kyubi-http-authorization). SAP is the data-only folder
+   connectors/native-sap: equipment; maintenance orders on `API_MAINTENANCEORDER;v=2` (default) and
+   on the old service ("vendor retiring, since 2023"); cost items on both. SAP fix applied: the
+   service path is profile data; the reviewer's SAP Help Portal pages are cited (page titles, no
+   deep links) and SystemStatusText noted; the shared path rule allows `;` and `=`, so no gap.
+   The shared suite runs once per profile (equipment 14; orders and costs 11 each, the skipped
+   cases named with reasons in suite files). 23 tests; all five SAP smoke cases PASS short/deep.
+   REST: `native-rest-business` is the one installed package for REST / JSON business systems; its
+   settings gained, as data: POST query body template, login step returning a token and server
+   address (HTTPS, optional allowlist), plain/reference/Basic headers, accept check, page/offset
+   paging with or without a stated position, "more" pointer or total, same-origin next links,
+   documented refusal codes with messages. Maximo and Tulip are data-only folders (their crates
+   removed; Tulip now reads whole tables by offset). eMaint (`connectors/native-emaint`) is built
+   from the reviewer's notes only (https://api.x4.emaint.com/ cited; anything else unmapped; whole
+   snapshots sorted on the id) but CANNOT COLLECT: the shared read transport is GET-only and a
+   read plan has no body, so its POST /getAnyData is planned and simulated, not sent; its smoke
+   case SKIPs naming that gap. The shared suite runs for all four REST profiles from one test
+   (57 cases). 71 tests; smoke PASS short/deep for native-rest-business, native-maximo,
+   native-tulip; native-emaint SKIP (POST gap). Not proven on a real system: SAP, Maximo, Tulip,
+   eMaint. Tulip completion records still not built (no documented endpoint).
+   openMAINT keeps its own package only for what its answer key needs: the Python-compatible
+   record rewriting (sorted keys, Python escapes and number forms) so identity and content digests
+   equal the old connector's, the old connector's exact cursor text, and its strict integer `_id`
+   and `_type` per-record checks. Its offset paging and expired-session message could now be a
+   profile. Its real-server smoke case now declares the fields every case must (stand-in announces
+   KYUBI_OPENMAINT_ENDPOINT); it still skips without that variable.
+   One installed generic package serves all its profiles; the profile (settings + mapping) is
+   chosen at collection and bound into each record's profile digest.
 Gaps for the main lane (shared code not edited):
-(a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink
+(g) The shared read transport is GET-only and a read plan has no body: eMaint's POST query cannot
+be sent (main-lane decision). (a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink
 only): every adapter uses reference setup fields without a declaration.
 (b) The shared collect step does not pass the page cursor (or the HTTP status) to the page
 decoder: page/offset paging needs the response to state its position; openMAINT drives the shared
