@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: finding devices on the plant network, safely: from files first, then by listening,
+  then by asking only where a person approved. Nothing behind this exists yet. (WANT 2a3a3e)
 - Audit: names a customer may want to change were still fixed in code in several places (topic
   names, payload keys, column names, one vendor in the screens; profiles need a rebuild to
   change). Moving them to data is the next main task; the adapter branches have the same fix

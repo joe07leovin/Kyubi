@@ -232,6 +232,20 @@ reading the value back.
     before it is sealed; after a restart a record already sealed is not sealed twice. The
     interim lane rule ("never skip, repeating is allowed") is then retired and the side-lane
     sources are moved to it
+2a3a3e. Finding devices on the plant network (decided 2026-11-13; the design's "New PLC ·
+    looks like Line 2 · Connect" has nothing behind it today: Kyubi can list the points inside
+    a device once it is given the address, it cannot find the device). Safe for a plant
+    network, in this order: (1) no traffic: addresses from files the site already has (an
+    asset list, a switch or DHCP export, the PLC project files of 2a3a3c); (2) listening
+    only: announcements devices already send; (3) asking, only on a range and at a pace a
+    person approved and signed, one gentle read-only question per address, never a port
+    sweep, every question logged, stopped at once from the screen. How to ask is declared by
+    each reader package as a capability (the engine knows no protocol, rules.md 8 and 13); a
+    package without it finds nothing. Whatever is found is a proposal showing how it was
+    found: address, what answered, the reader that fits and why, and the device it resembles
+    among those already confirmed. Nothing connects until a person says so. A simulator
+    network in the smoke run proves each step; an old or fragile device that must never be
+    asked can be listed and is skipped
 2a3a4. Context edition and the lock: one context edition = schema + naming + dictionary
     under one hash (decided 2026-11-11). Edition 1 fixed from the gap list and reviewed by our OT
     engineer; one shared edition line, each site pins an edition and hash, promotion moves the
