@@ -94,7 +94,13 @@ async fn settings_are_checked_before_connect() {
 fn export_carries_bytes_identity_and_times_in_otlp_json() {
     let log = sample_log();
     let chain = sealed_chain(&log, 2);
-    let body = otlp::export(&log, "plant", &chain);
+    let layout = otlp::layout("").unwrap();
+    let names = otlp::Names {
+        layout: &layout,
+        service: "plant",
+        scope: &policy().unwrap().scope_name,
+    };
+    let body = otlp::export(&names, &log, &chain);
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let resource = &json["resourceLogs"][0];
     assert_eq!(
@@ -102,7 +108,7 @@ fn export_carries_bytes_identity_and_times_in_otlp_json() {
         serde_json::json!({"key":"service.name","value":{"stringValue":"plant"}})
     );
     assert_eq!(resource["scopeLogs"][0]["scope"]["name"], "kyubi");
-    let records = otlp::records(&body).unwrap();
+    let records = otlp::records(&body, "kyubi.sequence").unwrap();
     assert_eq!(
         records,
         chain
@@ -116,6 +122,70 @@ fn export_carries_bytes_identity_and_times_in_otlp_json() {
         if let Some(value) = first.get(time) {
             assert!(value.as_str().unwrap().parse::<u64>().is_ok(), "{time}");
         }
+    }
+    let keys: Vec<_> = first["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|attribute| attribute["key"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        keys,
+        ["kyubi.log", "kyubi.sequence", "kyubi.key", "kyubi.kind"]
+    );
+}
+
+#[tokio::test]
+async fn a_site_layout_renames_and_drops_attributes() {
+    let log = sample_log();
+    let chain = sealed_chain(&log, 2);
+    let directory = tempfile::tempdir().unwrap();
+    let site = directory.path().join("layout.toml");
+    std::fs::write(
+        &site,
+        "[[output]]\nname = \"plant.position\"\nfield = \"sequence\"\n[[output]]\nname = \"plant.channel\"\nfield = \"key\"\n",
+    )
+    .unwrap();
+    let layout = otlp::layout(site.to_str().unwrap()).unwrap();
+    let names = otlp::Names {
+        layout: &layout,
+        service: "plant",
+        scope: "site-scope",
+    };
+    let body = otlp::export(&names, &log, &chain);
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let scope = &json["resourceLogs"][0]["scopeLogs"][0];
+    assert_eq!(scope["scope"]["name"], "site-scope");
+    let keys: Vec<_> = scope["logRecords"][1]["attributes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|attribute| attribute["key"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(keys, ["plant.position", "plant.channel"]);
+    assert_eq!(otlp::records(&body, "plant.position").unwrap()[1].0, 2);
+    // A layout without the sequence, or naming the resource's attribute, is refused.
+    for (text, cause) in [
+        (
+            "[[output]]\nname = \"plant.log\"\nfield = \"log\"\n",
+            "drops field sequence",
+        ),
+        (
+            "[[output]]\nname = \"service.name\"\nfield = \"sequence\"\n",
+            "resource attribute",
+        ),
+        (
+            "[[output]]\nname = \"a\"\nfield = \"sequence\"\n[[output]]\nname = \"b\"\nfield = \"evidence\"\n",
+            "cannot be written",
+        ),
+    ] {
+        std::fs::write(&site, text).unwrap();
+        let mut settings = draft("http://127.0.0.1:4318");
+        settings
+            .values
+            .insert("layout".into(), site.display().to_string());
+        let refused = Native::default().validate(settings).await.unwrap_err();
+        assert!(refused.to_string().contains(cause), "{refused}");
     }
 }
 

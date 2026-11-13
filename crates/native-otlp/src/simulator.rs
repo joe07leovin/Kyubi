@@ -106,7 +106,16 @@ impl Receiver {
         file.sync_all()
     }
     async fn export(&self, body: &[u8]) -> Reply {
-        let records = match otlp::records(body) {
+        // The fixture reads the shipped attribute names.
+        let shipped = otlp::layout("");
+        let Some(sequence) = shipped
+            .as_ref()
+            .ok()
+            .and_then(|layout| layout.name(kyubi_sink_layout::Field::Sequence))
+        else {
+            return refusal(500, "Internal Server Error", "shipped layout unreadable");
+        };
+        let records = match otlp::records(body, sequence) {
             Ok(records) => records,
             Err(cause) => return refusal(400, "Bad Request", &cause),
         };

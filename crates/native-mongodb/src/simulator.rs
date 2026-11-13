@@ -39,6 +39,8 @@ struct Shared {
     username: String,
     verifier: scram::Verifier,
     depth: usize,
+    /// Field holding the sealed bytes, from the shipped layout.
+    evidence: String,
 }
 
 fn refused(code: i32, name: &str, message: &str) -> Document {
@@ -135,7 +137,7 @@ impl Shared {
                     .with("writeErrors", vec![Value::Document(fail(11000, message))]));
             }
             let Some(envelope) = document
-                .binary("evidence")
+                .binary(&self.evidence)
                 .and_then(|bytes| kyubi_core::Envelope::decode(bytes).ok())
             else {
                 return ok(Document::new().with("n", stored).with(
@@ -149,7 +151,7 @@ impl Shared {
             // Fixture-only durable receipt; a socket send alone is never confirmation.
             let line = serde_json::json!({
                 "sequence": envelope.id().get(),
-                "evidence": document.binary("evidence").unwrap_or_default(),
+                "evidence": document.binary(&self.evidence).unwrap_or_default(),
             });
             let written = (|| -> std::io::Result<()> {
                 let mut file = std::fs::OpenOptions::new()
@@ -375,6 +377,10 @@ pub async fn simulate(
         ),
         username: policy.simulator_username,
         depth: policy.bson_depth.get(),
+        evidence: crate::layout("")?
+            .name(kyubi_sink_layout::Field::Evidence)
+            .ok_or("shipped layout has no evidence")?
+            .to_owned(),
     });
     loop {
         let (socket, _) = listener.accept().await.map_err(|e| e.to_string())?;

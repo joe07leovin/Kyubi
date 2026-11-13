@@ -116,7 +116,7 @@ async fn replays_are_recognised_as_stored_and_order_holds() {
     assert_eq!(native.deliver(chain.clone()).await.unwrap().get(), 5);
     native.maintain().await.unwrap();
     assert_eq!(receipts(&directory), vec![1, 2, 3, 4, 5]);
-    let document = document(&log, &chain[1]).unwrap();
+    let document = document(&layout("").unwrap(), &log, &chain[1]).unwrap();
     assert_eq!(document.str("_id"), Some(document_id(&log, 2).as_str()));
     assert_eq!(document.int("seq"), Some(2));
     assert_eq!(
@@ -141,7 +141,7 @@ async fn a_different_document_under_the_same_id_is_refused() {
         .await
         .unwrap();
     // Another writer stored record 2's id with other evidence (here: record 3's bytes).
-    let mut foreign = document(&log, &chain[1]).unwrap();
+    let mut foreign = document(&layout("").unwrap(), &log, &chain[1]).unwrap();
     foreign.0[5].1 = bson::Value::Binary(0, chain[2].to_bytes());
     let session = native.session.as_mut().unwrap();
     let reply = session
@@ -332,4 +332,58 @@ async fn write_concern_errors_and_secondaries_are_refused() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("not a writable primary"), "{error}");
+}
+
+#[tokio::test]
+async fn a_site_layout_renames_and_drops_document_fields() {
+    let log = sample_log();
+    let chain = sealed_chain(&log, 2);
+    let names = |document: &Document| -> Vec<String> {
+        document.0.iter().map(|(name, _)| name.clone()).collect()
+    };
+    let shipped = document(&layout("").unwrap(), &log, &chain[1]).unwrap();
+    assert_eq!(
+        names(&shipped),
+        ["_id", "log", "seq", "key", "kind", "evidence"]
+    );
+    let directory = tempfile::tempdir().unwrap();
+    let site = directory.path().join("layout.toml");
+    std::fs::write(
+        &site,
+        "[[output]]\nname = \"position\"\nfield = \"sequence\"\n[[output]]\nname = \"sealed\"\nfield = \"evidence\"\n[[output]]\nname = \"observed_ms\"\nfield = \"observed_time\"\n",
+    )
+    .unwrap();
+    let renamed = document(&layout(site.to_str().unwrap()).unwrap(), &log, &chain[1]).unwrap();
+    assert_eq!(
+        names(&renamed),
+        ["_id", "position", "sealed", "observed_ms"]
+    );
+    assert_eq!(renamed.int("position"), Some(2));
+    assert_eq!(
+        renamed.binary("sealed"),
+        Some(chain[1].to_bytes().as_slice())
+    );
+    // Refused with its cause: no evidence, the document key, a dotted path.
+    for (text, cause) in [
+        (
+            "[[output]]\nname = \"position\"\nfield = \"sequence\"\n",
+            "drops field evidence",
+        ),
+        (
+            "[[output]]\nname = \"_id\"\nfield = \"sequence\"\n[[output]]\nname = \"e\"\nfield = \"evidence\"\n",
+            "document key",
+        ),
+        (
+            "[[output]]\nname = \"a.b\"\nfield = \"sequence\"\n[[output]]\nname = \"e\"\nfield = \"evidence\"\n",
+            "contain a dot",
+        ),
+    ] {
+        std::fs::write(&site, text).unwrap();
+        let mut settings = draft("127.0.0.1:27017");
+        settings
+            .values
+            .insert("layout".into(), site.display().to_string());
+        let refused = Native::default().validate(settings).await.unwrap_err();
+        assert!(refused.to_string().contains(cause), "{refused}");
+    }
 }

@@ -3,12 +3,33 @@
 //! bytes as standard base64, as the OTLP JSON encoding requires.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kyubi_core::{Envelope, LogId, Record, TimestampMs};
+use kyubi_sink_layout::{Field, Layout, Rules};
 use serde_json::{Value, json};
 
 /// Path of the logs signal below the receiver's base address.
 pub const LOGS_PATH: &str = "v1/logs";
-/// Attribute that carries the envelope's sequence in its log.
-pub const SEQUENCE: &str = "kyubi.sequence";
+
+/// An attribute name this package may write: not the resource's own `service.name`.
+fn attribute_name(name: &str) -> Result<(), String> {
+    if name == "service.name" {
+        return Err("service.name is the resource attribute of the service name setting".into());
+    }
+    Ok(())
+}
+const LAYOUT_RULES: Rules = Rules {
+    allowed: &[Field::Log, Field::Sequence, Field::Key, Field::Kind],
+    required: &[Field::Sequence],
+    name: attribute_name,
+};
+/// The attribute layout: the shipped one when `site` is empty, else the site's file.
+/// The body (evidence) and the record times are OTLP's own fields, not attributes.
+pub fn layout(site: &str) -> Result<Layout, String> {
+    Layout::select(
+        include_str!("../../../connectors/native-otlp/layout.toml"),
+        site,
+        &LAYOUT_RULES,
+    )
+}
 
 /// Channel identity a destination keys ordering by; the log id for log-wide records.
 pub fn key(log: &LogId, envelope: &Envelope) -> String {
@@ -30,22 +51,33 @@ fn text(key: &str, value: String) -> Value {
     json!({"key": key, "value": {"stringValue": value}})
 }
 
-/// One log record per envelope: the sealed bytes as the body, identity as attributes.
-fn record(log: &LogId, envelope: &Envelope) -> Value {
+/// One log record per envelope: the sealed bytes as the body, identity as the
+/// layout's attributes.
+fn record(layout: &Layout, log: &LogId, envelope: &Envelope) -> Value {
     // Device time where the record has one; Kyubi's own observation time otherwise.
     let (time, observed) = match envelope.record() {
         Record::RawPayload(value) => (value.t_origin.and_then(nanos), nanos(value.t_wall)),
         Record::DataGap(gap) => (nanos(gap.detected_at), nanos(gap.detected_at)),
         _ => (None, None),
     };
+    let attributes: Vec<Value> = layout
+        .outputs()
+        .iter()
+        .filter_map(|output| match output.field {
+            Field::Log => Some(text(&output.name, log.to_string())),
+            Field::Sequence => Some(json!({
+                "key": output.name,
+                "value": {"intValue": envelope.id().get().to_string()},
+            })),
+            Field::Key => Some(text(&output.name, key(log, envelope))),
+            Field::Kind => Some(text(&output.name, kyubi_sink_layout::kind(envelope))),
+            // Not allowed by the rules: the body and the record times carry these.
+            Field::Evidence | Field::SourceTime | Field::ObservedTime => None,
+        })
+        .collect();
     let mut record = json!({
         "body": {"bytesValue": STANDARD.encode(envelope.to_bytes())},
-        "attributes": [
-            text("kyubi.log", log.to_string()),
-            {"key": SEQUENCE, "value": {"intValue": envelope.id().get().to_string()}},
-            text("kyubi.key", key(log, envelope)),
-            text("kyubi.kind", format!("{:?}", envelope.record().kind())),
-        ],
+        "attributes": attributes,
     });
     if let Some(time) = time {
         record["timeUnixNano"] = time.into();
@@ -56,13 +88,27 @@ fn record(log: &LogId, envelope: &Envelope) -> Value {
     record
 }
 
+/// What one export names: the attribute layout, the resource's service name and the
+/// instrumentation scope name.
+pub struct Names<'a> {
+    /// Attribute layout of every log record.
+    pub layout: &'a Layout,
+    /// Value of the resource's service.name.
+    pub service: &'a str,
+    /// Instrumentation scope name.
+    pub scope: &'a str,
+}
+
 /// The JSON request body for these envelopes, in envelope order.
-pub fn export(log: &LogId, service: &str, envelopes: &[Envelope]) -> Vec<u8> {
-    let records: Vec<Value> = envelopes.iter().map(|e| record(log, e)).collect();
+pub fn export(names: &Names<'_>, log: &LogId, envelopes: &[Envelope]) -> Vec<u8> {
+    let records: Vec<Value> = envelopes
+        .iter()
+        .map(|e| record(names.layout, log, e))
+        .collect();
     json!({"resourceLogs": [{
-        "resource": {"attributes": [text("service.name", service.to_owned())]},
+        "resource": {"attributes": [text("service.name", names.service.to_owned())]},
         "scopeLogs": [{
-            "scope": {"name": "kyubi", "version": env!("CARGO_PKG_VERSION")},
+            "scope": {"name": names.scope, "version": env!("CARGO_PKG_VERSION")},
             "logRecords": records,
         }],
     }]})
@@ -111,8 +157,9 @@ pub fn status_message(body: &[u8]) -> String {
         .unwrap_or_default()
 }
 
-/// Sequence and sealed bytes of every log record of a request, in order.
-pub fn records(body: &[u8]) -> Result<Vec<(u64, Vec<u8>)>, String> {
+/// Sequence (the attribute named `name`) and sealed bytes of every log record of a
+/// request, in order.
+pub fn records(body: &[u8], name: &str) -> Result<Vec<(u64, Vec<u8>)>, String> {
     let request: Value =
         serde_json::from_slice(body).map_err(|_| "request is not OTLP JSON".to_owned())?;
     let list = |value: &Value, field: &str| -> Vec<Value> {
@@ -128,9 +175,9 @@ pub fn records(body: &[u8]) -> Result<Vec<(u64, Vec<u8>)>, String> {
             for record in list(&scope, "logRecords") {
                 let sequence = list(&record, "attributes")
                     .iter()
-                    .find(|attribute| attribute["key"] == SEQUENCE)
+                    .find(|attribute| attribute["key"] == name)
                     .and_then(|attribute| integer(&attribute["value"]["intValue"]))
-                    .ok_or_else(|| format!("log record without {SEQUENCE}"))?;
+                    .ok_or_else(|| format!("log record without {name}"))?;
                 let bytes = record["body"]["bytesValue"]
                     .as_str()
                     .and_then(|text| STANDARD.decode(text).ok())

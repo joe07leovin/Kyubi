@@ -9,3 +9,5 @@ reply_bytes = 65536
 header_bytes = 16384
 # Connecting to the receiver must finish within this time.
 timeout_ms = 5000
+# Instrumentation scope name of every export (scopeLogs[].scope.name).
+scope_name = "kyubi"

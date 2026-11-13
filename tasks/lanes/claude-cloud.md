@@ -174,6 +174,22 @@ Review fixes (after the 2026-11-13 review):
    leaf-hub link, so the cut is real. Each NATS tutorial gains "On a leaf node". Tests pass;
    loopback smoke PASS; leaf cases not run (no Docker). A host firewall may block the
    container-to-relay path; the out case cuts the link itself (the harness outage is source-only).
+Coupling audit fixes (messaging-and-business.md, coupling audit 2026-11-13, items 5-8):
+4. Item 5, output names as data: new shared crate kyubi-sink-layout loads a layout file
+   (`[[output]] name = ..., field = log|sequence|key|kind|evidence|source_time|observed_time`),
+   the same idea as the database lane's table layout. It refuses, with the cause, a name used
+   twice, a field named twice, an unknown field or key, a field the destination cannot write and
+   a layout that drops what the destination needs (OTLP: sequence; MongoDB: sequence and
+   evidence; CSV: sequence, log and evidence), plus each protocol's name rule (NATS: no `Nats-`,
+   `:` or space; AMQP: no `x-`; MongoDB: no `_id`, `$` or dot; CSV: no comma or quote; OTLP: not
+   `service.name`). Each of the five sinks ships `connectors/<name>/layout.toml` equal to its
+   previous names and takes a site's file from the new optional `layout` setup field (absolute
+   path; empty = shipped). Simulators and smoke consumers read the shipped names from the same
+   file (the CSV simulator also takes a layout path); the OTLP scope name moved to policy.toml.
+   CSV refuses a file whose header is another layout's. No output name in Rust outside tests and
+   the shipped files (receipt keys and smoke stream/queue names are fixture formats). Each sink
+   gains a renamed-layout test; the shared delivery suites are unchanged and pass. Each tutorial
+   has "Names the receiver sees".
 Also removed: two uncompiled byte copies (native-nats/src/wire.rs, native-rabbitmq/src/amqp.rs)
 that the batch 2 rebuild had left behind after their code moved to the shared crates.
 Could not run here: every Docker smoke case (no Docker); nothing against a real MongoDB, NATS,

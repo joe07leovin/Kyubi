@@ -71,6 +71,38 @@ simulator is the reference.
 
 The package connects directly; it ignores proxy environment variables and does
 not follow redirects.
+- **Layout file** (optional): absolute path of your own layout file; empty uses
+  the shipped names. See "Names the receiver sees" below.
+
+## Names the receiver sees
+
+Every log record carries the attributes `kyubi.log`, `kyubi.sequence`, `kyubi.key`
+and `kyubi.kind`.
+The names your receiver sees are not fixed in the program: they come from a small
+layout file, the same idea as a database table layout. The package ships
+`connectors/native-otlp/layout.toml`, which gives the names listed above. Each entry is one
+log record attribute name and the record field it carries:
+
+```toml
+[[output]]
+name = "kyubi.log"
+field = "log"
+[[output]]
+name = "kyubi.sequence"
+field = "sequence"
+[[output]]
+name = "kyubi.key"
+field = "key"
+[[output]]
+name = "kyubi.kind"
+field = "kind"
+```
+
+To use your own names, copy that file, rename, reorder or drop entries, and put the
+copy's absolute path in the **Layout file** setting. Fields you can name: `log`, `sequence`, `key`, `kind`.
+The sequence is required: a receiver finds each record's place by it. The body and the record times are OTLP's own fields. The scope name (`kyubi`) is package data in `policy.toml`. Leave the setting empty for the shipped names. A layout is refused, with its
+cause, when it uses a name twice, names a field twice, asks for a field that does not
+exist, drops the sequence, or uses `service.name`.
 
 ## When something goes wrong
 

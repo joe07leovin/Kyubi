@@ -1,0 +1,21 @@
+# Shipped layout: the columns of every file, in order (the header line), and the neutral
+# field each one carries. Sequence, log and evidence are required: on open the last row
+# says what is already on disk and which log owns the file. A site copies this file,
+# renames, reorders or drops columns (or adds source_time, observed_time, as milliseconds
+# since 1970, empty when the record has none) and selects its copy in setup (Layout
+# file). A file written under one layout is refused under another.
+[[output]]
+name = "sequence"
+field = "sequence"
+[[output]]
+name = "log"
+field = "log"
+[[output]]
+name = "key"
+field = "key"
+[[output]]
+name = "kind"
+field = "kind"
+[[output]]
+name = "evidence"
+field = "evidence"

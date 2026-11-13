@@ -14,6 +14,7 @@ path = "src/main.rs"
 kyubi-core.workspace = true
 kyubi-sink-process.workspace = true
 kyubi-nats-common = { path = "../kyubi-nats-common" }
+kyubi-sink-layout = { path = "../kyubi-sink-layout" }
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true

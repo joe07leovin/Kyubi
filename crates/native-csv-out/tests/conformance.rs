@@ -150,7 +150,8 @@ async fn a_replay_writes_no_row_twice_and_a_torn_row_is_cut() {
         .path()
         .join(native_csv_out::file_name("kyubi-", &log));
     // A crash in the middle of the next append leaves half a row behind.
-    let torn = native_csv_out::row(&log, &sealed[3]);
+    let layout = native_csv_out::layout("").unwrap();
+    let torn = native_csv_out::row(&layout, &log, &sealed[3]);
     std::fs::OpenOptions::new()
         .append(true)
         .open(&path)
@@ -168,9 +169,9 @@ async fn a_replay_writes_no_row_twice_and_a_torn_row_is_cut() {
     let rows: Vec<_> = text
         .lines()
         .skip(1)
-        .map(|line| native_csv_out::parse(line).unwrap())
+        .map(|line| native_csv_out::parse(&layout, line).unwrap())
         .collect();
-    assert_eq!(text.lines().next(), Some(native_csv_out::HEADER));
+    assert_eq!(text.lines().next(), Some("sequence,log,key,kind,evidence"));
     assert_eq!(
         rows.iter().map(|row| row.0).collect::<Vec<_>>(),
         vec![1, 2, 3, 4, 5]
@@ -178,6 +179,82 @@ async fn a_replay_writes_no_row_twice_and_a_torn_row_is_cut() {
     for (row, envelope) in rows.iter().zip(&sealed) {
         assert_eq!(row.2, envelope.to_bytes());
     }
+}
+
+#[tokio::test]
+async fn a_site_layout_renames_reorders_and_drops_columns() {
+    use kyubi_sink_process::server::Backend;
+    let directory = tempfile::tempdir().unwrap();
+    let site = directory.path().join("layout.toml");
+    std::fs::write(
+        &site,
+        "[[output]]\nname = \"evidence_b64\"\nfield = \"evidence\"\n[[output]]\nname = \"position\"\nfield = \"sequence\"\n[[output]]\nname = \"source log\"\nfield = \"log\"\n[[output]]\nname = \"observed_ms\"\nfield = \"observed_time\"\n",
+    )
+    .unwrap();
+    let folder = directory.path().join("csv");
+    std::fs::create_dir(&folder).unwrap();
+    let log = kyubi_core::testing::sample_log();
+    let mut draft = native_csv_out::declaration()
+        .unwrap()
+        .initial_draft()
+        .unwrap();
+    draft
+        .values
+        .insert("directory".into(), folder.display().to_string());
+    draft
+        .values
+        .insert("layout".into(), site.display().to_string());
+    let sealed = kyubi_core::testing::sealed_chain(&log, 3);
+    let mut first = native_csv_out::Native::default();
+    first
+        .open(log.clone(), draft.clone(), vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    first.deliver(sealed[..2].to_vec()).await.unwrap();
+    // Reopened under the same layout, a replay writes no row twice.
+    let mut second = native_csv_out::Native::default();
+    second
+        .open(log.clone(), draft.clone(), vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    assert_eq!(second.deliver(sealed.clone()).await.unwrap().get(), 3);
+    let path = folder.join(native_csv_out::file_name("kyubi-", &log));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        text.lines().next(),
+        Some("evidence_b64,position,source log,observed_ms")
+    );
+    let layout = native_csv_out::layout(site.to_str().unwrap()).unwrap();
+    let rows: Vec<_> = text
+        .lines()
+        .skip(1)
+        .map(|line| native_csv_out::parse(&layout, line).unwrap())
+        .collect();
+    assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), [1, 2, 3]);
+    assert_eq!(rows[2].2, sealed[2].to_bytes());
+    // The same file under the shipped layout is refused, naming the cause.
+    draft.values.insert("layout".into(), String::new());
+    let refused = native_csv_out::Native::default()
+        .open(log.clone(), draft.clone(), vec![], CredentialValues::new())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("other columns"), "{refused}");
+    // A layout without the log column cannot check who owns a file.
+    std::fs::write(
+        &site,
+        "[[output]]\nname = \"e\"\nfield = \"evidence\"\n[[output]]\nname = \"s\"\nfield = \"sequence\"\n",
+    )
+    .unwrap();
+    draft
+        .values
+        .insert("layout".into(), site.display().to_string());
+    let refused = native_csv_out::Native::default()
+        .validate(draft)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("drops field log"), "{refused}");
 }
 
 use std::io::Write as _;

@@ -99,6 +99,30 @@ that each one arrived, in order, and that any repeat has identical bytes. Expect
 `PASS native-rabbitmq-shovel/short` and `PASS native-rabbitmq-shovel/deep`. Each cut
 is described in `shovel-evidence.json` in the run's evidence folder.
 
+## Names the receiver sees
+
+Every message carries the headers `kyubi-log` (the log) and `kyubi-key` (the
+source channel).
+The names your receiver sees are not fixed in the program: they come from a small
+layout file, the same idea as a database table layout. The package ships
+`connectors/native-rabbitmq/layout.toml`, which gives the names listed above. Each entry is one
+header table name and the record field it carries:
+
+```toml
+[[output]]
+name = "kyubi-log"
+field = "log"
+[[output]]
+name = "kyubi-key"
+field = "key"
+```
+
+To use your own names, copy that file, rename, reorder or drop entries, and put the
+copy's absolute path in the **Layout file** setting. Fields you can name: `log`, `key`, `sequence`, `kind`, `source_time`, `observed_time` (the sequence and times as 64-bit integers, times in milliseconds since 1970 and left out when a record has none).
+The body is always the sealed record and the message id stays `<log>:<sequence>`, so neither is in the layout. Leave the setting empty for the shipped names. A layout is refused, with its
+cause, when it uses a name twice, names a field twice, asks for a field that does not
+exist, or uses an `x-` name (those are read by the broker).
+
 ## When something goes wrong
 
 The destination's diagnostic in `status` names the cause:

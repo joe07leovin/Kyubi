@@ -13,6 +13,7 @@ use kyubi_nats_common::{
     client::{self, Auth, AuthError, ConnectError, Connection, Incoming},
     domain::Domain,
 };
+use kyubi_sink_layout::{Field, Layout, Rules};
 use kyubi_sink_process::{Error, server::Backend};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, sync::atomic::AtomicBool};
 use tokio::{
@@ -114,6 +115,66 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
 fn value<'a>(settings: &'a SetupDraft, name: &str) -> &'a str {
     settings.values.get(name).map(String::as_str).unwrap_or("")
 }
+
+/// A NATS header name this package may add: a token without `:` or spaces, and not
+/// one of NATS's own `Nats-` headers.
+fn header_name(name: &str) -> Result<(), String> {
+    if !name.bytes().all(|b| b.is_ascii_graphic() && b != b':') {
+        return Err("a NATS header name is printable ASCII without ':' or spaces".into());
+    }
+    if name.len() >= 5 && name[..5].eq_ignore_ascii_case("nats-") {
+        return Err("Nats- headers belong to the NATS server".into());
+    }
+    Ok(())
+}
+const LAYOUT_RULES: Rules = Rules {
+    allowed: &[
+        Field::Log,
+        Field::Key,
+        Field::Sequence,
+        Field::Kind,
+        Field::SourceTime,
+        Field::ObservedTime,
+    ],
+    required: &[],
+    name: header_name,
+};
+/// The header layout: the shipped one when `site` is empty, else the site's file.
+pub fn layout(site: &str) -> Result<Layout, String> {
+    Layout::select(
+        include_str!("../../../connectors/native-nats/layout.toml"),
+        site,
+        &LAYOUT_RULES,
+    )
+}
+/// Channel identity a destination keys ordering by; the log id for log-wide records.
+fn key(log: &LogId, envelope: &Envelope) -> String {
+    match envelope.record() {
+        Record::RawPayload(value) => value.channel.id().to_string(),
+        Record::DataGap(gap) => gap.channel.to_string(),
+        _ => log.to_string(),
+    }
+}
+/// The layout's headers for one envelope, in layout order; a time the record does not
+/// have is left out.
+pub fn headers(layout: &Layout, log: &LogId, envelope: &Envelope) -> Vec<(String, String)> {
+    layout
+        .outputs()
+        .iter()
+        .filter_map(|output| {
+            let value = match output.field {
+                Field::Log => log.to_string(),
+                Field::Key => key(log, envelope),
+                Field::Sequence => envelope.id().get().to_string(),
+                Field::Kind => kyubi_sink_layout::kind(envelope),
+                Field::SourceTime | Field::ObservedTime | Field::Evidence => {
+                    kyubi_sink_layout::time(output.field, envelope)?.to_string()
+                }
+            };
+            Some((output.name.clone(), value))
+        })
+        .collect()
+}
 /// Package-owned field rules on top of the declared setup form.
 fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
     declaration()
@@ -151,6 +212,7 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
             "Authentication needs exactly its own references: password uses username and password, token uses token, none uses neither".into(),
         ));
     }
+    layout(value(settings, kyubi_sink_layout::SETTING)).map_err(Error::Detail)?;
     Ok(())
 }
 
@@ -191,21 +253,11 @@ struct Session {
     next_reply: u64,
     max_payload: usize,
     header_bytes: usize,
+    layout: Layout,
 }
 impl Session {
     /// Header block and payload for one envelope; Nats-Msg-Id makes replays idempotent.
     fn frame(&self, envelope: &Envelope) -> Result<(String, Vec<u8>), String> {
-        let key = match envelope.record() {
-            Record::RawPayload(value) => value.channel.id().to_string(),
-            Record::DataGap(gap) => gap.channel.to_string(),
-            _ => self.log.to_string(),
-        };
-        if key.chars().any(char::is_control) {
-            return Err(format!(
-                "Channel key of envelope {} cannot be a NATS header",
-                envelope.id().get()
-            ));
-        }
         let mut headers = format!(
             "NATS/1.0\r\nNats-Msg-Id: {log}:{seq}\r\n",
             log = self.log,
@@ -214,10 +266,16 @@ impl Session {
         if let Some(stream) = &self.stream {
             headers.push_str(&format!("Nats-Expected-Stream: {stream}\r\n"));
         }
-        headers.push_str(&format!(
-            "Kyubi-Log: {}\r\nKyubi-Key: {key}\r\n\r\n",
-            self.log
-        ));
+        for (name, value) in self::headers(&self.layout, &self.log, envelope) {
+            if value.chars().any(char::is_control) {
+                return Err(format!(
+                    "Header {name} of envelope {} cannot be a NATS header value",
+                    envelope.id().get()
+                ));
+            }
+            headers.push_str(&format!("{name}: {value}\r\n"));
+        }
+        headers.push_str("\r\n");
         let payload = envelope.to_bytes();
         if headers.len() > self.header_bytes {
             return Err(format!(
@@ -431,6 +489,7 @@ impl Native {
             domain: Domain::parse(value(settings, "domain")).ok_or(Error::Protocol)?,
             next_reply: 0,
             header_bytes: policy.header_bytes.get(),
+            layout: layout(value(settings, kyubi_sink_layout::SETTING)).map_err(Error::Detail)?,
         };
         self.session = Some(session);
         Ok(())

@@ -1,0 +1,11 @@
+# Shipped layout: the AMQP header table entries this destination adds to every message,
+# in order, and the neutral field each one carries. The body is always the sealed
+# envelope and message-id is the AMQP property `<log>:<sequence>`, so they are not named
+# here. A site copies this file, renames or drops entries (or adds sequence, kind,
+# source_time, observed_time) and selects its copy in setup (Layout file).
+[[output]]
+name = "kyubi-log"
+field = "log"
+[[output]]
+name = "kyubi-key"
+field = "key"

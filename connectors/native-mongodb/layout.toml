@@ -1,0 +1,21 @@
+# Shipped layout: the fields of every stored document after `_id` (always
+# "<log>:<sequence>", MongoDB's own key that makes a replay recognisable), in order,
+# and the neutral field each one carries. Evidence and sequence are required. A site
+# copies this file, renames or drops entries (or adds source_time, observed_time, as
+# milliseconds since 1970 or null) and selects its copy in setup (Layout file). Keep
+# one layout per collection: a replay is compared with the stored document.
+[[output]]
+name = "log"
+field = "log"
+[[output]]
+name = "seq"
+field = "sequence"
+[[output]]
+name = "key"
+field = "key"
+[[output]]
+name = "kind"
+field = "kind"
+[[output]]
+name = "evidence"
+field = "evidence"

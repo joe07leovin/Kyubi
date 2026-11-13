@@ -2324,6 +2324,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-sink-layout"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "serde",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-sink-process"
 version = "0.1.0"
 dependencies = [
@@ -2591,6 +2601,7 @@ dependencies = [
  "base64 0.22.1",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-sink-layout",
  "kyubi-sink-process",
  "serde",
  "serde_json",
@@ -2623,6 +2634,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "kyubi-core",
+ "kyubi-sink-layout",
  "kyubi-sink-process",
  "rand 0.8.8",
  "serde",
@@ -2657,6 +2669,7 @@ dependencies = [
  "async-trait",
  "kyubi-core",
  "kyubi-nats-common",
+ "kyubi-sink-layout",
  "kyubi-sink-process",
  "serde",
  "serde_json",
@@ -2690,6 +2703,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "kyubi-core",
+ "kyubi-sink-layout",
  "kyubi-sink-process",
  "reqwest",
  "serde",
@@ -2706,6 +2720,7 @@ dependencies = [
  "async-trait",
  "kyubi-amqp-common",
  "kyubi-core",
+ "kyubi-sink-layout",
  "kyubi-sink-process",
  "serde",
  "serde_json",

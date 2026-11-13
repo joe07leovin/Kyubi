@@ -1,8 +1,9 @@
 //! Development-only independent reader for the Docker smoke case; never installed.
-//! Waits until the server answers, prints READY, then polls `find` sorted by `seq` and
+//! Waits until the server answers, prints READY, then polls `find` sorted by the sequence field and
 //! writes one receipt line per stored document, in sequence order, from the stored
 //! evidence bytes. It reads what the server returns to any client; it never sees the
 //! package's insert replies. It reuses the package's public BSON and framing modules.
+use kyubi_sink_layout::Field;
 use native_mongodb::{
     bson::{Document, Value},
     wire,
@@ -58,6 +59,14 @@ fn main() -> Result<(), Failure> {
         return Err("usage: mongodb_smoke_consumer <host:port> <receipts> <deadline-seconds> <database> <collection>".into());
     };
     let deadline = Instant::now() + Duration::from_secs(deadline.parse()?);
+    // The package writes the shipped layout unless setup selects another one.
+    let layout = native_mongodb::layout("")?;
+    let seq_field = layout
+        .name(Field::Sequence)
+        .ok_or("layout has no sequence")?;
+    let evidence_field = layout
+        .name(Field::Evidence)
+        .ok_or("layout has no evidence")?;
     // The container needs a moment before it accepts clients.
     let mut client = loop {
         match Client::connect(address) {
@@ -81,9 +90,9 @@ fn main() -> Result<(), Failure> {
                 .with("find", collection.as_str())
                 .with(
                     "filter",
-                    Document::new().with("seq", Document::new().with("$gte", next)),
+                    Document::new().with(seq_field, Document::new().with("$gte", next)),
                 )
-                .with("sort", Document::new().with("seq", 1_i32))
+                .with("sort", Document::new().with(seq_field, 1_i32))
                 .with("limit", 1000_i32)
                 .with("batchSize", 1000_i32)
                 .with("singleBatch", true)
@@ -101,7 +110,7 @@ fn main() -> Result<(), Failure> {
             let Value::Document(document) = item else {
                 return Err("find returned a non-document".into());
             };
-            let seq = document.int("seq").ok_or("document has no seq")?;
+            let seq = document.int(seq_field).ok_or("document has no sequence")?;
             if seq < next {
                 continue;
             }
@@ -109,7 +118,7 @@ fn main() -> Result<(), Failure> {
                 break;
             }
             let evidence = document
-                .binary("evidence")
+                .binary(evidence_field)
                 .ok_or("document has no evidence")?;
             let envelope = kyubi_core::Envelope::decode(evidence)?;
             if i64::try_from(envelope.id().get())? != seq {

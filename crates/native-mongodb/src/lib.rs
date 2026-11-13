@@ -9,6 +9,7 @@ use kyubi_core::{
     Envelope, LogId, Record, SeqId, adapter::*, adapter_sink::*, adapter_versions::*,
     connection_setup::*, credentials::CredentialValues,
 };
+use kyubi_sink_layout::{Field, Layout, Rules};
 use kyubi_sink_process::{Error, server::Backend};
 use std::{path::PathBuf, sync::Arc, sync::atomic::AtomicBool};
 use tokio::{
@@ -194,6 +195,7 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
             "Authentication needs exactly its own references: scram-sha-256 uses username and password, none uses neither".into(),
         ));
     }
+    layout(value(settings, kyubi_sink_layout::SETTING)).map_err(Error::Detail)?;
     Ok(())
 }
 
@@ -209,19 +211,58 @@ fn key(log: &LogId, envelope: &Envelope) -> String {
 pub fn document_id(log: &LogId, sequence: u64) -> String {
     format!("{log}:{sequence}")
 }
-/// The document stored for one sealed envelope; a replay produces the identical document.
-pub fn document(log: &LogId, envelope: &Envelope) -> Result<Document, String> {
+/// A document field name this package may write: not `_id`, not an operator, no path.
+fn field_name(name: &str) -> Result<(), String> {
+    if name == "_id" {
+        return Err("_id is the document key <log>:<sequence>".into());
+    }
+    if name.starts_with('$') || name.contains('.') {
+        return Err("a MongoDB field name does not start with $ or contain a dot".into());
+    }
+    Ok(())
+}
+const LAYOUT_RULES: Rules = Rules {
+    allowed: &[
+        Field::Log,
+        Field::Sequence,
+        Field::Key,
+        Field::Kind,
+        Field::Evidence,
+        Field::SourceTime,
+        Field::ObservedTime,
+    ],
+    required: &[Field::Sequence, Field::Evidence],
+    name: field_name,
+};
+/// The document layout: the shipped one when `site` is empty, else the site's file.
+pub fn layout(site: &str) -> Result<Layout, String> {
+    Layout::select(
+        include_str!("../../../connectors/native-mongodb/layout.toml"),
+        site,
+        &LAYOUT_RULES,
+    )
+}
+/// The document stored for one sealed envelope: `_id`, then the layout's fields in
+/// order. A replay under the same layout produces the identical document.
+pub fn document(layout: &Layout, log: &LogId, envelope: &Envelope) -> Result<Document, String> {
     let sequence = envelope.id().get();
-    Ok(Document::new()
-        .with("_id", document_id(log, sequence))
-        .with("log", log.to_string())
-        .with(
-            "seq",
-            i64::try_from(sequence).map_err(|_| "Sequence exceeds a BSON int64")?,
-        )
-        .with("key", key(log, envelope))
-        .with("kind", i32::from(envelope.record().kind() as u8))
-        .with("evidence", Value::Binary(0, envelope.to_bytes())))
+    let mut document = Document::new().with("_id", document_id(log, sequence));
+    for output in layout.outputs() {
+        let value = match output.field {
+            Field::Log => Value::String(log.to_string()),
+            Field::Sequence => {
+                Value::Int64(i64::try_from(sequence).map_err(|_| "Sequence exceeds a BSON int64")?)
+            }
+            Field::Key => Value::String(key(log, envelope)),
+            Field::Kind => Value::Int32(i32::from(envelope.record().kind() as u8)),
+            Field::Evidence => Value::Binary(0, envelope.to_bytes()),
+            Field::SourceTime | Field::ObservedTime => {
+                kyubi_sink_layout::time(output.field, envelope).map_or(Value::Null, Value::Int64)
+            }
+        };
+        document = document.with(&output.name, value);
+    }
+    Ok(document)
 }
 
 /// Why a delivery stopped: a broken connection is dropped, a refusal keeps it.
@@ -252,6 +293,7 @@ struct Session {
     collection: String,
     write_concern: Document,
     majority: bool,
+    layout: Layout,
     limits: Limits,
 }
 impl Session {
@@ -392,7 +434,7 @@ impl Session {
         // Build and size every document first, so a refusal never sends half a batch.
         let mut documents = Vec::with_capacity(envelopes.len());
         for envelope in envelopes {
-            let document = document(&self.log, envelope).map_err(Failure::Refused)?;
+            let document = document(&self.layout, &self.log, envelope).map_err(Failure::Refused)?;
             let bytes = document.to_bytes().map_err(Failure::Refused)?.len();
             if bytes > self.limits.max_bson {
                 return Err(Failure::Refused(format!(
@@ -553,6 +595,7 @@ impl Native {
                         .unwrap_or(i32::MAX),
                 ),
             majority,
+            layout: layout(value(settings, kyubi_sink_layout::SETTING)).map_err(Error::Detail)?,
             limits: Limits {
                 max_bson: 0,
                 max_message: 0,

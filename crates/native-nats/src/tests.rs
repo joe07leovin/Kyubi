@@ -276,3 +276,63 @@ async fn behind_a_leaf_only_a_store_in_the_configured_domain_counts() {
     // The local stream stored the first message before its acknowledgement was refused.
     assert_eq!(receipts(&local_receipts), vec![1]);
 }
+
+#[tokio::test]
+async fn a_site_layout_renames_and_drops_headers() {
+    let log = sample_log();
+    let chain = sealed_chain(&log, 2);
+    let shipped = layout("").unwrap();
+    let names = |layout: &Layout| -> Vec<String> {
+        headers(layout, &log, &chain[0])
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert_eq!(names(&shipped), ["Kyubi-Log", "Kyubi-Key"]);
+    let directory = tempfile::tempdir().unwrap();
+    let site = directory.path().join("layout.toml");
+    std::fs::write(
+        &site,
+        "[[output]]\nname = \"Plant-Position\"\nfield = \"sequence\"\n[[output]]\nname = \"Plant-Channel\"\nfield = \"key\"\n",
+    )
+    .unwrap();
+    let renamed = layout(site.to_str().unwrap()).unwrap();
+    assert_eq!(names(&renamed), ["Plant-Position", "Plant-Channel"]);
+    assert_eq!(headers(&renamed, &log, &chain[1])[0].1, "2");
+    // The renamed layout is used end to end; the stream still confirms every message.
+    let (endpoint, _, receipts_dir) = simulator(true).await;
+    let mut settings = draft(&endpoint);
+    settings
+        .values
+        .insert("layout".into(), site.display().to_string());
+    let mut native = Native::default();
+    native
+        .open(log.clone(), settings, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    assert_eq!(native.deliver(chain).await.unwrap().get(), 2);
+    assert_eq!(receipts(&receipts_dir), vec![1, 2]);
+    // Refused with its cause: a NATS-owned name, a duplicate, the payload as a header.
+    for (text, cause) in [
+        (
+            "[[output]]\nname = \"Nats-Msg-Id\"\nfield = \"log\"\n",
+            "NATS server",
+        ),
+        (
+            "[[output]]\nname = \"A\"\nfield = \"log\"\n[[output]]\nname = \"A\"\nfield = \"key\"\n",
+            "used twice",
+        ),
+        (
+            "[[output]]\nname = \"A\"\nfield = \"evidence\"\n",
+            "cannot be written",
+        ),
+    ] {
+        std::fs::write(&site, text).unwrap();
+        let mut settings = draft("127.0.0.1:4222");
+        settings
+            .values
+            .insert("layout".into(), site.display().to_string());
+        let refused = Native::default().validate(settings).await.unwrap_err();
+        assert!(refused.to_string().contains(cause), "{refused}");
+    }
+}

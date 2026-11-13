@@ -53,6 +53,40 @@ destination.
   package. Kyubi does not create it.
 - **File name prefix**: letters, digits, dot, dash or underscore (default
   `kyubi-`).
+- **Layout file** (optional): absolute path of your own layout file; empty uses
+  the shipped names. See "Names the receiver sees" below.
+
+## Names the receiver sees
+
+The header line of a new file is `sequence,log,key,kind,evidence`.
+The names your receiver sees are not fixed in the program: they come from a small
+layout file, the same idea as a database table layout. The package ships
+`connectors/native-csv-out/layout.toml`, which gives the names listed above. Each entry is one
+column name and the record field it carries:
+
+```toml
+[[output]]
+name = "sequence"
+field = "sequence"
+[[output]]
+name = "log"
+field = "log"
+[[output]]
+name = "key"
+field = "key"
+[[output]]
+name = "kind"
+field = "kind"
+[[output]]
+name = "evidence"
+field = "evidence"
+```
+
+To use your own names, copy that file, rename, reorder or drop entries, and put the
+copy's absolute path in the **Layout file** setting. Fields you can name: `sequence`, `log`, `key`, `kind`, `evidence`, `source_time`, `observed_time` (times in milliseconds since 1970, an empty cell when a record has none).
+`sequence`, `log` and `evidence` are required: they tell, on restart, what is already on disk and whose file it is. A file written with other columns is refused (`... was written with other columns than the selected layout`); give the new layout its own folder or prefix. Leave the setting empty for the shipped names. A layout is refused, with its
+cause, when it uses a name twice, names a field twice, asks for a field that does not
+exist, drops a required column, or puts a comma or quote in a name.
 
 ## When something goes wrong
 

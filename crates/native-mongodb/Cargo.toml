@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 kyubi-core.workspace = true
 kyubi-sink-process.workspace = true
+kyubi-sink-layout = { path = "../kyubi-sink-layout" }
 async-trait.workspace = true
 rand.workspace = true
 serde.workspace = true

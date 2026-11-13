@@ -38,6 +38,8 @@ pub struct Policy {
     pub header_bytes: std::num::NonZeroUsize,
     /// Connect deadline in milliseconds.
     pub timeout_ms: std::num::NonZeroU64,
+    /// Instrumentation scope name of every export.
+    pub scope_name: String,
 }
 /// Captured protocol bounds.
 pub fn policy() -> Result<Policy, String> {
@@ -168,6 +170,7 @@ fn validate_settings(settings: &SetupDraft) -> Result<Url, Error> {
         return Err(Error::Detail("Service name must not be empty".into()));
     }
     header_name(settings)?;
+    otlp::layout(value(settings, kyubi_sink_layout::SETTING)).map_err(Error::Detail)?;
     if !value(settings, "header_value").is_empty() && logs.scheme() == "http" && !loopback(&logs) {
         return Err(Error::Detail(
             "An authentication header is sent only over https, or over http to a loopback receiver"
@@ -183,6 +186,8 @@ struct Session {
     logs: Url,
     log: LogId,
     service: String,
+    scope: String,
+    layout: kyubi_sink_layout::Layout,
     header: Option<(HeaderName, HeaderValue)>,
     secrets: CredentialValues,
     per_request: usize,
@@ -195,7 +200,12 @@ impl Session {
         let first = envelopes.first().ok_or(Error::Protocol)?.id().get();
         let last = envelopes.last().ok_or(Error::Protocol)?.id().get();
         let records = format!("records {}:{first}..={last}", self.log);
-        let body = otlp::export(&self.log, &self.service, envelopes);
+        let names = otlp::Names {
+            layout: &self.layout,
+            service: &self.service,
+            scope: &self.scope,
+        };
+        let body = otlp::export(&names, &self.log, envelopes);
         if body.len() > self.body_bytes {
             return Err(Error::Detail(format!(
                 "Export of {records} needs {} bytes; this package sends at most {}",
@@ -366,6 +376,9 @@ impl Backend for Native {
             logs,
             log,
             service: value(&settings, "service_name").to_owned(),
+            scope: policy.scope_name.clone(),
+            layout: otlp::layout(value(&settings, kyubi_sink_layout::SETTING))
+                .map_err(Error::Detail)?,
             header,
             secrets: credentials,
             per_request: delivery.in_flight.get(),

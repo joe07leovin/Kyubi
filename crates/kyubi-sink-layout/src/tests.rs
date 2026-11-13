@@ -1,0 +1,114 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+
+const ALL: &[Field] = &[
+    Field::Log,
+    Field::Sequence,
+    Field::Key,
+    Field::Kind,
+    Field::Evidence,
+    Field::SourceTime,
+    Field::ObservedTime,
+];
+fn no_comma(name: &str) -> Result<(), String> {
+    if name.contains(',') {
+        Err("a comma is not allowed".into())
+    } else {
+        Ok(())
+    }
+}
+const RULES: Rules = Rules {
+    allowed: ALL,
+    required: &[Field::Sequence, Field::Evidence],
+    name: no_comma,
+};
+const RENAMED: &str = r#"
+[[output]]
+name = "position"
+field = "sequence"
+[[output]]
+name = "sealed"
+field = "evidence"
+[[output]]
+name = "device time"
+field = "source_time"
+"#;
+
+#[test]
+fn a_layout_keeps_its_names_and_order() {
+    let layout = Layout::parse(RENAMED, &RULES).unwrap();
+    let names: Vec<_> = layout.outputs().iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(names, ["position", "sealed", "device time"]);
+    assert_eq!(layout.name(Field::Evidence), Some("sealed"));
+    assert_eq!(layout.position(Field::SourceTime), Some(2));
+    assert_eq!(layout.name(Field::Log), None);
+}
+
+#[test]
+fn refusals_name_their_cause() {
+    let refused = |text: &str| Layout::parse(text, &RULES).unwrap_err();
+    let twice = "[[output]]\nname = \"a\"\nfield = \"sequence\"\n[[output]]\nname = \"a\"\nfield = \"evidence\"\n";
+    assert!(refused(twice).contains("used twice"), "{}", refused(twice));
+    let field_twice = "[[output]]\nname = \"a\"\nfield = \"sequence\"\n[[output]]\nname = \"b\"\nfield = \"sequence\"\n[[output]]\nname = \"c\"\nfield = \"evidence\"\n";
+    assert!(refused(field_twice).contains("named twice"));
+    let unknown = "[[output]]\nname = \"a\"\nfield = \"temperature\"\n";
+    assert!(
+        refused(unknown).contains("unknown variant"),
+        "{}",
+        refused(unknown)
+    );
+    let extra = "[[output]]\nname = \"a\"\nfield = \"sequence\"\ntype = \"int\"\n";
+    assert!(
+        refused(extra).contains("unknown field"),
+        "{}",
+        refused(extra)
+    );
+    let drops = "[[output]]\nname = \"a\"\nfield = \"sequence\"\n";
+    assert!(refused(drops).contains("drops field evidence"));
+    let comma = "[[output]]\nname = \"a,b\"\nfield = \"sequence\"\n";
+    assert!(refused(comma).contains("comma"));
+    let empty = "[[output]]\nname = \"\"\nfield = \"sequence\"\n";
+    assert!(refused(empty).contains("1 to 128 bytes"));
+    let narrow = Rules {
+        allowed: &[Field::Sequence],
+        required: &[],
+        name: no_comma,
+    };
+    assert!(
+        Layout::parse(RENAMED, &narrow)
+            .unwrap_err()
+            .contains("cannot be written")
+    );
+}
+
+#[test]
+fn a_site_file_replaces_the_shipped_layout() {
+    let shipped = "[[output]]\nname = \"seq\"\nfield = \"sequence\"\n[[output]]\nname = \"evidence\"\nfield = \"evidence\"\n";
+    assert_eq!(
+        Layout::select(shipped, "", &RULES)
+            .unwrap()
+            .name(Field::Sequence),
+        Some("seq")
+    );
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("site.toml");
+    std::fs::write(&path, RENAMED).unwrap();
+    let site = Layout::select(shipped, path.to_str().unwrap(), &RULES).unwrap();
+    assert_eq!(site.name(Field::Sequence), Some("position"));
+    assert!(
+        Layout::select(shipped, "relative.toml", &RULES)
+            .unwrap_err()
+            .contains("absolute")
+    );
+    let missing = directory.path().join("missing.toml");
+    assert!(
+        Layout::select(shipped, missing.to_str().unwrap(), &RULES)
+            .unwrap_err()
+            .contains("cannot be read")
+    );
+    assert!(
+        Layout::select("[[output]]\n", "", &RULES)
+            .unwrap_err()
+            .starts_with("Shipped layout")
+    );
+}

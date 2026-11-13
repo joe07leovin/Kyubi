@@ -11,4 +11,7 @@ ready_line = "READY (?P<folder>[^\\r\\n]+)"
 settings = { directory = "{folder}" }
 consumed_kinds = ["reading", "gap", "other"]
 
+# Column names come from the shipped layout.toml (setting `layout` empty). A bad site
+# layout is refused when the connection is reviewed, before any run, so it is a test
+# (conformance.rs), not a failure check here.
 failure_checks = [{ id = "missing-folder", settings = { directory = "{work}/missing-folder" }, expect = "does not exist" }]

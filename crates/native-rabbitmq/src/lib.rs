@@ -5,6 +5,7 @@ use kyubi_core::{
     Envelope, LogId, Record, SeqId, adapter::*, adapter_sink::*, adapter_versions::*,
     connection_setup::*, credentials::CredentialValues,
 };
+use kyubi_sink_layout::{Field, Layout, Rules};
 use kyubi_sink_process::{Error, server::Backend};
 use std::{collections::BTreeMap, time::Duration};
 use tokio::time::{Instant, timeout, timeout_at};
@@ -107,6 +108,63 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     )
 }
 
+/// An AMQP header table key this package may add: not one of the broker's `x-` keys.
+fn header_name(name: &str) -> Result<(), String> {
+    if name.len() >= 2 && name[..2].eq_ignore_ascii_case("x-") {
+        return Err("x- headers are read by the broker".into());
+    }
+    Ok(())
+}
+const LAYOUT_RULES: Rules = Rules {
+    allowed: &[
+        Field::Log,
+        Field::Key,
+        Field::Sequence,
+        Field::Kind,
+        Field::SourceTime,
+        Field::ObservedTime,
+    ],
+    required: &[],
+    name: header_name,
+};
+/// The header layout: the shipped one when `site` is empty, else the site's file.
+pub fn layout(site: &str) -> Result<Layout, String> {
+    Layout::select(
+        include_str!("../../../connectors/native-rabbitmq/layout.toml"),
+        site,
+        &LAYOUT_RULES,
+    )
+}
+/// Channel identity a destination keys ordering by; the log id for log-wide records.
+fn key(log: &LogId, envelope: &Envelope) -> String {
+    match envelope.record() {
+        Record::RawPayload(value) => value.channel.id().to_string(),
+        Record::DataGap(gap) => gap.channel.to_string(),
+        _ => log.to_string(),
+    }
+}
+/// The layout's header table for one envelope, in layout order: text as long strings,
+/// the sequence and times as signed 64-bit integers; a time the record lacks is left out.
+pub fn headers(layout: &Layout, log: &LogId, envelope: &Envelope) -> Vec<(String, Value)> {
+    layout
+        .outputs()
+        .iter()
+        .filter_map(|output| {
+            let text = |text: String| Value::LongStr(text.into_bytes());
+            let value = match output.field {
+                Field::Log => text(log.to_string()),
+                Field::Key => text(key(log, envelope)),
+                Field::Kind => text(kyubi_sink_layout::kind(envelope)),
+                Field::Sequence => Value::I64(i64::try_from(envelope.id().get()).ok()?),
+                Field::SourceTime | Field::ObservedTime | Field::Evidence => {
+                    Value::I64(kyubi_sink_layout::time(output.field, envelope)?)
+                }
+            };
+            Some((output.name.clone(), value))
+        })
+        .collect()
+}
+
 /// Checked destination settings.
 #[derive(Clone)]
 struct Settings {
@@ -115,6 +173,7 @@ struct Settings {
     exchange: String,
     routing_key: String,
     login: Login,
+    layout: Layout,
 }
 fn settings(draft: &SetupDraft) -> Result<Settings, Error> {
     declaration()
@@ -152,6 +211,7 @@ fn settings(draft: &SetupDraft) -> Result<Settings, Error> {
         exchange: value("exchange").into(),
         routing_key: value("routing_key").into(),
         login,
+        layout: layout(value(kyubi_sink_layout::SETTING)).map_err(Error::Detail)?,
     })
 }
 
@@ -276,20 +336,9 @@ async fn publish(
         while pending.len() >= in_flight {
             settle(session, &mut pending).await?;
         }
-        let key = match envelope.record() {
-            Record::RawPayload(value) => value.channel.id().to_string(),
-            Record::DataGap(gap) => gap.channel.to_string(),
-            _ => log_text.clone(),
-        };
         let properties = Properties {
             content_type: Some("application/octet-stream".into()),
-            headers: Some(vec![
-                (
-                    "kyubi-log".into(),
-                    Value::LongStr(log_text.as_bytes().to_vec()),
-                ),
-                ("kyubi-key".into(), Value::LongStr(key.into_bytes())),
-            ]),
+            headers: Some(headers(&settings.layout, log, envelope)),
             raw_headers: None,
             delivery_mode: Some(2),
             message_id: Some(format!("{log_text}:{}", envelope.id().get())),

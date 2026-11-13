@@ -65,6 +65,8 @@ Expect `PASS native-nats-server/short` and `PASS native-nats-server/deep`.
 - **Authentication**: `none`, `password` (username and password references) or
   `token` (a token reference). References look like `env:NATS_TOKEN`; the value
   itself is never written into settings.
+- **Layout file** (optional): absolute path of your own layout file; empty uses
+  the shipped names. See "Names the receiver sees" below.
 
 ## On a leaf node
 
@@ -94,6 +96,30 @@ python3 tools/build_setup.py --docker -- python3 tools/smoke/run.py --no-build -
 ```
 
 Expect `PASS native-nats-leaf/short` and `PASS native-nats-leaf/deep`.
+
+## Names the receiver sees
+
+Every message carries two headers of its own: `Kyubi-Log` (the log) and
+`Kyubi-Key` (the source channel).
+The names your receiver sees are not fixed in the program: they come from a small
+layout file, the same idea as a database table layout. The package ships
+`connectors/native-nats/layout.toml`, which gives the names listed above. Each entry is one
+message header name and the record field it carries:
+
+```toml
+[[output]]
+name = "Kyubi-Log"
+field = "log"
+[[output]]
+name = "Kyubi-Key"
+field = "key"
+```
+
+To use your own names, copy that file, rename, reorder or drop entries, and put the
+copy's absolute path in the **Layout file** setting. Fields you can name: `log`, `key`, `sequence`, `kind`, `source_time`, `observed_time` (times in milliseconds since 1970; left out when a record has none).
+The payload is always the sealed record and `Nats-Msg-Id` stays NATS's own header, so neither is in the layout. Leave the setting empty for the shipped names. A layout is refused, with its
+cause, when it uses a name twice, names a field twice, asks for a field that does not
+exist, or uses a `Nats-` name, a `:` or a space.
 
 ## When something goes wrong
 

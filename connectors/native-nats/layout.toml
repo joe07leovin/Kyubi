@@ -1,0 +1,11 @@
+# Shipped layout: the message headers this destination adds to every JetStream publish,
+# in order, and the neutral field each one carries. The payload is always the sealed
+# envelope and Nats-Msg-Id / Nats-Expected-Stream are NATS's own headers, so they are
+# not named here. A site copies this file, renames or drops entries (or adds sequence,
+# kind, source_time, observed_time) and selects its copy in setup (Layout file).
+[[output]]
+name = "Kyubi-Log"
+field = "log"
+[[output]]
+name = "Kyubi-Key"
+field = "key"

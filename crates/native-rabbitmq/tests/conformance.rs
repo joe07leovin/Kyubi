@@ -483,3 +483,53 @@ async fn anonymous_login_fails_clearly_when_not_offered() {
     assert!(error.contains("does not offer SASL ANONYMOUS"), "{error}");
     task.abort();
 }
+
+#[tokio::test]
+async fn a_site_layout_renames_and_drops_headers() {
+    use native_rabbitmq::amqp::Value;
+    let log = kyubi_core::testing::sample_log();
+    let chain = kyubi_core::testing::sealed_chain(&log, 2);
+    let names = |layout: &kyubi_sink_layout::Layout| -> Vec<String> {
+        native_rabbitmq::headers(layout, &log, &chain[1])
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert_eq!(
+        names(&native_rabbitmq::layout("").unwrap()),
+        ["kyubi-log", "kyubi-key"]
+    );
+    let directory = tempfile::tempdir().unwrap();
+    let site = directory.path().join("layout.toml");
+    std::fs::write(
+        &site,
+        "[[output]]\nname = \"plant-position\"\nfield = \"sequence\"\n[[output]]\nname = \"plant-source\"\nfield = \"log\"\n",
+    )
+    .unwrap();
+    let renamed = native_rabbitmq::layout(site.to_str().unwrap()).unwrap();
+    assert_eq!(names(&renamed), ["plant-position", "plant-source"]);
+    assert_eq!(
+        native_rabbitmq::headers(&renamed, &log, &chain[1])[0].1,
+        Value::I64(2)
+    );
+    // The setting reaches validation; a broker-owned x- key is refused with its cause.
+    std::fs::write(&site, "[[output]]\nname = \"x-match\"\nfield = \"log\"\n").unwrap();
+    let mut settings = native_rabbitmq::declaration()
+        .unwrap()
+        .initial_draft()
+        .unwrap();
+    for (name, value) in [
+        ("endpoint", "127.0.0.1:5672".to_owned()),
+        ("routing_key", "evidence".into()),
+        ("authentication", "anonymous".into()),
+        ("layout", site.display().to_string()),
+    ] {
+        settings.values.insert(name.into(), value);
+    }
+    let refused = native_rabbitmq::Native::default()
+        .validate(settings)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("read by the broker"), "{refused}");
+}
