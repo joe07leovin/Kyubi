@@ -1,0 +1,51 @@
+id = "native-nats-in"
+label = "NATS JetStream consume in"
+description = "Reads the messages an existing JetStream stream keeps; never acknowledges anything; may repeat after a crash, never skips; plaintext NATS, no TLS"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "Server"
+help = "NATS server host:port, for example 127.0.0.1:4222; no credentials in the address"
+required = true
+max_bytes = 256
+default = "127.0.0.1:4222"
+[[fields]]
+id = "stream"
+label = "Stream"
+help = "Name of an existing JetStream stream; Kyubi never creates or changes it. Each channel is one exact subject this stream keeps"
+required = true
+max_bytes = 256
+[[fields]]
+id = "authentication"
+label = "Authentication"
+help = "How the server checks this client"
+required = true
+max_bytes = 16
+default = "none"
+[fields.kind]
+type = "choice"
+options = [{value="none",label="None"},{value="password",label="Username and password"},{value="token",label="Token"}]
+[[fields]]
+id = "username"
+label = "Username reference"
+help = "Registered provider:name reference, never an inline username"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "Registered provider:name reference, never an inline password"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "token"
+label = "Token reference"
+help = "Registered provider:name reference, never an inline token"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"

@@ -1,0 +1,14 @@
+# NATS JetStream consume in
+
+Reads the messages an existing JetStream stream keeps. One channel is one exact subject;
+the message data is kept byte for byte with the stream's stored time.
+
+**May repeat after a crash, never skips.** Each session reads through its own ephemeral
+pull consumer with `ack_policy: none`, so nothing is ever acknowledged to the server. The
+read position (the last stream sequence handed to Kyubi) is stored in the package data
+directory only when Kyubi asks for the next read; after a restart reading continues from
+it, so messages after it may be read again. A repeat is the same stream message (same
+subject, stream sequence, bytes and stored time). Messages removed by the stream's limits
+before they were read are recorded as overflow gaps.
+
+Plaintext NATS only (no TLS); NATS server 2.10.0 or later. Stored message headers are not kept.

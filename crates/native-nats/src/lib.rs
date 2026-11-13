@@ -1,25 +1,23 @@
 //! NATS JetStream destination: each sealed envelope is one JetStream publish, and a
 //! batch counts as sent only after the stream's own acknowledgement for every message.
 //! The NATS client protocol subset (INFO, CONNECT, PING/PONG, SUB, HPUB, MSG/HMSG) is
-//! written here; the loopback simulator speaks the same subset.
+//! the shared NATS client; the loopback simulator speaks the same subset.
 use async_trait::async_trait;
 use kyubi_core::{
     Envelope, LogId, Record, SeqId, adapter::*, adapter_sink::*, adapter_versions::*,
     connection_setup::*, credentials::CredentialValues,
 };
+use kyubi_nats_common::client::{self, Auth, AuthError, ConnectError, Connection, Incoming};
 use kyubi_sink_process::{Error, server::Backend};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, sync::atomic::AtomicBool};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter},
-    net::{
-        TcpListener, TcpStream,
-        tcp::{OwnedReadHalf, OwnedWriteHalf},
-    },
+    io::{AsyncBufReadExt, AsyncWriteExt},
+    net::TcpListener,
     time::{Duration, Instant, timeout, timeout_at},
 };
 
 mod simulator;
-pub mod wire;
+pub use kyubi_nats_common::wire;
 pub use simulator::simulate;
 
 /// Package-owned protocol bounds and simulator fixture values.
@@ -111,21 +109,6 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
 fn value<'a>(settings: &'a SetupDraft, name: &str) -> &'a str {
     settings.values.get(name).map(String::as_str).unwrap_or("")
 }
-fn valid_endpoint(endpoint: &str) -> bool {
-    let Some((host, port)) = endpoint.rsplit_once(':') else {
-        return false;
-    };
-    !host.is_empty()
-        && port.parse::<u16>().is_ok_and(|port| port > 0)
-        && !endpoint
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '@' | '/' | '\\'))
-}
-fn valid_stream(stream: &str) -> bool {
-    !stream
-        .chars()
-        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '.' | '*' | '>' | '/' | '\\'))
-}
 /// Package-owned field rules on top of the declared setup form.
 fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
     declaration()
@@ -136,7 +119,7 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
         .map_err(Error::Detail)?
         .check_selection(settings)
         .map_err(Error::Detail)?;
-    if !valid_endpoint(value(settings, "endpoint")) {
+    if !client::valid_endpoint(value(settings, "endpoint")) {
         return Err(Error::Detail(
             "Server must be host:port without credentials or a scheme".into(),
         ));
@@ -146,19 +129,14 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
             "Subject must be dot-separated tokens without wildcards or spaces".into(),
         ));
     }
-    if !valid_stream(value(settings, "stream")) {
+    if !client::valid_stream(value(settings, "stream")) {
         return Err(Error::Detail(
             "Expected stream must be a stream name without dots, wildcards or spaces".into(),
         ));
     }
-    let set = |name: &str| !value(settings, name).is_empty();
-    let consistent = match value(settings, "authentication") {
-        "none" => !set("username") && !set("password") && !set("token"),
-        "password" => set("username") && set("password") && !set("token"),
-        "token" => set("token") && !set("username") && !set("password"),
-        _ => false,
-    };
-    if !consistent {
+    if !Auth::consistent(value(settings, "authentication"), |name| {
+        !value(settings, name).is_empty()
+    }) {
         return Err(Error::Detail(
             "Authentication needs exactly its own references: password uses username and password, token uses token, none uses neither".into(),
         ));
@@ -166,19 +144,6 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
     Ok(())
 }
 
-/// Fields of the server's INFO announcement this client relies on.
-#[derive(serde::Deserialize)]
-struct Info {
-    version: String,
-    #[serde(default)]
-    max_payload: u64,
-    #[serde(default)]
-    headers: bool,
-    #[serde(default)]
-    jetstream: bool,
-    #[serde(default)]
-    tls_required: bool,
-}
 /// JetStream publish acknowledgement (or API error) carried on the reply subject.
 #[derive(serde::Deserialize)]
 struct PubAck {
@@ -197,18 +162,6 @@ struct ApiError {
     #[serde(default)]
     description: String,
 }
-/// One frame received from the server.
-enum Incoming {
-    Ping,
-    Pong,
-    Fault(String),
-    Message {
-        subject: String,
-        headers: Option<Vec<u8>>,
-        payload: Vec<u8>,
-    },
-    Other,
-}
 /// Why a delivery stopped: a broken connection is dropped, a refusal keeps it.
 enum Failure {
     Broken(String),
@@ -217,73 +170,15 @@ enum Failure {
 
 /// One NATS connection with its reply inbox.
 struct Session {
-    reader: BufReader<OwnedReadHalf>,
-    writer: BufWriter<OwnedWriteHalf>,
+    connection: Connection,
     log: LogId,
     subject: String,
     stream: Option<String>,
-    inbox: String,
     next_reply: u64,
     max_payload: usize,
-    line_bytes: usize,
     header_bytes: usize,
-    reply_bytes: usize,
 }
 impl Session {
-    async fn incoming(&mut self) -> Result<Incoming, String> {
-        let line = wire::read_line(&mut self.reader, self.line_bytes).await?;
-        let mut words = line.split_ascii_whitespace();
-        let operation = words.next().unwrap_or("").to_ascii_uppercase();
-        let fields: Vec<&str> = words.collect();
-        Ok(match operation.as_str() {
-            "PING" => Incoming::Ping,
-            "PONG" => Incoming::Pong,
-            "+OK" | "INFO" => Incoming::Other,
-            "-ERR" => Incoming::Fault(
-                line.get(4..)
-                    .unwrap_or("")
-                    .trim()
-                    .trim_matches('\'')
-                    .to_owned(),
-            ),
-            "MSG" if matches!(fields.len(), 3 | 4) => {
-                let bytes = wire::size(fields.last().copied(), self.reply_bytes)?;
-                Incoming::Message {
-                    subject: fields[0].to_owned(),
-                    headers: None,
-                    payload: wire::read_body(&mut self.reader, bytes).await?,
-                }
-            }
-            "HMSG" if matches!(fields.len(), 4 | 5) => {
-                let total = wire::size(
-                    fields.last().copied(),
-                    self.reply_bytes.saturating_add(self.header_bytes),
-                )?;
-                let split = wire::size(fields.get(fields.len() - 2).copied(), total)?;
-                let mut body = wire::read_body(&mut self.reader, total).await?;
-                let payload = body.split_off(split);
-                Incoming::Message {
-                    subject: fields[0].to_owned(),
-                    headers: Some(body),
-                    payload,
-                }
-            }
-            _ => return Err("NATS server sent an unexpected protocol operation".into()),
-        })
-    }
-    async fn pong(&mut self) -> Result<(), String> {
-        self.writer
-            .write_all(b"PONG\r\n")
-            .await
-            .map_err(|e| format!("NATS connection failed: {e}"))
-    }
-    fn reply_index(&self, subject: &str) -> Option<u64> {
-        subject
-            .strip_prefix(self.inbox.as_str())?
-            .strip_prefix('.')?
-            .parse()
-            .ok()
-    }
     /// Header block and payload for one envelope; Nats-Msg-Id makes replays idempotent.
     fn frame(&self, envelope: &Envelope) -> Result<(String, Vec<u8>), String> {
         let key = match envelope.record() {
@@ -395,29 +290,31 @@ impl Session {
                 let line = format!(
                     "HPUB {} {}.{reply} {} {}\r\n",
                     self.subject,
-                    self.inbox,
+                    self.connection.inbox,
                     headers.len(),
                     headers.len() + payload.len()
                 );
+                let writer = &mut self.connection.writer;
                 let written = async {
-                    self.writer.write_all(line.as_bytes()).await?;
-                    self.writer.write_all(headers.as_bytes()).await?;
-                    self.writer.write_all(&payload).await?;
-                    self.writer.write_all(b"\r\n").await
+                    writer.write_all(line.as_bytes()).await?;
+                    writer.write_all(headers.as_bytes()).await?;
+                    writer.write_all(&payload).await?;
+                    writer.write_all(b"\r\n").await
                 }
                 .await;
                 written.map_err(|e| Failure::Broken(format!("NATS connection failed: {e}")))?;
                 pending.insert(reply, envelope.id().get());
             }
-            self.writer
+            self.connection
+                .writer
                 .flush()
                 .await
                 .map_err(|e| Failure::Broken(format!("NATS connection failed: {e}")))?;
             if pending.is_empty() && frames.peek().is_none() {
                 return Ok(());
             }
-            match self.incoming().await.map_err(Failure::Broken)? {
-                Incoming::Ping => self.pong().await.map_err(Failure::Broken)?,
+            match self.connection.incoming().await.map_err(Failure::Broken)? {
+                Incoming::Ping => self.connection.pong().await.map_err(Failure::Broken)?,
                 Incoming::Fault(text) => {
                     return Err(Failure::Broken(format!("NATS server reported: {text}")));
                 }
@@ -425,9 +322,11 @@ impl Session {
                     subject,
                     headers,
                     payload,
+                    ..
                 } => {
                     // Replies from an earlier, abandoned batch are not in `pending`.
                     if let Some(seq) = self
+                        .connection
                         .reply_index(&subject)
                         .and_then(|index| pending.remove(&index))
                     {
@@ -439,23 +338,6 @@ impl Session {
             }
         }
     }
-}
-
-fn inbox_token() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_nanos())
-        .unwrap_or_default();
-    (0..2_u8)
-        .map(|part| {
-            let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-            hasher.write_u8(part);
-            hasher.write_u128(now);
-            hasher.write_u32(std::process::id());
-            format!("{:016x}", hasher.finish())
-        })
-        .collect()
 }
 
 /// One NATS session per destination; nothing is shared between destinations.
@@ -474,24 +356,13 @@ impl Native {
         let policy = policy().map_err(Error::Detail)?;
         let compatibility = compatibility().map_err(Error::Detail)?;
         let wait = Duration::from_millis(policy.timeout_ms.get());
-        let endpoint = value(settings, "endpoint");
-        let socket = timeout(wait, TcpStream::connect(endpoint))
+        let refused = |error: ConnectError| match error {
+            ConnectError::Timeout => Error::Timeout,
+            other => Error::Detail(other.to_string()),
+        };
+        let greeting = client::greet(value(settings, "endpoint"), policy.line_bytes.get(), wait)
             .await
-            .map_err(|_| Error::Timeout)?
-            .map_err(|e| Error::Detail(format!("Cannot reach NATS server {endpoint}: {e}")))?;
-        socket
-            .set_nodelay(true)
-            .map_err(|e| Error::Detail(e.to_string()))?;
-        let (reader, writer) = socket.into_split();
-        let mut reader = BufReader::new(reader);
-        let line = timeout(wait, wire::read_line(&mut reader, policy.line_bytes.get()))
-            .await
-            .map_err(|_| Error::Timeout)?
-            .map_err(Error::Detail)?;
-        let info: Info = line
-            .strip_prefix("INFO ")
-            .and_then(|json| serde_json::from_str(json).ok())
-            .ok_or_else(|| Error::Detail(format!("{endpoint} did not announce a NATS server")))?;
+            .map_err(refused)?;
         let label = compatibility
             .speaks
             .first()
@@ -500,104 +371,45 @@ impl Native {
             .clone();
         self.peers = vec![PeerVersion {
             label,
-            version: Some(info.version.clone()),
+            version: Some(greeting.info.version.clone()),
         }];
         if compatibility.check_peer(&self.peers).is_err() {
             // The host refuses this announcement with both versions; send nothing to it.
             return Ok(());
         }
-        let version = &info.version;
-        if info.tls_required {
-            return Err(Error::Detail(format!(
-                "NATS server {version} requires TLS; this package speaks plaintext NATS only"
-            )));
-        }
-        if !info.headers {
-            return Err(Error::Detail(format!(
-                "NATS server {version} does not accept message headers"
-            )));
-        }
-        if !info.jetstream {
-            return Err(Error::Detail(format!(
-                "JetStream is not enabled on NATS server {version}"
-            )));
-        }
-        let mut connect = serde_json::json!({
-            "verbose": false,
-            "pedantic": false,
-            "tls_required": false,
-            "headers": true,
-            "no_responders": true,
-            "protocol": 1,
-            "name": "kyubi",
-            "lang": "rust",
-            "version": env!("CARGO_PKG_VERSION"),
-        });
-        let secret = |field: &str| {
-            credentials
-                .get(field)
-                .map(|value| value.expose().to_owned())
-                .ok_or_else(|| Error::Detail(format!("The {field} reference did not resolve")))
-        };
-        match value(settings, "authentication") {
-            "password" => {
-                connect["user"] = secret("username")?.into();
-                connect["pass"] = secret("password")?.into();
-            }
-            "token" => connect["auth_token"] = secret("token")?.into(),
-            _ if !credentials.is_empty() => return Err(Error::Protocol),
-            _ => {}
-        }
-        let inbox = format!("_INBOX.{}", inbox_token());
-        let opening =
-            zeroize::Zeroizing::new(format!("CONNECT {connect}\r\nSUB {inbox}.* 1\r\nPING\r\n"));
-        if let Some(object) = connect.as_object_mut() {
-            for field in ["user", "pass", "auth_token"] {
-                if let Some(serde_json::Value::String(text)) = object.get_mut(field) {
-                    zeroize::Zeroize::zeroize(text);
+        let auth =
+            Auth::resolve(value(settings, "authentication"), credentials).map_err(|error| {
+                match error {
+                    AuthError::Unresolved(field) => {
+                        Error::Detail(format!("The {field} reference did not resolve"))
+                    }
+                    AuthError::Unexpected => Error::Protocol,
                 }
-            }
-        }
-        let mut session = Session {
-            reader,
-            writer: BufWriter::new(writer),
+            })?;
+        let connection = greeting
+            .login(
+                &auth,
+                "kyubi",
+                client::Limits {
+                    line_bytes: policy.line_bytes.get(),
+                    reply_bytes: policy.reply_bytes.get(),
+                    header_bytes: policy.header_bytes.get(),
+                    timeout: wait,
+                },
+            )
+            .await
+            .map_err(refused)?;
+        let session = Session {
+            max_payload: usize::try_from(connection.info.max_payload).unwrap_or(usize::MAX),
+            connection,
             log,
             subject: value(settings, "subject").to_owned(),
             stream: Some(value(settings, "stream"))
                 .filter(|stream| !stream.is_empty())
                 .map(str::to_owned),
-            inbox,
             next_reply: 0,
-            max_payload: usize::try_from(info.max_payload).unwrap_or(usize::MAX),
-            line_bytes: policy.line_bytes.get(),
             header_bytes: policy.header_bytes.get(),
-            reply_bytes: policy.reply_bytes.get(),
         };
-        timeout(wait, async {
-            session
-                .writer
-                .write_all(opening.as_bytes())
-                .await
-                .map_err(|e| format!("NATS connection failed: {e}"))?;
-            session
-                .writer
-                .flush()
-                .await
-                .map_err(|e| format!("NATS connection failed: {e}"))?;
-            loop {
-                match session.incoming().await? {
-                    Incoming::Pong => return Ok(()),
-                    Incoming::Ping => session.pong().await?,
-                    Incoming::Fault(text) => {
-                        return Err(format!("NATS server refused the connection: {text}"));
-                    }
-                    Incoming::Message { .. } | Incoming::Other => {}
-                }
-            }
-        })
-        .await
-        .map_err(|_| Error::Timeout)?
-        .map_err(Error::Detail)?;
         self.session = Some(session);
         Ok(())
     }
@@ -656,17 +468,18 @@ impl Backend for Native {
         let outcome = async {
             loop {
                 // Answer keep-alive PINGs while idle; never block when nothing arrived.
-                match timeout(Duration::ZERO, session.reader.fill_buf()).await {
-                    Err(_) => return session.writer.flush().await.map_err(|e| e.to_string()),
+                let connection = &mut session.connection;
+                match timeout(Duration::ZERO, connection.reader.fill_buf()).await {
+                    Err(_) => return connection.writer.flush().await.map_err(|e| e.to_string()),
                     Ok(Ok([])) => return Err("NATS connection closed by the server".into()),
                     Ok(Err(e)) => return Err(format!("NATS connection failed: {e}")),
                     Ok(Ok(_)) => {}
                 }
-                match timeout(wait, session.incoming())
+                match timeout(wait, connection.incoming())
                     .await
                     .map_err(|_| "NATS frame incomplete".to_owned())??
                 {
-                    Incoming::Ping => session.pong().await?,
+                    Incoming::Ping => connection.pong().await?,
                     Incoming::Fault(text) => return Err(format!("NATS server reported: {text}")),
                     Incoming::Pong | Incoming::Message { .. } | Incoming::Other => {}
                 }
@@ -680,7 +493,7 @@ impl Backend for Native {
     }
     async fn close(&mut self) -> Result<(), Error> {
         if let Some(mut session) = self.session.take() {
-            let _ = session.writer.shutdown().await;
+            let _ = session.connection.writer.shutdown().await;
         }
         Ok(())
     }

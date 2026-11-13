@@ -1,0 +1,19 @@
+# Shared by the NATS JetStream out and consume-in packages (one copy, rules.md 11).
+[package]
+name = "kyubi-nats-common"
+description = "Hand-written NATS client protocol subset, login and loopback server loop shared by the NATS packages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[dependencies]
+kyubi-core.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time", "sync", "macros", "rt"] }
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+[lints]
+workspace = true

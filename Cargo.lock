@@ -2245,6 +2245,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-nats-common"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "kyubi-opcua-common"
 version = "0.1.0"
 dependencies = [
@@ -2644,6 +2656,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "kyubi-core",
+ "kyubi-nats-common",
  "kyubi-sink-process",
  "serde",
  "serde_json",
@@ -2651,6 +2664,23 @@ dependencies = [
  "tokio",
  "toml",
  "zeroize",
+]
+
+[[package]]
+name = "native-nats-in"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-nats-common",
+ "kyubi-source-position",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

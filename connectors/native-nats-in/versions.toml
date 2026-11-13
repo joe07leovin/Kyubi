@@ -1,0 +1,5 @@
+# The server announces its release in INFO. Minimum: one ephemeral pull consumer with
+# several filter subjects (filter_subjects) needs NATS server 2.10.0 or later.
+[[speaks]]
+label = "NATS server"
+minimum = "2.10.0"

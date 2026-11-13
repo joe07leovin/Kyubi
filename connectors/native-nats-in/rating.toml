@@ -1,0 +1,4 @@
+values_per_second = 100
+warmup_ms = 500
+measurement_ms = 2000
+conditions = "One loopback JetStream simulator stream, two selected subjects each appended every 10 ms plus one other subject, pulls of up to 256 messages with a 100 ms long poll, local block WAL"

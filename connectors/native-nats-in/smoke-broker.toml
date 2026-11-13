@@ -1,0 +1,5 @@
+image = "nats:2.10.22"
+deadline_seconds = 60
+command_seconds = 90
+poll_seconds = 0.2
+container_port = 4222

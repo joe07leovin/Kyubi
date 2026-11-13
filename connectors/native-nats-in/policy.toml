@@ -1,0 +1,38 @@
+# Budgets for the NATS JetStream consume-in package and its loopback simulator. Times: milliseconds.
+namespace = "nats"
+runtime_threads = 2
+# Longest protocol control line accepted (INFO can list cluster URLs).
+line_bytes = 65536
+# Largest message read from the server: the NATS maximum (64 MiB), so a stored
+# message is never unreadable; values above max_value_bytes become gaps, not readings.
+message_bytes = 67108864
+# Header budget on top of a message (stored headers are read but not kept).
+header_bytes = 65536
+# Connect, INFO, first PONG and JetStream API answer deadline; also one frame's bound.
+timeout_ms = 5000
+# Pull long poll: one pull asks for up to pull_batch messages and waits at most pull_ms.
+pull_batch = 256
+pull_ms = 100
+# Delay before reconnecting after a lost connection.
+retry_ms = 500
+# The server removes this session's consumer after this long without a pull.
+inactive_threshold_ms = 30000
+# Largest message forwarded as a reading; a larger one is a per-channel encode-failure
+# gap. Keep at or below the connection's payload_bytes.
+max_value_bytes = 65536
+# Bound of one stored read position (a decimal stream sequence).
+position_bytes = 64
+# Discovery bound: a stream with more subjects than this refuses discovery.
+browse_subjects = 10000
+# Simulator only: announced version, refused version, its stream and its continuous appends.
+fixture_version = "2.10.22"
+unsupported_version = "2.9.25"
+simulator_stream = "plant"
+simulator_capture = ["plant.>"]
+simulator_subjects = ["plant.line1.temperature", "plant.line1.count"]
+# Appended with the fixture subjects, so stream sequences of one subject are not contiguous.
+simulator_other_subject = "plant.line1.other"
+simulator_period_ms = 10
+# Messages the simulated stream keeps before deleting the oldest (a limits policy).
+simulator_retained = 100000
+simulator_max_payload = 1048576
