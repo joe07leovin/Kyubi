@@ -191,7 +191,17 @@ reading the value back.
     recomputed from seeds plus the definitions log, never stored as truth, each site's influence
     capped. Used to rank guesses, hint expected signals and set Confidence, always with a plain
     reason; checked against the 2a3a3 answer key (a stated 0.9 is right about 9 times in 10).
-    No learned models
+    No learned models.
+    Remaps (decided 2026-11-13): a mapping is never edited in place. A remap is a new signed
+    record that supersedes the old one and says which it is: a correction (the old meaning was
+    wrong from the start) or a change (true from a stated time on); sealed raw data is
+    untouched and either reading stays reproducible by edition. Before signing, its rehearsal
+    shows which past records, rule results and deliveries would read differently. Every remap
+    is counted as a "correct" against the word, sentence or source that produced the old
+    meaning. Variance: per term, how often sites confirm it versus remap it and to what; a term
+    with high disagreement becomes a proposal for the next edition (a new synonym, a new kind,
+    or `must have` weakened to `usually has`), shown with its counts. A site's own difference
+    lives in its company pack and never changes the shared edition without that proposal
 2a3a5. Context: pilot loop with our OT engineers (runs alongside on their calendar and blocks
     nothing; decided 2026-11-12), each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
