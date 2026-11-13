@@ -1,0 +1,19 @@
+id = "native-rest-business"
+label = "REST / JSON business records"
+description = "Read-only GET of a JSON record list; snapshot, not complete history"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "Base URL"
+help = "API directory ending with a slash; HTTPS, or numeric loopback HTTP for the simulator"
+required = true
+max_bytes = 2048
+default = "http://127.0.0.1:0/"
+[[fields]]
+id = "token"
+label = "Token reference"
+help = "Optional provider:name reference such as env:NAME, never the token; the same reference as auth.token in settings.json"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
