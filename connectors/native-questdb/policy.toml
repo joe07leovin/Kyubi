@@ -1,0 +1,6 @@
+profile_bytes = 65536
+frame_bytes = 8388608
+fixture_version = "8.2.2"
+unsupported_version = "0.1.0"
+fixture_username = "fixture"
+fixture_password = "fixture-secret"

@@ -24,7 +24,7 @@ def pointer(value,path):
     return value
 
 
-def run(folder,real=False,layout=None,query=None):
+def run(folder,real=False,layout=None,query=None,batch_records=None):
     folder=Path(folder).absolute()
     profile=tomllib.loads((folder/'profile.toml').read_text()) if (folder/'profile.toml').exists() else None
     cases=tomllib.loads((folder/'smoke.toml').read_text())['case'];case=cases[1 if real else 0]
@@ -57,11 +57,26 @@ def run(folder,real=False,layout=None,query=None):
         producer=None
         try:
             subprocess.run(['cargo','run','--quiet','--locked','-p','kyubi-sql-sink','--example','readable-fixture','--',directory],cwd=ROOT,check=True)
+            if batch_records is not None:
+                # The host delivers audit/gap records too. Three readings alone
+                # do not exercise asynchronous visibility or a complete batch.
+                import contextlib, io
+                with contextlib.redirect_stdout(io.StringIO()):
+                    reference=runpy.run_path(str(ROOT/'tools/kat/kat.py'))
+                previous=reference['g_raw']
+                for number in range(1,batch_records+1):
+                    body=reference['bodies'][(number-1)%len(reference['bodies'])]
+                    digest=reference['envelope_hash'](number,previous,body)
+                    (Path(directory)/f'sealed-{number}.bin').write_bytes(reference['stored'](number,previous,body,digest))
+                    previous=digest
             for command in EXPAND(case.get('prepare_commands',[]),variables):subprocess.run(command,check=True)
             producer=subprocess.Popen(EXPAND(case['simulator_command'],variables),stdout=subprocess.PIPE,text=True,env=environment)
             ready=producer.stdout.readline();assert ready.startswith('READY '),'profile peer did not announce READY'
             endpoint=ready.strip().split(' ',1)[1]
-            PROBE['probe'](binary,endpoint,variables['receipts'],evidence_directory=directory,binary_arguments=binary_arguments,settings_overrides=overrides)
+            PROBE['probe'](binary,endpoint,variables['receipts'],evidence_directory=directory,binary_arguments=binary_arguments,settings_overrides=overrides,count=batch_records or 3)
+            if batch_records is not None:
+                print(f'PASS: {batch_records} mixed sealed records, exact independent receipt readback and replay')
+                return
             if folder.name=='native-webhook':
                 from urllib.request import urlopen
                 from urllib.parse import urlencode
@@ -117,4 +132,4 @@ def run(folder,real=False,layout=None,query=None):
             os.environ.clear();os.environ.update(before)
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('profile');parser.add_argument('--real',action='store_true');parser.add_argument('--layout');parser.add_argument('--query');args=parser.parse_args();run(args.profile,args.real,args.layout,args.query)
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('profile');parser.add_argument('--real',action='store_true');parser.add_argument('--layout');parser.add_argument('--query');parser.add_argument('--batch-records',type=int);args=parser.parse_args();parser.error('--batch-records must be positive') if args.batch_records is not None and args.batch_records<=0 else None;run(args.profile,args.real,args.layout,args.query,args.batch_records)

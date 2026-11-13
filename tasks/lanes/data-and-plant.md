@@ -520,3 +520,20 @@ Left out of main, fix on the branch:
    make the server unreachable to Kyubi, and starting it again must work (the Telegraf
    fixture had the same class of fault: it left its container behind).
    `native-snmp-server` was not run.
+
+### QuestDB re-check — 2026-11-13 cloud follow-up
+Caught up with origin/main 1c01a7c on `adapters/open-databases-out`. Restored only
+its previously excluded profile/tutorial for review; no engine or transport
+change. The pinned real 8.2.2 server PASSes both default and renamed layouts,
+independent typed point/time query, exact evidence and reconnect/replay. Added
+`--batch-records` to the existing shared native probe (same fixture/lifecycle,
+independent canonical vectors): 256 mixed records PASS exact readback/replay;
+a separately timed delivery completed in 8.365 s. No timeout was raised.
+The laptop's delivery-confirmation deadline failure was NOT reproduced; this is
+not a claim that QuestDB is fixed or ready to merge. Normal host smoke still needs
+trusted storage; final command outcomes are recorded in the setup chat. No WAL
+or shared-suite guard was weakened.
+Normal QuestDB real-server smoke was attempted: short and deep both fail while
+sealing mapping-history, `UnsafeStorage(filesystem=overlay)`, before collection
+or destination delivery. Evidence: `/tmp/kyubi-smoke-s_7j85w6` and
+`/tmp/kyubi-smoke-z3j0xcue`. This does not reproduce the laptop's destination failure.
