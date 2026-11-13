@@ -20,7 +20,7 @@ impl SourceReadSettings {
         let adapter = DECLARATION
             .get_or_init(|| {
                 let declaration: kyubi_core::connection_setup::SetupDeclaration =
-                    toml::from_str(SOURCE_SETUP_DECLARATION)
+                    kyubi_source_process::data::toml("source-setup.toml", SOURCE_SETUP_DECLARATION)
                         .map_err(|_| "Invalid source settings declaration")?;
                 declaration.validate()?;
                 Ok(declaration.adapter)

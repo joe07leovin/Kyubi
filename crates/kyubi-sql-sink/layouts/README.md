@@ -1,11 +1,13 @@
 # Readable layouts
 
 Every destination in this lane selects the same bounded TOML layout through its
-`layout` setup field. `shipped` selects `default.toml`; an absolute file path selects
-site data. Copy the shipped file, edit it, and select that path in Setup. There is
-no Rust column list, vendor registry or engine change. Layout files are limited by
-`policy.toml`; they are configuration, not secrets. Deploy the same reviewed site
-file at the selected absolute path on the collector, and retain it across restarts.
+`layout` setup field. `shipped` selects the standard `layout.toml` document with
+`default.toml` as its compiled default. A different setup value selects a logical
+package data key. Inventory the file and its exact size/hash in adapter.toml and
+map that key under `[data]`, then review/install the package. The host pins the
+reviewed file; the adapter never opens an arbitrary Setup path. A mapping for
+`layout.toml` replaces the default directly. Invalid or modified documents fail
+closed. `layout-policy.toml` is also a standard runtime document.
 The shipped layout is compiled into the generic executables; its names, field types,
 JSON scopes and Influx tag aliases reproduce the existing schema.
 

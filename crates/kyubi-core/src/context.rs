@@ -100,12 +100,95 @@ pub struct ContextError {
 
 /// Schema resolution seam consumed by collectors, publishing, rules and proposals.
 pub trait ContextResolver: Send + Sync {
+    /// Expectations from the selected dictionary, with their original evidence.
+    fn expected(&self, _kind: &str) -> Vec<Expectation> {
+        Vec::new()
+    }
+    /// Expected component kinds, independent of any schema vocabulary.
+    fn parts(&self, _kind: &str) -> Vec<String> {
+        Vec::new()
+    }
+    /// Only explicitly confirmed, recognized fields may become sure meanings.
+    fn point(
+        &self,
+        _fields: &BTreeMap<String, String>,
+        _confirmed: &BTreeSet<String>,
+    ) -> PointMeaning {
+        PointMeaning::default()
+    }
     /// Resolve captured fields using the injected schema; absence means raw identity.
     fn resolve(
         &self,
         fields: &BTreeMap<String, String>,
         address: &str,
     ) -> Result<ResolvedContext, ContextError>;
+}
+
+/// A semantic assertion's certainty; an unsure assertion exposes no value.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Knowledge<T> {
+    /// Explicitly confirmed meaning.
+    Sure(T),
+    /// Missing, guessed or unrecognized meaning.
+    #[default]
+    Unsure,
+}
+impl<T> Knowledge<T> {
+    /// A consumer cannot retrieve a value from an unsure assertion.
+    pub fn value(&self) -> Option<&T> {
+        if let Self::Sure(value) = self {
+            Some(value)
+        } else {
+            None
+        }
+    }
+}
+/// Independent meanings: certainty of a measure does not imply certainty of its sort.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PointMeaning {
+    /// Machine kind.
+    pub kind: Knowledge<String>,
+    /// Quantity being described.
+    pub measure: Knowledge<String>,
+    /// Pack-defined category of the signal.
+    pub sort: Knowledge<String>,
+}
+/// Structural rule effects; their spoken words belong to a dictionary pack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExpectationEffect {
+    /// Necessary member.
+    Required,
+    /// Common but optional member.
+    Usual,
+    /// Permitted member.
+    Allowed,
+    /// Prohibited member.
+    Forbidden,
+}
+/// One acceptable signal, optionally constrained by its pack-defined sort.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExpectedSignal {
+    /// Pack-defined quantity identity.
+    pub measure: String,
+    /// Optional pack-defined signal category.
+    pub sort: Option<String>,
+}
+/// A dictionary statement, never an inferred fact about equipment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Expectation {
+    /// Declaring machine kind.
+    pub kind: String,
+    /// Structural expectation strength.
+    pub effect: ExpectationEffect,
+    /// At least one alternative satisfies a positive expectation.
+    pub alternatives: Vec<ExpectedSignal>,
+    /// Optional required-present part or quantity.
+    pub condition: Option<String>,
+    /// Original statement for review.
+    pub sentence: String,
+    /// Originating pack file.
+    pub source: String,
 }
 
 impl fmt::Display for ResolvedContext {

@@ -42,7 +42,7 @@ type = "reference"
 [[fields]]
 id = "layout"
 label = "Readable layout"
-help = "shipped, or an absolute path to a reviewed bounded TOML layout"
+help = "shipped, or a reviewed package data key mapped in adapter.toml data; files are pinned by the host"
 required = true
 max_bytes = 4096
 default = "shipped"

@@ -137,9 +137,19 @@ impl Compatibility {
             if let Some(version) = &peer.version
                 && (!token(version) || !rule.accepts(version))
             {
+                let accepted = if !rule.accepted.is_empty() {
+                    rule.accepted.join(", ")
+                } else {
+                    match (&rule.minimum, &rule.maximum) {
+                        (Some(min), Some(max)) => format!("from {min} through {max}, inclusive"),
+                        (Some(min), None) => format!("{min} or newer"),
+                        (None, Some(max)) => format!("{max} or older"),
+                        (None, None) => String::new(),
+                    }
+                };
                 return Err(format!(
-                    "Peer {} announced {}; package accepts {:?}, minimum {:?}, maximum {:?}",
-                    peer.label, version, rule.accepted, rule.minimum, rule.maximum
+                    "Peer {} announced {}; package accepts {accepted}",
+                    peer.label, version
                 ));
             }
         }

@@ -8,6 +8,19 @@ paths within those copied folders. Cargo discovers `crates/*`; the smoke runner
 discovers `connectors/*/smoke.toml`. Cargo updates its generated lockfile; no engine,
 registration list or test list needs a driver entry.
 
+For read-only business records, copy the matching `template-business` folders.
+Its manifest declares `Business` / `business-v1`; the existing scoped envelope
+already supplies system, kind, ID and revision. Edit `settings.json` (entity kind
+and selectors), `mapping.json` (source pointers, neutral destinations, exact ID /
+date / number / unit patterns) and `policy.toml` (budgets). Unknown and refused
+fields stay in the exact raw payload; inspection lists proposals and never changes
+the mapping or selects an authoritative system. Snapshot collection is not change
+history. Keep `business_contract_tests!` unchanged, replace its simulator fixture,
+and keep the shared installed-package helper. `--collect` uses the existing
+plugin host, HTTP reader, SQLite outbox and authenticated loopback ingress; only
+`kyubi run --business-ingress` owns WAL sealing. No direct business writes are
+included. See [the business rehearsal](tutorials/020-business-template.md).
+
 1. **Prepare tools.** Use Python 3.11+, the pinned Rust toolchain, a C/C++ compiler,
    Perl and CMake. On Windows install MSVC Build Tools with the C++ workload and
    Windows SDK; on Linux install the compiler toolchain, make, Perl and CMake.
@@ -50,6 +63,8 @@ registration list or test list needs a driver entry.
    python tools/build_setup.py --require-java -- python tools/smoke/run.py --build-only
    python tools/build_setup.py --require-java --docker -- python tools/smoke/run.py --no-build --case template-source
    python tools/build_setup.py --require-java --docker -- python tools/smoke/run.py --no-build --case template-sink
+   python tools/build_setup.py -- python tools/smoke/run.py --build-only --case template-business
+   python tools/build_setup.py -- python tools/smoke/run.py --no-build --case template-business
    ```
 
    Full-project smoke also needs a JDK/Maven, the built PLC4X jar, and Python packages

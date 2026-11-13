@@ -30,8 +30,10 @@ pub struct Sqlserver {
 #[async_trait]
 impl Connect for Sqlserver {
     async fn connect(s: &SetupDraft, c: &CredentialValues) -> Result<(Self, String), Error> {
-        let plan: kyubi_sql_sink::profile::SqlPlan =
-            toml::from_str(DOCUMENTS.sql.ok_or(Error::Protocol)?).map_err(failure)?;
+        let plan: kyubi_sql_sink::profile::SqlPlan = DOCUMENTS
+            .sql_plan()
+            .map_err(failure)?
+            .ok_or(Error::Protocol)?;
         Self::open_session(s, c, &plan.version_query).await
     }
     async fn connect_profile(

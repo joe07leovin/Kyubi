@@ -31,7 +31,7 @@ pub enum ResultError {
     Submission,
 }
 /// Deployment limits for one read plan.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Deserialize)]
 pub struct PlanLimits {
     /// Maximum separately encoded URL path segments.
     pub path_segments: NonZeroU8,
@@ -112,7 +112,7 @@ pub struct PageBinding {
     pub config_digest: Hash32,
 }
 /// Deployment bounds for one decoded page.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Deserialize)]
 pub struct PageLimits {
     /// Maximum entries, also subject to the shared core page gate.
     pub entities: NonZeroUsize,

@@ -345,23 +345,33 @@ pub struct Profile {
     rating: String,
 }
 impl Profile {
-    /// Read a bounded profile over exactly its declared generic base package.
+    /// Read an explicit package-assembly input, never an installed runtime path.
     pub fn load(base: &Documents<'_>, path: &Path, limit: NonZeroUsize) -> Result<Self, String> {
-        use std::io::Read;
-        let mut raw = Vec::new();
-        std::fs::File::open(path)
-            .map_err(|_| "Cannot open profile")?
-            .take(limit.get().saturating_add(1) as u64)
-            .read_to_end(&mut raw)
-            .map_err(|_| "Cannot read profile")?;
-        if raw.len() > limit.get() {
+        let raw = kyubi_fs::read_bounded(path, limit)
+            .map_err(|_| "Cannot read bounded assembly profile")?;
+        Self::from_default(
+            base,
+            std::str::from_utf8(&raw).map_err(|_| "Profile must be UTF-8")?,
+            limit,
+        )
+    }
+    /// Decode only through the standard reviewed runtime document API.
+    pub fn from_default(
+        base: &Documents<'_>,
+        default: &str,
+        limit: NonZeroUsize,
+    ) -> Result<Self, String> {
+        let text = kyubi_sink_process::data::text("profile.toml", default)?;
+        if text.len() > limit.get() {
             return Err("Profile exceeds its byte budget".into());
         }
-        let definition: Definition =
-            toml::from_str(std::str::from_utf8(&raw).map_err(|_| "Profile must be UTF-8")?)
-                .map_err(|_| "Invalid profile data")?;
-        let mut setup: SetupAdapter =
-            toml::from_str(base.setup).map_err(|_| "Invalid base descriptor")?;
+        let raw = text.into_bytes();
+        let definition: Definition = kyubi_sink_process::data::toml(
+            "profile.toml",
+            std::str::from_utf8(&raw).map_err(|_| "Profile must be UTF-8")?,
+        )
+        .map_err(|_| "Invalid profile data")?;
+        let mut setup: SetupAdapter = kyubi_sink_process::data::toml("setup.toml", base.setup)?;
         if definition.base != setup.id {
             return Err("Profile requires another generic sink".into());
         }
@@ -441,6 +451,7 @@ impl Profile {
         use sha2::{Digest, Sha256};
         let mut m = self.documents().manifest(path, hash, bytes)?;
         m.version = self.definition.version.clone();
+        m.data.insert("profile.toml".into(), "profile.toml".into());
         m.files.push(PackageFile {
             path: "profile.toml".into(),
             sha256: kyubi_core::Hash32::from_bytes(Sha256::digest(&self.raw).into()).to_string(),
@@ -592,7 +603,19 @@ pub fn run_cli(
 ) -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (path, args) = arguments(&args)?;
-    let policy: toml::Value = toml::from_str(policy_data).map_err(|_| "Invalid runtime policy")?;
+    if path.is_some()
+        && !std::env::args().any(|a| a == "--profile-relative")
+        && !args
+            .first()
+            .is_some_and(|a| matches!(a.as_str(), "--package" | "--package-manifest"))
+    {
+        return Err(
+            "--profile is for package assembly; review/install the package before running it"
+                .into(),
+        );
+    }
+
+    let policy: toml::Value = super::policy(policy_data)?;
     let limit = usize::try_from(
         policy["profile_bytes"]
             .as_integer()
@@ -603,7 +626,14 @@ pub fn run_cli(
     .map_err(|_| "Invalid profile budget")?;
     let profile = path
         .as_ref()
-        .map(|p| Profile::load(base, p, limit))
+        .map(|p| {
+            if std::env::args().any(|a| a == "--profile-relative") {
+                Profile::from_default(base, "", limit)
+            } else {
+                // Explicit --profile is a package assembly input, never an installed-session loader.
+                Profile::load(base, p, limit)
+            }
+        })
         .transpose()?;
     let captured = profile.as_ref().map(Profile::documents);
     let docs = captured.as_ref().unwrap_or(base);
@@ -721,6 +751,7 @@ replay="may-repeat"
             .manifest("adapter.exe".into(), "0".repeat(64), 1)
             .unwrap();
         assert_eq!(manifest.files.len(), 2);
+        assert_eq!(manifest.data["profile.toml"], "profile.toml");
         let file = &manifest.files[1];
         assert_eq!(file.path, "profile.toml");
         assert_eq!(file.bytes, text.len() as u64);

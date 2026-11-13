@@ -79,6 +79,7 @@ fn inputs() -> (Vec<BrowseVariable>, HashMap<String, EngineeringProperties>) {
                 );
             }
             BrowseVariable {
+                names: None,
                 node,
                 name: v["name"].as_str().unwrap().into(),
                 display_name: v["display_name"].as_str().unwrap().into(),
@@ -116,6 +117,9 @@ fn shipped_pack_preserves_all_captured_cells_confidence_and_reasons_byte_for_byt
             let cells: BTreeMap<_, _> = schema
                 .flat_columns()
                 .iter()
+                // The historical golden deliberately captures only pre-existing columns.
+                // Every one remains byte-identical; independent dictionary tests cover sort.
+                .filter(|column| column.name != "signal_sort")
                 .map(|column| (column.name.clone(), row.cell(&column.name).to_owned()))
                 .collect();
             json!({"address":row.address,"cells":cells})
@@ -180,6 +184,7 @@ fn a_company_pack_changes_any_declared_field_with_zero_engine_changes() {
     let ontology = ontology();
     let known = Known::default();
     let variable = BrowseVariable {
+        names: None,
         node: "raw-address".into(),
         name: "Kessel".into(),
         display_name: "Kessel".into(),

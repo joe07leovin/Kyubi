@@ -191,33 +191,37 @@ impl Layout {
         Ok(layout)
     }
     pub fn selected(settings: &kyubi_core::connection_setup::SetupDraft) -> Result<Self, Error> {
-        let policy: toml::Value =
-            toml::from_str(include_str!("../layouts/policy.toml")).map_err(crate::failure)?;
+        let policy: toml::Value = kyubi_sink_process::data::toml(
+            "layout-policy.toml",
+            include_str!("../layouts/policy.toml"),
+        )
+        .map_err(crate::failure)?;
         let selection = settings
             .values
             .get("layout")
             .ok_or_else(|| invalid("selection is missing"))?;
-        if Some(selection.as_str()) == policy["shipped"].as_str() {
-            return Self::parse(include_str!("../layouts/default.toml"));
+        let default = if Some(selection.as_str()) == policy["shipped"].as_str() {
+            include_str!("../layouts/default.toml")
+        } else {
+            ""
+        };
+        // A non-default selection is a logical reviewed package data key, never an unreviewed path.
+        let key = if default.is_empty() {
+            selection.as_str()
+        } else {
+            "layout.toml"
+        };
+        let layout: toml::Value = kyubi_sink_process::data::toml(key, default).map_err(invalid)?;
+        let text = toml::to_string(&layout).map_err(|e| invalid(e.to_string()))?;
+        if text.len()
+            > policy["bytes"]
+                .as_integer()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or_else(|| invalid("invalid byte budget"))?
+        {
+            return Err(invalid("selected layout exceeds byte budget"));
         }
-        if !std::path::Path::new(selection).is_absolute() {
-            return Err(invalid("select an absolute layout file path or shipped"));
-        }
-        use std::io::Read;
-        let limit = policy["bytes"]
-            .as_integer()
-            .and_then(|n| usize::try_from(n).ok())
-            .ok_or_else(|| invalid("invalid byte budget"))?;
-        let mut bytes = Vec::new();
-        std::fs::File::open(selection)
-            .map_err(|_| invalid("cannot open selected file"))?
-            .take(limit.saturating_add(1) as u64)
-            .read_to_end(&mut bytes)
-            .map_err(|_| invalid("cannot read selected file"))?;
-        if bytes.len() > limit {
-            return Err(invalid("selected file exceeds byte budget"));
-        }
-        Self::parse(std::str::from_utf8(&bytes).map_err(|_| invalid("file must be UTF-8"))?)
+        Self::parse(&text)
     }
     pub fn table(&self, evidence_table: &str) -> Result<String, Error> {
         let name = self.table.replace("{table}", crate::table(evidence_table)?);

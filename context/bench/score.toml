@@ -4,6 +4,7 @@ shipped = "packs/shipped"
 pack_budget = 1048576
 default_role = "study"
 fields = [
+  { id = "signal_sort", column = "signal_sort" },
   { id = "facility", column = "site", comparison = "identity", source = "campus" },
   { id = "production_block", column = "area", comparison = "identity", source = "section" },
   { id = "workcell", column = "unit", comparison = "identity", source = "cell" },

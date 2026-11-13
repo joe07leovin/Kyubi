@@ -303,6 +303,11 @@ Could not complete here (guards and engine unchanged):
 - Both real SQL Server layout probes: pinned 2022-CU16-ubuntu-22.04 image configuration/layer
   pull returns Forbidden. SQL Server passes both loopback layouts and replay checks; real
   declarations/queries remain for the laptop. Windows/PowerShell execution is unavailable.
+1.
+2.
+3.
+4.
+Could not run here:
 
 ### Review fixes — Batch 1 (2026-11-13)
 1. Removed incompatible sqlcmd `-h -1` from probe, initialize and observe; retained `-y 0` for untruncated evidence. Observer ignores non-data header rows. Real SQL Server still cannot run here: pinned image pull fails with `Forbidden`; laptop re-run remains required.
@@ -328,3 +333,57 @@ own (100-150 lines of dialect) over the shared sink, built before rules.md 13; b
 dialects into profiles and these five should follow. (3) One run of the SQL Server stand-in
 case timed out because the feeding `template-source` refused with "Budget" under load; it
 passed three times after. That is the main lane's template, not this adapter; watch for it.
+
+### Coupling audit, 2026-11-13 (owner: "check what is implemented for tight coupling"; rules.md 13)
+Read from the branches, top items verified by the reviewer. These block a merge where marked.
+SQL / REST / CSV in (`adapters/sql-rest-csv-in`): NOT merged until 1-4 are done.
+1. SQL in reads a table that must have columns named `id`, `value`, `source_time_ms`
+   (the SELECT is fixed in each driver's `poll`). A customer's table never looks like that.
+   Table, key column, value column(s), time column and their types are setup data; the query
+   is built from them; no column name in Rust.
+2. SQL in refuses any table whose keys are not 1, 2, 3 ... without a gap. Real tables have
+   gaps. Make "strictly increasing" the rule; "no gaps" a stated policy choice.
+3. The engine is chosen by a `match` on "postgres" / "mysql" / "sqlserver" in native-sql-in:
+   a new engine needs code. An engine is a profile over the generic SQL piece (the same
+   profiles batch 5 introduces for writing).
+4. `native-rest-in` is a second REST / JSON reader beside the profile-driven one on
+   `adapters/business-systems-in`. One generic HTTP JSON reader; this becomes a profile of it
+   (agree the shared crate's name in your Result; the other lane is told the same).
+5. CSV in: extension, delimiter, header row and time format are setup data, not `.csv`, comma,
+   header, Unix milliseconds only.
+6. `kyubi-poll-source` decides what a credential is from the field's name ("username",
+   "token"): declare the purpose in setup.toml.
+Databases out (merged; fix in batch 5 with the layout work): the `{table}_readings` name, the
+InfluxDB measurement names and the webhook's JSON keys are part of the layout file too.
+Plant protocols in (`adapters/plant-protocols-in`), smaller, before merge: the tables of
+Mitsubishi device codes (only D and M today), DNP3 kinds, BACnet object types and the SNMP
+version are data files, so a new device family is a line of data.
+Telegraf in: fine as it is.
+Across branches (do not fix alone; say in Result what you would share): three shared source
+crates repeat one lifecycle (`kyubi-plant-source`, `kyubi-poll-source`, `kyubi-push-source`).
+
+## Laptop re-check 2026-11-13 evening, `adapters/telegraf-in` a400d9d merged onto main 03eedab: NOT merged
+Passes: no engine edits; format, lint, the three crates' tests and the guard (after fix 2 below).
+Fails: every smoke case (`native-telegraf-in`, `native-telegraf-in-server`, `native-http-in`,
+short and deep) ends "deadline elapsed". Each one starts, seals values, then the shared outage
+step stops the sender and waits for a gap that never comes: a listener cannot see that its
+sender died. The smoke run was never run in the cloud, so this is its first run.
+Fix on the branch, then say so in Batch 4 Result (I re-check when the branch moves):
+1. Silence is loss, as data. The shared listener (`kyubi-push-source`) reports loss to the host
+   once when a source that has delivered goes quiet for longer than an expected interval, and
+   the host does the rest (one gap per point, "still down", "recovered" on the next delivery).
+   The interval is a setup field with a default from policy.toml, not a number in Rust; a
+   sender that only posts on change can switch it off, and then says so in `status`. Smoke
+   cases set it short. No change to the smoke runner or the shared suite.
+2. Main changed under you (task 022): package files are read at run time. In
+   `kyubi-push-source` `Documents`, read policy, setup, versions and rating through
+   `kyubi_source_process::data::toml("<file>.toml", <compiled default>)` as
+   `crates/template-source` now does, instead of `toml::from_str`. Merge origin/main first
+   (two conflicts: Cargo.lock, take main's and let cargo update it; this file, keep both).
+3. Tutorial: add what a person sees when the sender goes quiet.
+
+### Batch 5 Result — caught up (2026-11-13 evening)
+Merged origin/main 6de865c into adapters/open-databases-out; BUILT, caught up. Kept both lane texts, main's smoke runner and shared kyubi-http-sink endpoint/client/confirmed-post implementation. Shared sink documents read setup, delivery, versions, rating, SQL and policy through the standard runtime data API. Layout and layout policy are runtime documents too; Setup selects a reviewed package data key, never an independently opened path. Profiles inventory/map profile.toml for the host to pin; installed --profile-relative sessions use that document only. Explicit --profile PATH is restricted to package assembly/metadata and uses the existing bounded file reader. Updated the nine tutorials and probe to exercise reviewed/pinned layouts and packaged runtime profiles. Fixed the lane's fixture discovery to skip other families' new profile files without assuming they have a SQL base key. No engine changes or storage overrides.
+Checks: format, all-target clippy -D warnings and adapter_agnostic PASS. All nine destinations PASS native replay/readable checks with both layouts (18 cases); all four profiles additionally PASS packaged-entry runtime checks with both layouts (8 cases). Real pinned TimescaleDB, MariaDB, QuestDB and ClickHouse PASS both layouts (8 cases), including independent point/time query 21/22/23 and unchanged logical count after reconnect/replay.
+Remaining qualification limits: the five installed_sink_shared_contract tests stop at overlay UnsafeStorage. The three data_profiles_contract targets stop in main's unchanged kyubi-config/src/packages/qualification.rs rejects_dropped_shape helper: it copies only the executable into the upgrade candidate and omits inventoried profile.toml, so review returns NotFound before shape admission. All six data-profile replay/blocked targets pass with real installed packages. No shared suite edit or alternate host was used to hide either limitation. SQL Server's pinned image remains unavailable (Forbidden on its earlier pull); real SQL Server and Windows/laptop host smoke remain unproved here.
+Scoped Rust totals: 45 passed, 8 failed, 0 ignored; the eight failures are the five WAL-storage refusals and three dropped-shape fixture failures above. The branch's earlier smoke change forwarded declared fixture credential environment to native metadata/preflight; main's runner is retained in full.

@@ -29,7 +29,7 @@ fn run() -> Result<(), String> {
         return Err("Unexpected package arguments".into());
     }
     let policy: serde_json::Value = serde_json::to_value(
-        toml::from_str::<toml::Value>(include_str!(
+        kyubi_sql_sink::policy(include_str!(
             "../../../connectors/native-influxdb/policy.toml"
         ))
         .map_err(|_| "Invalid policy")?,

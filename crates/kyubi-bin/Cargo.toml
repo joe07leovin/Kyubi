@@ -36,7 +36,6 @@ kyubi-tui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-jsonschema.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "signal", "time", "sync", "process", "io-util"] }
 tokio-util.workspace = true
 toml.workspace = true

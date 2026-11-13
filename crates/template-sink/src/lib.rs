@@ -39,30 +39,36 @@ pub struct Policy {
 }
 /// Captured fixture policy; replace with your protocol's requirements.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-sink/policy.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/template-sink/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Package-owned destination budgets.
 pub fn delivery() -> Result<DeliveryPolicy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-sink/delivery.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "delivery.toml",
+        include_str!("../../../connectors/template-sink/delivery.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Far-side declarations and served representations.
 pub fn compatibility() -> Result<Compatibility, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-sink/versions.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "versions.toml",
+        include_str!("../../../connectors/template-sink/versions.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Replace endpoint fields in the descriptor; choices come from compatibility data.
 pub fn declaration() -> Result<SetupAdapter, String> {
     Ok(compatibility()?.setup(
-        toml::from_str(include_str!("../../../connectors/template-sink/setup.toml"))
-            .map_err(|e| format!("{e}"))?,
+        kyubi_sink_process::data::toml(
+            "setup.toml",
+            include_str!("../../../connectors/template-sink/setup.toml"),
+        )
+        .map_err(|e| e.to_string())?,
     ))
 }
 /// The standard inventory/manifest builder, not a private package format.
@@ -78,10 +84,11 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         },
         declaration()?,
         delivery()?,
-        toml::from_str(include_str!(
-            "../../../connectors/template-sink/rating.toml"
-        ))
-        .map_err(|e| format!("{e}"))?,
+        kyubi_sink_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/template-sink/rating.toml"),
+        )
+        .map_err(|e| e.to_string())?,
         vec![],
         vec![policy()?.namespace],
         compatibility()?,

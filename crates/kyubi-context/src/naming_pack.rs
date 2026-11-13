@@ -40,6 +40,8 @@ pub struct Targets {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Field {
+    /// Restrict recognition to the point itself, never a parent folder.
+    pub local: bool,
     /// Schema column identity.
     pub name: String,
     /// Folder distance from the member; absent means no folder suggestion.
@@ -70,6 +72,8 @@ pub struct Relation {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WordValue {
+    /// Optional style-specific expression over the original point name.
+    pub source_pattern: Option<String>,
     /// Destination column; empty means an explanatory exclusion.
     pub field: String,
     /// Recognized words.
@@ -137,6 +141,7 @@ pub struct Naming {
     /// Resolved data, never implicitly selected.
     pack: Pack,
     patterns: BTreeMap<String, Vec<regex::Regex>>,
+    word_matchers: Vec<Option<regex::Regex>>,
 }
 impl PartialEq for Naming {
     fn eq(&self, other: &Self) -> bool {
@@ -300,7 +305,61 @@ impl Naming {
         {
             return Err("transliteration keys must be one character".into());
         }
-        Ok(Self { pack, patterns })
+        let word_matchers = pack
+            .words
+            .iter()
+            .map(|word| {
+                word.source_pattern
+                    .as_ref()
+                    .map(|pattern| {
+                        regex::RegexBuilder::new(pattern)
+                            .case_insensitive(true)
+                            .size_limit(matcher_budget)
+                            .dfa_size_limit(matcher_budget)
+                            .build()
+                            .map_err(|_| "invalid or excessive naming word expression".to_owned())
+                    })
+                    .transpose()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self {
+            pack,
+            patterns,
+            word_matchers,
+        })
+    }
+    /// One shared recognition path for whole words and style-qualified words.
+    pub fn word(&self, field: &str, tokens: &[String], source: &str) -> Option<&WordValue> {
+        tokens
+            .iter()
+            .find_map(|token| {
+                self.pack
+                    .words
+                    .iter()
+                    .zip(&self.word_matchers)
+                    .find(|(word, matcher)| {
+                        word.field == field
+                            && word.words.contains(token)
+                            && matcher
+                                .as_ref()
+                                .is_none_or(|pattern| pattern.is_match(source))
+                    })
+                    .map(|(word, _)| word)
+            })
+            .or_else(|| {
+                self.pack
+                    .words
+                    .iter()
+                    .zip(&self.word_matchers)
+                    .find(|(word, matcher)| {
+                        word.field == field
+                            && word.words.is_empty()
+                            && matcher
+                                .as_ref()
+                                .is_some_and(|pattern| pattern.is_match(source))
+                    })
+                    .map(|(word, _)| word)
+            })
     }
     /// Keep only fields present in the captured schema; absent optional layers have no guesses.
     pub fn for_schema(&self, schema: &MappingSchema) -> Self {

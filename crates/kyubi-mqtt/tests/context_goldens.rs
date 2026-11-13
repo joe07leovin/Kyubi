@@ -63,7 +63,46 @@ fn selected_pack_preserves_csv_workbook_topics_and_birth_bytes() {
     let engine = engine();
     let row = row();
     let channel = channel();
-    let schema = engine.mapping_schema().unwrap();
+    let current = engine.mapping_schema().unwrap();
+    let mut with_sort = row.clone();
+    with_sort.set_cell("signal_sort", "setpoint".into());
+    let csv =
+        kyubi_mapping_csv::write_mapping_with(&current, std::slice::from_ref(&with_sort)).unwrap();
+    let csv_rows = kyubi_mapping_csv::read_mapping_with(&current, &csv).unwrap();
+    let workbook = kyubi_mapping_xlsx::write_workbook(
+        &current,
+        &kyubi_mapping_xlsx::WorkbookData {
+            rows: vec![with_sort.clone()],
+            ..Default::default()
+        },
+        &Default::default(),
+    )
+    .unwrap();
+    let workbook_rows = kyubi_mapping_xlsx::read_workbook(&current, &workbook)
+        .unwrap()
+        .rows;
+    for recovered in [csv_rows, workbook_rows] {
+        for column in current.flat_columns() {
+            assert_eq!(
+                recovered[0].cell(&column.name),
+                with_sort.cell(&column.name),
+                "{}",
+                column.name
+            );
+        }
+    }
+    // Compare the historical capture after projecting only the newly added column out.
+    // The current schema's full row, including sort, is checked above.
+    let mut historical = engine.clone();
+    historical
+        .pack
+        .columns
+        .retain(|column| column.name != "signal_sort");
+    historical
+        .pack
+        .edit_fields
+        .retain(|field| field != "signal_sort");
+    let schema = historical.mapping_schema().unwrap();
     assert_eq!(
         kyubi_mapping_csv::write_mapping_with(&schema, std::slice::from_ref(&row)).unwrap(),
         fixture("mapping.csv")

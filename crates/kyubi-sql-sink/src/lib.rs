@@ -119,20 +119,31 @@ pub struct Documents<'a> {
     /// Package namespace.
     pub namespace: &'a str,
 }
+/// Read a concrete package's runtime policy through the standard data port.
+pub fn policy(default: &str) -> Result<toml::Value, String> {
+    kyubi_sink_process::data::toml("policy.toml", default)
+}
 impl Documents<'_> {
+    /// Read the generic SQL lifecycle document, if supplied.
+    pub fn sql_plan(&self) -> Result<Option<profile::SqlPlan>, String> {
+        self.sql
+            .map(|default| kyubi_sink_process::data::toml("sql.toml", default))
+            .transpose()
+    }
+
     /// Decode delivery limits from the reviewed package.
     pub fn delivery(&self) -> Result<kyubi_core::adapter_sink::DeliveryPolicy, String> {
-        toml::from_str(self.delivery).map_err(|e| e.to_string())
+        kyubi_sink_process::data::toml("delivery.toml", self.delivery).map_err(|e| e.to_string())
     }
     /// Decode supported peer evidence and representations.
     pub fn compatibility(&self) -> Result<kyubi_core::adapter_versions::Compatibility, String> {
-        toml::from_str(self.versions).map_err(|e| e.to_string())
+        kyubi_sink_process::data::toml("versions.toml", self.versions).map_err(|e| e.to_string())
     }
     /// Build the form using representation choices from compatibility data.
     pub fn declaration(&self) -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
-        Ok(self
-            .compatibility()?
-            .setup(toml::from_str(self.setup).map_err(|e| e.to_string())?))
+        Ok(self.compatibility()?.setup(
+            kyubi_sink_process::data::toml("setup.toml", self.setup).map_err(|e| e.to_string())?,
+        ))
     }
     /// Refuse unknown fields and representations before any connection.
     pub fn validate(
@@ -186,7 +197,8 @@ impl Documents<'_> {
             },
             declaration,
             self.delivery()?,
-            toml::from_str(self.rating).map_err(|e| e.to_string())?,
+            kyubi_sink_process::data::toml("rating.toml", self.rating)
+                .map_err(|e| e.to_string())?,
             credentials,
             vec![self.namespace.into()],
             self.compatibility()?,
@@ -262,12 +274,10 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         table(settings.values.get("table").ok_or(Error::Protocol)?)?;
         let layout = layout::Layout::selected(&settings)?;
         layout.table(settings.values.get("table").ok_or(Error::Protocol)?)?;
-        let plan = self.profile.clone().or(self
-            .documents
-            .sql
-            .map(toml::from_str)
-            .transpose()
-            .map_err(failure)?);
+        let plan = self
+            .profile
+            .clone()
+            .or(self.documents.sql_plan().map_err(failure)?);
         if let Some(plan) = plan {
             layout.definitions(&plan.types)?;
             if let Some(field) = plan.http.as_ref().and_then(|h| h.evidence_field.as_ref())
@@ -289,12 +299,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     ) -> Result<(), Error> {
         self.validate(settings.clone()).await?;
         if self.profile.is_none() {
-            self.profile = self
-                .documents
-                .sql
-                .map(toml::from_str)
-                .transpose()
-                .map_err(failure)?;
+            self.profile = self.documents.sql_plan().map_err(failure)?;
         }
         let (database, version) = if let Some(plan) = &self.profile {
             D::connect_profile(&settings, &credentials, plan).await?
@@ -549,7 +554,7 @@ pub mod qualification {
         for path in paths {
             let data: toml::Value =
                 toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            if data["base"].as_str() != base["id"].as_str() {
+            if data.get("base").and_then(toml::Value::as_str) != base["id"].as_str() {
                 continue;
             }
             let fixture = || {

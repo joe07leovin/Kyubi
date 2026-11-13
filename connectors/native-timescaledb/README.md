@@ -3,7 +3,7 @@
 `profile.toml` is data over the existing PostgreSQL sink (`native-postgres`), not a new
 crate or copied driver. Only 2.17.2 and the declared readable shape are qualified.
 The generic executable captures the exact profile in its signed/hash-reviewed package
-inventory; installed runtime arguments resolve it next to the executable. Editing the
+inventory; installed runtime reads its inventoried profile.toml through the standard host-pinned data API. Editing the
 source profile after packaging does not change an installed package.
 
 The profile preserves the full sealed envelope as hex, its log genesis and exact
@@ -64,3 +64,5 @@ cause. A site may use fewer columns, a typed `value` column, point selectors, an
 native timestamp without code changes. A type mismatch remains unconfirmed.
 Changing a layout does not migrate old tables; select fresh table names for a new
 schema (also a fresh evidence table for the wide HTTP SQL profile).
+
+Caught-up runtime data: `--profile PATH` only assembles/reviews package metadata; installed sessions use the host-pinned `profile.toml` document. Map a reviewed layout under `[data]` and inventory its exact bytes/hash. `layout = "shipped"` uses the `layout.toml` document (compiled default if absent); another value is a logical package data key, never an arbitrary filesystem path. Malformed or changed reviewed documents fail closed.

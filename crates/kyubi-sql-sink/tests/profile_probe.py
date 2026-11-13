@@ -1,5 +1,6 @@
 """Probe any declared SQL/HTTP profile over its unchanged generic executable."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -29,15 +30,29 @@ def run(folder,real=False,layout=None,query=None):
     cases=tomllib.loads((folder/'smoke.toml').read_text())['case'];case=cases[1 if real else 0]
     binary=ROOT/'target/debug'/((profile['base'] if profile else folder.name)+('.exe' if os.name=='nt' else ''))
     binary_arguments=['--profile',str(folder/'profile.toml')] if profile else []
-    overrides={'layout':str(Path(layout).absolute())} if layout else {}
+    overrides={'layout':'layout.toml'} if layout else {}
     owner='kyubi-profile-'+uuid.uuid4().hex
     with tempfile.TemporaryDirectory(prefix='kyubi-profile-query-') as directory:
         with socket.socket() as listener:
             listener.bind(('127.0.0.1',0));port=listener.getsockname()[1]
         variables=dict(root=str(ROOT),python=sys.executable,owner=owner,port=str(port),receipts=str(Path(directory)/'receipts.jsonl'),work=directory)
         environment=dict(os.environ,**case['environment']);environment['KYUBI_FIXTURE_TOKEN']=environment.get('KYUBI_DATABASE_PASSWORD',environment.get('KYUBI_HTTP_TOKEN','fixture-secret'))
-        if layout:environment['KYUBI_FIXTURE_LAYOUT']=str(Path(layout).absolute())
+        if layout:
+            path=Path(layout).absolute();raw=path.read_bytes()
+            environment['KYUBI_FIXTURE_LAYOUT']=str(path)
+            environment['KYUBI_PACKAGE_DATA_V1']=json.dumps({'layout.toml':dict(path=str(path),sha256=hashlib.sha256(raw).hexdigest(),bytes=len(raw))})
         if query:environment['KYUBI_FIXTURE_QUERY']=str(Path(query).absolute())
+        if profile:
+            package=Path(directory)/'package'
+            raw=binary.read_bytes()
+            subprocess.run([str(binary),*binary_arguments,'--package',str(package),binary.name,hashlib.sha256(raw).hexdigest(),str(len(raw))],check=True,env=environment)
+            manifest=tomllib.loads((package/'adapter.toml').read_text())
+            assert manifest['data']['profile.toml']=='profile.toml'
+            pins=json.loads(environment.get('KYUBI_PACKAGE_DATA_V1','{}'))
+            path=package/'profile.toml';raw=path.read_bytes()
+            pins['profile.toml']=dict(path=str(path),sha256=hashlib.sha256(raw).hexdigest(),bytes=len(raw))
+            environment['KYUBI_PACKAGE_DATA_V1']=json.dumps(pins)
+            binary=package/binary.name;binary_arguments=manifest['entry']['arguments']
         before=os.environ.copy();os.environ.update(environment)
         producer=None
         try:

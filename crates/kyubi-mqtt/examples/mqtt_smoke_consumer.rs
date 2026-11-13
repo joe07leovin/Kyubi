@@ -47,7 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     writeln!(
                         file,
                         "{}",
-                        serde_json::json!({"sequence":sequence,"payload":message.payload.as_ref(),"evidence":evidence})
+                        serde_json::json!({"topic":message.topic,"sequence":sequence,"payload":message.payload.as_ref(),"evidence":evidence})
                     )?;
                 }
                 file.flush()?;

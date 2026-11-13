@@ -1,0 +1,18 @@
+references = ["https://www.plcopen.org/download_file/force/5087ac70-cfa8-4ff6-ae33-ae67a71fd0b2/342/", "https://www.plcopen.org/standards/xml-echange/"]
+root = "project"
+namespace = "http://www.plcopen.org/xml/tc6_0201"
+entry = "variable"
+parents = ["localVars", "globalVars", "inputVars", "outputVars", "inOutVars", "externalVars", "tempVars"]
+excluded = ["addData"]
+origin_elements = ["pou", "configuration", "resource"]
+origin_attribute = "name"
+name_attribute = "name"
+address_attribute = "address"
+missing_address_reason = "Source variable has no assigned address; retained in original XML"
+[comment]
+path = ["documentation"]
+[data_type]
+path = ["type"]
+first_child = true
+attribute = "name"
+fallback_element = true

@@ -23,8 +23,9 @@ pub struct Channels {
     pub context: Engine,
     context_selection: Selection,
     naming_selection: kyubi_context::naming_pack::Selection,
-    /// Optional ontology document, relative to this configuration.
-    pub ontology: Option<PathBuf>,
+    dictionary_selection: kyubi_context::dictionary_pack::Selection,
+    /// Captured dictionary selection, independent of schema and naming.
+    pub ontology: Option<kyubi_context::dictionary_pack::Dictionary>,
     /// `[edge] log_dir`, the raw log's folder, as written (relative to where Kyubi is started).
     pub log_dir: Option<PathBuf>,
     /// Optional separate raw WAL for the Business tab.
@@ -53,6 +54,8 @@ struct ChannelsFile {
     #[serde(default)]
     naming: kyubi_context::naming_pack::Selection,
     #[serde(default)]
+    dictionary: kyubi_context::dictionary_pack::Selection,
+    #[serde(default)]
     source: Vec<kyubi_core::installed_sources::InstalledConnection>,
     #[serde(default)]
     runtime: Vec<kyubi_core::installed_sources::RuntimeProfile>,
@@ -76,8 +79,6 @@ struct BackfillSection {
 struct EdgeSection {
     /// This edge's id (ADR 0004): `[a-z0-9-]`, 1 to 64 characters.
     id: String,
-    /// Optional ontology document.
-    ontology: Option<PathBuf>,
     /// The raw log's folder; `data/raw` if not set.
     log_dir: Option<PathBuf>,
     business_log_dir: Option<PathBuf>,
@@ -108,9 +109,6 @@ impl Channels {
         );
         let mut channels =
             Self::parse(&text).with_context(|| format!("{} is not valid", path.display()))?;
-        if let Some(ontology) = &channels.ontology {
-            channels.ontology = Some(path.with_file_name(ontology));
-        }
         channels.load_context(path)?;
         Ok(channels)
     }
@@ -150,7 +148,13 @@ impl Channels {
             )
             .map_err(anyhow::Error::msg)?
         };
-        self.context = self.context.clone().with_naming(naming);
+        let dictionary = if self.dictionary_selection.packs.is_empty() { Default::default() } else {
+            let directory=self.dictionary_selection.directory.as_ref().ok_or_else(||anyhow!("[dictionary] directory is required when packs are selected"))?;
+            let directory=if directory.is_absolute() { directory.clone() } else { config.parent().unwrap_or(Path::new(".")).join(directory) };
+            kyubi_context::dictionary_pack::Dictionary::load(&directory,&self.dictionary_selection.packs,limit).map_err(anyhow::Error::msg)?
+        };
+        self.ontology=Some(dictionary.clone());
+        self.context = self.context.clone().with_naming(naming).with_dictionary(dictionary);
         Ok(())
     }
 
@@ -159,7 +163,7 @@ impl Channels {
         if let Some(settings) = file.json_ingress {
             settings.validate().map_err(anyhow::Error::msg)?;
         }
-        let ontology = file.edge.as_ref().and_then(|edge| edge.ontology.clone());
+        let ontology = None;
         let log_dir = file.edge.as_ref().and_then(|edge| edge.log_dir.clone());
         let business_log_dir = file
             .edge
@@ -193,6 +197,7 @@ impl Channels {
             context: Engine::empty(crate::settings::bootstrap().runtime.runtime_input_max_bytes),
             context_selection: file.context,
             naming_selection: file.naming,
+            dictionary_selection: file.dictionary,
             ontology,
             log_dir,
             business_log_dir,

@@ -55,7 +55,7 @@ The [shipped layout](../../crates/kyubi-sql-sink/layouts/default.toml) keeps the
 column names. The [site example](../../crates/kyubi-sql-sink/layouts/renamed.toml) selects
 `site_samples`, fewer columns, `journal`/`ordinal` evidence references, `sensor`, a
 native UTC `at_utc` timestamp and one signed `reading` column. In Setup choose
-`shipped` or an absolute layout-file path. The same file changes webhook JSON and
+`shipped` or a logical reviewed package data key, such as `site-layout.toml`. The same file changes webhook JSON and
 Influx fields/tags; see [format and validation](../../crates/kyubi-sql-sink/layouts/README.md).
 A missing reference, duplicate column or unknown field is refused with its cause.
 Use a new table for a changed schema; existing rows are never migrated or rewritten.
@@ -82,3 +82,5 @@ WHERE sensor='temperature'
   AND at_utc BETWEEN '2023-11-14 22:13:20' AND '2023-11-14 22:13:21'
 ORDER BY at_utc;
 ```
+
+Runtime documents follow the standard package data path. Inventory the site layout in `adapter.toml` files with its exact size and SHA-256, map its logical key under `[data]`, and select that key in Setup. Mapping `"layout.toml" = "site-layout.toml"` replaces the shipped default without changing Setup. Review/install the revised package; the host pins the reviewed bytes and rejects later changes. An arbitrary filesystem path is no longer read by the adapter. The `--layout` probe argument performs the same pinning for a disposable native-process test. Profile `--profile PATH` is an assembly input only; installed profile sessions read the inventoried `profile.toml` through the same runtime data API.

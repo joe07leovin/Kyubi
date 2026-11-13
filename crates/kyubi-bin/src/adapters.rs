@@ -83,6 +83,9 @@ fn describe(package: &InstalledAdapter) {
     println!("Contract: {} / {:?}", manifest.contract, manifest.resources);
     println!("Protocols: {}", manifest.protocols.join(", "));
     println!("Capabilities: {:?}", manifest.capabilities);
+    for (key, path) in &package.manifest.data {
+        println!("Runtime document: {key} -> {path} (inventory-pinned)");
+    }
     match &manifest.entry {
         EntryPoint::Native { .. } => println!("Runtime: native executable"),
         EntryPoint::Runtime { runtime, .. } => println!("Required runtime profile: {runtime}"),

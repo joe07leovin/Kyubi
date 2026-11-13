@@ -18,24 +18,29 @@ use rdkafka::{
 
 /// Package-owned far-side declarations.
 pub fn compatibility() -> Result<kyubi_core::adapter_versions::Compatibility, String> {
-    serde_json::from_str(include_str!(
-        "../../../connectors/native-kafka/versions.json"
-    ))
+    kyubi_sink_process::data::json(
+        "versions.json",
+        include_str!("../../../connectors/native-kafka/versions.json"),
+    )
     .map_err(|_| "Invalid package version declarations".into())
 }
 /// Package-owned delivery policy, used by the artifact and its emitted manifest.
 pub fn policy() -> Result<DeliveryPolicy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-kafka/delivery.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "delivery.toml",
+        include_str!("../../../connectors/native-kafka/delivery.toml"),
+    )
     .map_err(|_| "Invalid package delivery settings".into())
 }
 /// Package-owned setup descriptor.
 pub fn declaration() -> Result<SetupAdapter, String> {
-    toml::from_str(include_str!("../../../connectors/native-kafka/setup.toml"))
-        .map(|setup| compatibility().map(|v| v.setup(setup)))
-        .map_err(|_| "Invalid package setup declaration".to_owned())?
-        .map_err(|_| "Invalid package setup declaration".into())
+    kyubi_sink_process::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/native-kafka/setup.toml"),
+    )
+    .map(|setup| compatibility().map(|v| v.setup(setup)))
+    .map_err(|_| "Invalid package setup declaration".to_owned())?
+    .map_err(|_| "Invalid package setup declaration".into())
 }
 /// Emit exact immutable installation metadata.
 pub fn manifest(
@@ -54,8 +59,11 @@ pub fn manifest(
         },
         declaration()?,
         policy()?,
-        toml::from_str(include_str!("../../../connectors/native-kafka/rating.toml"))
-            .map_err(|_| "Invalid reference rating")?,
+        kyubi_sink_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/native-kafka/rating.toml"),
+        )
+        .map_err(|_| "Invalid reference rating")?,
         credentials()?,
         vec!["kafka".into()],
         compatibility()?,
@@ -182,9 +190,10 @@ impl Backend for Producer {
         struct ConnectionPolicy {
             metadata_timeout_ms: std::num::NonZeroU64,
         }
-        let connection: ConnectionPolicy = toml::from_str(include_str!(
-            "../../../connectors/native-kafka/connection.toml"
-        ))
+        let connection: ConnectionPolicy = kyubi_sink_process::data::toml(
+            "connection.toml",
+            include_str!("../../../connectors/native-kafka/connection.toml"),
+        )
         .map_err(|_| Error::Protocol)?;
         // The metadata attempt uses at most half the enclosing exchange so its
         // own failure can be returned before the host's confirmation deadline.
@@ -313,9 +322,10 @@ struct CredentialMetadata {
     credentials: Vec<kyubi_core::credentials::CredentialDeclaration>,
 }
 fn credentials() -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
-    toml::from_str::<CredentialMetadata>(include_str!(
-        "../../../connectors/native-kafka/credentials.toml"
-    ))
+    kyubi_sink_process::data::toml::<CredentialMetadata>(
+        "credentials.toml",
+        include_str!("../../../connectors/native-kafka/credentials.toml"),
+    )
     .map(|metadata| metadata.credentials)
     .map_err(|_| "Invalid credential declaration".into())
 }

@@ -214,7 +214,7 @@ async fn protobuf_round_trips_against_the_sparkplug_b_proto() {
                     .iter()
                     .map(|k| k.as_str().unwrap().to_owned())
                     .collect();
-                let want: Vec<_> = want.properties.iter().map(|p| p.key).collect();
+                let want: Vec<_> = want.properties.iter().map(|p| p.key.as_str()).collect();
                 assert_eq!(keys, want);
             }
         }

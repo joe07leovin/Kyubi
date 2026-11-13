@@ -18,8 +18,10 @@ const CONFIG: &str = "kyubi-config";
 const INTEGRATION: &str = "kyubi-integration";
 const PROCESS: &str = "kyubi-process";
 const CONTEXT: &str = "kyubi-context";
+const NAMES: &str = "kyubi-names";
 const BENCH: &str = "kyubi-context-bench";
 const SINK: &str = "kyubi-sink-process";
+const SINK_DATA: &str = "kyubi-sql-sink";
 const COMMAND: &str = "kyubi-command";
 const NEW: [&str; 4] = [
     "kyubi-opcua-common",
@@ -176,8 +178,10 @@ fn workspace_has_the_expected_crates() {
             &INTEGRATION,
             &PROCESS,
             &CONTEXT,
+            &NAMES,
             &BENCH,
             &SINK,
+            &SINK_DATA,
         ])
         .chain(NEW.iter())
         .map(|s| s.to_string())
@@ -222,7 +226,15 @@ fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
     );
     assert_eq!(
         normal_workspace_deps(workspace[CONTEXT], &workspace),
-        BTreeSet::from([CORE.to_owned()])
+        BTreeSet::from([CORE.to_owned(), FS.to_owned()])
+    );
+    assert_eq!(
+        normal_workspace_deps(workspace[NAMES], &workspace),
+        BTreeSet::from([
+            CORE.to_owned(),
+            PROCESS.to_owned(),
+            "kyubi-source-process".to_owned()
+        ])
     );
     assert_eq!(
         normal_workspace_deps(workspace[SINK], &workspace),
@@ -292,15 +304,20 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             SECURITY,
             PROCESS,
             CONTEXT,
+            NAMES,
+            // Shared page delivery/intake framework used by the business starter.
+            "kyubi-ingest-json",
             "kyubi-source-process",
             SINK,
+            SINK_DATA,
         ]
         .map(str::to_owned),
     );
+    let infrastructure = allowed.clone();
     for (name, package) in &workspace {
         if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {
             let dependencies = normal_workspace_deps(package, &workspace);
-            if dependencies.is_subset(&BTreeSet::from([CORE, FS, SECURITY].map(str::to_owned))) {
+            if dependencies.is_subset(&infrastructure) {
                 allowed.insert(name.clone());
             }
         }

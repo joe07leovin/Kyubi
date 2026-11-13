@@ -4,6 +4,69 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: Infor, NetSuite and Autodesk join the adapter targets, as profiles over the generic
+  readers, so context can span them; built after the first pilot. (WANT "Ships with")
+- The owner's second UI mockup is saved (docs/designs/kyubi-ui-v2.html); rebuilding it into one
+  coherent design is a side task. (tasks/lanes/ui-mockup.md)
+- Names a customer can change left the code: topic roots, payload keys, export columns, quality
+  words and every package profile are now files a site can replace without a rebuild, reviewed
+  and pinned by hash; no vendor is named in shared code and a guard keeps it so. (022)
+- Decided: Kyubi looks for project files only in places a person points it to, says what it
+  found, and keeps a plain list of what is still missing and who usually has it; a person
+  fills a line or marks it "does not exist". (WANT 2a3a3f)
+- Decided: finding devices on the plant network, safely: from files first, then by listening,
+  then by asking only where a person approved. Nothing behind this exists yet. (WANT 2a3a3e)
+- Audit: names a customer may want to change were still fixed in code in several places (topic
+  names, payload keys, column names, one vendor in the screens; profiles need a rebuild to
+  change). Moving them to data is the next main task; the adapter branches have the same fix
+  lists and merge only after. (WANT 2a3a6c)
+- Decided: table and column names in a destination are a layout the site can replace, not
+  fixed in code. The database destinations get this in the next database batch.
+- Merged: database destinations. PostgreSQL, MySQL, SQL Server, InfluxDB and a webhook now
+  receive readable rows you can query, beside the sealed evidence; each was proven against a
+  real server on the laptop.
+- Names can be read from where they already exist: hand Kyubi a PLC project or symbol file and
+  it proposes the names with their source, keeps the file as evidence, and never changes it.
+  (021)
+- Decided: generic readers with vendor profiles. SAP, Maximo, eMaint and Tulip become data over
+  a few generic readers, so a new vendor or version needs no code. A profile also says when a
+  vendor is retiring a version, and Kyubi warns from that day. (WANT 2a3a6a)
+- Decided: open source first. Recipes and adapters favour open programs (Grafana, ERPNext,
+  Odoo, Node-RED and others) because they can be run and really proven on our own machine.
+- Decided: starter recipes for a new site. Kyubi installs open-source programs (broker,
+  database, charts, openMAINT) from their official source after approval, connects to them and
+  watches them; recipes are promoted and undone like any other change. (WANT 2a3a4d)
+- Decided: spreadsheets into tickets. Maintenance kept in Excel is rehearsed, approved and
+  written into openMAINT, each ticket read back. (WANT 4)
+- From an OT engineer: Telegraf becomes a way in (Kyubi accepts what Telegraf sends), and the
+  NATS adapters must be proven on a leaf node joined to a hub. New adapter branches are named
+  by what is in them (`adapters/...`).
+- Decided: nothing is changed directly on a live line. A change is tried on a copy, rehearsed
+  against real history, promoted with a signature, and can be undone in one step; head office
+  can send the same bundle to many sites. Git sits underneath for teams that want it.
+  (WANT 2a3a4c)
+- The dictionary is now data: plain sentences in packs say what each kind of machine has, and a
+  setpoint is told apart from a reading only when the name says so; otherwise it stays
+  "unsure". (019)
+- Decided: Tulip joins the business adapters (second in the next cloud batch; Maximo moves one
+  batch later), and batches become context: a batch is tied to its asset and time window so
+  readings can be queried by batch. (WANT 2a3a6b, 2a3a4a2)
+- Decided: the context goes out with the data. Databases receive tables of assets, parts and
+  points beside the readings, so relationships can be queried; built after the context is
+  locked into editions. (WANT 2a3a4a)
+- Decided: database adapters write readable rows (time, point, value, quality) beside the sealed
+  evidence, on by default; required before the database batch merges.
+- Decided: Kyubi will tell every source "sealed up to here", so a source that takes from a
+  queue, table or file confirms to the far side only what is safely in the log. Built right
+  after names-from-files. (WANT 2a3a3d)
+- A template for business-system adapters works: copy it, describe the system's fields, and it
+  passes 14 checks for fields that are missing, renamed, changed or unknown without losing a
+  record. (020)
+- The dictionary task was sent back for one fix: setpoints were being guessed from tag patterns
+  where the name gives no clue; they must stay "unsure". Everything else in it passed. (019)
+- Decided: a template for business-system adapters (CMMS, ERP) is the next main task after the
+  dictionary, so a side lane can then build openMAINT, generic REST, eMaint, SAP and Maximo
+  readers the way it builds database adapters now. (WANT 2a3a6b)
 - Two side lanes start building adapters in batches of five: databases and webhook out in
   one, NATS, RabbitMQ and MQTT / Sparkplug / Kafka in the other. Each batch is checked on the
   laptop and merged only when all five pass. (tasks/lanes)

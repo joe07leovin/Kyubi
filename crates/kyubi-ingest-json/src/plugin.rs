@@ -6,6 +6,50 @@ use serde_json::Value;
 
 /// Initial read-only process protocol version. No mutation verbs are defined.
 pub const PROTOCOL_VERSION: u8 = 1;
+/// Serve one bounded invocation of the existing business-v1 protocol. Native
+/// packages supply only interpretation; framing/correlation stay shared.
+pub fn serve_one(
+    input: impl std::io::Read,
+    mut output: impl std::io::Write,
+    request_bytes: std::num::NonZeroUsize,
+    response_bytes: std::num::NonZeroUsize,
+    handle: impl FnOnce(Operation, Value) -> Result<Value, ProtocolError>,
+) -> Result<(), ProtocolError> {
+    use std::io::Read;
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Incoming {
+        version: u8,
+        request_id: String,
+        operation: Operation,
+        params: Value,
+    }
+    let mut bytes = Vec::new();
+    let budget = request_bytes.get().min(crate::MAX_BODY_BYTES);
+    input
+        .take(budget as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ProtocolError::Document)?;
+    if bytes.len() > budget {
+        return Err(ProtocolError::Budget);
+    }
+    let unique: crate::json::UniqueValue =
+        serde_json::from_slice(&bytes).map_err(|_| ProtocolError::Document)?;
+    let request: Incoming =
+        serde_json::from_value(unique.0).map_err(|_| ProtocolError::Document)?;
+    if request.version != PROTOCOL_VERSION {
+        return Err(ProtocolError::Version);
+    }
+    IdentityPart::new(&request.request_id).map_err(|_| ProtocolError::Document)?;
+    let result = handle(request.operation, request.params)?;
+    let reply = serde_json::json!({"version":PROTOCOL_VERSION,"request_id":request.request_id,"operation":request.operation,"result":result});
+    let bytes =
+        crate::json::encode_bounded(&reply, response_bytes.get().min(crate::MAX_BODY_BYTES))
+            .map_err(|_| ProtocolError::Budget)?;
+    output
+        .write_all(&bytes)
+        .map_err(|_| ProtocolError::Document)
+}
 /// Explicit plugin operation; an advertisement is never authorization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
