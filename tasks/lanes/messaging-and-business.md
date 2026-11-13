@@ -137,6 +137,36 @@ same point. openMAINT keeps its own package only for what its answer key truly r
 what that is. If a profile cannot express something, name it in Result; do not fork the code.
 Result goes under "Batch 3 Result" as item 6.
 
+## Batch 3c — Infor, NetSuite and Autodesk, as profiles (owner 2026-11-13)
+Status: WAITING (starts only after "Catch up with main" in tasks/lanes/README.md is done for
+`adapters/business-systems-in` and that branch says "caught up")
+Branch: `adapters/business-systems-in`. Why: these are common across industry, and context is
+only useful if it spans the systems a plant runs.
+Rule 13 is the whole batch: each product is a `connectors/<name>` folder of data over the
+generic reader already on this branch (`native-http-json`). No new crate and no per-vendor
+code. If a product cannot be said as data, add the missing choice to the generic reader once
+(a login style, a paging style, a query language in the request) and say what it was in Result.
+| # | Product | What to read (read-only) |
+|---|---|---|
+| 1 | Infor M3, LN, CloudSuite | items, orders, production orders, equipment |
+| 2 | Infor EAM | assets, work orders |
+| 3 | Oracle NetSuite | items, work orders, purchase and sales orders, assemblies |
+| 4 | Autodesk Vault, Construction Cloud, Fusion | documents and drawings with revision, parts lists, which part belongs to which |
+First step, before any profile: for each vendor, find out from its public documentation
+whether its products share one login and one style of API. Write the answer, with the page it
+comes from, at the top of Result. That decides whether a vendor is one profile family or
+several; the owner was told this is not yet checked.
+For every profile: each request, entity, key, paging and login fact cites the public page it
+comes from; where the documentation is unclear the field stays unmapped and is listed; nothing
+is guessed. Logins by `env:` reference only. Each profile states the far-side versions it
+speaks and any the vendor has announced the end of, with date and page (WANT 2a3a6a). Each
+passes the shared business suite against a simulator built from the documentation, and says
+"not proven on a real system" in its README and tutorial.
+Autodesk is engineering knowledge, not business records: its documents and part structures
+arrive as proposals for context (which drawing documents which asset, which parts an asset
+has), each showing its source and revision; nothing is added to the model without a person.
+Don't: writes of any kind; engine edits; a vendor name in shared code.
+
 ## Batch 3 Result
 1.
 2.

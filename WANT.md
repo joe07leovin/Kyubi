@@ -474,7 +474,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
     AVEVA PI · SAP · IBM Maximo
   - In, business and engineering (added 2026-11-13: common across industry and needed so
     context spans systems; each a profile over a generic reader, 2a3a6a, never its own code;
-    built after the first pilot unless a pilot plant runs one): Infor (M3, LN, CloudSuite,
+    built once the open adapter branches are merged; owner 2026-11-13): Infor (M3, LN, CloudSuite,
     EAM) · Oracle NetSuite · Autodesk (Vault, Construction Cloud, Fusion: drawings, parts
     lists and documents as context)
   - Out: SQL Server · PostgreSQL / TimescaleDB · MySQL · InfluxDB · Snowflake · Databricks ·
