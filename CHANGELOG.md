@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: Kyubi looks for project files only in places a person points it to, says what it
+  found, and keeps a plain list of what is still missing and who usually has it; a person
+  fills a line or marks it "does not exist". (WANT 2a3a3f)
 - Decided: finding devices on the plant network, safely: from files first, then by listening,
   then by asking only where a person approved. Nothing behind this exists yet. (WANT 2a3a3e)
 - Audit: names a customer may want to change were still fixed in code in several places (topic

@@ -246,6 +246,21 @@ reading the value back.
     among those already confirmed. Nothing connects until a person says so. A simulator
     network in the smoke run proves each step; an old or fragile device that must never be
     asked can be listed and is skipped
+2a3a3f. Finding files, and asking for what is missing (decided 2026-11-13). (1) A person
+    points Kyubi at places, never the whole network: an engineering share, a backup server, a
+    folder; read-only, logins by reference. Kyubi walks them within a stated budget and says
+    what it found: each reader package declares how to recognise its own files (not by
+    extension alone), so the answer is "14 PLC projects, 3 screen projects, 2 alarm lists, 6
+    files no reader knows", each tied to the device it belongs to where that can be told.
+    Files are kept as evidence by hash and watched for change (2a3a3c). (2) What is still
+    missing is a list, in plain words, per device: no names at all, names without units, a
+    machine of no known kind, a file type no reader knows. Each line says what would fill it
+    and who usually holds it (the machine builder, the integrator, maintenance). (3) A person
+    answers a line by pointing at a file or folder, typing it, or saying it to Ask (item 6);
+    or marks it "does not exist", and then Kyubi proposes from similar confirmed devices and
+    asks for a yes or a correction one point at a time. An unknown file type becomes a
+    request for a reader, counted, so the next reader built is the one most plants need.
+    Nothing on this list is ever filled silently
 2a3a4. Context edition and the lock: one context edition = schema + naming + dictionary
     under one hash (decided 2026-11-11). Edition 1 fixed from the gap list and reviewed by our OT
     engineer; one shared edition line, each site pins an edition and hash, promotion moves the
