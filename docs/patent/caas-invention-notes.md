@@ -4,7 +4,7 @@
 before a filing decision. Patent candidates below are hypotheses, not findings of
 novelty or legal advice. Counsel and a claim-specific prior-art search are required.
 
-**Updated:** 2026-11-08
+**Updated:** 2026-11-13 (new first section; the rest is the 2026-11-08 record)
 
 **Verified implementation baseline:** private `joe07leovin/Kyubi`, `main` at
 `46c49dc`. This replaces the earlier `5c1e38e`/uncommitted-ingress snapshot.
@@ -15,6 +15,128 @@ Original gap numbers are retained as T01–T18. Evidence and detailed acceptance
 remain in the linked project documents; this checklist does not replace them.
 Related execution plans: integration (git aa90bf2),
 delivery (git aa90bf2) and verification (git aa90bf2).
+
+## 2026-11-13 update — read this section first
+
+Everything below this section dates from 2026-11-08 and is kept as history. Since then the
+product was rebuilt around installed packages and context as data, and the owner made the
+decisions recorded here. Where the two disagree, this section and [WANT.md](../../WANT.md) win.
+Baseline for this update: private `joe07leovin/Kyubi`, `main` at `4a92988`.
+
+### The idea in one paragraph (not itself patentable)
+
+Other industrial data products move data first and add meaning afterwards, per plant, now with
+AI help. Kyubi is context first: the meaning of a plant (what each signal is, what each kind of
+machine has, why a limit is what it is) is captured once from where it already exists and from
+the people who know it, kept as signed records with who, when and why, and everything else
+(rules, checks, writes, AI) stands on it. An idea cannot be patented; the candidate methods
+below are the specific technical ways it is done.
+
+### What moved from "proposed" to "built" since 2026-11-08
+
+- Every adapter, in and out, is an installed package behind one contract; the engine knows no
+  protocol (old T01/T02/T03 are done in this form). Starter kit and version labels: task 018.
+- Schema and naming are data packs with zero engine edits; a bench scores guesses right / wrong /
+  unsure against answer keys that are independent of the packs (tasks 010-013).
+- Outage logging by the host, the same for every source: one sealed gap per point with its
+  cause, one "still down" record per interval, one "recovered" record (task 015).
+- Still designed, not built: the signed definitions log and editions, evidence counts and
+  weights, rules with rehearsal, doubtful readings, signing and roles, the AI gate, names read
+  from project files. Counsel must be told which is which; a filing can cover designs.
+
+### Candidate methods added or sharpened this week
+
+Each is a hypothesis for counsel, not a finding of novelty.
+
+- **P8 — Plant memory as a signed, superseding definitions log with mandatory reasons.** Names,
+  dictionary sentences, limits and rules are records in an append-only signed log separate from
+  the fact log; each change holds the previous hash, who, when and one plain sentence of why;
+  nothing is deleted, only superseded; lookups come from a cache that is rebuilt from the log to
+  identical answers. A site pins an edition (schema + naming + dictionary under one hash) and an
+  unknown edition stops the site. Status: designed (WANT 2a3a4). Sharpens old P1/P2.
+- **P9 — Evidence-weighted context without learned models.** Each dictionary sentence starts as
+  a seed prior stated as counts; every confirm, correct and reject is counted per machine and
+  per site on top; weights are recomputed from seeds plus the log, never stored as truth, with
+  each site's influence capped; an opt-in export of words and counts only (never tags, values or
+  site names) lets sites improve a shared edition; a new edition cannot be promoted if the
+  bench score drops. Status: designed (WANT 2a3a4, 2a3a4b, 2a3a5); the bench exists. Replaces
+  the ML framing of old P3.
+- **P10 — Rehearsal as a signing precondition.** A rule, limit, write policy or AI agent cannot
+  be signed until it has been replayed over a stated range of sealed history with outputs off;
+  the replay result (how often it fired, what it would have written) is sealed beside the
+  signature as evidence; rehearsal is repeated per site before that site's pin moves. The
+  history replayed includes sealed outage records, so missing data is known, not smoothed.
+  Status: designed (WANT 2b).
+- **P11 — Doubtful readings from per-kind statements.** A dictionary states what cannot be true
+  for a kind of machine; when a statement is violated the host seals a "doubtful" record beside
+  the reading with the reason; the raw value is never changed; rules and destinations see the
+  doubt. One statement applies to every machine of that kind at every site. Status: designed
+  (WANT 2b2). Narrows old P4.
+- **P12 — One gate for machine-originated writes.** A request from any outside AI agent takes
+  the same path as a human one: a signed policy (role, point, range, rate) or two signers, an
+  expiry the plant enforces, an independent readback, no automatic retry of an uncertain write,
+  every step sealed; the agent's policy is signed only after its rehearsal (P10). Status: write
+  gateway built against a simulator; policy, expiry and agent door designed (WANT 2c, 4).
+  Sharpens old P6.
+- **P13 — Names from where they already exist, as proposals with source trust.** Reader packages
+  extract address, name, comment, unit and sort from PLC project, HMI and alarm files; each
+  result is a proposal showing its source; disagreeing sources are shown side by side; each
+  source earns its own trust from its confirm / correct counts; the file is kept as evidence by
+  hash. Status: designed (WANT 2a3a3c).
+- **The combination.** The strongest candidate may be the interaction: P8 holds the meaning, P9
+  ranks it, P10 gates every change to it and every actor on it, P11 and P12 consume it, all over
+  one sealed fact log that records its own gaps. Counsel should say whether to claim the
+  combination, the parts, or both.
+
+### Prior-art scan, 2026-11-13 (a first pass by web search, not a patent search)
+
+Six searches; patent claims were not read beyond the excerpts returned. This partly answers
+V10 and does not close it.
+
+| Candidate | Closest found | What it covers | Apparent difference (to verify) |
+|---|---|---|---|
+| P8, P13 | [US10528700B2](https://patents.google.com/patent/US10528700B2/en) industrial contextualization; [US20210096541](https://patents.justia.com/patent/20210096541) contextualization at device level | Tags mapped to an asset model on a gateway; smart tags carrying context metadata | No signed superseding log of meaning, no recorded reason, no edition pin that stops a site |
+| P9 | [Cognite entity matching](https://docs.cognite.com/api-reference/concepts/20230101/entity-matching); [US20120284259A1](https://patents.google.com/patent/US20120284259A1/en) ontology generation with user confirmation | A trained matcher scored by confidence, refitted on confirmed matches; relationships shown to a user to confirm or reject | Learned model per tenant vs counted evidence on stated priors, recomputed from a log, capped per site, shared as words and counts only, gated by a score that may not drop |
+| P10 | [US20140177821A1](https://patents.google.com/patent/US20140177821A1/en) testing and deploying rules (contact centre); rule preview / replay in security products ([Elastic](https://www.elastic.co/docs/solutions/security/detect-and-alert/validate-and-test-rules), [Panther](https://docs.panther.com/detections/testing/data-replay)) | Run a rule on past logs and compare with the expected result before deploying | Replay itself is known. Possibly new: replay result sealed as evidence and required for a cryptographic signature, over history that records its own gaps, applied to write policies and AI agents, repeated per site |
+| P11 | [US7293400B2](https://patents.google.com/patent/US7293400B2/en) sensor validation and fusion (GE); [US10540225B2](https://patents.google.com/patent/US10540225B2/en) data validation; [DE102011084784A1](https://patents.google.com/patent/DE102011084784A1/en) plausibility between sensors | Rate and physical-limit gates per sensor, variance per sensor attribute, cross-check of two correlated sensors | Those are per sensor or per pair. Possibly new: statements per kind of machine from a layered dictionary, applied to every instance, result sealed beside an unaltered reading |
+| P12 | Practitioner designs for agents proposing setpoints with operator approval ([example](https://www.omnimes.com/en/blog/mcp-has-reached-the-plc-how-to-connect-an-ai-agent-to-a-line-so-it-reads-data-and-a-human-approves-changes)); vendor MCP servers for reading | Agent queues a change, limits checked on the server, a human approves | Approval of agent proposals is known and this area is moving fast. Possibly new: signed policy with expiry enforced at the plant, readback, sealed chain, and rehearsal before the policy is signed |
+| Sealed log | [US10805393](https://patents.google.com/patent/US10805393) audit data for industrial and IoT devices; [arXiv 2512.18560](https://arxiv.org/abs/2512.18560) signed readouts with hash chains tolerant of loss | Records chained by hash; verifiability that survives lost data | The chained log alone is known and should not be claimed alone. Relevant only as the base the other methods stand on |
+
+Reading of the scan: no single source found combines these, and the owner's view that the
+context-first combination is the distinctive part is consistent with what was found. That is
+not evidence of novelty. Competitor products were checked only from their public announcements
+([HighByte MCP server](https://www.automation.com/en-us/products/july-2025/highbyte-industrial-mcp-server-agentic-ai),
+[HighByte agentic configuration](https://www.automation.com/article/highbyte-agentic-configuration-industrial-dataops),
+[MaestroHub](https://www.siemens.com/en-us/products/maestrohub-foundation/)): they describe
+AI-assisted modelling inside one installation and MCP access to it, not shared, counted,
+signed context. Not yet searched: patents assigned to Cognite, Siemens, AVEVA, Honeywell,
+Rockwell, Seeq, Sight Machine, Litmus and HighByte by name; alarm-management art (ISA-18.2
+rationalisation tools); data reconciliation literature; IEC 62443 / functional-safety guidance
+on machine-originated writes.
+
+### Before anything is shown outside (V12, now urgent)
+
+- Europe has no grace period: a disclosure before filing can end patentability there. The
+  pilot with OT engineers, any demo, and any tutorial handed to an outside tool or person
+  come after a filing, or under a signed confidentiality agreement.
+- Ownership on paper: every contributor (the second team merging into the repository, the OT
+  engineers whose corrections become packs) assigns their contribution to the company. The
+  owner's own employment terms on side projects and employer-paid tools need checking.
+- The repository stays private. Tutorials given to a third-party tool for cold testing contain
+  only built programs and the tutorial text, never source or these notes.
+- Trademark on the product names is separate, cheaper and quicker than a patent.
+- Dated record (V13): WANT.md, CHANGELOG.md, tasks/ and Git history now carry the decisions
+  with dates; keep them intact.
+
+### For the first hour with a patent attorney
+
+1. Which of P8-P13, or the combination, is worth a first filing, given the table above?
+2. Is the "technical effect" needed in Europe clearest in P10 (integrity of changes to a
+   control system), P11 (data integrity) or P12 (safe actuation)?
+3. Does a first filing in Ireland or at the EPO, with the twelve-month priority period, fit the
+   pilot dates, and what may be shown to pilot engineers under an agreement before it?
+4. What must be on paper from contributors and from the owner's employer before filing?
+5. What should stay a trade secret (the growing editions and their counts) and not be filed?
 
 ## How to track progress
 
