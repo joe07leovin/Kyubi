@@ -154,6 +154,28 @@ Review fixes (after the 2026-11-13 review):
    log on early stop), applied to the RabbitMQ in fixture too; native-rabbitmq-broker gets it
    through batch 1. Not re-run here (no Docker). This branch is rebuilt on the fixed batch 1, so
    it also carries the MQTT in rate and Kafka in position fixes.
+2. Shovel: the AMQP codec keeps the exact header table and decodes past unknown header types;
+   RabbitMQ in gains `payload = value|record` (record = fixed-order JSON with queue, message_id,
+   timestamp, exact headers and body in base64), so a shovel repeat (a new, unflagged delivery)
+   is recognisable by queue + message_id and byte-identical unless re-stamped with another
+   `x-shovelled-timestamp`. One shared fixture (`connectors/native-rabbitmq/smoke_shovel.py`) runs
+   two `rabbitmq:4.1.0` brokers, the Shovel plugin on the plant, an on-confirm dynamic shovel and
+   a real link cut, for new cases `native-rabbitmq-shovel` (counted at the hub, identical-evidence
+   repeats) and `rabbitmq-in-shovel` (reads the shovel-filled hub queue). Both tutorials have a
+   "Through a shovel" section. Tests 25 (codec, sink suite, source suite + shovel-header and
+   repeat tests); loopback smoke PASS. Shovel cases not run (no Docker); shovel parameters read
+   from the rabbitmq-website and rabbitmq-server v4.1.0 sources on GitHub.
+3. NATS leaf nodes: both NATS adapters gain an optional JetStream `domain` setting (empty =
+   unchanged); prefix, simulator routing and PubAck domain check live once in
+   kyubi-nats-common::domain. NATS in sends every API call under `$JS.<domain>.API.` and keeps one
+   position per domain; NATS out counts a message only when the PubAck names the domain. New cases
+   `native-nats-leaf` and `nats-in-leaf` (nats:2.10.22 hub and leaf, accounts as in the NATS
+   leaf-node docs read from the nats.docs repository) share one fixture whose relay is the only
+   leaf-hub link, so the cut is real. Each NATS tutorial gains "On a leaf node". Tests pass;
+   loopback smoke PASS; leaf cases not run (no Docker). A host firewall may block the
+   container-to-relay path; the out case cuts the link itself (the harness outage is source-only).
+Also removed: two uncompiled byte copies (native-nats/src/wire.rs, native-rabbitmq/src/amqp.rs)
+that the batch 2 rebuild had left behind after their code moved to the shared crates.
 Could not run here: every Docker smoke case (no Docker); nothing against a real MongoDB, NATS,
 RabbitMQ or OpenTelemetry Collector, and no https. Smoke runs needed `USER` set; the whole-repo
 `--build-only` fails here on kyubi-kafka's rdkafka build (missing curl headers), unrelated; each
