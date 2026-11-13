@@ -1,0 +1,6 @@
+image = "mongo:7.0.14"
+deadline_seconds = 90
+command_seconds = 90
+container_port = 27017
+database = "kyubi"
+collection = "evidence"

@@ -1,0 +1,35 @@
+# Loopback MongoDB simulator first; the second case runs a real mongod in Docker.
+# A replayed batch meets its own documents (duplicate _id); they are read back and must be
+# identical, and nothing is stored twice, so a repeated receipt is a failure ("reject").
+[[case]]
+id = "native-mongodb"
+artifact = "{root}/target/debug/native-mongodb{suffix}"
+manifest_command = ["{root}/target/debug/native-mongodb{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mongodb"]]
+simulator_command = ["{root}/target/debug/native-mongodb{suffix}", "--simulate", "127.0.0.1:{port}", "{receipts}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { endpoint = "{endpoint}", database = "kyubi", collection = "evidence", write_concern = "majority", authentication = "none", auth_source = "admin" }
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "reject"
+
+[[case]]
+id = "native-mongodb-server"
+artifact = "{root}/target/debug/native-mongodb{suffix}"
+manifest_command = ["{root}/target/debug/native-mongodb{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+requires_commands = ["docker"]
+image_files = ["connectors/native-mongodb/smoke-broker.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mongodb"], ["cargo", "build", "--locked", "-p", "native-mongodb", "--example", "mongodb_smoke_consumer"]]
+prepare_commands = [["{python}", "{root}/connectors/native-mongodb/smoke_broker.py", "--prepare"]]
+simulator_command = ["{python}", "{root}/connectors/native-mongodb/smoke_broker.py", "{owner}", "{port}", "{receipts}"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "reject"
+settings = { endpoint = "127.0.0.1:{port}", database = "kyubi", collection = "evidence", write_concern = "majority", authentication = "none", auth_source = "admin" }
+
+# The server runs without access control and has no such user: SCRAM must fail as a login failure.
+failure_checks = [{ id = "wrong-login", settings = { authentication = "scram-sha-256", username = "env:KYUBI_SMOKE_USER", password = "env:KYUBI_SMOKE_WRONG_PASSWORD" }, environment = { KYUBI_SMOKE_USER = "kyubi-smoke", KYUBI_SMOKE_WRONG_PASSWORD = "intentionally-wrong-fixture-password" }, expect = "AuthenticationFailed|Authentication failed" }]

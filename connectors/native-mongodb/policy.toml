@@ -1,0 +1,20 @@
+# Bounded protocol I/O for the MongoDB client and its loopback simulator.
+namespace = "mongodb"
+runtime_threads = 2
+# Largest reply message accepted (a find of one document of at most 16 MiB plus framing).
+reply_bytes = 17825792
+# Deepest BSON nesting accepted in a reply.
+bson_depth = 32
+# Connect, handshake, buildInfo and login must finish within this time.
+timeout_ms = 5000
+# Simulator only: announced version, refused version and its limits.
+fixture_version = "7.0.14"
+unsupported_version = "3.4.24"
+simulator_max_bson_bytes = 16777216
+simulator_max_message_bytes = 48000000
+simulator_max_write_batch = 100000
+# Simulator only: a fixture login (never a real account). Like a mongod without access
+# control, the simulator also accepts clients that do not log in.
+simulator_username = "kyubi-fixture"
+simulator_password = "simulator-fixture-password"
+simulator_iterations = 4096

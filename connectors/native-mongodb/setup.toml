@@ -1,0 +1,68 @@
+id = "native-mongodb"
+label = "MongoDB"
+description = "One document per sealed record, keyed by log and sequence; a record counts as sent only after the server confirms the insert with the chosen write concern; plaintext MongoDB, no TLS"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "Server"
+help = "MongoDB host:port of the primary or of a mongos, for example 127.0.0.1:27017; no credentials or scheme"
+required = true
+max_bytes = 256
+default = "127.0.0.1:27017"
+[[fields]]
+id = "database"
+label = "Database"
+help = "Database that holds the collection, for example kyubi"
+required = true
+max_bytes = 64
+default = "kyubi"
+[[fields]]
+id = "collection"
+label = "Collection"
+help = "Collection that receives one document per record, for example evidence"
+required = true
+max_bytes = 120
+default = "evidence"
+[[fields]]
+id = "write_concern"
+label = "Write concern"
+help = "majority waits until most replica set members journaled the insert; 1 waits for the primary's journal only"
+required = true
+max_bytes = 16
+default = "majority"
+[fields.kind]
+type = "choice"
+options = [{value="majority",label="Majority, journaled"},{value="1",label="Primary only, journaled"}]
+[[fields]]
+id = "authentication"
+label = "Authentication"
+help = "How the server checks this client"
+required = true
+max_bytes = 16
+default = "none"
+[fields.kind]
+type = "choice"
+options = [{value="none",label="None"},{value="scram-sha-256",label="SCRAM-SHA-256 username and password"}]
+[[fields]]
+id = "auth_source"
+label = "Authentication database"
+help = "Database that holds the user, usually admin"
+required = true
+max_bytes = 64
+default = "admin"
+[[fields]]
+id = "username"
+label = "Username reference"
+help = "Registered provider:name reference, never an inline username"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "Registered provider:name reference, never an inline password"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"

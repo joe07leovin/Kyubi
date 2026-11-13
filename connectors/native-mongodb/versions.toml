@@ -1,0 +1,8 @@
+# OP_MSG commands (insert with write concern, find) need MongoDB 3.6.0 or later;
+# SCRAM-SHA-256 login needs 4.0.0 or later (an older server refuses the mechanism).
+[[speaks]]
+label = "MongoDB server"
+minimum = "3.6.0"
+[[serves]]
+level = "op-msg-insert"
+shape = "kyubi-evidence-document-v1"
