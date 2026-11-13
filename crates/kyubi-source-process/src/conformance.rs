@@ -5,6 +5,8 @@ pub use kyubi_config::packages::qualification::{
     InstalledFixture, install_candidate, install_native,
 };
 
+mod smoke;
+pub use smoke::qualify_smoke;
 mod installed;
 use crate::{Factory, InvocationPurpose};
 use futures_util::StreamExt;

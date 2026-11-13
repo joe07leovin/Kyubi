@@ -1,0 +1,31 @@
+id = "native-bacnet"
+label = "BACNET read-only source"
+description = "Read-only protocol observations; no device writes or control operations"
+actions = []
+
+[[fields]]
+id = "endpoint"
+label = "Endpoint"
+help = "Reviewed protocol setting; no device write permission"
+required = true
+max_bytes = 4096
+default = "127.0.0.1:47808"
+
+[[fields]]
+id = "points"
+label = "Declared addresses"
+help = "JSON array of protocol addresses; Browse discovers supported points"
+required = true
+max_bytes = 4096
+default = "[\"0:1:85\"]"
+
+[[fields]]
+id = "service"
+label = "Read service"
+help = "Reviewed protocol setting; no device write permission"
+required = true
+max_bytes = 4096
+default = "multiple"
+[fields.kind]
+type = "choice"
+options = [{value="multiple",label="ReadPropertyMultiple"},{value="single",label="ReadProperty"}]

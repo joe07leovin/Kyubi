@@ -1,0 +1,3 @@
+[[speaks]]
+label = "SLMP framing"
+accepted = ["3E-binary"]

@@ -1,0 +1,38 @@
+id = "native-snmp"
+label = "SNMP read-only source"
+description = "Read-only protocol observations; no device writes or control operations"
+actions = []
+
+[[fields]]
+id = "endpoint"
+label = "Endpoint"
+help = "Reviewed protocol setting; no device write permission"
+required = true
+max_bytes = 4096
+default = "127.0.0.1:1161"
+
+[[fields]]
+id = "points"
+label = "Declared addresses"
+help = "JSON array of protocol addresses; Browse discovers supported points"
+required = true
+max_bytes = 4096
+default = "[\"1.3.6.1.2.1.1.3.0\"]"
+
+[[fields]]
+id = "community"
+label = "Community reference"
+help = "Reviewed protocol setting; no device write permission"
+required = true
+max_bytes = 4096
+default = "env:KYUBI_SNMP_COMMUNITY"
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "root"
+label = "Browse OID root"
+help = "Reviewed protocol setting; no device write permission"
+required = true
+max_bytes = 4096
+default = "1.3.6.1.2.1"

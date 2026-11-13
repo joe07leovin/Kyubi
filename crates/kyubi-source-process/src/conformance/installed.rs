@@ -33,6 +33,8 @@ struct Cases {
 struct Case {
     #[serde(default)]
     candidate: Option<PathBuf>,
+    #[serde(default)]
+    fixture_credentials: BTreeMap<String, String>,
     state: PathBuf,
     edge: String,
     definition: SourceDefinition,
@@ -74,7 +76,7 @@ pub async fn qualify_cases(bytes: &[u8]) {
             .unwrap();
         let state = case.state;
         let edge = EdgeId::new(&case.edge).unwrap();
-        let factory = installed_factory(state, edge, policy);
+        let factory = factory_with_credentials(state, edge, policy, case.fixture_credentials);
         let log = LogId::raw(EdgeId::new("source-reference-wal").unwrap());
         let alarms = Arc::new(Alarms);
         let configuration = kyubi_wal::WalConfig::builder(
@@ -202,6 +204,14 @@ pub fn installed_factory(
     edge: EdgeId,
     policy: kyubi_core::configuration::ConfigurationPolicy,
 ) -> Factory {
+    factory_with_credentials(state, edge, policy, BTreeMap::new())
+}
+pub(super) fn factory_with_credentials(
+    state: PathBuf,
+    edge: EdgeId,
+    policy: kyubi_core::configuration::ConfigurationPolicy,
+    fixture_credentials: BTreeMap<String, String>,
+) -> Factory {
     let admission =
         Arc::new(kyubi_process::Admission::new(policy.runtime.max_source_workers).unwrap());
     Factory::new(move |instance, settings, _| {
@@ -212,18 +222,24 @@ pub fn installed_factory(
                 policy.packages,
                 policy.packages.executable_bytes,
             )?;
-            if launch
-                .package
-                .manifest
-                .credentials
-                .iter()
-                .any(|credential| {
-                    settings
-                        .and_then(|draft| draft.values.get(&credential.field))
-                        .is_some_and(|value| !value.is_empty())
-                })
-            {
-                return Err("This reference fixture must not resolve user credentials".into());
+            let mut credentials = kyubi_core::credentials::CredentialValues::new();
+            for field in &launch.package.manifest.credentials {
+                if settings
+                    .and_then(|s| s.values.get(&field.field))
+                    .is_some_and(|r| !r.is_empty())
+                {
+                    let value = fixture_credentials
+                        .get(&field.field)
+                        .ok_or("Fixture credentials must be explicit case data")?;
+                    credentials.insert(
+                        field.field.clone(),
+                        kyubi_core::credentials::SecretValue::new(
+                            value.clone(),
+                            field.value_max_bytes,
+                        )
+                        .map_err(|_| "Invalid fixture credential")?,
+                    );
+                }
             }
             let directory = state
                 .join("adapter-data")
@@ -268,6 +284,7 @@ pub fn installed_factory(
                 },
                 admission.clone(),
             )
+            .map(|host| host.with_credentials(credentials))
             .map_err(|_| "Cannot prepare reference package host".into())
         };
         prepare()

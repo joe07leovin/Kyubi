@@ -1,0 +1,3 @@
+# Immutable amd64 snmpd image, resolved from the public repository descriptor.
+image = "polinux/snmpd@sha256:8906f0a75fff1cda426f2c1ae06b16a7c282fd52164f8fd5b2739ac7f1833be1"
+internal_port = "161/udp"
