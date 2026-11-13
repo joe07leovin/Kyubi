@@ -131,6 +131,13 @@ reading the value back.
     the neutral external reference (system, kind, id) from item 3; a package declares its own
     entity kinds, id formats and field names as data, keeps fields it does not know as raw
     values (never dropped), and reports a changed far-side layout as a proposal, not an error.
+    Field mapping is tested, not assumed (decided 2026-11-13): the shared business suite drives
+    the simulator through each mismatch and states the expected outcome: an unmapped field
+    (kept raw, shown unmapped), a renamed field and a removed field (proposal, old data still
+    readable), a changed type or date / number / unit format (refused for that field with the
+    cause, the record kept), a missing required field, an empty value, a duplicate or
+    reformatted id, two systems disagreeing about one asset (both shown, nothing chosen
+    silently), and a layout change while running. No case may lose a record or guess silently.
     Read-only here; work orders and other writes stay with item 4. Passes a shared business
     suite as copied, with its own loopback simulator. Then a side-lane batch: generic REST/JSON,
     openMAINT (proven against the local server), eMaint, SAP and IBM Maximo (against simulators
