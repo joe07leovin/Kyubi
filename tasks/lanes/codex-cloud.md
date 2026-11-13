@@ -98,3 +98,23 @@ sealed blob keyed by log and position; InfluxDB writes every point at timestamp 
 correct evidence archive and a poor thing to query. A second declared shape with readable
 columns (source time, point, value, quality) beside the evidence would be added, never
 replacing this one.
+
+### Batch 2 — reviewed 2026-11-13 on the laptop: REDO, not merged (branch at 3cc8471)
+Passed here: fmt; clippy on the three new crates and the batch 1 crates it extended; 33 tests
+including the batch 1 sink contracts again; REST in loopback smoke at both depths. Built on
+batch 1 with no copied driver; follows "may repeat, never skips".
+Fixes before merge:
+1. The shared source contract has passed nowhere. `installed_shared_source_contract` fails on
+   Windows for all three: CSV in and SQL in panic at source_qualification.rs:98 (the simulator
+   line is not "READY ..."), REST in panics at :92 with "The filename, directory name, or volume
+   label syntax is incorrect" (os error 123) when starting its simulator. The cloud could not
+   run it (overlay). It must pass on Windows before review continues.
+2. That harness (crates/kyubi-sql-sink/src/source_qualification.rs) is a second way of
+   installing and qualifying a source, and REST in and CSV in now depend on a SQL crate to get
+   it. Use 018's shared helper in kyubi-source-process (rules.md 11); a crate named for SQL
+   sinks should hold nothing a CSV reader needs.
+3. CSV in fails its own smoke case: `native-csv-in` ends "deadline elapsed" at both depths.
+4. Same as batch 1 fix 2: `native-sql-in-postgres` needs a hand-set variable
+   (`env:KYUBI_SQL_IN_USER`), a third name beside the batch 1 ones. Cases must run unaided.
+Not run: the SQL in real-server cases (they depend on 1 and 4; the SQL Server one also on batch
+1 fix 1). Batch 2 cannot merge before batch 1.
