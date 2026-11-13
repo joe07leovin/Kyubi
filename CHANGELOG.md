@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Database table and column names are now a layout a site can replace; TimescaleDB and
+  MariaDB added as data profiles, proven on real servers. QuestDB and ClickHouse sent back.
+  (tasks/lanes/data-and-plant.md)
 - Business systems read through one generic reader, with openMAINT, Tulip, SAP and Maximo as
   data profiles (simulators only; eMaint waits for one transport change).
   (tasks/lanes/messaging-and-business.md)

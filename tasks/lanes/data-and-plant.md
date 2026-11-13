@@ -403,3 +403,11 @@ Merged origin/main 6de865c into adapters/open-databases-out; BUILT, caught up. K
 Checks: format, all-target clippy -D warnings and adapter_agnostic PASS. All nine destinations PASS native replay/readable checks with both layouts (18 cases); all four profiles additionally PASS packaged-entry runtime checks with both layouts (8 cases). Real pinned TimescaleDB, MariaDB, QuestDB and ClickHouse PASS both layouts (8 cases), including independent point/time query 21/22/23 and unchanged logical count after reconnect/replay.
 Remaining qualification limits: the five installed_sink_shared_contract tests stop at overlay UnsafeStorage. The three data_profiles_contract targets stop in main's unchanged kyubi-config/src/packages/qualification.rs rejects_dropped_shape helper: it copies only the executable into the upgrade candidate and omits inventoried profile.toml, so review returns NotFound before shape admission. All six data-profile replay/blocked targets pass with real installed packages. No shared suite edit or alternate host was used to hide either limitation. SQL Server's pinned image remains unavailable (Forbidden on its earlier pull); real SQL Server and Windows/laptop host smoke remain unproved here.
 Scoped Rust totals: 45 passed, 8 failed, 0 ignored; the eight failures are the five WAL-storage refusals and three dropped-shape fixture failures above. The branch's earlier smoke change forwarded declared fixture credential environment to native metadata/preflight; main's runner is retained in full.
+
+## Laptop re-check 2026-11-13 23:30, `adapters/open-databases-out` 1cfabbb: MERGED without QuestDB and ClickHouse
+Real servers in Docker, short and deep: TimescaleDB, MariaDB, PostgreSQL, MySQL, SQL Server
+and InfluxDB PASS. Layouts as data are in for all of them and for the webhook.
+Left out of main (their two `connectors/` folders and tutorials are not merged; the code
+they use stays): QuestDB (item 1 above) and ClickHouse, which failed "deadline elapsed" on
+the real server in two separate runs, the second with memory to spare. Fix both on the
+branch against the real servers, then say so; they are re-checked and added then.

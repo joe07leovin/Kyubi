@@ -110,6 +110,13 @@ reading the value back.
   simulator built from public documentation; a SAP version its vendor is retiring is shown as
   such. Read-only. Not proven on a real system. eMaint is described but cannot read yet (it
   needs a read that carries a body in the shared transport)
+- Database layouts as data, and two more databases (merged 2026-11-13): the readable row's
+  table and column names are a layout file a site can replace (its own names, fewer columns,
+  a timestamp column), refused with its cause when it drops the evidence reference; the same
+  file names the webhook's JSON fields and InfluxDB's fields and tags. TimescaleDB and
+  MariaDB are profiles (data only) over the PostgreSQL and MySQL destinations, each proven
+  against its real server in Docker. QuestDB and ClickHouse are built but fail against their
+  real servers and are not on main yet
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
@@ -488,7 +495,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
   EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
 - In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT · ERPNext · Odoo (item 3)
-- Out: MQTT JSON ✅ · Sparkplug B ✅ · PostgreSQL ✅ · MySQL ✅ · SQL Server ✅ · InfluxDB ✅ · webhook ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
+- Out: MQTT JSON ✅ · Sparkplug B ✅ · PostgreSQL ✅ · TimescaleDB ✅ · MySQL ✅ · MariaDB ✅ · SQL Server ✅ · InfluxDB ✅ · webhook ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
 - Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
   - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·
     IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider
