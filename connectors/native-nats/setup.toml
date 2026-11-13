@@ -22,6 +22,12 @@ help = "Optional stream name; the server refuses a message that would land in an
 required = false
 max_bytes = 256
 [[fields]]
+id = "domain"
+label = "JetStream domain"
+help = "Optional; leave empty for the connected server's own JetStream. On a leaf node, the domain of the server whose stream captures the subject, for example hub; only a confirmation from a stream in that domain counts"
+required = false
+max_bytes = 64
+[[fields]]
 id = "authentication"
 label = "Authentication"
 help = "How the server checks this client"

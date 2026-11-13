@@ -1,13 +1,18 @@
 //! NATS JetStream destination: each sealed envelope is one JetStream publish, and a
 //! batch counts as sent only after the stream's own acknowledgement for every message.
 //! The NATS client protocol subset (INFO, CONNECT, PING/PONG, SUB, HPUB, MSG/HMSG) is
-//! the shared NATS client; the loopback simulator speaks the same subset.
+//! the shared NATS client; the loopback simulator speaks the same subset. With a
+//! JetStream domain set (a stream behind a leaf node) only an acknowledgement from a
+//! stream in that domain counts; the publish itself is an ordinary one at the leaf.
 use async_trait::async_trait;
 use kyubi_core::{
     Envelope, LogId, Record, SeqId, adapter::*, adapter_sink::*, adapter_versions::*,
     connection_setup::*, credentials::CredentialValues,
 };
-use kyubi_nats_common::client::{self, Auth, AuthError, ConnectError, Connection, Incoming};
+use kyubi_nats_common::{
+    client::{self, Auth, AuthError, ConnectError, Connection, Incoming},
+    domain::Domain,
+};
 use kyubi_sink_process::{Error, server::Backend};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, sync::atomic::AtomicBool};
 use tokio::{
@@ -18,7 +23,7 @@ use tokio::{
 
 mod simulator;
 pub use kyubi_nats_common::wire;
-pub use simulator::simulate;
+pub use simulator::{simulate, simulate_in};
 
 /// Package-owned protocol bounds and simulator fixture values.
 #[derive(serde::Deserialize)]
@@ -134,6 +139,11 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
             "Expected stream must be a stream name without dots, wildcards or spaces".into(),
         ));
     }
+    if Domain::parse(value(settings, "domain")).is_none() {
+        return Err(Error::Detail(
+            "JetStream domain must be empty or one name without dots, wildcards or spaces".into(),
+        ));
+    }
     if !Auth::consistent(value(settings, "authentication"), |name| {
         !value(settings, name).is_empty()
     }) {
@@ -151,6 +161,9 @@ struct PubAck {
     stream: String,
     #[serde(default)]
     seq: u64,
+    /// JetStream domain of the storing server; empty when it has none.
+    #[serde(default)]
+    domain: String,
     error: Option<ApiError>,
 }
 #[derive(serde::Deserialize)]
@@ -174,6 +187,7 @@ struct Session {
     log: LogId,
     subject: String,
     stream: Option<String>,
+    domain: Domain,
     next_reply: u64,
     max_payload: usize,
     header_bytes: usize,
@@ -266,6 +280,13 @@ impl Session {
             return Err(format!(
                 "Message {}:{seq} was stored in another stream",
                 self.log
+            ));
+        }
+        if !self.domain.confirms(&ack.domain) {
+            return Err(format!(
+                "Message {}:{seq} was stored outside JetStream domain {}",
+                self.log,
+                self.domain.name().unwrap_or_default()
             ));
         }
         Ok(())
@@ -407,6 +428,7 @@ impl Native {
             stream: Some(value(settings, "stream"))
                 .filter(|stream| !stream.is_empty())
                 .map(str::to_owned),
+            domain: Domain::parse(value(settings, "domain")).ok_or(Error::Protocol)?,
             next_reply: 0,
             header_bytes: policy.header_bytes.get(),
         };
@@ -506,15 +528,22 @@ pub async fn run(args: &[String]) -> Result<(), String> {
             .await
             .map_err(|e| e.to_string())?;
         let receipts = PathBuf::from(args.get(2).ok_or("Missing receipts path")?);
+        // Optional: answer as a stream in this JetStream domain (a hub behind a leaf).
+        let domain = Domain::parse(args.get(3).map(String::as_str).unwrap_or(""))
+            .ok_or("Invalid JetStream domain")?;
+        if args.len() > 4 {
+            return Err("Unexpected simulator arguments".into());
+        }
         println!(
             "READY {}",
             listener.local_addr().map_err(|e| e.to_string())?
         );
-        return simulate(
+        return simulate_in(
             listener,
             receipts,
             Arc::new(AtomicBool::new(true)),
             policy()?.fixture_version,
+            domain,
         )
         .await;
     }

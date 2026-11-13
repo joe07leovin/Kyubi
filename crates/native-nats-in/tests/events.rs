@@ -1,7 +1,8 @@
 //! Package-level behaviour against the loopback JetStream simulator: exact bytes and
 //! stored time, encoding fallback, the read position stored only on the next read,
 //! replay after a restart (repeats allowed, nothing skipped), retention as overflow,
-//! a lost connection reported once and resumed, and refusals.
+//! a lost connection reported once and resumed, a stream in another JetStream domain
+//! (behind a leaf node), and refusals.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use kyubi_core::{
     GapCause,
@@ -9,6 +10,7 @@ use kyubi_core::{
     connection_setup::SetupDraft,
     operations::LinkState,
 };
+use kyubi_nats_common::domain::Domain;
 use kyubi_source_process::server::{Backend, RequestContext};
 use native_nats_in::{Native, channel, simulator::Simulator};
 use std::{num::NonZeroUsize, path::Path, time::Duration};
@@ -46,12 +48,15 @@ async fn server(retained: usize) -> (Simulator, String) {
     (simulator, endpoint)
 }
 async fn open(native: &mut Native, endpoint: &str, stream: &str) -> SourceResult {
+    open_with(native, draft(endpoint, stream)).await
+}
+async fn open_with(native: &mut Native, settings: SetupDraft) -> SourceResult {
     native
         .handle(
             SourceOperation::Open {
                 connection: "nats-in".into(),
                 purpose: SourcePurpose::Collect,
-                settings: draft(endpoint, stream),
+                settings,
                 channels: vec![channel(A, "utf8").unwrap(), channel(B, "json").unwrap()],
             },
             ctx(),
@@ -151,7 +156,7 @@ async fn messages_are_kept_exactly_with_their_stored_time() {
     close(&mut native).await;
     assert_eq!(sim.acknowledgements(), 0, "nothing is acknowledged");
     assert_eq!(
-        sim.consumers(),
+        consumers_after_close(&sim).await,
         0,
         "the session's consumer is removed on close"
     );
@@ -431,4 +436,118 @@ async fn discovery_lists_the_stream_subjects() {
     assert!(complete);
     let subjects: Vec<_> = channels.iter().map(|c| c.address.as_str()).collect();
     assert_eq!(subjects, vec![A, B]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_in_another_domain_is_read_through_its_prefix_only() {
+    let policy = native_nats_in::policy().unwrap();
+    let sim = Simulator::new_in(
+        "plant",
+        &["plant.>".to_owned()],
+        1000,
+        Domain::parse("hub").unwrap(),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = listener.local_addr().unwrap().to_string();
+    let serving = sim.clone();
+    tokio::spawn(async move {
+        serving
+            .serve(listener, &policy, policy.fixture_version.clone())
+            .await
+    });
+    let data = tempfile::tempdir().unwrap();
+    sim.append(A, b"1");
+    sim.append(B, b"2");
+    let in_domain = |domain: &str| {
+        let mut settings = draft(&endpoint, "plant");
+        settings.values.insert("domain".into(), domain.into());
+        settings
+    };
+    // An invalid domain name is refused before anything is sent.
+    assert!(matches!(
+        native_from(&data)
+            .handle(
+                SourceOperation::Validate {
+                    settings: in_domain("a.b")
+                },
+                ctx()
+            )
+            .await,
+        SourceResult::Failed {
+            reason: SourceFailure::Configuration
+        }
+    ));
+    // Without the domain the leaf's own JetStream answers nothing for this stream.
+    for domain in ["", "leaf"] {
+        let mut native = native_from(&data);
+        assert!(
+            matches!(
+                open_with(&mut native, in_domain(domain)).await,
+                SourceResult::Failed {
+                    reason: SourceFailure::Unreachable
+                }
+            ),
+            "{domain}"
+        );
+    }
+    let mut native = native_from(&data);
+    assert!(matches!(
+        open_with(&mut native, in_domain("hub")).await,
+        SourceResult::Opened {
+            link: LinkState::Up
+        }
+    ));
+    let first = payloads(&events(&mut native, 2).await);
+    assert_eq!(
+        first,
+        vec![(A.to_owned(), b"1".to_vec()), (B.to_owned(), b"2".to_vec())]
+    );
+    sim.append(A, b"3");
+    // The next read hands the first batch over; the position is kept per domain.
+    assert_eq!(
+        payloads(&events(&mut native, 1).await),
+        vec![(A.to_owned(), b"3".to_vec())]
+    );
+    let positions = kyubi_source_position::Positions::new(data.path(), 64);
+    assert_eq!(
+        positions
+            .load("native-nats-in/domain/hub/stream/plant")
+            .unwrap()
+            .as_deref(),
+        Some("2")
+    );
+    assert_eq!(
+        stored(data.path()),
+        None,
+        "the local stream's position is separate"
+    );
+    close(&mut native).await;
+    // A restart replays after the stored position: "3" repeats, nothing is skipped.
+    let mut native = native_from(&data);
+    open_with(&mut native, in_domain("hub")).await;
+    assert_eq!(
+        payloads(&events(&mut native, 1).await),
+        vec![(A.to_owned(), b"3".to_vec())]
+    );
+    close(&mut native).await;
+    assert_eq!(sim.acknowledgements(), 0, "nothing is acknowledged");
+    assert_eq!(consumers_after_close(&sim).await, 0);
+}
+
+/// The close sends a consumer delete; give the simulator a moment to process it
+/// (the package bounds its own wait for the reply, so a busy test host can see
+/// the reply arrive after close returned).
+async fn consumers_after_close(sim: &Simulator) -> usize {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        let count = sim.consumers();
+        if count == 0 || tokio::time::Instant::now() >= deadline {
+            return count;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+fn native_from(data: &tempfile::TempDir) -> Native {
+    Native::new(data.path().into())
 }

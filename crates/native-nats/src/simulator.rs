@@ -1,10 +1,15 @@
 //! Loopback NATS server subset acting as one JetStream stream. Confirmations are
 //! withheld while `available` is false; a receipt line is written and synced before
 //! the acknowledgement is sent, and a repeated Nats-Msg-Id is acknowledged as a
-//! duplicate without a second receipt, as JetStream does. Framing and routing are the
-//! shared NATS server loop; only the stream's store rules live here.
+//! duplicate without a second receipt, as JetStream does. With a JetStream domain the
+//! stream answers as one in that domain behind a leaf node: acknowledgements name the
+//! domain. Framing, routing and the acknowledgement shape are shared with the other
+//! NATS simulator; only the stream's store rules live here.
 use crate::{delivery, policy, wire};
-use kyubi_nats_common::server::{self, Outgoing, Published};
+use kyubi_nats_common::{
+    domain::Domain,
+    server::{self, Outgoing, Published},
+};
 use std::{
     collections::HashMap,
     io::Write,
@@ -19,6 +24,7 @@ use tokio::{net::TcpListener, sync::Mutex, time::Duration};
 struct Stream {
     name: String,
     subject: String,
+    domain: Domain,
     last: u64,
     ids: HashMap<String, u64>,
     receipts: PathBuf,
@@ -39,7 +45,7 @@ impl Stream {
         }
         let id = headers.and_then(|block| wire::header(block, "Nats-Msg-Id"));
         if let Some(seq) = id.and_then(|id| self.ids.get(id)) {
-            return serde_json::json!({"stream":self.name,"seq":seq,"duplicate":true});
+            return self.domain.acknowledgement(&self.name, *seq, true);
         }
         let Ok(envelope) = kyubi_core::Envelope::decode(payload) else {
             return refuse(400, 10000, "message is not a sealed envelope");
@@ -61,7 +67,7 @@ impl Stream {
         if let Some(id) = id {
             self.ids.insert(id.to_owned(), self.last);
         }
-        serde_json::json!({"stream":self.name,"seq":self.last})
+        self.domain.acknowledgement(&self.name, self.last, false)
     }
 }
 
@@ -96,11 +102,23 @@ pub async fn simulate(
     available: Arc<AtomicBool>,
     version: String,
 ) -> Result<(), String> {
+    simulate_in(listener, receipts, available, version, Domain::local()).await
+}
+
+/// As `simulate`, answering as a stream in JetStream `domain`.
+pub async fn simulate_in(
+    listener: TcpListener,
+    receipts: PathBuf,
+    available: Arc<AtomicBool>,
+    version: String,
+    domain: Domain,
+) -> Result<(), String> {
     let policy = policy()?;
     let max_payload = policy.simulator_max_payload.get();
     let stream = Store(Mutex::new(Stream {
         name: policy.simulator_stream.clone(),
         subject: policy.simulator_subject.clone(),
+        domain,
         last: 0,
         ids: HashMap::new(),
         receipts,

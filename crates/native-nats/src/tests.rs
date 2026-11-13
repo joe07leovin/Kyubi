@@ -14,15 +14,23 @@ fn draft(endpoint: &str) -> SetupDraft {
 }
 
 async fn simulator(available: bool) -> (String, Arc<AtomicBool>, tempfile::TempDir) {
+    simulator_in(available, "").await
+}
+
+async fn simulator_in(
+    available: bool,
+    domain: &str,
+) -> (String, Arc<AtomicBool>, tempfile::TempDir) {
     let directory = tempfile::tempdir().unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = listener.local_addr().unwrap().to_string();
     let available = Arc::new(AtomicBool::new(available));
-    tokio::spawn(simulate(
+    tokio::spawn(simulate_in(
         listener,
         directory.path().join("receipts.jsonl"),
         available.clone(),
         policy().unwrap().fixture_version,
+        kyubi_nats_common::domain::Domain::parse(domain).unwrap(),
     ));
     (endpoint, available, directory)
 }
@@ -56,6 +64,11 @@ async fn settings_are_checked_before_connect() {
     let mut stream = draft("127.0.0.1:4222");
     stream.values.insert("stream".into(), "a.b".into());
     assert!(native.validate(stream).await.is_err());
+    for (domain, valid) in [("", true), ("hub", true), ("a.b", false), ("hub*", false)] {
+        let mut settings = draft("127.0.0.1:4222");
+        settings.values.insert("domain".into(), domain.into());
+        assert_eq!(native.validate(settings).await.is_ok(), valid, "{domain}");
+    }
     let mut password = draft("127.0.0.1:4222");
     password
         .values
@@ -208,4 +221,58 @@ async fn servers_without_jetstream_or_with_tls_are_refused() {
         assert!(error.contains(expected), "{error}");
         server.abort();
     }
+}
+
+#[tokio::test]
+async fn behind_a_leaf_only_a_store_in_the_configured_domain_counts() {
+    let log = sample_log();
+    let chain = sealed_chain(&log, 3);
+    let (endpoint, _, directory) = simulator_in(true, "hub").await;
+    let with = |domain: &str| {
+        let mut settings = draft(&endpoint);
+        settings.values.insert("stream".into(), "evidence".into());
+        settings.values.insert("domain".into(), domain.into());
+        settings
+    };
+    let mut native = Native::default();
+    // Another domain: the store happened, but not where the operator asked.
+    native
+        .open(log.clone(), with("leaf"), vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    let error = native.deliver(chain[..1].to_vec()).await.unwrap_err();
+    assert!(
+        error.to_string().contains("outside JetStream domain leaf"),
+        "{error}"
+    );
+    // The configured domain: confirmed; the replay of the first message is a duplicate.
+    native
+        .open(log.clone(), with("hub"), vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    assert_eq!(native.deliver(chain.clone()).await.unwrap().get(), 3);
+    // No domain configured: today's behaviour, any store counts.
+    native
+        .open(log.clone(), with(""), vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    assert_eq!(native.deliver(chain.clone()).await.unwrap().get(), 3);
+    assert_eq!(receipts(&directory), vec![1, 2, 3]);
+
+    // A domain configured against a server without one is refused, never confirmed.
+    let (local, _, local_receipts) = simulator(true).await;
+    let mut settings = draft(&local);
+    settings.values.insert("domain".into(), "hub".into());
+    native
+        .open(log, settings, vec![], CredentialValues::new())
+        .await
+        .unwrap();
+    let error = native.deliver(chain).await.unwrap_err();
+    assert!(
+        error.to_string().contains("outside JetStream domain hub"),
+        "{error}"
+    );
+    native.close().await.unwrap();
+    // The local stream stored the first message before its acknowledgement was refused.
+    assert_eq!(receipts(&local_receipts), vec![1]);
 }

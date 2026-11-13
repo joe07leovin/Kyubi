@@ -2,14 +2,17 @@
 //! answering stream info, ephemeral consumer create/delete and `CONSUMER.MSG.NEXT`
 //! pulls. Framing and routing are the shared NATS server loop. It refuses any consumer
 //! that would expect acknowledgements and counts every `$JS.ACK` it receives, so tests
-//! can prove the package acknowledges nothing. Also the fixture publisher for a real
-//! server (`--publish`).
+//! can prove the package acknowledges nothing. In a JetStream domain it stands for a
+//! stream behind a leaf node: only `$JS.<domain>.API.` reaches it (the plain prefix
+//! finds no responder) and deliveries carry the acknowledgement subject with domain and
+//! account. Also the fixture publisher for a real server (`--publish`).
 use crate::{
     Policy,
     jetstream::{Fault, JetStream},
 };
 use kyubi_nats_common::{
     client::{self, Auth},
+    domain::{Api, Domain},
     server::{self, Outgoing, Published},
     wire,
 };
@@ -33,6 +36,7 @@ struct Consumer {
 }
 struct State {
     stream: String,
+    domain: Domain,
     capture: Vec<String>,
     messages: VecDeque<Stored>,
     last: u64,
@@ -119,6 +123,17 @@ impl State {
     fn take(&mut self, consumer: &str, batch: usize) -> Option<Vec<Outgoing>> {
         let first = self.first();
         let stream = self.stream.clone();
+        // Plain form as 2.10 servers send it; with a domain the longer form with domain
+        // and account that newer servers send.
+        let prefix = match self.domain.name() {
+            Some(domain) => format!("$JS.ACK.{domain}.SIMACCOUNT.{stream}.{consumer}"),
+            None => format!("$JS.ACK.{stream}.{consumer}"),
+        };
+        let suffix = if self.domain.name().is_some() {
+            ".sim"
+        } else {
+            ""
+        };
         let consumer_state = self.consumers.get_mut(consumer)?;
         // Messages removed by limits before delivery are passed over, as JetStream does.
         consumer_state.next = consumer_state.next.max(first);
@@ -144,7 +159,7 @@ impl State {
                 route: String::new(),
                 subject: message.subject.clone(),
                 reply: Some(format!(
-                    "$JS.ACK.{stream}.{consumer}.1.{}.{}.{}.0",
+                    "{prefix}.1.{}.{}.{}.0{suffix}",
                     message.sequence, consumer_state.delivered, message.time_ns
                 )),
                 headers: None,
@@ -175,9 +190,14 @@ impl Simulator {
     /// A stream named `stream` keeping messages whose subject matches `capture`, at most
     /// `retained` of them (the oldest are deleted, like a limits policy).
     pub fn new(stream: &str, capture: &[String], retained: usize) -> Self {
+        Self::new_in(stream, capture, retained, Domain::local())
+    }
+    /// As `new`, for a stream in JetStream `domain` reached through a leaf node.
+    pub fn new_in(stream: &str, capture: &[String], retained: usize, domain: Domain) -> Self {
         Self {
             state: Arc::new(Mutex::new(State {
                 stream: stream.into(),
+                domain,
                 capture: capture.to_vec(),
                 messages: VecDeque::new(),
                 last: 0,
@@ -315,18 +335,28 @@ impl server::Handler for Simulator {
             self.lock().acknowledgements += 1;
             return Vec::new();
         }
-        let Some(api) = subject.strip_prefix("$JS.API.") else {
-            let stored = self.append(&subject, &payload);
-            let stream = self.lock().stream.clone();
-            return reply
-                .map(|reply| match stored {
-                    Some(seq) => {
-                        Outgoing::json(&reply, &serde_json::json!({"stream": stream, "seq": seq}))
-                    }
-                    None => Outgoing::status(&reply, 503, ""),
-                })
-                .into_iter()
-                .collect();
+        let domain = self.lock().domain.clone();
+        let api = match domain.route(&subject) {
+            Api::Request(api) => api,
+            Api::Unanswered => {
+                return reply
+                    .map(|reply| Outgoing::status(&reply, 503, ""))
+                    .into_iter()
+                    .collect();
+            }
+            Api::Message => {
+                let stored = self.append(&subject, &payload);
+                let stream = self.lock().stream.clone();
+                return reply
+                    .map(|reply| match stored {
+                        Some(seq) => {
+                            Outgoing::json(&reply, &domain.acknowledgement(&stream, seq, false))
+                        }
+                        None => Outgoing::status(&reply, 503, ""),
+                    })
+                    .into_iter()
+                    .collect();
+            }
         };
         let Some(reply) = reply else {
             return Vec::new();
@@ -387,7 +417,8 @@ pub async fn publish(endpoint: &str, policy: &Policy, deadline: Duration) -> Res
                 .login(&Auth::None, "kyubi-fixture-publisher", limits)
                 .await
                 .map_err(|e| e.to_string())?;
-            let mut stream = JetStream::new(connection, &policy.simulator_stream, wait);
+            let mut stream =
+                JetStream::new(connection, &policy.simulator_stream, Domain::local(), wait);
             stream
                 .create(&policy.simulator_capture)
                 .await

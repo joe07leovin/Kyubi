@@ -1,0 +1,13 @@
+# Hub and leaf NATS servers for the leaf node smoke cases of both NATS packages.
+image = "nats:2.10.22"
+deadline_seconds = 60
+command_seconds = 90
+poll_seconds = 0.2
+client_port = 4222
+leaf_port = 7422
+hub_domain = "hub"
+leaf_domain = "leaf"
+# Destination case only: the fixture cuts the leaf link itself once this many records
+# reached the hub stream, keeps it cut this long, then restores it.
+cut_after_receipts = 5
+cut_seconds = 4

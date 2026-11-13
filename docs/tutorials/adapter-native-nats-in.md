@@ -65,13 +65,43 @@ python3 tools/build_setup.py --docker -- python3 tools/smoke/run.py --no-build -
 
 Expect `PASS nats-in-server/short` and `PASS nats-in-server/deep`.
 
+## On a leaf node
+
+Many plants run a small NATS server on site that joins a central server outward as
+a *leaf node*, like a branch office that forwards the post to head office. Each
+server can keep its own JetStream, told apart by a *domain* name (for example
+`leaf` on site and `hub` in the centre).
+
+To read a stream that lives at the hub while Kyubi connects to the plant's server,
+set **Server** to the plant server, **Stream** to the hub stream's name and
+**JetStream domain** to the hub's domain, `hub`. Leave the domain empty for a stream
+on the server you connect to. Each domain keeps its own read position, so the same
+stream name in another domain is read from its own start.
+
+While the leaf link is down the hub does not answer: the source link shows as down,
+one disconnected gap is recorded per channel, and reading resumes from the stored
+position when the link is back. It may repeat after a crash, it never skips.
+
+The deeper check runs a hub and a leaf (`nats:2.10.22`, Docker needed), cuts the
+link between them during the run and restores it:
+
+```text
+python3 tools/build_setup.py --docker -- python3 tools/smoke/run.py --no-build --case nats-in-leaf
+```
+
+Expect `PASS nats-in-leaf/short` and `PASS nats-in-leaf/deep`.
+
 ## When something goes wrong
 
 - A stream that does not exist is refused when the connection opens, with
   `source configuration error`; Kyubi never creates streams. Check the `Stream`
   setting and that each channel subject is one the stream keeps.
 - A wildcard subject (`*`, `>`), a server address with a user name or scheme, or a
-  stream name with a dot is refused as a configuration error.
+  stream name or JetStream domain with a dot is refused as a configuration error.
+- On a leaf node without the JetStream domain, the plant server's own JetStream
+  answers that it has no such stream (`source configuration error`). With a domain
+  no server has, nobody answers and the source stays down as unreachable. Check the
+  domain name of the server the stream lives on.
 - A server older than 2.10.0 is refused with the version it announced and the
   accepted range. A server that requires TLS or has JetStream switched off is refused
   as unsupported; wrong credentials stop the source with an authentication failure.

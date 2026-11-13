@@ -16,6 +16,12 @@ help = "Name of an existing JetStream stream; Kyubi never creates or changes it.
 required = true
 max_bytes = 256
 [[fields]]
+id = "domain"
+label = "JetStream domain"
+help = "Optional; leave empty for the connected server's own JetStream. On a leaf node, the domain of the server the stream lives on, for example hub"
+required = false
+max_bytes = 64
+[[fields]]
 id = "authentication"
 label = "Authentication"
 help = "How the server checks this client"

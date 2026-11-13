@@ -30,3 +30,26 @@ duplicates = "identical-evidence"
 settings = { endpoint = "127.0.0.1:{port}", subject = "evidence", stream = "evidence", authentication = "none" }
 
 failure_checks = [{ id = "missing-stream", settings = { subject = "missing-evidence" }, expect = "[Nn]o responders|stream" }]
+
+# On a leaf node: a hub and a leaf NATS server, each with JetStream in its own domain
+# (fixture shared with the source package's leaf case). Kyubi publishes at the leaf; the
+# stream lives at the hub and an independent reader counts the records there. The fixture
+# cuts the leaf link once records reached the hub and restores it: nothing may be missing,
+# and a replay is either recognised by its message id or stored as an identical copy.
+[[case]]
+id = "native-nats-leaf"
+artifact = "{root}/target/debug/native-nats{suffix}"
+manifest_command = ["{root}/target/debug/native-nats{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+requires_commands = ["docker"]
+image_files = ["connectors/native-nats-in/smoke-leaf.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-nats"], ["cargo", "build", "--locked", "-p", "native-nats", "--example", "nats_smoke_consumer"]]
+prepare_commands = [["{python}", "{root}/connectors/native-nats-in/smoke_leaf.py", "--prepare"]]
+simulator_command = ["{python}", "{root}/connectors/native-nats-in/smoke_leaf.py", "out", "{owner}", "{port}", "{receipts}"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/connectors/native-nats-in/smoke_leaf.py", "--cleanup", "{owner}"]]
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "identical-evidence"
+settings = { endpoint = "127.0.0.1:{port}", subject = "evidence", stream = "evidence", domain = "hub", authentication = "none" }

@@ -1,8 +1,11 @@
 //! The JetStream API subset this package uses on top of the shared NATS connection:
 //! stream info, an ephemeral pull consumer with `ack_policy: none`, pulls, and the
-//! consumer's removal. Nothing here ever publishes to a `$JS.ACK` subject.
+//! consumer's removal. Nothing here ever publishes to a `$JS.ACK` subject. Every API
+//! subject carries the configured JetStream domain's prefix (`$JS.<domain>.API.` for a
+//! stream behind a leaf node).
 use kyubi_nats_common::{
     client::{Connection, Incoming},
+    domain::Domain,
     wire,
 };
 use std::collections::VecDeque;
@@ -46,17 +49,18 @@ pub struct Delivery {
 }
 
 /// Parsed `$JS.ACK` reply subject of a delivered message: stream, consumer, stream
-/// sequence and stored time. Both the plain (9 tokens) and the domain form (12 tokens).
+/// sequence and stored time. Both the plain form (9 tokens) and the form with domain and
+/// account (11 tokens or more; later tokens may be added at the end).
 pub fn acknowledgement(reply: &str) -> Option<(&str, &str, u64, u64)> {
     let tokens: Vec<&str> = reply.split('.').collect();
     if tokens.first() != Some(&"$JS") || tokens.get(1) != Some(&"ACK") {
         return None;
     }
     // $JS.ACK.<stream>.<consumer>.<delivered>.<sseq>.<cseq>.<ts>.<pending>
-    // $JS.ACK.<domain>.<account>.<stream>.<consumer>.<delivered>.<sseq>.<cseq>.<ts>.<pending>.<token>
+    // $JS.ACK.<domain>.<account>.<stream>.<consumer>.<delivered>.<sseq>.<cseq>.<ts>.<pending>[.<token>...]
     let at = match tokens.len() {
         9 => 2,
-        12.. => 4,
+        11.. => 4,
         _ => return None,
     };
     Some((
@@ -102,16 +106,19 @@ impl Bounds {
 pub struct JetStream {
     connection: Connection,
     stream: String,
+    domain: Domain,
     next_index: u64,
     wait: Duration,
     backlog: VecDeque<Event>,
 }
 impl JetStream {
-    /// Wrap a logged-in connection for `stream`; `wait` bounds API answers and one frame.
-    pub fn new(connection: Connection, stream: &str, wait: Duration) -> Self {
+    /// Wrap a logged-in connection for `stream` in JetStream `domain`; `wait` bounds API
+    /// answers and one frame.
+    pub fn new(connection: Connection, stream: &str, domain: Domain, wait: Duration) -> Self {
         Self {
             connection,
             stream: stream.into(),
+            domain,
             next_index: 0,
             wait,
             backlog: VecDeque::new(),
@@ -179,11 +186,7 @@ impl JetStream {
         self.next_index += 1;
         let index = self.next_index;
         self.connection
-            .request(
-                &format!("$JS.API.{api}"),
-                index,
-                body.to_string().as_bytes(),
-            )
+            .request(&self.domain.api(api), index, body.to_string().as_bytes())
             .await?;
         let deadline = Instant::now() + self.wait;
         loop {
@@ -314,7 +317,9 @@ impl JetStream {
         });
         self.connection
             .request(
-                &format!("$JS.API.CONSUMER.MSG.NEXT.{}.{consumer}", self.stream),
+                &self
+                    .domain
+                    .api(&format!("CONSUMER.MSG.NEXT.{}.{consumer}", self.stream)),
                 self.next_index,
                 body.to_string().as_bytes(),
             )
@@ -403,6 +408,15 @@ mod tests {
             acknowledgement("$JS.ACK.hub.ACC.plant.C1.1.42.7.1700000000123456789.3.r4nd"),
             Some(("plant", "C1", 42, 1_700_000_000_123_456_789))
         );
+        assert_eq!(
+            acknowledgement("$JS.ACK._.ACC.plant.C1.1.42.7.1700000000123456789.3"),
+            Some(("plant", "C1", 42, 1_700_000_000_123_456_789))
+        );
+        assert_eq!(
+            acknowledgement("$JS.ACK.hub.ACC.plant.C1.1.42.7.1700000000123456789.3.r4nd.x"),
+            Some(("plant", "C1", 42, 1_700_000_000_123_456_789))
+        );
+        assert_eq!(acknowledgement("$JS.ACK.hub.plant.C1.1.42.7.17.3"), None);
         assert_eq!(acknowledgement("$JS.ACK.plant.C1.1.x.7.1.3"), None);
         assert_eq!(acknowledgement("_INBOX.a.1"), None);
         let empty = Bounds {

@@ -8,31 +8,21 @@ Run: smoke_broker.py --prepare | OWNER PORT PACKAGE_BINARY
 """
 from pathlib import Path
 import json
-import socket
 import subprocess
 import sys
-import threading
-import time
 import tomllib
+
+import smoke_fixture
 
 POLICY = tomllib.loads(Path(__file__).with_name('smoke-broker.toml').read_text())
 
 
 def run(*args, check=True):
-    result = subprocess.run(list(args), capture_output=True, text=True, timeout=POLICY['command_seconds'])
-    if check and result.returncode:
-        print(result.stdout + result.stderr, file=sys.stderr, flush=True)
-        raise RuntimeError(f'{args[0]} {args[1]} exited {result.returncode}')
-    return result
+    return smoke_fixture.run(POLICY['command_seconds'], *args, check=check)
 
 
 if sys.argv[1:] == ['--prepare']:
-    inspected = subprocess.run(['docker', 'image', 'inspect', POLICY['image']], capture_output=True)
-    if inspected.returncode:
-        print('Pulling server image before readiness timing: ' + POLICY['image'], flush=True)
-        raise SystemExit(subprocess.run(['docker', 'pull', POLICY['image']]).returncode)
-    print('Server image is available: ' + POLICY['image'], flush=True)
-    raise SystemExit(0)
+    smoke_fixture.prepare(POLICY['image'])
 
 owner, port, publisher = sys.argv[1:]
 inspected = run('docker', 'container', 'inspect', owner, check=False)
@@ -49,32 +39,6 @@ else:
 mapped = int(run('docker', 'port', owner, f"{POLICY['container_port']}/tcp").stdout.split()[0].rsplit(':', 1)[1])
 
 
-def pump(source, target):
-    try:
-        while data := source.recv(65536):
-            target.sendall(data)
-    except OSError:
-        pass
-    finally:
-        for end in (source, target):
-            try:
-                end.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-
-
-def relay(listener):
-    while True:
-        client, _ = listener.accept()
-        try:
-            upstream = socket.create_connection(('127.0.0.1', mapped), timeout=POLICY['command_seconds'])
-            upstream.settimeout(None)
-        except OSError:
-            client.close()
-            continue
-        threading.Thread(target=pump, args=(client, upstream), daemon=True).start()
-        threading.Thread(target=pump, args=(upstream, client), daemon=True).start()
-
 
 # The fixture publisher talks to the server directly; it retries until JetStream answers,
 # creates the stream (an existing one is kept), prints READY and appends a counter.
@@ -83,11 +47,8 @@ child = subprocess.Popen([publisher, '--publish', f'127.0.0.1:{mapped}', str(POL
 if child.stdout.readline().strip() != 'READY':
     print(run('docker', 'logs', owner, check=False).stderr, file=sys.stderr, flush=True)
     raise RuntimeError('fixture publisher did not become ready')
-listener = socket.socket()
-listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-listener.bind(('127.0.0.1', int(port)))
-listener.listen()
-threading.Thread(target=relay, args=(listener,), daemon=True).start()
+smoke_fixture.Relay(smoke_fixture.Relay.listen('127.0.0.1', port), ('127.0.0.1', mapped),
+                    POLICY['command_seconds']).start()
 print('READY', flush=True)
 child.wait()
 raise RuntimeError('fixture publisher ended')

@@ -60,9 +60,40 @@ Expect `PASS native-nats-server/short` and `PASS native-nats-server/deep`.
   The stream must exist first; Kyubi does not create it.
 - **Expected stream** (optional): the stream name. The server then refuses a
   message that would land in any other stream.
+- **JetStream domain** (optional): leave it empty when the stream lives on the
+  server you connect to. See "On a leaf node" below.
 - **Authentication**: `none`, `password` (username and password references) or
   `token` (a token reference). References look like `env:NATS_TOKEN`; the value
   itself is never written into settings.
+
+## On a leaf node
+
+Many plants run a small NATS server on site that joins a central server outward as
+a *leaf node*, like a branch office that forwards the post to head office. Each
+server can keep its own JetStream, told apart by a *domain* name (for example
+`leaf` on site and `hub` in the centre).
+
+To send to a stream that lives at the hub while Kyubi connects to the plant's
+server: set **Server** to the plant server, **Subject** to a subject the hub
+stream captures (no stream on the plant server may capture it too), and
+**JetStream domain** to the hub's domain, `hub`. The record travels over the leaf
+link like any other message; Kyubi counts it as sent only when the stream's
+acknowledgement says it was stored in domain `hub`. While the link is down the
+plant server has no stream for the subject, so the destination shows
+`No responders` and Kyubi keeps the records and sends them again once the link is
+back; a record that reached the hub just before the cut is recognised by its
+message id.
+
+The deeper check runs a hub and a leaf (`nats:2.10.22`, Docker needed), cuts the
+link between them for a few seconds and checks that every record arrived at the
+hub:
+
+```text
+python3 tools/build_setup.py --docker -- python3 tools/smoke/run.py --build-only --case native-nats-leaf
+python3 tools/build_setup.py --docker -- python3 tools/smoke/run.py --no-build --case native-nats-leaf
+```
+
+Expect `PASS native-nats-leaf/short` and `PASS native-nats-leaf/deep`.
 
 ## When something goes wrong
 
@@ -82,6 +113,9 @@ last signed-for record is marked sent. Kyubi retries the same records later.
 - `Peer NATS server announced 2.1.0; ... minimum Some("2.2.0") ...`: the server
   is older than 2.2.0, which has no message headers. The destination stops
   instead of retrying.
+- `Message ... was stored outside JetStream domain hub`: a stream in another
+  domain (or on a server without a domain) captured the subject. Check the
+  domain name and that only the hub stream captures the subject.
 - `delivery confirmation deadline exceeded`: the stream did not sign within half
   the delivery deadline (15 s). The connection is dropped and opened again.
 

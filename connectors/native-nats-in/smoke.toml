@@ -34,3 +34,27 @@ ready_line = "READY"
 cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
 settings = { endpoint = "127.0.0.1:{port}", stream = "plant", authentication = "none" }
 channels = [{ protocol = { namespace = "nats" }, address = "plant.line1.temperature", encoding = "utf8" }, { protocol = { namespace = "nats" }, address = "plant.line1.count", encoding = "json" }]
+
+# On a leaf node: a hub and a leaf NATS server, each with JetStream in its own domain. The
+# fixture publisher fills the stream at the hub; Kyubi connects to the leaf and reads it
+# through the hub's domain prefix. The harness outage kills the fixture process, which owns
+# the only path between leaf and hub, so the leaf link is really cut and then restored.
+# May repeat after a crash, never skips: as above, a repeat is the same stream message.
+[[case]]
+id = "nats-in-leaf"
+duplicates = "identical-evidence"
+duplicate_reason = "Messages handed over after the last stored position are read again after a collector restart; a repeat is the same stream message with the same bytes and stored time."
+policy = { interval_ms = 50 }
+artifact = "{root}/target/debug/native-nats-in{suffix}"
+manifest_command = ["{root}/target/debug/native-nats-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+requires_commands = ["docker"]
+image_files = ["connectors/native-nats-in/smoke-leaf.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-nats-in"]]
+prepare_commands = [["{python}", "{root}/connectors/native-nats-in/smoke_leaf.py", "--prepare"]]
+simulator_command = ["{python}", "{root}/connectors/native-nats-in/smoke_leaf.py", "in", "{owner}", "{port}", "{root}/target/debug/native-nats-in{suffix}"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/connectors/native-nats-in/smoke_leaf.py", "--cleanup", "{owner}"]]
+settings = { endpoint = "127.0.0.1:{port}", stream = "plant", domain = "hub", authentication = "none" }
+channels = [{ protocol = { namespace = "nats" }, address = "plant.line1.temperature", encoding = "utf8" }, { protocol = { namespace = "nats" }, address = "plant.line1.count", encoding = "json" }]

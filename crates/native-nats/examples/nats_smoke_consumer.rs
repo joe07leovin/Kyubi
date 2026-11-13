@@ -1,6 +1,9 @@
 //! Development-only independent JetStream reader for the Docker smoke case; never installed.
 //! Creates the `evidence` stream, prints READY, then reads stored messages in stream
 //! order through the JetStream API and writes one receipt line per stored envelope.
+//! An optional JetStream domain addresses a stream in that domain (for example the hub
+//! of a leaf node pair); empty or absent is the connected server's own JetStream.
+use kyubi_nats_common::domain::Domain;
 use std::{
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
@@ -100,15 +103,23 @@ fn base64(text: &str) -> Result<Vec<u8>, Failure> {
 
 fn main() -> Result<(), Failure> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [address, receipts, deadline] = args.as_slice() else {
-        return Err("usage: nats_smoke_consumer <host:port> <receipts> <deadline-seconds>".into());
+    let (address, receipts, deadline, domain) = match args.as_slice() {
+        [address, receipts, deadline] => (address, receipts, deadline, ""),
+        [address, receipts, deadline, domain] => (address, receipts, deadline, domain.as_str()),
+        _ => {
+            return Err(
+                "usage: nats_smoke_consumer <host:port> <receipts> <deadline-seconds> [domain]"
+                    .into(),
+            );
+        }
     };
+    let domain = Domain::parse(domain).ok_or("invalid JetStream domain")?;
     let deadline = Instant::now() + Duration::from_secs(deadline.parse()?);
     // The container needs a moment before it accepts clients and JetStream answers.
     let mut client = loop {
         let attempt = Client::connect(address).and_then(|mut client| {
             let created = client.request(
-                &format!("$JS.API.STREAM.CREATE.{STREAM}"),
+                &domain.api(&format!("STREAM.CREATE.{STREAM}")),
                 &format!(
                     "{{\"name\":\"{STREAM}\",\"subjects\":[\"{STREAM}\"],\"storage\":\"file\",\"num_replicas\":1}}"
                 ),
@@ -135,7 +146,7 @@ fn main() -> Result<(), Failure> {
     let mut sequence = 1_u64;
     loop {
         let reply = client.request(
-            &format!("$JS.API.STREAM.MSG.GET.{STREAM}"),
+            &domain.api(&format!("STREAM.MSG.GET.{STREAM}")),
             &format!("{{\"seq\":{sequence}}}"),
         )?;
         let reply: serde_json::Value = serde_json::from_slice(&reply)?;

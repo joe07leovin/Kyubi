@@ -16,6 +16,7 @@ use kyubi_core::{
 };
 use kyubi_nats_common::{
     client::{self, Auth, ConnectError},
+    domain::Domain,
     wire,
 };
 use kyubi_source_position::Positions;
@@ -46,6 +47,7 @@ fn wall_ms() -> i64 {
 struct Settings {
     endpoint: String,
     stream: String,
+    domain: Domain,
     authentication: String,
 }
 fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
@@ -55,6 +57,7 @@ fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
         .map_err(|_| SourceFailure::Configuration)?;
     let value = |key: &str| draft.values.get(key).map(String::as_str).unwrap_or("");
     let stream = value("stream");
+    let domain = Domain::parse(value("domain")).ok_or(SourceFailure::Configuration)?;
     if !client::valid_endpoint(value("endpoint"))
         || stream.is_empty()
         || !client::valid_stream(stream)
@@ -65,6 +68,7 @@ fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
     Ok(Settings {
         endpoint: value("endpoint").into(),
         stream: stream.into(),
+        domain,
         authentication: value("authentication").into(),
     })
 }
@@ -85,9 +89,13 @@ fn admit_channels(policy: &Policy, channels: &[WireChannel]) -> Result<(), Sourc
     }
     Ok(())
 }
-/// The stored position of one stream inside this source's data directory.
-fn position_key(stream: &str) -> String {
-    format!("native-nats-in/stream/{stream}")
+/// The stored position of one stream inside this source's data directory. Each JetStream
+/// domain is its own name space, so a stream in another domain has its own position.
+fn position_key(settings: &Settings) -> String {
+    match settings.domain.name() {
+        None => format!("native-nats-in/stream/{}", settings.stream),
+        Some(domain) => format!("native-nats-in/domain/{domain}/stream/{}", settings.stream),
+    }
 }
 
 /// Why connecting failed, and whether retrying can help.
@@ -230,7 +238,12 @@ impl Active {
             )
             .await?;
         let mut link = Link {
-            stream: JetStream::new(connection, &self.settings.stream, wait),
+            stream: JetStream::new(
+                connection,
+                &self.settings.stream,
+                self.settings.domain.clone(),
+                wait,
+            ),
             consumer: None,
             pull: None,
         };
@@ -405,7 +418,7 @@ impl Active {
                 .as_ref()
                 .ok_or(SourceFailure::Configuration)?;
             positions
-                .save(&position_key(&self.settings.stream), &handed.to_string())
+                .save(&position_key(&self.settings), &handed.to_string())
                 .map_err(|_| SourceFailure::Uncertain)?;
             self.handed = None;
         }
@@ -660,7 +673,7 @@ impl Native {
                         policy.position_bytes.get(),
                     );
                     let stored = positions
-                        .load(&position_key(&parsed.stream))
+                        .load(&position_key(&parsed))
                         .map_err(|_| SourceFailure::Uncertain)?
                         .map(|text| text.parse::<u64>())
                         .transpose()
