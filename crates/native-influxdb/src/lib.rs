@@ -75,11 +75,21 @@ impl Backend for Native {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         for envelope in envelopes {
+            let readable = kyubi_sql_sink::Readable::from_envelope(&envelope);
+            let timestamp = readable
+                .source_time_ms
+                .or(readable.observed_time_ms)
+                .unwrap_or(0);
             let body = format!(
-                "kyubi_evidence,log={},position={} evidence=\"{}\" 0\n",
+                "kyubi_evidence,log={},position={} evidence=\"{}\" {}\nkyubi_readings,log={},position={} {} {}\n",
                 log.genesis(),
                 envelope.id().get(),
-                kyubi_sql_sink::hex(&envelope.to_bytes())
+                kyubi_sql_sink::hex(&envelope.to_bytes()),
+                timestamp,
+                log.genesis(),
+                envelope.id().get(),
+                line_fields(&readable)?,
+                timestamp
             );
             native_webhook::confirmed(
                 self.client
@@ -89,7 +99,7 @@ impl Backend for Native {
                     .query(&[
                         ("org", self.org.as_str()),
                         ("bucket", self.bucket.as_str()),
-                        ("precision", "ns"),
+                        ("precision", "ms"),
                     ])
                     .header(
                         "Authorization",
@@ -108,4 +118,32 @@ impl Backend for Native {
         self.log = None;
         Ok(())
     }
+}
+
+/// Encode typed, named fields. The log/position tags identify the immutable evidence.
+pub fn line_fields(readable: &kyubi_sql_sink::Readable) -> Result<String, Error> {
+    let value = serde_json::to_value(readable).map_err(failure)?;
+    let fields = value.as_object().ok_or(Error::Protocol)?;
+    let mut out = Vec::new();
+    for (name, value) in fields {
+        let encoded = match value {
+            serde_json::Value::Null => continue,
+            serde_json::Value::String(text) => format!(
+                "\"{}\"",
+                text.replace('\\', "\\\\")
+                    .replace('"', "\\\"")
+                    .replace('\n', "\\n")
+                    .replace('\r', "\\r")
+            ),
+            serde_json::Value::Bool(v) => v.to_string(),
+            serde_json::Value::Number(v) if name == "value_u64" => format!("{v}u"),
+            serde_json::Value::Number(v) if name == "value_f64" => {
+                format!("{:e}", v.as_f64().ok_or(Error::Protocol)?)
+            }
+            serde_json::Value::Number(v) => format!("{v}i"),
+            _ => return Err(Error::Protocol),
+        };
+        out.push(format!("{name}={encoded}"));
+    }
+    Ok(out.join(","))
 }

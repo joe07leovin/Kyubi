@@ -1,66 +1,34 @@
-# Send sealed evidence to InfluxDB v2
+# Query InfluxDB readings
 
-This destination is like a signed delivery receipt: Kyubi keeps the original envelope
-and advances only when the receiver confirms it. Reconnecting sends the same key,
-so a lost receipt does not need a second stored row.
+Like a time-indexed notebook with an original receipt attached, this destination keeps exact evidence and a readable view. The adapter writes the v2 HTTP line protocol to an infinite-retention bucket. `kyubi_evidence` retains the sealed bytes; `kyubi_readings` has typed fields and the same log/position tags. Both points use native source time in milliseconds, or the explicit host observation time if the record has no source clock; timeless non-readings use zero. Replay uses the same tags and timestamp, so no second point is created. A successful HTTP write is the confirmation; a failed or redirected request is not.
 
 ## Try it
 
-From the repository root, with Python 3.11+, the pinned Rust toolchain and the build
-prerequisites installed, run (use `python` instead of `python3` on Windows):
+Open Windows PowerShell in the checkout. Install Python 3.11+ and, for the real-server query check, run Docker Desktop with Linux containers. With the standard Python 3.13 location:
 
-```text
-python3 tools/build_setup.py -- cargo build --locked -p native-influxdb
-python3 crates/kyubi-sql-sink/tests/probe.py --loopback target/debug/native-influxdb connectors/native-influxdb/simulate.py
+```powershell
+$python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+& $python tools/build_setup.py -- cargo build --locked -p native-influxdb
+& $python tools/build_setup.py -- python tools/smoke/run.py --case native-influxdb
+& $python tools/build_setup.py -- python crates/kyubi-sql-sink/tests/readable_probe.py native-influxdb
 ```
 
-The second command owns a loopback protocol simulator, uses synthetic credentials,
-sends three sealed reference envelopes, reconnects, sends them again, and reads
-independent receiver receipts. It removes its own temporary files and process.
-Expect an ephemeral port followed by:
+Use your installed Python executable if its path differs. The smoke case supplies only its own public fixture credentials; no variables need to be exported. Expect `PASS native-influxdb/short` and `PASS native-influxdb/deep`. The query check owns a pinned Docker server, initializes its fixture credentials from smoke.toml, delivers three deterministic readings twice, runs the query, then removes its own container.
 
-```text
-READY 127.0.0.1:<port>
-PASS: 3 exact remote rows after reconnect/replay
+The plain query used against the sample is:
+
+```flux
+from(bucket:"evidence")
+  |> range(start: 2023-11-14T22:13:20Z, stop: 2023-11-14T22:13:21Z)
+  |> filter(fn: (r) => r._measurement == "kyubi_readings")
+  |> pivot(rowKey:["_time","log","position"], columnKey:["_field"], valueColumn:"_value")
+  |> filter(fn: (r) => r.point == "temperature")
 ```
 
-It uses the native destination contract directly and needs no writable WAL. For the
-full installed delivery/outage/replica contract, run:
+The query check returns temperature values 21, 22 and 23 with distinct evidence positions. It prints `PASS: one point over a time range returns typed values; replay keeps 3 evidence and 3 readable rows`. Log and position identify the exact original bytes. `readable-evidence-v2` is the default declared shape; prior evidence shapes remain declared.
 
-```text
-python3 tools/build_setup.py -- cargo test --locked -p native-influxdb
-```
-
-The shared WAL suite requires trusted local disk. Overlay and memory filesystems
-are deliberately refused; do not weaken that storage check.
-
-## Connect a real destination
-
-Only the v2 write API and sealed-line-v1 representation are implemented. The actual application release is not announced by this exchange and is shown as not announced. Each point has the log genesis identity and position as tags, exact hexadecimal evidence as a field, and timestamp zero. Use an infinite-retention bucket: the timestamp is an idempotency coordinate, not the reading time. Real times, quality and gaps remain inside the sealed evidence. This stores evidence rather than a convenient numeric time series; cardinality grows with the log.
-
-Build the binary, generate its inventory with `--package-manifest <artifact-name>
-<sha256> <length>`, then use `kyubi adapters review` and `install --trust-code`.
-Use `kyubi connections template`, complete its typed settings, and follow the normal
-review/test/apply workflow. SQL table names are unqualified ASCII identifiers;
-creation requires DDL permission. Credentials remain `env:NAME` references. Resolve
-values only through the host credential flow. TLS is verified by default for SQL;
-explicit plaintext mode is only for an isolated fixture. HTTP endpoints should use
-HTTPS in production; redirects are never followed.
-
-The pinned real-server smoke case is `native-influxdb-server` in this package's
-`smoke.toml`. It creates only a randomly named, ownership-labelled container,
-queries committed rows independently and removes that container and its anonymous
-volumes. It is opt-in through `tools/build_setup.py --docker`; set only the fixture
-references to the documented test values in `smoke-server.toml`, never production
-credentials. SQL Server uses `KYUBI_SQLSERVER_USER=sa`; other SQL fixtures use
-`KYUBI_DATABASE_USER=fixture`. The SQL fixture password is `Fixture-secret-123!`;
-the HTTP fixture token is `fixture-secret`.
+Source time stays NULL when absent; observation time is a separate field. Asset, semantic kind, measure, unit and sort are not fields in the delivered raw record, so this adapter does not invent them. Record-kind codes remain available. Unsupported/nonfinite/opaque scalar bytes remain in text/hex and in exact evidence, rather than fabricated numeric values.
 
 ## When something goes wrong
 
-Missing tools are named by preflight. An unsupported announced database release is
-refused before table creation. An undeclared representation is refused before
-connecting. SQL, authentication and transport errors return a fixed failure rather
-than echoing credentials or evidence. Missing confirmations leave the position
-unchanged: reconnect and replay. A webhook's successful response is meaningful only
-if its receiver obeys the durable idempotency contract above.
+A failed build preflight names the missing tool. `FAIL ...; evidence ...` retains disposable logs. An unreachable server, rejected credentials or unconfirmed commit/HTTP response keeps the record pending; correct the endpoint or permissions and retry. The token needs bucket write access; the demonstration query token also needs read access. The bucket must retain the original evidence indefinitely. A filesystem refused by the WAL must be replaced with supported storage, never bypassed.
