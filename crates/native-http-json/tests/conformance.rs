@@ -100,6 +100,7 @@ macro_rules! profiles {
 profiles!(
     emaint => "native-emaint",
     maximo => "native-maximo",
+    openmaint => "native-openmaint",
     rest_business => "native-rest-business",
     tulip => "native-tulip",
 );

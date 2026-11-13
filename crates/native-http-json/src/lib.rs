@@ -4,12 +4,13 @@
 //! traversal, mapping and delivery are the shared ingest mechanisms; this
 //! package plans list requests, logs in when a profile says so, selects
 //! records and reads paging data.
+pub mod canonical;
 pub mod host;
 pub mod simulator;
 
 use kyubi_core::{
     adapter::*,
-    business::{IdentityPart, Revision},
+    business::{self, IdentityPart, Revision},
     connection_setup::SetupAdapter,
 };
 use kyubi_ingest_json::{
@@ -38,6 +39,9 @@ pub struct Param {
     pub name: String,
     /// Exact parameter value; `{var}` names a profile variable.
     pub value: String,
+    /// Sent after the page fields instead of before them.
+    #[serde(default)]
+    pub after_paging: bool,
 }
 
 /// HTTP Basic from two references.
@@ -148,6 +152,9 @@ pub enum Paging {
         /// Query or body.
         #[serde(default)]
         place: Place,
+        /// Continuation text template; see [`Paging::Offset`].
+        #[serde(default)]
+        cursor: Option<String>,
     },
     /// Offset and limit.
     Offset {
@@ -168,10 +175,120 @@ pub enum Paging {
         /// Query or body.
         #[serde(default)]
         place: Place,
+        /// Continuation text template: exactly one `{offset}` (`{page}` for
+        /// page paging), and optionally `{limit}` (`{size}`) and profile
+        /// variables. The continuation is this text, and only this exact text
+        /// is accepted back. Without it, the bare number.
+        #[serde(default)]
+        cursor: Option<String>,
     },
 }
 fn yes() -> bool {
     true
+}
+
+/// How each record's bytes are submitted.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Payload {
+    /// The exact bytes the far side sent (default).
+    #[default]
+    Exact,
+    /// Re-encoded with sorted keys, compact separators and Python-compatible
+    /// text and number forms ([`canonical`]), so records equal those of a
+    /// reader that submitted that form.
+    Canonical,
+}
+
+/// JSON type a checked field must have.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// An integer literal (no fraction or exponent).
+    Integer,
+    /// Text.
+    String,
+    /// `true` or `false`.
+    Boolean,
+    /// An object.
+    Object,
+    /// An array.
+    Array,
+}
+
+/// One stated constraint on a field of an answer or of each record; an answer
+/// that breaks one is refused whole.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Check {
+    /// Pointer to the field.
+    pub pointer: String,
+    /// Required JSON type.
+    #[serde(default)]
+    pub kind: Option<Kind>,
+    /// Required exact value; text may use `{var}`.
+    #[serde(default)]
+    pub equals: Option<Value>,
+    /// Smallest allowed integer.
+    #[serde(default)]
+    pub min: Option<i64>,
+    /// Largest allowed integer.
+    #[serde(default)]
+    pub max: Option<i64>,
+    /// An absent field passes (a present one, even null, is checked).
+    #[serde(default)]
+    pub optional: bool,
+}
+impl Check {
+    fn check(&self, settings: &RestSettings, root: &Value) -> Result<(), String> {
+        let refused = || format!("Field {} breaks the profile's check", self.pointer);
+        let Some(value) = root.pointer(&self.pointer) else {
+            return if self.optional {
+                Ok(())
+            } else {
+                Err(refused())
+            };
+        };
+        let typed = match self.kind {
+            None => true,
+            Some(Kind::Integer) => value.as_i64().is_some() || value.as_u64().is_some(),
+            Some(Kind::String) => value.is_string(),
+            Some(Kind::Boolean) => value.is_boolean(),
+            Some(Kind::Object) => value.is_object(),
+            Some(Kind::Array) => value.is_array(),
+        };
+        let equal = match &self.equals {
+            None => true,
+            Some(Value::String(text)) => value.as_str() == Some(settings.text(text)?.as_str()),
+            Some(other) => value == other,
+        };
+        let bounded = match (self.min, self.max) {
+            (None, None) => true,
+            (min, max) => value
+                .as_i64()
+                .is_some_and(|n| min.is_none_or(|m| n >= m) && max.is_none_or(|m| n <= m)),
+        };
+        if typed && equal && bounded {
+            Ok(())
+        } else {
+            Err(refused())
+        }
+    }
+}
+
+/// Stated constraints beyond the records pointer and the id.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Checks {
+    /// Checked on the whole answer.
+    #[serde(default)]
+    pub page: Vec<Check>,
+    /// Checked on every record.
+    #[serde(default)]
+    pub record: Vec<Check>,
+    /// An answer holding the same id twice is refused (even with equal bytes).
+    #[serde(default)]
+    pub distinct_identities: bool,
 }
 
 /// A response field that must hold an exact value, else the page (or login)
@@ -323,6 +440,16 @@ pub struct RestSettings {
     pub accept: Option<Accept>,
     /// Paging style.
     pub paging: Paging,
+    /// Exact (default) or canonical record bytes.
+    #[serde(default)]
+    pub payload: Payload,
+    /// Field constraints on answers and records.
+    #[serde(default)]
+    pub checks: Checks,
+    /// Text the endpoint must end with (for example the one API directory
+    /// this profile speaks).
+    #[serde(default)]
+    pub endpoint_suffix: Option<String>,
     /// Headers of every request (plain values or references).
     #[serde(default)]
     pub headers: Vec<Header>,
@@ -349,8 +476,11 @@ impl RestSettings {
             return Err("Settings need a list path".into());
         }
         for name in settings.vars.keys() {
-            if name.is_empty() || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+            if !is_var(name) {
                 return Err("Variable names are lower-case letters and _".into());
+            }
+            if RESERVED.contains(&name.as_str()) {
+                return Err(format!("Variable name {name} is reserved for paging"));
             }
         }
         let entities = limits.page.entities.get();
@@ -398,6 +528,13 @@ impl RestSettings {
         settings.list_path()?;
         settings.records_pointer()?;
         settings.fixed_query()?;
+        settings.entity_kind()?;
+        settings.cursor_parts()?;
+        for check in settings.checks.page.iter().chain(&settings.checks.record) {
+            if let Some(Value::String(text)) = &check.equals {
+                settings.text(text)?;
+            }
+        }
         if let Some(body) = &settings.body {
             settings.fill(body)?;
         }
@@ -417,11 +554,68 @@ impl RestSettings {
             v.replace('~', "~0").replace('/', "~1")
         })
     }
+    /// Entity kind with variables filled.
+    pub fn entity_kind(&self) -> Result<String, String> {
+        self.text(&self.entity_kind)
+    }
     fn fixed_query(&self) -> Result<Vec<(String, String)>, String> {
         self.query
             .iter()
             .map(|p| Ok((p.name.clone(), self.text(&p.value)?)))
             .collect()
+    }
+    fn query_part(&self, after: bool) -> Result<Vec<(String, String)>, String> {
+        self.query
+            .iter()
+            .filter(|p| p.after_paging == after)
+            .map(|p| Ok((p.name.clone(), self.text(&p.value)?)))
+            .collect()
+    }
+    /// The continuation template split around its position: (before, after).
+    fn cursor_parts(&self) -> Result<Option<(String, String)>, String> {
+        let (template, position, count, size) = match &self.paging {
+            Paging::Page {
+                cursor: Some(t),
+                size,
+                ..
+            } => (t, "page", "size", size.get()),
+            Paging::Offset {
+                cursor: Some(t),
+                limit,
+                ..
+            } => (t, "offset", "limit", limit.get()),
+            _ => return Ok(None),
+        };
+        let mark = format!("{{{position}}}");
+        let (before, after) = match template.split_once(&mark) {
+            Some((b, a)) if !a.contains(&mark) => (b, a),
+            _ => return Err(format!("A cursor template holds {mark} exactly once")),
+        };
+        let mut vars = self.vars.clone();
+        vars.insert(count.into(), size.to_string());
+        let fill = |t: &str| expand(t, &vars, |v| v.to_owned());
+        Ok(Some((fill(before)?, fill(after)?)))
+    }
+    /// Continuation text for position `n`.
+    fn cursor_text(&self, n: u64) -> Result<String, String> {
+        Ok(match self.cursor_parts()? {
+            Some((before, after)) => format!("{before}{n}{after}"),
+            None => n.to_string(),
+        })
+    }
+    /// Position a continuation names; with a template, only its exact text
+    /// and a position past the first.
+    fn position(&self, cursor: &str) -> Result<u64, String> {
+        let Some((before, after)) = self.cursor_parts()? else {
+            return number(cursor);
+        };
+        cursor
+            .strip_prefix(&before)
+            .and_then(|rest| rest.strip_suffix(&after))
+            .map(number)
+            .transpose()?
+            .filter(|n| *n > 0)
+            .ok_or_else(|| "Invalid continuation".into())
     }
     fn fill(&self, value: &Value) -> Result<Value, String> {
         Ok(match value {
@@ -454,21 +648,37 @@ fn expand(
     vars: &BTreeMap<String, String>,
     escape: impl Fn(&str) -> String,
 ) -> Result<String, String> {
+    // Only `{name}` with a lower-case name is a placeholder; any other brace
+    // is literal text, so JSON text (a sort parameter, a cursor) needs no escape.
     let mut out = String::with_capacity(template.len());
     let mut rest = template;
     while let Some(start) = rest.find('{') {
         out.push_str(&rest[..start]);
         let after = &rest[start + 1..];
-        let end = after.find('}').ok_or("Unclosed {variable}")?;
-        let name = &after[..end];
-        let value = vars
-            .get(name)
-            .ok_or_else(|| format!("Unknown variable {{{name}}}"))?;
-        out.push_str(&escape(value));
-        rest = &after[end + 1..];
+        match after.find('}').filter(|end| is_var(&after[..*end])) {
+            Some(end) => {
+                let name = &after[..end];
+                let value = vars
+                    .get(name)
+                    .ok_or_else(|| format!("Unknown variable {{{name}}}"))?;
+                out.push_str(&escape(value));
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
     }
     out.push_str(rest);
     Ok(out)
+}
+
+/// Names the pager fills in a cursor template.
+const RESERVED: [&str; 4] = ["offset", "limit", "page", "size"];
+
+fn is_var(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
 }
 
 /// The installed package advertises the existing business-v1 capability. One
@@ -513,6 +723,15 @@ pub fn binding(settings: &Value) -> Result<PageBinding, String> {
         IdentityPart::new(settings[key].as_str().ok_or("Missing binding")?)
             .map_err(|e| e.to_string())
     };
+    let vars: BTreeMap<String, String> = match settings.get("vars") {
+        None => BTreeMap::new(),
+        Some(vars) => serde_json::from_value(vars.clone()).map_err(|_| "Invalid vars")?,
+    };
+    let kind = expand(
+        settings["entity_kind"].as_str().ok_or("Missing binding")?,
+        &vars,
+        |v| v.to_owned(),
+    )?;
     if !settings["mapping_sha256"].is_string() {
         return Err("Settings carry no mapping digest".into());
     }
@@ -524,7 +743,7 @@ pub fn binding(settings: &Value) -> Result<PageBinding, String> {
     Ok(PageBinding {
         scope: part("scope")?,
         instance: part("instance")?,
-        entity_kind: part("entity_kind")?,
+        entity_kind: IdentityPart::new(kind).map_err(|e| e.to_string())?,
         config_digest: kyubi_core::business::payload_digest(&digest).map_err(|e| e.to_string())?,
     })
 }
@@ -548,7 +767,7 @@ fn page_fields(
             },
             cursor,
         ) => {
-            let page = cursor.map_or(Ok(*first), number)?;
+            let page = cursor.map_or(Ok(*first), |c| settings.position(c))?;
             let mut fields = vec![];
             if cursor.is_some() || *send_first {
                 fields.push((page_param.clone(), page));
@@ -565,7 +784,10 @@ fn page_fields(
             },
             cursor,
         ) => vec![
-            (offset_param.clone(), cursor.map_or(Ok(0), number)?),
+            (
+                offset_param.clone(),
+                cursor.map_or(Ok(0), |c| settings.position(c))?,
+            ),
             (limit_param.clone(), limit.get() as u64),
         ],
     })
@@ -585,7 +807,7 @@ pub fn plan(settings: &RestSettings, cursor: Option<&str>) -> Result<Value, Stri
         // The link's query is the server's complete continuation.
         (Paging::NextLink { .. }, Some(token)) => parse_query(token)?,
         _ => {
-            let mut query = settings.fixed_query()?;
+            let mut query = settings.query_part(false)?;
             if place(&settings.paging) == Place::Query {
                 query.extend(
                     page_fields(settings, cursor)?
@@ -593,6 +815,7 @@ pub fn plan(settings: &RestSettings, cursor: Option<&str>) -> Result<Value, Stri
                         .map(|(n, v)| (n, v.to_string())),
                 );
             }
+            query.extend(settings.query_part(true)?);
             query
         }
     };
@@ -641,6 +864,9 @@ pub fn decode(
     if let Some(accept) = &settings.accept {
         accept.check(&root)?;
     }
+    for check in &settings.checks.page {
+        check.check(settings, &root)?;
+    }
     let snapshot = JsonSnapshot::new(
         SnapshotSettings {
             records: settings.records_pointer()?,
@@ -652,6 +878,34 @@ pub fn decode(
     )
     .map_err(|e| e.to_string())?;
     let mut page = snapshot.decode(body).map_err(|e| e.to_string())?;
+    let mut seen = std::collections::BTreeSet::new();
+    for entry in &mut page.submissions {
+        let record: Value = serde_json::from_slice(&entry.payload).map_err(|_| "Invalid record")?;
+        for check in &settings.checks.record {
+            check.check(settings, &record)?;
+        }
+        if settings.checks.distinct_identities
+            && !seen.insert(entry.identity.external_id.as_str().to_owned())
+        {
+            return Err("Page holds the same id twice".into());
+        }
+        if settings.payload == Payload::Canonical {
+            let raw: &serde_json::value::RawValue =
+                serde_json::from_slice(&entry.payload).map_err(|_| "Invalid record")?;
+            let bytes = canonical::encode(raw)
+                .map_err(|_| "Record cannot be re-encoded canonically")?
+                .into_bytes();
+            entry.identity.revision =
+                Revision::Content(business::payload_digest(&bytes).map_err(|e| e.to_string())?);
+            entry.content_digest = business::content_digest(
+                business::Operation::Upsert,
+                business::PayloadKind::Json,
+                &bytes,
+            )
+            .map_err(|e| e.to_string())?;
+            entry.payload = bytes;
+        }
+    }
     if !settings.revision.is_empty() {
         for entry in &mut page.submissions {
             let record: Value =
@@ -708,10 +962,14 @@ pub fn decode(
             if count > size.get() as u64 {
                 return Err("Page holds more records than asked for".into());
             }
-            let current = stated(position, cursor.map_or(Ok(*first), number)?)?;
+            let current = stated(
+                position,
+                cursor.map_or(Ok(*first), |c| settings.position(c))?,
+            )?;
             more(pointer)?
-                .then(|| current.checked_add(1).map(|n| n.to_string()))
-                .map(|n| n.ok_or("Page overflow"))
+                .then(|| current.checked_add(1).ok_or("Page overflow"))
+                .transpose()?
+                .map(|n| settings.cursor_text(n))
                 .transpose()?
         }
         Paging::Offset {
@@ -723,7 +981,7 @@ pub fn decode(
             if count > limit.get() as u64 {
                 return Err("Page holds more records than asked for".into());
             }
-            let current = stated(position, cursor.map_or(Ok(0), number)?)?;
+            let current = stated(position, cursor.map_or(Ok(0), |c| settings.position(c))?)?;
             let next = current.checked_add(count).ok_or("Offset overflow")?;
             let total = match total {
                 None => None,
@@ -736,8 +994,12 @@ pub fn decode(
                 Some(total) if next > total || (count == 0 && current < total) => {
                     return Err("Page disagrees with the stated total".into());
                 }
-                Some(total) => (next < total).then(|| next.to_string()),
-                None => (count > 0).then(|| next.to_string()),
+                Some(total) => (next < total)
+                    .then(|| settings.cursor_text(next))
+                    .transpose()?,
+                None => (count > 0)
+                    .then(|| settings.cursor_text(next))
+                    .transpose()?,
             }
         }
     };

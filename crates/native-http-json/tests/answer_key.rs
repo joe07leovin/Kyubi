@@ -1,20 +1,22 @@
-//! The earlier Python connector is the answer key: its frozen fixtures, and
-//! (when an interpreter is configured) the connector itself, must produce the
-//! same business records as this package, field by field.
+//! The earlier Python openMAINT connector is the answer key for the openMAINT
+//! profile: its frozen fixtures, and (when an interpreter is configured) the
+//! connector itself, must produce the same business records as this generic
+//! reader run over `connectors/native-openmaint`, field by field.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+mod common;
+use common::{Rig, read_json};
 use kyubi_ingest_json::{
-    http_read::{HttpReadConfig, HttpReadTransport, TrustRoots},
-    plugin::read::{PageLimits, PlanLimits, ReadPlan},
+    plugin::read::{DecodedPage, PageLimits, PlanLimits, ReadPlan},
     plugin_host::{PluginHost, ProcessSpec},
 };
-use native_openmaint::{canonical, cmdbuild::Profile};
+use native_http_json::{RestSettings, canonical};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     ffi::OsString,
     num::{NonZeroU64, NonZeroUsize},
     path::PathBuf,
-    sync::{Arc, atomic::Ordering},
+    sync::atomic::Ordering,
 };
 
 const PROFILE: &[u8] =
@@ -39,25 +41,35 @@ const RECORD_FIELDS: [&str; 11] = [
     "content_digest",
 ];
 
-fn settings() -> Value {
-    serde_json::from_str(native_openmaint::SETTINGS).unwrap()
+fn folder() -> PathBuf {
+    common::connectors().join("native-openmaint")
+}
+fn mapping() -> Vec<u8> {
+    std::fs::read(folder().join("mapping.json")).unwrap()
+}
+/// A profile settings file as the collecting host hands it to the plugin.
+fn settings(file: &str) -> Value {
+    native_http_json::with_mapping(&read_json(&folder().join(file)).unwrap(), &mapping()).unwrap()
+}
+fn parsed(settings: &Value) -> RestSettings {
+    RestSettings::parse(settings, &native_http_json::policy().unwrap()).unwrap()
 }
 fn native_host() -> PluginHost {
     PluginHost::new(
         ProcessSpec {
-            executable: PathBuf::from(env!("CARGO_BIN_EXE_native-openmaint")),
+            executable: PathBuf::from(env!("CARGO_BIN_EXE_native-http-json")),
             arguments: vec![],
             environment: Default::default(),
         },
-        native_openmaint::policy().unwrap().process,
+        native_http_json::policy().unwrap().process,
     )
     .unwrap()
 }
 fn plan_limits() -> PlanLimits {
-    native_openmaint::policy().unwrap().plan
+    native_http_json::policy().unwrap().plan
 }
 fn page_limits() -> PageLimits {
-    native_openmaint::policy().unwrap().page
+    native_http_json::policy().unwrap().page
 }
 fn legacy_path(plan: &ReadPlan) -> String {
     let path: Vec<_> = plan.path.iter().map(|part| part.as_str()).collect();
@@ -68,7 +80,7 @@ fn legacy_path(plan: &ReadPlan) -> String {
         .collect();
     format!("{}?{}", path.join("/"), query.join("&"))
 }
-fn fields(page: &kyubi_ingest_json::plugin::read::DecodedPage) -> Vec<Value> {
+fn fields(page: &DecodedPage) -> Vec<Value> {
     page.submissions
         .iter()
         .map(|entry| serde_json::from_slice(&entry.encode().unwrap()).unwrap())
@@ -87,6 +99,15 @@ fn same_records(native: &[Value], python: &[Value]) {
         assert_eq!(a.content_digest, b.content_digest);
     }
 }
+fn decode(settings: &Value, cursor: Option<&str>, body: &str) -> Result<DecodedPage, String> {
+    native_http_json::decode(
+        &parsed(settings),
+        native_http_json::binding(settings)?,
+        &native_http_json::policy()?,
+        cursor,
+        body.as_bytes(),
+    )
+}
 
 #[tokio::test]
 async fn frozen_fixtures_give_the_same_records_plan_and_cursor() {
@@ -100,7 +121,7 @@ async fn frozen_fixtures_give_the_same_records_plan_and_cursor() {
         expected["profile_digest"]
     );
     let host = native_host();
-    let settings = settings();
+    let settings = settings("settings.json");
     let plan = host
         .plan_read(
             "plan",
@@ -110,7 +131,7 @@ async fn frozen_fixtures_give_the_same_records_plan_and_cursor() {
         .await
         .unwrap();
     assert_eq!(legacy_path(&plan), expected["legacy_path"]);
-    let binding = native_openmaint::binding(&settings).unwrap();
+    let binding = native_http_json::binding(&settings).unwrap();
     let page = host
         .decode_page(
             "decode",
@@ -179,20 +200,28 @@ fn python_host() -> Option<PluginHost> {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
-/// Equivalent profiles: the earlier connector's and this package's settings.
+/// Equivalent profiles: the earlier connector's and this profile's settings.
 fn profiles(workflow: bool, page_size: u16) -> (Value, Value) {
     let mut python: Value = serde_json::from_slice(PROFILE).unwrap();
-    let mut native = settings();
+    let mut native = read_json(&folder().join(if workflow {
+        "settings-instances.json"
+    } else {
+        "settings.json"
+    }))
+    .unwrap();
     python["page_size"] = json!(page_size);
-    native["page_size"] = json!(page_size);
+    native["paging"]["limit"] = json!(page_size);
+    // The same dataset as the earlier connector's profile.
+    native["instance"] = python["connection"]["instance"].clone();
     if workflow {
         python["class_name"] = json!("CorrectiveMaint");
         python["connection"]["plugin"] = json!("openmaint_v3_process_instances");
         python["connection"]["resources"] = json!(["CorrectiveMaint"]);
-        native["class_name"] = json!("CorrectiveMaint");
-        native["resource"] = json!("process_instances");
     }
-    (python, native)
+    (
+        python,
+        native_http_json::with_mapping(&native, &mapping()).unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -202,7 +231,7 @@ async fn live_python_connector_and_native_package_agree() {
         return;
     };
     let native = native_host();
-    let unusual = r#"{"_id":5,"_type":"DemoAsset","f":[1e16,1e-5,0.1,-0.0,1E2,1.50,123456789012345678901234567890,-0,2.5e-7,1.7976931348623157e308,5e-324,0.30000000000000004,100,1e15,123456.789e3],"s":"tab\t nl\n quote\" back\\ ctrl\u0001 del\u007f ls  é 😀 Café","n":null,"b":false,"e":[],"o":{"z":1,"a":{"y":2,"b":3},"":{}}}"#;
+    let unusual = r#"{"_id":5,"_type":"DemoAsset","f":[1e16,1e-5,0.1,-0.0,1E2,1.50,123456789012345678901234567890,-0,2.5e-7,1.7976931348623157e308,5e-324,0.30000000000000004,100,1e15,123456.789e3],"s":"tab\t nl\n quote\" back\\ ctrl\u0001 del\u007f ls  é 😀 Café","n":null,"b":false,"e":[],"o":{"z":1,"a":{"y":2,"b":3},"":{}}}"#;
     let cases: Vec<(bool, u16, Option<String>, String)> = vec![
         (
             false,
@@ -262,7 +291,7 @@ async fn live_python_connector_and_native_package_agree() {
         params["response_hex"] = json!(hex(body.as_bytes()));
         let python_binding = kyubi_ingest_json::plugin::read::PageBinding {
             config_digest: digest.parse().unwrap(),
-            ..native_openmaint::binding(&settings).unwrap()
+            ..native_http_json::binding(&settings).unwrap()
         };
         let expected = python
             .decode_page("decode", &params, &python_binding, page_limits())
@@ -272,7 +301,7 @@ async fn live_python_connector_and_native_package_agree() {
             .decode_page(
                 "decode",
                 &json!({"settings":settings,"cursor":cursor,"body":body}),
-                &native_openmaint::binding(&settings).unwrap(),
+                &native_http_json::binding(&settings).unwrap(),
                 page_limits(),
             )
             .await
@@ -284,7 +313,7 @@ async fn live_python_connector_and_native_package_agree() {
 
 #[test]
 fn refusals_match_the_earlier_connector() {
-    let profile = Profile::load(&settings()).unwrap();
+    let settings = settings("settings.json");
     let card = |id: &str| format!(r#"{{"_id":{id},"_type":"DemoAsset","Code":"P"}}"#);
     for body in [
         r#"{"success":false,"data":[]}"#.to_owned(),
@@ -310,7 +339,7 @@ fn refusals_match_the_earlier_connector() {
         r#"{"success":true,"data":[],"meta":{"total":2}}"#.into(),
         r#"{"success":true,"data":[],"meta":null}"#.into(),
     ] {
-        assert!(profile.decode_page(None, &body).is_err(), "{body}");
+        assert!(decode(&settings, None, &body).is_err(), "{body}");
     }
     for cursor in [
         "wrong",
@@ -321,173 +350,96 @@ fn refusals_match_the_earlier_connector() {
         r#"{"process":"DemoAsset","limit":2,"offset":2}"#,
         r#"{"class":"DemoAsset","limit":2,"offset":2,"offset":4}"#,
     ] {
-        assert!(profile.plan_read(Some(cursor)).is_err(), "{cursor}");
+        assert!(
+            native_http_json::plan(&parsed(&settings), Some(cursor)).is_err(),
+            "{cursor}"
+        );
     }
     // A server may cap pages: short does not mean done without a count.
-    let capped = profile
-        .decode_page(
-            None,
-            &format!(
-                r#"{{"success":true,"data":[{}],"meta":{{"total":3}}}}"#,
-                card("1")
-            ),
-        )
-        .unwrap();
+    let capped = decode(
+        &settings,
+        None,
+        &format!(
+            r#"{{"success":true,"data":[{}],"meta":{{"total":3}}}}"#,
+            card("1")
+        ),
+    )
+    .unwrap();
     assert!(capped.next_token.is_some());
-    let uncounted = profile
-        .decode_page(
-            None,
-            &format!(r#"{{"success":true,"data":[{}]}}"#, card("1")),
-        )
-        .unwrap();
-    let end = profile
-        .decode_page(
-            uncounted.next_token.as_deref(),
-            r#"{"success":true,"data":[]}"#,
-        )
-        .unwrap();
+    let uncounted = decode(
+        &settings,
+        None,
+        &format!(r#"{{"success":true,"data":[{}]}}"#, card("1")),
+    )
+    .unwrap();
+    let end = decode(
+        &settings,
+        uncounted.next_token.as_deref(),
+        r#"{"success":true,"data":[]}"#,
+    )
+    .unwrap();
     assert!(end.next_token.is_none());
+    let limits = native_http_json::policy().unwrap();
     for change in [
-        json!({"api_contract":"v4"}),
-        json!({"class_name":"../sessions"}),
-        json!({"class_name":""}),
-        json!({"page_size":0}),
-        json!({"page_size":201}),
-        json!({"page_size":true}),
-        json!({"resource":"relations"}),
-        json!({"session":"OPENMAINT_SESSION"}),
+        json!({"paging":{"style":"offset","offset_param":"start","limit_param":"limit","limit":0}}),
+        json!({"headers":[{"name":"CMDBuild-Authorization","reference":"OPENMAINT_SESSION"}]}),
         json!({"bearer":"x"}),
     ] {
-        let mut value = settings();
+        let mut value = read_json(&folder().join("settings.json")).unwrap();
         for (key, item) in change.as_object().unwrap() {
             value[key] = item.clone();
         }
-        assert!(Profile::load(&value).is_err(), "{change}");
+        assert!(RestSettings::parse(&value, &limits).is_err(), "{change}");
     }
 }
 
-struct Simulator {
-    runtime: tokio::runtime::Runtime,
-    endpoint: String,
-    requests: Arc<std::sync::atomic::AtomicUsize>,
-    _root: tempfile::TempDir,
-}
-fn simulator(records: Value) -> Simulator {
-    let root = tempfile::tempdir().unwrap();
-    let file = root.path().join("records.json");
-    std::fs::write(&file, serde_json::to_vec(&records).unwrap()).unwrap();
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-        .unwrap();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = format!(
-        "http://{}{}",
-        listener.local_addr().unwrap(),
-        native_openmaint::simulator::PREFIX
-    );
-    listener.set_nonblocking(true).unwrap();
-    let requests = Arc::default();
-    let counter = Arc::clone(&requests);
-    runtime.spawn(async move {
-        let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-        native_openmaint::simulator::serve(listener, &file, "fixture-session", counter).await
-    });
-    Simulator {
-        runtime,
-        endpoint,
-        requests,
-        _root: root,
-    }
-}
-fn cards(n: u64, class: &str) -> Value {
-    Value::Array(
-        (1..=n)
-            .map(|id| json!({"_id":id,"_type":class,"Code":format!("P-{id:03}")}))
-            .collect(),
-    )
+fn cards(n: u64, class: &str) -> Vec<Value> {
+    (1..=n)
+        .map(|id| json!({"_id":id,"_type":class,"Code":format!("P-{id:03}")}))
+        .collect()
 }
 
 #[test]
 fn pages_cards_and_ordered_workflow_instances_over_http() {
-    let mut records = cards(3, "DemoAsset");
-    records
-        .as_array_mut()
-        .unwrap()
-        .extend(cards(3, "CorrectiveMaint").as_array().unwrap().clone());
-    let sim = simulator(records);
-    let host = native_host();
-    let limits = native_openmaint::policy().unwrap();
-    for workflow in [false, true] {
-        let (_, settings) = profiles(workflow, 2);
-        let binding = native_openmaint::binding(&settings).unwrap();
-        let _guard = sim.runtime.enter();
-        let transport = HttpReadTransport::new(
-            HttpReadConfig {
-                base_url: sim.endpoint.clone(),
-                headers: vec![("CMDBuild-Authorization".into(), "fixture-session".into())],
-                allow_loopback_http: true,
-                trust: TrustRoots::System,
-            },
-            limits.http,
-        )
-        .unwrap();
-        let mut cursor: Option<String> = None;
-        let mut ids = Vec::new();
-        loop {
-            let page = sim.runtime.block_on(async {
-                let plan = host
-                    .plan_read(
-                        "plan",
-                        &json!({"settings":settings,"cursor":cursor}),
-                        limits.plan,
-                    )
-                    .await
-                    .unwrap();
-                if workflow {
-                    assert!(legacy_path(&plan).starts_with("processes/CorrectiveMaint/instances?"));
-                }
-                let response = transport.get(&plan).await.unwrap();
-                let body = String::from_utf8(response.body).unwrap();
-                host.decode_page(
-                    "decode",
-                    &json!({"settings":settings,"cursor":cursor,"body":body}),
-                    &binding,
-                    limits.page,
-                )
-                .await
-                .unwrap()
-            });
-            for entry in &page.submissions {
-                ids.push(entry.identity.external_id.as_str().to_owned());
-                assert_eq!(
-                    entry.identity.entity_kind.as_str(),
-                    if workflow {
-                        "cmdbuild.process.CorrectiveMaint"
-                    } else {
-                        "cmdbuild.card.DemoAsset"
-                    }
-                );
-            }
-            cursor = page.next_token;
-            if cursor.is_none() {
-                break;
-            }
+    let limits = native_http_json::policy().unwrap();
+    for (file, class, kind) in [
+        ("settings.json", "DemoAsset", "cmdbuild.card.DemoAsset"),
+        (
+            "settings-instances.json",
+            "CorrectiveMaint",
+            "cmdbuild.process.CorrectiveMaint",
+        ),
+    ] {
+        let rig = Rig::new("native-openmaint", Some(file), Some(&cards(3, class)), true).unwrap();
+        let settings = settings(file);
+        let plan = native_http_json::plan(&parsed(&settings), None).unwrap();
+        let plan = ReadPlan::decode(plan, limits.plan).unwrap();
+        if class == "CorrectiveMaint" {
+            assert_eq!(
+                legacy_path(&plan),
+                r#"processes/CorrectiveMaint/instances?start=0&limit=2&sort=[{"property": "_id", "direction": "ASC"}]"#
+            );
         }
+        let (result, ids) = rig.collect(&settings, &mapping(), &limits).unwrap();
+        let report = result.unwrap();
+        // 2 + 1: the stated total ends the walk without an empty page.
         assert_eq!(ids, ["1", "2", "3"]);
+        assert_eq!(report.pages, 2);
+        let (_, page) = rig.page(&settings, None).unwrap();
+        for entry in &page.submissions {
+            assert_eq!(entry.identity.entity_kind.as_str(), kind);
+        }
     }
 }
 
-fn preview(sim: &Simulator, session: Option<&str>) -> std::process::Output {
-    let settings = sim._root.path().join("settings.json");
-    std::fs::write(&settings, native_openmaint::SETTINGS).unwrap();
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_native-openmaint"));
+fn preview(rig: &Rig, session: Option<&str>) -> std::process::Output {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_native-http-json"));
     command
         .arg("--preview")
-        .arg(env!("CARGO_BIN_EXE_native-openmaint"))
-        .arg(&sim.endpoint)
-        .arg(&settings)
+        .arg(env!("CARGO_BIN_EXE_native-http-json"))
+        .arg(&rig.endpoint)
+        .arg(folder().join("settings.json"))
+        .arg(folder().join("mapping.json"))
         .env_remove("OPENMAINT_SESSION");
     if let Some(session) = session {
         command.env("OPENMAINT_SESSION", session);
@@ -497,8 +449,8 @@ fn preview(sim: &Simulator, session: Option<&str>) -> std::process::Output {
 
 #[test]
 fn preview_reads_one_page_without_delivery() {
-    let sim = simulator(cards(3, "DemoAsset"));
-    let output = preview(&sim, Some("fixture-session"));
+    let rig = Rig::new("native-openmaint", None, Some(&cards(3, "DemoAsset")), true).unwrap();
+    let output = preview(&rig, Some("fixture-session"));
     assert!(
         output.status.success(),
         "{}",
@@ -507,29 +459,48 @@ fn preview_reads_one_page_without_delivery() {
     let summary: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(
         summary,
-        json!({"scope":"demo-plant","instance":"maint-assets","resource":"DemoAsset",
+        json!({"scope":"demo-plant","instance":"maint-assets",
                "entity_kind":"cmdbuild.card.DemoAsset","page_records":2,"has_more":true})
     );
-    assert_eq!(sim.requests.load(Ordering::SeqCst), 1);
+    assert_eq!(rig.requests.load(Ordering::SeqCst), 1);
 }
 
 #[test]
 fn expired_session_fails_visibly_once_without_retry_or_echo() {
-    let sim = simulator(cards(3, "DemoAsset"));
-    let output = preview(&sim, Some("expired-fixture-secret"));
+    let rig = Rig::new("native-openmaint", None, Some(&cards(3, "DemoAsset")), true).unwrap();
+    let output = preview(&rig, Some("expired-fixture-secret"));
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success());
     assert!(error.contains("HTTP 401"), "{error}");
     assert!(error.contains("expired or invalid"), "{error}");
     assert!(error.contains("env:OPENMAINT_SESSION"), "{error}");
     assert!(!error.contains("expired-fixture-secret"));
-    assert_eq!(sim.requests.load(Ordering::SeqCst), 1, "no retry");
-    let missing = preview(&sim, None);
+    assert_eq!(rig.requests.load(Ordering::SeqCst), 1, "no retry");
+    let missing = preview(&rig, None);
+    let error = String::from_utf8_lossy(&missing.stderr);
     assert!(!missing.status.success());
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("Missing openMAINT session"));
+    assert!(
+        error.contains("Missing credential env:OPENMAINT_SESSION"),
+        "{error}"
+    );
     assert_eq!(
-        sim.requests.load(Ordering::SeqCst),
+        rig.requests.load(Ordering::SeqCst),
         1,
         "no request without a session"
     );
+}
+
+#[test]
+fn endpoint_outside_rest_v3_is_refused_before_any_request() {
+    let rig = Rig::new("native-openmaint", None, None, true).unwrap();
+    let settings = parsed(&settings("settings.json"));
+    let refused = native_http_json::host::connect(
+        &rig.runtime,
+        &settings,
+        "http://127.0.0.1:9/openmaint/services/rest/v4/",
+        &native_http_json::policy().unwrap(),
+        &mut |r| common::resolve(r),
+    );
+    assert!(refused.is_err_and(|e| e.contains("/services/rest/v3/")));
+    assert_eq!(rig.requests.load(Ordering::SeqCst), 0);
 }

@@ -2461,23 +2461,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "native-openmaint"
-version = "0.1.0"
-dependencies = [
- "kyubi-config",
- "kyubi-core",
- "kyubi-ingest-json",
- "kyubi-process",
- "kyubi-security",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "toml",
-]
-
-[[package]]
 name = "nix"
 version = "0.31.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

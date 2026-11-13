@@ -1,6 +1,6 @@
-//! The submitted entity bytes of the earlier openMAINT connector: sorted keys,
-//! compact separators, UTF-8 text unescaped, numbers in the form that runner
-//! produced. serde_json does all lexing; this module only re-emits values.
+//! Canonical record bytes (the `canonical` payload choice): sorted keys,
+//! compact separators, UTF-8 text unescaped and numbers in the form Python's
+//! json module writes them. serde_json does all lexing; this only re-emits values.
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::value::RawValue;
 use std::fmt;
@@ -46,14 +46,14 @@ pub fn document(body: &str) -> Result<&RawValue, Invalid> {
     Ok(root)
 }
 
-/// Canonical bytes of one value, exactly as the earlier runner submitted it.
+/// Canonical bytes of one value, sorted, compact, Python-compatible.
 pub fn encode(raw: &RawValue) -> Result<String, Invalid> {
     let mut out = String::with_capacity(raw.get().len());
     walk(raw, Some(&mut out), 0)?;
     Ok(out)
 }
 
-/// Exact integer literal (no fraction/exponent), as the earlier runner's int.
+/// Exact integer literal (no fraction/exponent), as Python's int.
 pub fn integer(raw: &RawValue) -> Option<i128> {
     let text = raw.get();
     if text.contains(['.', 'e', 'E', '"']) {
@@ -117,7 +117,7 @@ fn walk(raw: &RawValue, mut out: Option<&mut String>, depth: usize) -> Result<()
         }
         Some(b'"') => {
             if let Some(out) = out {
-                // Same escapes as the earlier runner (ensure_ascii off):
+                // Same escapes as Python's json.dumps with ensure_ascii off:
                 // quote, backslash, \b\f\n\r\t and lowercase \u00XX controls.
                 let value: String = serde_json::from_str(text).map_err(|_| Invalid)?;
                 out.push_str(&serde_json::to_string(&value).map_err(|_| Invalid)?);
@@ -141,8 +141,8 @@ fn push(out: &mut Option<&mut String>, text: &str) {
 }
 
 /// Integers keep their exact digits (any size); `-0` becomes `0`. Other
-/// numbers become the shortest round-trip float in the earlier runner's form;
-/// an out-of-range float is refused, as that runner refused it.
+/// numbers become the shortest round-trip float in Python's repr form;
+/// an out-of-range float is refused, as Python's json refuses it.
 pub fn number(text: &str) -> Result<String, Invalid> {
     if !text.contains(['.', 'e', 'E']) {
         return Ok(if text == "-0" {
@@ -204,7 +204,7 @@ pub fn float(value: f64) -> Option<String> {
 mod tests {
     use super::*;
     #[test]
-    fn floats_match_the_earlier_runner_form() {
+    fn floats_match_python_repr() {
         for (value, expected) in [
             (1.0, "1.0"),
             (12.5, "12.5"),

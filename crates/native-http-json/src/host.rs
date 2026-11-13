@@ -23,15 +23,15 @@ pub fn headers(list: &[Header], resolve: &mut Resolve) -> Result<Vec<(String, St
             let value = match (&header.value, &header.reference, &header.basic) {
                 (Some(value), None, None) => value.clone(),
                 (None, Some(reference), None) => {
-                    let secret = resolve(reference)?;
+                    let secret = credential(reference, resolve)?;
                     match &header.prefix {
                         Some(prefix) => format!("{prefix} {secret}"),
                         None => secret,
                     }
                 }
                 (None, None, Some(basic)) => kyubi_http_authorization::basic(
-                    &resolve(&basic.user)?,
-                    &resolve(&basic.password)?,
+                    &credential(&basic.user, resolve)?,
+                    &credential(&basic.password, resolve)?,
                 )?,
                 _ => return Err(format!("Header {} is ambiguous", header.name)),
             };
@@ -41,6 +41,13 @@ pub fn headers(list: &[Header], resolve: &mut Resolve) -> Result<Vec<(String, St
             Ok((header.name.clone(), value))
         })
         .collect()
+}
+
+/// Resolve one reference, naming it (never its value) when it cannot be.
+fn credential(reference: &str, resolve: &mut Resolve) -> Result<String, String> {
+    resolve(reference).map_err(|e| {
+        format!("Missing credential {reference}: provide it before collecting; no request was made ({e})")
+    })
 }
 
 /// A connected source: the transport every data request uses.
@@ -141,6 +148,13 @@ pub fn connect(
     limits: &Limits,
     resolve: &mut Resolve,
 ) -> Result<Session, String> {
+    if let Some(suffix) = &settings.endpoint_suffix
+        && !endpoint.ends_with(suffix.as_str())
+    {
+        return Err(format!(
+            "Endpoint must end in {suffix}: this profile speaks that API directory only"
+        ));
+    }
     let _guard = runtime.enter();
     let fixed = headers(&settings.headers, resolve)?;
     let Some(login) = &settings.login else {

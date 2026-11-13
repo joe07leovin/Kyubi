@@ -162,6 +162,27 @@ State "not proven on a real system" in the adapter's README and tutorial.
      source-v4 backend, rating and credential declaration; (5) its README says it is the
      signals entry point of the HTTP JSON reader, and a vendor polled for signals is a
      settings file, not code. Nothing in this branch edits that lane.
+   - Item 1, openMAINT is a profile. crates/native-openmaint is removed;
+     connectors/native-openmaint is a data-only folder (cards, workflow instances, the laptop
+     demo's real settings, mapping, citations, README, record, two smoke cases) over
+     `native-http-json`. Offset paging with `start`/`limit`, the path template, the session
+     header by `env:` reference, records under `/data`, the `/meta/total` pointer, the accept
+     check on `/success`, the sort parameter and the 401/403 messages were already expressible
+     and are now settings. What the answer key truly needed, now stated generic choices written
+     once in the generic reader (not openMAINT code): (a) `payload: canonical`, re-encoding each
+     record with sorted keys, compact separators and Python-compatible text and number forms
+     (the old canonical module, moved), so identity and content digests equal the Python
+     connector's; (b) a continuation text template (`paging.cursor`, e.g.
+     `{"class":"{class}","limit":{limit},"offset":{offset}}`) that is emitted and accepted
+     back only exactly, giving the old cursor text; (c) per-answer and per-record `checks`
+     (kind, exact value with `{var}`, integer bounds, optional) plus `distinct_identities`,
+     giving the strict integer `_id` from 1 and `_type` equal to the class, `/data` an array and
+     `/meta` an object. Small generic additions it also used: `{var}` in `entity_kind`,
+     query parameters `after_paging`, `endpoint_suffix` (REST v3 only), `--preview`, and a
+     missing credential named before any request. The answer-key test moved to
+     crates/native-http-json/tests/answer_key.rs and runs over the openMAINT profile: frozen
+     fixtures and the live Python connector give equal identity and content digests, plan and
+     cursor (7 tests). The Python connector is unchanged.
 Gaps for the main lane (shared code not edited):
 (g) The shared read transport is GET-only and a read plan has no body: eMaint's POST query cannot
 be sent (main-lane decision). (a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink

@@ -21,6 +21,7 @@ pub const SECRETS: &[(&str, &str)] = &[
     ("env:TULIP_API_SECRET", "fixture-only-secret"),
     ("env:EMAINT_USERNAME", "fixture-user"),
     ("env:EMAINT_PASSWORD", "fixture-password"),
+    ("env:OPENMAINT_SESSION", "fixture-session"),
 ];
 
 pub fn resolve(reference: &str) -> Result<String, String> {
@@ -84,6 +85,8 @@ pub struct Rig {
     pub file: PathBuf,
     pub endpoint: String,
     pub root: tempfile::TempDir,
+    /// Requests the simulator received.
+    pub requests: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 impl Drop for Rig {
     fn drop(&mut self) {
@@ -156,7 +159,9 @@ impl Rig {
             also,
             headers,
             login,
+            requests: Default::default(),
         };
+        let requests = std::sync::Arc::clone(&sim.requests);
         let server = runtime.spawn(async move { simulator::serve(listener, sim).await });
         let plugin = PluginHost::new(
             ProcessSpec {
@@ -180,6 +185,7 @@ impl Rig {
             file,
             endpoint,
             root,
+            requests,
         })
     }
 

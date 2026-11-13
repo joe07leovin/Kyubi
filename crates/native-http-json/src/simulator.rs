@@ -40,6 +40,8 @@ pub struct Simulator {
     pub headers: Vec<(String, String)>,
     /// Exact headers the login must carry; then data needs `Bearer TOKEN`.
     pub login: Vec<(String, String)>,
+    /// Requests received, so a test can prove nothing was retried.
+    pub requests: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 /// Bind a numeric loopback address and serve until stopped.
@@ -66,6 +68,9 @@ pub async fn serve(listener: tokio::net::TcpListener, simulator: Simulator) -> R
     let address = listener.local_addr().map_err(|e| e.to_string())?;
     loop {
         let (mut stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
+        simulator
+            .requests
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let exchange = async {
             let mut header = Vec::new();
             loop {
@@ -268,8 +273,16 @@ impl Simulator {
                 _ => return Err(bad()),
             },
         };
-        // The fixed parts of the plan must arrive unchanged.
-        for (name, value) in self.settings.fixed_query().map_err(|_| bad())? {
+        // The fixed parts of the plan must arrive unchanged on a first request
+        // (a next link carries the server's own query).
+        let continued = matches!(self.settings.paging, Paging::NextLink { .. })
+            && query.iter().any(|(n, _)| n == "cursor");
+        let fixed = if continued {
+            vec![]
+        } else {
+            self.settings.fixed_query().map_err(|_| bad())?
+        };
+        for (name, value) in fixed {
             if query.iter().find(|(n, _)| *n == name).map(|(_, v)| v) != Some(&value) {
                 return Err(bad());
             }
