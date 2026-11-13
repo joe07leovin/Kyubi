@@ -1,0 +1,17 @@
+# Machine observations over HTTP
+
+Like reading a machine’s public status board, this source reads without changing device state.
+
+Clean-room implementation follows MTConnect Parts 1–3, Devices and Streams XML namespaces 2.0 and 2.2; official C++ agent configuration documentation. No vendor SDK or protocol-library source was copied.
+
+HTTP GET probe/current/sample. Browse uses probe DataItem IDs. Current seeds the snapshot; sample follows the global sequence. An instance change, expired cursor or sequence gap reports loss. XML DTDs and unsupported structured observations fail explicitly.
+
+Assets, commands, authentication configuration, streaming multipart responses, DataSets/Tables and other schema versions are not implemented. The advertised version is the observed XML schema, not agent firmware.
+
+Native timestamps, sequence numbers, attributes and text survive in JSON. RFC3339 timestamps populate source time. UNAVAILABLE is bad quality; native quality attributes remain available.
+
+Limits are explicit in policy.toml: frame size, timeout, channel count and pending queue. Exceeding a bound is an error/loss, not successful truncation. Failed polling is surfaced to the host; event-session loss is reported. Setup and versions are package documents. Endpoint configuration must identify a trusted read-only peer.
+
+The second smoke case uses the digest-pinned official MTConnect agent with an owned SHDR producer.
+
+See [the tutorial](../../docs/tutorials/adapter-native-mtconnect.md) for the independent simulator probe. smoke.toml also wires the package into the host smoke runner. The installed shared source contract test stays enabled; an overlay WAL filesystem is correctly refused.

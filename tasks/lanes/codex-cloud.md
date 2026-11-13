@@ -45,8 +45,9 @@ A batch of three, not five, to reach the round number.
 Could not run here:
 
 ## Batch 3 — plant protocols in (WANT "Target, In, plant"; owner decision 2026-11-13)
-Status: BRIEF
+Status: BUILT
 Branch: `lane/codex-cloud-batch-3`, made from origin/main (it needs nothing from batches 1-2).
+Shared adapter support: `crates/kyubi-plant-source` for lifecycle, budgets and fixture composition; all protocol codecs stay in their packages.
 Five sources on the source contract, each a copy of `template-source`. Read-only: never write,
 command, acknowledge an alarm or change a device. Polled ones report every failed poll as loss;
 event ones report a lost session as loss. Keep the device's own time and quality where the
@@ -64,11 +65,12 @@ which parts of the protocol are NOT implemented. Version labels: only what the c
 | 5 | Mitsubishi MC protocol in (SLMP 3E binary over TCP, device memory words and bits) | `native-melsec-mc` | none; loopback only |
 
 ## Batch 3 Result
-1.
-2.
-3.
-4.
-5.
-Could not run here:
+1. SNMP — BUILT: clean-room v2c GET/GETNEXT, bounded subtree Browse and native types; correlated replies and explicit poll errors. v3/authPriv is not implemented. Loopback plus pinned snmpd native-process probes pass; README/tutorial and two smoke cases included.
+2. MTConnect — BUILT: probe/current/sample for XML schema 2.0/2.2, discovered DataItem points, original timestamps/attributes and explicit instance/sequence loss. Loopback plus pinned official agent native-process probes pass; README/tutorial and two smoke cases included. Structured DataSets/Tables and assets are not implemented.
+3. BACnet/IP — BUILT: unicast Who-Is/I-Am, unsegmented ReadProperty/ReadPropertyMultiple, Object_List Browse, native primitive bytes/status flags. Loopback process probe passes. COV, routing/BBMD, segmentation and writes are not implemented. No verified permissive external simulator image selected; loopback-only smoke, README/tutorial included.
+4. DNP3 — BUILT: checked TCP link CRC/transport framing, class-0 integrity and class-1/2/3 event reads, native flags/time, overflow loss and catalog Browse. Loopback process probe verifies receipt confirmation only on the following Read after a batch drains; no alarm acknowledgement/control. Stable event payloads may repeat after a crash, never skips under the retaining-peer/next-Read policy. Contract gap (rule 4): the source contract has no "sealed through" acknowledgement, so next-Read receipt confirmation cannot guarantee durable consumption/exactly-once. No engine changes. Relative-time objects and application fragmentation fail explicitly. No verified permissive external simulator image selected; loopback-only smoke, README/tutorial included.
+5. Mitsubishi MC — BUILT: clean-room SLMP 3E binary TCP 0401 D-word/M-bit reads, validated route/length/end code and declared-point Browse. Loopback process probe passes; no fabricated time/quality, writes or control. Loopback-only smoke, README/tutorial included.
+Checks: scoped format check and all-target clippy with -D warnings pass. Nineteen tests pass (fourteen codec checks and five independent native-process probes), including bad replies, sequence/overflow loss and deferred DNP3 receipts. Both digest-pinned real-server native probes pass separately. Python syntax and seven smoke/image declarations validate. Shared lifecycle/budgets/transport and fixture composition live once in kyubi-plant-source; codecs remain in their packages.
+Could not run here: all five `installed_shared_source_contract` tests reach the unchanged reference WAL and fail at `Open(UnsafeStorage { filesystem: "overlay", ... })` before qualification can execute. They remain enabled. Full installed host smoke paths likewise require WAL-approved storage and were not run; the two real-server checks above exercise the native exchange, not durable host smoke. No check or storage guard was weakened.
 
 ## Review

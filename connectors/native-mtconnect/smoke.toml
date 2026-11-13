@@ -1,0 +1,33 @@
+[[case]]
+probe_clock = true
+probe_fault = "gap"
+probe_receipt_audit = false
+id = "native-mtconnect"
+policy = { interval_ms = 100 }
+artifact = "{root}/target/debug/native-mtconnect{suffix}"
+manifest_command = ["{root}/target/debug/native-mtconnect{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mtconnect"]]
+simulator_command = ["{python}", "{root}/connectors/native-mtconnect/simulate.py", "{port}"]
+ready_line = 'READY (?P<endpoint>[^\r\n]+)'
+settings = {"endpoint" = "{endpoint}"}
+channels = [{ protocol = { namespace = "mtconnect" }, address = "temp", encoding = "json" }]
+
+[[case]]
+probe_clock = true
+probe_fault = "gap"
+probe_receipt_audit = false
+id = "native-mtconnect-server"
+policy = { interval_ms = 100 }
+artifact = "{root}/target/debug/native-mtconnect{suffix}"
+manifest_command = ["{root}/target/debug/native-mtconnect{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-mtconnect"]]
+simulator_command = ["{python}", "{root}/connectors/native-mtconnect/smoke_server.py", "{owner}", "{port}"]
+ready_line = 'READY (?P<endpoint>[^\r\n]+)'
+settings = {"endpoint" = "{endpoint}"}
+channels = [{ protocol = { namespace = "mtconnect" }, address = "temp", encoding = "json" }]
+requires_commands = ["docker"]
+image_files = ["connectors/native-mtconnect/smoke-server.toml"]
+skip_environment = { KYUBI_SKIP_DOCKER_TESTS = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+prepare_commands = [["{python}", "{root}/connectors/native-mtconnect/smoke_server.py", "--prepare"]]
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]

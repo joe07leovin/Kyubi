@@ -1,0 +1,3 @@
+# Immutable amd64 official C++ agent image; configured to emit the supported 2.2 schema.
+image = "mtconnect/agent@sha256:a0b3ae9436e6ba4bc723571100f20b218ef01507333cc3c2f7b815d52afe90b0"
+internal_port = "5000/tcp"
