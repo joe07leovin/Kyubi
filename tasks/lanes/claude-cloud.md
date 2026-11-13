@@ -50,4 +50,36 @@ share code (connection, credentials); never a second copy (rules.md 11).
 5.
 Could not run here:
 
+## Batch 3 — business systems in (WANT 2a3a6b; owner request 2026-11-13)
+Status: WAITING (starts only when main-lane task 020 is DONE on main: it supplies the
+`template-business` package and the shared business suite; do not start from anything older)
+Branch: `lane/claude-cloud-batch-3`, made from main at that point. Read-only adapters; no work
+orders or other writes. Each is a copy of `template-business` and passes the shared business
+suite unchanged, including every field-mismatch case.
+The first one is the fix the owner asked for: openMAINT stops depending on the old Python
+runner. Port what connectors/python-openmaint already does (CMDBuild REST v3, cards and
+workflow instances, provisioned session by reference, an expired session fails visibly) into a
+native installed package; its frozen fixtures in connectors/python-openmaint/tests are the
+answer key: the same records must come out. Do not delete or change the Python connector.
+
+| # | Adapter | Folder name | Proof available |
+|---|---|---|---|
+| 1 | openMAINT / CMDBuild (REST v3) | `native-openmaint` | fixtures from the Python connector; a real server on the laptop |
+| 2 | Generic REST / JSON business records | `native-rest-business` | loopback only |
+| 3 | eMaint (CMMS) | `native-emaint` | simulator from public documentation; not proven on a real system |
+| 4 | SAP equipment, orders, costs (OData) | `native-sap` | simulator from public documentation; not proven on a real system |
+| 5 | IBM Maximo (REST / OSLC) | `native-maximo` | simulator from public documentation; not proven on a real system |
+
+For 3-5: cite the public documentation page each request and field comes from; where the
+documentation is unclear, leave the field unmapped and say so; never guess a field's meaning.
+State "not proven on a real system" in the adapter's README and tutorial.
+
+## Batch 3 Result
+1.
+2.
+3.
+4.
+5.
+Could not run here:
+
 ## Review
