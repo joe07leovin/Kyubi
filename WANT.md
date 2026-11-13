@@ -117,6 +117,10 @@ reading the value back.
   MariaDB are profiles (data only) over the PostgreSQL and MySQL destinations, each proven
   against its real server in Docker. QuestDB and ClickHouse are built but fail against their
   real servers and are not on main yet
+- Four more plant protocols in (merged 2026-11-13): BACnet/IP, DNP3, Mitsubishi MC and
+  MTConnect as installed read-only packages, device families and protocol facts as data,
+  each passing the shared suite and the smoke run against its in-repo simulator. Not proven
+  on real devices. SNMP is built but not on main yet
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

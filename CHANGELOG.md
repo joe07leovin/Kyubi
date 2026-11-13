@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- BACnet, DNP3, Mitsubishi MC and MTConnect can be read (simulators only); SNMP sent back.
+  (tasks/lanes/data-and-plant.md)
 - Database table and column names are now a layout a site can replace; TimescaleDB and
   MariaDB added as data profiles, proven on real servers. QuestDB and ClickHouse sent back.
   (tasks/lanes/data-and-plant.md)

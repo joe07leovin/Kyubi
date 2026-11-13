@@ -1,7 +1,0 @@
-namespace = "snmp"
-runtime_threads = 2
-frame_bytes = 65536
-timeout_ms = 3000
-poll_ms = 100
-channels = 64
-pending = 1024

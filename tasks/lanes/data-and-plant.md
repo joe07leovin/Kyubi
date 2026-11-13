@@ -503,3 +503,20 @@ Validation: 19 codec/wire tests pass; scoped all-target clippy -D warnings, fmt 
 Merged origin/main 6de865c into adapters/plant-protocols-in; BUILT, caught up. Kept both lane texts and retained Batch 3 build/review results here; deleted the retired codex-cloud lane file. Shared Documents reads setup, policy, versions and rating through one standard runtime TOML data port. The same shared port reads MC devices, DNP3 objects, BACnet object aliases and SNMP protocol facts; protocol validators still reject invalid tables. DNP3 link addresses and MC monitor policy also use the selected runtime policy. No separate file loader or new engine edits. Updated the five tutorials/READMEs with the reviewed replacement path.
 Checks: format, scoped all-target clippy -D warnings and adapter_agnostic PASS. Scoped suite: 24 passed, 5 failed, 0 ignored; all five failures are the unchanged installed-source qualification WAL guard, UnsafeStorage(filesystem=overlay), after positive installed preflight. All five native wire probes PASS. The added actual package review/install test proves a reviewed MC device table enables a new hexadecimal address in native Validate and that changing the pinned table is refused rather than falling back. Pinned snmpd and official MTConnect agent native probes PASS. The first real SNMP attempt exposed a fixture readiness race; its owned-container fixture now waits for the configured UDP bind rather than mere container liveness, and the real probe passes. No device writes were added.
 Main's tools/smoke/run.py is retained byte-for-byte. The earlier branch edit passed case-owned fixture credential environment into installation/collection and shared qualification; the adapter probe still supplies that environment for metadata, and the existing installed shared helper resolves only explicit fixture values. Full short/deep durable host smoke and Windows execution still need the laptop's trusted storage; no storage override or shared-suite change was used to claim a PASS here.
+
+## Laptop re-check 2026-11-13 23:45, `adapters/plant-protocols-in` 87e2b32: MERGED in part
+Merged: BACnet, DNP3, Mitsubishi MC and MTConnect. Format, lint, tests and the guard pass;
+their loopback smoke cases PASS, short and deep, including the outage step. The shared
+qualification change (a source with a credential is qualified with explicit fixture
+credentials) is merged with them.
+Left out of main, fix on the branch:
+1. SNMP (crate, connector and tutorial not merged). Its smoke case fails the shared contract:
+   "Reference package could not be resolved". The qualification now wants fixture credentials
+   as explicit case data, and main's smoke runner does not hand the case's credential to the
+   qualification step. Say exactly what the runner must pass; do not edit the runner on the
+   branch (lanes README item 5); the reviewer adds it on main.
+2. The real MTConnect agent case (`native-mtconnect-server`, removed from smoke.toml on
+   main): it reads the real agent, then the outage step times out. Stopping the fixture must
+   make the server unreachable to Kyubi, and starting it again must work (the Telegraf
+   fixture had the same class of fault: it left its container behind).
+   `native-snmp-server` was not run.

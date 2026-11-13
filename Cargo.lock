@@ -553,7 +553,7 @@ dependencies = [
  "encoding_rs",
  "fast-float2",
  "log",
- "quick-xml",
+ "quick-xml 0.42.0",
  "serde",
  "zip",
 ]
@@ -2397,7 +2397,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-process",
  "kyubi-source-process",
- "quick-xml",
+ "quick-xml 0.42.0",
  "serde",
  "serde_json",
  "tempfile",
@@ -2443,6 +2443,21 @@ dependencies = [
  "parquet",
  "serde",
  "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-plant-source"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-process",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "toml",
 ]
 
@@ -2542,6 +2557,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
  "zeroize",
 ]
 
@@ -2877,6 +2893,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-bacnet"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-plant-source",
+ "kyubi-process",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-dnp3"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-plant-source",
+ "kyubi-process",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
 name = "native-http-in"
 version = "0.1.0"
 dependencies = [
@@ -2928,6 +2982,47 @@ dependencies = [
  "kyubi-sink-process",
  "kyubi-sql-sink",
  "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-melsec-mc"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-plant-source",
+ "kyubi-process",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-mtconnect"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "futures-util",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-ingest-json",
+ "kyubi-plant-source",
+ "kyubi-process",
+ "kyubi-source-process",
+ "quick-xml 0.38.4",
  "serde",
  "serde_json",
  "tempfile",
@@ -3589,6 +3684,15 @@ name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
+
+[[package]]
+name = "quick-xml"
+version = "0.38.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b66c2058c55a409d601666cffe35f04333cf1013010882cec174a7467cd4e21c"
+dependencies = [
+ "memchr",
+]
 
 [[package]]
 name = "quick-xml"
