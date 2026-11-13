@@ -246,7 +246,9 @@ reading the value back.
     left empty, never guessed. When the context changes the tables follow: a change is a new
     row with its edition and time, the old one is closed, never overwritten, so a past reading
     is still explained by the context of its day. Broker ways out carry the same as a retained
-    context message per asset. Part of the shared sink suite; no vendor name in shared code
+    context message per asset. Part of the shared sink suite; no vendor name in shared code.
+    Table and column names are a layout, data the site can replace, never fixed in code
+    (decided 2026-11-13; the readable rows get this first, in the open-databases batch)
 2a3a4a2. Batches as context (decided 2026-11-13): a batch (product, recipe, steps, material
     lots, start and end, who signed) arrives as business records from wherever it lives (Tulip,
     an ERP, the PLC). Kyubi ties it to the asset it ran on and to its time window, as a proposal

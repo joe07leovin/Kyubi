@@ -201,6 +201,23 @@ each licence allows our use as a destination we connect to (we ship no part of i
 it in the README. Tutorial per destination ends with one plain query for one point over a time
 range returning rows. Smoke cases need no hand-set variables.
 
+Layout as data (owner 2026-11-13: "we are getting tightly coupled with column names; it
+should be generic"). Today the readable row's columns are one fixed list in the shared sink
+(`COLUMNS` in crates/kyubi-sql-sink/src/readable.rs: source_time_ms, value_i64 ...); only the
+table name is setup data. Change it in this batch, once, in the generic sink, for the five
+merged databases and the four new ones:
+- A layout is a data file: table name, and for each column its name, which neutral field
+  feeds it (source time, observed time, device, point, value, quality, evidence log and
+  position ...), its type and its time unit. The shipped layout reproduces today's columns
+  exactly, so nothing already written changes.
+- A site may select its own layout (its own column names, fewer columns, one value column
+  typed per point, a time column as a timestamp) with no code change. A layout that drops
+  the evidence reference, names a column twice or asks for a field that does not exist is
+  refused with its cause. No column name in Rust outside tests.
+- The same layout file drives the webhook's JSON field names and InfluxDB's field and tag
+  names. Test: the same records through the shipped layout and through a renamed one return
+  the same values to the tutorial query written with each layout's names.
+
 ## Batch 5 Result
 1.
 2.

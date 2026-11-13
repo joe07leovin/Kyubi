@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: table and column names in a destination are a layout the site can replace, not
+  fixed in code. The database destinations get this in the next database batch.
 - Merged: database destinations. PostgreSQL, MySQL, SQL Server, InfluxDB and a webhook now
   receive readable rows you can query, beside the sealed evidence; each was proven against a
   real server on the laptop.
