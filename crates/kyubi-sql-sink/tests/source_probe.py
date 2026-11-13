@@ -1,0 +1,126 @@
+"""Exercise actual source binaries through the existing private protocol and owned simulators."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[3]
+POLICY = tomllib.loads((ROOT/'config/source-process-defaults.toml').read_text())
+
+
+def expand(value, variables):
+    # The standard smoke runner owns placeholder semantics; do not fork them here.
+    import runpy
+    return runpy.run_path(str(ROOT/'tools/smoke/run.py'))['expand'](value, variables)
+
+
+class Session:
+    def __init__(self, binary, manifest, settings, channels, directory):
+        self.id = 0
+        self.version = 4 if manifest['contract'] == 'source-v4' else 3
+        environment = dict(os.environ, KYUBI_ADAPTER_DATA_DIRECTORY=str(directory))
+        self.child = subprocess.Popen([str(binary), '--request-bytes', str(POLICY['request_bytes']), '--reply-bytes', str(POLICY['response_bytes']), '--json-depth', str(POLICY['json_depth'])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
+        self.exchange(dict(kind='describe'))
+        private = {}
+        if self.version == 4:
+            for field in manifest.get('credentials', []):
+                reference = settings['values'].get(field['field'], '')
+                if reference:
+                    _, name = reference.split(':', 1)
+                    private[field['field']] = os.environ.get(name, 'source_reader' if field['field'] == 'username' else 'fixture-secret')
+        operation = dict(kind='open', connection='probe-source', purpose='collect', settings=settings, channels=channels)
+        if self.version == 4:
+            operation['credentials'] = private
+        result = self.exchange(operation)
+        if result['kind'] != 'opened':
+            self.crash()
+            raise AssertionError('source open failed: '+result['kind']+': '+result.get('reason', ''))
+
+    def exchange(self, operation):
+        self.id += 1
+        self.child.stdin.write(json.dumps(dict(version=self.version, request_id=self.id, operation=operation))+'\n')
+        self.child.stdin.flush()
+        line = self.child.stdout.readline()
+        if not line:
+            raise AssertionError('source ended without a reply')
+        reply = json.loads(line)
+        assert reply['request_id'] == self.id
+        return reply['result']
+
+    def read(self, limit=1):
+        result = self.exchange(dict(kind='read', limit=limit))
+        if result['kind'] != 'read':
+            raise AssertionError('source read failed: '+result['kind']+': '+result.get('reason', ''))
+        return result['samples']
+
+    def crash(self):
+        self.child.kill()
+        self.child.wait(timeout=POLICY['close_timeout_ms']/1000)
+        for stream in [self.child.stdin, self.child.stdout, self.child.stderr]:
+            stream.close()
+
+
+def run(case_file, case_id=None, binary=None, endpoint=None):
+    document = tomllib.loads(Path(case_file).read_text())
+    case = next(c for c in document['case'] if not case_id or c['id'] == case_id)
+    with tempfile.TemporaryDirectory(prefix='kyubi-source-probe-') as directory:
+        work = Path(directory)
+        variables = dict(root=str(ROOT), work=str(work), port='0', receipts=str(work/'receipts.jsonl'), python=sys.executable, suffix='.exe' if os.name == 'nt' else '')
+        child = None
+        session = None
+        try:
+            if endpoint is None:
+                child = subprocess.Popen(expand(case['simulator_command'], variables), stdout=subprocess.PIPE, text=True)
+                ready = child.stdout.readline().strip()
+                if not ready.startswith('READY '):
+                    raise AssertionError('simulator did not become ready')
+                endpoint = ready.split(' ', 1)[1]
+            variables['endpoint'] = endpoint
+            if 'port' in case.get('settings', {}):
+                variables['port'] = endpoint.rsplit(':', 1)[1]
+            binary = Path(binary or expand(case['artifact'], variables)).resolve()
+            manifest = tomllib.loads(subprocess.run([str(binary), '--package-manifest', binary.name, '0'*64, str(binary.stat().st_size)], capture_output=True, text=True, check=True).stdout)
+            values = {f['id']: f.get('default', '') for f in manifest['setup']['fields']}
+            values.update(expand(case['settings'], variables))
+            settings = dict(adapter=manifest['setup']['id'], values=values)
+            channels = expand(case['channels'], variables)
+            state = work/'private'
+            session = Session(binary, manifest, settings, channels, state)
+            first = session.read()
+            assert first, 'a real observation must be returned'
+            assert first[0]['source_time_ms'] is not None
+            session.crash()
+            if case.get('delivery_semantics'):
+                session = Session(binary, manifest, settings, channels, state)
+                repeated = session.read()
+                assert repeated == first, 'restart must replay exact row bytes and source time'
+                second = session.read()
+                assert second and second != first, 'the next Read must advance only the previous batch'
+                session.crash()
+                session = Session(binary, manifest, settings, channels, state)
+                assert session.read() == second, 'the last offered row must repeat after crash'
+                session.crash()
+                print('PASS: may repeat after a crash, never skips; exact row identity and source time')
+            else:
+                print('PASS: GET-only JSON source returned a declared value and source time')
+        finally:
+            if session is not None and session.child.poll() is None:
+                session.crash()
+            if child is not None:
+                child.kill()
+                child.wait(timeout=POLICY['close_timeout_ms']/1000)
+                child.stdout.close()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('case_file')
+    parser.add_argument('--case')
+    parser.add_argument('--binary')
+    parser.add_argument('--endpoint', help='Use an already owned fixture instead of starting one')
+    args = parser.parse_args()
+    run(args.case_file, args.case, args.binary, args.endpoint)

@@ -27,9 +27,21 @@ async def read(reader, limit):
 
 
 def result(value):
-    column = b''.join(length(s) for s in [b'def', b'', b'', b'', b'evidence', b'']) + b'\x0c'+struct.pack('<HIBHB', 33, 8388608, 253, 0, 0)+b'\0\0'
+    rows = value if isinstance(value, list) else [(value,)]
+    count = len(rows[0]) if rows else 3
+    out = packet(bytes([count]), 1)
+    sequence = 2
+    for i in range(count):
+        column = b''.join(length(s) for s in [b'def', b'', b'', b'', b'evidence'+str(i).encode(), b'']) + b'\x0c'+struct.pack('<HIBHB', 33, 8388608, 253, 0, 0)+b'\0\0'
+        out += packet(column, sequence)
+        sequence += 1
     eof = b'\xfe\0\0\x02\0'
-    return packet(b'\x01', 1)+packet(column, 2)+packet(eof, 3)+packet(length(value.encode()), 4)+packet(eof, 5)
+    out += packet(eof, sequence)
+    sequence += 1
+    for row in rows:
+        out += packet(b''.join(b'\xfb' if field is None else length(field.encode()) for field in row), sequence)
+        sequence += 1
+    return out+packet(eof, sequence)
 
 
 async def handle(reader, writer, store, version, limit):

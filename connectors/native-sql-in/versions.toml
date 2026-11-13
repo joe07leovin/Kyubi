@@ -1,0 +1,3 @@
+[[speaks]]
+label = "SQL polling server release"
+accepted = ["16.4", "8.4.3", "16.0.4165.4"]

@@ -1,0 +1,14 @@
+image = "mysql:8.4.3"
+port = 3306
+command_seconds = 30
+deadline_seconds = 120
+poll_seconds = 0.2
+format = "pipe"
+probe = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mysql", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT 1"]
+observe = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mysql", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT 1"]
+initialize = [["docker", "exec", "-e", "MYSQL_PWD=Fixture-root-123!", "{owner}", "mysql", "-u", "root", "-D", "kyubi", "-N", "-e", "CREATE TABLE source_events (id BIGINT PRIMARY KEY, value LONGTEXT NOT NULL, source_time_ms BIGINT); SET SESSION cte_max_recursion_depth=10000; INSERT INTO source_events WITH RECURSIVE seq AS (SELECT 1 i UNION ALL SELECT i+1 FROM seq WHERE i<10000) SELECT i, CONCAT('{\"value\":',i,'}'), 1700000000000+i FROM seq; CREATE USER 'source_reader'@'%' IDENTIFIED BY 'fixture-secret'; GRANT SELECT ON kyubi.source_events TO 'source_reader'@'%';"]]
+[environment]
+MYSQL_DATABASE = "kyubi"
+MYSQL_USER = "fixture"
+MYSQL_PASSWORD = "Fixture-secret-123!"
+MYSQL_ROOT_PASSWORD = "Fixture-root-123!"

@@ -573,3 +573,10 @@ mod tests {
         assert_eq!(db.events, vec!["begin", "put", "commit", "rollback"]);
     }
 }
+
+/// Read-only row driver port and consuming-source handoff cursor.
+pub mod poll;
+
+/// Source fixture composition with the unchanged source conformance exercise.
+#[cfg(feature = "test-support")]
+pub mod source_qualification;

@@ -12,7 +12,7 @@ def packets(payload, kind=4):
     result = b''
     for at in range(0, len(payload), 4000):
         part = payload[at:at+4000]
-        result += struct.pack('!BBHHBB', kind, int(at+4000 >= len(payload)), len(part)+8, 0, 1, 0)+part
+        result += struct.pack('!BBHHBB', kind, int(at+4000 >= len(payload)), len(part)+8, 0, (at//4000+1) % 256, 0)+part
     return result
 
 
@@ -28,11 +28,22 @@ async def read(reader, limit):
 
 
 def result(value):
-    raw = value.encode('utf-16le')
-    # One nullable NVARCHAR(MAX) column, PLP row data, TDS 7.3 collation.
-    metadata = b'\x81\x01\0'+b'\0'*4+b'\x01\0'+b'\xe7\xff\xff'+b'\x09\x04\xd0\0\x34'+b'\x08'+'evidence'.encode('utf-16le')
-    row = b'\xd1'+struct.pack('<Q', len(raw))+struct.pack('<I', len(raw))+raw+b'\0'*4
-    return metadata+row+DONE
+    rows = value if isinstance(value, list) else [(value,)]
+    count = len(rows[0]) if rows else 3
+    metadata = b'\x81'+struct.pack('<H', count)
+    for i in range(count):
+        name = 'evidence'+str(i)
+        metadata += b'\0'*4+b'\x01\0'+b'\xe7\xff\xff'+b'\x09\x04\xd0\0\x34'+bytes([len(name)])+name.encode('utf-16le')
+    out = metadata
+    for row in rows:
+        out += b'\xd1'
+        for field in row:
+            if field is None:
+                out += b'\xff'*8
+            else:
+                raw = field.encode('utf-16le')
+                out += struct.pack('<Q', len(raw))+struct.pack('<I', len(raw))+raw+b'\0'*4
+    return out+DONE
 
 
 async def handle(reader, writer, store, version, limit):

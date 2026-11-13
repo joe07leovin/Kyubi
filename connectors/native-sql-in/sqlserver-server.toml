@@ -1,0 +1,13 @@
+image = "mcr.microsoft.com/mssql/server:2022-CU16-ubuntu-22.04"
+port = 1433
+command_seconds = 30
+deadline_seconds = 120
+poll_seconds = 0.2
+format = "pipe"
+probe = ["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-h", "-1", "-y", "0", "-w", "65535", "-Q", "SELECT 1"]
+observe = ["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-h", "-1", "-y", "0", "-w", "65535", "-Q", "SELECT 1"]
+initialize = [["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-h", "-1", "-y", "0", "-w", "65535", "-Q", "IF DB_ID('kyubi') IS NULL CREATE DATABASE kyubi"], ["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-h", "-1", "-y", "0", "-w", "65535", "-Q", "USE kyubi; CREATE TABLE source_events (id BIGINT PRIMARY KEY, value NVARCHAR(MAX) NOT NULL, source_time_ms BIGINT); WITH seq AS (SELECT 1 i UNION ALL SELECT i+1 FROM seq WHERE i<10000) INSERT INTO source_events SELECT i, CONCAT('{\"value\":',i,'}'), 1700000000000+i FROM seq OPTION (MAXRECURSION 10000); CREATE LOGIN source_reader WITH PASSWORD='Fixture-source-123!'; CREATE USER source_reader FOR LOGIN source_reader; GRANT SELECT ON source_events TO source_reader;"]]
+[environment]
+ACCEPT_EULA = "Y"
+MSSQL_SA_PASSWORD = "Fixture-secret-123!"
+MSSQL_PID = "Developer"

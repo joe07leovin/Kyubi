@@ -1,0 +1,13 @@
+image = "postgres:16.4"
+port = 5432
+command_seconds = 30
+deadline_seconds = 120
+poll_seconds = 0.2
+format = "pipe"
+probe = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 1"]
+observe = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 1"]
+initialize = [["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "CREATE TABLE source_events (id BIGINT PRIMARY KEY, value TEXT NOT NULL, source_time_ms BIGINT); INSERT INTO source_events SELECT i, '{\"value\":'||i||'}', 1700000000000+i FROM generate_series(1,10000) i; CREATE ROLE source_reader LOGIN PASSWORD 'fixture-secret'; GRANT SELECT ON source_events TO source_reader;"]]
+[environment]
+POSTGRES_DB = "kyubi"
+POSTGRES_USER = "fixture"
+POSTGRES_PASSWORD = "Fixture-secret-123!"

@@ -137,3 +137,41 @@ impl Database for Postgres {
         let _ = self.client.batch_execute("ROLLBACK").await;
     }
 }
+
+#[async_trait]
+impl kyubi_sql_sink::poll::PollDatabase for Postgres {
+    async fn poll(
+        &mut self,
+        after: u64,
+        limit: usize,
+    ) -> Result<Vec<kyubi_sql_sink::poll::PollRow>, Error> {
+        let query = format!(
+            "SELECT CAST(id AS VARCHAR(20)) AS source_key, value, CAST(source_time_ms AS VARCHAR(20)) FROM {} WHERE id > {after} ORDER BY id LIMIT {limit}",
+            self.table
+        );
+        self.client
+            .simple_query(&query)
+            .await
+            .map_err(failure)?
+            .into_iter()
+            .filter_map(|row| {
+                if let tokio_postgres::SimpleQueryMessage::Row(row) = row {
+                    Some(row)
+                } else {
+                    None
+                }
+            })
+            .map(|row| {
+                Ok(kyubi_sql_sink::poll::PollRow {
+                    key: row
+                        .get(0)
+                        .ok_or(Error::Protocol)?
+                        .parse()
+                        .map_err(failure)?,
+                    value: row.get(1).ok_or(Error::Protocol)?.into(),
+                    source_time_ms: row.get(2).map(str::parse).transpose().map_err(failure)?,
+                })
+            })
+            .collect()
+    }
+}

@@ -12,9 +12,16 @@ def message(kind, payload):
 
 
 def result(value):
-    field = b'evidence\0' + struct.pack('!IhIhih', 0, 0, 25, -1, -1, 0)
-    raw = value.encode()
-    return message(b'T', struct.pack('!h', 1)+field) + message(b'D', struct.pack('!hI', 1, len(raw))+raw)
+    rows = value if isinstance(value, list) else [(value,)]
+    count = len(rows[0]) if rows else 3
+    fields = b''.join((b'evidence'+str(i).encode()+b'\0'+struct.pack('!IhIhih', 0, 0, 25, -1, -1, 0)) for i in range(count))
+    out = message(b'T', struct.pack('!h', count)+fields)
+    for row in rows:
+        payload = struct.pack('!h', count)
+        for field in row:
+            payload += struct.pack('!i', -1) if field is None else struct.pack('!I', len(field.encode()))+field.encode()
+        out += message(b'D', payload)
+    return out
 
 
 async def handle(reader, writer, store, version, limit):

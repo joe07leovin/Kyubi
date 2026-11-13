@@ -28,6 +28,16 @@ Your prompt is: `Read tasks/lanes/README.md and tasks/lanes/<your lane>.md and b
    (that check is correct and must not be weakened); say exactly which tests could not run.
 10. Fill in the Result line per adapter, set the batch to BUILT, and stop.
 
+## Sources that consume (SQL, CSV, Kafka, NATS, RabbitMQ in) - decided 2026-11-13
+The source contract has no "sealed through" acknowledgement yet, so such a source cannot be
+exactly-once. Until the main lane adds one: never skip, repeating is allowed. Move the stored
+position only when the host asks for the next Read after a batch; after a restart replay from
+the stored position; give every row or message a stable identity (table and key, file and
+line, topic/partition/offset) so a repeat is byte-identical and recognisable; never
+acknowledge or commit to the far side ahead of that position. Say "may repeat after a crash,
+never skips" in the adapter's README, tutorial and smoke.toml. Record the gap in the Result
+line (lane rule 4). Do not edit the engine.
+
 ## What happens next
 The reviewer checks the whole batch on the laptop: shared suite, smoke run with Docker, the
 tutorial followed step by step. A batch merges only when all five pass.

@@ -115,3 +115,42 @@ impl Database for Sqlserver {
             .await;
     }
 }
+
+#[async_trait]
+impl kyubi_sql_sink::poll::PollDatabase for Sqlserver {
+    async fn poll(
+        &mut self,
+        after: u64,
+        limit: usize,
+    ) -> Result<Vec<kyubi_sql_sink::poll::PollRow>, Error> {
+        let query = format!(
+            "SELECT TOP ({limit}) CAST(id AS VARCHAR(20)), value, CAST(source_time_ms AS VARCHAR(20)) FROM {} WHERE id > {after} ORDER BY id",
+            self.table
+        );
+        let rows = self
+            .client
+            .simple_query(query)
+            .await
+            .map_err(failure)?
+            .into_first_result()
+            .await
+            .map_err(failure)?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(kyubi_sql_sink::poll::PollRow {
+                    key: row
+                        .get::<&str, _>(0)
+                        .ok_or(Error::Protocol)?
+                        .parse()
+                        .map_err(failure)?,
+                    value: row.get::<&str, _>(1).ok_or(Error::Protocol)?.into(),
+                    source_time_ms: row
+                        .get::<&str, _>(2)
+                        .map(str::parse)
+                        .transpose()
+                        .map_err(failure)?,
+                })
+            })
+            .collect()
+    }
+}

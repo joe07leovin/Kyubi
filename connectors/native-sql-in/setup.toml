@@ -1,0 +1,78 @@
+id = "native-sql-in"
+label = "SQL polling source"
+description = "Read-only source; may repeat after a crash, never skips"
+actions = []
+
+[[fields]]
+id = "dialect"
+label = "Database driver"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "postgres"
+[fields.kind]
+type = "choice"
+options = [{value="postgres",label="PostgreSQL"},{value="mysql",label="MySQL"},{value="sqlserver",label="SQL Server"}]
+
+[[fields]]
+id = "host"
+label = "Host"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "127.0.0.1"
+
+[[fields]]
+id = "port"
+label = "Port"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "5432"
+
+[[fields]]
+id = "database"
+label = "Database"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "kyubi"
+
+[[fields]]
+id = "table"
+label = "Immutable source table"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "source_events"
+
+[[fields]]
+id = "tls"
+label = "Transport security"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "required"
+[fields.kind]
+type = "choice"
+options = [{value="required",label="Verified TLS"},{value="disabled",label="Explicit isolated fixture"}]
+
+[[fields]]
+id = "username"
+label = "Username reference"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "env:KYUBI_DATABASE_USER"
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "env:KYUBI_DATABASE_PASSWORD"
+[fields.kind]
+type = "reference"

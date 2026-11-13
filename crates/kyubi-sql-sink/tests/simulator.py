@@ -45,6 +45,13 @@ class Store:
 
     async def query(self, text, staged):
         upper = text.upper()
+        if upper.startswith(('SELECT CAST(ID', 'SELECT TOP (')):
+            match = re.search(r'WHERE id > ([0-9]+) ORDER BY id(?: LIMIT ([0-9]+))?', text)
+            if not match:
+                raise ValueError('unsupported polling query')
+            after = int(match[1])
+            maximum = int(match[2]) if match[2] else int(re.search(r'TOP \(([0-9]+)\)', text)[1])
+            return [(str(key), json.dumps(dict(value=key), separators=(',', ':')), str(1700000000000+key)) for key in range(after+1, after+maximum+1)]
         if upper.startswith(('BEGIN', 'START TRANSACTION', 'SET XACT_ABORT')):
             staged.clear()
         elif upper.startswith('COMMIT'):
