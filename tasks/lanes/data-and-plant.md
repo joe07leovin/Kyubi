@@ -277,3 +277,23 @@ version are data files, so a new device family is a line of data.
 Telegraf in: fine as it is.
 Across branches (do not fix alone; say in Result what you would share): three shared source
 crates repeat one lifecycle (`kyubi-plant-source`, `kyubi-poll-source`, `kyubi-push-source`).
+
+## Laptop re-check 2026-11-13 evening, `adapters/telegraf-in` a400d9d merged onto main 03eedab: NOT merged
+Passes: no engine edits; format, lint, the three crates' tests and the guard (after fix 2 below).
+Fails: every smoke case (`native-telegraf-in`, `native-telegraf-in-server`, `native-http-in`,
+short and deep) ends "deadline elapsed". Each one starts, seals values, then the shared outage
+step stops the sender and waits for a gap that never comes: a listener cannot see that its
+sender died. The smoke run was never run in the cloud, so this is its first run.
+Fix on the branch, then say so in Batch 4 Result (I re-check when the branch moves):
+1. Silence is loss, as data. The shared listener (`kyubi-push-source`) reports loss to the host
+   once when a source that has delivered goes quiet for longer than an expected interval, and
+   the host does the rest (one gap per point, "still down", "recovered" on the next delivery).
+   The interval is a setup field with a default from policy.toml, not a number in Rust; a
+   sender that only posts on change can switch it off, and then says so in `status`. Smoke
+   cases set it short. No change to the smoke runner or the shared suite.
+2. Main changed under you (task 022): package files are read at run time. In
+   `kyubi-push-source` `Documents`, read policy, setup, versions and rating through
+   `kyubi_source_process::data::toml("<file>.toml", <compiled default>)` as
+   `crates/template-source` now does, instead of `toml::from_str`. Merge origin/main first
+   (two conflicts: Cargo.lock, take main's and let cargo update it; this file, keep both).
+3. Tutorial: add what a person sees when the sender goes quiet.
