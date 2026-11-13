@@ -2433,6 +2433,7 @@ dependencies = [
  "kyubi-ingest-json",
  "kyubi-process",
  "kyubi-security",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",

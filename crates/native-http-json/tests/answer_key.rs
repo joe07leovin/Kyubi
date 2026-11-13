@@ -384,6 +384,14 @@ fn refusals_match_the_earlier_connector() {
         json!({"paging":{"style":"offset","offset_param":"start","limit_param":"limit","limit":0}}),
         json!({"headers":[{"name":"CMDBuild-Authorization","reference":"OPENMAINT_SESSION"}]}),
         json!({"bearer":"x"}),
+        // The profile's own limits (policy data): page size 1..200 and a
+        // class or process name of at most 128 identifier characters.
+        json!({"paging":{"style":"offset","offset_param":"start","limit_param":"limit","limit":201}}),
+        json!({"vars":{"class":"../sessions"}}),
+        json!({"vars":{"class":"Demo Asset"}}),
+        json!({"vars":{"class":"9Asset"}}),
+        json!({"vars":{"class":"A".repeat(129)}}),
+        json!({"vars":{}}),
     ] {
         let mut value = read_json(&folder().join("settings.json")).unwrap();
         for (key, item) in change.as_object().unwrap() {
@@ -391,6 +399,11 @@ fn refusals_match_the_earlier_connector() {
         }
         assert!(RestSettings::parse(&value, &limits).is_err(), "{change}");
     }
+    // At the limits the same settings are accepted.
+    let mut value = read_json(&folder().join("settings.json")).unwrap();
+    value["paging"]["limit"] = json!(200);
+    value["vars"]["class"] = json!(format!("_{}", "a".repeat(127)));
+    RestSettings::parse(&value, &limits).unwrap();
 }
 
 fn cards(n: u64, class: &str) -> Vec<Value> {

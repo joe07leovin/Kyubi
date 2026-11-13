@@ -201,6 +201,18 @@ State "not proven on a real system" in the adapter's README and tutorial.
      each `profile.json` (`not_expressible`): 10 parts, 128 shared cases (equipment, demo,
      Maximo, Tulip, eMaint, openMAINT 14 each; SAP orders and costs 11 each). Package policy is
      the larger of the two old ones (500 entities per page and outbox, 1000 pages).
+   - Item 4, openMAINT's limits are policy data. The generic reader gained one stated choice,
+     `policy` in a profile's settings: `page_size {min, max}` and per-variable
+     `{max_bytes, pattern}` (anchored regular expression), checked whenever settings are read,
+     on top of the package's `policy.toml` budgets. openMAINT's settings state page size 1..200
+     and class names `^[A-Za-z_][A-Za-z0-9_]*$` of at most 128 bytes; nothing in code names
+     those numbers. The answer-key test checks both bounds and both sides of each.
+   - Gaps after items 1-4 (main lane; shared code not edited): (g) eMaint's POST query still
+     cannot be sent (shared transport GET-only, read plan has no body), its smoke case SKIPs;
+     (c) one-pointer identity (SAP cost items use `__metadata/uri`); (d) plan segments forbid
+     `/` and `%`; (a) business manifests cannot declare credentials. Gap (b) no longer forces
+     package code: the reader drives the shared traversal with its own read step once, for every
+     profile. Not run here: any real openMAINT, SAP, Maximo, Tulip or eMaint; Windows forms.
 Gaps for the main lane (shared code not edited):
 (g) The shared read transport is GET-only and a read plan has no body: eMaint's POST query cannot
 be sent (main-lane decision). (a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink

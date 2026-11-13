@@ -294,6 +294,90 @@ impl Check {
     }
 }
 
+/// Inclusive bounds of a number.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Range {
+    /// Smallest allowed value.
+    #[serde(default)]
+    pub min: Option<u64>,
+    /// Largest allowed value.
+    #[serde(default)]
+    pub max: Option<u64>,
+}
+impl Range {
+    fn holds(&self, n: u64) -> bool {
+        self.min.is_none_or(|m| n >= m) && self.max.is_none_or(|m| n <= m)
+    }
+}
+
+/// What a variable's value may be.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VarRule {
+    /// Longest allowed value in bytes.
+    #[serde(default)]
+    pub max_bytes: Option<usize>,
+    /// Anchored regular expression (`^...$`) the whole value must match.
+    #[serde(default)]
+    pub pattern: Option<String>,
+}
+
+/// A profile's own limits (the far side's documented bounds), checked when
+/// the settings are read. Data, part of the settings and so of the profile
+/// digest; the package policy's budgets still apply on top.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfilePolicy {
+    /// Allowed page size (`page` paging) or limit (`offset` paging).
+    #[serde(default)]
+    pub page_size: Option<Range>,
+    /// Allowed values of named variables; every named variable must exist.
+    #[serde(default)]
+    pub vars: BTreeMap<String, VarRule>,
+}
+impl ProfilePolicy {
+    fn check(&self, settings: &RestSettings) -> Result<(), String> {
+        let size = match &settings.paging {
+            Paging::Page { size, .. } => Some(size.get() as u64),
+            Paging::Offset { limit, .. } => Some(limit.get() as u64),
+            _ => None,
+        };
+        if let (Some(range), Some(size)) = (&self.page_size, size)
+            && !range.holds(size)
+        {
+            return Err(format!(
+                "Page size {size} is outside the profile's limits ({}..{})",
+                range.min.map_or(String::new(), |m| m.to_string()),
+                range.max.map_or(String::new(), |m| m.to_string())
+            ));
+        }
+        for (name, rule) in &self.vars {
+            let value = settings.vars.get(name).ok_or_else(|| {
+                format!("The profile's policy names variable {name}, which is not set")
+            })?;
+            if rule.max_bytes.is_some_and(|max| value.len() > max) {
+                return Err(format!("Variable {name} is longer than the profile allows"));
+            }
+            if let Some(pattern) = &rule.pattern {
+                if !pattern.starts_with('^') || !pattern.ends_with('$') {
+                    return Err(format!("The pattern for {name} must be anchored (^...$)"));
+                }
+                let compiled = regex::RegexBuilder::new(pattern)
+                    .size_limit(1 << 16)
+                    .build()
+                    .map_err(|_| format!("Invalid pattern for {name}"))?;
+                if !compiled.is_match(value) {
+                    return Err(format!(
+                        "Variable {name} does not have the form the profile allows"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Stated constraints beyond the records pointer and the id.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -479,6 +563,9 @@ pub struct RestSettings {
     /// is being retired).
     #[serde(default)]
     pub status: Option<String>,
+    /// The profile's own limits (page size, variable forms).
+    #[serde(default)]
+    pub policy: ProfilePolicy,
     /// Select list from the mapping, set by the collecting host.
     #[serde(default)]
     pub select_list: Option<String>,
@@ -560,6 +647,7 @@ impl RestSettings {
         {
             return Err("A login needs a path and a token pointer".into());
         }
+        settings.policy.check(&settings)?;
         if let Some(select) = &settings.select
             && (select.param.is_empty() || settings.query.iter().any(|p| p.name == select.param))
         {

@@ -39,6 +39,9 @@ What the settings state, all as data:
   (`{"class":"DemoAsset","limit":2,"offset":2}`, accepted back only exactly), and
   per-record checks (`_id` an integer from 1, `_type` equal to the class, no id
   twice in one page).
+- `policy`: openMAINT's own limits as data: a page size of 1 to 200 and a
+  class or workflow name of at most 128 letters, digits and `_`, not starting
+  with a digit. Settings outside them are refused before any request.
 
 A real class has its own attributes: they show as `Unmapped` proposals, kept
 raw, until you add rows to a copy of `mapping.json`.

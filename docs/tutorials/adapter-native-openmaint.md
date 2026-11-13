@@ -126,6 +126,9 @@ shows its own fields as `Unmapped` proposals, kept raw, until you map them.
 - No session: `Missing credential env:OPENMAINT_SESSION: provide it before
   collecting; no request was made`.
 - `HTTP 403`: the session's user may not read that class.
+- `Page size 201 is outside the profile's limits (1..200)` or `Variable class
+  does not have the form the profile allows`: the settings break openMAINT's own
+  limits (stated under `policy` in the settings); nothing is sent.
 - `Endpoint must end in /services/rest/v3/`: this profile speaks REST v3 only;
   CMDBuild's API v4 is a different contract.
 - A failed response (`success` not `true`), changed shape, card of another
