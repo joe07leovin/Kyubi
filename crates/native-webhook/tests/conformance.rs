@@ -52,3 +52,31 @@ async fn http_failure_and_redirect_never_confirm() {
         let _ = session.close().await;
     }
 }
+
+#[tokio::test]
+async fn data_profiles_contract() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-webhook")),
+        &native_webhook::DOCUMENTS,
+        "contract",
+    )
+    .await;
+}
+#[tokio::test]
+async fn data_profiles_replay() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-webhook")),
+        &native_webhook::DOCUMENTS,
+        "replay",
+    )
+    .await;
+}
+#[tokio::test]
+async fn data_profiles_blocked() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-webhook")),
+        &native_webhook::DOCUMENTS,
+        "blocked",
+    )
+    .await;
+}

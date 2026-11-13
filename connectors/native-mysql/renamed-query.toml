@@ -1,0 +1,2 @@
+readable_query = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mysql", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT('READABLE|',sensor,'|i64be|',CAST(reading AS CHAR)) FROM site_samples WHERE sensor='temperature' AND at_utc BETWEEN '2023-11-14 22:13:20' AND '2023-11-14 22:13:21' ORDER BY at_utc"]
+readable_count = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mysql", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT('COUNT|',count(*)) FROM site_samples"]

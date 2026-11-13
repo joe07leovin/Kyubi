@@ -1,7 +1,7 @@
 //! A neutral, lossless projection of the fields actually supplied to a sink.
 use kyubi_core::{Envelope, PayloadEncoding, Record, channel::ScalarValue};
 /// Queryable fields; absent source/context information stays absent.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone)]
 pub struct Readable {
     /// Record kind code.
     pub kind: u8,
@@ -80,40 +80,7 @@ impl Readable {
         }
         r
     }
-    /// Standard SQL literal list; MySQL sessions explicitly disable backslash escaping.
-    pub fn sql_values(&self) -> String {
-        self.sql_values_prefixed("")
-    }
-    /// Driver-supplied string literal prefix (for example Unicode SQL literals).
-    pub fn sql_values_prefixed(&self, prefix: &str) -> String {
-        fn number<T: ToString>(x: Option<T>) -> String {
-            x.map(|v| v.to_string()).unwrap_or_else(|| "NULL".into())
-        }
-        fn text(x: &Option<String>, prefix: &str) -> String {
-            x.as_ref()
-                .map(|v| format!("{prefix}'{}'", v.replace('\'', "''")))
-                .unwrap_or_else(|| "NULL".into())
-        }
-        [
-            self.kind.to_string(),
-            number(self.source_time_ms),
-            number(self.observed_time_ms),
-            text(&self.device, prefix),
-            text(&self.point, prefix),
-            text(&self.value_type, prefix),
-            number(self.value_i64),
-            number(self.value_u64),
-            number(self.value_f64),
-            number(self.value_bool.map(u8::from)),
-            text(&self.value_text, prefix),
-            number(self.quality),
-            number(self.native_status),
-        ]
-        .join(",")
-    }
 }
-/// Stable projection column order; SQL types are owned by each driver.
-pub const COLUMNS: &str = "kind,source_time_ms,observed_time_ms,device,point,value_type,value_i64,value_u64,value_f64,value_bool,value_text,quality,native_status";
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -159,7 +126,6 @@ mod tests {
         assert_eq!(rows[0].value_u64, Some(u64::MAX));
         assert_eq!(rows[0].quality, Some(2));
         assert_eq!(rows[0].native_status, Some(42));
-        assert!(rows[0].sql_values().contains("18446744073709551615"));
     }
     #[test]
     fn nonfinite_bits_and_opaque_bytes_are_not_fabricated_text_or_numbers() {
@@ -169,16 +135,5 @@ mod tests {
         assert_eq!(r.value_text, Some(crate::hex(&f64::NAN.to_be_bytes())));
         let r = Readable::from_envelope(&reading(PayloadEncoding::Bytes, vec![0, 39, 92]));
         assert_eq!(r.value_text.as_deref(), Some("00275c"));
-    }
-    #[test]
-    fn text_is_literal_and_unicode_is_preserved_by_the_driver_prefix() {
-        let r = Readable::from_envelope(&reading(
-            PayloadEncoding::Utf8,
-            "水'; DROP TABLE x; --".as_bytes().to_vec(),
-        ));
-        assert!(
-            r.sql_values_prefixed("N")
-                .contains("N'水''; DROP TABLE x; --'")
-        );
     }
 }

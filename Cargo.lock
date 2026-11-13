@@ -2543,11 +2543,15 @@ name = "kyubi-sql-sink"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-fs",
  "kyubi-sink-process",
+ "regex",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
  "tempfile",
  "tokio",
  "toml",

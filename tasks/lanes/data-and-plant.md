@@ -184,7 +184,7 @@ Could not run here:
 - Windows/laptop execution still needs the reviewer. No guard was weakened and no PASS is claimed for blocked WAL tests.
 
 ## Batch 5 — open-source databases out, as profiles (owner 2026-11-13: open source first, generic first)
-Status: BRIEF
+Status: BUILT
 Branch: `adapters/open-databases-out`, made from `adapters/databases-out` (it needs that
 branch's shared SQL sink and readable rows). Rule 13 is the point of this batch: each of these
 is a profile, a `connectors/<name>` folder of data over the existing generic sink, with no
@@ -224,6 +224,90 @@ merged databases and the four new ones:
   the same values to the tutorial query written with each layout's names.
 
 ## Batch 5 Result
+1. TimescaleDB: BUILT as data over native-postgres, pinned 2.17.2-pg16. Real readable
+   hypertable metadata checked. Transactional evidence + readable writes, exact evidence
+   comparison and partition-inclusive uniqueness make an identical replay one row. Both
+   shipped and renamed layout queries return 21/22/23 once each after reconnect/replay.
+   Loopback and real pinned-server probes pass; tutorial, licence/dialect sources and
+   unaided loopback/Docker smoke declarations included.
+2. MariaDB: BUILT as data over native-mysql, pinned 11.4.4. Explicit InnoDB tables,
+   transactional duplicate-key no-op and exact evidence comparison. Both layouts pass
+   loopback and real pinned-server replay/point-time queries. No MariaDB/GPL code or server
+   is shipped: the existing permissive network driver is reused. Tutorial and fixtures
+   supply their own public credentials.
+3. QuestDB: BUILT as data over native-postgres, pinned 8.2.2; **may repeat**. Separate WAL
+   inserts cannot atomically commit the evidence/readable pair. No host prefix advances
+   until statements and exact readback complete; replay repairs partial pairs. WAL dedup
+   eventually leaves one logical key. Sync server commit mode and one writer per key are
+   required; there is no atomic compare-and-insert for concurrent conflicting evidence.
+   Nullable full-range integers/clocks/booleans use exact text when native types cannot
+   represent them. Timestamp overflow/range errors refuse confirmation. Shipped and
+   renamed native-timestamp layout queries both pass against the pinned engine and the
+   loopback peer. README/tutorial/smoke explicitly mark may-repeat and explain limits.
+4. ClickHouse: BUILT as data over native-webhook's generic SQL/HTTP choice, pinned
+   24.8.4.13-alpine; **may repeat** physically. A complete wide evidence/readable row and
+   FINAL view expose one logical key; ReplacingMergeTree is not physical uniqueness.
+   Stable dedup token, exact pre/post readback, synchronous inserts, fsync settings and
+   complete bounded HTTP response checks precede confirmation. One writer per key is
+   required to exclude conflicting concurrent writes. Both layouts pass loopback and
+   real pinned-server replay/point-time queries. README, licences, public dialect sources,
+   tutorial and unaided smoke declarations included.
+
+Layout as data: BUILT for all five original sinks and all four profiles. The shipped
+crates/kyubi-sql-sink/layouts/default.toml reproduces the existing column names, SQL type
+choices, JSON scopes and Influx aliases. A bounded absolute TOML file selected in the
+layout setup field changes table/column names, field selections, types and time units;
+there is no COLUMNS constant or output-column literal in production Rust. Neutral field
+extraction stays in Rust; SQL DDL/type maps/write statements are data, including for the
+three original SQL drivers. The same selected file drives webhook JSON scopes/names and
+Influx measurement/field/tag names. No existing table is migrated or rewritten. Changing
+the wide HTTP SQL schema requires a fresh evidence table as documented.
+
+The renamed example uses fewer columns, journal/ordinal references, event, sensor, a
+native at_utc timestamp and one signed reading column. Site point selectors and typed value
+selection require no code. Missing/conditional/duplicate evidence references, duplicate
+names, unavailable fields, unsafe identifiers, incompatible scalar types, overflowing or
+truncated time conversions, and unrepresentable Influx gap layouts are refused with their
+cause. A non-reading record still has evidence and an Influx event field. No missing source
+clock or semantic context is invented. Each tutorial includes both selected-layout query
+checks; renamed-query.toml supplies corresponding independent real-server observations.
+
+Generic choices added once to the existing sink: captured/inventoried profile files and
+bundle-relative arguments; data-defined version extraction, schemas, transactions,
+readback waits, physical partition/sequence bindings, type maps and lossless text choices;
+SQL-over-HTTP/JSON-lines with complete response checks. All profile SQL/dialect facts were
+checked on pinned servers and against official public documentation sources on GitHub.
+Chrono (already in the lockfile, MIT/Apache) handles checked UTC timestamp formatting.
+No new crate, vendor registry, copied codec/installer or engine edit.
+
+Validation: build-setup fmt --check and scoped all-targets clippy -D warnings pass for
+kyubi-sql-sink and all five existing sink crates. The scoped cargo test --no-fail-fast run
+finished 43 passed, 8 failed, 0 ignored; final shared unit checks including the added gap and
+integer/float safeguards pass 18/18, and the HTTP 200-with-error-body regression passes.
+All nine destinations pass loopback replay with both layouts. Webhook point/time JSON
+queries return 21/22/23 with both sets of names. Real PostgreSQL 16.4, MySQL 8.4.3, InfluxDB
+2.7.11 and all four new pinned engines pass exact evidence/replay/count and point/time
+queries with both layouts. Fixture readiness now waits for final TCP SQL servers and the
+final influxd process, avoiding temporary initialization servers. Fixtures require no
+hand-set credential variables and remove only their owned labelled containers/volumes.
+
+Could not complete here (guards and engine unchanged):
+- installed_sink_shared_contract for native-postgres, native-mysql, native-sqlserver,
+  native-influxdb and native-webhook: UnsafeStorage at the unchanged local WAL open on
+  overlay. All four profile host smokes at both depths previously stopped at mapping-history
+  on overlay; the final TimescaleDB host smoke repeats that storage gate. Native protocol
+  and real readable-query probes run independently of the host WAL; they are not claimed
+  as full host smoke passes. Real-server host smoke cannot pass that same storage gate.
+- data_profiles_contract for native-postgres (both profiles), native-mysql and native-webhook:
+  kyubi-config/src/packages/qualification.rs rejects_dropped_shape copies only the executable
+  into its synthetic upgrade but retains the inventoried profile.toml. It fails NotFound
+  before its dropped-shape check/WAL scenario. Lane rule 4 gap: that existing engine-side
+  upgrade helper must copy every inventoried file. The suite remains called unchanged;
+  no bypass, second installer or engine patch was introduced. Actual initial review/install
+  and installed profile runtime pass in replay/blocked checks.
+- Both real SQL Server layout probes: pinned 2022-CU16-ubuntu-22.04 image configuration/layer
+  pull returns Forbidden. SQL Server passes both loopback layouts and replay checks; real
+  declarations/queries remain for the laptop. Windows/PowerShell execution is unavailable.
 1.
 2.
 3.
@@ -314,3 +398,8 @@ and deep, including the outage step (silence reported as one loss, then recovere
 tutorial probes pass. No engine edits; package files read the run-time way. One fix by the
 reviewer: the real-Telegraf fixture removes its own earlier container before starting again,
 so it survives the restart the outage step makes.
+### Batch 5 Result — caught up (2026-11-13 evening)
+Merged origin/main 6de865c into adapters/open-databases-out; BUILT, caught up. Kept both lane texts, main's smoke runner and shared kyubi-http-sink endpoint/client/confirmed-post implementation. Shared sink documents read setup, delivery, versions, rating, SQL and policy through the standard runtime data API. Layout and layout policy are runtime documents too; Setup selects a reviewed package data key, never an independently opened path. Profiles inventory/map profile.toml for the host to pin; installed --profile-relative sessions use that document only. Explicit --profile PATH is restricted to package assembly/metadata and uses the existing bounded file reader. Updated the nine tutorials and probe to exercise reviewed/pinned layouts and packaged runtime profiles. Fixed the lane's fixture discovery to skip other families' new profile files without assuming they have a SQL base key. No engine changes or storage overrides.
+Checks: format, all-target clippy -D warnings and adapter_agnostic PASS. All nine destinations PASS native replay/readable checks with both layouts (18 cases); all four profiles additionally PASS packaged-entry runtime checks with both layouts (8 cases). Real pinned TimescaleDB, MariaDB, QuestDB and ClickHouse PASS both layouts (8 cases), including independent point/time query 21/22/23 and unchanged logical count after reconnect/replay.
+Remaining qualification limits: the five installed_sink_shared_contract tests stop at overlay UnsafeStorage. The three data_profiles_contract targets stop in main's unchanged kyubi-config/src/packages/qualification.rs rejects_dropped_shape helper: it copies only the executable into the upgrade candidate and omits inventoried profile.toml, so review returns NotFound before shape admission. All six data-profile replay/blocked targets pass with real installed packages. No shared suite edit or alternate host was used to hide either limitation. SQL Server's pinned image remains unavailable (Forbidden on its earlier pull); real SQL Server and Windows/laptop host smoke remain unproved here.
+Scoped Rust totals: 45 passed, 8 failed, 0 ignored; the eight failures are the five WAL-storage refusals and three dropped-shape fixture failures above. The branch's earlier smoke change forwarded declared fixture credential environment to native metadata/preflight; main's runner is retained in full.
