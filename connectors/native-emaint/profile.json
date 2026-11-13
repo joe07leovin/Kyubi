@@ -1,0 +1,88 @@
+{
+ "package": "native-http-json",
+ "name": "native-emaint",
+ "settings": "settings.json",
+ "mapping": "mapping.json",
+ "record": "record.json",
+ "also": "records.json",
+ "citations": "citations.json",
+ "entities": [
+  {
+   "settings": "settings-assets.json",
+   "mapping": "mapping-assets.json"
+  }
+ ],
+ "simulator": {
+  "base": "",
+  "refused_status": 405,
+  "refused_body": {
+   "valid": false,
+   "message": "Authentication failure"
+  }
+ },
+ "suite": {
+  "other_instance": "emaint-b",
+  "cases": {
+   "unmapped": {
+    "set": {
+     "PRIORITY": "kept without guessing"
+    }
+   },
+   "renamed": {
+    "rename": {
+     "BRIEF_DESC": "BRIEF_DESCRIPTION"
+    }
+   },
+   "layout": {
+    "rename": {
+     "BRIEF_DESC": "BRIEF_DESCRIPTION"
+    }
+   },
+   "removed": {
+    "remove": [
+     "BRIEF_DESC"
+    ]
+   },
+   "required": {
+    "remove": [
+     "ADDDATE"
+    ]
+   },
+   "type": {
+    "set": {
+     "DATE_WO": 20261113
+    }
+   },
+   "date_format": {
+    "set": {
+     "DATE_WO": "13/11/2026"
+    }
+   },
+   "number_format": {
+    "set": {
+     "ADDDATE": "2026-11-12T09:30:00,5"
+    }
+   },
+   "unit_format": {
+    "set": {
+     "ADDDATE": "2026-11-12T09:30:00 EST"
+    }
+   },
+   "empty": {
+    "set": {
+     "BRIEF_DESC": ""
+    }
+   },
+   "reformatted_id": {
+    "set": {
+     "WO": " 1001"
+    }
+   },
+   "disagreement": {
+    "set": {
+     "BRIEF_DESC": "Other source label"
+    }
+   }
+  }
+ }
+}

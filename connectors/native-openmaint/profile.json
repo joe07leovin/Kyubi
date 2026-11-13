@@ -1,0 +1,42 @@
+{
+ "package": "native-http-json",
+ "name": "native-openmaint",
+ "settings": "settings.json",
+ "mapping": "mapping.json",
+ "record": "record.json",
+ "citations": "citations.json",
+ "entities": [
+  {
+   "settings": "settings-instances.json",
+   "mapping": "mapping.json"
+  },
+  {
+   "settings": "real-settings.json",
+   "mapping": "mapping.json"
+  }
+ ],
+ "simulator": {
+  "base": "openmaint/services/rest/v3/",
+  "refused_status": 401,
+  "refused_body": {
+   "success": false
+  }
+ },
+ "suite": {
+  "other_instance": "maint-assets-b",
+  "cases": {
+   "unmapped": {"set": {"NewNote": "retained"}},
+   "renamed": {"rename": {"Description": "NewDescription"}},
+   "layout": {"rename": {"Description": "NewDescription"}},
+   "removed": {"remove": ["Description"]},
+   "required": {"remove": ["Description"]},
+   "type": {"set": {"Description": 7}},
+   "date_format": {"set": {"LastInspection": "13/11/2026"}},
+   "number_format": {"set": {"Pressure": "12,5"}},
+   "unit_format": {"set": {"PressureUnit": "kilopascal"}},
+   "empty": {"set": {"Description": ""}},
+   "reformatted_id": {"set": {"_id": 1001, "Code": "P/001"}},
+   "disagreement": {"set": {"Description": "Other source label"}}
+  }
+ }
+}

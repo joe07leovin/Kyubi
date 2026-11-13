@@ -1,0 +1,77 @@
+{
+ "package": "native-http-json",
+ "name": "native-rest-business",
+ "settings": "settings.json",
+ "mapping": "mapping.json",
+ "record": "record.json",
+ "also": "records.json",
+ "citations": null,
+ "simulator": {
+  "base": ""
+ },
+ "suite": {
+  "other_instance": "rest-b",
+  "cases": {
+   "unmapped": {
+    "set": {
+     "new_note": "retained"
+    }
+   },
+   "renamed": {
+    "rename": {
+     "name": "display_name"
+    }
+   },
+   "layout": {
+    "rename": {
+     "name": "display_name"
+    }
+   },
+   "removed": {
+    "remove": [
+     "name"
+    ]
+   },
+   "required": {
+    "remove": [
+     "name"
+    ]
+   },
+   "type": {
+    "set": {
+     "name": 7
+    }
+   },
+   "date_format": {
+    "set": {
+     "modified": "13/11/2026"
+    }
+   },
+   "number_format": {
+    "set": {
+     "pressure": "12,5"
+    }
+   },
+   "unit_format": {
+    "set": {
+     "unit": "kilopascal"
+    }
+   },
+   "empty": {
+    "set": {
+     "name": ""
+    }
+   },
+   "reformatted_id": {
+    "set": {
+     "id": "EQ/001"
+    }
+   },
+   "disagreement": {
+    "set": {
+     "name": "Other source label"
+    }
+   }
+  }
+ }
+}

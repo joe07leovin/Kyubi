@@ -1,0 +1,77 @@
+{
+ "package": "native-http-json",
+ "name": "native-maximo",
+ "settings": "settings.json",
+ "mapping": "mapping.json",
+ "record": "record.json",
+ "real_settings": "real-settings.json",
+ "citations": "citations.json",
+ "simulator": {
+  "base": "maximo/"
+ },
+ "suite": {
+  "other_instance": "maximo-b",
+  "cases": {
+   "unmapped": {
+    "set": {
+     "new_note": "retained"
+    }
+   },
+   "renamed": {
+    "rename": {
+     "description": "new_description"
+    }
+   },
+   "layout": {
+    "rename": {
+     "description": "new_description"
+    }
+   },
+   "removed": {
+    "remove": [
+     "description"
+    ]
+   },
+   "required": {
+    "remove": [
+     "siteid"
+    ]
+   },
+   "type": {
+    "set": {
+     "description": 7
+    }
+   },
+   "date_format": {
+    "set": {
+     "changedate": "30/01/2005 12:34:01"
+    }
+   },
+   "number_format": {
+    "set": {
+     "_rowstamp": "36,654"
+    }
+   },
+   "unit_format": {
+    "set": {
+     "changedate": "2005-01-30T12:34:01 EST"
+    }
+   },
+   "empty": {
+    "set": {
+     "description": ""
+    }
+   },
+   "reformatted_id": {
+    "set": {
+     "href": "http://localhost/maximo/api/os/mxapiasset/_QTYwMDIvRkxFRVQ-"
+    }
+   },
+   "disagreement": {
+    "set": {
+     "description": "Other source label"
+    }
+   }
+  }
+ }
+}
