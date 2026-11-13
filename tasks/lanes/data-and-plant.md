@@ -249,3 +249,31 @@ own (100-150 lines of dialect) over the shared sink, built before rules.md 13; b
 dialects into profiles and these five should follow. (3) One run of the SQL Server stand-in
 case timed out because the feeding `template-source` refused with "Budget" under load; it
 passed three times after. That is the main lane's template, not this adapter; watch for it.
+
+### Coupling audit, 2026-11-13 (owner: "check what is implemented for tight coupling"; rules.md 13)
+Read from the branches, top items verified by the reviewer. These block a merge where marked.
+SQL / REST / CSV in (`adapters/sql-rest-csv-in`): NOT merged until 1-4 are done.
+1. SQL in reads a table that must have columns named `id`, `value`, `source_time_ms`
+   (the SELECT is fixed in each driver's `poll`). A customer's table never looks like that.
+   Table, key column, value column(s), time column and their types are setup data; the query
+   is built from them; no column name in Rust.
+2. SQL in refuses any table whose keys are not 1, 2, 3 ... without a gap. Real tables have
+   gaps. Make "strictly increasing" the rule; "no gaps" a stated policy choice.
+3. The engine is chosen by a `match` on "postgres" / "mysql" / "sqlserver" in native-sql-in:
+   a new engine needs code. An engine is a profile over the generic SQL piece (the same
+   profiles batch 5 introduces for writing).
+4. `native-rest-in` is a second REST / JSON reader beside the profile-driven one on
+   `adapters/business-systems-in`. One generic HTTP JSON reader; this becomes a profile of it
+   (agree the shared crate's name in your Result; the other lane is told the same).
+5. CSV in: extension, delimiter, header row and time format are setup data, not `.csv`, comma,
+   header, Unix milliseconds only.
+6. `kyubi-poll-source` decides what a credential is from the field's name ("username",
+   "token"): declare the purpose in setup.toml.
+Databases out (merged; fix in batch 5 with the layout work): the `{table}_readings` name, the
+InfluxDB measurement names and the webhook's JSON keys are part of the layout file too.
+Plant protocols in (`adapters/plant-protocols-in`), smaller, before merge: the tables of
+Mitsubishi device codes (only D and M today), DNP3 kinds, BACnet object types and the SNMP
+version are data files, so a new device family is a line of data.
+Telegraf in: fine as it is.
+Across branches (do not fix alone; say in Result what you would share): three shared source
+crates repeat one lifecycle (`kyubi-plant-source`, `kyubi-poll-source`, `kyubi-push-source`).

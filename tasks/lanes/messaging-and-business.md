@@ -202,3 +202,29 @@ Fix before merge:
 Carried from batch 1 (this branch contains batch 1): MQTT in rate, Kafka in skipping. Batch 2
 cannot merge before batch 1. Tutorials not yet followed step by step for this batch; do that
 at the re-review.
+
+### Coupling audit, 2026-11-13 (owner: "check what is implemented for tight coupling"; rules.md 13)
+Read from the branches, top items verified by the reviewer.
+Business systems in (`adapters/business-systems-in`): SAP, Maximo, eMaint and Tulip as profile
+folders is right. Before merge:
+1. `native-openmaint` is still a vendor crate (about 1,000 lines) for what a REST profile can
+   say: offset paging with `start` / `limit`, a path template, a session header, records under
+   `/data`, a total pointer, an accept check on `/success`. Make it a profile; put into the
+   generic reader, once, only what the answer key truly needs (say what that was).
+2. `native-odata` fixes the next-link place (`/d/__next`) and so only speaks OData V2. The
+   next-link pointer, the select parameter and the login style are profile data, so V4 is a
+   profile, not code. Prefer one generic HTTP JSON reader with OData as profiles of it.
+3. One generic HTTP JSON reader across both lanes: `native-rest-in` on the other lane becomes
+   a profile of yours. Agree the crate's name in your Result.
+4. openMAINT's limits (page size 1..200, name length 128) are policy data.
+Messaging and files (`adapters/messaging-and-files`; `adapters/messaging` is contained in it,
+so only this one merges), before merge:
+5. Names a receiver's owner may want to change are fixed in code in five sinks: message
+   headers (`Kyubi-Log`, `Kyubi-Key`), OTLP attributes (`kyubi.sequence` ...), MongoDB document
+   fields (`log`, `key`, `kind`, `evidence`), the CSV header. One shared field-naming file
+   (the "layout" the database lane is building; use the same idea and say so), shipped
+   default equal to today's names.
+6. The message-key code is copied five times here and once on main: one shared place.
+7. Two Kafka stacks: `native-kafka-in` has its own wire code while main's Kafka destination
+   uses a library. Say in Result why, or move to one.
+8. NATS stream replicas and storage kind, and the client name, are setup data.
