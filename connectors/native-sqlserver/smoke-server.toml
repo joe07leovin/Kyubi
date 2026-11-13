@@ -1,0 +1,13 @@
+image = "mcr.microsoft.com/mssql/server:2022-CU16-ubuntu-22.04"
+port = 1433
+command_seconds = 30
+deadline_seconds = 120
+poll_seconds = 0.2
+format = "pipe"
+probe = ["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-h", "-1", "-y", "0", "-w", "65535", "-Q", "SELECT 1"]
+observe = ["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-h", "-1", "-y", "0", "-w", "65535", "-Q", "SELECT log_id+'|'+position+'|'+evidence FROM kyubi.dbo.kyubi_evidence ORDER BY CAST(position AS DECIMAL(20))"]
+initialize = [["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-h", "-1", "-y", "0", "-w", "65535", "-Q", "IF DB_ID('kyubi') IS NULL CREATE DATABASE kyubi"]]
+[environment]
+ACCEPT_EULA = "Y"
+MSSQL_SA_PASSWORD = "Fixture-secret-123!"
+MSSQL_PID = "Developer"

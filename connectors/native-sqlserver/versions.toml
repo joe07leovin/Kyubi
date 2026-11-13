@@ -1,0 +1,7 @@
+[[speaks]]
+label = "SQL Server product"
+minimum = "16"
+maximum = "16.99"
+[[serves]]
+level = "sqlserver-2022"
+shape = "sealed-sql-row-v1"
