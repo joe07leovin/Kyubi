@@ -60,7 +60,14 @@ impl Connect for Mysql {
 #[async_trait]
 impl Database for Mysql {
     async fn prepare(&mut self) -> Result<(), Error> {
-        self.connection.query_drop(format!("CREATE TABLE IF NOT EXISTS {} (log_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, position VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, evidence LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PRIMARY KEY(log_id,position)) ENGINE=InnoDB",self.table)).await.map_err(failure)
+        self.connection
+            .query_drop("SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')")
+            .await
+            .map_err(failure)?;
+        self.connection.query_drop(format!("CREATE TABLE IF NOT EXISTS {} (log_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, position VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, evidence LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PRIMARY KEY(log_id,position)) ENGINE=InnoDB",self.table)).await.map_err(failure)?;
+        let table = format!("{}_readings", self.table);
+        kyubi_sql_sink::table(&table)?;
+        self.connection.query_drop(format!("CREATE TABLE IF NOT EXISTS {} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, kind INT NOT NULL, source_time_ms BIGINT NULL, observed_time_ms BIGINT NULL, device VARCHAR(256) NULL, point VARCHAR(4096) NULL, value_type VARCHAR(64) NULL, value_i64 BIGINT NULL, value_u64 DECIMAL(20,0) NULL, value_f64 DOUBLE NULL, value_bool INT NULL, value_text LONGTEXT NULL, quality INT NULL, native_status BIGINT NULL, PRIMARY KEY(log_id,position))",table)).await.map_err(failure)
     }
     async fn begin(&mut self) -> Result<(), Error> {
         self.connection
@@ -81,6 +88,8 @@ impl Database for Mysql {
         if found.as_deref() != Some(r.evidence.as_str()) {
             return Err(Error::Protocol);
         }
+        let table = format!("{}_readings", self.table);
+        self.connection.query_drop(format!("INSERT INTO {} (log_id,position,{}) VALUES ('{}','{}',{}) ON DUPLICATE KEY UPDATE log_id=log_id",table,kyubi_sql_sink::readable::COLUMNS,r.log,r.position,r.readable.sql_values())).await.map_err(failure)?;
         Ok(())
     }
     async fn commit(&mut self) -> Result<(), Error> {
