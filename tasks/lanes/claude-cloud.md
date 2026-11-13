@@ -51,8 +51,7 @@ share code (connection, credentials); never a second copy (rules.md 11).
 Could not run here:
 
 ## Batch 3 — business systems in (WANT 2a3a6b; owner request 2026-11-13)
-Status: WAITING (starts only when main-lane task 020 is DONE on main: it supplies the
-`template-business` package and the shared business suite; do not start from anything older)
+Status: BUILT (4 of 5; 3 eMaint STOPPED, see Result)
 Branch: `lane/claude-cloud-batch-3`, made from main at that point. Read-only adapters; no work
 orders or other writes. Each is a copy of `template-business` and passes the shared business
 suite unchanged, including every field-mismatch case.
@@ -75,12 +74,59 @@ documentation is unclear, leave the field unmapped and say so; never guess a fie
 State "not proven on a real system" in the adapter's README and tutorial.
 
 ## Batch 3 Result
-1.
-2.
-3.
-4.
-5.
-Could not run here:
+1. native-openmaint: BUILT. Native CMDBuild REST v3 reader of cards and workflow instances,
+   provisioned session by reference, an expired session (401) fails visibly naming the reference,
+   no retry, value never echoed. Answer key: the same records as the Python connector's frozen
+   fixtures and its live output run side by side (11 of 12 fields equal; identity and content
+   digests equal; `config_digest` differs on purpose because the native settings are a different
+   document, and the contract keeps it out of identity and content). Shared business suite 14/14
+   unchanged; 22 tests; smoke PASS short/deep. Real-server case `native-openmaint-real` written
+   (skipped unless `KYUBI_OPENMAINT_ENDPOINT` and `OPENMAINT_SESSION` are set), not run here.
+   The Python connector is unchanged.
+2. native-rest-business: BUILT. Any HTTP JSON list API: record array, id and revision by JSON
+   pointer (or content revision), paging none / next link (same origin and resource only) /
+   page+size / offset+limit, all bounded by policy; header token by `env:` reference only. Field
+   table is operator data; unmapped fields stay raw. Reuses the shared reader, HTTP read,
+   traversal, outbox and mapping. Suite 14/14 + 11 own tests; smoke PASS short/deep. Loopback only.
+3. native-emaint: STOPPED (rule 4 spirit). The public eMaint X4 API v2 reference exists
+   (api.x4.emaint.com, a Postman documenter page) but its hosts (api.x4.emaint.com,
+   documenter.gw.postman.com, www.emaint.com) are blocked from this sandbox, and search snippets
+   document no request body, table or field name; no read request could be implemented honestly.
+   Nothing built. Needs those two hosts allowed (or the published collection JSON), then a rebuild.
+4. native-sap: BUILT, not proven on a real system. OData V2 read-only snapshots of API_EQUIPMENT
+   Equipment, API_MAINTENANCEORDER MaintenanceOrder and MaintOrderActlPlndCostItm
+   (P_GLAccountHierarchy)/Set; `$select` of cited fields only; server-driven `__next` paging on the
+   same origin and path; Basic or bearer by `env:` reference. Fields cited (citations.json) from
+   SAP's published generated clients on npm (SAP Developer License, read as documentation only;
+   no SAP code copied or linked: owner to confirm this is acceptable), the Apache-2.0 SAP Cloud
+   SDK and SAP pyodata; api.sap.com and help.sap.com were unreachable here, so changes since the
+   2022 clients are unverified. Undocumented fields unmapped with reasons. Suite 14/14 (equipment)
+   + 7 own tests; smoke PASS short/deep.
+5. native-maximo: BUILT, not proven on a real system. Read-only MXAPIASSET over the Maximo REST
+   API (lean JSON, oslc.select/orderBy/pageSize/where, nextPage paging checked against pagenum),
+   `apikey` header by `env:` reference. Every request and field cited (README, mapping-sources.json)
+   from IBM's public Maximo REST API guide, read from its published gh-pages source on GitHub
+   because the site and ibm.com/docs were unreachable here. Work orders not built: the guide gives
+   no response fields for them. Suite 14/14 + 7 own tests; smoke PASS short/deep.
+Gaps for the main lane (shared code not edited):
+(a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink
+only): every adapter uses reference setup fields without a declaration.
+(b) The shared collect step does not pass the page cursor (or the HTTP status) to the page
+decoder: page/offset paging needs the response to state its position; openMAINT drives the shared
+traverse with its own read step (about 25 lines that mirror collect) to keep offset paging and the
+expired-session status. Passing cursor and status would remove that.
+(c) Snapshot identity is one JSON pointer: composite keys (SAP equipment period, nine-part cost
+key) cannot be expressed; SAP uses `__metadata/uri` for cost items (contains the host name).
+(d) Plan path segments forbid `/` and `%` (SAP hierarchy names with `/` refused); repeated query
+names in a next link are refused.
+(e) The shared suite's unit/number cases assume such fields exist and arrive as strings: Maximo's
+asset has no documented unit field (the case uses a date offset), SAP orders and costs are covered
+by package tests.
+(f) Shared-helper candidates kept inside packages, to consolidate in one place: next-link checks
+(REST, SAP, Maximo), header token or API key from an `env:` reference, small query-string
+parsing in simulators, Python-compatible record rewriting (openMAINT).
+Could not run here: any real openMAINT, SAP or Maximo system; Windows / PowerShell tutorial steps
+(Linux forms run); Docker (none needed). Smoke runs needed `USER` set.
 
 ## Review
 
