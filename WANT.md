@@ -201,7 +201,10 @@ reading the value back.
     meaning. Variance: per term, how often sites confirm it versus remap it and to what; a term
     with high disagreement becomes a proposal for the next edition (a new synonym, a new kind,
     or `must have` weakened to `usually has`), shown with its counts. A site's own difference
-    lives in its company pack and never changes the shared edition without that proposal
+    lives in its company pack and never changes the shared edition without that proposal.
+    People make remaps, confirmations and dictionary sentences the way they make rules: by
+    saying a sentence to Ask (item 6), which only drafts the proposal; Kyubi checks and
+    rehearses it, people sign it. Nobody edits a pack or a mapping file by hand
 2a3a5. Context: pilot loop with our OT engineers (runs alongside on their calendar and blocks
     nothing; decided 2026-11-12), each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
