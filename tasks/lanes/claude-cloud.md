@@ -83,3 +83,31 @@ State "not proven on a real system" in the adapter's README and tutorial.
 Could not run here:
 
 ## Review
+
+### Batch 1 — reviewed 2026-11-13 on the laptop: REDO, not merged (branch at f432e1f)
+Passed here: fmt; clippy on the six crates; 46 tests including the unchanged shared suite for
+all five; loopback smoke at both depths for NATS, RabbitMQ, Sparkplug in and Kafka in; real
+NATS 2.10.22, Sparkplug in on mosquitto 2.0.22 and Kafka in on Redpanda v24.3.18 in Docker at
+both depths. Every file is inside the lane's folders; one shared MQTT crate, no copies; no
+outside libraries; authors corrected. Tutorials are one per adapter and read well. Volumes
+3 -> 3, no containers left.
+Fixes before merge:
+1. MQTT in does not sustain the rate it declares. Declared 100 values/s; measured 88, 96 and 99
+   on the laptop, so `mqtt-in` and `mqtt-in-mosquitto` fail the shared source contract at both
+   depths (three runs). The fixture publishes on a 10 ms timer, which Windows stretches. Declare
+   a rate with real margin, or drive the fixture so the rate does not depend on timer precision.
+2. RabbitMQ fails against the real broker: `native-rabbitmq-broker` ends "deadline elapsed" and
+   its log repeats "container ... is not running". The broker itself starts in 7 s with this
+   config under the same memory and CPU limits, so the fault is in the fixture or the adapter
+   during the run. Find it; the case must PASS on Windows Docker. ANONYMOUS login is still
+   unconfirmed against a real 4.x broker.
+3. Kafka in skips. It starts at the newest record each time collection starts, so records
+   published while Kyubi was stopped are never read and nothing says so. tasks/lanes/README.md
+   now says: never skip, repeating is allowed. Keep a position, replay from it, record a gap when
+   the records are gone. Also keep record keys (they carry identity for most producers).
+For the owner to know (stated honestly by the lane, not faults against the brief): all five
+are plaintext only, no TLS, so not for a real plant yet; Kafka in cannot read compressed
+batches, which most real topics use, and records each as a gap. Both need a follow-up before
+these are sold as ready. The lane's four contract gaps (no sealed confirmation to a source; a
+node death widened to the whole source; fixed refusal codes; payload limit not told to the
+package) go to the main lane.
