@@ -23,6 +23,12 @@ Your prompt is: `Read tasks/lanes/README.md and tasks/lanes/<your lane>.md and b
 7. Version labels: declare only versions and shapes the code really implements.
 8. Work on the branch named in your lane file. One commit per adapter. Open one pull request
    per batch; never push to main, never merge. No AI co-author or session lines in commits.
+   Branch names (owner 2026-11-13): from now on a new branch says what is in it, not who
+   built it: `adapters/<what>-<in|out>`, for example `adapters/business-systems-in`,
+   `adapters/telegraf-in`. The six `lane/...-batch-N` branches already open keep their names
+   until they merge (their pull requests and cloud sessions hang on them): they are, in plain
+   words, codex 1 = databases out, codex 2 = SQL / REST / CSV in, codex 3 = plant protocols in,
+   claude 1 = messaging, claude 2 = messaging and files, claude 3 = business systems in.
 9. Run what your machine can: `python tools/build_setup.py -- cargo fmt --check`, clippy
    -D warnings and `cargo test` for your crates. Your storage may be refused by the log
    (that check is correct and must not be weakened); say exactly which tests could not run.

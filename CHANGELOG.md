@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- From an OT engineer: Telegraf becomes a way in (Kyubi accepts what Telegraf sends), and the
+  NATS adapters must be proven on a leaf node joined to a hub. New adapter branches are named
+  by what is in them (`adapters/...`).
 - Decided: nothing is changed directly on a live line. A change is tried on a copy, rehearsed
   against real history, promoted with a signature, and can be undone in one step; head office
   can send the same bundle to many sites. Git sits underneath for teams that want it.

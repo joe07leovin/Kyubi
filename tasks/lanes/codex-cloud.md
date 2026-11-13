@@ -143,3 +143,11 @@ Fixes before merge:
 Not run: the real snmpd and MTConnect agent cases in Docker (after the fixes). Not checked
 yet: how much of each protocol is implemented against what the README claims; none of the
 five has met real equipment.
+
+## Next batch (not started; briefed after batches 1-3 are re-reviewed)
+First adapter, owner 2026-11-13 from an OT engineer: Telegraf. Plants already run it to
+collect from devices. Kyubi takes what Telegraf sends: an HTTP listener that accepts Influx line
+protocol (the `/write` and `/api/v2/write` paths Telegraf's own outputs use), as a source
+package from `template-source`; a real Telegraf in Docker as the proof. The other direction
+needs no adapter (Telegraf reads the MQTT, Kafka and NATS that Kyubi sends): show it in the
+tutorial. Branch: `adapters/telegraf-in`.

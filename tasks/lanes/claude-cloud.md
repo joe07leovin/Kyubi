@@ -134,6 +134,13 @@ Fix before merge:
    headers and can arrive twice after a broken link: both must be handled as the lane rule
    says (never skip, a repeat is recognisable). The tutorial for each RabbitMQ adapter gains a
    short "through a shovel" section. No new adapter and no engine edits.
+3. NATS leaf nodes (owner 2026-11-13, from an OT engineer: plants run a small NATS server on
+   site joined outward to a central one as a leaf node). One real-server smoke case: a hub and
+   a leaf, each with JetStream in its own domain. NATS out publishes at the leaf and the
+   records are counted at the hub; NATS in reads at the leaf a stream that lives at the hub.
+   Both adapters gain an optional JetStream domain setting (empty = today's behaviour). With
+   the link cut and restored nothing is lost and a repeat is recognisable. Each NATS tutorial
+   gains a short "on a leaf node" section. No new adapter and no engine edits.
 Carried from batch 1 (this branch contains batch 1): MQTT in rate, Kafka in skipping. Batch 2
 cannot merge before batch 1. Tutorials not yet followed step by step for this batch; do that
 at the re-review.

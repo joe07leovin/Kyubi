@@ -362,7 +362,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
 - Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
   - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·
     IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider
-  - In, data: MQTT · Sparkplug B · Kafka · NATS · AMQP · SQL polling · REST poll · CSV files ·
+  - In, data: MQTT · Sparkplug B · Kafka · NATS · AMQP · SQL polling · REST poll · CSV files · Telegraf (Influx line protocol) ·
     AVEVA PI · SAP · IBM Maximo
   - Out: SQL Server · PostgreSQL / TimescaleDB · MySQL · InfluxDB · Snowflake · Databricks ·
     AWS IoT · Azure IoT Hub · Google Pub/Sub · S3 · Kinesis · Azure Event Hubs · Azure Data Lake ·
