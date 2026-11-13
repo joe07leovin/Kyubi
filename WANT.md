@@ -125,6 +125,16 @@ reading the value back.
     never replacing it; smoke cases pin exact simulator and broker image tags (no `latest`).
     Needed before adapters are built in batches (side lanes: adapters only, five per batch,
     merged only when all five pass the suite and the smoke run)
+2a3a6b. Business starter template (decided 2026-11-13; built next after the dictionary task,
+    ahead of 2a3a3c, because the business adapter batch waits on it): a third template beside
+    source and sink for systems that hold records, not signals (CMMS, ERP). The core gains only
+    the neutral external reference (system, kind, id) from item 3; a package declares its own
+    entity kinds, id formats and field names as data, keeps fields it does not know as raw
+    values (never dropped), and reports a changed far-side layout as a proposal, not an error.
+    Read-only here; work orders and other writes stay with item 4. Passes a shared business
+    suite as copied, with its own loopback simulator. Then a side-lane batch: generic REST/JSON,
+    openMAINT (proven against the local server), eMaint, SAP and IBM Maximo (against simulators
+    from public documentation; marked not proven on a real system until one is available)
 2a3a3b. Context, dictionary as data: the dictionary becomes packs like schema and naming
     (ONT-001 is only a sample). One small sentence grammar, every word from tables: `<kind>
     <verb> <what> [if it has <part or measure>]`, plus `is a` and `has part`; verbs must have /

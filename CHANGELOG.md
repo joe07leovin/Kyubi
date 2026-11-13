@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: a template for business-system adapters (CMMS, ERP) is the next main task after the
+  dictionary, so a side lane can then build openMAINT, generic REST, eMaint, SAP and Maximo
+  readers the way it builds database adapters now. (WANT 2a3a6b)
 - Two side lanes start building adapters in batches of five: databases and webhook out in
   one, NATS, RabbitMQ and MQTT / Sparkplug / Kafka in the other. Each batch is checked on the
   laptop and merged only when all five pass. (tasks/lanes)
