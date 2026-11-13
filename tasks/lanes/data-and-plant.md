@@ -429,3 +429,19 @@ Left out of main (their two `connectors/` folders and tutorials are not merged; 
 they use stays): QuestDB (item 1 above) and ClickHouse, which failed "deadline elapsed" on
 the real server in two separate runs, the second with memory to spare. Fix both on the
 branch against the real servers, then say so; they are re-checked and added then.
+
+## Laptop re-check 2026-11-13 22:50, `adapters/sql-rest-csv-in` 4a29ea6: NOT merged, does not merge
+Main now holds the business lane's generic reader. This branch built its own crates under the
+same names, so the merge conflicts file against file: `crates/native-http-json` (Cargo.toml,
+lib.rs, main.rs, tests/conformance.rs, the connector README) and
+`crates/kyubi-http-authorization/Cargo.toml`; also `kyubi-sql-sink/Cargo.toml` and
+`native-mysql` main.rs and tests/conformance.rs against the database layouts merged tonight.
+Two copies of one reader is rules.md 11 and 13. Fix on the branch:
+1. Merge origin/main. Keep main's `native-http-json` and `kyubi-http-authorization` as they
+   are; delete this branch's copies.
+2. REST poll becomes a profile (a `connectors/` folder of data) over main's reader. If it
+   needs a choice main's reader lacks, add that choice once to main's reader and say what it
+   was in Result.
+3. For `kyubi-sql-sink` and `native-mysql`, take main's side and re-apply only what SQL
+   polling in needs.
+4. Re-run your checks, say "caught up" again.
