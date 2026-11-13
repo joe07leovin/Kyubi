@@ -11,7 +11,6 @@ test-support = ["kyubi-config/test-support", "dep:tempfile"]
 
 [dependencies]
 anyhow.workspace = true
-clap.workspace = true
 kyubi-core.workspace = true
 kyubi-security.workspace = true
 kyubi-config.workspace = true
@@ -20,7 +19,6 @@ kyubi-process.workspace = true
 kyubi-wal.workspace = true
 kyubi-fs.workspace = true
 kyubi-write-process.workspace = true
-kyubi-command-mqtt.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -39,9 +37,3 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
-
-# The guard scans every other file. Only the composition root names the intake
-# transport, which leaves with the second half of WANT #4 (command intake).
-[package.metadata.kyubi.deferred]
-"Cargo.toml" = "WANT #4 second half: command intake transport dependency"
-"src/main.rs" = "WANT #4 second half: command intake transport composition"

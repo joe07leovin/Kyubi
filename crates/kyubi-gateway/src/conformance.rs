@@ -548,6 +548,7 @@ async fn sealed_before_sent(fixture: &dyn Fixture) {
         matches!(events.as_slice(), [ExecutionEvent::Attempt { .. }]),
         "intent must be sealed before the device receives anything: {events:?}"
     );
+    println!("device holds the write; sealed so far: Attempt only");
     h.readback.abort();
 }
 async fn sent_once(fixture: &dyn Fixture) {
@@ -557,6 +558,7 @@ async fn sent_once(fixture: &dyn Fixture) {
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(h.simulator.writes(), 1);
     assert_eq!(h.simulator.read(), Some(value));
+    println!("confirmed by readback; writes received: 1");
     h.stop().await;
 }
 async fn confirmed_on_match(fixture: &dyn Fixture) {
@@ -576,8 +578,10 @@ async fn confirmed_on_match(fixture: &dyn Fixture) {
         "{last}"
     );
     // Restarting the readback with the real value lets the same claim reconcile.
+    println!("readback still shows {before}: Uncertain, never Confirmed");
     h.readback(Readback::Live);
     h.wait("mismatch", &["Confirmed"]).await;
+    println!("readback shows {value}: Confirmed");
     let other = h.value();
     let result = confirmed(&h, "match", other).await;
     assert_eq!(result["duplicate"], false);
@@ -603,6 +607,7 @@ async fn unclear(fixture: &dyn Fixture) {
         1,
         "an uncertain write is never retried"
     );
+    println!("simulator cut after send: Uncertain; writes received: 1, never retried");
     h.stop().await;
     assert!(matches!(
         h.sealed("unclear").await.as_slice(),
@@ -645,6 +650,7 @@ async fn expired_or_used(fixture: &dyn Fixture) {
         1,
         "a used approval never writes again"
     );
+    println!("expired approval: Refused(Expired); used approval: no second write");
     h.stop().await;
 }
 async fn range(fixture: &dyn Fixture) {
@@ -739,6 +745,9 @@ async fn kill(fixture: &dyn Fixture) {
     );
     assert_eq!(h.simulator.writes(), 1);
     assert_ne!(h.simulator.read(), Some(value));
+    println!(
+        "gateway killed between send and readback: Uncertain after restart; writes received: 1"
+    );
     h.stop().await;
 }
 async fn twice(fixture: &dyn Fixture) {
@@ -760,6 +769,7 @@ async fn twice(fixture: &dyn Fixture) {
     assert_eq!(pending[0]["requestRef"], pending[1]["requestRef"]);
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(h.simulator.writes(), 1);
+    println!("same request twice: Confirmed; writes received: 1");
     h.stop().await;
 }
 async fn unapproved(fixture: &dyn Fixture) {

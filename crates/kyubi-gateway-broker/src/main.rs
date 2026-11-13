@@ -69,7 +69,7 @@ impl Results for BrokerResults {
     }
 }
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     let policy = match args.settings_database {
         Some(path) => {
@@ -123,7 +123,7 @@ async fn main() -> anyhow::Result<()> {
         edge: config.edge.clone(),
     });
     let drivers = Arc::new(kyubi_gateway::runtime::PackageDrivers::new(&config)?);
-    kyubi_gateway::runtime::run(
+    Ok(kyubi_gateway::runtime::run(
         config,
         policy,
         intake,
@@ -131,5 +131,5 @@ async fn main() -> anyhow::Result<()> {
         drivers,
         Box::pin(kyubi_gateway::runtime::shutdown_signal()),
     )
-    .await
+    .await?)
 }

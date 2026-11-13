@@ -21,6 +21,7 @@ kyubi-opcua-common = { path = "crates/kyubi-opcua-common" }
 kyubi-opcua-write = { path = "crates/kyubi-opcua-write" }
 kyubi-command-mqtt = { path = "crates/kyubi-command-mqtt" }
 kyubi-gateway = { path = "crates/kyubi-gateway" }
+kyubi-gateway-broker = { path = "crates/kyubi-gateway-broker" }
 kyubi-command = { path = "crates/kyubi-command" }
 kyubi-core = { path = "crates/kyubi-core" }
 kyubi-context = { path = "crates/kyubi-context" }

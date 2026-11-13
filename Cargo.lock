@@ -2219,9 +2219,7 @@ name = "kyubi-gateway"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "clap",
  "kyubi-command",
- "kyubi-command-mqtt",
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
@@ -2239,6 +2237,19 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "toml",
+]
+
+[[package]]
+name = "kyubi-gateway-broker"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "kyubi-command-mqtt",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-gateway",
+ "kyubi-security",
+ "tokio",
 ]
 
 [[package]]
