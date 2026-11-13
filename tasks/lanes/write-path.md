@@ -41,6 +41,23 @@ Change:
    destination package cannot open one.
 5. Business writes (`BusinessWriteDriver`) follow the same contract shape; do not build a real
    business write here, but do not leave two different models: say in Result how they join.
+6. Nothing hard-coded, nothing tightly coupled (owner 2026-11-13: "no tight coupling or
+   hardcoding anywhere in write as well"; today's audit found exactly this on the read side).
+   In the gateway, kyubi-command and every shared crate you touch, none of these may be
+   written in Rust outside tests; each is declared by the package or stated in setup, policy
+   or layout data, with a shipped default equal to today's behaviour:
+   - any vendor, product or protocol name, and any `match` or `if` on one;
+   - address or node-id formats, value encodings and type names;
+   - deadlines, retry counts, sizes, ranges and every other number that is a choice;
+   - topic, path, header, field, table and column names; the words shown for an outcome or
+     a refusal that a site may want in its own language;
+   - the list of what can be written to: it comes from what the package declares and what a
+     person approved, never from a list in code.
+   A package compiles in its defaults only; a site's replacement is data. A second write
+   package must need zero edits outside its own two folders: prove it by the copy test (copy
+   `template-write` under a new name, touch nothing else, suite and smoke PASS) and say so in
+   Result. In Result, list every name or number you found fixed in code and did NOT move,
+   with its reason; an empty list must be stated as empty.
 Reuse (rules.md 11, 13): `WriteDriver`, the coordinator, journal and ledger in kyubi-command,
 018's install-and-qualify helper and version labels, the template layout of the other three
 templates. No vendor or protocol name in the gateway or in kyubi-command.
@@ -51,7 +68,8 @@ Check:
 - `cargo test` for every touched crate; each case of step 3 by name; `template-write` and the
   OPC UA write package pass the unchanged suite; `cargo test -p kyubi-core --test
   adapter_agnostic` passes
-- `cargo tree -p kyubi-gateway` shows no protocol crate
+- `cargo tree -p kyubi-gateway` shows no protocol crate; a search of the gateway and
+  kyubi-command for protocol and vendor names finds none outside tests (show the command)
 - Tutorial (rules.md 12): docs/tutorials/write-template.md — approve one write against the
   simulator, see it confirmed by readback; cut the simulator between send and readback, see
   "uncertain"; send the same request twice, see one write
