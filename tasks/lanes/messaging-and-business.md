@@ -79,6 +79,15 @@ For 2, 4 and 5: cite the public documentation page each request and field comes 
 documentation is unclear, leave the field unmapped and say so; never guess a field's meaning.
 State "not proven on a real system" in the adapter's README and tutorial.
 
+## Batch 3b — Tulip and eMaint (owner 2026-11-13)
+Status: BRIEF
+Branch: `adapters/business-systems-in` (the batch 3 work, pushed under that name). Batch 3 was
+started before Tulip was added; it is next, as described above (`native-tulip`: tables and
+completion records, read-only, every request and field confirmed from Tulip's public API
+documentation, stop if it cannot be confirmed; tutorial also shows Tulip reading Kyubi's MQTT).
+eMaint stays stopped until its documentation can be read; do not build it from guesses.
+Result goes under "Batch 3 Result" as item 6.
+
 ## Batch 3 Result
 1.
 2.

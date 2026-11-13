@@ -144,10 +144,31 @@ Not run: the real snmpd and MTConnect agent cases in Docker (after the fixes). N
 yet: how much of each protocol is implemented against what the README claims; none of the
 five has met real equipment.
 
-## Next batch (not started; briefed after batches 1-3 are re-reviewed)
-First adapter, owner 2026-11-13 from an OT engineer: Telegraf. Plants already run it to
-collect from devices. Kyubi takes what Telegraf sends: an HTTP listener that accepts Influx line
-protocol (the `/write` and `/api/v2/write` paths Telegraf's own outputs use), as a source
-package from `template-source`; a real Telegraf in Docker as the proof. The other direction
-needs no adapter (Telegraf reads the MQTT, Kafka and NATS that Kyubi sends): show it in the
-tutorial. Branch: `adapters/telegraf-in`.
+## Batch 4 — pushed in over HTTP (owner 2026-11-13)
+Status: BRIEF
+Branch: `adapters/telegraf-in`, made from origin/main (needs nothing from batches 1-3). Lane
+rules as before; both are copies of `template-source` and pass the shared source suite unchanged.
+
+| # | Adapter | Folder name | Proof available |
+|---|---|---|---|
+| 1 | Telegraf in (Influx line protocol over HTTP) | `native-telegraf-in` | a real Telegraf, exact tag, in Docker on the laptop |
+| 2 | HTTP push in (JSON posted to Kyubi) | `native-http-in` | loopback only |
+
+1. Telegraf (from an OT engineer: plants already run it to collect from devices). Kyubi
+   listens and accepts what Telegraf's own outputs send: line protocol on the `/write` and
+   `/api/v2/write` paths, gzip or plain, token by `env:` reference. Confirm the format and the
+   paths from the public Telegraf / InfluxDB documentation and cite them. Measurement, tags,
+   field and timestamp become the point's name and the reading; nothing is dropped, an
+   unparseable line is refused with its cause and the rest of the batch kept. Answer success
+   only for what the host has taken (see "Sources that consume" in tasks/lanes/README.md: a
+   sender that retries may repeat, never skip). Tutorial: point an existing Telegraf at Kyubi
+   by changing one output block; and the other direction with no adapter (Telegraf reading
+   the MQTT that Kyubi sends).
+2. HTTP push in: the same listener idea for systems that can only post JSON. Field names by
+   setup data (name, value, time, quality by JSON pointer); bounded body; token by reference.
+One shared listener crate for both, no copies. Smoke cases need no hand-set variables.
+
+## Batch 4 Result
+1.
+2.
+Could not run here:
