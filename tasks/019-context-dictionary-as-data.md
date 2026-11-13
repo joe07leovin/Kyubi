@@ -1,5 +1,5 @@
 # 019 — Context: the dictionary as data, and the sort of a signal
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT 2a3a3b, whole item. What a kind of machine is and has stops being one built-in file
@@ -69,3 +69,18 @@ Fixes:
    if it is, report the counts and the cause without reading unseen tags. Add a test that a
    controller or transmitter tag with no sort word is unsure.
 Order: do this before 021 (its Brief says so); own commit; set BUILT.
+
+Verdict: DONE (r2). Commit 9a4644e. Both sort-by-pattern rules are gone and no pack has another.
+Run here through tools/build_setup.py: kyubi-context and kyubi-context-bench, 183 tests, 0
+failed, including the new test (Plant_FIC-101, LT-201, TIC-301, PT-401 stay unsure). The change
+is pack data and one test; the full run of r1 stands for the rest.
+Sort (right / wrong / unsure): study 815 / 6 / 287, unseen 77 / 78 / 319. Unseen wrong did not
+move, so r1's cause was wrong: the patterns only added study rights. Reviewer looked at the
+unseen world (the builder did not): it names two measures "fault" and "setpoint" and gives them
+a sort at random, written as a made-up word no pack can know. A tag called "setpoint" whose true
+sort is "alarm" has no revealing word for alarm; reading it as setpoint is what the Brief asks.
+The 78 are that collision, not a guess. Accepted.
+Carried: a word used as the measure should not also decide the sort when the two disagree at a
+site; that is settled per site by confirm / correct counts (WANT 2a3a4b). The unseen set should
+gain sort words a real plant would use, or its sort score says little (next bench change).
+Not exercised: Linux.

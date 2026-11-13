@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- The dictionary is now data: plain sentences in packs say what each kind of machine has, and a
+  setpoint is told apart from a reading only when the name says so; otherwise it stays
+  "unsure". (019)
 - Decided: Tulip joins the business adapters (second in the next cloud batch; Maximo moves one
   batch later), and batches become context: a batch is tied to its asset and time window so
   readings can be queried by batch. (WANT 2a3a6b, 2a3a4a2)

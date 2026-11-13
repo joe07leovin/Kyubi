@@ -73,6 +73,12 @@ reading the value back.
   (unmapped, renamed, removed, changed format, missing, empty, ids, two systems disagreeing,
   layout change, restart) that every business package passes; an unknown field is kept raw and
   a changed layout is a proposal. Snapshot reads against a simulator; no real system yet
+- Dictionary as data: what a kind of machine is and has comes from packs written as plain
+  sentences (`tank must have level`), layered (shipped, then a company's); a pack that
+  contradicts another is refused naming both sentences; another language is another word table
+- Sort of a signal: reading, setpoint, state or alarm is its own field, found only from a whole
+  revealing word in the name (SP, PV, ALM ...) and left unsure otherwise; the bench scores it on
+  its own
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
