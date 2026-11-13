@@ -16,6 +16,9 @@ toml.workspace = true
 thiserror.workspace = true
 regex.workspace = true
 
+[build-dependencies]
+toml.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 proptest.workspace = true

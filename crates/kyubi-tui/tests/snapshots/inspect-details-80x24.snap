@@ -21,7 +21,7 @@ Fi│ batch-demo/raw#1                                                         �
   │                                                                          │  
   │                                                                          │  
   ╰──────────────────────────────────────────────────────────────────────────╯  
-w Work Orders  j/k select  PgDn/PgUp page  / filter                             
+w Selected resource  j/k select  PgDn/PgUp page  / filter                       
 f follow  r refresh  i details  [/] link  l open link  ? help  q quit           
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
@@ -139,7 +139,7 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 21:000-001 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 21:002-077 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 21:078-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-22:000-050 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
-22:051-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:000-056 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+22:057-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 23:000-068 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
 23:069-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE

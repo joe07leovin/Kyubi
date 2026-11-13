@@ -173,7 +173,7 @@ pub struct Snapshot {
     pub raw_head: Option<SeqId>,
     /// At most 256 workers; counters reset on replacement.
     pub sources: Vec<SourceStatus>,
-    /// At most two observed publication faces.
+    /// Observed publication faces, bounded by the captured snapshot admission.
     pub faces: Vec<FaceStatus>,
     /// Most recent indexed runtime decision; None if its cache/ref is missing or unreadable.
     pub decision: Option<DecisionStatus>,

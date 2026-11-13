@@ -1,5 +1,5 @@
 # 022 — Names a customer can change leave the code
-Status: BRIEF
+Status: BUILT
 
 ## Brief
 Goal: WANT 2a3a6c, whole item. An audit on 2026-11-13 found names and one vendor still fixed in
@@ -48,5 +48,15 @@ Check (rules.md env vars; no Docker needed):
 - Result lists every name found fixed in code that was NOT moved, with its reason
 
 ## Result
+Commit: task-022-runtime-names (this commit).
+Changed: reviewed inventory-pinned runtime documents across packages; publication/command layouts, quality words, Parquet columns, business declarations, schema slots and evidence policy; shared HTTP destination mechanics replace a sibling-package dependency.
+Checks: fmt PASS; workspace Clippy all-targets -D warnings PASS; touched-crate suites PASS after scoped corrections; default payload/topic/schema/naming goldens unchanged; business suite 14/14 PASS serially.
+Runtime proof: renamed broker root/key, replaced reader profile and installed channel declaration take effect without rebuilding; malformed documents and altered installed bytes refused with causes.
+Smoke: mqtt-json, mqtt-sparkplug, mqtt-own-names and kyubi-plcopen-names PASS at short/deep paths; independent subscriber observes plant-data/ and measurement, recordRef.
+Guard: clean PASS; injected probe produced `kyubi-bin/src/adapters.rs:93: "HighByte"`, `FAILED. 0 passed; 1 failed`; restored source then PASS. Existing guard now inventories production AST literals/identifiers; no separate inventory tool exists in this checkout.
+Unmoved: SDK typed validation field identifiers and legacy MQTT settings declaration remain compatibility/validation contracts (installed setup uses runtime documents); logical document/slot IDs, bootstrap defaults and format constants remain stable lookup/format contracts; Sparkplug namespace/verbs/bdSeq/protobuf names remain protocol facts.
+Unmoved: database physical columns/labels and gateway device wiring/result-envelope recordRef remain explicitly excluded lanes; kokonoe CLI/process labels remain executable identities, not publication roots. Compiled document copies remain the requested absent-override defaults.
+Tutorial: docs/tutorials/022-your-own-names.md; broker walkthrough and its reader/malformed-document checks verified with disposable fixtures.
+Limits: Windows and disposable simulators verified; Linux, real controllers/business servers and installed Python bridge launch not exercised. Awaiting independent review before 023.
 
 ## Review

@@ -331,3 +331,6 @@ pub fn main(
         }
     }
 }
+
+/// Shared runtime document loader.
+pub use kyubi_process::data;

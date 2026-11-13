@@ -5,16 +5,18 @@ use kyubi_core::{
 use kyubi_names::{Extracted, Limits};
 /// Package-owned fields; no collection or write capability.
 pub fn setup() -> Result<SetupAdapter, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/kyubi-cx-names/setup.toml"
-    ))
+    kyubi_names::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/kyubi-cx-names/setup.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Explicit extraction budgets from adjacent policy data.
 pub fn limits() -> Result<Limits, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/kyubi-cx-names/policy.toml"
-    ))
+    kyubi_names::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/kyubi-cx-names/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Native inventory through the shared package constructor.
@@ -23,9 +25,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
 }
 /// Extract literal declarations from this documented source layout.
 pub fn extract(text: &str, limits: Limits) -> Result<Extracted, SourceFailure> {
-    let columns: kyubi_names::Columns = toml::from_str(include_str!(
-        "../../../connectors/kyubi-cx-names/columns.toml"
-    ))
+    let columns: kyubi_names::Columns = kyubi_names::data::toml(
+        "columns.toml",
+        include_str!("../../../connectors/kyubi-cx-names/columns.toml"),
+    )
     .map_err(|_| SourceFailure::Configuration)?;
     kyubi_names::tabbed(text, columns, limits)
 }

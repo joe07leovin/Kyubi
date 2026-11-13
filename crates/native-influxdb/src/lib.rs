@@ -42,7 +42,7 @@ impl Backend for Native {
     }
     async fn validate(&mut self, s: SetupDraft) -> Result<(), Error> {
         DOCUMENTS.validate(&s)?;
-        let url = native_webhook::endpoint(&s.values["endpoint"])?;
+        let url = kyubi_http_sink::endpoint(&s.values["endpoint"])?;
         if url.path() != "/" {
             return Err(Error::Protocol);
         }
@@ -58,11 +58,11 @@ impl Backend for Native {
         self.validate(s.clone()).await?;
         credential(&credentials, "token")?;
         self.url = Some(
-            native_webhook::endpoint(&s.values["endpoint"])?
+            kyubi_http_sink::endpoint(&s.values["endpoint"])?
                 .join("api/v2/write")
                 .map_err(failure)?,
         );
-        self.client = Some(native_webhook::client(
+        self.client = Some(kyubi_http_sink::client(
             &DOCUMENTS.delivery().map_err(failure)?,
         )?);
         self.log = Some(log);
@@ -91,7 +91,7 @@ impl Backend for Native {
                 line_fields(&readable)?,
                 timestamp
             );
-            native_webhook::confirmed(
+            kyubi_http_sink::confirmed(
                 self.client
                     .as_ref()
                     .ok_or(Error::Io)?

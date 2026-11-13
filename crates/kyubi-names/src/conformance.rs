@@ -12,7 +12,7 @@ use kyubi_core::{
 };
 use std::path::Path;
 /// A package's synthetic, original fixture, not a vendor sample project.
-pub struct Fixture {
+pub struct Fixture<'a> {
     /// Compiled executable under test.
     pub executable: &'static str,
     /// Standard package inventory constructor.
@@ -22,21 +22,38 @@ pub struct Fixture {
     /// Captured package policy.
     pub limits: Limits,
     /// Original complete example export.
-    pub original: &'static str,
+    pub original: &'a str,
     /// Source-authored name present in that export.
     pub name: &'static str,
     /// Complete export with all declarations removed.
-    pub vanished: &'static str,
+    pub vanished: &'a str,
 }
 /// Exercise installed code, literal metadata, malformed/oversize refusal,
 /// idempotence, disagreement, changed/vanished names and explicit review only.
-pub fn contract(fixture: Fixture) -> Result<(), String> {
+pub fn contract(fixture: Fixture<'_>) -> Result<(), String> {
+    contract_with_data(fixture, &[])
+}
+/// Run the unchanged installed-reader contract with reviewed profile replacements.
+pub fn contract_with_data(fixture: Fixture<'_>, documents: &[(&str, &str)]) -> Result<(), String> {
     use kyubi_core::adapter_source::SourceFailure;
     let root = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let installed = kyubi_config::packages::qualification::install_native(
-        root.path(),
+    let candidate = root.path().join("candidate");
+    kyubi_config::packages::qualification::native_candidate_with_data(
+        &candidate,
         Path::new(fixture.executable),
-        fixture.manifest,
+        |path, hash, bytes| {
+            let mut manifest = (fixture.manifest)(path, hash, bytes)?;
+            if !documents.is_empty() {
+                manifest.implementation_version = Some(manifest.version.clone());
+                manifest.version.push_str("-site-profile");
+            }
+            Ok(manifest)
+        },
+        documents,
+    )?;
+    let installed = kyubi_config::packages::qualification::install_candidate(
+        &root.path().join("state"),
+        &candidate,
     )?;
     let policy = kyubi_config::bootstrap_policy().map_err(|e| e.to_string())?;
     let source_policy = kyubi_config::input::parse_toml(kyubi_config::installed_sources::DEFAULTS)
@@ -86,11 +103,14 @@ pub fn contract(fixture: Fixture) -> Result<(), String> {
                 let mut session = factory
                     .browse(&definition)
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| format!("Opening installed reader: {e:?}"))?;
                 let mut points = Vec::new();
                 let mut next = None;
                 loop {
-                    let page = session.page(next).await.map_err(|e| e.to_string())?;
+                    let page = session
+                        .page(next)
+                        .await
+                        .map_err(|e| format!("Browsing installed reader: {e:?}"))?;
                     points.extend(page.channels.into_iter().map(|(_, p)| p));
                     next = page.next;
                     if next.is_none() {

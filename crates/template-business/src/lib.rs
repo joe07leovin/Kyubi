@@ -10,20 +10,29 @@ use serde_json::{Value, json};
 use std::path::Path;
 /// Package-owned example mapping, never a host default.
 pub const MAPPING: &[u8] = include_bytes!("../../../connectors/template-business/mapping.json");
+/// Capture the reviewed mapping document, preserving its exact bytes in the binding.
+pub fn mapping() -> Result<String, String> {
+    kyubi_process::data::text(
+        "mapping.json",
+        std::str::from_utf8(MAPPING).map_err(|_| "Invalid bundled mapping")?,
+    )
+}
 /// Package-owned example settings, including the declared entity kind.
 pub const SETTINGS: &str = include_str!("../../../connectors/template-business/settings.json");
 /// Explicit source and runtime budgets.
 pub fn policy() -> Result<Limits, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-business/policy.toml"
-    ))
+    kyubi_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/template-business/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// The installed package advertises the existing business-v1 capability.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
-    let setup: SetupAdapter = toml::from_str(include_str!(
-        "../../../connectors/template-business/setup.toml"
-    ))
+    let setup: SetupAdapter = kyubi_process::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/template-business/setup.toml"),
+    )
     .map_err(|e| e.to_string())?;
     let mut manifest = AdapterManifest::native(
         setup,
@@ -36,6 +45,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         "business-v1",
         ResourceKind::Business,
     )?;
+    manifest.business = Some(kyubi_process::data::toml(
+        "presentation.toml",
+        include_str!("../../../connectors/template-business/presentation.toml"),
+    )?);
     manifest.capabilities = vec![ReadCapability::BusinessPages];
     manifest.protocols = vec!["template-records".into()];
     Ok(manifest)
@@ -46,7 +59,8 @@ pub fn binding(settings: &Value) -> Result<PageBinding, String> {
         IdentityPart::new(settings[key].as_str().ok_or("Missing binding")?)
             .map_err(|e| e.to_string())
     };
-    let digest = serde_json::to_vec(&json!({"settings":settings,"mapping":std::str::from_utf8(MAPPING).map_err(|_|"Invalid mapping")?})).map_err(|e|e.to_string())?;
+    let digest = serde_json::to_vec(&json!({"settings":settings,"mapping":mapping()?}))
+        .map_err(|e| e.to_string())?;
     Ok(PageBinding {
         scope: part("scope")?,
         instance: part("instance")?,

@@ -101,6 +101,7 @@ fn package_factory(
                 let mut environment =
                     kyubi_config::installed_sources::environment(&directory.join("temporary"))
                         .map_err(std::io::Error::other)?;
+                environment.extend(launch.data_environment);
                 environment.insert(COLLECTOR_ID_ENV.into(), OsString::from(edge.as_str()));
                 environment.insert(SOURCE_ID_ENV.into(), OsString::from(id.as_str()));
                 environment.insert(
@@ -277,7 +278,7 @@ fn run() -> anyhow::Result<()> {
             from,
             batch_rows,
             file,
-        }) => parquet_export::export(log, kyubi_core::SeqId::new(from.get())?, *batch_rows, file),
+        }) => parquet_export::export(&cli.config,log, kyubi_core::SeqId::new(from.get())?, *batch_rows, file),
         Some(Command::Import(args)) => workspace::ui::import_book(&cli.config, args),
         Some(Command::Check { file }) => {
             let file = match file {

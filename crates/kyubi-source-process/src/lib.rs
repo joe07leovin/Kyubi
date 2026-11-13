@@ -3,6 +3,8 @@ mod capabilities;
 mod outage;
 mod source;
 pub use capabilities::{Factory, InvocationPurpose};
+/// Shared runtime document loader.
+pub use kyubi_process::data;
 #[cfg(feature = "test-support")]
 pub mod conformance;
 pub mod server;
@@ -249,7 +251,12 @@ impl Host {
                 let names: BTreeSet<_> = protocols.iter().map(|p| &p.namespace).collect();
                 if id != manifest.id
                     || credentials != manifest.credentials
-                    || version != manifest.version
+                    || version
+                        != manifest
+                            .implementation_version
+                            .as_ref()
+                            .unwrap_or(&manifest.version)
+                            .as_str()
                     || actual != expected
                     || actual.len() != capabilities.len()
                     || names.len() != protocols.len()

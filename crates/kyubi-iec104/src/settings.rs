@@ -7,9 +7,13 @@ use std::{collections::BTreeSet, time::Duration};
 
 pub(crate) fn declaration(id: &str) -> Result<SetupAdapter, String> {
     let mut a: SetupDeclaration =
-        toml::from_str(include_str!("setup.toml")).map_err(|_| "Invalid setup")?;
-    let b: SetupDeclaration = toml::from_str(include_str!("package-security.toml"))
-        .map_err(|_| "Invalid security setup")?;
+        kyubi_source_process::data::toml("setup.toml", include_str!("setup.toml"))
+            .map_err(|_| "Invalid setup")?;
+    let b: SetupDeclaration = kyubi_source_process::data::toml(
+        "package-security.toml",
+        include_str!("package-security.toml"),
+    )
+    .map_err(|_| "Invalid security setup")?;
     a.adapter.id = id.into();
     a.adapter.fields.extend(b.adapter.fields);
     a.adapter.actions = b.adapter.actions;
@@ -18,7 +22,8 @@ pub(crate) fn declaration(id: &str) -> Result<SetupAdapter, String> {
 }
 pub(crate) fn channel_declaration(id: &str) -> Result<SetupAdapter, String> {
     let mut a: SetupDeclaration =
-        toml::from_str(include_str!("source-setup.toml")).map_err(|_| "Invalid point setup")?;
+        kyubi_source_process::data::toml("source-setup.toml", include_str!("source-setup.toml"))
+            .map_err(|_| "Invalid point setup")?;
     a.adapter.id = format!("{id}-channel");
     a.validate().map_err(str::to_owned)?;
     Ok(a.adapter)

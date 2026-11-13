@@ -209,6 +209,24 @@ def install(case, variables, cli):
         shutil.copy2(artifact, package / artifact.name)
         manifest = command(expand(case["manifest_command"], variables))
         (package / "adapter.toml").write_text(manifest, encoding="utf-8")
+    documents=case.get("runtime_documents", {})
+    if documents:
+        manifest_path=package / "adapter.toml"
+        additions=[]
+        bindings=[]
+        for key, document in documents.items():
+            if Path(key).name!=key:
+                raise RuntimeError("Smoke document key must be one filename")
+            text=(ROOT / document["source"]).read_text(encoding="utf-8")
+            for before,after in document.get("replacements", {}).items():
+                if before not in text: raise RuntimeError("Smoke replacement did not match its default")
+                text=text.replace(before,after)
+            raw=text.encode("utf-8")
+            (package/key).write_bytes(raw)
+            additions.append("\n[[files]]\npath = " + VALUE(key) + "\nsha256 = " + VALUE(hashlib.sha256(raw).hexdigest()) + "\nbytes = " + str(len(raw)) + "\n")
+            bindings.append(VALUE(key)+" = "+VALUE(key))
+        with manifest_path.open("a",encoding="utf-8") as out:
+            out.write("".join(additions)+"\n[data]\n"+"\n".join(bindings)+"\n")
     manifest = tomllib.loads((package / "adapter.toml").read_text(encoding="utf-8"))
     review = json.loads(cli("adapters", "review", package, "--json"))
     cli("adapters", "install", package, "--confirm", review["review"], "--trust-code")
@@ -359,6 +377,15 @@ def check_delivery(case, current, events):
                 raise RuntimeError("repeated state changed the sealed payload")
         else:
             seen[sequence] = event
+    if case.get("expected_topic_prefix"):
+        data=[event for event in events if event["sequence"] in {row["record"] for row in current}]
+        if not data or any(not e.get("topic", "").startswith(case["expected_topic_prefix"]) for e in data):
+            raise RuntimeError("Broker did not receive the selected topic root")
+        for event in data:
+            payload=json.loads(bytes(event["payload"]))
+            if not all(key in payload for key in case.get("expected_payload_keys", [])):
+                raise RuntimeError("Broker did not receive the selected payload keys")
+        print("Observed broker root " + case["expected_topic_prefix"] + " and payload keys " + ", ".join(case.get("expected_payload_keys", [])),flush=True)
     expected = [row["record"] for row in current if row["kind"] in case["consumed_kinds"]]
     if [seq for seq in seen if seq in expected] != expected:
         raise RuntimeError("consumed sequence is missing or reordered")

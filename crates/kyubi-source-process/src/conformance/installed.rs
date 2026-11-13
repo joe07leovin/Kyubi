@@ -249,7 +249,10 @@ pub fn installed_factory(
                 kyubi_process::ProcessSpec {
                     executable: launch.executable,
                     arguments: launch.arguments,
-                    environment,
+                    environment: environment
+                        .into_iter()
+                        .chain(launch.data_environment)
+                        .collect(),
                 },
                 launch.package,
                 Limits {

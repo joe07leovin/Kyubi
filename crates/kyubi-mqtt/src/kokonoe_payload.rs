@@ -120,19 +120,39 @@ pub fn encode(
     envelope: &Envelope,
     ctx: &PayloadContext<'_>,
 ) -> Option<KokonoeMessage> {
+    encode_with_layout(log, envelope, ctx, &crate::layout::Layout::default())
+}
+
+/// Encode with an admitted, caller-owned publication layout.
+pub fn encode_with_layout(
+    log: &LogId,
+    envelope: &Envelope,
+    ctx: &PayloadContext<'_>,
+    layout: &crate::layout::Layout,
+) -> Option<KokonoeMessage> {
     let record_ref = RecordRef {
         log: log.clone(),
         seq: envelope.id(),
     };
     let (kind, json) = match envelope.record() {
-        Record::RawPayload(reading) => (MessageKind::State, value_json(reading, &record_ref, ctx)),
+        Record::RawPayload(reading) => (
+            MessageKind::State,
+            value_json(reading, &record_ref, ctx, layout),
+        ),
         Record::DataGap(gap) => (
             MessageKind::State,
-            gap_json(gap.cause, gap.last_seen, gap.detected_at, &record_ref, ctx),
+            gap_json(
+                gap.cause,
+                gap.last_seen,
+                gap.detected_at,
+                &record_ref,
+                ctx,
+                layout,
+            ),
         ),
         Record::GapRecovery(recovery) => (
             MessageKind::Recovery,
-            recovery_json(recovery, &record_ref, ctx),
+            recovery_json(recovery, &record_ref, ctx, layout),
         ),
         _ => return None,
     };
@@ -239,11 +259,35 @@ pub fn replaces_latest(current: Option<&Latest>, candidate: &Latest) -> bool {
 /// The retained `kokonoe-meta/<edge>/_status` message (ADR 0018, Birth):
 /// `{"schemaVersion":1,"status":"online"}` at birth, `"offline"` as the will.
 pub fn status_json(online: bool) -> String {
+    status_json_with_layout(online, &crate::layout::Layout::default())
+}
+/// Status under the same admitted layout as the data messages.
+pub fn status_json_with_layout(online: bool, layout: &crate::layout::Layout) -> String {
+    let key_schema_version = quote(layout.key("schema_version"));
+    let key_status = quote(layout.key("status"));
+
     let status = if online { "online" } else { "offline" };
-    format!("{{\"schemaVersion\":{SCHEMA_VERSION},\"status\":\"{status}\"}}")
+    format!("{{{key_schema_version}:{SCHEMA_VERSION},{key_status}:\"{status}\"}}")
 }
 
-fn value_json(reading: &RawReading, record_ref: &RecordRef, ctx: &PayloadContext<'_>) -> String {
+fn value_json(
+    reading: &RawReading,
+    record_ref: &RecordRef,
+    ctx: &PayloadContext<'_>,
+    layout: &crate::layout::Layout,
+) -> String {
+    let key_gap = quote(layout.key("gap"));
+    let key_gap_record = quote(layout.key("gap_record"));
+    let key_quality = quote(layout.key("quality"));
+    let key_recovery = quote(layout.key("recovery"));
+    let key_schema_version = quote(layout.key("schema_version"));
+    let key_source = quote(layout.key("source"));
+    let key_source_time = quote(layout.key("source_time"));
+    let key_source_time_present = quote(layout.key("source_time_present"));
+    let key_status = quote(layout.key("status"));
+    let key_value = quote(layout.key("value"));
+    let key_value_encoding = quote(layout.key("value_encoding"));
+
     let decoded = decode(reading.channel.encoding, reading.payload.as_bytes());
     let source_class = reading
         .source_quality
@@ -257,23 +301,23 @@ fn value_json(reading: &RawReading, record_ref: &RecordRef, ctx: &PayloadContext
         Some(t) => (t, true),
         None => (reading.t_wall, false),
     };
-    let encoding = decoded
-        .marker
-        .map_or_else(String::new, |m| format!(",\"valueEncoding\":{}", quote(m)));
+    let encoding = decoded.marker.map_or_else(String::new, |m| {
+        format!(",{key_value_encoding}:{}", quote(m))
+    });
     let recovery = match &reading.late {
         Some(LateDelivery::Backfill { gap }) => {
-            format!("{{\"gapRecord\":{}}}", quote(&gap.to_string()))
+            format!("{{{key_gap_record}:{}}}", quote(&gap.to_string()))
         }
         _ => "null".to_owned(),
     };
     format!(
-        "{{\"schemaVersion\":{SCHEMA_VERSION},\"value\":{value}{encoding},\"quality\":{quality},\
-         \"status\":{status},\"sourceTime\":{time},\"sourceTimePresent\":{present},\
-         {identity},\"source\":{source},\"gap\":null,\"recovery\":{recovery}}}",
+        "{{{key_schema_version}:{SCHEMA_VERSION},{key_value}:{value}{encoding},{key_quality}:{quality},\
+         {key_status}:{status},{key_source_time}:{time},{key_source_time_present}:{present},\
+         {identity},{key_source}:{source},{key_gap}:null,{key_recovery}:{recovery}}}",
         value = decoded.json,
-        quality = quote(quality_name(quality)),
+        quality = quote(layout.quality.word(quality)),
         time = iso8601(time).map_or_else(|| "null".to_owned(), |t| quote(&t)),
-        identity = identity(record_ref, ctx),
+        identity = identity(record_ref, ctx, layout),
         source = quote(Origin::of(reading).as_str()),
     )
 }
@@ -284,16 +328,33 @@ fn gap_json(
     to: TimestampMs,
     record_ref: &RecordRef,
     ctx: &PayloadContext<'_>,
+    layout: &crate::layout::Layout,
 ) -> String {
+    let key_cause = quote(layout.key("cause"));
+    let key_detected_at = quote(layout.key("detected_at"));
+    let key_from = quote(layout.key("from"));
+    let key_gap = quote(layout.key("gap"));
+    let key_quality = quote(layout.key("quality"));
+    let key_record_ref = quote(layout.key("record_ref"));
+    let key_recovery = quote(layout.key("recovery"));
+    let key_schema_version = quote(layout.key("schema_version"));
+    let key_source = quote(layout.key("source"));
+    let key_source_time = quote(layout.key("source_time"));
+    let key_source_time_present = quote(layout.key("source_time_present"));
+    let key_status = quote(layout.key("status"));
+    let key_to = quote(layout.key("to"));
+    let key_value = quote(layout.key("value"));
+
     let time = |t| iso8601(t).map_or_else(|| "null".to_owned(), |s| quote(&s));
     format!(
-        "{{\"schemaVersion\":{SCHEMA_VERSION},\"value\":null,\"quality\":\"bad\",\"status\":null,\
-         \"sourceTime\":{from_time},\"sourceTimePresent\":false,{identity},\"source\":\"live\",\
-         \"gap\":{{\"cause\":{cause},\"from\":{from_time},\"to\":{to_time},\"detectedAt\":{to_time},\"recordRef\":{reference}}},\
-         \"recovery\":null}}",
+        "{{{key_schema_version}:{SCHEMA_VERSION},{key_value}:null,{key_quality}:{bad_quality},{key_status}:null,\
+         {key_source_time}:{from_time},{key_source_time_present}:false,{identity},{key_source}:\"live\",\
+         {key_gap}:{{{key_cause}:{cause},{key_from}:{from_time},{key_to}:{to_time},{key_detected_at}:{to_time},{key_record_ref}:{reference}}},\
+         {key_recovery}:null}}",
+        bad_quality = quote(&layout.quality.bad),
         to_time = time(to),
         from_time = time(from),
-        identity = identity(record_ref, ctx),
+        identity = identity(record_ref, ctx, layout),
         cause = quote(cause_name(cause)),
         reference = quote(&record_ref.to_string()),
     )
@@ -303,7 +364,17 @@ fn recovery_json(
     recovery: &GapRecovery,
     record_ref: &RecordRef,
     ctx: &PayloadContext<'_>,
+    layout: &crate::layout::Layout,
 ) -> String {
+    let key_conflicts = quote(layout.key("conflicts"));
+    let key_gap_record = quote(layout.key("gap_record"));
+    let key_kind = quote(layout.key("kind"));
+    let key_outcome = quote(layout.key("outcome"));
+    let key_reason = quote(layout.key("reason"));
+    let key_recovered = quote(layout.key("recovered"));
+    let key_recovery = quote(layout.key("recovery"));
+    let key_schema_version = quote(layout.key("schema_version"));
+
     let (kind, reason) = match recovery.outcome {
         RecoveryOutcome::Full => ("full", None),
         RecoveryOutcome::Partial(r) => ("partial", Some(partial_name(r))),
@@ -312,10 +383,10 @@ fn recovery_json(
     let recovered = recovery.recovered.as_ref().map_or(0, |r| r.count.get());
     let conflicts = recovery.dedupe.as_ref().map_or(0, |d| d.conflict_count());
     format!(
-        "{{\"schemaVersion\":{SCHEMA_VERSION},{identity},\"recovery\":{{\"outcome\":{{\
-         \"kind\":{kind},\"reason\":{reason}}},\"recovered\":{recovered},\"conflicts\":{conflicts},\
-         \"gapRecord\":{gap}}}}}",
-        identity = identity(record_ref, ctx),
+        "{{{key_schema_version}:{SCHEMA_VERSION},{identity},{key_recovery}:{{{key_outcome}:{{\
+         {key_kind}:{kind},{key_reason}:{reason}}},{key_recovered}:{recovered},{key_conflicts}:{conflicts},\
+         {key_gap_record}:{gap}}}}}",
+        identity = identity(record_ref, ctx, layout),
         kind = quote(kind),
         reason = reason.map_or_else(|| "null".to_owned(), quote),
         gap = quote(&recovery.gap.to_string()),
@@ -323,10 +394,20 @@ fn recovery_json(
 }
 
 /// `seq`, `recordRef`, `mappingVersion`, `kind`, `mapped`: the keys every message shares.
-fn identity(record_ref: &RecordRef, ctx: &PayloadContext<'_>) -> String {
+fn identity(
+    record_ref: &RecordRef,
+    ctx: &PayloadContext<'_>,
+    layout: &crate::layout::Layout,
+) -> String {
+    let key_kind = quote(layout.key("kind"));
+    let key_mapped = quote(layout.key("mapped"));
+    let key_mapping_version = quote(layout.key("mapping_version"));
+    let key_record_ref = quote(layout.key("record_ref"));
+    let key_seq = quote(layout.key("seq"));
+
     format!(
-        "\"seq\":{seq},\"recordRef\":{reference},\"mappingVersion\":{version},\"kind\":{kind},\
-         \"mapped\":{mapped}",
+        "{key_seq}:{seq},{key_record_ref}:{reference},{key_mapping_version}:{version},{key_kind}:{kind},\
+         {key_mapped}:{mapped}",
         seq = record_ref.seq.get(),
         reference = quote(&record_ref.to_string()),
         version = ctx
@@ -361,14 +442,6 @@ const fn not_recoverable_name(reason: NotRecoverableReason) -> &'static str {
         NotRecoverableReason::NoHistory => "noHistory",
         NotRecoverableReason::TooOld => "tooOld",
         NotRecoverableReason::Unencodable => "unencodable",
-    }
-}
-
-pub(crate) const fn quality_name(class: QualityClass) -> &'static str {
-    match class {
-        QualityClass::Good => "good",
-        QualityClass::Uncertain => "uncertain",
-        QualityClass::Bad => "bad",
     }
 }
 

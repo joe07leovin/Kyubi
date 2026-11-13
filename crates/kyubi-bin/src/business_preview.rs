@@ -15,7 +15,8 @@ const CONFIG: &str = "business-preview.toml";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Settings {
-    python: PathBuf,
+    #[serde(default)]
+    adapter: Option<String>,
     profile: PathBuf,
     timeout_ms: NonZeroU64,
     max_response_bytes: NonZeroU64,
@@ -42,6 +43,7 @@ pub(crate) struct Preview {
 pub(crate) struct DeliveryPlan {
     settings_digest: String,
     profile_digest: String,
+    package_digest: String,
     pub summary: String,
 }
 
@@ -100,8 +102,8 @@ fn read_settings(config: &Path) -> anyhow::Result<(Settings, String)> {
         .map_err(|_| anyhow::anyhow!("Business preview settings must be UTF-8"))?;
     let settings: Settings =
         kyubi_config::input::parse_toml(text).context("Invalid business preview settings")?;
-    if !settings.python.is_absolute() || !settings.profile.is_absolute() {
-        bail!("Business preview requires absolute Python and profile paths");
+    if !settings.profile.is_absolute() {
+        bail!("Business preview requires an absolute profile path");
     }
     if let Some(delivery) = &settings.delivery
         && (!delivery.outbox.is_absolute() || !delivery.ingress.ip().is_loopback())
@@ -111,13 +113,12 @@ fn read_settings(config: &Path) -> anyhow::Result<(Settings, String)> {
     Ok((settings, crate::mapping_commit::digest_of(text.as_bytes())))
 }
 
-pub(crate) fn openmaint(config: &Path) -> anyhow::Result<Preview> {
+pub(crate) fn preview(config: &Path) -> anyhow::Result<Preview> {
     let (settings, settings_digest) = read_settings(config)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let mut command = adapter_command(&settings);
-    command.arg("--preview");
+    let (command, package_digest) = adapter_command(config, &settings, false, None)?;
     let output = runtime
         .block_on(run_adapter(
             command,
@@ -125,7 +126,7 @@ pub(crate) fn openmaint(config: &Path) -> anyhow::Result<Preview> {
             settings.max_response_bytes,
         ))
         .context(
-            "openMAINT preview failed. Check profile, session reference, and server reachability",
+            "Business preview failed. Check profile, session reference, and server reachability",
         )?;
     let response = Summary::decode(&output)?;
     let profile_digest = response
@@ -140,6 +141,7 @@ pub(crate) fn openmaint(config: &Path) -> anyhow::Result<Preview> {
         .map(|(delivery, profile_digest)| DeliveryPlan {
             settings_digest,
             profile_digest,
+            package_digest: package_digest.clone(),
             summary: format!(
                 "{summary}\nProfile: {}\nOutbox: {}\nIngress: {}",
                 settings.profile.display(),
@@ -159,16 +161,11 @@ pub(crate) fn deliver(config: &Path, plan: DeliveryPlan) -> anyhow::Result<Strin
         .delivery
         .as_ref()
         .context("Business delivery is unavailable")?;
-    let mut command = adapter_command(&settings);
-    command
-        .args(["--expect-profile-digest", &plan.profile_digest, "--outbox"])
-        .arg(&delivery.outbox)
-        .args([
-            "--ingress",
-            &format!("http://{}", delivery.ingress),
-            "--ingress-token-reference",
-            &delivery.ingress_token,
-        ]);
+    let (command, package_digest) =
+        adapter_command(config, &settings, true, Some(&plan.profile_digest))?;
+    if package_digest != plan.package_digest {
+        bail!("Business package changed after review; preview again");
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -184,19 +181,113 @@ pub(crate) fn deliver(config: &Path, plan: DeliveryPlan) -> anyhow::Result<Strin
     Ok("Delivered one snapshot traversal and saved its checkpoint.".into())
 }
 
-fn adapter_command(settings: &Settings) -> tokio::process::Command {
-    let mut command = tokio::process::Command::new(&settings.python);
+fn adapter_command(
+    config: &Path,
+    settings: &Settings,
+    delivery: bool,
+    profile_digest: Option<&str>,
+) -> anyhow::Result<(tokio::process::Command, String)> {
+    let channels = crate::workspace::load(config)?;
+    let policy = crate::settings::effective(config)?;
+    use kyubi_core::adapter::PackageRepository;
+    let repository = kyubi_config::packages::DirectoryPackages::in_state(
+        &crate::state::dir(config),
+        policy.packages,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let packages = repository.installed().map_err(anyhow::Error::msg)?;
+    let matches: Vec<_> = channels
+        .installed
+        .definitions_for(kyubi_core::adapter::ResourceKind::Business, policy.security)
+        .map_err(anyhow::Error::msg)?
+        .into_iter()
+        .filter_map(|definition| {
+            let package = packages
+                .iter()
+                .find(|p| p.digest == definition.connection.digest)?;
+            let presentation = package.manifest.business.as_ref()?;
+            (settings
+                .adapter
+                .as_ref()
+                .is_none_or(|id| id == &definition.connection.id)
+                && !presentation.preview_arguments.is_empty())
+            .then_some((definition, presentation))
+        })
+        .collect();
+    anyhow::ensure!(
+        matches.len() == 1,
+        "Select one installed business connection declaring a preview entry point"
+    );
+    let (definition, presentation) = &matches[0];
+    anyhow::ensure!(
+        !delivery || !presentation.delivery_arguments.is_empty(),
+        "Business package does not declare delivery"
+    );
+    let instance = definition.instance();
+    let launch = kyubi_config::installed_sources::resolve_instance(
+        &crate::state::dir(config),
+        &instance,
+        policy.packages,
+        policy.packages.executable_bytes,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let mut command = tokio::process::Command::new(launch.executable);
+    command.args(launch.arguments).envs(launch.data_environment);
+    let values = std::collections::BTreeMap::from([
+        ("profile", settings.profile.to_string_lossy().into_owned()),
+        ("profile_digest", profile_digest.unwrap_or("").to_owned()),
+        (
+            "outbox",
+            settings
+                .delivery
+                .as_ref()
+                .map(|d| d.outbox.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        ),
+        (
+            "ingress",
+            settings
+                .delivery
+                .as_ref()
+                .map(|d| format!("http://{}", d.ingress))
+                .unwrap_or_default(),
+        ),
+        (
+            "ingress_token_reference",
+            settings
+                .delivery
+                .as_ref()
+                .map(|d| d.ingress_token.clone())
+                .unwrap_or_default(),
+        ),
+    ]);
+    let primary = if delivery {
+        &presentation.delivery_arguments
+    } else {
+        &presentation.preview_arguments
+    };
+    for arg in primary.iter().chain(
+        presentation
+            .local_arguments
+            .iter()
+            .filter(|_| settings.allow_loopback_http),
+    ) {
+        if let Some(key) = arg.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+            command.arg(
+                values
+                    .get(key)
+                    .context("Unknown business entry argument reference")?,
+            );
+        } else {
+            command.arg(arg);
+        }
+    }
     command
-        .args(["-P", "-m", "kyubi_openmaint", "--profile"])
-        .arg(&settings.profile)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
         .kill_on_drop(true);
-    if settings.allow_loopback_http {
-        command.arg("--allow-loopback-http");
-    }
-    command
+    Ok((command, launch.package.digest))
 }
 
 async fn run_adapter(
@@ -204,7 +295,9 @@ async fn run_adapter(
     timeout_ms: NonZeroU64,
     max_response_bytes: NonZeroU64,
 ) -> anyhow::Result<Vec<u8>> {
-    let mut child = command.spawn().context("Cannot launch openMAINT adapter")?;
+    let mut child = command
+        .spawn()
+        .context("Cannot launch installed business adapter")?;
     let stdout = child
         .stdout
         .take()
@@ -247,8 +340,7 @@ mod tests {
         )
         .unwrap();
         let document = format!(
-            "python = {:?}\nprofile = {:?}\ntimeout_ms = 10000\nmax_response_bytes = 4096\n",
-            temp.path().join("missing-python"),
+            "profile = {:?}\ntimeout_ms = 10000\nmax_response_bytes = 4096\n",
             temp.path().join("profile.json"),
         );
         std::fs::write(config.with_file_name(CONFIG), document).unwrap();
@@ -257,6 +349,7 @@ mod tests {
             DeliveryPlan {
                 settings_digest: String::new(),
                 profile_digest: String::new(),
+                package_digest: String::new(),
                 summary: String::new(),
             },
         )
@@ -302,7 +395,7 @@ mod tests {
         let Some(config) = std::env::var_os("KYUBI_TEST_BUSINESS_PREVIEW_CONFIG") else {
             return;
         };
-        let summary = openmaint(Path::new(&config)).unwrap();
+        let summary = preview(Path::new(&config)).unwrap();
         assert!(summary.summary.contains("demo-plant/maint-assets"));
         assert!(summary.summary.contains("More pages available."));
         if let Some(plan) = summary.delivery {

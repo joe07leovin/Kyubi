@@ -1,7 +1,10 @@
 //! Installed adapter package contracts. Metadata is not permission to execute code.
 use crate::{Hash32, connection_setup::SetupAdapter};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, num::NonZeroUsize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroUsize,
+};
 
 /// Manifest and installation receipt representation version, not an operating limit.
 pub const PACKAGE_VERSION: u32 = 1;
@@ -120,6 +123,15 @@ impl SourceRating {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdapterManifest {
+    /// Adapter-authored business presentation and optional reviewed CLI entry points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business: Option<crate::business_presentation::Declaration>,
+    /// Optional immutable implementation version when a site republishes data only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementation_version: Option<String>,
+    /// Logical runtime document keys to reviewed inventory paths.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub data: BTreeMap<String, String>,
     /// Opaque far-side compatibility and offered destination representations.
     #[serde(
         default,
@@ -235,6 +247,9 @@ impl AdapterManifest {
             return Err("Invalid native package inventory".into());
         }
         Ok(Self {
+            business: None,
+            data: Default::default(),
+            implementation_version: None,
             compatibility: Default::default(),
             format_version: PACKAGE_VERSION,
             id: setup.id.clone(),
@@ -280,6 +295,25 @@ impl AdapterManifest {
     /// Validate before showing Connect or admitting files; no code is launched.
     pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
         self.compatibility.validate()?;
+        if let Some(business) = &self.business {
+            business.validate()?;
+        }
+        if self
+            .implementation_version
+            .as_ref()
+            .is_some_and(|v| v.is_empty() || v.chars().any(char::is_control))
+        {
+            return Err("Invalid implementation version".into());
+        }
+        for (key, path) in &self.data {
+            if !package_path(key)
+                || !package_path(path)
+                || path == self.entry.artifact()
+                || !self.files.iter().any(|f| &f.path == path)
+            {
+                return Err("Runtime document must name a declared non-code package file".into());
+            }
+        }
         let text = |value: &str| !value.trim().is_empty() && !value.chars().any(char::is_control);
         self.setup.validate().map_err(str::to_owned)?;
         if let Some(channel) = &self.channel_setup {
