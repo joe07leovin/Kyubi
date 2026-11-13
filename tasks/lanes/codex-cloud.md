@@ -72,3 +72,29 @@ which parts of the protocol are NOT implemented. Version labels: only what the c
 Could not run here:
 
 ## Review
+
+### Batch 1 — reviewed 2026-11-13 on the laptop: REDO, not merged (branch at 1b84ec4)
+Passed here: fmt; clippy on the six crates; 29 tests including `installed_sink_shared_contract`
+for all five on real storage (the tests the cloud could not run); loopback smoke for all five
+at both depths; real PostgreSQL 16.4, MySQL 8.4.3 and InfluxDB 2.7.11 in Docker at both depths.
+Every file is inside the lane's folders; one shared crate, no copied driver; libraries are
+MIT / Apache. Volumes 3 -> 3, no containers left.
+Fixes before merge:
+1. SQL Server has never run against a real server and cannot: the fixture's probe passes both
+   `-h -1` and `-y 0` to sqlcmd, which answers "The -h and the -y 0 options are mutually
+   exclusive", so `native-sqlserver-server` fails with "deadline elapsed" (the server itself is
+   ready in about 20 s). Fix the probe / observe / initialize commands, then the case must PASS;
+   the reviewer re-runs it.
+2. A smoke case must run with no hand-set variables. Today `run.py --case native-postgres` (and
+   mysql, sqlserver, influxdb, webhook) fails with "credential reference env:KYUBI_DATABASE_USER:
+   credential unavailable" until five variables are exported; merged as is, the full smoke run
+   would go red. Supply the fixture values from the case's own data, the way the existing Kafka
+   and MQTT cases get theirs.
+3. Tutorials: the five pages are one text with the name swapped (the InfluxDB and webhook pages
+   talk about SQL table permissions). One page per adapter about that adapter, exact Windows
+   commands as in the 018 tutorial, and nothing a reader has to guess.
+For the owner to decide (not a fault against the brief): all five store each record as one
+sealed blob keyed by log and position; InfluxDB writes every point at timestamp zero. That is a
+correct evidence archive and a poor thing to query. A second declared shape with readable
+columns (source time, point, value, quality) beside the evidence would be added, never
+replacing this one.
