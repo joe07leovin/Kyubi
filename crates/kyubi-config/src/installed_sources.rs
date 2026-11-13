@@ -362,7 +362,7 @@ mod tests {
                 "files":[{"path":"source","sha256":"22".repeat(32),"bytes":1}]
             }
         })).unwrap();
-        let candidate = SourceCandidate {
+        let mut candidate = SourceCandidate {
             version: 1,
             expected: "opening-head".into(),
             runtimes: vec![],
@@ -457,6 +457,33 @@ mod tests {
         package.manifest.setup.fields[0].kind = kyubi_core::connection_setup::SetupValueKind::Text;
         package.manifest.contract = "business-v1".into();
         assert!(review("exact candidate", "opening-head", &package).is_err());
+        package.manifest.resources = kyubi_core::adapter::ResourceKind::Business;
+        package.manifest.setup.actions.clear();
+        package.manifest.capabilities = vec![kyubi_core::adapter::ReadCapability::BusinessPages];
+        candidate.connections[0].resource = kyubi_core::adapter::ResourceKind::Business;
+        let check = |candidate: &SourceCandidate, package: &InstalledAdapter| {
+            kyubi_integration::sources::review(
+                candidate,
+                "business candidate",
+                "opening-head",
+                std::slice::from_ref(package),
+                admission,
+            )
+        };
+        assert!(
+            check(&candidate, &package).is_err(),
+            "Business cannot select signal channels"
+        );
+        candidate.connections[0].channels.clear();
+        assert!(
+            check(&candidate, &package).is_ok(),
+            "Business pages use the normal configuration review"
+        );
+        package.manifest.capabilities.clear();
+        assert!(
+            check(&candidate, &package).is_err(),
+            "Business page capability is required"
+        );
     }
 
     #[test]

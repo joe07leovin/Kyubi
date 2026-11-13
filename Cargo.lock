@@ -2008,6 +2008,7 @@ dependencies = [
  "kyubi-fs",
  "kyubi-process",
  "kyubi-security",
+ "regex",
  "reqwest",
  "rusqlite",
  "serde",
@@ -3767,6 +3768,23 @@ dependencies = [
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "template-business"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-ingest-json",
+ "kyubi-process",
+ "kyubi-security",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
 ]
 
 [[package]]

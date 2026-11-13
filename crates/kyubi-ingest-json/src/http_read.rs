@@ -41,7 +41,7 @@ pub struct HttpReadConfig {
     pub trust: TrustRoots,
 }
 /// Per-instance limits supplied by deployment settings.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Deserialize)]
 pub struct HttpReadLimits {
     /// Whole request including connection and body acquisition.
     pub timeout_ms: NonZeroU64,

@@ -13,7 +13,7 @@ use std::{
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Per-instance runtime budgets from deployment settings.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Deserialize)]
 pub struct ProcessLimits {
     /// Whole invocation: spawn, stdin, stdout and process exit.
     pub timeout_ms: NonZeroU64,

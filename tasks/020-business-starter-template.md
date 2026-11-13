@@ -1,5 +1,5 @@
 # 020 — Business starter template and tested field mapping
-Status: BRIEF
+Status: BUILT
 
 Note: 019 is BUILT and not yet reviewed (owner decision 2026-11-13: build on, review both
 after). Do not change 019's dictionary or sort code here; if 020 needs a fix there, say so in
@@ -44,5 +44,15 @@ Check (rules.md env vars; no Docker needed):
 - Result lists every file changed outside the template's own folders, with one reason each
 
 ## Result
+Commit: `task-020-business-starter-template` (this task's commit).
+Built: copied business template, package-owned kind/ID/field formats, live loopback simulator and unchanged 14-case shared suite; explicit snapshot collection through the existing outbox and authenticated WAL ingress; no new core reference, envelope, checkpoint or default catalogue entry.
+Outside template: `Cargo.lock` registers the discovered package/dependency; `crates/kyubi-ingest-json/Cargo.toml` reuses workspace regex and adds test-support; its `src/lib.rs` exports shared mechanisms; `src/mapping.rs` adds independent field refusal/proposals with exact raw preservation; `src/plugin.rs` adds bounded serving of the existing business-v1 messages.
+Outside template: `crates/kyubi-ingest-json/src/business_reader.rs` composes existing host/HTTP/traversal/delivery ports; `src/conformance.rs` owns the unchanged semantic mismatch/recovery suite; `tests/field_report.rs` checks retained unknown/refused fields; `tests/plugin_server.rs` checks bounded strict native protocol serving (paths under that same crate).
+Outside template: `crates/kyubi-ingest-json/src/http_read.rs`, `src/outbox.rs`, `src/plugin/read.rs`, `src/plugin_host.rs`, `src/traversal.rs` each derive Deserialize on existing budget types so package policy supplies them without a second settings model.
+Outside template: `crates/kyubi-integration/src/sources.rs` admits declared business pages through normal connection review while rejecting signal channels; `crates/kyubi-config/src/installed_sources.rs` adds capability/channel regression assertions using the existing fixture.
+Outside template: `tools/smoke/run.py` reuses install/process/cleanup/WAL verification for business, discovers the declared contract and waits for acknowledged-reader visibility; `tools/smoke/settings.toml` owns disposable business capacity; `tools/smoke/test_run.py` guards contract discovery/deduplication and case table ownership.
+Outside template: `docs/adapter-starter-kit.md` adds the business path in the existing guide; `docs/tutorials/020-business-template.md` is the runnable rehearsal; this task file records scope/evidence/status. No 019 dictionary/sort, Python runner, openMAINT connector, protected data, credentials or owner script edited.
+Check output: pinned Windows fmt --check PASS; workspace all-targets Clippy -D warnings PASS plus final affected-crate Clippy PASS; ingest/template/config/integration suites PASS, all 14 mismatch cases PASS, 3 added report/protocol tests PASS, final adapter_agnostic PASS, Python smoke tests PASS; --build-only then exact --no-build --case template-business PASS short/deep, live rename/unmapped proposals and unchanged old/repeated WAL records verified; standalone tutorial simulator/GET verified. Logs: `%TEMP%/kyubi-020-*.log` (initial failures retained, final smoke is `kyubi-020-smoke-verified.log`).
+Problems: Linux and real business servers not exercised; snapshot collection is not complete change history, automatic scheduling or write-back. 019 remains untouched and awaiting its separate review.
 
 ## Review

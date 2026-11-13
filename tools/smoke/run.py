@@ -21,6 +21,8 @@ POLICY = tomllib.loads(Path(__file__).with_name("settings.toml").read_text())
 HELPER = runpy.run_path(str(ROOT / "tools/configuration.py"))
 CONFIG, VALUE = HELPER["document"], HELPER["value"]
 BUILT = set()
+CONTRACTS_BUILT = set()
+CONTRACTS_RUN = set()
 PREBUILT = False
 BATCH = []
 BATCH_COMMAND = None
@@ -192,6 +194,7 @@ def collect_builds(cases, variables, check_prerequisites=True):
 
 
 def install(case, variables, cli):
+    caller_variables = variables
     artifact = Path(expand(case["artifact"], variables))
     package = Path(variables["work"]) / (case["id"] + "-package")
     with artifact.open("rb") as contents:
@@ -238,22 +241,31 @@ def install(case, variables, cli):
         profile = next(item for item in document["runtime"] if item["id"] == runtime_id)
         profile["arguments"] = case["runtime"]["arguments"]
     apply_candidate(document, candidate, cli)
+    caller_variables["installed_artifact"] = str(Path(variables["state"]) / "adapter-packages" / "objects" / review["package"]["digest"] / manifest["entry"]["artifact"])
     return [rule["label"] for rule in manifest.get("compatibility", {}).get("speaks", [])]
 
 
-def build_contract():
-    if PREBUILT:
-        if not CONTRACT.is_file():
-            raise RuntimeError("Build the shared source contract with --build-only before --no-build")
+def build_contract(case=None):
+    case = case or {}
+    artifact = Path(expand(case.get("contract_artifact", str(CONTRACT)), dict(root=ROOT, suffix=".exe" if os.name == "nt" else "")))
+    package = case.get("contract_package", "kyubi-source-process")
+    target = case.get("contract_test", "conformance")
+    key = (package, target, str(artifact))
+    if key in CONTRACTS_BUILT:
         return
-    output = command(["cargo", "test", "--locked", "--no-run", "-p", "kyubi-source-process",
-                      "--test", "conformance", "--message-format=json"], timeout=POLICY["build_seconds"])
+    if PREBUILT:
+        if not artifact.is_file():
+            raise RuntimeError("Build the declared shared contract with --build-only before --no-build")
+        return
+    output = command(["cargo", "test", "--locked", "--no-run", "-p", package,
+                      "--test", target, "--message-format=json"], timeout=POLICY["build_seconds"])
     executables = [row["executable"] for line in output.splitlines() if line.startswith("{")
                    for row in [json.loads(line)] if row.get("reason") == "compiler-artifact"
-                   and row.get("executable") and row.get("target", {}).get("name") == "conformance"]
+                   and row.get("executable") and row.get("target", {}).get("name") == target]
     if len(executables) != 1:
-        raise RuntimeError("Shared source contract build did not produce exactly one test executable")
-    shutil.copy2(executables[0], CONTRACT)
+        raise RuntimeError("Shared contract build did not produce exactly one test executable")
+    shutil.copy2(executables[0], artifact)
+    CONTRACTS_BUILT.add(key)
 
 
 def qualify_sources(plan, variables, cli):
@@ -389,6 +401,9 @@ def execute(case, shape, variables):
             simulator=start_simulator(item, variables, owned)
             simulations.append((item, dict(variables), simulator))
             version_labels[item["id"]] = install(item, variables, cli)
+        if "business" in case:
+            exercise_business(case, variables, cli, owned, environment)
+            return
         qualify_sources(plan, variables, cli)
         minimum = case.get("minimum_values", POLICY["minimum_values"])
         first = None
@@ -466,6 +481,74 @@ def execute(case, shape, variables):
                 errors.append(str(error))
         if errors:
             raise RuntimeError("Fixture cleanup failed: " + "; ".join(errors))
+
+
+def exercise_business(case, variables, cli, owned, environment):
+    """Same installed-package/WAL smoke, with business delivery instead of signals."""
+    contract = expand(case["contract_artifact"], variables)
+    if contract not in CONTRACTS_RUN:
+        print(command([contract, "--nocapture"]), end="", flush=True)
+        CONTRACTS_RUN.add(contract)
+    settings = json.loads((ROOT / case["business"]["settings"]).read_text(encoding="utf-8"))
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        address = "127.0.0.1:" + str(listener.getsockname()[1])
+    profile = Path(variables["work"]) / "business-ingress.json"
+    profile.write_text(json.dumps(dict(bind=address, token="env:KYUBI_SMOKE_BUSINESS_TOKEN",
+        sources=[dict(scope=settings["scope"], instance=settings["instance"])],
+        capacity=POLICY["business_capacity"])), encoding="utf-8")
+    settings["ingress"] = address
+    variables["business_settings"] = str(Path(variables["work"]) / "business-settings.json")
+    Path(variables["business_settings"]).write_text(json.dumps(settings), encoding="utf-8")
+    environment["KYUBI_SMOKE_BUSINESS_TOKEN"] = hashlib.sha256(str(variables["owner"]).encode()).hexdigest()
+    def published_records():
+        # A detached reader serves the acknowledged head, which the writer
+        # publishes on its configured tick after the append has been synced.
+        # Do not mistake that visibility delay for missing durable delivery.
+        proof = cli("verify")
+        head = re.search(r"^Head: record (\d+) ", proof, re.MULTILINE)
+        acknowledged = re.search(r"^Acknowledged head: record (\d+) ", proof, re.MULTILINE)
+        if not head or not acknowledged or head.group(1) != acknowledged.group(1):
+            return False
+        return [row for row in rows(cli) if row["kind"] == "other" and row.get("text", "").startswith("business ")] or False
+    first = None
+    for turn in range(2):
+        collector = Owned([variables["binary"], "--config", str(variables["config"]), "run", "--business-ingress", str(profile)],
+                          Path(variables["work"]) / f"business-run-{turn}.log", env=environment)
+        owned.append(collector)
+        wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
+        output = command(expand(case["business"]["collect_command"], variables), env=environment)
+        (Path(variables["work"]) / f"business-delivery-{turn}.txt").write_text(output, encoding="utf-8")
+        if "Durably acknowledged:" not in output:
+            raise RuntimeError("Business traversal did not receive durable acknowledgement")
+        current = wait(published_records, [collector])
+        if not current or (first is not None and current != first):
+            raise RuntimeError("Business restart lost, changed or duplicated sealed observations")
+        first = current
+        collector.stop()
+        cli("verify")
+    collector = Owned([variables["binary"], "--config", str(variables["config"]), "run", "--business-ingress", str(profile)],
+                      Path(variables["work"]) / "business-mutations.log", env=environment)
+    owned.append(collector)
+    wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
+    record_file = Path(expand(case["business"]["record_file"], variables))
+    expected_count = len(first)
+    for mutation in case["business"].get("mutations", []):
+        record = json.loads(record_file.read_text(encoding="utf-8"))
+        for old, new in mutation.get("rename", {}).items():
+            record[new] = record.pop(old)
+        record.update(mutation.get("set", {}))
+        record_file.write_text(json.dumps(record), encoding="utf-8")
+        output = command(expand(case["business"]["collect_command"], variables), env=environment)
+        if not all(text in output for text in mutation["expect"]):
+            raise RuntimeError("Missing business field proposal: " + mutation["label"])
+        print(mutation["label"] + ": " + output.strip(), flush=True)
+        expected_count += 1
+        current = wait(published_records, [collector])
+        if len(current) != expected_count or current[:len(first)] != first:
+            raise RuntimeError("Layout change lost old or new records")
+    collector.stop()
+    cli("verify")
 
 
 def exercise_outages(simulations, cli, owned, collector):
@@ -581,11 +664,13 @@ def main():
     if args.build_only:
         if BATCH_COMMAND:
             command(BATCH_COMMAND, timeout=POLICY["build_seconds"])
-        build_contract()
+        for case in cases:
+            build_contract(case)
         print("Built declared smoke artifacts", flush=True)
         return 0
     failures = 0
-    build_contract()
+    for case in cases:
+        build_contract(case)
     found = False
     for case in cases:
         found = True

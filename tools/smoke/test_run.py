@@ -14,6 +14,24 @@ RUN = runpy.run_path(str(Path(__file__).with_name("run.py")))
 
 
 class Contract(unittest.TestCase):
+    def test_declared_contract_target_and_build_deduplication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "contract"
+            compiled = Path(directory) / "built"
+            compiled.write_bytes(b"inert fixture")
+            calls = []
+            def build(argv, **kwargs):
+                calls.append(argv)
+                return json.dumps(dict(reason="compiler-artifact", executable=str(compiled), target=dict(name="business_contract")))
+            case = dict(contract_package="example-package", contract_test="business_contract", contract_artifact=str(artifact))
+            with patch.dict(RUN["build_contract"].__globals__, command=build, PREBUILT=False, CONTRACTS_BUILT=set()):
+                RUN["build_contract"](case)
+                RUN["build_contract"](case)
+            self.assertEqual(len(calls), 1)
+            self.assertIn("example-package", calls[0])
+            self.assertIn("business_contract", calls[0])
+            self.assertEqual(artifact.read_bytes(), compiled.read_bytes())
+
     def test_housekeeping_failure_warns_once_and_does_not_stop_smoke(self):
         for error in ("Cargo lock busy", "limit cannot be met\nprotected artifacts retained"):
             output = io.StringIO()
@@ -45,6 +63,8 @@ class Contract(unittest.TestCase):
                 for field in ("artifact", "simulator_command", "ready_line", "settings"):
                     self.assertIn(field, case)
                 self.assertTrue("package_command" in case or "manifest_command" in case)
+                if "contract_package" in case:
+                    self.assertIn("business", case, "The business table must belong to its case, not the TOML root")
         self.assertTrue(names)
 
     def test_shared_config_uses_current_sections_and_empty_selections(self):

@@ -10,7 +10,7 @@ const V1_PAGE_ITEMS: usize = 500;
 /// Existing v1 checkpoint string encoding ceiling.
 const V1_TOKEN_BYTES: usize = 8192;
 /// Deployment budgets; lower budgets never evict retained state on recovery.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Deserialize)]
 pub struct OutboxLimits {
     /// Scanned inputs per page, including duplicates.
     pub items: NonZeroUsize,
