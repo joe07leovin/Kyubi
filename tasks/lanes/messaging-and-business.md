@@ -126,6 +126,15 @@ package ones:
 - `SystemStatusText` is missing from the old service's documentation sample but present in
   version 2 and in SAP's own client; keep it, and note that in citations.
 - Not verified: the free sandbox (it answers 401 without a key). Owner to decide on a key.
+Generic first (lane rule added 2026-11-13; applies to this batch before merge): SAP, Maximo,
+eMaint and Tulip are profiles over generic readers, not four crates. One generic OData V2
+reader (d.results, __next, key predicates, /Date()/ values) with SAP equipment, orders (old and
+version 2 as two profiles, the old one marked "vendor retiring, since 2023") and costs as
+data; Maximo, eMaint and Tulip as profiles of `native-rest-business`, which gains what they
+need as stated choices (a POST query body, a login step that returns a token and a server
+address, an API-key header, next-link or page / offset paging). Your Result gap (f) is this
+same point. openMAINT keeps its own package only for what its answer key truly requires; say
+what that is. If a profile cannot express something, name it in Result; do not fork the code.
 Result goes under "Batch 3 Result" as item 6.
 
 ## Batch 3 Result

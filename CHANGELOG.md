@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: generic readers with vendor profiles. SAP, Maximo, eMaint and Tulip become data over
+  a few generic readers, so a new vendor or version needs no code. A profile also says when a
+  vendor is retiring a version, and Kyubi warns from that day. (WANT 2a3a6a)
 - Decided: open source first. Recipes and adapters favour open programs (Grafana, ERPNext,
   Odoo, Node-RED and others) because they can be run and really proven on our own machine.
 - Decided: starter recipes for a new site. Kyubi installs open-source programs (broker,

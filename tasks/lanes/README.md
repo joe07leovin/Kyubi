@@ -11,6 +11,11 @@ Your prompt is: `Read tasks/lanes/README.md and tasks/lanes/<your lane>.md and b
 2. Touch nothing else. The only shared file you may change is Cargo.lock. Dependencies are
    declared in the adapter's own Cargo.toml; permissive licences only (MIT, Apache-2.0, BSD);
    no GPL/LGPL/AGPL code or dependency; no code copied from a vendor SDK.
+   Generic first (owner 2026-11-13, WANT 2a3a6a): before writing a vendor adapter, ask which
+   generic reader it is a case of (REST / JSON, OData, SQL, files). If one exists, the vendor
+   is a profile: a `connectors/<name>` folder of data over the generic package, no new crate.
+   A new crate is allowed only for what no profile can say, and that code goes into the
+   generic reader, not beside it.
 3. If two adapters in your batch need the same thing, put it in one new shared crate named in
    your lane file. A second copy is a failed batch (rules.md 11).
 4. If the contract cannot express what an adapter needs, do not edit the engine. Stop that

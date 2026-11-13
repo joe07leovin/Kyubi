@@ -137,6 +137,21 @@ reading the value back.
     never replacing it; smoke cases pin exact simulator and broker image tags (no `latest`).
     Needed before adapters are built in batches (side lanes: adapters only, five per batch,
     merged only when all five pass the suite and the smoke run)
+2a3a6a. Generic readers and vendor profiles; what happens when the far side retires a version
+    (decided 2026-11-13). (1) Generic first: a vendor's system is a profile, data only, over
+    a generic reader for its family (REST / JSON, OData, SQL, files, line protocol): service
+    path, entities, keys, paging style, login style, field table and the public page each
+    fact comes from. Code is written only where a family truly differs, once, in the generic
+    reader. A new vendor, or a vendor's new version, is a new profile, added beside the old
+    one, with no code change; the shared suite runs against every profile. (2) Retired
+    versions: a profile states for each far-side version it speaks whether the vendor has
+    announced its end, with the date and the page; `status` shows "this site uses a version
+    its vendor is retiring" from that day, long before anything breaks. When the far side
+    finally refuses, the failure is plain (which version, retired when, which profile
+    replaces it), reading stops without inventing or dropping records, and the position is
+    kept so the replacement profile carries on from there. Moving a site to the new profile
+    is a bundle change (2a3a4c): rehearsed against that site, promoted, undone in one step.
+    Profile updates reach sites the same way
 2a3a6b. Business starter template (decided 2026-11-13; built next after the dictionary task,
     ahead of 2a3a3c, because the business adapter batch waits on it): a third template beside
     source and sink for systems that hold records, not signals (CMMS, ERP). The core gains only
