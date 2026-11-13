@@ -26,4 +26,28 @@ Shared crate allowed: none expected. Do not edit the existing kyubi-mqtt or kyub
 5.
 Could not run here:
 
+## Batch 2 — more out, and the batch 1 brokers in (owner decision 2026-11-13: keep going)
+Status: WAITING (starts when batch 1 is BUILT and its pull request is open)
+Branch: `lane/claude-cloud-batch-2`, made from the batch 1 branch so its code can be reused;
+its own pull request. Same rules as batch 1.
+1-3 are destinations on the sink contract; 4-5 are sources on the source contract.
+Shared crate allowed: one per broker family if the in and out packages of NATS or of RabbitMQ
+share code (connection, credentials); never a second copy (rules.md 11).
+
+| # | Adapter | Folder name | Real server for the second smoke case |
+|---|---|---|---|
+| 1 | MongoDB out (one document per sealed record, key = log identity and position) | `native-mongodb` | `mongo`, exact tag |
+| 2 | CSV file out (append, a row counts as sent after it is flushed to disk) | `native-csv-out` | none; a temp folder |
+| 3 | OpenTelemetry out (OTLP over HTTP, sent only on a 2xx reply) | `native-otlp` | none; loopback only |
+| 4 | NATS JetStream consume in | `native-nats-in` | the batch 1 `nats` image |
+| 5 | RabbitMQ consume in (AMQP 0-9-1, ack to the broker only after sealing) | `native-rabbitmq-in` | the batch 1 `rabbitmq` image |
+
+## Batch 2 Result
+1.
+2.
+3.
+4.
+5.
+Could not run here:
+
 ## Review
