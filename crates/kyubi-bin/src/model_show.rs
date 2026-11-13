@@ -150,7 +150,7 @@ pub(crate) fn run_with(
     let channels = crate::workspace::load(config)?;
     let stored = crate::mapping_view::load(config)?;
     let configured = crate::mapping_import::configured_channels(&channels, false)?;
-    let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
+    let ontology = crate::ontology::selected(channels.ontology.as_ref());
     let classes = match &args.class {
         Some(class) if !ontology.has_class(class) => anyhow::bail!("unknown machine type"),
         Some(class) => Some(

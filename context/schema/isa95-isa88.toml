@@ -10,7 +10,7 @@ review_columns = [
 summary_keys = ["site", "equipment"]
 entity_fields = ["site", "area", "unit", "equipment"]
 shared_fields = ["site", "area", "unit", "equipment", "equipment_class"]
-edit_fields = ["equipment", "signal", "signal_property", "uom", "batch_role", "site", "area", "unit", "equipment_class"]
+edit_fields = ["signal_sort", "equipment", "signal", "signal_property", "uom", "batch_role", "site", "area", "unit", "equipment_class"]
 naming = { site = "site", area = "area", unit = "unit", equipment = "equipment", signal = "signal", equipment_class = "equipment_class", signal_property = "signal_property", uom = "uom", batch_role = "batch_role" }
 id = "isa95-isa88"
 extends = ["isa95", "isa88"]

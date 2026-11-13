@@ -11,7 +11,9 @@ use std::{
 
 mod generate;
 mod predict;
+mod source_files;
 pub use generate::{generate, generate_role};
+pub use source_files::files_baseline;
 
 /// Checked-in benchmark inputs, independent of the current working directory.
 pub fn default_root() -> PathBuf {

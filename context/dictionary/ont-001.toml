@@ -1,0 +1,344 @@
+id = "ONT-001"
+version = "0.1"
+draft = false
+sorts = ["reading", "setpoint", "state", "alarm"]
+sentences = [
+  "tank is a vessel",
+  "tank must have level",
+  "tank can have temperature",
+  "vessel can have level",
+  "vessel can have temperature",
+  "vessel can have pressure",
+  "vessel can have weight",
+  "reactor is a vessel",
+  "crystallizer is a vessel",
+  "boiler is a vessel",
+  "ph is a analysis",
+  "conductivity is a analysis",
+]
+
+[bindings]
+kind = "equipment_class"
+measure = "signal_property"
+sort = "signal_sort"
+
+[grammar]
+condition = "if it has"
+one_of = "one of"
+separator = "or"
+sort = "as"
+verbs = [
+  { "text" = "must have", "action" = "required" },
+  { "text" = "usually has", "action" = "usual" },
+  { "text" = "can have", "action" = "allowed" },
+  { "text" = "must not have", "action" = "forbidden" },
+  { "text" = "is a", "action" = "parent" },
+  { "text" = "has part", "action" = "part" },
+]
+
+[[equipment_classes]]
+name = "tank"
+description = "An open or closed container that holds a liquid or solid between process steps."
+synonyms = ["tk", "tnk"]
+
+[[equipment_classes]]
+name = "vessel"
+description = "An open or closed container that holds material, often under pressure or temperature."
+
+[[equipment_classes]]
+name = "reactor"
+description = "A vessel in which a chemical reaction takes place."
+synonyms = ["r", "rx", "rct"]
+
+[[equipment_classes]]
+name = "crystallizer"
+description = "A vessel in which a dissolved substance is made to form crystals."
+
+[[equipment_classes]]
+name = "centrifuge"
+description = "A machine that separates solids from liquid by spinning."
+synonyms = ["cf"]
+
+[[equipment_classes]]
+name = "pump"
+description = "A machine that moves liquid through pipework."
+synonyms = ["p", "pu", "pmp"]
+
+[[equipment_classes]]
+name = "agitator"
+description = "A driven stirrer that mixes the contents of a tank or vessel."
+synonyms = ["ag", "agt"]
+
+[[equipment_classes]]
+name = "valve"
+description = "A device that opens, closes or throttles a flow."
+synonyms = ["xv", "fv", "cv", "hv"]
+
+[[equipment_classes]]
+name = "boiler"
+description = "A vessel that heats water to make hot water or steam."
+
+[[equipment_classes]]
+name = "heat-exchanger"
+description = "A device that moves heat from one stream to another without mixing them."
+synonyms = ["hx", "exchanger"]
+
+[[equipment_classes]]
+name = "compressor"
+description = "A machine that raises the pressure of a gas."
+synonyms = ["k", "cp"]
+
+[[equipment_classes]]
+name = "scrubber"
+description = "A device that removes gas or dust from an air stream with a liquid."
+synonyms = ["sc", "scr"]
+
+[[signal_properties]]
+name = "level"
+description = "How full a tank or vessel is."
+synonyms = ["lvl"]
+isa_letter = "L"
+
+[[signal_properties]]
+name = "temperature"
+description = "How hot or cold the material or equipment is."
+synonyms = ["temp"]
+isa_letter = "T"
+
+[[signal_properties]]
+name = "pressure"
+description = "Force per area in a vessel or pipe."
+synonyms = ["press", "pres"]
+isa_letter = "P"
+
+[[signal_properties]]
+name = "flow"
+description = "Amount of material passing a point per unit of time."
+isa_letter = "F"
+
+[[signal_properties]]
+name = "speed"
+description = "How fast a machine turns or moves."
+synonyms = ["rpm"]
+isa_letter = "S"
+
+[[signal_properties]]
+name = "position"
+description = "Where a movable part is, such as how far a valve is open."
+synonyms = ["pos"]
+isa_letter = "Z"
+
+[[signal_properties]]
+name = "state"
+description = "A discrete condition, such as on, off, open, closed or running."
+synonyms = ["running", "on", "off", "open", "closed"]
+
+[[signal_properties]]
+name = "analysis"
+description = "A measured composition or quality value that has no more specific property here."
+isa_letter = "A"
+
+[[signal_properties]]
+name = "ph"
+description = "Acidity or alkalinity of a liquid."
+
+[[signal_properties]]
+name = "conductivity"
+description = "How well a liquid carries electric current."
+synonyms = ["cond"]
+
+[[signal_properties]]
+name = "weight"
+description = "Mass of the contents or of a load."
+isa_letter = "W"
+
+[[signal_properties]]
+name = "power"
+description = "Rate of using or delivering energy."
+
+[[signal_properties]]
+name = "energy"
+description = "Total energy used or delivered over time."
+
+[[signal_properties]]
+name = "count"
+description = "A number of items or events."
+
+[[units]]
+code = "degC"
+display = "\u00b0C"
+measures = "temperature"
+
+[[units]]
+code = "degF"
+display = "\u00b0F"
+measures = "temperature"
+
+[[units]]
+code = "K"
+display = "K"
+measures = "temperature"
+
+[[units]]
+code = "bar"
+display = "bar"
+measures = "pressure"
+
+[[units]]
+code = "mbar"
+display = "mbar"
+measures = "pressure"
+
+[[units]]
+code = "barg"
+display = "barg"
+measures = "pressure"
+
+[[units]]
+code = "Pa"
+display = "Pa"
+measures = "pressure"
+
+[[units]]
+code = "kPa"
+display = "kPa"
+measures = "pressure"
+
+[[units]]
+code = "MPa"
+display = "MPa"
+measures = "pressure"
+
+[[units]]
+code = "psi"
+display = "psi"
+measures = "pressure"
+
+[[units]]
+code = "m3/h"
+display = "m\u00b3/h"
+measures = "flow"
+
+[[units]]
+code = "m3/s"
+display = "m\u00b3/s"
+measures = "flow"
+
+[[units]]
+code = "l/min"
+display = "l/min"
+measures = "flow"
+
+[[units]]
+code = "l/h"
+display = "l/h"
+measures = "flow"
+
+[[units]]
+code = "l/s"
+display = "l/s"
+measures = "flow"
+
+[[units]]
+code = "kg/h"
+display = "kg/h"
+measures = "flow"
+
+[[units]]
+code = "t/h"
+display = "t/h"
+measures = "flow"
+
+[[units]]
+code = "gpm"
+display = "gpm"
+measures = "flow"
+
+[[units]]
+code = "rpm"
+display = "rpm"
+measures = "speed"
+
+[[units]]
+code = "rad/s"
+display = "rad/s"
+measures = "speed"
+
+[[units]]
+code = "kg"
+display = "kg"
+measures = "weight"
+
+[[units]]
+code = "g"
+display = "g"
+measures = "weight"
+
+[[units]]
+code = "t"
+display = "t"
+measures = "weight"
+
+[[units]]
+code = "pH"
+display = "pH"
+measures = "ph"
+
+[[units]]
+code = "W"
+display = "W"
+measures = "power"
+
+[[units]]
+code = "kW"
+display = "kW"
+measures = "power"
+
+[[units]]
+code = "MW"
+display = "MW"
+measures = "power"
+
+[[units]]
+code = "kWh"
+display = "kWh"
+measures = "energy"
+
+[[units]]
+code = "MWh"
+display = "MWh"
+measures = "energy"
+
+[[units]]
+code = "uS/cm"
+display = "\u00b5S/cm"
+measures = "conductivity"
+
+[[units]]
+code = "mS/cm"
+display = "mS/cm"
+measures = "conductivity"
+
+[[units]]
+code = "pct"
+display = "%"
+
+[[units]]
+code = "m"
+display = "m"
+
+[[units]]
+code = "mm"
+display = "mm"
+
+[[units]]
+code = "s"
+display = "s"
+
+[[units]]
+code = "min"
+display = "min"
+
+[[units]]
+code = "h"
+display = "h"

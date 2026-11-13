@@ -60,6 +60,7 @@ fn row(
     max: &str,
 ) -> RawMappingRow {
     RawMappingRow {
+        slot_aliases: Default::default(),
         row: number,
         device: "opc-plc".into(),
         address: address.into(),
@@ -289,6 +290,7 @@ fn the_tags_sheet_puts_the_decision_first_and_has_no_group_colours() {
             "Range low",
             "Range high",
             "Batch tag?",
+            "Signal sort",
             "Note"
         ]
     );
@@ -318,7 +320,7 @@ fn the_tags_sheet_puts_the_decision_first_and_has_no_group_colours() {
     // The PLC tag and Use it? stay in view.
     assert!(tags.contains("state=\"frozen\""));
     assert!(tags.contains("xSplit=\"2\""), "{tags}");
-    assert!(tags.contains("<autoFilter ref=\"A3:O9\""));
+    assert!(tags.contains("<autoFilter ref=\"A3:P9\""));
 }
 
 #[test]
@@ -343,8 +345,8 @@ fn every_header_has_hover_help_and_the_row_under_it_is_an_example() {
     let comments = part(&bytes, "xl/comments1.xml");
     // The help of Measures comes from the schema's description of the column.
     assert!(comments.contains("Pick from the list"), "{comments}");
-    assert_eq!(comments.matches("<comment ").count(), 15);
     let rows = sheet_rows(&bytes, "Tags");
+    assert_eq!(comments.matches("<comment ").count(), rows[2].len());
     assert_eq!(rows[3][1], "Yes");
     assert_eq!(rows[3][7], "Salts Area");
     // The help for Signal and Measures names them together, with an example.
@@ -520,13 +522,14 @@ fn a_tag_no_longer_found_is_kept_and_marked() {
     "BadSecurityModeInsufficient".clone_into(&mut rows[2].reason);
     let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     let sheet = sheet_rows(&bytes, "Tags");
+    let note = sheet[2].iter().position(|header| header == "Note").unwrap();
     assert!(
-        sheet[5][14].starts_with("No longer found in the PLC"),
+        sheet[5][note].starts_with("No longer found in the PLC"),
         "{:?}",
         sheet[5]
     );
-    assert_eq!(sheet[6][14], "BadSecurityModeInsufficient");
-    assert_eq!(sheet[4].get(14).map_or("", String::as_str), "");
+    assert_eq!(sheet[6][note], "BadSecurityModeInsufficient");
+    assert_eq!(sheet[4].get(note).map_or("", String::as_str), "");
     let back = read_xlsx(&schema_fixture::schema(), &bytes).unwrap();
     assert_eq!(back[1].not_found, "yes");
     assert_eq!(back[2].reason, "BadSecurityModeInsufficient");
@@ -603,6 +606,7 @@ fn the_tags_sheet_follows_the_standards_that_are_on() {
             "Range low",
             "Range high",
             "Batch tag?",
+            "Signal sort",
             "Note"
         ]
     );
@@ -740,7 +744,8 @@ fn extra_columns_after_note_survive_a_round_trip() {
     }
     let bytes = write_xlsx(&schema_fixture::schema(), &rows, &allowed()).unwrap();
     let head = &sheet_rows(&bytes, "Tags")[2];
-    assert_eq!(&head[14..], ["Note", "Plant note", "owner"]);
+    let note = head.iter().position(|header| header == "Note").unwrap();
+    assert_eq!(&head[note..], ["Note", "Plant note", "owner"]);
     let back = read_xlsx(&schema_fixture::schema(), &bytes).unwrap();
     assert_eq!(back[0].extra, rows[0].extra);
     assert_eq!(back[3].cell("Plant note"), "note 3");
@@ -802,7 +807,7 @@ fn a_column_added_to_the_schema_is_in_the_sheet_the_how_to_and_the_reader() {
     // One column more on the sheet, and the filter covers it.
     let tags = part(&bytes, "xl/worksheets/sheet2.xml");
     assert!(
-        tags.contains("<autoFilter ref=\"A3:P9\""),
+        tags.contains("<autoFilter ref=\"A3:Q9\""),
         "{}",
         tags.split("<autoFilter").nth(1).unwrap_or("")
     );

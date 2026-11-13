@@ -17,10 +17,6 @@ use kyubi_core::channel::{ChannelAddress, ChannelId, DeviceId};
 use kyubi_core::context::ResolvedContext;
 use kyubi_core::log::EdgeId;
 
-/// The level that holds every unmapped channel. A mapped segment cannot
-/// contain `_`.
-const UNMAPPED: &str = "_unmapped";
-
 /// A rejected root, point or topic map.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TopicError {
@@ -75,12 +71,12 @@ impl TopicRoot {
 
     /// The default root of the value tree, `kokonoe`.
     pub fn values() -> Self {
-        Self("kokonoe".to_owned())
+        Self(crate::layout::Layout::default().topics.values)
     }
 
     /// The default root of the meta tree, `kokonoe-meta`.
     pub fn meta() -> Self {
-        Self("kokonoe-meta".to_owned())
+        Self(crate::layout::Layout::default().topics.meta)
     }
 
     /// The root as text, without a trailing `/`.
@@ -148,17 +144,18 @@ impl PointPath {
     }
 
     /// The point's levels below the root, up to and including the signal.
-    fn signal_levels(&self) -> String {
+    fn signal_levels(&self, names: &crate::layout::Topics) -> String {
         match self {
             Self::Mapped(path) => match &path.path {
                 kyubi_core::context::Path::Raw(address) => format!(
-                    "_raw/{}/{}",
+                    "{}/{}/{}",
+                    names.raw,
                     path.owner.as_deref().map(escape).unwrap_or_default(),
                     escape(address)
                 ),
                 kyubi_core::context::Path::Levels(_) => path.topic.clone(),
             },
-            Self::Unmapped { device, address } => format!("{UNMAPPED}/{device}/{address}"),
+            Self::Unmapped { device, address } => format!("{}/{device}/{address}", names.unmapped),
         }
     }
 
@@ -176,6 +173,7 @@ impl PointPath {
 /// both trees, through the root it is given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TopicTree {
+    layout: crate::layout::Layout,
     values: TopicRoot,
     meta: TopicRoot,
 }
@@ -189,21 +187,46 @@ impl Default for TopicTree {
 impl TopicTree {
     /// A tree with the given value and meta roots.
     pub fn new(values: TopicRoot, meta: TopicRoot) -> Self {
-        Self { values, meta }
+        Self {
+            values,
+            meta,
+            layout: crate::layout::Layout::default(),
+        }
     }
 
+    /// Build from an already selected, validated site layout.
+    pub fn with_layout(layout: crate::layout::Layout) -> Result<Self, String> {
+        layout.validate()?;
+        Ok(Self {
+            values: TopicRoot::new(&layout.topics.values).map_err(|e| e.to_string())?,
+            meta: TopicRoot::new(&layout.topics.meta).map_err(|e| e.to_string())?,
+            layout,
+        })
+    }
+    /// Layout used for both topic paths and payloads.
+    pub fn layout(&self) -> &crate::layout::Layout {
+        &self.layout
+    }
     fn join(root: &TopicRoot, levels: &str, leaf: &str) -> Topic {
         Topic(format!("{}/{levels}/{leaf}", root.as_str()))
     }
 
     /// The point's value topic: `<values>/.../<signal>/state`.
     pub fn state(&self, point: &PointPath) -> Topic {
-        Self::join(&self.values, &point.signal_levels(), "state")
+        Self::join(
+            &self.values,
+            &point.signal_levels(&self.layout.topics),
+            &self.layout.topics.state,
+        )
     }
 
     /// The point's recovery topic in the meta tree: `<meta>/.../<signal>/_recovery`.
     pub fn recovery(&self, point: &PointPath) -> Topic {
-        Self::join(&self.meta, &point.signal_levels(), "_recovery")
+        Self::join(
+            &self.meta,
+            &point.signal_levels(&self.layout.topics),
+            &self.layout.topics.recovery,
+        )
     }
 
     /// The point's equipment `_meta` topic in the meta tree:
@@ -211,12 +234,12 @@ impl TopicTree {
     pub fn equipment_meta(&self, point: &PointPath) -> Option<Topic> {
         point
             .equipment_levels()
-            .map(|levels| Self::join(&self.meta, &levels, "_meta"))
+            .map(|levels| Self::join(&self.meta, &levels, &self.layout.topics.equipment))
     }
 
     /// The edge's status topic: `<meta>/<edge>/_status`.
     pub fn status(&self, edge: &EdgeId) -> Topic {
-        Self::join(&self.meta, edge.as_str(), "_status")
+        Self::join(&self.meta, edge.as_str(), &self.layout.topics.status)
     }
 
     /// Every topic the point owns, in both trees.
@@ -252,9 +275,12 @@ impl TopicMap {
         let points: BTreeMap<ChannelId, PointPath> = points.into_iter().collect();
         let mut seen: BTreeMap<Topic, ChannelId> = BTreeMap::new();
         for (channel, point) in &points {
-            for levels in [Some(point.signal_levels()), point.equipment_levels()]
-                .into_iter()
-                .flatten()
+            for levels in [
+                Some(point.signal_levels(&tree.layout.topics)),
+                point.equipment_levels(),
+            ]
+            .into_iter()
+            .flatten()
             {
                 TopicRoot::new(levels)?;
             }
@@ -485,14 +511,17 @@ mod tests {
     fn shipped_pack_normalization_does_not_invent_a_quarantine_prefix() {
         // `_unmapped` cannot be an enterprise: a segment has no `_`.
         let resolved = schema_fixture::resolved([
-            UNMAPPED.into(),
+            crate::layout::Layout::default().topics.unmapped,
             "pbg".into(),
             "salts".into(),
             "u200".into(),
             "tk-201".into(),
             "level".into(),
         ]);
-        assert_ne!(resolved.path.components()[0].segment, UNMAPPED);
+        assert_ne!(
+            resolved.path.components()[0].segment,
+            crate::layout::Layout::default().topics.unmapped
+        );
     }
 
     #[test]

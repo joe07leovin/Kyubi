@@ -21,7 +21,7 @@ Filter:
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-w Work Orders  j/k select  PgDn/PgUp page  / filter                             
+w Selected resource  j/k select  PgDn/PgUp page  / filter                       
 f follow  r refresh  i details  [/] link  l open link  ? help  q quit           
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
@@ -83,7 +83,7 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 20:001-078 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 20:079-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 21:000-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-22:000-050 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
-22:051-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:000-056 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+22:057-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 23:000-068 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
 23:069-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE

@@ -186,11 +186,7 @@ fn decode(v: &Value) -> Result<Snapshot> {
         .ok_or_else(|| anyhow!("missing faces"))?;
     // Source admission belongs to the captured runtime policy. The byte-bounded
     // reader already bounds this array; do not impose a second fixed worker cap.
-    const MAX_PUBLICATION_FACES: usize = 2;
-    ensure!(
-        faces.len() <= MAX_PUBLICATION_FACES,
-        "status bounds exceeded"
-    );
+    // Face count is admitted by the same byte-bounded snapshot reader as sources.
     let phase = match text(v, "phase")? {
         "running" => Phase::Running,
         "stopped" => Phase::Stopped,

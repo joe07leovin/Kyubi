@@ -1,0 +1,6 @@
+namespace = "postgres"
+runtime_threads = 2
+frame_bytes = 8388608
+timeout_ms = 5000
+fixture_version = "16.4"
+unsupported_version = "0.1"

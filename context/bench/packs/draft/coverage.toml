@@ -60,3 +60,8 @@
 "measure.rpm" = "rpm"
 "measure.kw" = "kW"
 "measure.flow" = "m3/h"
+
+"sort.reading" = "reading"
+"sort.setpoint" = "setpoint"
+"sort.state" = "state"
+"sort.alarm" = "alarm"

@@ -39,7 +39,7 @@ impl RetainedPage {
     }
 }
 /// Deployment-selected traversal admission. There are no implicit retries.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Deserialize)]
 pub struct TraversalLimits {
     /// Maximum recovered plus freshly acquired pages per invocation.
     pub pages: NonZeroUsize,

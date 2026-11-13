@@ -1,0 +1,15 @@
+# Business declaration to include in the installed bridge package manifest.
+# The registered artifact must expose the bridge CLI; runtime flags belong in its runtime profile.
+preview_arguments = ["--profile", "{profile}", "--preview"]
+delivery_arguments = ["--profile", "{profile}", "--expect-profile-digest", "{profile_digest}", "--outbox", "{outbox}", "--ingress", "{ingress}", "--ingress-token-reference", "{ingress_token_reference}"]
+local_arguments = ["--allow-loopback-http"]
+
+[resources."cmdbuild.process.CorrectiveMaint"]
+label = "Work orders"
+identifier = "/Number"
+status = "/_ProcessStatus_description"
+order = ["Work order", "Status", "Subject"]
+[resources."cmdbuild.process.CorrectiveMaint".fields]
+"Work order" = "/Number"
+Status = "/_ProcessStatus_description"
+Subject = "/ShortDescr"

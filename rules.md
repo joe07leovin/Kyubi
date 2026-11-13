@@ -33,3 +33,9 @@
    against a simulator with the output to expect, and what you see when it goes wrong. No task
    numbers or crate names in it. The reviewer follows it step by step on a clean state; a step
    that does not give the stated output is REDO. A task with nothing to try says so in Result.
+13. Generic first. A vendor or product is data (a profile) over a generic piece for its family
+   (REST / JSON, OData, SQL, files, a broker protocol, a PLC protocol): addresses, entities,
+   login and paging style, field table, versions and the public page each fact comes from.
+   Write code only for what no profile can say, once, in the generic piece. A new vendor or a
+   vendor's new version is a new profile beside the old one. A per-vendor copy of generic
+   logic is REDO.

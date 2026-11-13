@@ -114,7 +114,7 @@ pub fn run(
         (id.to_owned(), snapshot.report, snapshot.properties)
     };
 
-    let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
+    let ontology = crate::ontology::selected(channels.ontology.as_ref());
     // The pattern's rules are the Yes lines of the workbook's pattern rules sheet (ADR 0009).
     let rules: Vec<SiteRule> = rule_lines
         .iter()
@@ -200,7 +200,7 @@ pub fn run(
                     },
                     bulk: EquipmentAnswers::default(),
                 },
-                &crate::ontology::allowed_values(channels.ontology.as_deref()),
+                &crate::ontology::allowed_values(channels.ontology.as_ref()),
                 crate::settings::presentation(config)?,
             )?
         }
@@ -267,6 +267,7 @@ pub fn run(
 /// Capture one bounded independent traversal, rejecting repeated identities or
 /// cursors, and always attempt to release the owned session before returning.
 pub(crate) struct DiscoverySnapshot {
+    pub raw_names: Vec<kyubi_core::adapter_capabilities::DiscoveredChannel>,
     pub report: BrowseSnapshot,
     pub properties: HashMap<String, EngineeringProperties>,
     pub channels: Vec<kyubi_core::adapter_source::WireChannel>,
@@ -288,6 +289,7 @@ pub(crate) async fn discovery_snapshot(
         };
         let mut properties = HashMap::new();
         let mut channels = Vec::new();
+        let mut raw_names = Vec::new();
         let mut cursor = None;
         let mut cursors = HashSet::new();
         let mut identities = HashSet::new();
@@ -318,6 +320,7 @@ pub(crate) async fn discovery_snapshot(
                     "Discovery repeated an address across pages; restart traversal"
                 );
                 channels.push(named.channel.clone());
+                raw_names.push(named.clone());
                 let (variable, measurement) =
                     BrowseVariable::from_discovered(named).map_err(anyhow::Error::msg)?;
                 anyhow::ensure!(
@@ -345,6 +348,7 @@ pub(crate) async fn discovery_snapshot(
                             .push("Adapter did not attest complete discovery".into());
                     }
                     return Ok::<_, anyhow::Error>(DiscoverySnapshot {
+                        raw_names,
                         report,
                         properties,
                         channels,
@@ -586,7 +590,7 @@ pub(crate) fn workspace_rows(
     rules: &[RuleLine],
     schema: &MappingSchema,
 ) -> Vec<RawMappingRow> {
-    let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
+    let ontology = crate::ontology::selected(channels.ontology.as_ref());
     let confirmed: Vec<SiteRule> = rules
         .iter()
         .filter(|r| r.status == MappingStatus::Confirmed)
@@ -641,6 +645,7 @@ mod tests {
 
     fn variable(id: &str, path: &[&str]) -> BrowseVariable {
         BrowseVariable {
+            names: None,
             node: format!("nsu={PLC};s={id}").parse().unwrap(),
             path: path.iter().map(|s| (*s).to_owned()).collect(),
             parent_type: None,
@@ -679,6 +684,7 @@ mod tests {
                 path: vec!["Tank".into(), "Pressure".into()],
                 properties: Default::default(),
                 hints: DiscoveryHints {
+                    names: None,
                     parent_type: Some("TankType".into()),
                     unit: Some("bar".into()),
                     range: Some([0.0, 100.0]),
@@ -793,6 +799,7 @@ mod tests {
             "the unit decides before the name"
         );
         let typed = BrowseVariable {
+            names: None,
             parent_type: Some("PumpType".to_owned()),
             ..variable("X", &["Thing", "Flow"])
         };
@@ -1214,7 +1221,7 @@ mod tests {
             "isa88".to_owned(),
             "isa51".to_owned(),
         ]));
-        let allowed = crate::ontology::allowed_values(None);
+        let allowed = crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()));
         let bytes = kyubi_mapping_xlsx::write_workbook(
             &schema,
             &WorkbookData {
@@ -1369,7 +1376,7 @@ mod tests {
             ("area", "salts".into()),
             ("unit", "u200".into()),
         ]);
-        let allowed = crate::ontology::allowed_values(None);
+        let allowed = crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()));
         std::fs::write(
             &path,
             write_xlsx(
@@ -1411,7 +1418,7 @@ mod tests {
                 write_xlsx(
                     &schema_fixture::schema(),
                     std::slice::from_ref(&edited),
-                    &crate::ontology::allowed_values(None),
+                    &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
                 )
                 .unwrap(),
             ),
@@ -1437,7 +1444,7 @@ mod tests {
                 write_xlsx(
                     &schema_fixture::schema(),
                     &merged.rows,
-                    &crate::ontology::allowed_values(None),
+                    &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
                 )
                 .unwrap()
             };

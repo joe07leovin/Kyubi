@@ -346,9 +346,6 @@ fn parse_collection_document(
             }
         }
     }
-    if let Some(ontology) = &channels.ontology {
-        channels.ontology = Some(config.with_file_name(ontology));
-    }
     Ok(channels)
 }
 

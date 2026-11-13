@@ -83,15 +83,20 @@ impl SetupOptions {
         before: &BTreeMap<String, String>,
         after: &BTreeMap<String, String>,
     ) -> Result<String, String> {
-        describe_declared_changes(super::SETUP_DECLARATION, before, after)
+        describe_declared_changes(
+            &kyubi_source_process::data::text("setup.toml", super::SETUP_DECLARATION)?,
+            before,
+            after,
+        )
     }
 
     /// Existing settings retain their original requested values, not server revisions.
     /// Identity and authentication are interpreted only by their existing adapter.
     pub fn values_from_document(device: &toml::Table) -> Result<BTreeMap<String, String>, String> {
         let sdk_values = super::SdkLimits::from_document(device)?.values()?;
-        let declaration: toml::Value = toml::from_str(super::SETUP_DECLARATION)
-            .map_err(|_| "Invalid bundled adapter declaration")?;
+        let declaration: toml::Value =
+            kyubi_source_process::data::toml("setup.toml", super::SETUP_DECLARATION)
+                .map_err(|_| "Invalid bundled adapter declaration")?;
         let fields = declaration["adapter"]["fields"]
             .as_array()
             .ok_or("Missing adapter fields")?;

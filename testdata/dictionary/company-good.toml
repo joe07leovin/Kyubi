@@ -1,0 +1,11 @@
+id = "company"
+version = "1"
+extends = ["ONT-001"]
+sentences = ["tank usually has flow"]
+
+[grammar]
+condition = "if it has"
+one_of = "one of"
+separator = "or"
+sort = "as"
+verbs = [{ "text" = "must have", "action" = "required" }, { "text" = "usually has", "action" = "usual" }, { "text" = "can have", "action" = "allowed" }, { "text" = "must not have", "action" = "forbidden" }, { "text" = "is a", "action" = "parent" }, { "text" = "has part", "action" = "part" }]
