@@ -7,6 +7,7 @@ pub use capabilities::{Factory, InvocationPurpose};
 pub use kyubi_process::data;
 #[cfg(feature = "test-support")]
 pub mod conformance;
+pub mod finding;
 pub mod server;
 use kyubi_core::{
     DeviceId, PayloadEncoding, SourceChannel,

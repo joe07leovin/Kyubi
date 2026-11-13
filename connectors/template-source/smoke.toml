@@ -9,3 +9,17 @@ simulator_command = ["{root}/target/debug/template-source{suffix}", "--simulate"
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
 channels = [{ protocol = { namespace = "template-source" }, address = "counter", encoding = "u64be" }]
+
+# Finding devices on a simulated loopback network; the fixture beside this file drives the
+# normal install, names and finding commands, then the case continues as above.
+[[case]]
+id = "template-source-finding"
+policy = { interval_ms = 100 }
+artifact = "{root}/target/debug/template-source{suffix}"
+manifest_command = ["{root}/target/debug/template-source{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "template-names"]]
+prepare_commands = [["{python}", "{root}/connectors/template-source/finding_network.py", "--work", "{work}", "--binary", "{binary}"]]
+simulator_command = ["{root}/target/debug/template-source{suffix}", "--simulate", "127.0.0.1:{port}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { endpoint = "{endpoint}" }
+channels = [{ protocol = { namespace = "template-source" }, address = "counter", encoding = "u64be" }]

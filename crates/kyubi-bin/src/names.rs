@@ -306,6 +306,44 @@ pub(crate) async fn poll(config: &Path, factory: &dyn BrowseFactory) -> Result<(
     }
     Ok(())
 }
+/// One current (not vanished) row of the files already read as names: the finding
+/// file way takes its addresses from here instead of walking files itself.
+pub(crate) struct FileRow {
+    /// Device the file was read for.
+    pub device: String,
+    /// Source label of the file.
+    pub source: String,
+    /// Evidence hash of the exact file.
+    pub digest: String,
+    /// Address as the file wrote it.
+    pub address: String,
+    /// Name and comment as the file wrote them.
+    pub label: String,
+}
+pub(crate) fn file_rows(config: &Path) -> Result<Vec<FileRow>> {
+    let policy = crate::settings::effective(config)?;
+    Ok(read(config, policy)?
+        .book
+        .proposals()
+        .into_iter()
+        .filter(|p| !p.vanished)
+        .map(|p| FileRow {
+            device: p.capture.device.clone(),
+            source: p.capture.source.clone(),
+            digest: p.capture.digest.clone(),
+            address: p.point.channel.address.clone(),
+            label: [
+                Some(p.point.name.clone()),
+                p.point.hints.names.as_ref().and_then(|n| n.comment.clone()),
+            ]
+            .into_iter()
+            .flatten()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        })
+        .collect())
+}
 pub(crate) fn command(
     config: &Path,
     args: &crate::cli::NamesCommand,

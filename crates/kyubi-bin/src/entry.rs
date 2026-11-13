@@ -13,6 +13,7 @@ mod connections;
 mod demo_plant;
 mod demo_reset;
 mod equipment_templates;
+mod finding;
 mod inspect;
 mod kokonoe_config;
 mod log_view;
@@ -234,6 +235,9 @@ fn run() -> anyhow::Result<()> {
             package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
                 factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
             })
+        }),
+        Some(Command::Finding(args)) => finding::command(&cli.config, args, |edge, policy| {
+            package_factory(&cli.config, edge, policy, credentials.clone())
         }),
         Some(Command::Replica(cli::ReplicaCommand::Import { from, to })) => {
             replica::import_command(&cli.config, from, to)

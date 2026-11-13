@@ -1,0 +1,20 @@
+# Finding devices: limits a person cannot sign past. A site may replace this file with
+# `finding/policy.toml` in its state folder; nothing here is a protocol choice.
+
+# Fastest pace a person may approve: at least this many milliseconds between two questions.
+fastest_every_ms = 1000
+# Longest wait for one answer. An approved wait must also fit inside the approved pace,
+# so "stop" ends asking within one interval.
+longest_wait_ms = 10000
+# Most addresses one approved range may hold. Asking a whole network is never possible.
+range_addresses = 256
+# Most entries on the never-ask list.
+never_ask_entries = 1024
+# Longest listening window, milliseconds.
+listen_ms = 60000
+# Most announcements kept from one listening window.
+heard = 256
+# Most proposals kept; at the limit nothing is dropped and new ones are refused.
+proposals = 4096
+# Bytes for the signed setting, proposals and question records read back.
+document_bytes = 4194304

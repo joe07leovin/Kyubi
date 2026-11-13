@@ -163,14 +163,14 @@ pub enum Error {
 
 /// Private framing owns and clears read-ahead bytes too, not just decoded values.
 /// One fixed admitted allocation avoids plaintext leftovers after Vec growth.
-struct PrivateInput<R> {
+pub(crate) struct PrivateInput<R> {
     input: R,
     bytes: zeroize::Zeroizing<Vec<u8>>,
     used: usize,
     consumed: usize,
 }
 impl<R: AsyncRead + Unpin> PrivateInput<R> {
-    fn new(input: R, limit: NonZeroUsize) -> Self {
+    pub(crate) fn new(input: R, limit: NonZeroUsize) -> Self {
         Self {
             input,
             bytes: zeroize::Zeroizing::new(vec![0; limit.get()]),
@@ -178,7 +178,7 @@ impl<R: AsyncRead + Unpin> PrivateInput<R> {
             consumed: 0,
         }
     }
-    async fn frame(&mut self) -> Result<&[u8], Error> {
+    pub(crate) async fn frame(&mut self) -> Result<&[u8], Error> {
         use zeroize::Zeroize as _;
         if self.consumed != 0 {
             self.bytes.copy_within(self.consumed..self.used, 0);
@@ -209,7 +209,7 @@ impl<R: AsyncRead + Unpin> PrivateInput<R> {
             self.used += count;
         }
     }
-    fn clear_frame(&mut self) {
+    pub(crate) fn clear_frame(&mut self) {
         use zeroize::Zeroize as _;
         self.bytes[..self.consumed].zeroize();
     }
@@ -343,7 +343,7 @@ where
 
 // Pre-admission scan only; serde still validates UTF-8, grammar, field uniqueness
 // and the typed shape. Structural JSON bytes are immutable format constants.
-fn within_depth(bytes: &[u8], maximum: usize) -> bool {
+pub(crate) fn within_depth(bytes: &[u8], maximum: usize) -> bool {
     let (mut depth, mut string, mut escaped) = (0_usize, false, false);
     for &byte in bytes {
         if string {

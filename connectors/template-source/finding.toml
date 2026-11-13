@@ -1,0 +1,8 @@
+# Replace with your protocol's one gentle read-only question and its announcements.
+# Kyubi decides whether, where and how fast to ask; this file only says how.
+# Asking: open this one port and read the greeting the device sends on its own.
+ask_port = 47901
+ask = "opens port {port} and reads the greeting the device sends by itself; sends nothing"
+# Listening: receive greetings devices announce to this address; never answer them.
+listen_on = "127.0.0.1:47902"
+listen = "receives greetings devices announce to {port} on this computer; answers nothing"

@@ -59,6 +59,7 @@ mod encoding;
 pub mod envelope;
 pub mod error;
 pub mod event;
+pub mod finding;
 pub mod gap;
 pub mod gap_recovery;
 pub mod id;

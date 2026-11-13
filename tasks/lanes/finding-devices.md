@@ -1,5 +1,5 @@
 # Side task — finding devices on the plant network, safely
-Status: BRIEF
+Status: BUILT
 
 Branch: `main-work/finding-devices`, made from origin/main. WANT 2a3a3e, whole item. Main-line
 work in a side window: shared crates may be edited, only those named under "May edit". The
@@ -64,5 +64,59 @@ Check:
   guard to get a pass.
 
 ## Result
+Built (Linux window, branch `main-work/finding-devices`; not pushed).
+- Contract: `kyubi-core/src/finding.rs` (new, registered in lib.rs): `Finder` trait (declare /
+  listen / ask), its own framed exchange (`FindRequest`/`FindReply`, started by `KYUBI_FINDING`
+  in the child environment, beside the source exchange; Read path untouched), the declaration
+  (plain-words ways), and the proposal `Book` (address, how found file/heard/asked, what
+  answered, reader and why, evidence, resembles + reason, seen count, silent flag). Seen twice
+  = one proposal; silence only flags an asked device; nothing is ever removed.
+- `template-source`: `connectors/template-source/finding.toml` (one port asked, where
+  announcements arrive, plain words) read via `kyubi_source_process::data`; `Finding` asks by
+  opening that one port and reading the greeting (writes nothing), listens on UDP (sends
+  nothing), loopback only; simulator gains `--slow-ms`, `--announce`, and prints one
+  `QUESTION from` line per knock. A package without the capability finds nothing.
+- Shared host `kyubi-source-process/src/finding.rs`: package `serve`, host `Process`
+  (`Factory::finder`, no credentials captured), `listen`, sealed question record `Journal`,
+  and `ask`, the only way a question leaves. Signed setting `kyubi-config/src/finding.rs`
+  + policy data `crates/kyubi-config/finding.toml` (fastest pace, longest wait, range size,
+  list sizes, listen window; a site file `finding/policy.toml` replaces it).
+- CLI (`kyubi finding`): show, on/off files|listen, from-names (addresses from files already
+  read as names: `names::file_rows`, no new walker), listen, approve (review digest, then
+  `--confirm` signs with who/when), ask, stop, never-ask add/remove. Nothing connects.
+Safety rules, where enforced and tested (all PASS):
+- No question before a signed range: `Setting::gate` (no approval, broken seal, or policy
+  no longer met = refusal), checked before launch and before every question.
+  `no_question_leaves_before_an_approved_range_exists`, `a_reader_without_the_asking_capability_finds_nothing`.
+- Never-ask wins: re-read before each question (also after the pace wait); an approval over
+  it is refused naming the overlap; removing an entry withdraws the approval.
+  `never_ask_address_gets_no_question_even_when_added_mid_run`, `overlap_with_never_ask_is_refused_naming_the_overlap`.
+- Pace: the k-th question never starts before start + (k-1)*every; slot taken before the
+  record and the question, one question per address, failures/timeouts/slow answers never
+  retried; host wait capped at the pace. `question_count_never_exceeds_the_pace_on_any_error_path`
+  (answers, failures, hangs, silence, slow answers; 20 questions all >= pace apart).
+- Stop: withdraws the approval; the run ends at the next slot. `stop_ends_asking_within_one_interval`.
+- Sealed record before sending: SHA-256 chained, fsynced line per question (and outcome);
+  a broken chain refuses asking. `every_question_has_its_sealed_record_written_before_it_is_sent`.
+  Mutation check: removing the pace wait fails 3 of these 6 tests.
+- Real package over loopback: `simulated_network_found_by_listening_and_approved_asking_only`.
+Checks: fmt --check PASS; clippy -D warnings (core, config, source-process, template-source,
+bin, all targets) PASS; tests kyubi-core 212, kyubi-config 67, kyubi-source-process 40,
+template-source 2, kyubi-bin 245 passed, 0 failed; adapter_agnostic PASS.
+Smoke: new case `template-source-finding` (fixture `connectors/template-source/finding_network.py`
+via `prepare_commands`, run.py unchanged): devices 127.0.0.2 answers, .3 slow, .4 never-ask
+(log proves no knock), .5 announces, .6 only in an asset list, .7 the connected line2; also
+mid-run stop (ended 2.0 s after stop at a 2 s pace), silent device flagged and kept, no
+connection created. PASS short and deep; `template-source` PASS short and deep.
+Copy test: template-source copied as copy-source (rename only inside the copied folders):
+its conformance and finding tests PASS, smoke `copy-source-finding` PASS short/deep; copy
+removed, Cargo.lock restored.
+Tutorial `docs/tutorials/finding-devices.md`: followed end to end on Linux, outputs as stated.
+Not run here: the PowerShell lines (no PowerShell in this window); Windows reviewer to follow.
+Open points for review: (1) the sealed question record is a chained, fsynced file in the state
+folder, not a record kind in the fact log (that needs a new `Record` variant, outside "May
+edit"); (2) the fixture's own state uses a short path in both smoke shapes (the deep shape
+applies to the normal source part of the case); (3) "signed" = reviewed digest + who/when +
+seal, as elsewhere; there is no cryptographic key.
 
 ## Review

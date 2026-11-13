@@ -47,6 +47,10 @@ pub enum Command {
     /// Source-authored names from installed read-only document readers.
     #[command(subcommand)]
     Names(NamesCommand),
+    /// Find devices on the plant network as proposals: from files, by listening, or by
+    /// asking an approved range at an approved pace. Nothing is connected.
+    #[command(subcommand)]
+    Finding(FindingCommand),
     /// Import acknowledged sealed evidence into a local replica.
     #[command(subcommand)]
     Replica(ReplicaCommand),
@@ -181,6 +185,87 @@ pub enum NamesCommand {
     Candidates,
     /// Record confirmation/correction counts from the active reviewed mapping.
     Feedback,
+}
+
+/// Finding devices. Each way is off until a person turns it on.
+#[derive(Debug, Subcommand)]
+pub enum FindingCommand {
+    /// Show what was found and how, the approval, and the never-ask list.
+    Show,
+    /// Turn on a way that sends nothing: `files` or `listen`.
+    On {
+        way: String,
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Turn a no-traffic way off again.
+    Off {
+        way: String,
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Take addresses from files already read as names (asset lists, exports, project files).
+    FromNames,
+    /// Listen for announcements through a reader connection; nothing is sent.
+    Listen {
+        /// Reader connection ID (from connections list).
+        #[arg(long)]
+        reader: String,
+        /// How long to listen.
+        #[arg(long, default_value_t = 5)]
+        seconds: u64,
+    },
+    /// Review, then sign, the range and pace asking may use.
+    Approve {
+        /// One address, first-last, or base/bits.
+        #[arg(long)]
+        range: String,
+        /// At least this many milliseconds between two questions.
+        #[arg(long)]
+        every_ms: u64,
+        /// Longest wait for one answer, milliseconds.
+        #[arg(long)]
+        wait_ms: u64,
+        /// The review digest printed by the first run; signs the approval.
+        #[arg(long)]
+        confirm: Option<String>,
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Ask the approved range through a reader connection, one question per address.
+    Ask {
+        /// Reader connection ID (from connections list).
+        #[arg(long)]
+        reader: String,
+    },
+    /// Stop asking now; the approval is withdrawn.
+    Stop {
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Edit the list of addresses that are never asked.
+    #[command(subcommand)]
+    NeverAsk(NeverAskCommand),
+}
+
+/// The never-ask list always wins over any approval.
+#[derive(Debug, Subcommand)]
+pub enum NeverAskCommand {
+    /// Add an address or range.
+    Add {
+        range: String,
+        /// Why, in your words.
+        #[arg(long, default_value = "")]
+        note: String,
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Remove an exact entry; any approval is withdrawn and must be signed again.
+    Remove {
+        range: String,
+        #[arg(long)]
+        by: Option<String>,
+    },
 }
 
 /// Local desired settings; runtime activation is a separate event.
