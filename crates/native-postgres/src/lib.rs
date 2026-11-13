@@ -103,7 +103,10 @@ impl Connect for Postgres {
 #[async_trait]
 impl Database for Postgres {
     async fn prepare(&mut self) -> Result<(), Error> {
-        self.client.batch_execute(&format!("CREATE TABLE IF NOT EXISTS {} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))",self.table)).await.map_err(failure)
+        self.client.batch_execute(&format!("CREATE TABLE IF NOT EXISTS {} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))",self.table)).await.map_err(failure)?;
+        let table = format!("{}_readings", self.table);
+        kyubi_sql_sink::table(&table)?;
+        self.client.batch_execute(&format!("CREATE TABLE IF NOT EXISTS {} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, kind INT NOT NULL, source_time_ms BIGINT NULL, observed_time_ms BIGINT NULL, device VARCHAR(256) NULL, point VARCHAR(4096) NULL, value_type VARCHAR(64) NULL, value_i64 BIGINT NULL, value_u64 DECIMAL(20,0) NULL, value_f64 DOUBLE PRECISION NULL, value_bool INT NULL, value_text TEXT NULL, quality INT NULL, native_status BIGINT NULL, PRIMARY KEY(log_id,position))",table)).await.map_err(failure)
     }
     async fn begin(&mut self) -> Result<(), Error> {
         self.client.batch_execute("BEGIN").await.map_err(failure)
@@ -128,6 +131,8 @@ impl Database for Postgres {
         if found != Some(r.evidence.as_str()) {
             return Err(Error::Protocol);
         }
+        let table = format!("{}_readings", self.table);
+        self.client.batch_execute(&format!("INSERT INTO {} (log_id,position,{}) VALUES ('{}','{}',{}) ON CONFLICT (log_id,position) DO NOTHING",table,kyubi_sql_sink::readable::COLUMNS,r.log,r.position,r.readable.sql_values())).await.map_err(failure)?;
         Ok(())
     }
     async fn commit(&mut self) -> Result<(), Error> {

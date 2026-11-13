@@ -16,6 +16,7 @@ class Store:
         self.path = Path(receipts)
         self.control = Path(control) if control else None
         self.rows = {}
+        self.readings = {}
         if self.path.exists():
             for line in self.path.read_text().splitlines():
                 row = json.loads(line)
@@ -52,6 +53,12 @@ class Store:
             staged.clear()
         elif 'ROLLBACK' in upper:
             staged.clear()
+        elif upper.startswith(('INSERT', 'IF NOT EXISTS')) and '_READINGS ' in upper:
+            match = re.search(r"VALUES \('([0-9a-f]+)','([0-9]+)',(.+)\)", text)
+            if not match:
+                raise ValueError('unsupported readable insert')
+            log, seq, values = match.groups()
+            self.readings.setdefault((log,int(seq)), values)
         elif upper.startswith(('INSERT', 'IF NOT EXISTS')):
             match = re.search(r"VALUES \('([0-9a-f]+)','([0-9]+)','([0-9a-f]+)'\)", text)
             if not match:

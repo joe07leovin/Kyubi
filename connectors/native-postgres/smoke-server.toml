@@ -7,6 +7,8 @@ format = "pipe"
 probe = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 1"]
 observe = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT log_id || '|' || position || '|' || evidence FROM kyubi_evidence ORDER BY CAST(position AS NUMERIC(20))"]
 initialize = []
+readable_query = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'READABLE|' || point || '|' || value_type || '|' || COALESCE(CAST(value_f64 AS TEXT),CAST(value_i64 AS TEXT),CAST(value_u64 AS TEXT),value_text,'') FROM kyubi_evidence_readings WHERE point=(SELECT MIN(point) FROM kyubi_evidence_readings) AND COALESCE(source_time_ms,observed_time_ms) BETWEEN 0 AND 9223372036854775807 ORDER BY COALESCE(source_time_ms,observed_time_ms),position"]
+readable_count = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'COUNT|' || CAST(COUNT(*) AS TEXT) FROM kyubi_evidence_readings"]
 [environment]
 POSTGRES_DB = "kyubi"
 POSTGRES_USER = "fixture"

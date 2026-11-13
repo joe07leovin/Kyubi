@@ -10,7 +10,7 @@ import sys
 import tomllib
 
 
-def probe(binary, endpoint, receipts, timeout=60):
+def probe(binary, endpoint, receipts, timeout=60, evidence_directory=None):
     binary = Path(binary).resolve()
     if not binary.exists() and os.name == "nt":
         binary = binary.with_suffix(".exe")
@@ -30,7 +30,7 @@ def probe(binary, endpoint, receipts, timeout=60):
         if scheme != 'env':
             raise ValueError('fixture expects explicit environment references')
         secrets[field['field']] = os.environ[name]
-    evidence = [(root/'testdata/context-010'/f'sealed-{i}.bin').read_bytes() for i in range(1, 4)]
+    evidence = [(Path(evidence_directory or root/'testdata/context-010')/f'sealed-{i}.bin').read_bytes() for i in range(1, 4)]
     settings = dict(adapter=data['setup']['id'], values=values)
     messages = [dict(op='open', log='pbg-salts-edge01/raw', settings=settings, mappings=[], credentials=secrets), dict(op='deliver', envelopes=[list(b) for b in evidence]), dict(op='close')]
     for _ in range(2):
@@ -53,7 +53,7 @@ def probe(binary, endpoint, receipts, timeout=60):
         time.sleep(0.1)
 
 
-def loopback(binary, simulator):
+def loopback(binary, simulator, readable=False):
     """Own a synthetic peer and its test-only credentials; remove successful evidence."""
     binary = Path(binary).resolve()
     if not binary.exists() and os.name == 'nt':
@@ -67,13 +67,21 @@ def loopback(binary, simulator):
         os.environ[name] = 'fixture' if field['field'] == 'username' else 'fixture-secret'
     with tempfile.TemporaryDirectory(prefix='kyubi-database-try-') as directory:
         receipts = Path(directory)/'receipts.jsonl'
+        if readable:
+            subprocess.run(['cargo','run','--quiet','--locked','-p','kyubi-sql-sink','--example','readable-fixture','--',directory],cwd=Path(__file__).resolve().parents[3],check=True)
         child = subprocess.Popen([sys.executable, simulator, '0', str(receipts)], stdout=subprocess.PIPE, text=True)
         try:
             ready = child.stdout.readline().strip()
             if not ready.startswith('READY '):
                 raise RuntimeError('loopback peer did not become ready')
             print(ready)
-            probe(binary, ready.split(' ', 1)[1], receipts)
+            probe(binary, ready.split(' ', 1)[1], receipts,evidence_directory=directory if readable else None)
+            if readable:
+                from urllib.request import urlopen
+                with urlopen('http://'+ready.split(' ',1)[1]+'/readings?point=temperature&start=1700000000000&end=1700000001000') as response:
+                    rows=json.load(response)
+                assert [r['readable']['value_i64'] for r in rows]==[21,22,23]
+                print('PASS: JSON point/time query returns 21, 22, 23 once each')
         finally:
             child.kill()
             child.wait()
@@ -86,10 +94,10 @@ def loopback(binary, simulator):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:2] == ['--loopback']:
+    if sys.argv[1:2] in (['--loopback'],['--readable-webhook']):
         if len(sys.argv) != 4:
             raise SystemExit('Expected --loopback binary simulator')
-        loopback(sys.argv[2], sys.argv[3])
+        loopback(sys.argv[2], sys.argv[3],sys.argv[1]=='--readable-webhook')
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('binary')
