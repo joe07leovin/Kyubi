@@ -34,4 +34,6 @@ extern crate self as kyubi_context;
 #[path = "../tests/support/schema.rs"]
 pub(crate) mod test_schema;
 
-mod pack_files;
+pub mod dictionary_pack;
+pub mod pack_files;
+pub mod source_names;

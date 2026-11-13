@@ -29,9 +29,10 @@ pub struct Policy {
 }
 /// Load immutable package budgets.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-csv-in/policy.toml"
-    ))
+    kyubi_poll_source::document(
+        "policy.toml",
+        include_str!("../../../connectors/native-csv-in/policy.toml"),
+    )
     .map_err(|_| "Invalid CSV source policy".into())
 }
 /// Actual source form and protocol declaration.

@@ -1,12 +1,5 @@
-//! The ontology lists a mapping row is checked against, and the suggestions made from them
-//! (ADR 0009, "Ontology columns"). Pure: the export hands in names, types and units; nothing is
-//! invented, and `None` means "not sure".
-//!
-//! The lists are the ones of ONT-001, loaded by the edge from `ontology/ont-001.json`. They carry
-//! every word the suggestions match against: each class and property has a list of synonyms (`temp`
-//! for temperature, `running` and `off` for state, `TK` for tank), each property may name its classification-code
-//! first letter, and the units table says how people write a unit and what it measures. No keyword
-//! lists live in code: a new word is a new line in the file.
+//! Compiled dictionary terms and mapping checks. All vocabulary and statements
+//! arrive from explicitly selected data packs; this module selects no sample.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -140,9 +133,13 @@ pub fn unit_code<'a>(units: &'a [Unit], text: &'a str) -> &'a str {
 /// The allowed `equipment_class` and `signal_property` values, and the words that suggest them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ontology {
-    classes: Vec<Term>,
-    properties: Vec<Term>,
-    units: Vec<Unit>,
+    pub(crate) classes: Vec<Term>,
+    pub(crate) properties: Vec<Term>,
+    pub(crate) units: Vec<Unit>,
+    pub(crate) statements: Vec<kyubi_core::context::Expectation>,
+    pub(crate) relations: Vec<(String, String, String, String)>,
+    pub(crate) bindings: crate::dictionary_pack::Bindings,
+    pub(crate) sorts: Vec<String>,
 }
 
 impl Ontology {
@@ -152,6 +149,10 @@ impl Ontology {
             classes,
             properties,
             units,
+            statements: Vec::new(),
+            relations: Vec::new(),
+            bindings: Default::default(),
+            sorts: Vec::new(),
         }
     }
 

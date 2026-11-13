@@ -1,7 +1,10 @@
 //! Installed adapter package contracts. Metadata is not permission to execute code.
 use crate::{Hash32, connection_setup::SetupAdapter};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, num::NonZeroUsize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroUsize,
+};
 
 /// Manifest and installation receipt representation version, not an operating limit.
 pub const PACKAGE_VERSION: u32 = 1;
@@ -39,6 +42,8 @@ pub enum ResourceKind {
     Business,
     /// Sealed-record delivery, with no source or command authority.
     Sink,
+    /// Read-only extraction of labels from supplied engineering documents.
+    Names,
 }
 
 /// Installed code entry point. No shell expansion or post-install script exists.
@@ -118,6 +123,15 @@ impl SourceRating {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdapterManifest {
+    /// Adapter-authored business presentation and optional reviewed CLI entry points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business: Option<crate::business_presentation::Declaration>,
+    /// Optional immutable implementation version when a site republishes data only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementation_version: Option<String>,
+    /// Logical runtime document keys to reviewed inventory paths.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub data: BTreeMap<String, String>,
     /// Opaque far-side compatibility and offered destination representations.
     #[serde(
         default,
@@ -233,6 +247,9 @@ impl AdapterManifest {
             return Err("Invalid native package inventory".into());
         }
         Ok(Self {
+            business: None,
+            data: Default::default(),
+            implementation_version: None,
             compatibility: Default::default(),
             format_version: PACKAGE_VERSION,
             id: setup.id.clone(),
@@ -278,6 +295,25 @@ impl AdapterManifest {
     /// Validate before showing Connect or admitting files; no code is launched.
     pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
         self.compatibility.validate()?;
+        if let Some(business) = &self.business {
+            business.validate()?;
+        }
+        if self
+            .implementation_version
+            .as_ref()
+            .is_some_and(|v| v.is_empty() || v.chars().any(char::is_control))
+        {
+            return Err("Invalid implementation version".into());
+        }
+        for (key, path) in &self.data {
+            if !package_path(key)
+                || !package_path(path)
+                || path == self.entry.artifact()
+                || !self.files.iter().any(|f| &f.path == path)
+            {
+                return Err("Runtime document must name a declared non-code package file".into());
+            }
+        }
         let text = |value: &str| !value.trim().is_empty() && !value.chars().any(char::is_control);
         self.setup.validate().map_err(str::to_owned)?;
         if let Some(channel) = &self.channel_setup {
@@ -309,7 +345,7 @@ impl AdapterManifest {
         self.validate_credentials()?;
         match (&self.resources, &self.performance) {
             (ResourceKind::Signals, Some(rating)) => rating.validate()?,
-            (ResourceKind::Business, None) => {}
+            (ResourceKind::Business | ResourceKind::Names, None) => {}
             (ResourceKind::Sink, Some(rating)) => rating.validate()?,
             _ => {
                 return Err(
@@ -324,12 +360,15 @@ impl AdapterManifest {
             ResourceKind::Signals => "source-v3",
             ResourceKind::Business => "business-v1",
             ResourceKind::Sink => crate::adapter_sink::CONTRACT,
+            ResourceKind::Names => "source-v3",
         };
         if self.contract != expected_contract
             || (self.resources == ResourceKind::Signals
                 && !self.capabilities.contains(&ReadCapability::Read))
             || (self.resources == ResourceKind::Business
                 && !self.capabilities.contains(&ReadCapability::BusinessPages))
+            || (self.resources == ResourceKind::Names
+                && (self.capabilities != [ReadCapability::Browse] || self.channel_setup.is_some()))
         {
             return Err("Package resource and read contract do not match".into());
         }

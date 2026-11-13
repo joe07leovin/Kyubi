@@ -9,6 +9,11 @@ use std::path::PathBuf;
 #[derive(Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Config {
+    #[serde(
+        default,
+        skip_serializing_if = "kyubi_command_mqtt::TopicLayout::is_default"
+    )]
+    pub topics: kyubi_command_mqtt::TopicLayout,
     pub edge: String,
     pub write_dir: PathBuf,
     pub raw_dir: PathBuf,
@@ -113,6 +118,7 @@ impl Config {
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| anyhow::anyhow!("Gateway configuration must be UTF-8"))?;
         let mut c: Self = kyubi_config::input::parse_toml(text)?;
+        c.topics.validate().map_err(anyhow::Error::msg)?;
         EdgeId::new(&c.edge)?;
         ensure!(
             topic_name(&c.edge) && topic_name(&c.gateway_user),
@@ -341,6 +347,7 @@ mod tests {
             approvers: vec!["approver".into()],
             points: vec![],
             resolved_operating: None,
+            topics: Default::default(),
         };
         let mut fixture = config.clone();
         fixture.username = "test:username".into();

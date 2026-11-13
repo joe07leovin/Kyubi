@@ -31,6 +31,10 @@ pub fn installed_host(
     let mut environment =
         kyubi_config::installed_sources::environment(&directory.join("temporary"))
             .map_err(Error::Detail)?;
+    environment.extend(
+        kyubi_config::installed_sources::data_environment(&fixture.package, &fixture.artifact)
+            .map_err(Error::Detail)?,
+    );
     environment.insert(
         kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
         directory.into_os_string(),

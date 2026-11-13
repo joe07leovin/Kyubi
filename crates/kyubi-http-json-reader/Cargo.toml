@@ -10,6 +10,7 @@ sha2.workspace=true
 kyubi-source-process.workspace=true
 async-trait.workspace=true
 kyubi-core.workspace = true
+kyubi-fs.workspace = true
 kyubi-ingest-json.workspace = true
 kyubi-process.workspace = true
 kyubi-security.workspace = true

@@ -4,11 +4,33 @@ use anyhow::{Context as _, bail};
 use kyubi_core::SeqId;
 
 pub(crate) fn export(
+    config: &Path,
     log: &Path,
     from: SeqId,
     batch_rows: NonZeroUsize,
     destination: &Path,
 ) -> anyhow::Result<()> {
+    let mut layout = kyubi_parquet::Layout::default();
+    if config.try_exists()? {
+        let policy = crate::settings::effective(config)?;
+        let channels = crate::workspace::load(config)?;
+        let document = |key: &str| {
+            kyubi_config::installed_sources::selected_document(
+                &crate::state::dir(config),
+                &channels.installed,
+                policy.packages,
+                key,
+            )
+            .map_err(anyhow::Error::msg)
+        };
+        if let Some(text) = document("parquet-columns.toml")? {
+            layout = kyubi_parquet::Layout::from_document(&text).map_err(anyhow::Error::msg)?;
+        }
+        if let Some(text) = document("quality-words.toml")? {
+            layout.quality = toml::from_str(&text)?;
+        }
+    }
+    layout.validate().map_err(anyhow::Error::msg)?;
     let reader = crate::log_view::open(log)?;
     let Some(range) = reader
         .sealed_ranges()?
@@ -29,11 +51,12 @@ pub(crate) fn export(
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
-        runtime.block_on(kyubi_parquet::write_range(
+        runtime.block_on(kyubi_parquet::write_range_with_layout(
             &reader,
             range,
             batch_rows,
             &mut output,
+            &layout,
         ))?;
         output.sync_all()?;
         drop(output);

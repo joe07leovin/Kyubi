@@ -551,6 +551,11 @@ fn render_detail(frame: &mut Frame, app: &mut App) {
 
     lines.push(Line::from(format!("  UoM UCUM:         {}", row.uom_ucum)));
     lines.push(Line::from(format!("  Reason:           {}", row.reason)));
+    lines.extend(
+        kyubi_context::source_names::review_lines(row)
+            .into_iter()
+            .map(Line::from),
+    );
 
     let block = panel(
         " Mapping properties / Tab to select, e to edit ",

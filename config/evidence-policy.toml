@@ -1,0 +1,4 @@
+site_cap = 50.0
+shrinkage_gamma = 0.5
+tversky_min_score = 0.65
+minimum_gamma = 0.05

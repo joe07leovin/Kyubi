@@ -57,6 +57,11 @@ pub struct OutgoingMessage {
 /// published (it then counts as delivered at once).
 #[async_trait]
 pub trait KokonoeEncoder: Send {
+    /// Status message under the same output layout as the data encoder.
+    fn status_payload(&self, online: bool) -> Vec<u8> {
+        status_json(online).into_bytes()
+    }
+
     /// The message for `envelope`, if any.
     fn encode(&mut self, envelope: &Envelope) -> Option<OutgoingMessage>;
 
@@ -95,6 +100,11 @@ where
 /// whose gap is unknown is logged and not published.
 #[async_trait]
 impl KokonoeEncoder for KokonoeProjection {
+    fn status_payload(&self, online: bool) -> Vec<u8> {
+        crate::kokonoe_payload::status_json_with_layout(online, self.map().tree().layout())
+            .into_bytes()
+    }
+
     fn encode(&mut self, envelope: &Envelope) -> Option<OutgoingMessage> {
         outgoing(envelope, self.project(envelope))
     }
@@ -334,7 +344,7 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
     pub fn with_status(mut self, topic: impl Into<String>) -> Self {
         let topic = topic.into();
         self.transport
-            .set_will(&topic, status_json(false).into_bytes());
+            .set_will(&topic, self.encoder.status_payload(false));
         self.status = Some(topic);
         self
     }
@@ -488,7 +498,7 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
             .chain(
                 self.status
                     .iter()
-                    .map(|topic| (topic.clone(), status_json(true).into_bytes())),
+                    .map(|topic| (topic.clone(), self.encoder.status_payload(true))),
             )
             .collect();
         let ok = publish_bounded(
@@ -671,7 +681,7 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
         if let Some(topic) = self.status.clone() {
             match self
                 .transport
-                .publish(&topic, status_json(false).into_bytes(), true)
+                .publish(&topic, self.encoder.status_payload(false), true)
                 .await
             {
                 Ok(token) => {

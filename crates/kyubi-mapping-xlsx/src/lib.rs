@@ -664,7 +664,7 @@ fn top_line(schema: &MappingSchema, data: &WorkbookData) -> String {
             .get(field)
             .filter(|value| !value.is_empty())
             .cloned()
-            .unwrap_or_else(|| first_of(&|r| r.cell(field).to_owned()));
+            .unwrap_or_else(|| first_of(&|r| schema.cell(r, field).to_owned()));
         parts.push(format!(
             "{}: {}",
             schema.label(field),
@@ -891,13 +891,14 @@ fn write_number_or_text(
 /// word, the signal as readable words, the engineering unit as people write it, a batch role by its
 /// display name (`none` as nothing). A value that is not one of these forms is shown as it is.
 fn shown(
+    schema: &MappingSchema,
     column: &Column,
     row: &RawMappingRow,
     units: &[Unit],
     roles: &[Role],
     naming: &kyubi_context::naming_pack::Naming,
 ) -> String {
-    let value = row.cell(&column.name);
+    let value = schema.cell(row, &column.name);
     match column.allowed {
         AllowedSource::MappingStatus => MappingStatus::parse(value)
             .unwrap_or(MappingStatus::Suggested)
@@ -1016,7 +1017,9 @@ fn write_tags(
         .iter()
         .filter(|r| {
             MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed)
-                && needed.iter().any(|(_, c)| r.cell(&c.name).is_empty())
+                && needed
+                    .iter()
+                    .any(|(_, c)| schema.cell(r, &c.name).is_empty())
         })
         .count();
     match (status_at, rows.is_empty()) {
@@ -1128,7 +1131,7 @@ fn write_tags(
     for (at, (row, tag)) in (FIRST_TAG_ROW..).zip(rows.iter().zip(&tags)) {
         sheet.write_string_with_format(at, 0, tag, &styles.tag)?;
         for (col_at, column) in (1u16..).zip(&columns) {
-            let value = shown(column, row, units, schema.roles(), schema.namer());
+            let value = shown(schema, column, row, units, schema.roles(), schema.namer());
             if column.name == col::CONFIDENCE {
                 // For filtering only: locked, with the reason as hover text.
                 if !value.is_empty() {
@@ -1161,7 +1164,7 @@ fn write_tags(
             sheet.write_string_with_format(at, note_col, note, &styles.locked)?;
         }
         for (n, header) in (1u16..).zip(&extras) {
-            let value = row.cell(header);
+            let value = schema.cell(row, header);
             if value.is_empty() {
                 sheet.write_blank(at, note_col + n, &styles.editable)?;
             } else {
@@ -1293,7 +1296,7 @@ fn machines(rows: &[RawMappingRow], schema: &MappingSchema) -> Vec<Machine> {
     let mut groups: Vec<Group<'_>> = Vec::new();
     for row in rows {
         let equipment = schema.owner_field().map_or(String::new(), |field| {
-            schema.normalized(field, row.cell(field))
+            schema.normalized(field, schema.cell(row, field))
         });
         if equipment.is_empty() {
             continue;
@@ -1303,7 +1306,7 @@ fn machines(rows: &[RawMappingRow], schema: &MappingSchema) -> Vec<Machine> {
             schema
                 .summary_keys()
                 .iter()
-                .map(|name| schema.normalized(name, row.cell(name)))
+                .map(|name| schema.normalized(name, schema.cell(row, name)))
                 .collect(),
         );
         match groups.iter_mut().find(|(k, _)| *k == key) {
@@ -1340,7 +1343,12 @@ fn machines(rows: &[RawMappingRow], schema: &MappingSchema) -> Vec<Machine> {
                     .summary()
                     .iter()
                     .filter_map(|column| column.field.as_ref())
-                    .map(|name| (name.clone(), joined(shown, |r| r.cell(name), schema)))
+                    .map(|name| {
+                        (
+                            name.clone(),
+                            joined(shown, |r| schema.cell(r, name), schema),
+                        )
+                    })
                     .collect(),
                 signals: members.len(),
                 confidence,
@@ -1593,7 +1601,7 @@ fn apply_equipment_answers(
             if device.as_ref().is_some_and(|id| row.device != *id)
                 || cells
                     .iter()
-                    .any(|(name, value)| schema.normalized(name, row.cell(name)) != *value)
+                    .any(|(name, value)| schema.normalized(name, schema.cell(row, name)) != *value)
             {
                 continue;
             }
@@ -1705,11 +1713,13 @@ fn equipment_classes(rows: &[RawMappingRow], schema: &MappingSchema) -> Vec<(Str
     };
     let mut out: Vec<(String, String)> = Vec::new();
     for row in rows {
-        let name = row.cell(owner);
+        let name = schema.cell(row, owner);
         if name.is_empty() {
             continue;
         }
-        let class = schema.class_field().map_or("", |field| row.cell(field));
+        let class = schema
+            .class_field()
+            .map_or("", |field| schema.cell(row, field));
         match out.iter_mut().find(|(existing, _)| {
             schema.normalized(owner, existing) == schema.normalized(owner, name)
         }) {
@@ -1805,7 +1815,7 @@ fn write_technical(
     for (at, (row, tag)) in (1u32..).zip(rows.iter().zip(plc_tags(rows))) {
         sheet.write_string(at, 0, &tag)?;
         for (col_at, name) in (1u16..).zip(&names) {
-            let value = row.cell(name);
+            let value = schema.cell(row, name);
             if !value.is_empty() {
                 sheet.write_string(at, col_at, value)?;
             }
@@ -1817,7 +1827,7 @@ fn write_technical(
             .map(|c| {
                 (
                     c.name.as_str(),
-                    shown(c, row, units, schema.roles(), schema.namer()),
+                    shown(schema, c, row, units, schema.roles(), schema.namer()),
                 )
             })
             .filter(|(_, value)| !value.contains([';', '=']))
@@ -1882,7 +1892,7 @@ pub fn read_workbook(
     }
     let tags = find(TAGS).ok_or(MappingXlsxError::MissingSheet(TAGS))?;
     let technical = find(TECHNICAL).ok_or(MappingXlsxError::MissingSheet(TECHNICAL))?;
-    let technical_rows = read_technical(&book.worksheet_range(&technical)?)?;
+    let technical_rows = read_technical(schema, &book.worksheet_range(&technical)?)?;
     let units = match find(ALLOWED) {
         Some(name) => read_units(&book.worksheet_range(&name)?),
         None => Vec::new(),
@@ -1959,7 +1969,10 @@ struct TechnicalRow {
 }
 
 /// The Technical sheet by PLC tag, in the order written.
-fn read_technical(range: &Range<Data>) -> Result<Vec<(String, TechnicalRow)>, MappingXlsxError> {
+fn read_technical(
+    schema: &MappingSchema,
+    range: &Range<Data>,
+) -> Result<Vec<(String, TechnicalRow)>, MappingXlsxError> {
     let mut sheet_rows = range.rows();
     let head = sheet_rows
         .next()
@@ -1982,6 +1995,7 @@ fn read_technical(range: &Range<Data>) -> Result<Vec<(String, TechnicalRow)>, Ma
         let mut entry = TechnicalRow {
             row: RawMappingRow::default(),
         };
+        schema.bind_row(&mut entry.row);
         for (at, name) in names.iter().enumerate() {
             if at == key_at || name.is_empty() {
                 continue;

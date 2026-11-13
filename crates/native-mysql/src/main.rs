@@ -36,8 +36,11 @@ fn run() -> Result<(), String> {
         return Err("Unexpected package arguments".into());
     }
     let policy: serde_json::Value = serde_json::to_value(
-        toml::from_str::<toml::Value>(include_str!("../../../connectors/native-mysql/policy.toml"))
-            .map_err(|_| "Invalid policy")?,
+        kyubi_sink_process::data::toml::<toml::Value>(
+            "policy.toml",
+            include_str!("../../../connectors/native-mysql/policy.toml"),
+        )
+        .map_err(|_| "Invalid policy")?,
     )
     .map_err(|_| "Invalid policy")?;
     let threads = usize::try_from(

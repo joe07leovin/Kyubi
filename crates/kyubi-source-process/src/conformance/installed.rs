@@ -265,7 +265,10 @@ pub(super) fn factory_with_credentials(
                 kyubi_process::ProcessSpec {
                     executable: launch.executable,
                     arguments: launch.arguments,
-                    environment,
+                    environment: environment
+                        .into_iter()
+                        .chain(launch.data_environment)
+                        .collect(),
                 },
                 launch.package,
                 Limits {

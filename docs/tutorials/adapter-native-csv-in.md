@@ -34,3 +34,5 @@ submillisecond time is refused. Duplicate/empty headers, inconsistent row width,
 invalid times or a removed inbox fail visibly; publish a corrected immutable file
 and retry. Changed bytes have a new content identity and are read as a new publication.
 The engine still has no sealed-through acknowledgement, so crash repeats remain possible.
+
+Package setup, policy, versions, rating and profiles now use the standard reviewed runtime data API. Inventory each replacement file with its exact byte count and SHA-256, map its logical key (`setup.toml`, `policy.toml`, `versions.toml`, `rating.toml` or `profile.toml`) under `[data]` in `adapter.toml`, then review/install. Missing replacements use compiled defaults; malformed or changed reviewed bytes fail closed. `--profile PATH` is a metadata/package assembly input, not a second runtime loader. SQL captures that default in `--profile-data`; HTTP inventories `profile.toml` and uses the host-pinned document at runtime. CSV inputs remain watched source data, separate from package configuration. The SQL/CSV rule remains: may repeat after a crash, never skips; the source contract still has no sealed-through acknowledgement.

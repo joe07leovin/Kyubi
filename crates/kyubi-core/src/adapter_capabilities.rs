@@ -112,6 +112,9 @@ pub struct DiscoveredChannel {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DiscoveryHints {
+    /// Literal source labels, not inferred context or permission to activate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<SourceNames>,
     /// Source's declared equipment/type hint, never an approved ontology class.
     pub parent_type: Option<String>,
     /// Original engineering unit text, interpreted by the existing unit model.
@@ -122,7 +125,10 @@ pub struct DiscoveryHints {
 impl DiscoveryHints {
     /// Empty hints add no wire fields for adapters that cannot provide them.
     pub fn is_empty(&self) -> bool {
-        self.parent_type.is_none() && self.unit.is_none() && self.range.is_none()
+        self.names.is_none()
+            && self.parent_type.is_none()
+            && self.unit.is_none()
+            && self.range.is_none()
     }
     /// Refuse malformed generic metadata; protocol interpretation stays adapter-owned.
     pub fn validate(&self) -> Result<(), String> {
@@ -134,6 +140,23 @@ impl DiscoveryHints {
         }
         Ok(())
     }
+}
+/// Source-authored metadata. Absence stays absent; no semantics are inferred.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SourceNames {
+    /// Exact comment or documentation text.
+    pub comment: Option<String>,
+    /// Exact declared source type, without converting it into an ontology kind.
+    pub data_type: Option<String>,
+    /// Source unit text, including unfamiliar units.
+    pub unit: Option<String>,
+    /// Exact source scaling expression, never executed.
+    pub scaling: Option<String>,
+    /// Explicit source classification only; access permissions are not a sort.
+    pub sort: Option<String>,
+    /// Program block or screen that supplies the label.
+    pub origin: Option<String>,
 }
 
 /// A resource omitted from readable channels, without fabricating a channel or

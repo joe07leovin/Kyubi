@@ -9,4 +9,3 @@ simulator_command = ["{python}", "{root}/connectors/native-csv-in/simulate.py", 
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
 settings = {"folder" = "{endpoint}", "timestamp_column" = "source_time_ms"}
 channels = [{ protocol = { namespace = "csv-file" }, address = "rows", encoding = "json" }]
-

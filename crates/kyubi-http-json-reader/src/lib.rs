@@ -25,11 +25,16 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
+/// Decode a reviewed TOML document in one shared place for both reader capabilities.
+pub fn document<T: serde::de::DeserializeOwned>(key: &str, default: &str) -> Result<T, String> {
+    kyubi_source_process::data::toml(key, default)
+}
 /// Explicit source and runtime budgets of the generic package.
 pub fn policy() -> Result<Limits, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-http-json/policy.toml"
-    ))
+    document(
+        "policy.toml",
+        include_str!("../../../connectors/native-http-json/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 
@@ -831,9 +836,10 @@ fn is_var(name: &str) -> bool {
 /// installed package serves every profile: the profile is the settings and
 /// mapping handed to `--collect`, covered by the profile digest.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
-    let setup: SetupAdapter = toml::from_str(include_str!(
-        "../../../connectors/native-http-json/setup.toml"
-    ))
+    let setup: SetupAdapter = document(
+        "setup.toml",
+        include_str!("../../../connectors/native-http-json/setup.toml"),
+    )
     .map_err(|e| e.to_string())?;
     let mut manifest = AdapterManifest::native(
         setup,
@@ -1398,12 +1404,13 @@ pub struct Profile {
     pub suite: Value,
 }
 impl Profile {
-    /// Read `profile.json` from a profile folder.
+    /// Read a profile folder's logical profile.json key through reviewed package data.
     pub fn load(dir: &std::path::Path) -> Result<Self, String> {
-        let text = std::fs::read_to_string(dir.join("profile.json"))
-            .map_err(|e| format!("{}: {e}", dir.display()))?;
-        let profile: Self = serde_json::from_str(&text)
-            .map_err(|e| format!("{}/profile.json: {e}", dir.display()))?;
+        let key = dir.join("profile.json");
+        let profile: Self = kyubi_source_process::data::json(
+            key.to_str().ok_or("Profile key must be UTF-8")?,
+            "{}",
+        )?;
         if profile.package != "native-http-json" {
             return Err("Profile is for another package".into());
         }

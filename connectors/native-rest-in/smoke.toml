@@ -8,4 +8,3 @@ simulator_command = ["{root}/target/debug/native-http-json{suffix}", "--simulate
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
 settings = {"endpoint" = "http://{endpoint}/", "resource" = "snapshot", "paths" = "[\"/value\"]", "timestamp" = "/time_ms", "allow_loopback_http" = "true"}
 channels = [{ protocol = { namespace = "rest-json" }, address = "/value", encoding = "json" }]
-

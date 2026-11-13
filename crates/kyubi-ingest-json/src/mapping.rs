@@ -1,6 +1,6 @@
 //! Bounded declarative JSON projection, without transport or WAL mutation.
 use crate::json::UniqueValue;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
     collections::BTreeSet,
@@ -10,7 +10,7 @@ use std::{
 
 /// Deployment-selected budgets. All documents also respect the existing
 /// business payload ceiling; no execution or network capability is configured.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
 pub struct MappingLimits {
     /// Maximum configuration, input and output JSON bytes individually.
     pub document_bytes: NonZeroUsize,
@@ -54,6 +54,8 @@ struct Rule {
     to: String,
     required: bool,
     kind: Kind,
+    #[serde(default)]
+    pattern: Option<String>,
 }
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
@@ -84,6 +86,40 @@ struct CompiledRule {
     to: Vec<String>,
     required: bool,
     kind: Kind,
+    pattern: Option<regex::Regex>,
+}
+/// Per-field evidence. Proposals never change the captured mapping or raw record.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct FieldIssue {
+    /// Source JSON pointer, with no field value or credential in diagnostics.
+    pub path: String,
+    /// Why this field was not projected.
+    pub cause: FieldCause,
+}
+/// Stable, vendor-neutral causes; names and formats come only from package data.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldCause {
+    /// No mapping rule: retained in the raw record, proposed for review.
+    Unmapped,
+    /// Expected field disappeared: removal/rename requires a reviewed mapping.
+    Missing,
+    /// Present field has the wrong JSON type.
+    Type,
+    /// Present value is empty/null, not a usable required value.
+    Empty,
+    /// Exact source text no longer fits the declared format; never coerced.
+    Format,
+}
+/// A derived view alongside the exact original record, not a replacement envelope.
+#[derive(Debug, Serialize)]
+pub struct FieldReport {
+    /// Exact source bytes, including unknown fields and refused values.
+    pub raw: Vec<u8>,
+    /// Successfully mapped fields only.
+    pub mapped: Value,
+    /// Refused fields and layout proposals. No automatic rename or winner selection.
+    pub proposals: Vec<FieldIssue>,
 }
 /// Immutable compiled projection. It selects exact values without implicit
 /// conversions, expression evaluation, defaults or changes to the source bytes.
@@ -139,6 +175,18 @@ impl JsonMapping {
                 to,
                 required: rule.required,
                 kind: rule.kind,
+                pattern: rule
+                    .pattern
+                    .map(|pattern| {
+                        if !pattern.starts_with('^') || !pattern.ends_with('$') {
+                            return Err(MappingError::Document);
+                        }
+                        regex::RegexBuilder::new(&pattern)
+                            .size_limit(bytes)
+                            .build()
+                            .map_err(|_| MappingError::Document)
+                    })
+                    .transpose()?,
             });
         }
         Ok(Self {
@@ -152,6 +200,86 @@ impl JsonMapping {
     /// bind deployment limits and connection/plugin revisions separately.
     pub fn digest(&self) -> kyubi_core::Hash32 {
         self.digest
+    }
+    /// Inspect each field independently. A rejected field never rejects the raw
+    /// record. Unknown leaves retain their original names in `raw` and are listed
+    /// explicitly; missing names are proposals, never guessed renames.
+    pub fn inspect(&self, input: &[u8]) -> Result<FieldReport, MappingError> {
+        if input.len() > self.bytes {
+            return Err(MappingError::Budget);
+        }
+        let input_value: UniqueValue =
+            serde_json::from_slice(input).map_err(|_| MappingError::Document)?;
+        if !fits_depth(&input_value.0, usize::from(self.depth)) {
+            return Err(MappingError::Budget);
+        }
+        let mut mapped = Map::new();
+        let mut proposals = Vec::new();
+        let mut remaining = Counter(self.bytes);
+        for rule in &self.rules {
+            let cause = match input_value.0.pointer(&rule.from) {
+                None => Some(FieldCause::Missing),
+                Some(value) if !rule.kind.accepts(value) => Some(FieldCause::Type),
+                Some(value) if value.is_null() || value.as_str() == Some("") => {
+                    Some(FieldCause::Empty)
+                }
+                Some(value)
+                    if rule
+                        .pattern
+                        .as_ref()
+                        .is_some_and(|p| !value.as_str().is_some_and(|s| p.is_match(s))) =>
+                {
+                    Some(FieldCause::Format)
+                }
+                Some(value) => {
+                    if !fits_depth(value, usize::from(self.depth).saturating_sub(rule.to.len())) {
+                        return Err(MappingError::Budget);
+                    }
+                    serde_json::to_writer(&mut remaining, value)
+                        .map_err(|_| MappingError::Budget)?;
+                    insert(&mut mapped, &rule.to, value.clone())?;
+                    None
+                }
+            };
+            if let Some(cause) = cause {
+                proposals.push(FieldIssue {
+                    path: rule.from.clone(),
+                    cause,
+                });
+            }
+        }
+        fn unknown(
+            value: &Value,
+            path: &str,
+            rules: &[CompiledRule],
+            issues: &mut Vec<FieldIssue>,
+        ) {
+            if rules.iter().any(|rule| rule.from == path) {
+                return;
+            }
+            if let Value::Object(fields) = value
+                && !fields.is_empty()
+            {
+                for (key, value) in fields {
+                    let child = format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"));
+                    unknown(value, &child, rules, issues);
+                }
+            } else {
+                issues.push(FieldIssue {
+                    path: path.into(),
+                    cause: FieldCause::Unmapped,
+                });
+            }
+        }
+        unknown(&input_value.0, "", &self.rules, &mut proposals);
+        let report = FieldReport {
+            raw: input.to_vec(),
+            mapped: Value::Object(mapped),
+            proposals,
+        };
+        crate::json::encode_bounded(&report.mapped, self.bytes)
+            .map_err(|_| MappingError::Budget)?;
+        Ok(report)
     }
     /// Produces a derived JSON object. Input bytes are borrowed and unchanged.
     /// Missing optional fields are omitted; explicit null is a present value.
@@ -172,6 +300,13 @@ impl JsonMapping {
                 continue;
             };
             if !rule.kind.accepts(value) {
+                return Err(MappingError::Type);
+            }
+            if rule
+                .pattern
+                .as_ref()
+                .is_some_and(|p| !value.as_str().is_some_and(|s| p.is_match(s)))
+            {
                 return Err(MappingError::Type);
             }
             if !fits_depth(value, usize::from(self.depth).saturating_sub(rule.to.len())) {

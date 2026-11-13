@@ -95,17 +95,17 @@ pub struct Documents {
 impl Documents {
     /// Decode delivery limits from the reviewed package.
     pub fn delivery(&self) -> Result<kyubi_core::adapter_sink::DeliveryPolicy, String> {
-        toml::from_str(self.delivery).map_err(|e| e.to_string())
+        kyubi_sink_process::data::toml("delivery.toml", self.delivery).map_err(|e| e.to_string())
     }
     /// Decode supported peer evidence and representations.
     pub fn compatibility(&self) -> Result<kyubi_core::adapter_versions::Compatibility, String> {
-        toml::from_str(self.versions).map_err(|e| e.to_string())
+        kyubi_sink_process::data::toml("versions.toml", self.versions).map_err(|e| e.to_string())
     }
     /// Build the form using representation choices from compatibility data.
     pub fn declaration(&self) -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
-        Ok(self
-            .compatibility()?
-            .setup(toml::from_str(self.setup).map_err(|e| e.to_string())?))
+        Ok(self.compatibility()?.setup(
+            kyubi_sink_process::data::toml("setup.toml", self.setup).map_err(|e| e.to_string())?,
+        ))
     }
     /// Refuse unknown fields and representations before any connection.
     pub fn validate(
@@ -159,7 +159,8 @@ impl Documents {
             },
             declaration,
             self.delivery()?,
-            toml::from_str(self.rating).map_err(|e| e.to_string())?,
+            kyubi_sink_process::data::toml("rating.toml", self.rating)
+                .map_err(|e| e.to_string())?,
             credentials,
             vec![self.namespace.into()],
             self.compatibility()?,

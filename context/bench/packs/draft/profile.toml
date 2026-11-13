@@ -2,5 +2,6 @@ schema_directory = "../../../schema"
 schema = ["isa95-isa88", "isa51"]
 naming_directory = "../../../naming"
 naming = ["industrial", "draft-013"]
-dictionary = "dictionary.json"
+dictionary = "../../../dictionary"
+dictionary_packs = ["DRAFT-013"]
 coverage = "coverage.toml"

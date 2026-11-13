@@ -548,24 +548,13 @@ impl<'a> Prefill<'a> {
         let all_words: Vec<String> = names.iter().flat_map(|name| words(name)).collect();
         let own_words = words(own);
         for field in &naming.data().fields {
-            let selected = own_words
-                .iter()
-                .find_map(|word| {
-                    naming
-                        .data()
-                        .words
-                        .iter()
-                        .find(|rule| rule.field == field.name && rule.words.contains(word))
-                })
-                .or_else(|| {
-                    all_words.iter().find_map(|word| {
-                        naming
-                            .data()
-                            .words
-                            .iter()
-                            .find(|rule| rule.field == field.name && rule.words.contains(word))
-                    })
-                });
+            let selected = naming.word(&field.name, &own_words, own).or_else(|| {
+                if field.local {
+                    None
+                } else {
+                    naming.word(&field.name, &all_words, own)
+                }
+            });
             if let Some(rule) = selected {
                 guess.set(&field.name, rule.value.clone());
             }
@@ -623,6 +612,7 @@ impl<'a> Prefill<'a> {
         variable: &kyubi_core::discovery::BrowseVariable,
         properties: Option<&kyubi_core::discovery::EngineeringProperties>,
     ) {
+        self.schema.bind_row(row);
         let naming = self.schema.namer();
         if naming.data().fields.is_empty() {
             return;

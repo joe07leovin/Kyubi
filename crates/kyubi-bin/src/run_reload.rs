@@ -515,12 +515,17 @@ pub(crate) async fn serve(
     let mut last = watch.snapshot.digest;
     let mut unreadable = false;
     let mut previous_probe = None;
+    let mut names_error = None;
     let result:Result<()>=async {
         watch.audit(&watch.snapshot,ActivationOutcome::Started,"startup snapshot selected",None,&sender,&stop).await?;
         let policy=crate::settings::existing(&watch.config)?.map_or_else(||crate::settings::bootstrap().runtime,|s|s.policy.runtime);
         let mut tick=tokio::time::interval(Duration::from_millis(policy.reload_interval_ms.get()));tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {biased;()=stop.cancelled()=>break,_=tick.tick()=>{}}
+            match crate::names::poll(&watch.config,factory.browse.as_ref()).await {
+                Ok(())=>names_error=None,
+                Err(error)=>{let cause=format!("{error:#}");if names_error.as_ref()!=Some(&cause){tracing::warn!("Names file not imported; previous proposals retained: {cause}");names_error=Some(cause);}}
+            }
             let Ok(lock)=crate::mapping_export::lock_destination(&watch.store) else{continue};
             let probe=Probe::capture(&watch.config,&watch.store).ok();
             if probe.as_ref().is_some_and(|probe|previous_probe.as_ref()==Some(probe)) {continue;}

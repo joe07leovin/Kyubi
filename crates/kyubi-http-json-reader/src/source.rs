@@ -34,9 +34,10 @@ static PROFILE: std::sync::OnceLock<Result<SourceProfile, String>> = std::sync::
 fn documents() -> Result<&'static SourceProfile, String> {
     PROFILE
         .get_or_init(|| {
-            toml::from_str(include_str!(
-                "../../../connectors/native-rest-in/profile.toml"
-            ))
+            crate::document(
+                "profile.toml",
+                include_str!("../../../connectors/native-rest-in/profile.toml"),
+            )
             .map_err(|_| "Invalid shipped signal profile".into())
         })
         .as_ref()
@@ -71,15 +72,18 @@ pub struct Policy {
 }
 /// Load immutable package-owned limits.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(&documents()?.policy).map_err(|_| "Invalid REST source policy".into())
+    crate::document("policy.toml", &documents()?.policy)
+        .map_err(|_| "Invalid REST source policy".into())
 }
 /// Actual declared protocol; HTTP does not announce an application release.
 pub fn compatibility() -> Result<Compatibility, String> {
-    toml::from_str(&documents()?.versions).map_err(|_| "Invalid compatibility metadata".into())
+    crate::document("versions.toml", &documents()?.versions)
+        .map_err(|_| "Invalid compatibility metadata".into())
 }
 /// Typed operator form, including explicit loopback-only plaintext permission.
 pub fn declaration() -> Result<SetupAdapter, String> {
-    toml::from_str(&documents()?.setup).map_err(|_| "Invalid source declaration".into())
+    crate::document("setup.toml", &documents()?.setup)
+        .map_err(|_| "Invalid source declaration".into())
 }
 fn capabilities() -> Vec<ReadCapability> {
     vec![
@@ -125,8 +129,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     m.protocols = vec![policy()?.namespace];
     m.capabilities = capabilities();
     m.credentials = credentials()?;
-    m.performance =
-        Some(toml::from_str(&documents()?.rating).map_err(|_| "Invalid performance metadata")?);
+    m.performance = Some(
+        crate::document("rating.toml", &documents()?.rating)
+            .map_err(|_| "Invalid performance metadata")?,
+    );
     if let EntryPoint::Native { arguments, .. } = &mut m.entry {
         *arguments = [
             "--request-bytes",
@@ -617,7 +623,6 @@ pub async fn simulate(
 /// Generic signals entry point; profile bytes are inventoried beside the executable.
 pub fn command(args: &[String]) -> Result<(), String> {
     use sha2::{Digest, Sha256};
-    use std::io::Read;
     let args = if args.first().is_some_and(|a| a == "--signals") {
         &args[1..]
     } else {
@@ -630,40 +635,43 @@ pub fn command(args: &[String]) -> Result<(), String> {
         .is_some_and(|a| matches!(a.as_str(), "--profile" | "--profile-relative"))
     {
         let file = args.get(1).ok_or("Missing source profile")?;
-        let path = if args[0] == "--profile-relative" {
+        let relative = args[0] == "--profile-relative";
+        if relative {
             let p = std::path::Path::new(file);
             if p.components().count() != 1
                 || !matches!(p.components().next(), Some(std::path::Component::Normal(_)))
             {
                 return Err("Profile must be a bundle filename".into());
             }
-            std::env::current_exe()
-                .map_err(|_| "Cannot find executable")?
-                .parent()
-                .ok_or("Missing bundle directory")?
-                .join(p)
+        } else if !args
+            .get(2)
+            .is_some_and(|a| matches!(a.as_str(), "--package" | "--package-manifest"))
+        {
+            return Err("--profile is for package assembly; review/install before running".into());
+        }
+        let limit = crate::document::<Policy>(
+            "policy.toml",
+            include_str!("../../../connectors/native-rest-in/policy.toml"),
+        )?
+        .document_bytes;
+        let default = if relative {
+            String::new()
         } else {
-            file.into()
+            String::from_utf8(
+                kyubi_fs::read_bounded(std::path::Path::new(file), limit)
+                    .map_err(|_| "Cannot read bounded assembly profile")?,
+            )
+            .map_err(|_| "Source profile must be UTF-8")?
         };
-        let limit = toml::from_str::<Policy>(include_str!(
-            "../../../connectors/native-rest-in/policy.toml"
-        ))
-        .map_err(|_| "Invalid policy")?
-        .document_bytes
-        .get();
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .map_err(|_| "Cannot open source profile")?
-            .take(limit as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "Cannot read source profile")?;
-        if bytes.len() > limit {
+        let text = kyubi_source_process::data::text("profile.toml", &default)?;
+        if text.len() > limit.get() {
             return Err("Source profile exceeds budget".into());
         }
-        let profile: SourceProfile = toml::from_str(
+        let bytes = text.into_bytes();
+        let profile: SourceProfile = crate::document(
+            "profile.toml",
             std::str::from_utf8(&bytes).map_err(|_| "Source profile must be UTF-8")?,
-        )
-        .map_err(|_| "Invalid source profile")?;
+        )?;
         if profile.public_reference.is_empty() {
             return Err("Source profile must cite its public format".into());
         }
@@ -695,6 +703,7 @@ pub fn command(args: &[String]) -> Result<(), String> {
             *arguments = prefix;
         }
         if let Some(bytes) = &captured {
+            m.data.insert("profile.toml".into(), "profile.toml".into());
             m.files.push(PackageFile {
                 path: "profile.toml".into(),
                 sha256: kyubi_core::Hash32::from_bytes(Sha256::digest(bytes).into()).to_string(),

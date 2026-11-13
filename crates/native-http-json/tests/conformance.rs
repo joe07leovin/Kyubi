@@ -89,6 +89,51 @@ fn a_new_signal_profile_is_captured_as_data_without_a_new_binary() {
     )
     .unwrap();
     assert_eq!(installed.package.manifest.setup.id, "site-json");
+    assert_eq!(manifest.data["profile.toml"], "profile.toml");
+    let environment =
+        kyubi_config::installed_sources::data_environment(&installed.package, &installed.artifact)
+            .unwrap();
+    let kyubi_core::adapter::EntryPoint::Native { arguments, .. } = &manifest.entry else {
+        panic!("native entry expected")
+    };
+    let arguments: Vec<String> = arguments
+        .iter()
+        .map(|a| match a.as_str() {
+            "{request_bytes}" | "{response_bytes}" => "1048576".into(),
+            "{json_depth}" => "32".into(),
+            _ => a.clone(),
+        })
+        .collect();
+    let exchange = || {
+        use std::io::Write;
+        let mut child = std::process::Command::new(&installed.artifact)
+            .args(&arguments)
+            .envs(&environment)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let _ = child.stdin.take().unwrap().write_all(b"{\"version\":4,\"request_id\":1,\"operation\":{\"kind\":\"describe\"}}\n{\"version\":4,\"request_id\":2,\"operation\":{\"kind\":\"close\"}}\n");
+        child.wait_with_output().unwrap()
+    };
+    let output = exchange();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let reply: serde_json::Value =
+        serde_json::from_slice(output.stdout.split(|b| *b == b'\n').next().unwrap()).unwrap();
+    assert_eq!(reply["result"]["id"], "site-json");
+    let reviewed_profile = installed.artifact.parent().unwrap().join("profile.toml");
+    std::fs::write(&reviewed_profile, "changed after review").unwrap();
+    assert!(
+        !exchange().status.success(),
+        "tampered reviewed runtime data must fail closed"
+    );
+    std::fs::write(reviewed_profile, &captured).unwrap();
+
     std::fs::write(source, "changed after packaging").unwrap();
     assert_eq!(
         std::fs::read(bundle.join("profile.toml")).unwrap(),

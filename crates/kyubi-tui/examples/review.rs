@@ -79,6 +79,7 @@ fn generate_rows(n: usize) -> Vec<RawMappingRow> {
             let address = format!("{unit}.{}", sig.to_uppercase());
 
             RawMappingRow {
+                slot_aliases: Default::default(),
                 row: i,
                 device: device.to_owned(),
                 address: address.clone(),

@@ -13,3 +13,6 @@ outage_heartbeat_ms = 500
 evidence_retention_seconds = 86400
 build_stale_seconds = 86400
 build_limit_bytes = 34359738368
+
+# Maximum distinct durable business revision keys in the disposable smoke log.
+business_capacity = 10000

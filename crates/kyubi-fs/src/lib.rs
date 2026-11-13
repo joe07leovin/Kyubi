@@ -351,3 +351,9 @@ mod windows_tests {
         assert!(!kind.is_empty());
     }
 }
+
+mod pinned_text;
+pub use pinned_text::PinnedText;
+
+/// Versioned envelope for caller-admitted text pins, not arbitrary filesystem access.
+pub const TEXT_PINS_ENV: &str = "KYUBI_PACKAGE_DATA_V1";

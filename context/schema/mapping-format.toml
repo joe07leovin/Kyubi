@@ -1,3 +1,4 @@
+slots = { DEVICE = "device", ADDRESS = "address", EQUIPMENT = "equipment", EQUIPMENT_CLASS = "equipment_class", SIGNAL = "signal", SIGNAL_PROPERTY = "signal_property", UOM = "uom", UOM_UCUM = "uom_ucum", MIN = "min", MAX = "max", STATUS = "status", DISPLAY_NAME = "display_name", TAG_NAME = "tag_name", REASON = "reason", GUESSED = "guessed", CONFIDENCE = "confidence", CONFIDENCE_REASON = "confidence_reason", NOT_FOUND = "not_found", RULE_ANSWER = "rule_answer", RULE_NOTE = "rule_note" }
 review_columns = [
   { field = "equipment", header = "Equipment", width = 20 },
   { field = "signal", header = "Signal", width = 20 },
@@ -11,7 +12,7 @@ summary_keys = ["site", "equipment"]
 entity_fields = ["site", "area", "unit", "equipment"]
 shared_fields = ["site", "area", "unit", "equipment", "equipment_class"]
 edit_fields = ["equipment", "signal", "signal_property", "uom", "batch_role", "site", "area", "unit", "equipment_class"]
-naming = { site = "site", area = "area", unit = "unit", equipment = "equipment", signal = "signal", equipment_class = "equipment_class", signal_property = "signal_property", uom = "uom", instrument_tag = "instrument_tag", batch_role = "batch_role" }
+naming = { evidence_scope = "site", site = "site", area = "area", unit = "unit", equipment = "equipment", signal = "signal", equipment_class = "equipment_class", signal_property = "signal_property", uom = "uom", instrument_tag = "instrument_tag", batch_role = "batch_role" }
 id = "mapping-format"
 mapping_path_fields=["site","area","unit","equipment","signal"]
 role_field="batch_role"
@@ -575,3 +576,20 @@ rule_meaning_help = "What a tag with that text means: equipment class, measures,
 rule_error = "Use equipment class, measures, eng. units, area or process unit."
 rules_sheet = "Site rules (advanced)"
 rules_diagnostic = "Site rules"
+
+[[columns]]
+name = "signal_sort"
+sheet = "Signals"
+position = 20
+width = 18
+description = "Signal category; blank means unsure. Confirm independently of its measure."
+kind = "Text"
+allowed = "None"
+group = "What"
+header = "Signal sort"
+example = "setpoint"
+always_visible = true
+enabled_for = []
+required_always = false
+required_for = []
+order = 26

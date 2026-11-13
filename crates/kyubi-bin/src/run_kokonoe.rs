@@ -258,6 +258,7 @@ pub(crate) fn host(
     let mut environment =
         kyubi_config::installed_sources::environment(&directory.join("temporary"))
             .map_err(std::io::Error::other)?;
+    environment.extend(launch.data_environment);
     environment.insert(
         kyubi_core::adapter_source::DATA_DIRECTORY_ENV.into(),
         directory.as_os_str().to_owned(),

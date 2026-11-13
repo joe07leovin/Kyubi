@@ -1,7 +1,12 @@
 id = "district-register"
 name = "{asset}.{signal}"
-path = ["{campus}", "{section}", "{cell}", "{asset}", "{name}"]
+path = ["{sort}", "{campus}", "{section}", "{cell}", "{asset}", "{name}"]
 [words]
+"sort.reading" = "zzca"
+"sort.setpoint" = "zzcb"
+"sort.state" = "zzcc"
+"sort.alarm" = "zzcd"
+
 "place.delta" = "DW"
 "place.highland" = "HLW"
 "place.environment" = "Env_77"

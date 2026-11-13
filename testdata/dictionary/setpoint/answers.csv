@@ -1,0 +1,3 @@
+tag_id,field,concept,review
+one,quantity,quantity.inventory,GENERATED
+one,signal_sort,sort.setpoint,GENERATED

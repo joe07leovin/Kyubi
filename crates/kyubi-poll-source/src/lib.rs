@@ -80,6 +80,10 @@ use kyubi_core::{
 };
 use kyubi_source_process::server::{Backend, ReplyBudget, RequestContext};
 use std::collections::VecDeque;
+/// Decode a reviewed package document with its explicit compiled default.
+pub fn document<T: serde::de::DeserializeOwned>(key: &str, default: &str) -> Result<T, String> {
+    kyubi_source_process::data::toml(key, default)
+}
 /// Source-owned inventory documents; no protocol registration list.
 pub struct SourceDocuments {
     /// Typed connection form.
@@ -97,7 +101,7 @@ impl SourceDocuments {
     /// Parse the typed source form.
     pub fn declaration(&self) -> Result<SetupAdapter, String> {
         let mut data: toml::Value =
-            toml::from_str(&self.setup).map_err(|_| "Invalid source declaration")?;
+            document("setup.toml", &self.setup).map_err(|_| "Invalid source declaration")?;
         data.as_table_mut()
             .ok_or("Invalid source declaration")?
             .remove("credential_purposes");
@@ -106,7 +110,7 @@ impl SourceDocuments {
     }
     /// Parse version admission data.
     pub fn compatibility(&self) -> Result<Compatibility, String> {
-        toml::from_str(&self.versions).map_err(|_| "Invalid source versions".into())
+        document("versions.toml", &self.versions).map_err(|_| "Invalid source versions".into())
     }
     /// Advertise only implemented polling, discovery and validation.
     pub fn capabilities(&self) -> Vec<ReadCapability> {
@@ -119,7 +123,7 @@ impl SourceDocuments {
     /// Derive transient credentials from declared reference fields.
     pub fn credentials(&self) -> Result<Vec<CredentialDeclaration>, String> {
         let data: toml::Value =
-            toml::from_str(&self.setup).map_err(|_| "Invalid source declaration")?;
+            document("setup.toml", &self.setup).map_err(|_| "Invalid source declaration")?;
         let purposes: BTreeMap<String, CredentialPurpose> = data
             .get("credential_purposes")
             .cloned()
@@ -180,7 +184,8 @@ impl SourceDocuments {
         m.protocols = vec![self.namespace.to_string()];
         m.capabilities = self.capabilities();
         m.credentials = self.credentials()?;
-        m.performance = Some(toml::from_str(&self.rating).map_err(|_| "Invalid source rating")?);
+        m.performance =
+            Some(document("rating.toml", &self.rating).map_err(|_| "Invalid source rating")?);
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
             *arguments = [
                 "--request-bytes",

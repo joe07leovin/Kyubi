@@ -241,7 +241,7 @@ fn process(
     write_equipment_answers(out, problems, &answers)?;
 
     // Unknown machine types and measures are kept and proposed, never an error.
-    let ontology = crate::ontology::load_or_shipped(channels.ontology.as_deref());
+    let ontology = crate::ontology::selected(channels.ontology.as_ref());
     let check = check_ontology(&ontology, &rows);
     for warning in &check.warnings {
         let header = schema
@@ -1215,7 +1215,7 @@ mod tests {
             ..WorkbookData::default()
         };
         let bytes =
-            write_workbook(&schema, &with_rules, &crate::ontology::allowed_values(None)).unwrap();
+            write_workbook(&schema, &with_rules, &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary()))).unwrap();
         std::fs::write(&file, bytes).unwrap();
 
         let (result, out, _) = import(&file, &store, true, "");
@@ -1301,7 +1301,7 @@ mod tests {
             kyubi_mapping_xlsx::write_workbook(
                 &schema,
                 data,
-                &crate::ontology::allowed_values(None),
+                &crate::ontology::allowed_values(Some(&crate::ontology::test_dictionary())),
             )
             .unwrap()
         } else {

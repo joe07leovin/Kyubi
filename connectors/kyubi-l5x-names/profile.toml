@@ -1,0 +1,21 @@
+references = ["https://literature.rockwellautomation.com/idc/groups/literature/documents/rm/1756-rm014_-en-p.pdf#page=122"]
+root = "RSLogix5000Content"
+entry = "Tag"
+parents = ["Tags"]
+containers = ["Controller", "Programs", "Program", "Tags", "Tag"]
+origin_elements = ["Program"]
+origin_attribute = "Name"
+name_attribute = "Name"
+address_attribute = "Name"
+scoped_address = "Program:{origin}.{address}"
+missing_address_reason = "Source declaration has no assigned name/address; retained in original XML"
+[root_attributes]
+SchemaRevision = "1.0"
+[comment]
+path = ["Description"]
+[data_type]
+attribute = "DataType"
+[unit]
+path = ["EngineeringUnits", "EngineeringUnit"]
+[unit.attributes]
+Operand = ""

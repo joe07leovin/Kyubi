@@ -259,3 +259,25 @@ value="Looks like a heartbeat tag, not a process signal."
 [[exclusions]]
 words=["watchdog"]
 value="Looks like a watchdog tag, not a process signal."
+
+[[fields]]
+name = "signal_sort"
+record = false
+local = true
+[[words]]
+field = "signal_sort"
+words = ["sp", "sv", "cmd", "set", "setpoint"]
+value = "setpoint"
+[[words]]
+field = "signal_sort"
+words = ["pv", "value", "meas"]
+value = "reading"
+[[words]]
+field = "signal_sort"
+words = ["alm", "alarm", "fault"]
+value = "alarm"
+
+[[words]]
+field = "signal_sort"
+words = ["sts", "status"]
+value = "state"

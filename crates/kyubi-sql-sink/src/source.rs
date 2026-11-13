@@ -28,9 +28,10 @@ pub struct Policy {
 }
 /// Read immutable package limits.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-sql-in/policy.toml"
-    ))
+    kyubi_poll_source::document(
+        "policy.toml",
+        include_str!("../../../connectors/native-sql-in/policy.toml"),
+    )
     .map_err(|_| "Invalid SQL source policy".into())
 }
 /// Source inventory with only implemented driver/version declarations.
@@ -64,7 +65,8 @@ fn select_profile(raw: &str) -> Result<(), String> {
     if raw.len() > policy()?.profile_bytes.get() {
         return Err("SQL profile exceeds byte budget".into());
     }
-    let p: EngineProfile = toml::from_str(raw).map_err(|_| "Invalid SQL profile")?;
+    let p: EngineProfile =
+        kyubi_poll_source::document("profile.toml", raw).map_err(|_| "Invalid SQL profile")?;
     if p.id.is_empty()
         || p.artifact.is_empty()
         || p.arguments.is_empty()
@@ -73,8 +75,9 @@ fn select_profile(raw: &str) -> Result<(), String> {
     {
         return Err("SQL profile needs identity, artifact, versions and public sources".into());
     }
-    let mut setup: toml::Value = toml::from_str(p.setup.as_deref().unwrap_or(&DOCUMENTS.setup))
-        .map_err(|_| "Invalid source form")?;
+    let mut setup: toml::Value =
+        kyubi_poll_source::document("setup.toml", p.setup.as_deref().unwrap_or(&DOCUMENTS.setup))
+            .map_err(|_| "Invalid source form")?;
     setup["id"] = toml::Value::String(p.id);
     for (key, value) in p.settings {
         let fields = setup["fields"]
@@ -495,6 +498,9 @@ pub fn command<D: Connect + PollDatabase>(args: &[String]) -> Result<(), String>
         .is_some_and(|a| matches!(a.as_str(), "--profile" | "--profile-data"))
     {
         let value = args.get(1).ok_or("Missing SQL profile")?;
+        if args[0] == "--profile" && !args.get(2).is_some_and(|a| a == "--package-manifest") {
+            return Err("--profile is a metadata assembly input; run the captured --profile-data entry after review/install".into());
+        }
         let raw = if args[0] == "--profile-data" {
             value.clone()
         } else {

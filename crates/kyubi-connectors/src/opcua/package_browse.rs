@@ -83,6 +83,12 @@ impl PackageBrowse {
             .map(|variable| {
                 let address = variable.node.to_string();
                 let mut hints = DiscoveryHints {
+                    names: Some(kyubi_core::adapter_capabilities::SourceNames {
+                        comment: variable.comment.clone(),
+                        data_type: Some(variable.data_type.clone()),
+                        origin: variable.path.split_last().map(|(_, p)| p.join("/")),
+                        ..Default::default()
+                    }),
                     parent_type: variable.parent_type.clone(),
                     ..Default::default()
                 };
@@ -96,6 +102,9 @@ impl PackageBrowse {
                 if let Some(properties) = properties.remove(&variable.node) {
                     if let Some(unit) = properties.unit {
                         hints.unit = Some(unit.to_string());
+                        if let Some(names) = &mut hints.names {
+                            names.unit = Some(unit.to_string());
+                        }
                         labels.insert("Engineering unit".into(), unit.to_string());
                     }
                     if let Some(range) = properties.range {

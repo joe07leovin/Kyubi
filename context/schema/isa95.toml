@@ -10,7 +10,7 @@ review_columns = [
 summary_keys = ["site", "equipment"]
 entity_fields = ["site", "area", "unit", "equipment"]
 shared_fields = ["site", "area", "unit", "equipment", "equipment_class"]
-edit_fields = ["equipment", "signal", "signal_property", "uom", "site", "area", "unit", "equipment_class"]
+edit_fields = ["signal_sort", "equipment", "signal", "signal_property", "uom", "site", "area", "unit", "equipment_class"]
 naming = { site = "site", area = "area", unit = "unit", equipment = "equipment", signal = "signal", equipment_class = "equipment_class", signal_property = "signal_property", uom = "uom" }
 id = "isa95"
 extends = ["common"]
@@ -552,3 +552,20 @@ rule_meaning_help = "What a tag with that text means: equipment class, measures,
 rule_error = "Use equipment class, measures, eng. units, area or process unit."
 rules_sheet = "Site rules (advanced)"
 rules_diagnostic = "Site rules"
+
+[[columns]]
+name = "signal_sort"
+sheet = "Signals"
+position = 20
+width = 18
+description = "Signal category; blank means unsure. Confirm independently of its measure."
+kind = "Text"
+allowed = "None"
+group = "What"
+header = "Signal sort"
+example = "setpoint"
+always_visible = true
+enabled_for = []
+required_always = false
+required_for = []
+order = 26

@@ -10,6 +10,8 @@ use std::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct World {
+    #[serde(default)]
+    isolate_sort_noise: bool,
     id: String,
     concepts: BTreeMap<String, Concept>,
     levels: Vec<Level>,
@@ -69,6 +71,7 @@ struct Mess {
 
 // SplitMix64's fixed algorithm constants are format constants, not tuning knobs.
 // Integer sampling is platform-independent; no external RNG version can alter sets.
+#[derive(Clone)]
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u64 {
@@ -293,7 +296,13 @@ pub fn generate_role(
                             signal
                                 .sort
                                 .as_ref()
-                                .map(|s| word(s, &world, style, &mess, &mut rng))
+                                .map(|s| {
+                                    if world.isolate_sort_noise {
+                                        word(s, &world, style, &mess, &mut rng.clone())
+                                    } else {
+                                        word(s, &world, style, &mess, &mut rng)
+                                    }
+                                })
                                 .transpose()?
                                 .unwrap_or_default(),
                         ),
