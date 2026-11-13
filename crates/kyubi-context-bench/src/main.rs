@@ -38,6 +38,13 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Compare bare addresses and extracted source-file metadata, counts only.
+    FilesBaseline {
+        #[arg(long)]
+        generated: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Reproduce every declared profile and role in a fresh output directory.
     Baseline {
         #[arg(long)]
@@ -78,6 +85,10 @@ fn main() -> Result<()> {
             } else {
                 print!("{}", table(&report));
             }
+        }
+        Command::FilesBaseline { generated, out } => {
+            let counts = kyubi_context_bench::files_baseline(&cli.root, &generated)?;
+            fs::write(out, format!("{}\n", serde_json::to_string_pretty(&counts)?))?;
         }
         Command::Baseline {
             generated,

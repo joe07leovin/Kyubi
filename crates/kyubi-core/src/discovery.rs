@@ -6,6 +6,8 @@ use crate::{ChannelAddress, EngineeringRange, PayloadEncoding, UnitOfMeasure};
 /// One addressable resource and its independently supplied name/path hints.
 #[derive(Debug, Clone)]
 pub struct BrowseVariable {
+    /// Optional exact source-authored metadata carried through Browse.
+    pub names: Option<crate::adapter_capabilities::SourceNames>,
     /// Exact adapter-canonical address; clients never parse its native syntax.
     pub node: String,
     /// Original source name; use the complete address when absent.
@@ -65,6 +67,7 @@ impl BrowseVariable {
             .map_err(|_| "Invalid discovery range")?;
         Ok((
             Self {
+                names: named.hints.names,
                 name: if named.name.is_empty() {
                     address.to_string()
                 } else {

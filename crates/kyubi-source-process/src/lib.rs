@@ -154,16 +154,22 @@ impl Host {
         admission: Arc<Admission>,
     ) -> Result<Self, Error> {
         if !spec.executable.is_absolute()
-            || package.manifest.resources != ResourceKind::Signals
+            || !matches!(
+                package.manifest.resources,
+                ResourceKind::Signals | ResourceKind::Names
+            )
             || !matches!(
                 package.manifest.contract.as_str(),
                 "source-v3" | "source-v4"
             )
             || package.manifest.validate_credentials().is_err()
-            || !package
-                .manifest
-                .capabilities
-                .contains(&ReadCapability::Read)
+            || (package.manifest.resources == ResourceKind::Signals
+                && !package
+                    .manifest
+                    .capabilities
+                    .contains(&ReadCapability::Read))
+            || (package.manifest.resources == ResourceKind::Names
+                && package.manifest.capabilities != [ReadCapability::Browse])
             || limits.io_buffer_bytes > limits.response_bytes
             || [limits.request_timeout_ms, limits.close_timeout_ms]
                 .iter()

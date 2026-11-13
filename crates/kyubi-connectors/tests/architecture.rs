@@ -18,6 +18,7 @@ const CONFIG: &str = "kyubi-config";
 const INTEGRATION: &str = "kyubi-integration";
 const PROCESS: &str = "kyubi-process";
 const CONTEXT: &str = "kyubi-context";
+const NAMES: &str = "kyubi-names";
 const BENCH: &str = "kyubi-context-bench";
 const SINK: &str = "kyubi-sink-process";
 const COMMAND: &str = "kyubi-command";
@@ -176,6 +177,7 @@ fn workspace_has_the_expected_crates() {
             &INTEGRATION,
             &PROCESS,
             &CONTEXT,
+            &NAMES,
             &BENCH,
             &SINK,
         ])
@@ -222,7 +224,15 @@ fn process_lifecycle_utility_has_no_domain_or_adapter_dependency() {
     );
     assert_eq!(
         normal_workspace_deps(workspace[CONTEXT], &workspace),
-        BTreeSet::from([CORE.to_owned()])
+        BTreeSet::from([CORE.to_owned(), FS.to_owned()])
+    );
+    assert_eq!(
+        normal_workspace_deps(workspace[NAMES], &workspace),
+        BTreeSet::from([
+            CORE.to_owned(),
+            PROCESS.to_owned(),
+            "kyubi-source-process".to_owned()
+        ])
     );
     assert_eq!(
         normal_workspace_deps(workspace[SINK], &workspace),
@@ -292,6 +302,9 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             SECURITY,
             PROCESS,
             CONTEXT,
+            NAMES,
+            // Shared page delivery/intake framework used by the business starter.
+            "kyubi-ingest-json",
             "kyubi-source-process",
             SINK,
         ]

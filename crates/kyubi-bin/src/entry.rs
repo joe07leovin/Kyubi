@@ -24,6 +24,7 @@ mod mapping_import;
 mod mapping_review;
 mod mapping_view;
 mod model_show;
+mod names;
 mod ontology;
 mod ontology_proposals;
 mod ontology_show;
@@ -228,6 +229,11 @@ fn run() -> anyhow::Result<()> {
     let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
         std::sync::Arc::new(kyubi_security::credentials::Resolver::environment());
     match &cli.command {
+        Some(Command::Names(args)) => names::command(&cli.config, args, |edge, policy| {
+            package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
+                factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
+            })
+        }),
         Some(Command::Replica(cli::ReplicaCommand::Import { from, to })) => {
             replica::import_command(&cli.config, from, to)
         }
@@ -331,6 +337,7 @@ fn run() -> anyhow::Result<()> {
                 package_factory(config, edge, policy, credentials.clone()).map(|factory| {
                     run::ReadServices {
                         source: factory.clone(),
+                        browse: factory.clone(),
                         history: factory,
                     }
                 })

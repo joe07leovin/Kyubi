@@ -39,6 +39,8 @@ pub enum ResourceKind {
     Business,
     /// Sealed-record delivery, with no source or command authority.
     Sink,
+    /// Read-only extraction of labels from supplied engineering documents.
+    Names,
 }
 
 /// Installed code entry point. No shell expansion or post-install script exists.
@@ -309,7 +311,7 @@ impl AdapterManifest {
         self.validate_credentials()?;
         match (&self.resources, &self.performance) {
             (ResourceKind::Signals, Some(rating)) => rating.validate()?,
-            (ResourceKind::Business, None) => {}
+            (ResourceKind::Business | ResourceKind::Names, None) => {}
             (ResourceKind::Sink, Some(rating)) => rating.validate()?,
             _ => {
                 return Err(
@@ -324,12 +326,15 @@ impl AdapterManifest {
             ResourceKind::Signals => "source-v3",
             ResourceKind::Business => "business-v1",
             ResourceKind::Sink => crate::adapter_sink::CONTRACT,
+            ResourceKind::Names => "source-v3",
         };
         if self.contract != expected_contract
             || (self.resources == ResourceKind::Signals
                 && !self.capabilities.contains(&ReadCapability::Read))
             || (self.resources == ResourceKind::Business
                 && !self.capabilities.contains(&ReadCapability::BusinessPages))
+            || (self.resources == ResourceKind::Names
+                && (self.capabilities != [ReadCapability::Browse] || self.channel_setup.is_some()))
         {
             return Err("Package resource and read contract do not match".into());
         }

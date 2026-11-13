@@ -1,0 +1,32 @@
+id = "kyubi-cx-names"
+label = "kyubi-cx-names"
+description = "Read-only engineering-file labels; proposals only"
+actions = []
+[[fields]]
+id = "document"
+label = "Supplied document"
+help = "Transient JSON-escaped source text supplied by the host; not a credential"
+required = false
+max_bytes = 524288
+default = ""
+[[fields]]
+id = "directory"
+label = "Watched folder"
+help = "Optional read-only folder, polled by the existing runtime watcher"
+required = false
+max_bytes = 4096
+default = ""
+[[fields]]
+id = "extension"
+label = "File extension"
+help = "Exact source export extension; no layout guessing"
+required = true
+max_bytes = 64
+default = "tsv"
+[[fields]]
+id = "device"
+label = "Target connection"
+help = "The existing PLC identity these source addresses belong to"
+required = false
+max_bytes = 64
+default = ""

@@ -16,6 +16,15 @@ pub fn discovery_projection(
         .map(|variable| {
             let node = variable.node.to_string();
             BrowseVariable {
+                names: Some(kyubi_core::adapter_capabilities::SourceNames {
+                    comment: variable.comment.clone(),
+                    data_type: Some(variable.data_type.clone()),
+                    unit: properties
+                        .get(&variable.node)
+                        .and_then(|p| p.unit.as_ref().map(ToString::to_string)),
+                    origin: variable.path.split_last().map(|(_, p)| p.join("/")),
+                    ..Default::default()
+                }),
                 name: super::tag_name(&node).into(),
                 display_name: variable
                     .path
@@ -79,6 +88,7 @@ mod tests {
         let report = BrowseReport {
             root: "i=85".parse().unwrap(),
             variables: vec![super::super::BrowsedVariable {
+                comment: Some("Source-authored level comment".into()),
                 node: node.clone(),
                 path: vec!["Tank".into(), "Level label".into()],
                 parent_type: Some("TankType".into()),
@@ -100,6 +110,14 @@ mod tests {
             ],
         };
         let (projected, _) = discovery_projection(&report, &HashMap::new());
+        let metadata = projected.variables[0].names.as_ref().unwrap();
+        assert_eq!(
+            metadata.comment.as_deref(),
+            Some("Source-authored level comment")
+        );
+        assert_eq!(metadata.data_type.as_deref(), Some("Double"));
+        assert_eq!(metadata.unit, None);
+        assert_eq!(metadata.sort, None);
         assert_eq!(projected.variables[0].name, "Tank.Level");
         assert_eq!(projected.variables[0].node, node.to_string());
         assert_eq!(projected.variables[0].display_name, "Level label");

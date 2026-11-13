@@ -91,6 +91,14 @@ pub(crate) fn prepare_setup(
         .all(|s| !s.enabled || s.channels.is_empty())
         && channels.mapping_catalog.is_none()
         && args.business_ingress.is_none()
+        && !channels.installed.connections.iter().any(|s| {
+            s.enabled
+                && s.resource == kyubi_core::adapter::ResourceKind::Names
+                && s.settings
+                    .values
+                    .get("directory")
+                    .is_some_and(|s| !s.is_empty())
+        })
     {
         return Err(anyhow!(
             "no selected sources to read: configure an installed source with connections template/apply, or select data in the existing workspace at {}",
@@ -408,6 +416,7 @@ async fn pipeline(
         (None, _) => None,
     };
     let factory = SourceFactory {
+        browse: packages.browse,
         packages: packages.source,
         history: packages.history,
         edge: setup.edge.clone(),
@@ -529,11 +538,13 @@ async fn pipeline(
 
 /// Native composition; the worker supervisor receives only protocol-neutral launches.
 pub(crate) struct ReadServices {
+    pub browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
     pub source: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
     pub history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
 }
 #[derive(Clone)]
 pub(crate) struct SourceFactory {
+    pub(crate) browse: Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>,
     history: Arc<dyn kyubi_core::adapter_capabilities::HistoryFactory>,
     packages: Arc<dyn kyubi_core::adapter_capabilities::SourceFactory>,
     edge: EdgeId,
@@ -623,7 +634,6 @@ impl SourceFactory {
         Ok(workers)
     }
 }
-
 
 async fn feed<S: Source + 'static>(
     mut source: S,
@@ -1652,7 +1662,6 @@ mod tests {
         assert_eq!(state.word(), "failed");
         assert_eq!(logged.try_recv().unwrap(), Record::DataGap(gap));
     }
-
 }
 
 #[cfg(test)]

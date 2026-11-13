@@ -5,11 +5,13 @@ Known fields gain neutral names; unfamiliar or changed fields remain in the
 original record with a proposal to review. Nothing silently renames a field,
 converts a value, picks a winning system or grants write access.
 
-From the repository root, with Python 3.11+ and the pinned Rust build tools:
+From the repository root, with the pinned Rust build tools and Python 3.13 in its
+standard per-user location (use your installed Python 3.11+ executable if different):
 
 ```powershell
-python tools/build_setup.py -- python tools/smoke/run.py --build-only --case template-business
-python tools/build_setup.py -- python tools/smoke/run.py --no-build --case template-business
+$python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+& $python tools/build_setup.py -- python tools/smoke/run.py --build-only --case template-business
+& $python tools/build_setup.py -- python tools/smoke/run.py --no-build --case template-business
 ```
 
 The rehearsal creates its own temporary record file, starts the loopback

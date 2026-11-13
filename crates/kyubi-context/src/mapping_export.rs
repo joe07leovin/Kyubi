@@ -90,6 +90,11 @@ pub fn merge(
         .map(|r| (r.device.clone(), canonical(&r.address)))
         .collect();
     let mut rows = existing;
+    for row in rows.iter_mut().filter(|r| r.device == device) {
+        if let Some(variable) = variables.iter().find(|v| v.node == row.address) {
+            crate::source_names::browse_metadata(row, variable);
+        }
+    }
     let mut added = 0;
     for variable in variables {
         if mapped.contains(&(device.to_owned(), variable.node.to_string())) {
@@ -111,6 +116,7 @@ pub fn merge(
         )
         .with_weights(&weights)
         .fill_row(&mut row, variable, properties.get(&variable.node));
+        crate::source_names::browse_metadata(&mut row, variable);
         rows.push(row);
         added += 1;
     }

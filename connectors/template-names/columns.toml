@@ -1,0 +1,8 @@
+address=0
+name=1
+comment=2
+data_type=3
+unit=4
+scaling=5
+sort=6
+origin=7

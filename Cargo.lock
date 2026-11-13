@@ -1873,10 +1873,12 @@ name = "kyubi-context"
 version = "0.1.0"
 dependencies = [
  "kyubi-core",
+ "kyubi-fs",
  "proptest",
  "regex",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
  "tempfile",
  "thiserror",
  "tokio",
@@ -1892,6 +1894,7 @@ dependencies = [
  "csv",
  "kyubi-context",
  "kyubi-core",
+ "kyubi-names",
  "serde",
  "serde_json",
  "tempfile",
@@ -1916,6 +1919,16 @@ dependencies = [
  "tokio",
  "toml",
  "zeroize",
+]
+
+[[package]]
+name = "kyubi-cx-names"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-names",
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -2046,6 +2059,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-l5x-names"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-names",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-mapping-csv"
 version = "0.1.0"
 dependencies = [
@@ -2105,6 +2128,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-names"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-config",
+ "kyubi-context",
+ "kyubi-core",
+ "kyubi-process",
+ "kyubi-source-process",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-opcua-common"
 version = "0.1.0"
 dependencies = [
@@ -2141,6 +2182,16 @@ dependencies = [
  "kyubi-core",
  "parquet",
  "thiserror",
+]
+
+[[package]]
+name = "kyubi-plcopen-names"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-names",
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -3784,6 +3835,16 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "template-names"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-names",
+ "serde",
  "toml",
 ]
 

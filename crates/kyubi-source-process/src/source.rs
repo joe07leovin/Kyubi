@@ -76,6 +76,7 @@ pub(crate) fn failure(error: Error) -> SourceError {
             SourceFailure::Uncertain
             | SourceFailure::Budget
             | SourceFailure::Configuration
+            | SourceFailure::MalformedDocument
             | SourceFailure::Authentication
             | SourceFailure::TrustRequired,
         ) => SourceError::Configuration(Box::new(error)),

@@ -23,6 +23,7 @@ pub(super) async fn discover(
     policy: kyubi_core::configuration::ConfigurationPolicy,
 ) -> anyhow::Result<Discovery> {
     let empty = DiscoverySnapshot {
+        raw_names: Vec::new(),
         report: kyubi_core::discovery::BrowseSnapshot {
             root: id.to_string(),
             variables: Vec::new(),
