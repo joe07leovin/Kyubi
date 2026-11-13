@@ -32,6 +32,10 @@ pub struct Policy {
     /// Maximum retained events.
     pub pending: NonZeroUsize,
 }
+/// Decode reviewed runtime data in one shared place, with an explicit compiled default.
+pub fn document<T: serde::de::DeserializeOwned>(key: &str, default: &str) -> Result<T, String> {
+    kyubi_source_process::data::toml(key, default)
+}
 /// Immutable package documents injected by the concrete adapter.
 pub struct Documents {
     /// Setup form.
@@ -48,15 +52,15 @@ pub struct Documents {
 impl Documents {
     /// Parse explicit policy.
     pub fn policy(&self) -> Result<Policy, String> {
-        toml::from_str(self.policy).map_err(|_| "Invalid package policy".into())
+        document("policy.toml", self.policy).map_err(|_| "Invalid package policy".into())
     }
     /// Parse typed form.
     pub fn declaration(&self) -> Result<SetupAdapter, String> {
-        toml::from_str(self.setup).map_err(|_| "Invalid setup declaration".into())
+        document("setup.toml", self.setup).map_err(|_| "Invalid setup declaration".into())
     }
     /// Declared far-side version evidence.
     pub fn compatibility(&self) -> Result<Compatibility, String> {
-        toml::from_str(self.versions).map_err(|_| "Invalid version declaration".into())
+        document("versions.toml", self.versions).map_err(|_| "Invalid version declaration".into())
     }
     /// Only implemented source capabilities.
     pub fn capabilities(&self) -> Vec<ReadCapability> {
@@ -143,7 +147,7 @@ impl Documents {
         m.compatibility = self.compatibility()?;
         m.protocols = vec![self.policy()?.namespace];
         m.capabilities = self.capabilities();
-        m.performance = Some(toml::from_str(self.rating).map_err(|_| "Invalid rating")?);
+        m.performance = Some(document("rating.toml", self.rating).map_err(|_| "Invalid rating")?);
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
             *arguments = [
                 "--request-bytes",

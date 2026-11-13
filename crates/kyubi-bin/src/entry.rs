@@ -24,6 +24,7 @@ mod mapping_import;
 mod mapping_review;
 mod mapping_view;
 mod model_show;
+mod names;
 mod ontology;
 mod ontology_proposals;
 mod ontology_show;
@@ -100,6 +101,7 @@ fn package_factory(
                 let mut environment =
                     kyubi_config::installed_sources::environment(&directory.join("temporary"))
                         .map_err(std::io::Error::other)?;
+                environment.extend(launch.data_environment);
                 environment.insert(COLLECTOR_ID_ENV.into(), OsString::from(edge.as_str()));
                 environment.insert(SOURCE_ID_ENV.into(), OsString::from(id.as_str()));
                 environment.insert(
@@ -228,6 +230,11 @@ fn run() -> anyhow::Result<()> {
     let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
         std::sync::Arc::new(kyubi_security::credentials::Resolver::environment());
     match &cli.command {
+        Some(Command::Names(args)) => names::command(&cli.config, args, |edge, policy| {
+            package_factory(&cli.config, edge, policy, credentials.clone()).map(|factory| {
+                factory as std::sync::Arc<dyn kyubi_core::adapter_capabilities::BrowseFactory>
+            })
+        }),
         Some(Command::Replica(cli::ReplicaCommand::Import { from, to })) => {
             replica::import_command(&cli.config, from, to)
         }
@@ -271,7 +278,7 @@ fn run() -> anyhow::Result<()> {
             from,
             batch_rows,
             file,
-        }) => parquet_export::export(log, kyubi_core::SeqId::new(from.get())?, *batch_rows, file),
+        }) => parquet_export::export(&cli.config,log, kyubi_core::SeqId::new(from.get())?, *batch_rows, file),
         Some(Command::Import(args)) => workspace::ui::import_book(&cli.config, args),
         Some(Command::Check { file }) => {
             let file = match file {
@@ -331,6 +338,7 @@ fn run() -> anyhow::Result<()> {
                 package_factory(config, edge, policy, credentials.clone()).map(|factory| {
                     run::ReadServices {
                         source: factory.clone(),
+                        browse: factory.clone(),
                         history: factory,
                     }
                 })

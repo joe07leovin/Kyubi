@@ -1,0 +1,48 @@
+# 023 — Sources are told "sealed up to here"
+Status: BRIEF
+
+First: 022 (names leave the code) is built and reviewed before this task starts. Do not start
+this while 022 is not DONE.
+
+## Brief
+Goal: WANT 2a3a3d, whole item. A source that takes from a queue, table or file confirms to the
+far side only what is already sealed in the log, so a crash loses nothing and repeats nothing.
+Change:
+1. Source contract (kyubi-core, neutral types only): a Read batch may carry one opaque, bounded
+   position token chosen by the package. After that batch is durably sealed, and never before,
+   the host tells the package "sealed through <token>" (before the next Read, and at StopIntake
+   and Close). A package that does not declare the capability never receives it and runs as
+   today. Declared in the manifest and announced through the existing version labels, so an
+   older package still installs and runs.
+2. One source of truth: the token is sealed in the log with the batch it belongs to. At Open the
+   host gives the package the last sealed token for that connection, read from the log; there
+   is no second store that can disagree with the log.
+3. The package's duty, checked by the suite: it confirms to the far side, or moves its own
+   stored position, only up to the sealed token; after a restart it resumes from the token the
+   host hands it.
+4. `template-source` gains a second mode with its own small loopback queue that redelivers
+   whatever was not confirmed, and the shared source suite gains, for every package that
+   declares the capability: a kill between read and seal loses nothing; nothing is confirmed
+   to the far side before it is sealed; after a restart a sealed record is not sealed twice; an
+   oversized or malformed token is refused with its cause; a package without the capability
+   passes unchanged.
+5. `status` and `read` show, per source that uses it, the time of the last "sealed through".
+Reuse (rules.md 11, 13): the existing Read / StopIntake / Close lifecycle, the log's own batch
+sealing and recovery, 018's install-and-qualify helper and version labels. No second position
+store, outbox or harness; the token is opaque to all shared code.
+Don't: adapters on the `adapters/...` branches or tasks/lanes (they adopt it after); any
+destination; the business reader; history reads; claiming "exactly once" for a far side that
+cannot replay (that package keeps "may repeat, never skips" and says so).
+Check (rules.md env vars; no Docker needed):
+- `python tools/build_setup.py -- cargo fmt --check`; clippy -D warnings on the workspace
+- `cargo test` for every touched crate, including each case in step 4 by name, and every
+  existing source package passing the unchanged older cases
+- `cargo test -p kyubi-core --test adapter_agnostic` passes; smoke `template-source` PASS at both
+  depths in both modes
+- Tutorial (rules.md 12): docs/tutorials/023-sealed-through.md — fill the queue, stop Kyubi
+  hard part-way, start it again, count: none missing, none twice
+- Result lists every file changed outside kyubi-core, the host and the template, one reason each
+
+## Result
+
+## Review

@@ -50,7 +50,7 @@ A batch of three, not five, to reach the round number.
 Could not run here:
 
 ## Batch 3 — plant protocols in (WANT "Target, In, plant"; owner decision 2026-11-13)
-Status: BRIEF
+Status: BUILT
 Branch: `adapters/plant-protocols-in`, made from origin/main (it needs nothing from batches 1-2).
 Five sources on the source contract, each a copy of `template-source`. Read-only: never write,
 command, acknowledge an alarm or change a device. Polled ones report every failed poll as loss;
@@ -69,12 +69,14 @@ which parts of the protocol are NOT implemented. Version labels: only what the c
 | 5 | Mitsubishi MC protocol in (SLMP 3E binary over TCP, device memory words and bits) | `native-melsec-mc` | none; loopback only |
 
 ## Batch 3 Result
-1.
-2.
-3.
-4.
-5.
-Could not run here:
+1. SNMP — BUILT: clean-room v2c GET/GETNEXT, bounded subtree Browse and native types; correlated replies and explicit poll errors. v3/authPriv is not implemented. Loopback plus pinned snmpd native-process probes pass; README/tutorial and two smoke cases included.
+2. MTConnect — BUILT: probe/current/sample for XML schema 2.0/2.2, discovered DataItem points, original timestamps/attributes and explicit instance/sequence loss. Loopback plus pinned official agent native-process probes pass; README/tutorial and two smoke cases included. Structured DataSets/Tables and assets are not implemented.
+3. BACnet/IP — BUILT: unicast Who-Is/I-Am, unsegmented ReadProperty/ReadPropertyMultiple, Object_List Browse, native primitive bytes/status flags. Loopback process probe passes. COV, routing/BBMD, segmentation and writes are not implemented. No verified permissive external simulator image selected; loopback-only smoke, README/tutorial included.
+4. DNP3 — BUILT: checked TCP link CRC/transport framing, class-0 integrity and class-1/2/3 event reads, native flags/time, overflow loss and catalog Browse. Loopback process probe verifies receipt confirmation only on the following Read after a batch drains; no alarm acknowledgement/control. Stable event payloads may repeat after a crash, never skips under the retaining-peer/next-Read policy. Contract gap (rule 4): the source contract has no "sealed through" acknowledgement, so next-Read receipt confirmation cannot guarantee durable consumption/exactly-once. No engine changes. Relative-time objects and application fragmentation fail explicitly. No verified permissive external simulator image selected; loopback-only smoke, README/tutorial included.
+5. Mitsubishi MC — BUILT: clean-room SLMP 3E binary TCP 0401 D-word/M-bit reads, validated route/length/end code and declared-point Browse. Loopback process probe passes; no fabricated time/quality, writes or control. Loopback-only smoke, README/tutorial included.
+Checks: scoped format check and all-target clippy with -D warnings pass. Nineteen tests pass (fourteen codec checks and five independent native-process probes), including bad replies, sequence/overflow loss and deferred DNP3 receipts. Both digest-pinned real-server native probes pass separately. Python syntax and seven smoke/image declarations validate. Shared lifecycle/budgets/transport live once in kyubi-plant-source; installed qualification uses the existing kyubi-source-process helper; codecs remain in their packages.
+Could not run here: all five `installed_shared_source_contract` tests reach the unchanged reference WAL and fail at `Open(UnsafeStorage { filesystem: "overlay", ... })` before qualification can execute. They remain enabled. Full installed host smoke paths likewise require WAL-approved storage and were not run; the two real-server checks above exercise the native exchange, not durable host smoke. No check or storage guard was weakened.
+
 
 ## Review
 
@@ -324,3 +326,33 @@ pending/drain mechanics behind poll/event/push ports, with protocol logic and co
 ack/cursor policy injected. The source-lane audit chose `kyubi-http-json-reader` as the
 shared HTTP JSON implementation name for the business lane; this plant branch does not
 copy or change that code.
+## Laptop re-check 2026-11-13 evening, `adapters/telegraf-in` a400d9d merged onto main 03eedab: NOT merged
+Passes: no engine edits; format, lint, the three crates' tests and the guard (after fix 2 below).
+Fails: every smoke case (`native-telegraf-in`, `native-telegraf-in-server`, `native-http-in`,
+short and deep) ends "deadline elapsed". Each one starts, seals values, then the shared outage
+step stops the sender and waits for a gap that never comes: a listener cannot see that its
+sender died. The smoke run was never run in the cloud, so this is its first run.
+Fix on the branch, then say so in Batch 4 Result (I re-check when the branch moves):
+1. Silence is loss, as data. The shared listener (`kyubi-push-source`) reports loss to the host
+   once when a source that has delivered goes quiet for longer than an expected interval, and
+   the host does the rest (one gap per point, "still down", "recovered" on the next delivery).
+   The interval is a setup field with a default from policy.toml, not a number in Rust; a
+   sender that only posts on change can switch it off, and then says so in `status`. Smoke
+   cases set it short. No change to the smoke runner or the shared suite.
+2. Main changed under you (task 022): package files are read at run time. In
+   `kyubi-push-source` `Documents`, read policy, setup, versions and rating through
+   `kyubi_source_process::data::toml("<file>.toml", <compiled default>)` as
+   `crates/template-source` now does, instead of `toml::from_str`. Merge origin/main first
+   (two conflicts: Cargo.lock, take main's and let cargo update it; this file, keep both).
+3. Tutorial: add what a person sees when the sender goes quiet.
+
+### Retained Batch 3 review fixes (2026-11-13)
+1. All five source tests use the same portable `kyubi_source_process::conformance::qualify_smoke` helper as Batch 2. Simulator arguments use ordinary repository paths, not canonical Windows verbatim paths mixed with forward slashes. Every installed package now resolves, opens and Browses through the existing installed factory before the reference WAL is attempted. Windows execution remains required; this Linux environment cannot certify a Windows pass.
+2. Deleted kyubi-plant-source/src/qualification.rs and its fixture-only feature/dependencies. There is one installer/factory/WAL qualification path in kyubi-source-process, with explicit case-owned transient credentials; the same helper changes were cherry-picked from Batch 2 without a merge. No production engine behavior changed.
+3. Both SNMP cases supply KYUBI_SNMP_COMMUNITY as public fixture data. The smoke runner passes case credentials to installation/collection and the shared qualification cases. Its installed factory accepts only explicitly supplied fixture values instead of trying to resolve ambient user credentials. The enabled SNMP installed test now passes resolution/open/Browse and reaches the unchanged WAL storage guard, rather than failing package resolution. Both pinned snmpd and official MTConnect agent native probes pass without hand exports, including Browse and actual native reads. Real-probe lifecycle uses the declared prepare/cleanup commands and removes only its owned containers.
+Validation: 19 codec/wire tests pass; scoped all-target clippy -D warnings, fmt --check, Python syntax, seven image/case declarations and declared credential references pass. All five enabled installed shared contract tests fail only at kyubi-source-process/src/conformance/installed.rs:93 with UnsafeStorage(filesystem="overlay"), after their positive installed preflight. Full SNMP short/deep durable host smoke still cannot run on this storage; no PASS is claimed for that or for Windows. The shared storage guard and conformance exercise are unchanged. Real equipment behavior remains outside these fixture checks.
+
+### Batch 3 Result — caught up (2026-11-13 evening)
+Merged origin/main 6de865c into adapters/plant-protocols-in; BUILT, caught up. Kept both lane texts and retained Batch 3 build/review results here; deleted the retired codex-cloud lane file. Shared Documents reads setup, policy, versions and rating through one standard runtime TOML data port. The same shared port reads MC devices, DNP3 objects, BACnet object aliases and SNMP protocol facts; protocol validators still reject invalid tables. DNP3 link addresses and MC monitor policy also use the selected runtime policy. No separate file loader or new engine edits. Updated the five tutorials/READMEs with the reviewed replacement path.
+Checks: format, scoped all-target clippy -D warnings and adapter_agnostic PASS. Scoped suite: 24 passed, 5 failed, 0 ignored; all five failures are the unchanged installed-source qualification WAL guard, UnsafeStorage(filesystem=overlay), after positive installed preflight. All five native wire probes PASS. The added actual package review/install test proves a reviewed MC device table enables a new hexadecimal address in native Validate and that changing the pinned table is refused rather than falling back. Pinned snmpd and official MTConnect agent native probes PASS. The first real SNMP attempt exposed a fixture readiness race; its owned-container fixture now waits for the configured UDP bind rather than mere container liveness, and the real probe passes. No device writes were added.
+Main's tools/smoke/run.py is retained byte-for-byte. The earlier branch edit passed case-owned fixture credential environment into installation/collection and shared qualification; the adapter probe still supplies that environment for metadata, and the existing installed shared helper resolves only explicit fixture values. Full short/deep durable host smoke and Windows execution still need the laptop's trusted storage; no storage override or shared-suite change was used to claim a PASS here.

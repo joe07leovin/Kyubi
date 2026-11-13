@@ -24,3 +24,5 @@ Native timestamps, sequence numbers, attributes and text survive in JSON. RFC333
 Assets, commands, authentication configuration, streaming multipart responses, DataSets/Tables and other schema versions are not implemented. The advertised version is the observed XML schema, not agent firmware.
 
 The second smoke case uses the digest-pinned official MTConnect agent with an owned SHDR producer. See the connector README and smoke.toml for the declared limits and host smoke cases.
+
+Runtime configuration uses the standard reviewed package data path. To replace setup, policy, versions, rating or a protocol fact table, inventory its exact bytes and SHA-256 in `adapter.toml`, map the logical filename under `[data]`, and review/install the updated package. The host pins those reviewed bytes; the adapter uses the compiled default only when no replacement is selected. Invalid or changed replacements fail closed. Fact tables such as `devices.toml`, `objects.toml` and `protocol.toml` use this same path; no executable-relative or arbitrary-path loader is involved.

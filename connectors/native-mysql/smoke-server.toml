@@ -1,0 +1,16 @@
+image = "mysql:8.4.3"
+port = 3306
+command_seconds = 30
+deadline_seconds = 120
+poll_seconds = 0.2
+format = "pipe"
+probe = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mysql", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT 1"]
+observe = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mysql", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT(log_id,'|',position,'|',evidence) FROM kyubi_evidence ORDER BY CAST(position AS DECIMAL(20))"]
+initialize = []
+readable_query = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mysql", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT('READABLE|',point,'|',value_type,'|',COALESCE(CAST(value_f64 AS CHAR),CAST(value_i64 AS CHAR),CAST(value_u64 AS CHAR),value_text,'')) FROM kyubi_evidence_readings WHERE point=(SELECT MIN(point) FROM kyubi_evidence_readings) AND COALESCE(source_time_ms,observed_time_ms) BETWEEN 0 AND 9223372036854775807 ORDER BY COALESCE(source_time_ms,observed_time_ms),position"]
+readable_count = ["docker", "exec", "-e", "MYSQL_PWD=Fixture-secret-123!", "{owner}", "mysql", "-u", "fixture", "-D", "kyubi", "-N", "-e", "SELECT CONCAT('COUNT|',COUNT(*)) FROM kyubi_evidence_readings"]
+[environment]
+MYSQL_DATABASE = "kyubi"
+MYSQL_USER = "fixture"
+MYSQL_PASSWORD = "Fixture-secret-123!"
+MYSQL_ROOT_PASSWORD = "Fixture-root-123!"

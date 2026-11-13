@@ -24,3 +24,5 @@ existing numeric `0:7:85` address the same object. Add a compatible object type 
 a data row; duplicate or out-of-range codes fail validation. Explicit numeric
 addresses keep their previous 10-bit object type admission. Browse still returns
 native numeric identities, and all services remain read-only and unsegmented.
+
+Runtime configuration uses the standard reviewed package data path. To replace setup, policy, versions, rating or a protocol fact table, inventory its exact bytes and SHA-256 in `adapter.toml`, map the logical filename under `[data]`, and review/install the updated package. The host pins those reviewed bytes; the adapter uses the compiled default only when no replacement is selected. Invalid or changed replacements fail closed. Fact tables such as `devices.toml`, `objects.toml` and `protocol.toml` use this same path; no executable-relative or arbitrary-path loader is involved.

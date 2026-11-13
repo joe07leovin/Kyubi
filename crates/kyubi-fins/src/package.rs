@@ -26,9 +26,10 @@ use tokio::time::Instant;
 /// Installed implementation identity, independent of the source namespace.
 /// Package-owned far-side version declarations.
 pub fn compatibility() -> Result<kyubi_core::adapter_versions::Compatibility, String> {
-    serde_json::from_str(include_str!(
-        "../../../connectors/native-fins/versions.json"
-    ))
+    kyubi_source_process::data::json(
+        "versions.json",
+        include_str!("../../../connectors/native-fins/versions.json"),
+    )
     .map_err(|_| "Invalid package version declarations".into())
 }
 /// Stable identity owned by this installed implementation.
@@ -52,6 +53,9 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid artifact inventory".into());
     }
     Ok(AdapterManifest {
+        business: None,
+        data: Default::default(),
+        implementation_version: None,
         compatibility: compatibility()?,
         outage_heartbeat_ms: None,
         format_version: PACKAGE_VERSION,
@@ -69,8 +73,11 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         sink: None,
         capabilities: capabilities(),
         performance: Some(
-            toml::from_str(include_str!("../../../connectors/native-fins/rating.toml"))
-                .map_err(|_| "Invalid reference rating")?,
+            kyubi_source_process::data::toml(
+                "rating.toml",
+                include_str!("../../../connectors/native-fins/rating.toml"),
+            )
+            .map_err(|_| "Invalid reference rating")?,
         ),
         setup: settings::declaration(ID)?,
         channel_setup: Some(settings::channel_declaration(ID)?),

@@ -15,3 +15,5 @@ Limits are explicit in policy.toml: frame size, timeout, channel count and pendi
 The second smoke case uses the digest-pinned official MTConnect agent with an owned SHDR producer.
 
 See [the tutorial](../../docs/tutorials/adapter-native-mtconnect.md) for the independent simulator probe. smoke.toml also wires the package into the host smoke runner. The installed shared source contract test stays enabled; an overlay WAL filesystem is correctly refused.
+
+Runtime configuration uses the standard reviewed package data path. To replace setup, policy, versions, rating or a protocol fact table, inventory its exact bytes and SHA-256 in `adapter.toml`, map the logical filename under `[data]`, and review/install the updated package. The host pins those reviewed bytes; the adapter uses the compiled default only when no replacement is selected. Invalid or changed replacements fail closed. Fact tables such as `devices.toml`, `objects.toml` and `protocol.toml` use this same path; no executable-relative or arbitrary-path loader is involved.

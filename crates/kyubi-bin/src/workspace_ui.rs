@@ -1100,7 +1100,7 @@ impl WorkspaceIo for Backend {
             self.business_delivery = None;
             self.business_preview_worker =
                 Some(start_probe("kyubi-business-preview", move || {
-                    crate::business_preview::openmaint(&config)
+                    crate::business_preview::preview(&config)
                 })?);
         }
         Ok(())

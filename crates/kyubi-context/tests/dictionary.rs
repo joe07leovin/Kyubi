@@ -248,6 +248,42 @@ fn naming_distinguishes_measure_and_sort_without_a_default_sort() {
 }
 
 #[test]
+fn controller_and_transmitter_without_sort_words_remain_unsure() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context");
+    let engine = kyubi_context::schema_pack::Catalog::load(&root.join("schema"), budget())
+        .unwrap()
+        .select(&kyubi_context::schema_pack::Selection {
+            packs: vec!["isa95".into()],
+            ..Default::default()
+        })
+        .unwrap()
+        .with_naming(
+            kyubi_context::naming_pack::Naming::load(
+                &root.join("naming"),
+                &["industrial".into(), "draft-013".into()],
+                budget(),
+            )
+            .unwrap(),
+        );
+    let schema = engine.mapping_schema().unwrap();
+    let d = sample();
+    let known = kyubi_context::mapping_prefill::Known::default();
+    let guesser = kyubi_context::mapping_prefill::Prefill::new(&d.ontology, &[], &known, &schema);
+    for name in [
+        "Plant_FIC-101",
+        "Plant_LT-201",
+        "Plant_TIC-301",
+        "Plant_PT-401",
+    ] {
+        let guess = guesser.guess(&[name], name, None, Default::default());
+        assert!(
+            guess.cells.get("signal_sort").is_none_or(String::is_empty),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn mapping_checks_conditions_alternatives_and_confirmed_sort_through_the_port() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("base.toml"), SAMPLE).unwrap();

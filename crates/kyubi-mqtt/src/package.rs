@@ -28,27 +28,44 @@ pub enum Format {
 pub fn compatibility(
     format: Format,
 ) -> Result<kyubi_core::adapter_versions::Compatibility, String> {
-    serde_json::from_str(match format {
-        Format::Json => include_str!("../../../connectors/native-mqtt/versions.json"),
-        Format::Sparkplug => {
-            include_str!("../../../connectors/native-mqtt/sparkplug-versions.json")
-        }
-    })
+    let key = match format {
+        Format::Json => "versions.json",
+        Format::Sparkplug => "sparkplug-versions.json",
+    };
+    kyubi_sink_process::data::json(
+        key,
+        match format {
+            Format::Json => include_str!("../../../connectors/native-mqtt/versions.json"),
+            Format::Sparkplug => {
+                include_str!("../../../connectors/native-mqtt/sparkplug-versions.json")
+            }
+        },
+    )
     .map_err(|_| "Invalid package version declarations".into())
 }
 /// The same policy is emitted into the reviewed manifest and captured by the server.
 pub fn policy() -> Result<DeliveryPolicy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-mqtt/delivery.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "delivery.toml",
+        include_str!("../../../connectors/native-mqtt/delivery.toml"),
+    )
     .map_err(|_| "Invalid delivery policy".into())
 }
 /// Adapter-owned settings, independent of host UI or protocol knowledge.
 pub fn declaration(format: Format) -> Result<SetupAdapter, String> {
-    toml::from_str(match format {
-        Format::Json => include_str!("../../../connectors/native-mqtt/json-setup.toml"),
-        Format::Sparkplug => include_str!("../../../connectors/native-mqtt/sparkplug-setup.toml"),
-    })
+    let key = match format {
+        Format::Json => "json-setup.toml",
+        Format::Sparkplug => "sparkplug-setup.toml",
+    };
+    kyubi_sink_process::data::toml(
+        key,
+        match format {
+            Format::Json => include_str!("../../../connectors/native-mqtt/json-setup.toml"),
+            Format::Sparkplug => {
+                include_str!("../../../connectors/native-mqtt/sparkplug-setup.toml")
+            }
+        },
+    )
     .map(|setup| compatibility(format).map(|v| v.setup(setup)))
     .map_err(|_| "Invalid setup declaration".to_owned())?
 }
@@ -70,8 +87,11 @@ pub fn manifest(
         },
         declaration(format)?,
         policy()?,
-        toml::from_str(include_str!("../../../connectors/native-mqtt/rating.toml"))
-            .map_err(|_| "Invalid rating")?,
+        kyubi_sink_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/native-mqtt/rating.toml"),
+        )
+        .map_err(|_| "Invalid rating")?,
         credentials()?,
         match format {
             Format::Json => vec!["mqtt".into()],
@@ -196,6 +216,7 @@ fn topic_maps(
     mappings: &[MappingRow],
     selection: &crate::selection::Selection,
     structured: bool,
+    layout: crate::layout::Layout,
 ) -> Result<(TopicMap, Vec<SparkplugPoint>), Error> {
     let mut topics = vec![];
     let mut points = vec![];
@@ -233,7 +254,11 @@ fn topic_maps(
         topics.push((channel, point));
     }
     Ok((
-        TopicMap::build(TopicTree::default(), topics).map_err(|_| Error::Protocol)?,
+        TopicMap::build(
+            TopicTree::with_layout(layout).map_err(Error::Detail)?,
+            topics,
+        )
+        .map_err(|_| Error::Protocol)?,
         points,
     ))
 }
@@ -297,10 +322,19 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             entries,
         });
         let selection = crate::selection::Selection::parse(&settings)?;
+        let layout = crate::layout::Layout::load(
+            settings
+                .values
+                .get("layout")
+                .map(String::as_str)
+                .unwrap_or("layout.toml"),
+        )
+        .map_err(Error::Detail)?;
         let (topics, points) = topic_maps(
             &mappings,
             &selection,
             matches!(self.format, Format::Sparkplug),
+            layout.clone(),
         )?;
         let transport = self.transport.take().ok_or(Error::Protocol)?;
         let config = PublisherConfig {
@@ -369,7 +403,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 let map = SparkplugMap::build(group, node, points).map_err(|_| Error::Protocol)?;
                 let mut publisher = SparkplugPublisher::open(
                     transport,
-                    SparkplugFace::new(log.clone(), map, None),
+                    SparkplugFace::new(log.clone(), map, None).with_layout(layout),
                     position,
                     log,
                     config,
@@ -481,15 +515,24 @@ struct CredentialMetadata {
     credentials: Vec<kyubi_core::credentials::CredentialDeclaration>,
 }
 fn credentials() -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
-    toml::from_str::<CredentialMetadata>(include_str!(
-        "../../../connectors/native-mqtt/credentials.toml"
-    ))
+    kyubi_sink_process::data::toml::<CredentialMetadata>(
+        "credentials.toml",
+        include_str!("../../../connectors/native-mqtt/credentials.toml"),
+    )
     .map(|metadata| metadata.credentials)
     .map_err(|_| "Invalid credential declaration".into())
 }
 
 /// Validate semantic connection settings without resolving secrets or contacting a destination.
 pub fn validate_settings(format: Format, settings: &SetupDraft) -> Result<(), Error> {
+    crate::layout::Layout::load(
+        settings
+            .values
+            .get("layout")
+            .map(String::as_str)
+            .unwrap_or("layout.toml"),
+    )
+    .map_err(Error::Detail)?;
     declaration(format)
         .map_err(|_| Error::Protocol)?
         .validate_draft_details(settings)
@@ -597,7 +640,8 @@ mod resolved_context_tests {
                 values: Default::default(),
             })
             .unwrap();
-        let (topics, points) = topic_maps(&[row], &selection, true).unwrap();
+        let (topics, points) =
+            topic_maps(&[row], &selection, true, crate::layout::Layout::default()).unwrap();
         assert_eq!(points.len(), 1);
         assert_eq!(
             topics.state(&channel.id()).unwrap().as_str(),

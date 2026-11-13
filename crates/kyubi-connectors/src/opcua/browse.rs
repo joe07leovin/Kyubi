@@ -66,6 +66,8 @@ impl ValueRank {
 /// One Variable found, with the channel suggested for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BrowsedVariable {
+    /// Exact optional source Description attribute.
+    pub comment: Option<String>,
     /// The node, in `nsu=` form.
     pub node: NodeAddress,
     /// Browse names from below the root down to the Variable.
@@ -438,20 +440,24 @@ async fn describe(
     skipped: &mut Vec<Skipped>,
 ) -> Result<Vec<BrowsedVariable>, BrowseError> {
     let mut typed = Vec::with_capacity(found.len());
+    let attributes = [
+        AttributeId::DataType,
+        AttributeId::ValueRank,
+        AttributeId::Description,
+    ];
     for batch in found.chunks(options.nodes_per_request.get()) {
         let request: Vec<ReadValueId> = batch
             .iter()
             .flat_map(|f| {
-                [
-                    read_value(f.node.clone(), AttributeId::DataType),
-                    read_value(f.node.clone(), AttributeId::ValueRank),
-                ]
+                attributes
+                    .iter()
+                    .map(move |attribute| read_value(f.node.clone(), *attribute))
             })
             .collect();
         let values = session
             .read(&request, TimestampsToReturn::Neither, Duration::ZERO)
             .await?;
-        for (found, pair) in batch.iter().zip(values.chunks(2)) {
+        for (found, pair) in batch.iter().zip(values.chunks(attributes.len())) {
             match pair {
                 [
                     DataValue {
@@ -462,7 +468,18 @@ async fn describe(
                         value: Some(Variant::Int32(rank)),
                         ..
                     },
-                ] => typed.push((found, (**data_type).clone(), ValueRank(*rank))),
+                    description,
+                ] => {
+                    let comment = match description {
+                        DataValue {
+                            value: Some(Variant::LocalizedText(text)),
+                            status,
+                            ..
+                        } if status.is_none_or(|s| !s.is_bad()) => text.text.value().clone(),
+                        _ => None,
+                    };
+                    typed.push((found, (**data_type).clone(), ValueRank(*rank), comment));
+                }
                 _ => {
                     let status = pair
                         .iter()
@@ -479,14 +496,14 @@ async fn describe(
     }
     let data_types: Vec<NodeId> = typed
         .iter()
-        .map(|(_, t, _)| t.clone())
+        .map(|(_, t, _, _)| t.clone())
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
     let names = data_type_names(session, &data_types, options).await?;
     let parent_types: Vec<NodeId> = typed
         .iter()
-        .filter_map(|(f, _, _)| f.parent_type.clone())
+        .filter_map(|(f, _, _, _)| f.parent_type.clone())
         .filter(|t| !is_plain_type(t))
         .collect::<HashSet<_>>()
         .into_iter()
@@ -498,12 +515,13 @@ async fn describe(
     }
     Ok(typed
         .into_iter()
-        .map(|(found, data_type, value_rank)| {
+        .map(|(found, data_type, value_rank, comment)| {
             let encoding = encodings
                 .get(&data_type)
                 .copied()
                 .unwrap_or(PayloadEncoding::Bytes);
             BrowsedVariable {
+                comment,
                 node: found.address.clone(),
                 path: found.path.clone(),
                 parent_type: found
@@ -813,6 +831,7 @@ mod tests {
 
     fn report() -> BrowseReport {
         let variable = |node: &str, path: &[&str], data_type: &str, encoding| BrowsedVariable {
+            comment: None,
             node: node.parse().unwrap(),
             path: path.iter().map(|s| (*s).to_owned()).collect(),
             parent_type: None,

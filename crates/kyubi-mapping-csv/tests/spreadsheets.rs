@@ -92,6 +92,7 @@ proptest! {
             .into_iter()
             .enumerate()
             .map(|(i, c)| RawMappingRow {
+slot_aliases: Default::default(),
                 row: i + 3,
                 device: format!("d{}", c[0]),
                 address: c[1].clone(),

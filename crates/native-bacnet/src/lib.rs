@@ -40,8 +40,11 @@ struct Objects {
     object_type: std::collections::BTreeMap<String, u32>,
 }
 impl Objects {
+    #[cfg(test)]
     fn parse(text: &str) -> Result<Self, SourceFailure> {
-        let table: Self = toml::from_str(text).map_err(config)?;
+        Self::validate(toml::from_str(text).map_err(config)?)
+    }
+    fn validate(table: Self) -> Result<Self, SourceFailure> {
         let mut codes = std::collections::BTreeSet::new();
         if table.public_reference.is_empty()
             || table.object_type.is_empty()
@@ -58,9 +61,13 @@ impl Objects {
     }
 }
 fn objects() -> Result<Objects, SourceFailure> {
-    Objects::parse(include_str!(
-        "../../../connectors/native-bacnet/objects.toml"
-    ))
+    Objects::validate(
+        kyubi_plant_source::document(
+            "objects.toml",
+            include_str!("../../../connectors/native-bacnet/objects.toml"),
+        )
+        .map_err(config)?,
+    )
 }
 /// Local BACnet/IP session. Only discovery and property read services are available.
 pub struct Peer {

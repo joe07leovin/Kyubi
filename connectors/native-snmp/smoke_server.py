@@ -16,8 +16,13 @@ if __name__=='__main__':
         directory=Path(directory);directory.chmod(0o755)
         config=directory/'snmpd.conf';config.write_text('agentAddress udp:161\nrocommunity fixture\nsysLocation loopback-fixture\n');config.chmod(0o644)
         HELPER['start'](SPEC['image'],owner,port,SPEC['internal_port'],['-f','-Lo','-C','-c','/fixture/snmpd.conf'],['--entrypoint','/usr/sbin/snmpd','-v',str(directory)+':/fixture:ro'])
-        # The native probe performs the actual correlated GET; readiness here is process liveness.
-        HELPER['wait'](lambda:'true' in HELPER['run'](['docker','inspect','--format','{{.State.Running}}',owner]))
+        # Wait for the configured UDP bind, not just a live container: the first
+        # native GET must not race daemon startup. The actual probe still checks the protocol.
+        def ready():
+            port_hex=format(int(SPEC['internal_port'].split('/')[0]), '04X')
+            sockets=HELPER['run'](['docker','exec',owner,'cat','/proc/net/udp'])
+            return any(line.split()[1].rsplit(':',1)[-1].upper()==port_hex for line in sockets.splitlines()[1:])
+        HELPER['wait'](ready)
         print('READY 127.0.0.1:'+port,flush=True)
         while True:
             time.sleep(HELPER['POLICY']['poll_seconds'])

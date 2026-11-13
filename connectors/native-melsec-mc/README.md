@@ -24,3 +24,5 @@ existing frames. Another family using the same 3E read format is one data row,
 not a Rust match arm; the unit example adds a hexadecimal X bit-device row.
 Invalid radix/range facts fail validation. This does not implement another SLMP
 framing variant or a write operation; only the existing read primitive is reused.
+
+Runtime configuration uses the standard reviewed package data path. To replace setup, policy, versions, rating or a protocol fact table, inventory its exact bytes and SHA-256 in `adapter.toml`, map the logical filename under `[data]`, and review/install the updated package. The host pins those reviewed bytes; the adapter uses the compiled default only when no replacement is selected. Invalid or changed replacements fail closed. Fact tables such as `devices.toml`, `objects.toml` and `protocol.toml` use this same path; no executable-relative or arbitrary-path loader is involved.

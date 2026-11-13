@@ -1,0 +1,67 @@
+id = "native-postgres"
+label = "Postgres"
+description = "Confirmed sealed evidence with stable log and position replay keys"
+actions = []
+
+[[fields]]
+id = "host"
+label = "Server host"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "127.0.0.1"
+
+[[fields]]
+id = "port"
+label = "Server port"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "5432"
+
+[[fields]]
+id = "database"
+label = "Database"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "kyubi"
+
+[[fields]]
+id = "table"
+label = "Evidence table"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "kyubi_evidence"
+
+[[fields]]
+id = "tls"
+label = "TLS"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "required"
+[fields.kind]
+type = "choice"
+options = [{value="required",label="Verified TLS"},{value="disabled",label="Explicit plaintext fixture"}]
+
+[[fields]]
+id = "username"
+label = "Username reference"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "env:KYUBI_DATABASE_USER"
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "env:KYUBI_DATABASE_PASSWORD"
+[fields.kind]
+type = "reference"

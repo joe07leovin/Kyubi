@@ -1,0 +1,581 @@
+//! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
+pub mod readable;
+use async_trait::async_trait;
+use kyubi_core::{Envelope, LogId, SeqId};
+use kyubi_sink_process::Error;
+pub use readable::Readable;
+
+/// Exact evidence under a stable log/position key. A conflicting value must fail.
+pub struct Row {
+    /// Full log identity, independent of the destination session.
+    pub log: String,
+    /// Unsigned sequence encoded without signed-database overflow.
+    pub position: String,
+    /// Lossless hexadecimal sealed-envelope bytes.
+    pub evidence: String,
+    /// Queryable companion fields under the same evidence key.
+    pub readable: Readable,
+}
+/// Encode binary evidence without protocol-specific interpretation.
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(output, "{byte:02x}");
+    }
+    output
+}
+/// The reviewed table is an unqualified ASCII identifier, never a SQL fragment.
+pub fn table(value: &str) -> Result<&str, Error> {
+    if value.is_empty()
+        || value.len() > 63
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        || value.as_bytes()[0].is_ascii_digit()
+    {
+        return Err(Error::Protocol);
+    }
+    Ok(value)
+}
+/// Small transaction port: implementations must compare replayed evidence exactly.
+#[async_trait]
+pub trait Database: Send {
+    /// Create the reviewed table if absent, preserving all existing rows.
+    async fn prepare(&mut self) -> Result<(), Error>;
+    /// Begin one transaction.
+    async fn begin(&mut self) -> Result<(), Error>;
+    /// Insert or verify an identical existing row, never overwrite conflicting evidence.
+    async fn put(&mut self, row: &Row) -> Result<(), Error>;
+    /// Return only after the database confirms commit.
+    async fn commit(&mut self) -> Result<(), Error>;
+    /// Abort failed work; a disconnected session must be discarded by its owner.
+    async fn rollback(&mut self);
+}
+/// Persist the batch in input order. A lost commit acknowledgement is safe to replay.
+pub async fn deliver(
+    database: &mut dyn Database,
+    log: &LogId,
+    envelopes: Vec<Envelope>,
+) -> Result<SeqId, Error> {
+    let through = envelopes.last().ok_or(Error::Protocol)?.id();
+    database.begin().await?;
+    for envelope in envelopes {
+        let row = Row {
+            log: log.genesis().to_string(),
+            position: envelope.id().get().to_string(),
+            evidence: hex(&envelope.to_bytes()),
+            readable: Readable::from_envelope(&envelope),
+        };
+        if let Err(error) = database.put(&row).await {
+            database.rollback().await;
+            return Err(error);
+        }
+    }
+    if let Err(error) = database.commit().await {
+        database.rollback().await;
+        return Err(error);
+    }
+    Ok(through)
+}
+
+/// Package-owned documents passed explicitly; no registry of adapter identities.
+pub struct Documents {
+    /// Form declaration.
+    pub setup: &'static str,
+    /// Delivery budgets.
+    pub delivery: &'static str,
+    /// Compatibility labels.
+    pub versions: &'static str,
+    /// Reference conditions.
+    pub rating: &'static str,
+    /// Package namespace.
+    pub namespace: &'static str,
+}
+impl Documents {
+    /// Decode delivery limits from the reviewed package.
+    pub fn delivery(&self) -> Result<kyubi_core::adapter_sink::DeliveryPolicy, String> {
+        kyubi_sink_process::data::toml("delivery.toml", self.delivery).map_err(|e| e.to_string())
+    }
+    /// Decode supported peer evidence and representations.
+    pub fn compatibility(&self) -> Result<kyubi_core::adapter_versions::Compatibility, String> {
+        kyubi_sink_process::data::toml("versions.toml", self.versions).map_err(|e| e.to_string())
+    }
+    /// Build the form using representation choices from compatibility data.
+    pub fn declaration(&self) -> Result<kyubi_core::connection_setup::SetupAdapter, String> {
+        Ok(self.compatibility()?.setup(
+            kyubi_sink_process::data::toml("setup.toml", self.setup).map_err(|e| e.to_string())?,
+        ))
+    }
+    /// Refuse unknown fields and representations before any connection.
+    pub fn validate(
+        &self,
+        settings: &kyubi_core::connection_setup::SetupDraft,
+    ) -> Result<(), Error> {
+        self.declaration()
+            .map_err(Error::Detail)?
+            .validate_draft_details(settings)
+            .map_err(Error::Detail)?;
+        self.compatibility()
+            .map_err(Error::Detail)?
+            .check_selection(settings)
+            .map_err(Error::Detail)
+    }
+    /// Build the shared native package manifest with only declared reference fields.
+    pub fn manifest(
+        &self,
+        path: String,
+        sha256: String,
+        bytes: u64,
+    ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
+        use kyubi_core::{
+            adapter::PackageFile,
+            connection_setup::SetupValueKind,
+            credentials::{CredentialDeclaration, CredentialPurpose},
+        };
+        let declaration = self.declaration()?;
+        let credentials = declaration
+            .fields
+            .iter()
+            .filter(|f| matches!(f.kind, SetupValueKind::Reference))
+            .map(|f| CredentialDeclaration {
+                field: f.id.clone(),
+                purpose: match f.id.as_str() {
+                    "username" => CredentialPurpose::Username,
+                    "token" => CredentialPurpose::Token,
+                    _ => CredentialPurpose::Password,
+                },
+                value_max_bytes: f.max_bytes,
+            })
+            .collect();
+        kyubi_sink_process::package::manifest(
+            kyubi_sink_process::package::NativeArtifact {
+                file: PackageFile {
+                    path,
+                    sha256,
+                    bytes,
+                },
+                version: env!("CARGO_PKG_VERSION").into(),
+            },
+            declaration,
+            self.delivery()?,
+            kyubi_sink_process::data::toml("rating.toml", self.rating)
+                .map_err(|e| e.to_string())?,
+            credentials,
+            vec![self.namespace.into()],
+            self.compatibility()?,
+        )
+    }
+}
+/// Safe fixed protocol failure: driver diagnostics may contain credentials or evidence.
+pub fn failure<E>(_: E) -> Error {
+    Error::Protocol
+}
+/// Extract one explicitly resolved secret, never persist or log its value.
+pub fn credential<'a>(
+    values: &'a kyubi_core::credentials::CredentialValues,
+    name: &str,
+) -> Result<&'a str, Error> {
+    values.get(name).map(|v| v.expose()).ok_or(Error::Protocol)
+}
+/// Database transport opening and peer evidence belong to the driver.
+#[async_trait]
+pub trait Connect: Database + Sized + 'static {
+    /// Establish authenticated session and return actual peer version evidence.
+    async fn connect(
+        settings: &kyubi_core::connection_setup::SetupDraft,
+        credentials: &kyubi_core::credentials::CredentialValues,
+    ) -> Result<(Self, String), Error>;
+}
+/// Shared SQL sink session; no dialect, protocol or driver dispatch.
+pub struct Sql<D> {
+    /// Package metadata, injected by the concrete package.
+    pub documents: &'static Documents,
+    database: Option<D>,
+    log: Option<LogId>,
+    peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
+}
+impl<D> Sql<D> {
+    /// Construct an unopened package session.
+    pub fn new(documents: &'static Documents) -> Self {
+        Self {
+            documents,
+            database: None,
+            log: None,
+            peers: Vec::new(),
+        }
+    }
+}
+#[async_trait]
+impl<D: Connect> kyubi_sink_process::server::Backend for Sql<D> {
+    fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
+        self.peers.clone()
+    }
+    async fn validate(
+        &mut self,
+        settings: kyubi_core::connection_setup::SetupDraft,
+    ) -> Result<(), Error> {
+        self.documents.validate(&settings)?;
+        table(settings.values.get("table").ok_or(Error::Protocol)?)?;
+        Ok(())
+    }
+    async fn open(
+        &mut self,
+        log: LogId,
+        settings: kyubi_core::connection_setup::SetupDraft,
+        _: Vec<kyubi_core::adapter_sink::MappingRow>,
+        credentials: kyubi_core::credentials::CredentialValues,
+    ) -> Result<(), Error> {
+        self.validate(settings.clone()).await?;
+        let (mut database, version) = D::connect(&settings, &credentials).await?;
+        let compatibility = self.documents.compatibility().map_err(Error::Detail)?;
+        self.peers = compatibility
+            .speaks
+            .iter()
+            .map(|rule| kyubi_core::adapter_versions::PeerVersion {
+                label: rule.label.clone(),
+                version: Some(version.clone()),
+            })
+            .collect();
+        compatibility
+            .check_peer(&self.peers)
+            .map_err(Error::Detail)?;
+        database.prepare().await?;
+        self.database = Some(database);
+        self.log = Some(log);
+        Ok(())
+    }
+    async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
+        let result = deliver(
+            self.database.as_mut().ok_or(Error::Io)?,
+            self.log.as_ref().ok_or(Error::Protocol)?,
+            envelopes,
+        )
+        .await;
+        if result.is_err() {
+            self.database = None;
+        }
+        result
+    }
+    async fn close(&mut self) -> Result<(), Error> {
+        self.database = None;
+        self.log = None;
+        Ok(())
+    }
+}
+
+/// Shared installed-process fixture lifecycle; transport simulators are package-owned.
+#[cfg(feature = "test-support")]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+pub mod qualification {
+    use super::*;
+    use kyubi_core::{
+        adapter_sink::DeliveryPolicy,
+        credentials::{CredentialValues, SecretValue},
+    };
+    use kyubi_sink_process::{
+        Delivery, DeliveryFactory, Host,
+        conformance::{self, Fixture, RecordedDelivery},
+    };
+    use std::{
+        io::{BufRead, BufReader},
+        path::{Path, PathBuf},
+        process::{Child, Command, Stdio},
+        sync::{Arc, Mutex},
+    };
+    /// Real installed host and independently recorded remote receipts.
+    pub struct Installed {
+        package: conformance::InstalledFixture,
+        host: Host,
+        directory: tempfile::TempDir,
+        child: Mutex<Child>,
+        confirmed: Arc<Mutex<Vec<SeqId>>>,
+        policy: DeliveryPolicy,
+    }
+    impl Installed {
+        /// Start an owned loopback protocol server and install the native artifact.
+        pub fn new(
+            binary: &Path,
+            simulator: &Path,
+            documents: &'static Documents,
+            manifest: impl Fn(
+                String,
+                String,
+                u64,
+            ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
+            version: Option<&str>,
+        ) -> Arc<Self> {
+            let directory = tempfile::tempdir().unwrap();
+            let control = directory.path().join("control");
+            std::fs::write(&control, "ready").unwrap();
+            let mut command = Command::new(
+                std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap_or_else(|| "python3".into()),
+            );
+            command
+                .env("KYUBI_FIXTURE_TOKEN", "PRIVATE-CREDENTIAL-CANARY")
+                .arg(simulator)
+                .arg("0")
+                .arg(directory.path().join("receipts.jsonl"))
+                .arg(&control);
+            if let Some(version) = version {
+                command.arg(version);
+            }
+            let mut child = command
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .unwrap();
+            let mut ready = String::new();
+            BufReader::new(child.stdout.take().unwrap())
+                .read_line(&mut ready)
+                .unwrap();
+            let endpoint = ready
+                .trim()
+                .strip_prefix("READY ")
+                .expect("simulator readiness");
+            let (host, port) = endpoint.rsplit_once(':').unwrap();
+            let package = conformance::install_native(directory.path(), binary, manifest).unwrap();
+            let mut settings = package.package.manifest.setup.initial_draft().unwrap();
+            if settings.values.contains_key("host") {
+                settings.values.insert("host".into(), host.into());
+                settings.values.insert("port".into(), port.into());
+                settings.values.insert("tls".into(), "disabled".into());
+            } else {
+                settings.values.insert(
+                    "endpoint".into(),
+                    format!(
+                        "http://{endpoint}/{}",
+                        settings.values["endpoint"]
+                            .split_once("://")
+                            .and_then(|(_, rest)| rest.split_once('/'))
+                            .map(|(_, path)| path)
+                            .unwrap_or_default()
+                    ),
+                );
+            }
+            let mut credentials = CredentialValues::new();
+            for field in &package.package.manifest.credentials {
+                credentials.insert(
+                    field.field.clone(),
+                    SecretValue::new(
+                        if field.field == "username" {
+                            "fixture"
+                        } else {
+                            "PRIVATE-CREDENTIAL-CANARY"
+                        }
+                        .into(),
+                        field.value_max_bytes,
+                    )
+                    .unwrap(),
+                );
+            }
+            let host = conformance::installed_host(&package, settings, credentials).unwrap();
+            Arc::new(Self {
+                package,
+                host,
+                directory,
+                child: Mutex::new(child),
+                confirmed: Arc::default(),
+                policy: documents.delivery().unwrap(),
+            })
+        }
+        /// Independent remote rows, not local delivery acknowledgements.
+        pub fn rows(&self) -> Vec<serde_json::Value> {
+            let path = self.directory.path().join("receipts.jsonl");
+            if !path.exists() {
+                return vec![];
+            }
+            std::fs::read_to_string(path)
+                .unwrap()
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect()
+        }
+        /// Remote fault control: ready, blocked, or commit with a lost acknowledgement.
+        pub fn control(&self, mode: &str) {
+            std::fs::write(self.directory.path().join("control"), mode).unwrap();
+        }
+        /// Owned receipt path for independent inspection.
+        pub fn receipts(&self) -> PathBuf {
+            self.directory.path().join("receipts.jsonl")
+        }
+    }
+    impl Drop for Installed {
+        fn drop(&mut self) {
+            let child = self.child.get_mut().unwrap();
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+    #[async_trait]
+    impl DeliveryFactory for Installed {
+        async fn open(&self, log: &LogId) -> Result<Box<dyn Delivery>, Error> {
+            Ok(Box::new(RecordedDelivery::new(
+                self.host.open(log).await?,
+                self.policy.clone(),
+                self.confirmed.clone(),
+            )))
+        }
+    }
+    impl Fixture for Installed {
+        fn installation(&self) -> Option<&conformance::InstalledFixture> {
+            Some(&self.package)
+        }
+        fn policy(&self) -> DeliveryPolicy {
+            self.policy.clone()
+        }
+        fn available(&self, available: bool) {
+            self.control(if available { "ready" } else { "blocked" });
+        }
+        fn confirmed(&self) -> Vec<SeqId> {
+            self.confirmed.lock().unwrap().clone()
+        }
+        fn directory(&self) -> &Path {
+            self.directory.path()
+        }
+    }
+    /// Keep an unavailable remote from confirming or storing any batch.
+    pub async fn blocked(fixture: Arc<Installed>) {
+        let log = kyubi_core::testing::sample_log();
+        let bytes = kyubi_core::testing::sealed_chain(&log, 4)
+            .iter()
+            .map(Envelope::to_bytes)
+            .collect();
+        fixture.control("blocked");
+        let mut session = fixture.open(&log).await.unwrap();
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(80), session.deliver(bytes))
+                .await
+                .is_err()
+        );
+        assert!(fixture.rows().is_empty());
+        drop(session);
+    }
+    /// No WAL storage requirement: replay, lost confirmation, ordering, and independent receipts.
+    pub async fn replay(fixture: Arc<Installed>) {
+        let log = kyubi_core::testing::sample_log();
+        let envelopes = kyubi_core::testing::sealed_chain(&log, 4);
+        let bytes: Vec<_> = envelopes.iter().map(Envelope::to_bytes).collect();
+        fixture.control("drop-ack");
+        let mut session = fixture.open(&log).await.unwrap();
+        assert!(session.deliver(bytes.clone()).await.is_err());
+        let _ = session.close().await;
+        fixture.control("ready");
+        for _ in 0..2 {
+            let mut session = fixture.open(&log).await.unwrap();
+            assert_eq!(session.deliver(bytes.clone()).await.unwrap().get(), 4);
+            session.close().await.unwrap();
+        }
+        let rows = fixture.rows();
+        assert_eq!(rows.len(), 4);
+        for (i, row) in rows.iter().enumerate() {
+            assert_eq!(row["sequence"].as_u64(), Some(i as u64 + 1));
+            assert_eq!(
+                row["evidence"].as_str(),
+                Some(hex(&envelopes[i].to_bytes()).as_str())
+            );
+        }
+        conformance::assert_private(fixture.directory());
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    #[derive(Default)]
+    struct Transaction {
+        events: Vec<&'static str>,
+        rows: Vec<(String, String, String)>,
+        fail_put: bool,
+        fail_commit: bool,
+    }
+    #[async_trait]
+    impl Database for Transaction {
+        async fn prepare(&mut self) -> Result<(), Error> {
+            Ok(())
+        }
+        async fn begin(&mut self) -> Result<(), Error> {
+            self.events.push("begin");
+            Ok(())
+        }
+        async fn put(&mut self, row: &Row) -> Result<(), Error> {
+            self.events.push("put");
+            if self.fail_put {
+                return Err(Error::Io);
+            }
+            self.rows
+                .push((row.log.clone(), row.position.clone(), row.evidence.clone()));
+            Ok(())
+        }
+        async fn commit(&mut self) -> Result<(), Error> {
+            self.events.push("commit");
+            if self.fail_commit {
+                Err(Error::Io)
+            } else {
+                Ok(())
+            }
+        }
+        async fn rollback(&mut self) {
+            self.events.push("rollback");
+        }
+    }
+    #[test]
+    fn identifiers_cannot_be_sql_fragments() {
+        for value in ["", "1table", "a;DROP TABLE b", "a.b", "a'", "é"] {
+            assert!(table(value).is_err());
+        }
+        assert!(table("evidence_1").is_ok());
+        assert!(table(&"a".repeat(64)).is_err());
+    }
+    #[tokio::test]
+    async fn ordered_rows_keep_stable_keys_across_sessions() {
+        let log = kyubi_core::testing::sample_log();
+        let records = kyubi_core::testing::sealed_chain(&log, 3);
+        let mut first = Transaction::default();
+        let mut second = Transaction::default();
+        assert_eq!(
+            deliver(&mut first, &log, records.clone())
+                .await
+                .unwrap()
+                .get(),
+            3
+        );
+        deliver(&mut second, &log, records).await.unwrap();
+        assert_eq!(first.rows, second.rows);
+        assert_eq!(first.events, vec!["begin", "put", "put", "put", "commit"]);
+        assert_eq!(first.rows[0].0, log.genesis().to_string());
+        assert_eq!(
+            first.rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(),
+            ["1", "2", "3"]
+        );
+    }
+    #[tokio::test]
+    async fn insert_failure_rolls_back_without_commit() {
+        let mut db = Transaction {
+            fail_put: true,
+            ..Default::default()
+        };
+        let log = kyubi_core::testing::sample_log();
+        assert!(
+            deliver(&mut db, &log, kyubi_core::testing::sealed_chain(&log, 2))
+                .await
+                .is_err()
+        );
+        assert_eq!(db.events, vec!["begin", "put", "rollback"]);
+    }
+    #[tokio::test]
+    async fn uncertain_commit_does_not_acknowledge() {
+        let mut db = Transaction {
+            fail_commit: true,
+            ..Default::default()
+        };
+        let log = kyubi_core::testing::sample_log();
+        assert!(
+            deliver(&mut db, &log, kyubi_core::testing::sealed_chain(&log, 1))
+                .await
+                .is_err()
+        );
+        assert_eq!(db.events, vec!["begin", "put", "commit", "rollback"]);
+    }
+}

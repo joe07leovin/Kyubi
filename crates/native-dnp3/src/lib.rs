@@ -65,8 +65,11 @@ pub(crate) struct Objects {
     pub object: Vec<Object>,
 }
 impl Objects {
+    #[cfg(test)]
     fn parse(text: &str) -> Result<Self, SourceFailure> {
-        let table: Self = toml::from_str(text).map_err(config)?;
+        Self::validate(toml::from_str(text).map_err(config)?)
+    }
+    fn validate(table: Self) -> Result<Self, SourceFailure> {
         let mut keys = std::collections::BTreeSet::new();
         if table.public_reference.is_empty() || table.object.is_empty() {
             return Err(SourceFailure::Configuration);
@@ -97,7 +100,13 @@ impl Objects {
     }
 }
 pub(crate) fn object_table() -> Result<Objects, SourceFailure> {
-    Objects::parse(include_str!("../../../connectors/native-dnp3/objects.toml"))
+    Objects::validate(
+        kyubi_plant_source::document(
+            "objects.toml",
+            include_str!("../../../connectors/native-dnp3/objects.toml"),
+        )
+        .map_err(config)?,
+    )
 }
 fn point(value: &str) -> Result<(), SourceFailure> {
     let (kind, index) = value.split_once(':').ok_or(SourceFailure::Configuration)?;
@@ -258,7 +267,8 @@ impl Driver for Peer {
         if !c.is_empty() {
             return Err(SourceFailure::Configuration);
         }
-        let link: Link = toml::from_str(DOCUMENTS.policy).map_err(config)?;
+        let link: Link =
+            kyubi_plant_source::document("policy.toml", DOCUMENTS.policy).map_err(config)?;
         let mut peer = Self {
             stream: kyubi_plant_source::tcp(&s.values["endpoint"], &policy().map_err(config)?)
                 .await?,

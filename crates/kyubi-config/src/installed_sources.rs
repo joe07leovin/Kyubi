@@ -17,6 +17,8 @@ pub const DEFAULTS: &str = include_str!("../../../config/source-process-defaults
 
 /// One verified process launch; composition converts it into process infrastructure's spec.
 pub struct Launch {
+    /// Authenticated text overrides for this exact package.
+    pub data_environment: BTreeMap<OsString, OsString>,
     /// Runtime configuration captured for ownership/provenance, absent for native entries.
     pub runtime: Option<RuntimeProfile>,
     /// Pinned package metadata.
@@ -32,6 +34,8 @@ pub struct Launch {
 /// Verified invocation of one package capability; no live source is fabricated
 /// for setup, browsing or history resolution.
 pub struct PackageLaunch {
+    /// Authenticated text overrides for this exact package.
+    pub data_environment: BTreeMap<OsString, OsString>,
     /// Immutable package receipt whose files were reverified.
     pub package: InstalledAdapter,
     /// Absolute native artifact or pinned runtime executable.
@@ -70,6 +74,7 @@ pub fn resolve_instance(
         &instance.policy,
     )?;
     Ok(PackageLaunch {
+        data_environment: data_environment(&package, &artifact)?,
         package,
         executable,
         arguments,
@@ -245,6 +250,7 @@ pub fn resolve_all(
                 .transpose()?;
             let (executable, argv) = invocation(package, artifact, runtime, &connection.policy)?;
             Ok(Launch {
+                data_environment: data_environment(package, artifact)?,
                 runtime: connection
                     .runtime
                     .as_ref()
@@ -279,6 +285,87 @@ pub fn environment(temporary: &Path) -> Result<BTreeMap<OsString, OsString>, Str
         .into_iter()
         .map(|key| (key.into(), temporary.as_os_str().to_owned()))
         .collect())
+}
+
+/// Build the child envelope exclusively from the already verified inventory.
+pub fn data_environment(
+    package: &InstalledAdapter,
+    artifact: &Path,
+) -> Result<BTreeMap<OsString, OsString>, String> {
+    let mut environment = BTreeMap::new();
+    if package.manifest.data.is_empty() {
+        return Ok(environment);
+    }
+    let mut root = artifact.to_owned();
+    for _ in Path::new(package.manifest.entry.artifact()).components() {
+        root.pop();
+    }
+    let mut files = BTreeMap::new();
+    for (key, path) in &package.manifest.data {
+        let file = package
+            .manifest
+            .files
+            .iter()
+            .find(|f| &f.path == path)
+            .ok_or("Runtime data file missing from inventory")?;
+        files.insert(
+            key,
+            kyubi_fs::PinnedText {
+                path: root.join(path),
+                sha256: file.sha256.clone(),
+                bytes: NonZeroUsize::new(
+                    usize::try_from(file.bytes).map_err(|_| "Runtime data size overflow")?,
+                )
+                .ok_or("Empty runtime document")?,
+            },
+        );
+    }
+    environment.insert(
+        kyubi_fs::TEXT_PINS_ENV.into(),
+        serde_json::to_string(&files)
+            .map_err(|_| "Cannot encode runtime data pins")?
+            .into(),
+    );
+    Ok(environment)
+}
+
+/// Select one document declared by active packages, refusing conflicting choices.
+/// Uses the same inventory verification and pinned file read as child profiles.
+pub fn selected_document(
+    state: &Path,
+    sources: &InstalledSources,
+    limits: PackageLimits,
+    key: &str,
+) -> Result<Option<String>, String> {
+    let packages = crate::packages::DirectoryPackages::in_state(state, limits)?.artifacts()?;
+    let mut chosen: Option<kyubi_fs::PinnedText> = None;
+    for (package, artifact) in packages {
+        if !sources
+            .connections
+            .iter()
+            .any(|c| c.enabled && c.digest == package.digest)
+        {
+            continue;
+        }
+        let pins = data_environment(&package, &artifact)?;
+        let Some(encoded) = pins.get(std::ffi::OsStr::new(kyubi_fs::TEXT_PINS_ENV)) else {
+            continue;
+        };
+        let pins: BTreeMap<String, kyubi_fs::PinnedText> =
+            serde_json::from_str(encoded.to_str().ok_or("Invalid runtime document pins")?)
+                .map_err(|_| "Invalid runtime document pins")?;
+        if let Some(pin) = pins.get(key) {
+            if chosen.as_ref().is_some_and(|old| old.sha256 != pin.sha256) {
+                return Err(format!(
+                    "Active packages disagree on runtime document {key}; select one consistent layout"
+                ));
+            }
+            chosen = Some(pin.clone());
+        }
+    }
+    chosen
+        .map(|p| p.read().map_err(|e| format!("Runtime document {key}: {e}")))
+        .transpose()
 }
 
 #[cfg(test)]
@@ -362,7 +449,7 @@ mod tests {
                 "files":[{"path":"source","sha256":"22".repeat(32),"bytes":1}]
             }
         })).unwrap();
-        let candidate = SourceCandidate {
+        let mut candidate = SourceCandidate {
             version: 1,
             expected: "opening-head".into(),
             runtimes: vec![],
@@ -457,6 +544,33 @@ mod tests {
         package.manifest.setup.fields[0].kind = kyubi_core::connection_setup::SetupValueKind::Text;
         package.manifest.contract = "business-v1".into();
         assert!(review("exact candidate", "opening-head", &package).is_err());
+        package.manifest.resources = kyubi_core::adapter::ResourceKind::Business;
+        package.manifest.setup.actions.clear();
+        package.manifest.capabilities = vec![kyubi_core::adapter::ReadCapability::BusinessPages];
+        candidate.connections[0].resource = kyubi_core::adapter::ResourceKind::Business;
+        let check = |candidate: &SourceCandidate, package: &InstalledAdapter| {
+            kyubi_integration::sources::review(
+                candidate,
+                "business candidate",
+                "opening-head",
+                std::slice::from_ref(package),
+                admission,
+            )
+        };
+        assert!(
+            check(&candidate, &package).is_err(),
+            "Business cannot select signal channels"
+        );
+        candidate.connections[0].channels.clear();
+        assert!(
+            check(&candidate, &package).is_ok(),
+            "Business pages use the normal configuration review"
+        );
+        package.manifest.capabilities.clear();
+        assert!(
+            check(&candidate, &package).is_err(),
+            "Business page capability is required"
+        );
     }
 
     #[test]

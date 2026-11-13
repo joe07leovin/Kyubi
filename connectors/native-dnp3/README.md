@@ -29,3 +29,5 @@ flagged scalar family/variation is a data row; the extension test uses a flagged
 A data row cannot add a new wire primitive, qualifier, security mode or control
 operation. Those remain explicit capabilities, and unsupported frames still fail.
 No new equipment or real outstation qualification is claimed by moving these facts.
+
+Runtime configuration uses the standard reviewed package data path. To replace setup, policy, versions, rating or a protocol fact table, inventory its exact bytes and SHA-256 in `adapter.toml`, map the logical filename under `[data]`, and review/install the updated package. The host pins those reviewed bytes; the adapter uses the compiled default only when no replacement is selected. Invalid or changed replacements fail closed. Fact tables such as `devices.toml`, `objects.toml` and `protocol.toml` use this same path; no executable-relative or arbitrary-path loader is involved.

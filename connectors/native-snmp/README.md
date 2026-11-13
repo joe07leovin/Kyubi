@@ -24,3 +24,5 @@ version evidence all use those facts; there is no version integer/name in the
 Rust implementation. The shipped and qualified profile remains v2c. Only the
 existing community message format is implemented; selecting USM/v3 is refused,
 not made to work by relabelling a packet. MIB/OID selection remains setup data.
+
+Runtime configuration uses the standard reviewed package data path. To replace setup, policy, versions, rating or a protocol fact table, inventory its exact bytes and SHA-256 in `adapter.toml`, map the logical filename under `[data]`, and review/install the updated package. The host pins those reviewed bytes; the adapter uses the compiled default only when no replacement is selected. Invalid or changed replacements fail closed. Fact tables such as `devices.toml`, `objects.toml` and `protocol.toml` use this same path; no executable-relative or arbitrary-path loader is involved.

@@ -281,11 +281,3 @@ value = "alarm"
 field = "signal_sort"
 words = ["sts", "status"]
 value = "state"
-[[words]]
-field = "signal_sort"
-source_pattern = '^[^/]+_[a-z]+IC-[0-9]+$'
-value = "setpoint"
-[[words]]
-field = "signal_sort"
-source_pattern = '^[^/]+_[a-z]+T-[0-9]+$'
-value = "reading"

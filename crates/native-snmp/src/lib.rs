@@ -44,8 +44,11 @@ struct Protocol {
     security: String,
 }
 impl Protocol {
+    #[cfg(test)]
     fn parse(text: &str) -> Result<Self, SourceFailure> {
-        let profile: Self = toml::from_str(text).map_err(config)?;
+        Self::validate(toml::from_str(text).map_err(config)?)
+    }
+    fn validate(profile: Self) -> Result<Self, SourceFailure> {
         if profile.public_reference.is_empty()
             || profile.name.is_empty()
             || profile.wire_version < 0
@@ -59,9 +62,13 @@ impl Protocol {
     }
 }
 fn protocol() -> Result<Protocol, SourceFailure> {
-    Protocol::parse(include_str!(
-        "../../../connectors/native-snmp/protocol.toml"
-    ))
+    Protocol::validate(
+        kyubi_plant_source::document(
+            "protocol.toml",
+            include_str!("../../../connectors/native-snmp/protocol.toml"),
+        )
+        .map_err(config)?,
+    )
 }
 /// SNMP v2c read-only UDP session. No SET, v1 trap, or v3 operation exists.
 pub struct Peer {

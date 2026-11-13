@@ -52,8 +52,11 @@ struct Devices {
     device: std::collections::BTreeMap<String, Device>,
 }
 impl Devices {
+    #[cfg(test)]
     fn parse(text: &str) -> Result<Self, SourceFailure> {
-        let table: Self = toml::from_str(text).map_err(config)?;
+        Self::validate(toml::from_str(text).map_err(config)?)
+    }
+    fn validate(table: Self) -> Result<Self, SourceFailure> {
         if table.public_reference.is_empty()
             || table.device.is_empty()
             || table.device.iter().any(|(name, d)| {
@@ -80,9 +83,13 @@ impl Devices {
     }
 }
 fn devices() -> Result<Devices, SourceFailure> {
-    Devices::parse(include_str!(
-        "../../../connectors/native-melsec-mc/devices.toml"
-    ))
+    Devices::validate(
+        kyubi_plant_source::document(
+            "devices.toml",
+            include_str!("../../../connectors/native-melsec-mc/devices.toml"),
+        )
+        .map_err(config)?,
+    )
 }
 fn point(address: &str) -> Result<(u8, u32, bool), SourceFailure> {
     devices()?.point(address)
@@ -92,7 +99,8 @@ fn request(address: &str) -> Result<Vec<u8>, SourceFailure> {
 }
 fn request_with(devices: &Devices, address: &str) -> Result<Vec<u8>, SourceFailure> {
     let (code, offset, bit) = devices.point(address)?;
-    let settings: McPolicy = toml::from_str(DOCUMENTS.policy).map_err(config)?;
+    let settings: McPolicy =
+        kyubi_plant_source::document("policy.toml", DOCUMENTS.policy).map_err(config)?;
     let mut data = settings.monitor_ticks.to_le_bytes().to_vec();
     data.extend(0x0401u16.to_le_bytes());
     data.extend(u16::from(bit).to_le_bytes());

@@ -21,6 +21,8 @@ thiserror.workspace = true
 proptest = { workspace = true, optional = true }
 
 [dev-dependencies]
+syn = { version = "2", features = ["full", "visit"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
 cargo_metadata.workspace = true
 regex.workspace = true
 proptest.workspace = true

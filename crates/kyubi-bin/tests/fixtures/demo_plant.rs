@@ -140,6 +140,7 @@ pub fn browse() -> anyhow::Result<(BrowseSnapshot, HashMap<String, EngineeringPr
             );
         }
         variables.push(BrowseVariable {
+            names: None,
             node,
             path: tag.path.iter().map(|s| (*s).to_owned()).collect(),
             parent_type: tag.parent_type.map(str::to_owned),

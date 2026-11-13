@@ -86,6 +86,38 @@ pub fn validate(
         if package.manifest.resources != connection.resource {
             return Err("Connection resource does not match its pinned package".into());
         }
+        if connection.resource == ResourceKind::Business {
+            if package.manifest.contract != "business-v1"
+                || !package
+                    .manifest
+                    .capabilities
+                    .contains(&ReadCapability::BusinessPages)
+                || !connection.channels.is_empty()
+            {
+                return Err("Business connections require the business page contract, not selected signal channels".into());
+            }
+            package
+                .manifest
+                .setup
+                .validate_draft_details(&connection.settings)?;
+            continue;
+        }
+        if connection.resource == ResourceKind::Names {
+            if package.manifest.contract != "source-v3"
+                || package.manifest.capabilities != [ReadCapability::Browse]
+                || !connection.channels.is_empty()
+            {
+                return Err(
+                    "Names readers only browse supplied documents; collection is not allowed"
+                        .into(),
+                );
+            }
+            package
+                .manifest
+                .setup
+                .validate_draft_details(&connection.settings)?;
+            continue;
+        }
         if connection.resource == ResourceKind::Sink {
             if package.manifest.contract != kyubi_core::adapter_sink::CONTRACT
                 || !connection.channels.is_empty()

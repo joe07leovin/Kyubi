@@ -394,6 +394,8 @@ pub enum SourceFailure {
     Unsupported,
     /// Adapter settings need correction.
     Configuration,
+    /// Supplied engineering document is malformed or has an unrecognized layout.
+    MalformedDocument,
     /// Endpoint cannot currently be reached.
     Unreachable,
     /// Endpoint owner has not authorized this identity.
@@ -413,6 +415,7 @@ impl SourceFailure {
         Self::Budget,
         Self::Unsupported,
         Self::Configuration,
+        Self::MalformedDocument,
         Self::Unreachable,
         Self::Authentication,
         Self::TrustRequired,

@@ -1,5 +1,5 @@
 # 019 — Context: the dictionary as data, and the sort of a signal
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT 2a3a3b, whole item. What a kind of machine is and has stops being one built-in file
@@ -44,15 +44,43 @@ Check (rules.md env vars; no Docker needed):
   see the new hint; add a contradicting one, see it refused; see a setpoint told from a reading
 
 ## Result
-Commit: `task-019-dictionary-packs` (this task's commit).
-Changed: selected, bounded TOML dictionary packs use pack_files discovery; sample and DRAFT packs replace runtime JSON projections; no selection means no hints and selected errors never fall back. Removed the obsolete JSON-schema dependency; the old JSON remains a legacy test capture only.
-Changed: one data-word sentence grammar compiles inheritance, parts, required/usual/allowed/forbidden expectations, sorted quantities, alternatives and conditions; additive layers reject contradictions/cycles with both statements and file origins.
-Changed: neutral ContextResolver expectations and independent sure/unsure kind/measure/sort; mapping checks respect company column bindings and confirmed sort. Schema/naming data adds signal_sort without a default guess. Peer-version refusal ranges now use plain words.
-Bench: regenerated baseline/gaps; study sort shipped/draft 1013 right / 6 wrong / 89 unsure; held-out sort 77 / 78 / 319; empty 0 right in both roles. Every pre-existing field/profile/role retains or improves right and does not increase wrong versus 3d3f9ad; held-out evidence remains count-only.
-Check output: pinned Windows preflight; fmt --check PASS; workspace all-targets Clippy -D warnings PASS, plus final affected context/xlsx/mqtt and CLI-test Clippy PASS. CARGO_INCREMENTAL=0, CARGO_BUILD_JOBS=2, explicit Python313, KYUBI_SKIP_DOCKER_TESTS=1.
-Check output: requested context/context-bench/core/bin/mapping-xlsx/mapping-csv/mqtt suites PASS after scoped fixes; adapter_agnostic PASS; 9 focused dictionary and 2 normal-CLI regressions PASS; final baseline reproduction PASS. Old cell captures remain byte-identical with only the added column projected out; full current CSV/XLSX rows including sort round-trip.
-Check output: exact tutorial blocks run in Windows PowerShell: company flow hint appears; contradictory file is refused with both sources; SP/PV sort each 1 right, absent word 1 unsure, quantity unchanged. Draft/empty CLI score output also verified. Logs: `%TEMP%/kyubi-019-*.log` (initial failures retained, final scoped logs document resolution).
-Tutorial: `docs/tutorials/019-dictionary.md`; uses disposable configuration and synthetic sets in testdata/dictionary; no PLC, Docker or live state needed.
-Problems: Linux was not run. Ask proposals, rehearsal, edition locking/signatures and operator editing are future milestones, not claimed here. No adapters, tasks/lanes, owner WANT/rules, data, WAL state or local-demo script changed.
+Commit: `task-019-dictionary-r1` (this review-fix commit; original implementation remains `task-019-dictionary-packs`).
+Changed: removed both signal_sort source_pattern rules from the shipped industrial pack; scanned every shipped/draft naming pack and found no remaining sort-by-pattern rule. Sort still comes only from whole revealing words.
+Regression: controller/transmitter names Plant_FIC-101, Plant_LT-201, Plant_TIC-301 and Plant_PT-401 stay unsure with shipped plus draft naming packs.
+Baseline: regenerated context/bench/baseline.json and gaps.txt using the existing baseline command in disposable generated state; every non-sort field/profile/role is unchanged.
+Counts (right / wrong / unsure): shipped and draft study sort 815 / 6 / 287; unseen 77 / 78 / 319. Empty stays 0 / 0 / 1108 study and 0 / 0 / 474 unseen.
+Remaining limitation: unseen wrong (78) is still higher than study wrong (6). With all sort patterns absent, those remaining decisions come from the unchanged whole-word rules, whose meaning does not generalize reliably across naming styles. Unseen tags were not inspected and packs were not tuned to them.
+Checks: pinned Windows preflight, fmt --check and affected context/context-bench all-target Clippy -D warnings PASS; both crate suites PASS; targeted no-sort-word regression PASS. Logs: %TEMP%/kyubi-019-r1-*.log.
+Tutorial: existing docs/tutorials/019-dictionary.md still describes SP/PV/unsure correctly; this correction adds no new operator workflow. No 020 business code, protected state, owner scripts or other fields changed.
 
 ## Review
+Verdict: REDO (r1). Commit 0bea7c7. Run here: fmt, workspace clippy, 960 tests (0 failed, with
+020 in the tree), adapter_agnostic. Tutorial followed as written: all three parts matched.
+Reviewer-held exam, older fields: shipped 826/35/1613 and draft 908/35/1531, unchanged from 013;
+study and unseen older fields unchanged. Whole-word and case handling are right: SPEED, DISPLAY,
+SETUP, RESET, VALUES, ALARMS and LVLSP stay unsure; sp / Sp / pv / ALM / CMD are found.
+Fixes:
+1. Sort is guessed with no revealing word. The two `source_pattern` rules in
+   context/naming/industrial.toml turn any `..IC-nnn` tag into setpoint and any `..T-nnn` into
+   reading (`Plant_FIC-101` -> setpoint). On unseen names that gives 77 right / 78 wrong; the Brief
+   says such a name is unsure, never guessed. Remove sort-by-pattern from every pack (shipped and
+   draft); sort comes only from a whole revealing word.
+2. After 1, regenerate the baseline. Unseen sort wrong must be no higher than study sort wrong;
+   if it is, report the counts and the cause without reading unseen tags. Add a test that a
+   controller or transmitter tag with no sort word is unsure.
+Order: do this before 021 (its Brief says so); own commit; set BUILT.
+
+Verdict: DONE (r2). Commit 9a4644e. Both sort-by-pattern rules are gone and no pack has another.
+Run here through tools/build_setup.py: kyubi-context and kyubi-context-bench, 183 tests, 0
+failed, including the new test (Plant_FIC-101, LT-201, TIC-301, PT-401 stay unsure). The change
+is pack data and one test; the full run of r1 stands for the rest.
+Sort (right / wrong / unsure): study 815 / 6 / 287, unseen 77 / 78 / 319. Unseen wrong did not
+move, so r1's cause was wrong: the patterns only added study rights. Reviewer looked at the
+unseen world (the builder did not): it names two measures "fault" and "setpoint" and gives them
+a sort at random, written as a made-up word no pack can know. A tag called "setpoint" whose true
+sort is "alarm" has no revealing word for alarm; reading it as setpoint is what the Brief asks.
+The 78 are that collision, not a guess. Accepted.
+Carried: a word used as the measure should not also decide the sort when the two disagree at a
+site; that is settled per site by confirm / correct counts (WANT 2a3a4b). The unseen set should
+gain sort words a real plant would use, or its sort score says little (next bench change).
+Not exercised: Linux.

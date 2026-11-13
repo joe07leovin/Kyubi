@@ -89,6 +89,7 @@ impl BusinessIndex {
         filter: &Filter,
         head: Option<SeqId>,
         policy: kyubi_core::configuration::InspectionPolicy,
+        resources: &Resources,
     ) -> Result<Option<Page>, InspectError> {
         let Some(anchor) = self.through.filter(|anchor| after < Some(anchor.id())) else {
             return Ok(None);
@@ -106,7 +107,7 @@ impl BusinessIndex {
                 .ok_or_else(|| {
                     InspectError::ReadFailed(format!("Indexed business record {id} is unavailable"))
                 })?;
-            let evidence = preview_with_policy(reader.log(), &row, policy);
+            let evidence = preview_declared(reader.log(), &row, policy, resources);
             if filter.matches(&evidence) {
                 records.push(evidence);
             }
@@ -236,6 +237,7 @@ impl Backend {
 impl EvidenceRead for Backend {
     fn page(&mut self, request: &PageRequest) -> Result<Page, InspectError> {
         let policy = self.policy;
+        let resources = resources(&self.config)?;
         let filter = Filter::parse_with_policy(&request.query, policy)?;
         let reader = self.reader(request.kind)?.clone();
         if request
@@ -261,10 +263,14 @@ impl EvidenceRead for Backend {
             && !self.business_index.saturated;
         if indexed {
             self.business_index.validate(&reader, durable_head)?;
-            if let Some(page) =
-                self.business_index
-                    .page(&reader, request.after, &filter, head, policy)?
-            {
+            if let Some(page) = self.business_index.page(
+                &reader,
+                request.after,
+                &filter,
+                head,
+                policy,
+                &resources,
+            )? {
                 return Ok(page);
             }
         }
@@ -289,7 +295,7 @@ impl EvidenceRead for Backend {
                     }
                 }
                 if !indexed || business {
-                    let evidence = preview_with_policy(reader.log(), &row, policy);
+                    let evidence = preview_declared(reader.log(), &row, policy, &resources);
                     if filter.matches(&evidence) {
                         records.push(evidence);
                     }
@@ -397,6 +403,89 @@ fn preview(log: &LogId, row: &Envelope) -> Evidence {
         row,
         kyubi_core::configuration::InspectionPolicy::default(),
     )
+}
+type Resources = std::collections::BTreeMap<String, kyubi_core::business_presentation::Resource>;
+fn resources(config: &Path) -> Result<Resources, InspectError> {
+    (|| -> anyhow::Result<Resources> {
+        let channels = crate::workspace::load(config)?;
+        let policy = crate::settings::effective(config)?;
+        let packages = kyubi_config::packages::DirectoryPackages::in_state(
+            &crate::state::dir(config),
+            policy.packages,
+        )
+        .map_err(anyhow::Error::msg)?;
+        use kyubi_core::adapter::PackageRepository;
+        let mut resources = Resources::new();
+        for package in packages.installed().map_err(anyhow::Error::msg)? {
+            if !channels
+                .installed
+                .connections
+                .iter()
+                .any(|c| c.enabled && c.digest == package.digest)
+            {
+                continue;
+            }
+            if let Some(presentation) = package.manifest.business {
+                for (id, resource) in presentation.resources {
+                    anyhow::ensure!(
+                        resources.get(&id).is_none_or(|old| old == &resource),
+                        "Business packages disagree on resource presentation {id}"
+                    );
+                    resources.insert(id, resource);
+                }
+            }
+        }
+        Ok(resources)
+    })()
+    .map_err(|e| InspectError::Unavailable(format!("{e:#}")))
+}
+fn preview_declared(
+    log: &LogId,
+    envelope: &Envelope,
+    policy: kyubi_core::configuration::InspectionPolicy,
+    resources: &Resources,
+) -> Evidence {
+    let mut evidence = preview_with_policy(log, envelope, policy);
+    if let Record::BusinessObservation(observation) = envelope.record()
+        && let Some(resource) = resources.get(observation.identity.entity_kind.as_str())
+        && let Some(business) = &mut evidence.business
+    {
+        business.resource = resource.label.clone();
+        if observation.payload_kind == kyubi_core::business::PayloadKind::Json
+            && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&observation.payload)
+        {
+            let field = |pointer: &str| {
+                value.pointer(pointer).and_then(|v| match v {
+                    serde_json::Value::String(s) => Some(clipped(s, policy)),
+                    serde_json::Value::Number(_) | serde_json::Value::Bool(_) => {
+                        Some(v.to_string())
+                    }
+                    _ => None,
+                })
+            };
+            if let Some(label) = resource.identifier.as_deref().and_then(field) {
+                business.label = label;
+            }
+            business.status = resource.status.as_deref().and_then(field);
+            let mut shown = Vec::new();
+            let labels = resource.order.iter().chain(
+                resource
+                    .fields
+                    .keys()
+                    .filter(|key| !resource.order.contains(key)),
+            );
+            for label in labels {
+                let pointer = &resource.fields[label];
+                let text = field(pointer).unwrap_or_else(|| "—".into());
+                shown.push(text.clone());
+                evidence.details.push((label.clone(), text));
+            }
+            if !shown.is_empty() {
+                evidence.summary = shown.join(" | ");
+            }
+        }
+    }
+    evidence
 }
 fn preview_with_policy(
     log: &LogId,
@@ -529,20 +618,14 @@ fn preview_with_policy(
         }
         Record::BusinessObservation(r) => {
             e.at = Some(r.received_at);
-            let corrective_order =
-                r.identity.entity_kind.as_str() == "cmdbuild.process.CorrectiveMaint";
-            let mut business = BusinessPreview {
+            let business = BusinessPreview {
                 group: BusinessGroup {
                     scope: r.identity.scope.as_str().into(),
                     instance: r.identity.instance.as_str().into(),
                     entity: r.identity.entity_kind.as_str().into(),
                 },
                 external_id: r.identity.external_id.as_str().into(),
-                resource: if corrective_order {
-                    "Work orders".into()
-                } else {
-                    r.identity.entity_kind.as_str().into()
-                },
+                resource: r.identity.entity_kind.as_str().into(),
                 label: r.identity.external_id.as_str().into(),
                 status: None,
                 deleted: r.operation == kyubi_core::business::Operation::Deleted,
@@ -553,33 +636,6 @@ fn preview_with_policy(
                 r.identity.instance.as_str(),
                 r.identity.external_id.as_str()
             );
-            if corrective_order
-                && r.payload_kind == kyubi_core::business::PayloadKind::Json
-                && let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&r.payload)
-            {
-                let field = |key: &str| {
-                    payload
-                        .get(key)
-                        .and_then(|value| value.as_str())
-                        .filter(|value| !value.trim().is_empty())
-                        .map_or_else(|| "—".to_owned(), |v| clipped(v, policy))
-                };
-                let number = field("Number");
-                let status = field("_ProcessStatus_description");
-                let subject = field("ShortDescr");
-                if number != "—" {
-                    business.label.clone_from(&number);
-                }
-                if status != "—" {
-                    business.status = Some(status.clone());
-                }
-                e.summary = format!("{number} | {status} | {subject}");
-                fields.extend([
-                    ("Work order", number),
-                    ("Status", status),
-                    ("Subject", subject),
-                ]);
-            }
             if r.payload_kind == kyubi_core::business::PayloadKind::Json
                 && let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&r.payload)
             {
@@ -719,6 +775,42 @@ fn preview_with_policy(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn business_projection_uses_declared_resource_labels_and_pointers() {
+        let observation = kyubi_ingest_json::decode(include_bytes!(
+            "../../../fixtures/business/submission-v1.json"
+        ))
+        .unwrap()
+        .observation(TimestampMs::new(7));
+        let envelope = Envelope::seal(
+            SeqId::FIRST,
+            Hash32::from_bytes([0; 32]),
+            Record::BusinessObservation(observation),
+        );
+        let log = LogId::raw(EdgeId::new("fixture").unwrap());
+        let resources = Resources::from([(
+            "work_order".into(),
+            kyubi_core::business_presentation::Resource {
+                label: "Requests".into(),
+                order: Default::default(),
+                identifier: Some("/id".into()),
+                status: Some("/status".into()),
+                fields: std::collections::BTreeMap::from([("State".into(), "/status".into())]),
+            },
+        )]);
+        let result = preview_declared(&log, &envelope, Default::default(), &resources);
+        let business = result.business.unwrap();
+        assert_eq!(business.resource, "Requests");
+        assert_eq!(business.label, "WO-1042");
+        assert_eq!(business.status.as_deref(), Some("Open"));
+        assert!(result.details.contains(&("State".into(), "Open".into())));
+        assert_eq!(result.hash, *envelope.hash());
+        assert_eq!(
+            preview(&log, &envelope).business.unwrap().resource,
+            "work_order"
+        );
+    }
     #[test]
     fn business_action_decision_shows_actor_and_request_and_read_evidence_links() {
         let fixture = include_str!("../../kyubi-core/tests/fixtures/business-action-v1.txt");

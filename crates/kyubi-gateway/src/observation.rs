@@ -170,6 +170,7 @@ mod tests {
         target.adapter = "opcua".into();
         let config = Config {
             resolved_operating: None,
+            topics: Default::default(),
             edge: "test-edge".into(),
             raw_dir: temp.path().join("raw"),
             write_dir: temp.path().join("write"),
