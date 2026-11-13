@@ -37,7 +37,11 @@ prerequisite_commands = [["{python}", "-c", "import os,sys; sys.exit(0 if os.env
 contract_package = "native-openmaint"
 contract_test = "conformance"
 contract_artifact = "{root}/target/debug/native-openmaint-contract{suffix}"
+# No simulator: this stand-in only announces the real server named by the environment.
+simulator_command = ["{python}", "-c", "import os,time; print('READY ' + os.environ['KYUBI_OPENMAINT_ENDPOINT'], flush=True); time.sleep(10**9)"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { endpoint = "{endpoint}" }
 [case.business]
 settings = "connectors/native-openmaint/real-settings.json"
-collect_command = ["{python}", "-c", "import os,subprocess,sys; sys.exit(subprocess.call(sys.argv[1:4] + [os.environ['KYUBI_OPENMAINT_ENDPOINT']] + sys.argv[4:]))", "{root}/target/debug/native-openmaint{suffix}", "--collect", "{installed_artifact}", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
+collect_command = ["{root}/target/debug/native-openmaint{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
 record_file = "{work}/no-mutations.json"

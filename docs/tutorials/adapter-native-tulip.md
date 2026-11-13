@@ -7,9 +7,13 @@ fields Tulip documents neutral names. The table's own columns (each plant
 defines its own) stay in the record and are listed for you to review. Kyubi
 never writes to Tulip.
 
+Tulip is a **profile**, not a program of its own: the folder
+`connectors/native-tulip` holds the requests, paging, field tables and
+citations as data, and the generic `native-rest-business` package reads them.
+
 **Not proven on a real system.** This was built from material Tulip publishes
 (its Power Platform connector and its MCP server) and tried only against the
-small Tulip stand-in that ships with it. Every request and field, with its
+stand-in the generic package serves from this profile. Every request and field, with its
 source, is in `connectors/native-tulip/README.md` and `citations.json`.
 App completion records are **not** read: no documented endpoint for them could
 be found.
@@ -34,8 +38,9 @@ python3 tools/build_setup.py -- python3 tools/smoke/run.py --build-only --case n
 python3 tools/build_setup.py -- python3 tools/smoke/run.py --no-build --case native-tulip
 ```
 
-The rehearsal starts the Tulip stand-in, installs the package, runs the 14
-mismatch checks (`test result: ok. 14 passed`), collects the record `WO-1001`,
+The rehearsal runs the shared business suite over every profile folder
+(`test result: ok. 57 passed`; Tulip's 14 checks are the `tulip::` lines),
+starts the Tulip stand-in, installs the generic package, collects the record `WO-1001`,
 restarts and collects it again without adding a copy. Then, while the stand-in
 keeps running, it edits the record:
 
@@ -44,46 +49,55 @@ keeps running, it edits the record:
    `Proposal /updatedAt: Unmapped; raw field retained; mapping unchanged`.
 2. A column `station` is added. Expect
    `Proposal /station: Unmapped; raw field retained; mapping unchanged`.
-3. After each change: `Durably acknowledged: 1; snapshot only, not complete change history`.
+3. After each change: `Durably acknowledged: 1 in 2 pages; snapshot only, not complete change history`.
    It ends with `PASS native-tulip/short` and `PASS native-tulip/deep`.
 
-To look at the stand-in yourself, copy its record and start it with an API key
-and secret named by reference (neither is typed on its command line):
+"1 in 2 pages": Tulip's answer is a bare array with no position or total, so
+Kyubi asks `offset=0&limit=100`, then `offset=1&limit=100`, and the empty
+answer ends the walk. A table of 250 records is read in four requests.
+
+To look at the stand-in yourself, copy its record and start it requiring an
+API key and secret named by reference (neither is typed on its command line):
 
 ```powershell
 $demo = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
 $record = Join-Path $demo.FullName 'record.json'
 Copy-Item connectors/native-tulip/record.json $record
 $env:TULIP_DEMO_KEY = 'demo-key'; $env:TULIP_DEMO_SECRET = 'demo-secret'
-.\target\debug\native-tulip.exe --simulate 127.0.0.1:18947 $record tables=connectors/native-tulip/tables.json env:TULIP_DEMO_KEY env:TULIP_DEMO_SECRET
+.\target\debug\native-rest-business.exe --simulate 127.0.0.1:18947 connectors/native-tulip $record --require-basic env:TULIP_DEMO_KEY env:TULIP_DEMO_SECRET
 ```
 
 ```sh
 demo=$(mktemp -d) && cp connectors/native-tulip/record.json "$demo/record.json"
-TULIP_DEMO_KEY=demo-key TULIP_DEMO_SECRET=demo-secret ./target/debug/native-tulip --simulate 127.0.0.1:18947 "$demo/record.json" tables=connectors/native-tulip/tables.json env:TULIP_DEMO_KEY env:TULIP_DEMO_SECRET
+TULIP_DEMO_KEY=demo-key TULIP_DEMO_SECRET=demo-secret ./target/debug/native-rest-business --simulate 127.0.0.1:18947 connectors/native-tulip "$demo/record.json" --require-basic env:TULIP_DEMO_KEY env:TULIP_DEMO_SECRET
 ```
 
 It prints `READY http://127.0.0.1:18947/api/v3/`. In a second window:
 
 ```powershell
 $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('demo-key:demo-secret'))
-Invoke-RestMethod -Headers @{Authorization=$auth} 'http://127.0.0.1:18947/api/v3/tables/T1/records?limit=10'
+Invoke-RestMethod -Headers @{Authorization=$auth} 'http://127.0.0.1:18947/api/v3/tables/T1/records?offset=0&limit=100'
 ```
 
 ```sh
-curl -s -u demo-key:demo-secret 'http://127.0.0.1:18947/api/v3/tables/T1/records?limit=10'
+curl -s -u demo-key:demo-secret 'http://127.0.0.1:18947/api/v3/tables/T1/records?offset=0&limit=100'
 ```
 
 You see one record:
 `[{"id":"WO-1001","_sequenceNumber":1,"_createdAt":"2026-10-07T17:01:20-04:00","_updatedAt":"2026-10-07T17:05:02-04:00"}]`.
-`.../api/v3/tables?limit=10` lists the table `T1` with its `columns`; that is
-where you look up what a table's own columns mean before mapping any.
-`.../api/v3/w/DEFAULT/tables/T1/records?limit=10` is the same read the way an
-account API key addresses it. Stop with Ctrl+C. This inspection stores nothing.
+To see the table definitions instead, start the stand-in with
+`--settings settings-tables.json` and a copy of
+`connectors/native-tulip/tables.json` as the record file; then
+`.../api/v3/tables?offset=0&limit=100` lists the table `T1` with its
+`columns`. That is where you look up what a table's own columns mean before
+mapping any. Stop with Ctrl+C. This inspection stores nothing.
 
 For a real instance the endpoint is `https://your-instance.tulip.co/api/v3/`,
-the API key needs only the `tables:read` scope, and each table gets its own
-settings file with its own `scope`, its `table_id` and `max_records`.
+collect with `connectors/native-tulip/real-settings.json` (HTTP Basic from
+`env:TULIP_API_KEY` and `env:TULIP_API_SECRET`), and the key needs only the
+`tables:read` scope. Each table gets its own copy of the settings with its own
+`scope` and its `table_id` under `vars`. With an account API key, put
+`"w","DEFAULT"` (your workspace) before `"tables"` in `list_path`.
 
 ## The other direction: Tulip reading Kyubi's MQTT
 
@@ -111,13 +125,13 @@ against those pages. What exists on the Kyubi side today:
 ## What goes wrong
 
 - Missing or wrong key or secret: the stand-in answers `401` (try `curl`
-  without `-u`). Collection stops with
-  `business source page could not be acquired or decoded`, and nothing is
-  marked sent. Check that both `env:` references name variables holding a
-  valid key and its secret.
-- The table has more records than `max_records` (at most 99): the page is
-  refused and nothing from it is delivered, instead of a cut-off copy. This
-  package cannot page further yet (see the README, "Paging").
+  without `-u`). Collection stops with `HTTP 401: Tulip refused the API key
+  and secret ... tables:read scope`, and nothing is marked sent. Check that
+  both `env:` references name variables holding a valid key and its secret.
+- A page larger than the 100 asked for is refused. No sort is sent (the
+  documented default order is oldest first): records added or deleted while a
+  table is read can be repeated (recognised) or missed in that pass; the next
+  snapshot sees them.
 - Two tables in one `scope`: both can hold the same `id`, and their records
   would look like revisions of each other. Give each table its own scope.
 - Every column of your table except `id` shows as an `Unmapped` proposal. That

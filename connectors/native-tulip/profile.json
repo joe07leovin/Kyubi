@@ -1,0 +1,83 @@
+{
+ "package": "native-rest-business",
+ "name": "native-tulip",
+ "settings": "settings.json",
+ "mapping": "mapping.json",
+ "record": "record.json",
+ "real_settings": "real-settings.json",
+ "citations": "citations.json",
+ "entities": [
+  {
+   "settings": "settings-tables.json",
+   "mapping": "mapping-tables.json"
+  }
+ ],
+ "simulator": {
+  "base": "api/v3/"
+ },
+ "suite": {
+  "other_instance": "tulip-b",
+  "cases": {
+   "unmapped": {
+    "set": {
+     "quantity": 5
+    }
+   },
+   "renamed": {
+    "rename": {
+     "_updatedAt": "updatedAt"
+    }
+   },
+   "layout": {
+    "rename": {
+     "_updatedAt": "updatedAt"
+    }
+   },
+   "removed": {
+    "remove": [
+     "_updatedAt"
+    ]
+   },
+   "required": {
+    "remove": [
+     "_createdAt"
+    ]
+   },
+   "type": {
+    "set": {
+     "_sequenceNumber": "1"
+    }
+   },
+   "date_format": {
+    "set": {
+     "_createdAt": "10/07/2026 17:01:20"
+    }
+   },
+   "number_format": {
+    "set": {
+     "_createdAt": "2026-10-07T17:01:20,500-04:00"
+    }
+   },
+   "unit_format": {
+    "set": {
+     "_createdAt": "2026-10-07T17:01:20 EDT"
+    }
+   },
+   "empty": {
+    "set": {
+     "_updatedAt": ""
+    }
+   },
+   "reformatted_id": {
+    "set": {
+     "id": " WO-1001"
+    }
+   },
+   "disagreement": {
+    "set": {
+     "_updatedAt": "2026-10-08T09:00:00-04:00"
+    }
+   }
+  }
+ }
+}

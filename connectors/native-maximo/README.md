@@ -1,9 +1,14 @@
 # IBM Maximo assets (REST / OSLC), read-only
 
-**Not proven on a real system.** This package and its simulator were built only
+**Not proven on a real system.** This profile and its simulator were built only
 from IBM's public *Maximo REST API Guide*. No request has been sent to a real
 Maximo or MAS Manage server. There is no public Maximo container image, so there
 is no real-server smoke case.
+
+This folder is a **profile**: data only, over the generic package
+`native-rest-business` (see `connectors/native-rest-business/README.md`).
+There is no Maximo crate; the request, paging, field table and citations
+below are all files in this folder.
 
 What it does: reads asset records from the `MXAPIASSET` object structure as a
 snapshot, page by page, through Kyubi's existing business envelope, outbox and
@@ -40,8 +45,7 @@ GET {endpoint}{route}/os/mxapiasset?lean=1
     &oslc.select=assetnum,siteid,description,location,status,changedate
     &oslc.orderBy=+siteid,+assetnum
     &oslc.pageSize={page_size}
-    [&oslc.where={where}]
-    [&pageno={n}]
+    [&pageno={n}]                          (from the second page on)
 apikey: {value of the referenced key}      (only when a key reference is set)
 ```
 
@@ -55,7 +59,7 @@ apikey: {value of the referenced key}      (only when a key reference is set)
 | `oslc.select` | The attributes to fetch. `href`, `_rowstamp` and `status_description` come along by themselves. | Selecting |
 | `oslc.orderBy` | `+`/`-` prefixed persistent attributes. "There is no default sort order", so paging without it is not stable. | Sorting and paging |
 | `oslc.pageSize` | The maximum records per page. Above `mxe.oslc.maxpagesize` the request fails. Capped here at the package's page budget (100). | Sorting and paging |
-| `oslc.where` | Optional filter, passed through unchanged; maps to Maximo QBE. Empty means none. | Filtering |
+| `oslc.where` | Optional filter, maps to Maximo QBE. Not sent by these settings; add it as one more `query` entry if a site needs it. | Filtering |
 | `pageno` | Seen only inside `responseInfo.nextPage.href` (e.g. `?pageno=2&...`). The guide describes the link, not the parameter. | Selecting |
 | `apikey` header | Recommended over the query parameter "for security reasons". The key acts as its Maximo user. | API Keys |
 
@@ -64,8 +68,8 @@ apikey: {value of the referenced key}      (only when a key reference is set)
 | Field | What the guide says | Page |
 |---|---|---|
 | `member` | The records, an array. Each one becomes one business record with its exact bytes. | Selecting |
-| `responseInfo.nextPage.href` | The URL for the next page, present only if there is one. Only its `pageno` value is kept. The link's host is never followed. | Selecting |
-| `responseInfo.pagenum` | The current page number. The next link must say `pageno = pagenum + 1`, otherwise the page is refused. | Selecting |
+| `responseInfo.nextPage` | Present only if there is another page (settings `paging.more`). Its link is not read or followed, so a rewritten public host cannot redirect the read; the next request asks for `pageno = pagenum + 1`. | Selecting |
+| `responseInfo.pagenum` | The current page number (settings `paging.position`). It must be the page asked for, otherwise the page is refused. | Selecting |
 | `responseInfo.href`, `previousPage`, `totalCount`, `totalPages` | Documented; not used. | Selecting |
 
 The record identity (external id) is the record's `href`, exactly as sent.
@@ -77,7 +81,7 @@ decodes it.
 
 The mapping is data: [`mapping.json`](mapping.json). Each rule's citation and
 the exact documented wording sit next to it in
-[`mapping-sources.json`](mapping-sources.json). A test fails if a rule has no
+[`citations.json`](citations.json) (under `mappings`). A test fails if a rule has no
 citation.
 
 | Maximo field | Neutral name | Required | Format check | What is documented | Page |
@@ -108,8 +112,9 @@ Maximo name itself. Nothing is renamed into a meaning the guide does not give.
 
 ### Shared suite mutations
 
-The shared business suite runs unchanged against the simulator. The package's
-fixture changes these documented fields:
+The shared business suite runs unchanged against the simulator. The mutations
+are data (`suite` in [`profile.json`](profile.json)); they change these
+documented fields:
 
 | Case | Mutation |
 |---|---|
@@ -127,36 +132,53 @@ fixture changes these documented fields:
 
 ## Settings
 
-[`settings.json`](settings.json): `scope`, `instance`, `entity_kind` (`asset`
-only), `route` (`oslc` or `api`), `page_size` (1-100, as text) and `where`
-(an `oslc.where` clause, or empty).
+[`settings.json`](settings.json) is the simulator demo;
+[`real-settings.json`](real-settings.json) is the same request with the API key
+header for a real server. Every choice is a generic setting of
+`native-rest-business`:
+
+| Setting | Value here |
+|---|---|
+| `list_path` | `["oslc","os","mxapiasset"]`; use `["api","os","mxapiasset"]` for the `/api` route |
+| `query` | `lean=1`, `oslc.select=...`, `oslc.orderBy=+siteid,+assetnum` |
+| `records`, `identity` | `/member`, `/href` |
+| `paging` | `page`: `pageno` and `oslc.pageSize` (20; at most the policy's 100), first page 1 sent without `pageno` (`send_first: false`), position `/responseInfo/pagenum`, more pages while `/responseInfo/nextPage` is present |
+| `refusals` | 401 and 403, with what to check |
+
+`entity_kind` is `asset`; `scope` and `instance` are yours.
 
 ## Credentials
 
-The API key is named only by reference, as the setup field `apikey`
-(`env:MAXIMO_APIKEY` style); the value is resolved in the collecting process
-and sent as the `apikey` header, marked sensitive. The guide: MAS Manage
+The API key is named only by reference, in `real-settings.json`:
+`{"name":"apikey","reference":"env:MAXIMO_APIKEY"}`. The value is resolved in
+the collecting process and sent as the `apikey` header, marked sensitive; the
+package process that plans and decodes never sees it. The guide: MAS Manage
 supports API keys and SAML only; native `maxauth` and BASIC login are
-"Unsupported for MAS Manage" (Authentication). This package implements API keys
+"Unsupported for MAS Manage" (Authentication). This profile uses API keys
 only.
 
-Known gap: Business manifests cannot declare credentials yet, so the field is a
-`reference` setup field without a credential declaration. A wrong, revoked or
-expired key gets an HTTP error status (the simulator answers 401; the real status is not documented) and the collection fails visibly with
-`business source page could not be acquired or decoded`. Nothing is marked
-sent.
+A wrong, revoked or expired key gets an HTTP error status (the simulator
+answers 401; the real status is not documented). Collection stops and prints
+the profile's explanation: `HTTP 401: Maximo refused the request: the API key
+is missing, wrong, revoked or expired ... Check the apikey header reference`.
+Nothing is retried and nothing is marked sent.
+
+Known gap: business manifests cannot declare credentials yet, so the
+reference is checked only as a `provider:name` reference in settings.
 
 ## Versions
 
 The server announces no API version in these responses, so none is declared.
 The guide says these REST/JSON APIs are in Maximo 7.6.0.2 and later and share
-their code with the OSLC APIs (Overview). The protocol label
-`maximo-os-lean-json` names only the request shape implemented here.
+their code with the OSLC APIs (Overview). The installed package declares only
+its generic protocol label `rest-json-records`; the settings name this profile
+`native-maximo/asset`, which is part of its profile digest. A later Maximo
+shape would be a new settings file beside this one.
 
 ## Limits and what is not implemented
 
 - Snapshot only; not complete change history, no deletions seen.
-- Basic paging re-runs the query for each page. If records are added or
+- Paging re-runs the query for each page. If records are added or
   removed during a traversal, a record can move across a page boundary and be
   repeated or missed in that pass; the next snapshot sees it. Stable paging
   (`stablepaging=1`) expires pages and cannot resume after a restart, so it is
@@ -174,7 +196,6 @@ their code with the OSLC APIs (Overview). The protocol label
 See the tutorial: `docs/tutorials/adapter-native-maximo.md`.
 
 ```
---simulate 127.0.0.1:PORT record.json [env:APIKEY]
---collect installed-artifact endpoint settings.json outbox.db env:INGRESS_TOKEN [env:APIKEY]
---package-manifest artifact hash bytes
+native-rest-business --simulate 127.0.0.1:PORT connectors/native-maximo record.json [--require apikey env:KEY]
+native-rest-business --collect installed-artifact endpoint connectors/native-maximo/real-settings.json connectors/native-maximo/mapping.json outbox.db env:INGRESS_TOKEN
 ```

@@ -1,9 +1,14 @@
 # Tulip Tables, read-only
 
-**Not proven on a real system.** This package and its simulator were built only
+**Not proven on a real system.** This profile and its simulator were built only
 from material Tulip publishes. No request has been sent to a real Tulip
 instance. There is no public Tulip container image, so there is no real-server
 smoke case.
+
+This folder is a **profile**: data only, over the generic package
+`native-rest-business` (see `connectors/native-rest-business/README.md`).
+There is no Tulip crate; the requests, paging, field tables and citations
+below are all files in this folder.
 
 What it does: reads the records of one Tulip Table (entity kind
 `table_record`), or the list of table definitions (entity kind `table`), as a
@@ -34,12 +39,12 @@ on, is in [`citations.json`](citations.json). A test fails if a mapped field or
 a request has no citation, or is cited only to the unreachable reference.
 No code was copied from either source.
 
-## The one request it sends
+## The requests it sends
 
 ```
-GET {endpoint}[w/{workspace}/]tables/{table_id}/records?limit={max_records + 1}   (table_record)
-GET {endpoint}[w/{workspace}/]tables?limit={max_records + 1}                      (table)
-Authorization: Basic base64({API key}:{API secret})     (when both references are set)
+GET {endpoint}[w/{workspace}/]tables/{table_id}/records?offset=N&limit=100   (table_record)
+GET {endpoint}[w/{workspace}/]tables?offset=N&limit=100                      (table)
+Authorization: Basic base64({API key}:{API secret})     (real-settings.json)
 Accept: application/json
 ```
 
@@ -52,8 +57,10 @@ Accept: application/json
 | `limit` | Records: API default 10, at most 100 per request. Tables: 1-100. | MCP `listTableRecords.json`, `tableReads.js`, `listTables.json` |
 | Basic auth | Username "The API Key for your Tulip Instance Bot", password "The secret for your Tulip Instance Bot"; `Basic base64(apiKey:apiSecret)`. | Connector properties and swagger; MCP `ApiClient.js` |
 
-`offset`, `sortOptions`, `filters`, `filterAggregator` and `fields` are
-documented (MCP `listTableRecords.json`) but not sent; see "Paging".
+| `offset` | Documented beside `limit` for both lists. | MCP `listTableRecords.json`, `listTables.json` |
+
+`sortOptions`, `filters`, `filterAggregator` and `fields` are documented (MCP
+`listTableRecords.json`) but not sent; see "Paging".
 
 ### Response the package reads
 
@@ -64,15 +71,17 @@ documented (MCP `listTableRecords.json`) but not sent; see "Paging".
 
 ## Paging
 
-`limit` and `offset` are documented, but a response is only an array: it
-carries no offset, total or next link. Kyubi's shared decode step is given the
-response body and settings, not the cursor that produced it, so this package
-cannot compute the next offset without a change to shared code (reported as a
-gap). So the package reads **one request** and asks for `max_records + 1`
-items (`max_records` is 1-99). If more than `max_records` come back, the page
-is refused and nothing from it is delivered: a table that does not fit is a
-visible failure, never a silently truncated snapshot. Tables up to 99 records
-can be read today.
+`limit` and `offset` are documented, but an answer is only an array: it
+carries no offset, total or next link. The generic package now gives its
+decode step the cursor that produced each page, so the offset asked for is the
+position (settings `paging`: `offset`, `limit` 100, no `position`). The walk
+reads `offset=0`, `100`, `200`, ... and ends at the first empty page; a page
+larger than asked for is refused. A whole table is read, not only one request.
+
+No sort is sent: the documented default order is oldest first
+(`mcp-list-records`). If records are added or deleted while a table is being
+read, a record can move across a page boundary and be repeated (recognised by
+its id and content) or missed in that pass; the next snapshot sees it.
 
 ## Field mapping
 
@@ -110,8 +119,9 @@ key).
 
 ### Shared suite mutations
 
-The shared business suite runs unchanged against the simulator. The fixture
-changes these documented fields:
+The shared business suite runs unchanged against the simulator. The mutations
+are data (`suite` in [`profile.json`](profile.json)); they change these
+documented fields:
 
 | Case | Mutation |
 |---|---|
@@ -130,13 +140,21 @@ changes these documented fields:
 ## Settings
 
 [`settings.json`](settings.json) (records) and
-[`settings-tables.json`](settings-tables.json) (tables): `scope`, `instance`,
-`entity_kind` (`table_record` or `table`), `workspace` (empty, or a workspace
-id such as `DEFAULT`), `table_id` (required for `table_record`, empty for
-`table`) and `max_records` (1-99, as text).
+[`settings-tables.json`](settings-tables.json) (tables) are the simulator
+demos; [`real-settings.json`](real-settings.json) is the records read with
+HTTP Basic for a real instance. Every choice is a generic setting of
+`native-rest-business`:
 
-Workspace and table ids are accepted only as letters, digits, `_` and `-`; the
-documented character set is not given, and this keeps an id from changing
+| Setting | Value here |
+|---|---|
+| `vars` | `table_id` (`T1` in the demo) |
+| `list_path` | `["tables","{table_id}","records"]` or `["tables"]`; for an account API key put `"w","<workspace>"` first (usually `DEFAULT`) |
+| `records`, `identity` | the root array, `/id` |
+| `paging` | `offset`, `limit` 100 (the documented maximum per request) |
+| `headers` | `Accept: application/json`; in `real-settings.json` also Basic |
+| `refusals` | 401 and 403, with what to check |
+
+The shared transport escapes each path segment, so a table id cannot change
 which resource is read.
 
 **Use one `scope` per table.** Record ids are unique only within their table;
@@ -145,25 +163,28 @@ apart.
 
 ## Credentials
 
-The API key and secret are named only by reference, as setup fields `api_key`
-and `api_secret` (`env:TULIP_API_KEY` style). They are resolved in the
-collecting process and sent as HTTP Basic. The key needs only `tables:read`.
-A key holding `:` is refused (RFC 7617).
+The API key and secret are named only by reference, in `real-settings.json`:
+`{"name":"Authorization","basic":{"user":"env:TULIP_API_KEY","password":"env:TULIP_API_SECRET"}}`.
+They are resolved in the collecting process and sent as HTTP Basic (RFC 7617,
+shared `kyubi-http-authorization`). The key needs only `tables:read`. A key
+holding `:` is refused.
 
-Known gap: business manifests cannot declare credentials yet, so both are
-`reference` setup fields without a credential declaration. A wrong, revoked or
-expired key gets an HTTP error status (the simulator answers 401; the real
-status was not readable) and collection fails visibly with
-`business source page could not be acquired or decoded`. Nothing is marked
-sent.
+A wrong, revoked or expired key gets an HTTP error status (the simulator
+answers 401; the real status was not readable). Collection stops and prints
+the profile's explanation (`HTTP 401: Tulip refused the API key and secret
+... tables:read scope`). Nothing is retried and nothing is marked sent.
+
+Known gap: business manifests cannot declare credentials yet, so the
+references are checked only as `provider:name` references in settings.
 
 ## Versions
 
 Responses announce no API version, so none is declared. The documented base
 path is `/api/v3` ("Tulip API 3.0" per the search summary of Tulip's
-reference). The protocol label `tulip-api-v3-tables-json` names only the
-request shape implemented here. Tulip's newer per-entity APIs
-(`/api/{namespace}/v1/...`) are not used.
+reference). The installed package declares only its generic protocol label
+`rest-json-records`; the settings name this profile `native-tulip/table-records`
+or `native-tulip/tables`. Tulip's newer per-entity APIs
+(`/api/{namespace}/v1/...`) are not used; one would be a new settings file.
 
 ## Not built
 
@@ -172,13 +193,12 @@ request shape implemented here. Tulip's newer per-entity APIs
   completions endpoint, and Tulip's API reference and community forum could
   not be read. A web search found only a forum thread asking for API access to
   completions. Stopped, as the brief requires.
-- Paging beyond one request (above).
 - Saved table queries, aggregations, linked records, `fields` selection.
 
 ## Limits
 
 - Snapshot only; not complete change history, no deletions seen.
-- One request per collection, up to 99 records.
+- Paging by offset without a sort (above).
 - Only HTTP Basic with an API key and secret.
 
 ## Run it
@@ -186,7 +206,6 @@ request shape implemented here. Tulip's newer per-entity APIs
 See the tutorial: `docs/tutorials/adapter-native-tulip.md`.
 
 ```
---simulate 127.0.0.1:PORT records.json [tables=FILE] [env:KEY env:SECRET]
---collect installed-artifact endpoint settings.json outbox.db env:INGRESS_TOKEN [env:KEY env:SECRET]
---package-manifest artifact hash bytes
+native-rest-business --simulate 127.0.0.1:PORT connectors/native-tulip record.json [--settings settings-tables.json] [--require-basic env:KEY env:SECRET]
+native-rest-business --collect installed-artifact endpoint connectors/native-tulip/real-settings.json connectors/native-tulip/mapping.json outbox.db env:INGRESS_TOKEN
 ```

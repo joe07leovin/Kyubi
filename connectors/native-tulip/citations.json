@@ -1,51 +1,174 @@
 {
  "note": "Where each request and mapped field comes from. Built from public material published by Tulip only; not proven on a real system. Tulip's own API reference (support.tulip.co/apidocs) and community.tulip.co could not be reached from the build sandbox (DNS refused by the sandbox network). The sources below are artefacts published by Tulip that were reachable: Tulip's certified Power Platform connector (publisher and stack owner 'Tulip Interfaces') and Tulip's MCP server (github.com/tulip/tulip-mcp, the same commit as the npm package @tulip/mcp-server 1.4.0). No code was copied from either.",
  "sources": {
-  "apidocs-records": {"url": "https://support.tulip.co/apidocs/list-records-of-a-tulip-table", "used_for": "Not reachable from the build sandbox. A web-search summary of this page gave GET /tables/{tableId}/records, scope tables:read and HTTP Basic; check against it before trusting a field."},
-  "apidocs-tables": {"url": "https://support.tulip.co/apidocs/list-tulip-tables", "used_for": "Not reachable from the build sandbox; check against it before trusting a field."},
-  "pp-swagger": {"url": "https://github.com/microsoft/PowerPlatformConnectors/blob/c5f24b6b05ca4fce19aac0466b8ac6c323b61bac/certified-connectors/Tulip/apiDefinition.swagger.json", "used_for": "Swagger 2.0 for Tulip's certified connector: basePath /api/v3, basic-auth security, GET /tables (array of tables with id, importFamilyID, label, description, columns[name,label,description,dataType{type,columnOrientation,tableLinkID},hidden,unique], createdBy, createdAt, updatedBy, updatedAt, workspaceID), GET /tables/{tableId}/records/{recordId}, record id 'required and must be unique', update sets _updatedAt to the current time."},
-  "pp-properties": {"url": "https://github.com/microsoft/PowerPlatformConnectors/blob/c5f24b6b05ca4fce19aac0466b8ac6c323b61bac/certified-connectors/Tulip/apiProperties.json", "used_for": "Basic auth username = 'The API Key for your Tulip Instance Bot', password = 'The secret for your Tulip Instance Bot'; host template https://{instance}/api/v3; publisher 'Tulip Interfaces'."},
-  "pp-readme": {"url": "https://github.com/microsoft/PowerPlatformConnectors/blob/c5f24b6b05ca4fce19aac0466b8ac6c323b61bac/certified-connectors/Tulip/readme.md", "used_for": "Field types: datetime is a string 'YYYY-MM-DDThh:mm:ssTZD (eg 1997-07-16T19:20:30+01:00)' (W3C date-time); interval is a number of seconds; integer and number are JSON numbers."},
-  "pp-script": {"url": "https://github.com/microsoft/PowerPlatformConnectors/blob/c5f24b6b05ca4fce19aac0466b8ac6c323b61bac/certified-connectors/Tulip/script.csx", "used_for": "Record properties are keyed by each column's 'name' (not its label); 'id' is the required record property; timestamp columns are strings."},
-  "mcp-list-records": {"url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/src/server/tools/definitions/listTableRecords.json", "used_for": "GET /tables/{tableId}/records, scope tables:read, limit (API default 10, at most 100 per request), offset, sortOptions, filters, fields; default order oldest first; built-ins _createdAt, _updatedAt, _sequenceNumber; newest records by _createdAt."},
-  "mcp-list-tables": {"url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/src/server/tools/definitions/listTables.json", "used_for": "GET /tables, scope tables:read, limit 1-100, offset, includeDeleted; tables with their column definitions."},
-  "mcp-table-reads": {"url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/src/server/tools/tableReads.js", "used_for": "The records response is a JSON array of record objects; GET /records returns 10 rows by default and at most 100 per request; built-in types _sequenceNumber integer, _createdAt and _updatedAt timestamp; sortOptions, filters and fields are one JSON value each."},
-  "mcp-api-client": {"url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/src/server/networking/ApiClient.js", "used_for": "Authorization: Basic base64(apiKey:apiSecret); workspace API keys use {base}/api/v3/{endpoint}, account API keys use {base}/api/v3/w/{workspaceId}/{endpoint}; record and table ids are user data and are path-encoded."},
-  "mcp-env": {"url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/env.example", "used_for": "TULIP_API_KEY, TULIP_API_SECRET, base URL https://your-instance.tulip.co, workspace id 'the part of your Tulip URL after /w/ (usually DEFAULT)', required for account keys."},
-  "mcp-skill-tables": {"url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/skills/manage-tables/SKILL.md", "used_for": "Every table has an 'id' column of type string with unique:true; records are created with a unique id; 10 records by default, 100 per request."},
-  "mcp-tests": {"url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/test/tableReads.test.js", "used_for": "Timestamp values read from the records endpoint appear as ISO 8601 text such as 2026-10-07T17:01:20-04:00 and 2026-01-01T00:00:00Z."},
-  "npm-mcp": {"url": "https://registry.npmjs.org/@tulip/mcp-server/-/mcp-server-1.4.0.tgz", "used_for": "Published by npm user 'tulip' (Apache-2.0); its gitHead is f05cd5179d5012518599fe03cb106c7f5fd7d407, the commit cited above."}
+  "apidocs-records": {
+   "url": "https://support.tulip.co/apidocs/list-records-of-a-tulip-table",
+   "used_for": "Not reachable from the build sandbox. A web-search summary of this page gave GET /tables/{tableId}/records, scope tables:read and HTTP Basic; check against it before trusting a field.",
+   "reachable": false
+  },
+  "apidocs-tables": {
+   "url": "https://support.tulip.co/apidocs/list-tulip-tables",
+   "used_for": "Not reachable from the build sandbox; check against it before trusting a field.",
+   "reachable": false
+  },
+  "pp-swagger": {
+   "url": "https://github.com/microsoft/PowerPlatformConnectors/blob/c5f24b6b05ca4fce19aac0466b8ac6c323b61bac/certified-connectors/Tulip/apiDefinition.swagger.json",
+   "used_for": "Swagger 2.0 for Tulip's certified connector: basePath /api/v3, basic-auth security, GET /tables (array of tables with id, importFamilyID, label, description, columns[name,label,description,dataType{type,columnOrientation,tableLinkID},hidden,unique], createdBy, createdAt, updatedBy, updatedAt, workspaceID), GET /tables/{tableId}/records/{recordId}, record id 'required and must be unique', update sets _updatedAt to the current time."
+  },
+  "pp-properties": {
+   "url": "https://github.com/microsoft/PowerPlatformConnectors/blob/c5f24b6b05ca4fce19aac0466b8ac6c323b61bac/certified-connectors/Tulip/apiProperties.json",
+   "used_for": "Basic auth username = 'The API Key for your Tulip Instance Bot', password = 'The secret for your Tulip Instance Bot'; host template https://{instance}/api/v3; publisher 'Tulip Interfaces'."
+  },
+  "pp-readme": {
+   "url": "https://github.com/microsoft/PowerPlatformConnectors/blob/c5f24b6b05ca4fce19aac0466b8ac6c323b61bac/certified-connectors/Tulip/readme.md",
+   "used_for": "Field types: datetime is a string 'YYYY-MM-DDThh:mm:ssTZD (eg 1997-07-16T19:20:30+01:00)' (W3C date-time); interval is a number of seconds; integer and number are JSON numbers."
+  },
+  "pp-script": {
+   "url": "https://github.com/microsoft/PowerPlatformConnectors/blob/c5f24b6b05ca4fce19aac0466b8ac6c323b61bac/certified-connectors/Tulip/script.csx",
+   "used_for": "Record properties are keyed by each column's 'name' (not its label); 'id' is the required record property; timestamp columns are strings."
+  },
+  "mcp-list-records": {
+   "url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/src/server/tools/definitions/listTableRecords.json",
+   "used_for": "GET /tables/{tableId}/records, scope tables:read, limit (API default 10, at most 100 per request), offset, sortOptions, filters, fields; default order oldest first; built-ins _createdAt, _updatedAt, _sequenceNumber; newest records by _createdAt."
+  },
+  "mcp-list-tables": {
+   "url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/src/server/tools/definitions/listTables.json",
+   "used_for": "GET /tables, scope tables:read, limit 1-100, offset, includeDeleted; tables with their column definitions."
+  },
+  "mcp-table-reads": {
+   "url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/src/server/tools/tableReads.js",
+   "used_for": "The records response is a JSON array of record objects; GET /records returns 10 rows by default and at most 100 per request; built-in types _sequenceNumber integer, _createdAt and _updatedAt timestamp; sortOptions, filters and fields are one JSON value each."
+  },
+  "mcp-api-client": {
+   "url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/src/server/networking/ApiClient.js",
+   "used_for": "Authorization: Basic base64(apiKey:apiSecret); workspace API keys use {base}/api/v3/{endpoint}, account API keys use {base}/api/v3/w/{workspaceId}/{endpoint}; record and table ids are user data and are path-encoded."
+  },
+  "mcp-env": {
+   "url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/env.example",
+   "used_for": "TULIP_API_KEY, TULIP_API_SECRET, base URL https://your-instance.tulip.co, workspace id 'the part of your Tulip URL after /w/ (usually DEFAULT)', required for account keys."
+  },
+  "mcp-skill-tables": {
+   "url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/skills/manage-tables/SKILL.md",
+   "used_for": "Every table has an 'id' column of type string with unique:true; records are created with a unique id; 10 records by default, 100 per request."
+  },
+  "mcp-tests": {
+   "url": "https://github.com/tulip/tulip-mcp/blob/f05cd5179d5012518599fe03cb106c7f5fd7d407/test/tableReads.test.js",
+   "used_for": "Timestamp values read from the records endpoint appear as ISO 8601 text such as 2026-10-07T17:01:20-04:00 and 2026-01-01T00:00:00Z."
+  },
+  "npm-mcp": {
+   "url": "https://registry.npmjs.org/@tulip/mcp-server/-/mcp-server-1.4.0.tgz",
+   "used_for": "Published by npm user 'tulip' (Apache-2.0); its gitHead is f05cd5179d5012518599fe03cb106c7f5fd7d407, the commit cited above."
+  }
  },
  "requests": {
-  "auth": {"sources": ["pp-swagger", "pp-properties", "mcp-api-client", "mcp-env"], "documented": "HTTP Basic with the API key as user and the secret as password."},
-  "base": {"sources": ["pp-swagger", "pp-properties", "mcp-api-client", "mcp-env"], "documented": "https://{instance}.tulip.co/api/v3/, with w/{workspaceId}/ inserted for account API keys."},
-  "table": {"sources": ["pp-swagger", "mcp-list-tables", "apidocs-tables"], "documented": "GET tables?limit=N (1-100); response is an array of tables."},
-  "table_record": {"sources": ["mcp-list-records", "mcp-table-reads", "apidocs-records"], "documented": "GET tables/{tableId}/records?limit=N (at most 100); response is an array of records."}
- },
- "fields": {
-  "table_record": {
-   "id": {"sources": ["pp-swagger", "pp-script", "mcp-skill-tables"], "documented": "Every table's 'id' column, type string, unique:true; 'ID is required and must be unique'. Free text chosen by the writer; Tulip's own client path-encodes it because it may contain '#', '?' or '/'.", "format": "No format is documented. The pattern only refuses leading or trailing whitespace (Kyubi's own check, so a padded id is shown, never silently trimmed)."},
-   "_sequenceNumber": {"sources": ["mcp-list-records", "mcp-table-reads"], "documented": "Built-in field of every record, type integer. What it counts is not documented; kept under its own name.", "format": "JSON number."},
-   "_createdAt": {"sources": ["mcp-list-records", "mcp-table-reads"], "documented": "Built-in timestamp; 'for the latest records' sort by _createdAt descending.", "format": "Timestamp text: W3C date-time YYYY-MM-DDThh:mm:ssTZD (pp-readme), as seen in records (mcp-tests); fractional seconds allowed."},
-   "_updatedAt": {"sources": ["pp-swagger", "mcp-table-reads"], "documented": "Built-in timestamp; an update 'will be updated to the current time'.", "format": "As _createdAt."}
+  "settings.json": {
+   "sources": [
+    "mcp-list-records",
+    "mcp-table-reads",
+    "apidocs-records",
+    "mcp-list-records"
+   ],
+   "documented": "GET tables/{tableId}/records?limit=N (at most 100); response is an array of records. offset is documented beside limit (mcp-list-records); the default order is oldest first."
   },
-  "table": {
-   "id": {"sources": ["pp-swagger", "mcp-list-tables"], "documented": "The table id used as {tableId} in every table request (the connector's table picker takes id as the value and label as the title)."},
-   "label": {"sources": ["pp-swagger"], "documented": "The table's display title (value-title of the table picker)."},
-   "description": {"sources": ["pp-swagger"], "documented": "Table description; meaning beyond the name not defined."},
-   "columns": {"sources": ["pp-swagger", "pp-script", "mcp-list-tables"], "documented": "Column definitions: name (the record key), label, description, dataType.type, hidden, unique."}
+  "settings-tables.json": {
+   "sources": [
+    "pp-swagger",
+    "mcp-list-tables",
+    "apidocs-tables"
+   ],
+   "documented": "GET tables?limit=N (1-100); response is an array of tables. offset is documented beside limit (mcp-list-tables)."
+  },
+  "real-settings.json": {
+   "sources": [
+    "pp-swagger",
+    "pp-properties",
+    "mcp-api-client",
+    "mcp-env"
+   ],
+   "documented": "HTTP Basic with the API key as user and the secret as password. https://{instance}.tulip.co/api/v3/, with w/{workspaceId}/ inserted for account API keys."
+  }
+ },
+ "mappings": {
+  "mapping.json": {
+   "/id": {
+    "sources": [
+     "pp-swagger",
+     "pp-script",
+     "mcp-skill-tables"
+    ],
+    "documented": "Every table's 'id' column, type string, unique:true; 'ID is required and must be unique'. Free text chosen by the writer; Tulip's own client path-encodes it because it may contain '#', '?' or '/'.",
+    "format": "No format is documented. The pattern only refuses leading or trailing whitespace (Kyubi's own check, so a padded id is shown, never silently trimmed)."
+   },
+   "/_sequenceNumber": {
+    "sources": [
+     "mcp-list-records",
+     "mcp-table-reads"
+    ],
+    "documented": "Built-in field of every record, type integer. What it counts is not documented; kept under its own name.",
+    "format": "JSON number."
+   },
+   "/_createdAt": {
+    "sources": [
+     "mcp-list-records",
+     "mcp-table-reads"
+    ],
+    "documented": "Built-in timestamp; 'for the latest records' sort by _createdAt descending.",
+    "format": "Timestamp text: W3C date-time YYYY-MM-DDThh:mm:ssTZD (pp-readme), as seen in records (mcp-tests); fractional seconds allowed."
+   },
+   "/_updatedAt": {
+    "sources": [
+     "pp-swagger",
+     "mcp-table-reads"
+    ],
+    "documented": "Built-in timestamp; an update 'will be updated to the current time'.",
+    "format": "As _createdAt."
+   }
+  },
+  "mapping-tables.json": {
+   "/id": {
+    "sources": [
+     "pp-swagger",
+     "mcp-list-tables"
+    ],
+    "documented": "The table id used as {tableId} in every table request (the connector's table picker takes id as the value and label as the title)."
+   },
+   "/label": {
+    "sources": [
+     "pp-swagger"
+    ],
+    "documented": "The table's display title (value-title of the table picker)."
+   },
+   "/description": {
+    "sources": [
+     "pp-swagger"
+    ],
+    "documented": "Table description; meaning beyond the name not defined."
+   },
+   "/columns": {
+    "sources": [
+     "pp-swagger",
+     "pp-script",
+     "mcp-list-tables"
+    ],
+    "documented": "Column definitions: name (the record key), label, description, dataType.type, hidden, unique."
+   }
   }
  },
  "left_unmapped": {
-  "table_record": [
-   {"from": "any column other than id", "why": "Columns are defined by each customer's table; their meaning is not in Tulip's documentation. Kept raw and shown as Unmapped."}
+  "mapping.json": [
+   {
+    "from": "any column other than id",
+    "why": "Columns are defined by each customer's table; their meaning is not in Tulip's documentation. Kept raw and shown as Unmapped."
+   }
   ],
-  "table": [
-   {"from": "importFamilyID, createdBy, createdAt, updatedBy, updatedAt, workspaceID", "why": "The connector schema gives only the name as the description; meaning and format not documented. Kept raw and shown as Unmapped."}
+  "mapping-tables.json": [
+   {
+    "from": "importFamilyID, createdBy, createdAt, updatedBy, updatedAt, workspaceID",
+    "why": "The connector schema gives only the name as the description; meaning and format not documented. Kept raw and shown as Unmapped."
+   }
   ]
  },
  "not_built": {
-  "completion_records": "No endpoint for app completions was found in any reachable Tulip publication: Tulip's MCP server (71 tools) has none, nor does the Power Platform connector. Not built.",
-  "paging": "limit and offset are documented, but the response carries no offset or next link, and Kyubi's shared decode step does not receive the cursor, so the next offset cannot be computed. One page is read; a page fuller than max_records is refused."
+  "completion_records": "No endpoint for app completions was found in any reachable Tulip publication: Tulip's MCP server (71 tools) has none, nor does the Power Platform connector. Not built."
  }
 }

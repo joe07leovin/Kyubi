@@ -1,42 +1,29 @@
 # Read business records from any JSON web API
 
 Think of a librarian handed a catalogue in a language they do not know. You
-tell them where the list of entries is on each page, which line is the entry
-number, and how to turn to the next page. They copy every entry exactly,
-translate only the lines you gave them a dictionary for, and mark every other
-line "not translated" instead of guessing. They never write in the catalogue.
+give them a card that says where the list of entries is on each page, which
+line is the entry number, how to turn to the next page and which door to knock
+on first. They copy every entry exactly, translate only the lines you gave them
+a dictionary for, and mark every other line "not translated" instead of
+guessing. They never write in the catalogue.
 
-This adapter does that for an HTTP API that returns business records as JSON.
-It only sends GET requests. Everything about the far side is operator data in
-`connectors/native-rest-business/`:
-
-- `settings.json`: the list path below the base URL (`list_path`), fixed query
-  parameters (`query`), where the records are in a response (`records`, a JSON
-  pointer to the array), the record id (`identity`) and optional native revision
-  (`revision`; empty means a SHA-256 of the record bytes), the entity kind, the
-  paging style, and an optional token by reference (`auth`).
-- `mapping.json`: the table from far-side field names to neutral names. A field
-  without a row stays in the raw record and is reported as unmapped.
-- `policy.toml`: byte, page and time budgets. The page budget (`[traversal]
-  pages`) bounds every paging walk.
-
-Paging styles (`paging.style`):
-
-| Style | Settings | Ends when |
-|---|---|---|
-| `none` | - | after one response |
-| `next_link` | `next`: pointer to the next link; `origin`: allowed origin for absolute links | the link is null, absent or empty |
-| `page` | `page_param`, `size_param`, `size`, `first`, `position`: pointer to the page number the response states | a page has no records |
-| `offset` | `offset_param`, `limit_param`, `limit`, `position`: pointer to the offset the response states | a page has no records |
-
-A token is given as `"auth":{"header":"Authorization","prefix":"Bearer","token":"env:NAME"}`;
-the value is read from that environment variable when collecting and is never
-written to a file or log.
+`native-rest-business` is that librarian; the card is a **profile folder**.
+The package knows no vendor. IBM Maximo, Tulip and eMaint are each a folder of
+data (`connectors/native-maximo`, `connectors/native-tulip`,
+`connectors/native-emaint`) over this one package, and
+`connectors/native-rest-business` is its own small demo. What a profile can
+say is listed in `connectors/native-rest-business/README.md`: the list path,
+fixed query parameters or a POST query body, where the records are, the id,
+the paging style (none, next link, page number, offset, with or without a
+stated position or total), headers (plain, `env:` references, HTTP Basic), a
+login that returns a token and a server address, and the refusal codes the far
+side documents with what to tell you.
 
 ## Try it
 
 From the repository root, with Python 3.11+ and the pinned Rust build tools.
-Windows PowerShell (use your own Python 3.11+ path if it differs):
+Windows PowerShell (use your own Python 3.11+ path if it differs; a bare
+`python` can pick an old interpreter):
 
 ```powershell
 $python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
@@ -50,9 +37,11 @@ Linux:
 python3 tools/build_setup.py -- python3 tools/smoke/run.py --case native-rest-business
 ```
 
-The rehearsal starts a loopback record system with three records served two per
-page (`?page=N&size=2`), reviews and installs the adapter into temporary state,
-runs the 14 named mismatch checks (`test result: ok. 14 passed`), collects,
+The rehearsal builds the package, runs the shared business suite over every
+profile folder (`test result: ok. 57 passed`: 14 named mismatch checks for
+each of the four profiles, and a check that no profile folder is left out),
+starts the demo record system with three records served two per page
+(`?page=N&size=2`), installs the package into temporary state, collects,
 restarts and collects again without adding copies. Then it edits one record
 while the simulator runs. Expect, among other lines:
 
@@ -71,67 +60,87 @@ PASS native-rest-business/short
 PASS native-rest-business/deep
 ```
 
-"3 in 3 pages" is two full pages and the empty page that ends the walk.
+"3 in 3 pages" is two full pages and the empty page that ends the walk. The
+same rehearsal for each vendor profile is `--case native-maximo`,
+`--case native-tulip` and `--case native-emaint` (see their tutorials).
 
-To look at the simulator yourself, copy the editable record and start it on an
-unused port. PowerShell:
+To see the request a profile sends without sending it:
+
+```sh
+./target/debug/native-rest-business --plan connectors/native-rest-business/settings.json 2
+```
+
+```text
+{"body":null,"login":null,"method":"GET","path":["records"],"query":[{"name":"page","value":"2"},{"name":"size","value":"2"}]}
+```
+
+(On Windows: `.\target\debug\native-rest-business.exe --plan ...`.)
+
+To look at the simulator yourself, copy the editable record and start it with
+the profile folder on an unused port. PowerShell:
 
 ```powershell
 $demo = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
 $record = Join-Path $demo.FullName 'record.json'
 Copy-Item connectors/native-rest-business/record.json $record
-.\target\debug\native-rest-business.exe --simulate 127.0.0.1:18946 $record page --also connectors/native-rest-business/records.json
+.\target\debug\native-rest-business.exe --simulate 127.0.0.1:18948 connectors/native-rest-business $record
 ```
 
 Linux:
 
 ```sh
 demo=$(mktemp -d) && cp connectors/native-rest-business/record.json "$demo/record.json"
-./target/debug/native-rest-business --simulate 127.0.0.1:18946 "$demo/record.json" page --also connectors/native-rest-business/records.json
+./target/debug/native-rest-business --simulate 127.0.0.1:18948 connectors/native-rest-business "$demo/record.json"
 ```
 
-It prints `READY http://127.0.0.1:18946/`. In a second window
+It prints `READY http://127.0.0.1:18948/`. In a second window
 (`Invoke-RestMethod` on PowerShell, `curl -s` on Linux):
 
 ```sh
-curl -s "http://127.0.0.1:18946/records?page=2&size=2"
+curl -s "http://127.0.0.1:18948/records?page=2&size=2"
 ```
 
 ```text
-{"items":[{"id":"EQ-003","name":"Dosing pump","modified":"2026-11-13T10:10:00Z","pressure":"3.25","unit":"kPa"}],"page":2,"size":2}
+{"items":[{"id":"EQ-003","name":"Dosing pump","modified":"2026-11-13T10:10:00Z","pressure":"3.25","unit":"kPa"}],"page":2}
 ```
 
-Replace `page` with `none`, `next_link` (`?cursor=N`, the response carries
-`links.next`) or `offset` (`?offset=N&limit=L`) to serve the other styles. Add
-`--token env:DEMO_TOKEN` to require `Authorization: Bearer` with the value of
-that environment variable. Editing the record file changes the next response;
-the simulator answers no other method (`405 Method Not Allowed`). Stop it with
-Ctrl+C. This inspection seals nothing.
+The simulator answers whatever the profile's settings describe: give
+`--settings other.json` with another paging style and it serves that style.
+Add `--require Authorization env:DEMO_TOKEN` to require a header holding the
+value of that environment variable. Editing the record file changes the next
+response; the simulator answers no other method (`405 Method Not Allowed`).
+Stop it with Ctrl+C. This inspection seals nothing.
 
 ## What goes wrong
 
 - A required page parameter is missing or wrong: the far side answers an error
   status and collection stops before moving its position; nothing is marked
-  sent. The simulator answers `400 Bad Request` to `/records` without `page`.
-- A token is missing or wrong: `401 Unauthorized`, collection stops the same way.
-  A token typed into `settings.json` instead of `env:NAME` is refused before
-  any request.
+  sent. A status the profile documents under `refusals` is shown with the
+  profile's explanation (for example "the API key is missing, wrong, revoked or
+  expired"); any other status is shown as it is. Nothing is retried.
+- A secret typed into settings instead of `env:NAME` is refused before any
+  request; a header may hold a plain `value` only when it is not a secret.
 - The far side ignores the page parameter and returns the same page again:
   the walk stops with "business traversal repeated a cursor". A walk longer than
   the policy allows stops with "exceeded its page or byte budget". Raise
   `[traversal] pages` only after checking the far side really has that many pages.
-- A `page` or `offset` response that does not state its position at the
-  `position` pointer, a record without its revision field (when `revision` is
-  set), or a malformed id is refused for the whole page; no id or revision is
-  invented.
-- A next link to another origin than `origin`, or to another resource than the
-  list path, is refused. Next links whose query repeats a parameter name cannot
-  be followed.
+- An answer whose stated position is not the one asked for, a page larger than
+  asked for, a page that contradicts a stated total, a record without its
+  revision field (when `revision` is set), a malformed id, or an answer without
+  the profile's `accept` value is refused for the whole page; no id, revision
+  or position is invented.
+- A login that answers a server address that is not HTTPS, or not in the
+  profile's `servers` list, is refused before any data call.
+- A profile that reads with a POST query (eMaint) stops before any request:
+  this build plans the body (`--plan` shows it) but the shared transport sends
+  GET only. That gap is with the main lane.
 - Field changes on the far side never change the mapping: each shows as a
-  proposal and the raw record is kept. Edit `mapping.json` after review.
+  proposal and the raw record is kept. Edit `mapping.json` after review; the
+  changed mapping is a new profile digest.
 - A native revision must change whenever the record changes. If the far side
   changes a record and keeps its revision, the second copy is refused as a
   conflict, never overwritten; leave `revision` empty to use content hashes.
 
 These are snapshots: a deleted record is not detected and changes between two
-collections are not seen. Proven only against the loopback simulator.
+collections are not seen. The demo is proven only against the loopback
+simulator.
