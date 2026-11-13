@@ -1,5 +1,7 @@
 # 023 — Sources are told "sealed up to here"
 Status: BRIEF
+nFirst: 022 (names leave the code) is built and reviewed before this task starts. Do not start
+this while 022 is not DONE.
 
 ## Brief
 Goal: WANT 2a3a3d, whole item. A source that takes from a queue, table or file confirms to the
