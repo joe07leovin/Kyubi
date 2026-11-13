@@ -1,0 +1,46 @@
+# Settings of the read-only Sparkplug B subscribe-in package. Plain TCP only.
+id = "native-sparkplug-in"
+label = "Sparkplug B subscribe in"
+description = "Keeps every metric of the selected edge nodes and devices; births, deaths and sequence gaps; nothing acknowledged or commanded"
+actions = []
+[[fields]]
+id = "host"
+label = "Broker host"
+help = "Broker host name or address"
+required = true
+max_bytes = 253
+[[fields]]
+id = "port"
+label = "Broker port"
+help = "Plain MQTT TCP port, usually 1883"
+required = true
+max_bytes = 5
+default = "1883"
+[[fields]]
+id = "client_id"
+label = "Client identifier"
+help = "Unique per broker; a second client with the same identifier disconnects this one"
+required = true
+max_bytes = 128
+[[fields]]
+id = "username"
+label = "User name reference"
+help = "Optional provider:name reference, e.g. env:MQTT_USER; set together with the password"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "Optional provider:name reference, e.g. env:MQTT_PASSWORD"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "group"
+label = "Group"
+help = "Sparkplug group id to follow, or + for every group"
+required = true
+max_bytes = 256
