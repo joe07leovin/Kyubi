@@ -2570,6 +2570,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-sparkplug-in"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-mqtt",
+ "kyubi-mqtt-subscribe",
+ "kyubi-source-process",
+ "prost",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "nix"
 version = "0.31.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
