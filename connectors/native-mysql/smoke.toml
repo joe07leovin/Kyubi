@@ -1,4 +1,5 @@
 [[case]]
+environment = { KYUBI_DATABASE_USER = "fixture", KYUBI_DATABASE_PASSWORD = "fixture-secret", KYUBI_HTTP_TOKEN = "fixture-secret" }
 id = "native-mysql"
 artifact = "{root}/target/debug/native-mysql{suffix}"
 manifest_command = ["{root}/target/debug/native-mysql{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
@@ -11,6 +12,7 @@ duplicates = "identical-evidence"
 settings = {"host" = "127.0.0.1", "port" = "{port}", "tls" = "disabled"}
 
 [[case]]
+environment = { KYUBI_DATABASE_USER = "fixture", KYUBI_DATABASE_PASSWORD = "Fixture-secret-123!", KYUBI_HTTP_TOKEN = "fixture-secret" }
 id = "native-mysql-server"
 artifact = "{root}/target/debug/native-mysql{suffix}"
 manifest_command = ["{root}/target/debug/native-mysql{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
