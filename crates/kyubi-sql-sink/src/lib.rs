@@ -1,7 +1,9 @@
 //! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
+pub mod readable;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_sink_process::Error;
+pub use readable::Readable;
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
 pub struct Row {
@@ -11,6 +13,8 @@ pub struct Row {
     pub position: String,
     /// Lossless hexadecimal sealed-envelope bytes.
     pub evidence: String,
+    /// Queryable companion fields under the same evidence key.
+    pub readable: Readable,
 }
 /// Encode binary evidence without protocol-specific interpretation.
 pub fn hex(bytes: &[u8]) -> String {
@@ -61,6 +65,7 @@ pub async fn deliver(
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
             evidence: hex(&envelope.to_bytes()),
+            readable: Readable::from_envelope(&envelope),
         };
         if let Err(error) = database.put(&row).await {
             database.rollback().await;

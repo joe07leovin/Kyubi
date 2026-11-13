@@ -49,7 +49,7 @@ def main(specification):
                 lines = [line for line in raw.splitlines() if line and not line.startswith('#')]
                 rows = [(r['log'], r['position'], r['_value']) for r in csv.DictReader(io.StringIO('\n'.join(lines)))]
             else:
-                rows = [line.strip().split('|') for line in raw.splitlines() if line.count('|') == 2]
+                rows = [line.strip().split('|') for line in raw.splitlines() if line.count('|') == 2 and line.strip().split('|')[1].isdigit()]
             fresh = []
             for log, seq, evidence in sorted(rows, key=lambda r: int(r[1])):
                 key = (log, int(seq))

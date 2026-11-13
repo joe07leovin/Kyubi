@@ -256,7 +256,7 @@ def build_contract():
     shutil.copy2(executables[0], CONTRACT)
 
 
-def qualify_sources(plan, variables, cli):
+def qualify_sources(plan, variables, cli, fixture_environment):
     candidate = Path(variables["work"]) / "qualification-sources.toml"
     cli("connections", "export", candidate)
     document = tomllib.loads(candidate.read_text(encoding="utf-8"))
@@ -277,7 +277,7 @@ def qualify_sources(plan, variables, cli):
         raise RuntimeError("No source was selected for the shared outage contract")
     path = Path(variables["work"]) / "qualification.json"
     path.write_text(json.dumps(cases), encoding="utf-8")
-    environment = dict(os.environ, KYUBI_SOURCE_CONFORMANCE_CASES=str(path), KYUBI_TEST_PLUGIN_PYTHON=sys.executable)
+    environment = dict(fixture_environment, KYUBI_SOURCE_CONFORMANCE_CASES=str(path), KYUBI_TEST_PLUGIN_PYTHON=sys.executable)
     result = subprocess.run([str(CONTRACT), "--nocapture"], cwd=ROOT, env=environment,
                             capture_output=True, timeout=POLICY["command_seconds"])
     log = Path(variables["work"]) / "qualification.log"
@@ -374,6 +374,8 @@ def execute(case, shape, variables):
         variables.update(state=state, config=config, receipts=Path(variables["work"]) / "receipts.jsonl")
         config.write_text(CONFIG("smoke", state), encoding="utf-8")
         environment = os.environ.copy()
+        for item in plan:
+            environment.update(expand(item.get("environment", {}), variables))
         def cli(*args):
             return command([variables["binary"], "--config", str(config), *map(str, args)], env=environment)
         simulations=[]
@@ -389,7 +391,7 @@ def execute(case, shape, variables):
             simulator=start_simulator(item, variables, owned)
             simulations.append((item, dict(variables), simulator))
             version_labels[item["id"]] = install(item, variables, cli)
-        qualify_sources(plan, variables, cli)
+        qualify_sources(plan, variables, cli, environment)
         minimum = case.get("minimum_values", POLICY["minimum_values"])
         first = None
         for turn in range(2):
