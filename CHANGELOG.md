@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Kyubi can now receive what a plant's existing Telegraf sends, and JSON posted by other
+  systems; a sender that goes quiet is logged as an outage. (tasks/lanes/data-and-plant.md)
 - Decided: Infor, NetSuite and Autodesk join the adapter targets, as profiles over the generic
   readers, so context can span them; built after the first pilot. (WANT "Ships with")
 - The owner's second UI mockup is saved (docs/designs/kyubi-ui-v2.html); rebuilding it into one

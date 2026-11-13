@@ -99,6 +99,11 @@ reading the value back.
   or altered one is refused with its cause. No vendor is named in the CLI or terminal screens
   (a business package declares its own labels and entry points); the guard covers every shared
   crate and fails on a vendor or layout name. A replacement's hash is still written by hand
+- Pushed in over HTTP (merged 2026-11-13): Kyubi listens for what an existing Telegraf already
+  sends (Influx line protocol, plain or gzip, on both write paths; proven against a real
+  Telegraf in Docker) and for systems that can only post JSON (field names by setup data). A
+  sender that goes quiet is logged as one outage; an unparseable line is refused with its
+  cause and the rest kept; may repeat after a crash, never skips (until 2a3a3d)
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

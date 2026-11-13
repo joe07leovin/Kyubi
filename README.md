@@ -9,7 +9,7 @@ are never automatically retried. The write gateway is currently simulator-qualif
 Every adapter, in or out, is an installed package behind one contract; the engine
 knows no protocol. Working today against simulators: OPC UA, Modbus (PLC4X),
 IEC 60870-5-104 and Omron FINS in; MQTT JSON, Sparkplug B and Kafka out. PostgreSQL, MySQL,
-SQL Server, InfluxDB and a webhook receive readable, queryable rows beside the sealed evidence. An outage
+SQL Server, InfluxDB and a webhook receive readable, queryable rows beside the sealed evidence. An existing Telegraf, or any system that can post JSON, can push readings in. An outage
 is logged once per point with one "still down" record per source, never per retry.
 Schema and naming come from data packs (ISA-95, ISA-88, ISA-5.1 or a company's own),
 and a bench scores how well names are guessed. What a kind of machine has is a dictionary pack
