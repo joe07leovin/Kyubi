@@ -39,12 +39,12 @@ python3 tools/build_setup.py -- python3 tools/smoke/run.py --case native-rest-bu
 ```
 
 The rehearsal builds the package and runs the shared business suite once per
-profile part of every folder. Expect ten lines such as
+profile part of every folder. Expect fourteen lines such as
 
 ```text
 native-openmaint/settings.json: 14 shared cases passed; not expressible: []
 native-sap/settings-costs-v2.json: 11 shared cases passed; not expressible: ["changed_date_format_refused_record_retained", "missing_required_field_record_retained", "reformatted_id_exact_and_visible"]
-All profile parts: 128 shared cases passed
+All profile parts: 166 shared cases passed
 ```
 
 (a part whose field table cannot express a case names it, with the reason in

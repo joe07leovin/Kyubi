@@ -49,7 +49,7 @@ python3 tools/build_setup.py -- python3 tools/smoke/run.py --no-build --case nat
 
 The rehearsal starts the simulator with one maintenance order at the version 2
 path, installs `native-http-json` into disposable state, runs the shared
-mismatch checks for every profile of every folder (`native-sap/settings-orders-v2.json: 11 shared cases passed; not expressible: [...]` among the lines, then `All profile parts: 128 shared cases passed`), collects a snapshot, restarts and collects again
+mismatch checks for every profile of every folder (`native-sap/settings-orders-v2.json: 11 shared cases passed; not expressible: [...]` among the lines, then `All profile parts: 166 shared cases passed`), collects a snapshot, restarts and collects again
 (the repeat is recognised, not added twice). Then it edits the simulator's
 record while it runs:
 

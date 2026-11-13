@@ -1,0 +1,16 @@
+{"version":1,"fields":[
+ {"from": "/id", "to": "/id", "required": true, "kind": "string"},
+ {"from": "/name", "to": "/name", "required": false, "kind": "string"},
+ {"from": "/version", "to": "/version", "required": false, "kind": "number"},
+ {"from": "/revision", "to": "/revision", "required": false, "kind": "string"},
+ {"from": "/state", "to": "/state", "required": false, "kind": "string"},
+ {"from": "/category", "to": "/category", "required": false, "kind": "string"},
+ {"from": "/classification", "to": "/classification", "required": false, "kind": "string", "pattern": "^(None|DesignVisualization|DesignDocument|ConfigurationMember|ConfigurationFactory|ElectricalProject|DesignSubstitute|DesignRepresentation|DesignPresentation)$"},
+ {"from": "/createDate", "to": "/created", "required": false, "kind": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"},
+ {"from": "/lastModifiedDate", "to": "/last_modified", "required": false, "kind": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"},
+ {"from": "/createUserName", "to": "/created_by", "required": false, "kind": "string"},
+ {"from": "/parentFolderId", "to": "/folder_id", "required": false, "kind": "string"},
+ {"from": "/isCheckedOut", "to": "/checked_out", "required": false, "kind": "boolean"},
+ {"from": "/file/id", "to": "/file/master_id", "required": false, "kind": "string"},
+ {"from": "/file/url", "to": "/file/url", "required": false, "kind": "string"}
+]}

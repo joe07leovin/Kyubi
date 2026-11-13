@@ -1,0 +1,437 @@
+{
+ "note": "Every request and mapped field of the Autodesk Vault profile, from Autodesk's published Vault Data API specification (OpenAPI 3.0.1, info.version 2.0.17) in github.com/autodesk-platform-services/vault-data-api-samples at commit d9f5d653 (2026-10-14). aps.autodesk.com was refused by the build sandbox network, so nothing here comes from it. The repository states no licence: read as documentation only; no code copied. Not proven on a real system.",
+ "sources": {
+  "spec": {
+   "url": "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml",
+   "used_for": "Vault Data API OpenAPI 3.0.1 specification, info.version 2.0.17, published by Autodesk in its vault-data-api-samples repository (commit d9f5d653, 2026-10-14). The repository states no licence; read as documentation only, nothing copied into code. Line numbers below are of this file at this commit."
+  },
+  "readme": {
+   "url": "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/README.md",
+   "used_for": "Repository README: the API is reached through a Vault server address or a Vault Gateway address; both Autodesk ID three-legged tokens and Vault tokens are accepted; example requests with Authorization and Accept: application/json."
+  },
+  "web_demo": {
+   "url": "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/README.md",
+   "used_for": "Web demo README: 'Vault username login obtains a Vault session token (Bearer V:...)'; OAuth sign-in does not grant Vault permissions or a licence."
+  },
+  "power_bi": {
+   "url": "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/VaultDataAPIPowerBIConnector/VaultDataAPIPowerBIConnector.pq",
+   "used_for": "Autodesk's own Power BI connector sample: reads GET .../vaults/{vault}/file-versions with limit and follows pagination.nextUrl (joined to the server address) until it is absent."
+  },
+  "guide": {
+   "url": "https://aps.autodesk.com/en/docs/vaultdataapi/v2/developers_guide/overview/",
+   "used_for": "The Vault Data API developer's guide the specification links to. Not reachable from the build sandbox; check against it before trusting a field.",
+   "reachable": false
+  }
+ },
+ "requests": {
+  "settings-file-versions.json": {
+   "sources": [
+    "spec",
+    "power_bi",
+    "readme"
+   ],
+   "documented": "GET {server}/AutodeskDM/Services/api/vault/v2/vaults/{vaultId}/file-versions (operationId getFileVersions, spec lines 1198-1278; servers url /AutodeskDM/Services/api/vault/v2, line 11) with option[latestOnly] ('true: (Default) Include only the latest version') and limit. 200 answer: FileVersionResults, results an array of FileVersion (lines 6361-6384). That schema's description says 'without pagination', while the shared limit and cursorState parameters and Autodesk's own Power BI connector page this same request through pagination.nextUrl; the reader follows pagination.nextUrl when present and stops when it is absent, so both readings are safe. Cursor-based pagination (schema CursorBasedPagination, spec lines 5735-5752): pagination.nextUrl is 'the URL used to retrieve the next page of results ... When null or absent, this is the final page. Note that a page may be empty but still include a next page URL. Continue paging until this attribute is null or absent.' The example nextUrl values are paths from the server root (/AutodeskDM/Services/api/vault/v2/vaults?limit=2&cursorState=..., lines 827-833). limit: 'Defaults to 100', 1..1000, capped by the site's Page size configuration. cursorState: 'Pass the value returned in pagination.nextUrl from the previous response'. Refusals 401 and 403 (components.responses)."
+  },
+  "real-settings.json": {
+   "sources": [
+    "spec",
+    "readme",
+    "web_demo"
+   ],
+   "documented": "As settings-file-versions.json, plus Authorization: Bearer {token} from env:VAULT_ACCESS_TOKEN. Security scheme BearerTokenAuth (spec lines 8495-8508): the Authorization header; sessions created through Vault or Windows sign-in use 'Bearer V:...'; with Autodesk Account mapping a three-legged APS token is also accepted. A session is created by POST /sessions with user name, password and vault (lines 302-386): a POST with credentials in the body, which this reader does not send; the token is obtained outside Kyubi and named by reference."
+  },
+  "settings-item-versions.json": {
+   "sources": [
+    "spec"
+   ],
+   "documented": "GET .../vaults/{vaultId}/item-versions (operationId getItemVersions, spec lines 2946-3006): option[latestOnly] (default true), limit, cursorState; 200 answer ItemVersionCollection with pagination (CursorBasedPagination) and results (ItemVersion), lines 7167-7188. Cursor-based pagination (schema CursorBasedPagination, spec lines 5735-5752): pagination.nextUrl is 'the URL used to retrieve the next page of results ... When null or absent, this is the final page. Note that a page may be empty but still include a next page URL. Continue paging until this attribute is null or absent.' The example nextUrl values are paths from the server root (/AutodeskDM/Services/api/vault/v2/vaults?limit=2&cursorState=..., lines 827-833). limit: 'Defaults to 100', 1..1000, capped by the site's Page size configuration. cursorState: 'Pass the value returned in pagination.nextUrl from the previous response'."
+  },
+  "settings-bom.json": {
+   "sources": [
+    "spec"
+   ],
+   "documented": "GET .../vaults/{vaultId}/item-versions/{id}/bill-of-materials (operationId getItemVersionBom, spec lines 3085-3199): 'Retrieves the bill of materials (BOM) for the specified item version'; defaults option[bomType]=Latest and a tree view of all levels. 200 answer BOMLinksAndRevisions (lines 5541-5573): itemBomLinks, 'BOM links describing the parent-child relationships between items', plus itemVersions, occurrences and bOMComponents. No pagination is documented for this answer, so it is read as one response."
+  },
+  "settings-item-files.json": {
+   "sources": [
+    "spec"
+   ],
+   "documented": "GET .../vaults/{vaultId}/item-versions/{id}/associated-files (operationId getItemVersionAssociatedFiles, spec lines 3045-3084): 'Retrieves all file associations for the specified item version'. 200 answer ItemAssociatedFileVersionCollection (lines 6997-7022): pagination (CursorBasedPagination) and results, each 'a file version paired with its item association type' (ItemAssociatedFileVersion, lines 6984-6996). Cursor-based pagination (schema CursorBasedPagination, spec lines 5735-5752): pagination.nextUrl is 'the URL used to retrieve the next page of results ... When null or absent, this is the final page. Note that a page may be empty but still include a next page URL. Continue paging until this attribute is null or absent.' The example nextUrl values are paths from the server root (/AutodeskDM/Services/api/vault/v2/vaults?limit=2&cursorState=..., lines 827-833). limit: 'Defaults to 100', 1..1000, capped by the site's Page size configuration. cursorState: 'Pass the value returned in pagination.nextUrl from the previous response'."
+  }
+ },
+ "mappings": {
+  "mapping-file-versions.json": {
+   "/id": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.id: 'The unique identifier (iteration ID) of the file version.' The record identity, kept exactly as sent.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/name": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.name: 'The name of the file. This value applies to all versions of the file.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/version": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.version: 'The sequential version number of the file. A file that has just been added to the Vault has a version of 1.'",
+    "format": "JSON number."
+   },
+   "/revision": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.revision: 'The revision label for this file.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/state": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.state: 'The name of the lifecycle state for this file version.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/category": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.category: 'The category assigned to this file.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/classification": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.classification: FileClassificationEnum (lines 6408-6432), e.g. DesignDocument 'Primary design document', DesignVisualization (for example DWF).",
+    "format": "One of the nine documented enum values, checked by pattern."
+   },
+   "/createDate": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.createDate: when this version was created in the Vault (for later versions, when the previous version was checked out).",
+    "format": "OpenAPI format date-time (RFC 3339), checked by pattern."
+   },
+   "/lastModifiedDate": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.lastModifiedDate: 'The last modified date of the file. This value is set by the client that uploaded the file.'",
+    "format": "OpenAPI format date-time (RFC 3339), checked by pattern."
+   },
+   "/createUserName": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.createUserName: 'The Name of the user who checked-in or uploaded this file.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/parentFolderId": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.parentFolderId: 'The unique identifier of the parent folder containing this file.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/isCheckedOut": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.isCheckedOut: whether the latest version of this file is checked out.",
+    "format": "JSON boolean."
+   },
+   "/file/id": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.file is the FileObject (lines 6385-6407): id 'The unique identifier (master ID) of the file' (required in FileObject).",
+    "format": "Not documented; no pattern applied."
+   },
+   "/file/url": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileObject.url: 'The relative URL to access this file' (required in FileObject).",
+    "format": "Not documented; no pattern applied."
+   }
+  },
+  "mapping-item-versions.json": {
+   "/id": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.id: 'The unique identifier (iteration ID) of the item version.' The record identity.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/number": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.number: 'The Item number.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/version": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.version: the sequential version number ('if this value is 5, then the object is the 5th version').",
+    "format": "JSON number."
+   },
+   "/revision": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.revision: 'The display value for the revision.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/title": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.title: 'The display title.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/state": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.state: 'The lifecycle state of this item version.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/category": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.category: 'The category assigned to this item.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/isLatestObsolete": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.isLatestObsolete: whether the latest item version is obsolete.",
+    "format": "JSON boolean."
+   },
+   "/item/id": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemVersion.item is the Item master (lines 6868-6890): id 'The unique identifier (master ID) of the item' (required in Item).",
+    "format": "Not documented; no pattern applied."
+   },
+   "/item/url": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "Item.url: 'The relative URL to access this item' (required in Item).",
+    "format": "Not documented; no pattern applied."
+   }
+  },
+  "mapping-bom.json": {
+   "/id": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.id: 'The unique identifier of the BOM link.' The record identity.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/parentItemId": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.parentItemId: 'The ID of the parent Item.' Whether this is the item master or an iteration id is not stated; kept as sent.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/childItemId": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.childItemId: 'The ID of the child Item.' Whether master or iteration id is not stated; kept as sent.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/quantity": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.quantity: 'The quantity for this BOM row.'",
+    "format": "A string in the schema; its number form is not documented, so it is not read as a number."
+   },
+   "/units": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.units: 'The display name for the Unit of Measure on CldItemUsage.'",
+    "format": "A display name; no unit table is documented."
+   },
+   "/bomOrder": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.bomOrder: 'The order that the child entry shows up in the BOM.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/positionNumber": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.positionNumber: 'The assigned position number for this BOM row.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/included": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.included: whether this BOM row is included in the BOM.",
+    "format": "JSON boolean."
+   },
+   "/cad": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.cad: whether this BOM row is created and maintained by CAD data or is a manual row.",
+    "format": "JSON boolean."
+   },
+   "/bomLinkMasterId": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemBomLink.bomLinkMasterId: 'The master ID of the item association. This value does not change between iterations.'",
+    "format": "Not documented; no pattern applied."
+   }
+  },
+  "mapping-item-files.json": {
+   "/itemAssociationType": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemAssociatedFileVersion.itemAssociationType: ItemAssociationTypeEnum (lines 7023-7045), e.g. Primary 'Primary item-to-file association', Secondary, Tertiary, StandardComponent, attachments.",
+    "format": "One of the eight documented enum values, checked by pattern."
+   },
+   "/file/id": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "ItemAssociatedFileVersion.file (FileVersionExtended): id, the file version's iteration ID. The record identity, under an entity kind that names the item version.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/file/name": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.name: the name of the file.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/file/version": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.version: the sequential version number of the file.",
+    "format": "JSON number."
+   },
+   "/file/revision": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.revision: 'The revision label for this file.'",
+    "format": "Not documented; no pattern applied."
+   },
+   "/file/classification": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.classification (FileClassificationEnum).",
+    "format": "One of the nine documented enum values."
+   },
+   "/file/createDate": {
+    "sources": [
+     "spec"
+    ],
+    "documented": "FileVersion.createDate.",
+    "format": "OpenAPI format date-time (RFC 3339), checked by pattern."
+   }
+  }
+ },
+ "left_unmapped": {
+  "mapping-file-versions.json": [
+   {
+    "from": "/categoryColor, /stateColor, /isHidden, /isReadOnly, /isCloaked, /hasVisualizationAttachment, /visualizationAttachmentStatus",
+    "why": "Documented display and permission flags of FileVersion, not engineering content; kept raw, shown unmapped.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml"
+    ]
+   },
+   {
+    "from": "/checkinDate, /checkoutDate, /checkoutUserName, /size, /url, /entityType",
+    "why": "Documented, but valid only in some states (checkinDate and size 'only valid if isCheckedOut is false') or not record content; kept raw, shown unmapped.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml"
+    ]
+   },
+   {
+    "from": "/parent, /file/versionType, /file/fileVersion, /checkoutUser, /lifecycleState, /properties",
+    "why": "Nested objects (option[extendedModels], option[propDefIds]) whose contents depend on site property definitions; kept raw, shown unmapped. Not requested by these settings.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml"
+    ]
+   },
+   {
+    "from": "any other field",
+    "why": "Kept raw and shown as unmapped. Never guessed.",
+    "urls": []
+   }
+  ],
+  "mapping-item-versions.json": [
+   {
+    "from": "/comment, /name, /url, /stateColor, /categoryColor, /entityType, /isReadOnly, /isCloaked, /lifecycleState, /properties, /item/versionType, /item/itemVersion",
+    "why": "Documented; display, permission or site-property content. Kept raw, shown unmapped.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml"
+    ]
+   },
+   {
+    "from": "any other field",
+    "why": "Kept raw and shown as unmapped. Never guessed.",
+    "urls": []
+   }
+  ],
+  "mapping-bom.json": [
+   {
+    "from": "/bomComponentId, /groupedRow, /groupId, /unitSize, /instCount, /refDesId, /childHasChildren, /parentMasterChildMasterAndRefDesMaster, /childMasterAndRefDesMaster, /isStatic, /properties",
+    "why": "Documented ItemBomLink fields whose use needs options this profile does not send (components, grouped rows, reference designators) or composite keys; kept raw, shown unmapped.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml"
+    ]
+   },
+   {
+    "from": "itemVersions, occurrences, bOMComponents, referenceDesignatorsAvailable (beside itemBomLinks)",
+    "why": "Parts of the same answer outside the records pointer; not read. The item-versions part reads item versions.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml"
+    ]
+   }
+  ],
+  "mapping-item-files.json": [
+   {
+    "from": "every other FileVersionExtended field under /file",
+    "why": "As in mapping-file-versions.json; kept raw, shown unmapped.",
+    "urls": [
+     "https://github.com/autodesk-platform-services/vault-data-api-samples/blob/d9f5d653ddda9e9f1837d48860bca4a86451f543/vault-data-api-web-demo/public/Vault%20REST%20Public%20API.yml"
+    ]
+   }
+  ]
+ },
+ "versions": {
+  "speaks": "Vault Data API v2 (servers url /AutodeskDM/Services/api/vault/v2; specification info.version 2.0.17).",
+  "announced_end": "None found in the cited specification or repository; the developer's guide (aps.autodesk.com) could not be read here, so an announcement there is not excluded."
+ },
+ "not_built": {
+  "login": "POST /sessions (user name and password in a JSON body) is not sent: the shared read transport is GET-only and the login step is a GET; the token is obtained outside Kyubi and named by reference.",
+  "fusion_parts": "Fusion part structures come from Autodesk's Manufacturing Data Model API, a GraphQL POST; not built here (see the Batch 3c Result).",
+  "writes": "Check-in, check-out, property, state and lifecycle updates, uploads and jobs exist in the specification; none is sent."
+ }
+}

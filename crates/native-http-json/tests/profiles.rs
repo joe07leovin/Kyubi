@@ -201,6 +201,39 @@ fn maximo_follows_next_page_without_an_empty_request() -> Result<(), String> {
     }
 }
 
+/// Vault's next URLs are paths from the server root; every part that pages
+/// follows them to the end, the token goes as `Bearer` from a reference, and
+/// a refused token is shown with the profile's own explanation.
+#[test]
+fn autodesk_vault_follows_server_root_next_urls() -> Result<(), String> {
+    let versions: Vec<Value> = (1..=5)
+        .map(|n| json!({"id":format!("10{n}"),"name":format!("P-10{n}.idw"),"version":n}))
+        .collect();
+    let rig = Rig::new("native-autodesk-vault", None, Some(&versions), true)?;
+    let mapping = rig.mapping("mapping-file-versions.json")?;
+    let mut settings = rig.settings("real-settings.json", &mapping)?;
+    settings["endpoint"] = json!(rig.endpoint);
+    let (result, ids) = rig.collect(&settings, &mapping, &limits()?)?;
+    let report = result.map_err(|e| e.to_string())?;
+    // Two per simulator page: 2 + 2 + 1, no request after the last next URL.
+    if ids != ["101", "102", "103", "104", "105"] || report.pages != 3 {
+        return Err(format!("Read {ids:?} in {} pages", report.pages));
+    }
+    let parsed = RestSettings::parse(&settings, &limits()?)?;
+    let sent = host::headers(&parsed.headers, &mut |r| common::resolve(r))?;
+    if !sent.contains(&("Authorization".into(), "Bearer V:fixture-session".into())) {
+        return Err(format!("Token header not sent as documented: {sent:?}"));
+    }
+    let demo = rig.settings("settings-file-versions.json", &mapping)?;
+    match rig.page(&demo, None) {
+        Err(e) if e.contains("HTTP 401") && e.contains("env: reference") => Ok(()),
+        other => Err(format!(
+            "Missing token not refused visibly: {:?}",
+            other.err()
+        )),
+    }
+}
+
 #[test]
 fn tulip_reads_past_one_request_by_offset() -> Result<(), String> {
     let records: Vec<Value> = (1..=150)

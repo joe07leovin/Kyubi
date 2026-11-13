@@ -1,0 +1,241 @@
+{
+ "package": "native-http-json",
+ "name": "native-autodesk-vault",
+ "settings": "settings-file-versions.json",
+ "mapping": "mapping-file-versions.json",
+ "record": "record-file-versions.json",
+ "real_settings": "real-settings.json",
+ "citations": "citations.json",
+ "entities": [
+  {
+   "settings": "settings-item-versions.json",
+   "mapping": "mapping-item-versions.json",
+   "record": "record-item-versions.json",
+   "suite": {
+    "other_instance": "vault-b",
+    "cases": {
+     "unmapped": {
+      "set": {
+       "comment": "Released for production"
+      }
+     },
+     "renamed": {
+      "rename": {
+       "title": "displayTitle"
+      }
+     },
+     "layout": {
+      "rename": {
+       "title": "displayTitle"
+      }
+     },
+     "removed": {
+      "remove": [
+       "category"
+      ]
+     },
+     "type": {
+      "set": {
+       "title": 7
+      }
+     },
+     "empty": {
+      "set": {
+       "revision": ""
+      }
+     },
+     "disagreement": {
+      "set": {
+       "title": "Pump assembly (other vault)"
+      }
+     }
+    },
+    "not_expressible": {
+     "missing_required_field_record_retained": "The specification lists no required fields for this schema; only the identity is needed, and without it there is no record to retain.",
+     "changed_number_format_refused_record_retained": "No Vault field is documented as a number written as text: version and size are JSON numbers (a changed type is the Type case); a BOM quantity is text with no documented format.",
+     "changed_unit_format_refused_record_retained": "No unit is documented with a format: a BOM row's units field is a display name, and file and item versions carry no unit.",
+     "reformatted_id_exact_and_visible": "Vault documents ids only as 'unique identifier' strings with no format, so a reformatted id cannot be told apart from another id.",
+     "changed_date_format_refused_record_retained": "An item version carries no date field in the specification's ItemVersion schema."
+    }
+   }
+  },
+  {
+   "settings": "settings-bom.json",
+   "mapping": "mapping-bom.json",
+   "record": "record-bom.json",
+   "suite": {
+    "other_instance": "vault-b",
+    "index": 0,
+    "cases": {
+     "unmapped": {
+      "set": {
+       "instCount": "1"
+      }
+     },
+     "renamed": {
+      "rename": {
+       "quantity": "qty"
+      }
+     },
+     "layout": {
+      "rename": {
+       "quantity": "qty"
+      }
+     },
+     "removed": {
+      "remove": [
+       "positionNumber"
+      ]
+     },
+     "type": {
+      "set": {
+       "quantity": 1
+      }
+     },
+     "empty": {
+      "set": {
+       "quantity": ""
+      }
+     },
+     "disagreement": {
+      "set": {
+       "quantity": "2"
+      }
+     }
+    },
+    "not_expressible": {
+     "missing_required_field_record_retained": "The specification lists no required fields for this schema; only the identity is needed, and without it there is no record to retain.",
+     "changed_number_format_refused_record_retained": "No Vault field is documented as a number written as text: version and size are JSON numbers (a changed type is the Type case); a BOM quantity is text with no documented format.",
+     "changed_unit_format_refused_record_retained": "No unit is documented with a format: a BOM row's units field is a display name, and file and item versions carry no unit.",
+     "reformatted_id_exact_and_visible": "Vault documents ids only as 'unique identifier' strings with no format, so a reformatted id cannot be told apart from another id.",
+     "changed_date_format_refused_record_retained": "A BOM link carries no date field."
+    }
+   }
+  },
+  {
+   "settings": "settings-item-files.json",
+   "mapping": "mapping-item-files.json",
+   "record": "record-item-files.json",
+   "suite": {
+    "other_instance": "vault-b",
+    "index": 0,
+    "cases": {
+     "unmapped": {
+      "set": {
+       "note": "kept without guessing"
+      }
+     },
+     "renamed": {
+      "rename": {
+       "itemAssociationType": "associationType"
+      }
+     },
+     "layout": {
+      "rename": {
+       "itemAssociationType": "associationType"
+      }
+     },
+     "removed": {
+      "remove": [
+       "itemAssociationType"
+      ]
+     },
+     "type": {
+      "set": {
+       "itemAssociationType": 7
+      }
+     },
+     "date_format": {
+      "set": {
+       "file": {
+        "id": "101",
+        "name": "P-101 pump housing.idw",
+        "version": 3,
+        "revision": "B",
+        "classification": "DesignDocument",
+        "createDate": "04/05/2026 09:12"
+       }
+      }
+     },
+     "empty": {
+      "set": {
+       "itemAssociationType": ""
+      }
+     },
+     "disagreement": {
+      "set": {
+       "file": {
+        "id": "101",
+        "name": "P-101 pump housing.idw",
+        "version": 3,
+        "revision": "C",
+        "classification": "DesignDocument",
+        "createDate": "2026-05-04T09:12:00Z"
+       }
+      }
+     }
+    },
+    "not_expressible": {
+     "missing_required_field_record_retained": "The specification lists no required field of an item-file association; only the file's id, the identity, is needed, and without it there is no record to retain.",
+     "changed_number_format_refused_record_retained": "No Vault field is documented as a number written as text: version and size are JSON numbers (a changed type is the Type case); a BOM quantity is text with no documented format.",
+     "changed_unit_format_refused_record_retained": "No unit is documented with a format: a BOM row's units field is a display name, and file and item versions carry no unit.",
+     "reformatted_id_exact_and_visible": "Vault documents ids only as 'unique identifier' strings with no format, so a reformatted id cannot be told apart from another id."
+    }
+   }
+  }
+ ],
+ "simulator": {
+  "base": "AutodeskDM/Services/api/vault/v2/"
+ },
+ "suite": {
+  "other_instance": "vault-b",
+  "cases": {
+   "unmapped": {
+    "set": {
+     "hasVisualizationAttachment": true
+    }
+   },
+   "renamed": {
+    "rename": {
+     "revision": "revisionLabel"
+    }
+   },
+   "layout": {
+    "rename": {
+     "revision": "revisionLabel"
+    }
+   },
+   "removed": {
+    "remove": [
+     "category"
+    ]
+   },
+   "type": {
+    "set": {
+     "name": 7
+    }
+   },
+   "date_format": {
+    "set": {
+     "createDate": "04/05/2026 09:12"
+    }
+   },
+   "empty": {
+    "set": {
+     "revision": ""
+    }
+   },
+   "disagreement": {
+    "set": {
+     "name": "P-101 pump housing (other vault).idw"
+    }
+   }
+  },
+  "not_expressible": {
+   "missing_required_field_record_retained": "The specification lists no required fields for this schema; only the identity is needed, and without it there is no record to retain.",
+   "changed_number_format_refused_record_retained": "No Vault field is documented as a number written as text: version and size are JSON numbers (a changed type is the Type case); a BOM quantity is text with no documented format.",
+   "changed_unit_format_refused_record_retained": "No unit is documented with a format: a BOM row's units field is a display name, and file and item versions carry no unit.",
+   "reformatted_id_exact_and_visible": "Vault documents ids only as 'unique identifier' strings with no format, so a reformatted id cannot be told apart from another id."
+  }
+ }
+}

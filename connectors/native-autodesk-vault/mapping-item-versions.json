@@ -1,0 +1,12 @@
+{"version":1,"fields":[
+ {"from": "/id", "to": "/id", "required": true, "kind": "string"},
+ {"from": "/number", "to": "/number", "required": false, "kind": "string"},
+ {"from": "/version", "to": "/version", "required": false, "kind": "number"},
+ {"from": "/revision", "to": "/revision", "required": false, "kind": "string"},
+ {"from": "/title", "to": "/title", "required": false, "kind": "string"},
+ {"from": "/state", "to": "/state", "required": false, "kind": "string"},
+ {"from": "/category", "to": "/category", "required": false, "kind": "string"},
+ {"from": "/isLatestObsolete", "to": "/latest_obsolete", "required": false, "kind": "boolean"},
+ {"from": "/item/id", "to": "/item/master_id", "required": false, "kind": "string"},
+ {"from": "/item/url", "to": "/item/url", "required": false, "kind": "string"}
+]}

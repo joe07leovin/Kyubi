@@ -1,0 +1,12 @@
+{"version":1,"fields":[
+ {"from": "/id", "to": "/id", "required": true, "kind": "string"},
+ {"from": "/parentItemId", "to": "/parent_item_id", "required": false, "kind": "string"},
+ {"from": "/childItemId", "to": "/child_item_id", "required": false, "kind": "string"},
+ {"from": "/quantity", "to": "/quantity", "required": false, "kind": "string"},
+ {"from": "/units", "to": "/units", "required": false, "kind": "string"},
+ {"from": "/bomOrder", "to": "/bom_order", "required": false, "kind": "string"},
+ {"from": "/positionNumber", "to": "/position_number", "required": false, "kind": "string"},
+ {"from": "/included", "to": "/included", "required": false, "kind": "boolean"},
+ {"from": "/cad", "to": "/from_cad", "required": false, "kind": "boolean"},
+ {"from": "/bomLinkMasterId", "to": "/link_master_id", "required": false, "kind": "string"}
+]}

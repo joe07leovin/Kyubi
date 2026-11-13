@@ -1,0 +1,45 @@
+{
+ "profile": "native-autodesk-vault/bill-of-materials",
+ "status": "current: Vault Data API v2 (specification 2.0.17); no end announced in the cited specification",
+ "scope": "demo",
+ "instance": "vault-a",
+ "entity_kind": "engineering_bom_link_{item_version}",
+ "vars": {
+  "vault": "1",
+  "item_version": "201"
+ },
+ "endpoint_suffix": "/AutodeskDM/Services/api/vault/v2/",
+ "list_path": [
+  "vaults",
+  "{vault}",
+  "item-versions",
+  "{item_version}",
+  "bill-of-materials"
+ ],
+ "query": [],
+ "records": "/itemBomLinks",
+ "identity": "/id",
+ "paging": {
+  "style": "none"
+ },
+ "headers": [
+  {
+   "name": "Accept",
+   "value": "application/json"
+  }
+ ],
+ "refusals": [
+  {
+   "status": 401,
+   "message": "Vault refused the token (the reference's documented 401: the Authorization header is not valid or its scope is not acceptable). A Vault session token (Bearer V:...) or an Autodesk ID three-legged token is obtained outside Kyubi and expires; renew it and check the env: reference"
+  },
+  {
+   "status": 403,
+   "message": "Vault denied the read: the token's user lacks the permission for this Knowledge Vault or entity"
+  },
+  {
+   "status": 404,
+   "message": "Vault does not know this Knowledge Vault or item version (documented 404): check the vault and item_version settings"
+  }
+ ]
+}

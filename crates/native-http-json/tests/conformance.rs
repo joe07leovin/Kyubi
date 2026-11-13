@@ -36,8 +36,11 @@ fn part(selected: &str) -> Result<(String, Profile, Run), String> {
 impl Suite {
     fn new() -> Result<Self, String> {
         let selected = std::env::var(SUITE).unwrap_or_else(|_| DEFAULT.into());
-        let (name, _, run) = part(&selected)?;
-        let rig = common::Rig::new(&name, Some(&run.settings), None, true)?;
+        let (name, profile, run) = part(&selected)?;
+        // Only the main part has real settings; the simulator requires their
+        // credentials there and nowhere else.
+        let secured = run.settings == profile.settings;
+        let rig = common::Rig::new(&name, Some(&run.settings), None, secured)?;
         let mapping = rig.mapping(&run.mapping)?;
         Ok(Self { rig, run, mapping })
     }

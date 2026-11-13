@@ -1,0 +1,58 @@
+{
+ "profile": "native-autodesk-vault/file-versions",
+ "status": "current: Vault Data API v2 (specification 2.0.17); no end announced in the cited specification",
+ "scope": "demo",
+ "instance": "vault-site",
+ "entity_kind": "engineering_document_version",
+ "vars": {
+  "vault": "1"
+ },
+ "endpoint_suffix": "/AutodeskDM/Services/api/vault/v2/",
+ "list_path": [
+  "vaults",
+  "{vault}",
+  "file-versions"
+ ],
+ "query": [
+  {
+   "name": "option[latestOnly]",
+   "value": "true"
+  },
+  {
+   "name": "limit",
+   "value": "100"
+  }
+ ],
+ "records": "/results",
+ "identity": "/id",
+ "paging": {
+  "style": "next_link",
+  "next": "/pagination/nextUrl",
+  "endpoint_origin": true
+ },
+ "headers": [
+  {
+   "name": "Accept",
+   "value": "application/json"
+  },
+  {
+   "name": "Authorization",
+   "reference": "env:VAULT_ACCESS_TOKEN",
+   "prefix": "Bearer"
+  }
+ ],
+ "refusals": [
+  {
+   "status": 401,
+   "message": "Vault refused the token (the reference's documented 401: the Authorization header is not valid or its scope is not acceptable). A Vault session token (Bearer V:...) or an Autodesk ID three-legged token is obtained outside Kyubi and expires; renew it and check the env: reference"
+  },
+  {
+   "status": 403,
+   "message": "Vault denied the read: the token's user lacks the permission for this Knowledge Vault or entity"
+  },
+  {
+   "status": 404,
+   "message": "Vault does not know this Knowledge Vault or item version (documented 404): check the vault and item_version settings"
+  }
+ ]
+}

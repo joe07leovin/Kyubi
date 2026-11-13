@@ -34,7 +34,7 @@ python3 tools/build_setup.py -- python3 tools/smoke/run.py --case native-rest-bu
 The rehearsal builds the package, runs the shared business suite over every
 profile part of every folder, one child run each
 (`native-rest-business/settings.json: 14 shared cases passed; not expressible: []`
-among ten such lines, then `All profile parts: 128 shared cases passed` and
+among fourteen such lines, then `All profile parts: 166 shared cases passed` and
 `test result: ok. 15 passed`),
 starts the demo record system with three records served two per page
 (`?page=N&size=2`), installs the package into temporary state, collects,
