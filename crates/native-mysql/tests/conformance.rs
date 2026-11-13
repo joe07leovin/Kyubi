@@ -48,3 +48,31 @@ async fn unsupported_peer_is_refused_without_remote_rows() {
 async fn missing_confirmation_never_advances_remote_rows() {
     kyubi_sql_sink::qualification::blocked(fixture(None)).await;
 }
+
+#[tokio::test]
+async fn data_profiles_contract() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-mysql")),
+        &native_mysql::DOCUMENTS,
+        "contract",
+    )
+    .await;
+}
+#[tokio::test]
+async fn data_profiles_replay() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-mysql")),
+        &native_mysql::DOCUMENTS,
+        "replay",
+    )
+    .await;
+}
+#[tokio::test]
+async fn data_profiles_blocked() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-mysql")),
+        &native_mysql::DOCUMENTS,
+        "blocked",
+    )
+    .await;
+}

@@ -31,3 +31,37 @@ Source time stays NULL when absent; observation time is a separate field. Asset,
 ## When something goes wrong
 
 A failed build preflight names the missing tool. `FAIL ...; evidence ...` retains disposable logs. An unreachable server, rejected credentials or unconfirmed commit/HTTP response keeps the record pending; correct the endpoint or permissions and retry. The database user needs create-table, insert and select permissions; tables must use transactional InnoDB. A filesystem refused by the WAL must be replaced with supported storage, never bypassed.
+
+## Try renamed columns without changing code
+
+The [shipped layout](../../crates/kyubi-sql-sink/layouts/default.toml) keeps the existing
+column names. The [site example](../../crates/kyubi-sql-sink/layouts/renamed.toml) selects
+`site_samples`, fewer columns, `journal`/`ordinal` evidence references, `sensor`, a
+native UTC `at_utc` timestamp and one signed `reading` column. In Setup choose
+`shipped` or an absolute layout-file path. The same file changes webhook JSON and
+Influx fields/tags; see [format and validation](../../crates/kyubi-sql-sink/layouts/README.md).
+A missing reference, duplicate column or unknown field is refused with its cause.
+Use a new table for a changed schema; existing rows are never migrated or rewritten.
+
+Using the same `$python` and checkout as above, this runs the same three sealed
+readings twice, reconnects, and checks the selected layout's query. Its public
+fixture credentials are automatic:
+
+```powershell
+& $python tools/build_setup.py -- python crates/kyubi-sql-sink/tests/profile_probe.py connectors/native-mysql --real
+& $python tools/build_setup.py -- python crates/kyubi-sql-sink/tests/profile_probe.py connectors/native-mysql --real --layout crates/kyubi-sql-sink/layouts/renamed.toml --query connectors/native-mysql/renamed-query.toml
+```
+
+Expect `PASS: point/time query returns three typed readings; replay keeps three logical rows`
+and values 21, 22, 23 for each layout. Both runs use fresh owned servers, so they
+compare schemas without rewriting any previously stored data.
+
+The renamed layout's plain query returns those same three readings:
+
+```sql
+SELECT sensor, at_utc, reading, journal, ordinal
+FROM site_samples
+WHERE sensor='temperature'
+  AND at_utc BETWEEN '2023-11-14 22:13:20' AND '2023-11-14 22:13:21'
+ORDER BY at_utc;
+```

@@ -17,7 +17,16 @@ async def handle(reader, writer, store, version, limit):
     if method == 'GET' and target.startswith('/readings?'):
         from urllib.parse import urlsplit,parse_qs
         q=parse_qs(urlsplit(target).query)
-        rows=[row for row in store.readings.values() if row['readable']['point']==q['point'][0] and int(q['start'][0]) <= (row['readable']['source_time_ms'] or row['readable']['observed_time_ms']) <= int(q['end'][0])]
+        def value(row,path):
+            for key in path.strip('/').split('/'):row=row[key]
+            return row
+        def clock(row):
+            result=value(row,q.get('time_path',['/readable/source_time_ms'])[0])
+            if isinstance(result,str):
+                from datetime import datetime,timezone
+                return int(datetime.fromisoformat(result).replace(tzinfo=timezone.utc).timestamp()*1000)
+            return result
+        rows=[row for row in store.readings.values() if value(row,q.get('point_path',['/readable/point'])[0])==q['point'][0] and clock(row) is not None and int(q['start'][0])<=clock(row)<=int(q['end'][0])]
         await HTTP['reply'](writer,200,json.dumps(rows).encode())
         return
     if method != 'POST'  or target != '/events' or headers.get('authorization') != 'Bearer '+os.environ.get('KYUBI_FIXTURE_TOKEN', 'fixture-secret'):

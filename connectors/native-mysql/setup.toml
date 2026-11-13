@@ -65,3 +65,11 @@ max_bytes = 4096
 default = "env:KYUBI_DATABASE_PASSWORD"
 [fields.kind]
 type = "reference"
+
+[[fields]]
+id = "layout"
+label = "Readable layout"
+help = "shipped, or an absolute path to a reviewed bounded TOML layout"
+required = true
+max_bytes = 4096
+default = "shipped"
