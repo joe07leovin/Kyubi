@@ -1,0 +1,6 @@
+namespace = "mysql"
+runtime_threads = 2
+frame_bytes = 8388608
+timeout_ms = 5000
+fixture_version = "8.4.3"
+unsupported_version = "0.1"
