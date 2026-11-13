@@ -6,6 +6,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+# Family code used only by installed packages, like kyubi-http-sink.
+[package.metadata.kyubi]
+package = true
 [dependencies]
 kyubi-fs.workspace = true
 sha2.workspace = true

@@ -27,23 +27,26 @@ pub const RETAINED: u32 = 1;
 
 /// Package budgets.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-mqtt-in/policy.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/native-mqtt-in/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Far-side declarations.
 pub fn compatibility() -> Result<Compatibility, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-mqtt-in/versions.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "versions.toml",
+        include_str!("../../../connectors/native-mqtt-in/versions.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Setup declaration.
 pub fn declaration() -> Result<SetupAdapter, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-mqtt-in/setup.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/native-mqtt-in/setup.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Credential requirements for the optional login.
@@ -52,9 +55,10 @@ pub fn credentials() -> Result<Vec<CredentialDeclaration>, String> {
     struct File {
         credentials: Vec<CredentialDeclaration>,
     }
-    toml::from_str::<File>(include_str!(
-        "../../../connectors/native-mqtt-in/credentials.toml"
-    ))
+    kyubi_source_process::data::toml::<File>(
+        "credentials.toml",
+        include_str!("../../../connectors/native-mqtt-in/credentials.toml"),
+    )
     .map(|file| file.credentials)
     .map_err(|e| e.to_string())
 }
@@ -228,9 +232,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
             bytes,
         },
         env!("CARGO_PKG_VERSION"),
-        toml::from_str(include_str!(
-            "../../../connectors/native-mqtt-in/rating.toml"
-        ))
+        kyubi_source_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/native-mqtt-in/rating.toml"),
+        )
         .map_err(|e| e.to_string())?,
     )
 }

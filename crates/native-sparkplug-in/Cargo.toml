@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 kyubi-core.workspace = true
 kyubi-mqtt-subscribe = { path = "../kyubi-mqtt-subscribe" }
+kyubi-source-process.workspace = true
 rumqttc.workspace = true
 kyubi-mqtt.workspace = true
 prost.workspace = true

@@ -184,13 +184,22 @@ async fn a_replay_writes_no_row_twice_and_a_torn_row_is_cut() {
 #[tokio::test]
 async fn a_site_layout_renames_reorders_and_drops_columns() {
     use kyubi_sink_process::server::Backend;
+    // The site's documents reach the package as reviewed package data, in a child run.
+    let documents = [
+        (
+            "site.toml",
+            "[[output]]\nname = \"evidence_b64\"\nfield = \"evidence\"\n[[output]]\nname = \"position\"\nfield = \"sequence\"\n[[output]]\nname = \"source log\"\nfield = \"log\"\n[[output]]\nname = \"observed_ms\"\nfield = \"observed_time\"\n",
+        ),
+        (
+            "no-log.toml",
+            "[[output]]\nname = \"e\"\nfield = \"evidence\"\n[[output]]\nname = \"s\"\nfield = \"sequence\"\n",
+        ),
+    ];
+    let in_child = kyubi_sink_layout::testing::with_documents(
+        "a_site_layout_renames_reorders_and_drops_columns",
+        &documents,
+    );
     let directory = tempfile::tempdir().unwrap();
-    let site = directory.path().join("layout.toml");
-    std::fs::write(
-        &site,
-        "[[output]]\nname = \"evidence_b64\"\nfield = \"evidence\"\n[[output]]\nname = \"position\"\nfield = \"sequence\"\n[[output]]\nname = \"source log\"\nfield = \"log\"\n[[output]]\nname = \"observed_ms\"\nfield = \"observed_time\"\n",
-    )
-    .unwrap();
     let folder = directory.path().join("csv");
     std::fs::create_dir(&folder).unwrap();
     let log = kyubi_core::testing::sample_log();
@@ -201,9 +210,19 @@ async fn a_site_layout_renames_reorders_and_drops_columns() {
     draft
         .values
         .insert("directory".into(), folder.display().to_string());
-    draft
-        .values
-        .insert("layout".into(), site.display().to_string());
+    draft.values.insert("layout".into(), "site.toml".into());
+    if !in_child {
+        let missing = native_csv_out::Native::default()
+            .validate(draft)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(
+            missing.contains("not in this package's reviewed data"),
+            "{missing}"
+        );
+        return;
+    }
     let sealed = kyubi_core::testing::sealed_chain(&log, 3);
     let mut first = native_csv_out::Native::default();
     first
@@ -224,7 +243,7 @@ async fn a_site_layout_renames_reorders_and_drops_columns() {
         text.lines().next(),
         Some("evidence_b64,position,source log,observed_ms")
     );
-    let layout = native_csv_out::layout(site.to_str().unwrap()).unwrap();
+    let layout = native_csv_out::layout("site.toml").unwrap();
     let rows: Vec<_> = text
         .lines()
         .skip(1)
@@ -241,14 +260,7 @@ async fn a_site_layout_renames_reorders_and_drops_columns() {
         .to_string();
     assert!(refused.contains("other columns"), "{refused}");
     // A layout without the log column cannot check who owns a file.
-    std::fs::write(
-        &site,
-        "[[output]]\nname = \"e\"\nfield = \"evidence\"\n[[output]]\nname = \"s\"\nfield = \"sequence\"\n",
-    )
-    .unwrap();
-    draft
-        .values
-        .insert("layout".into(), site.display().to_string());
+    draft.values.insert("layout".into(), "no-log.toml".into());
     let refused = native_csv_out::Native::default()
         .validate(draft)
         .await

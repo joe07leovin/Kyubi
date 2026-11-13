@@ -37,11 +37,11 @@ const LAYOUT_RULES: Rules = Rules {
     required: &[Field::Sequence, Field::Log, Field::Evidence],
     name: column_name,
 };
-/// The column layout: the shipped one when `site` is empty, else the site's file.
-pub fn layout(site: &str) -> Result<Layout, String> {
-    Layout::select(
+/// The column layout: the package data document `key` (empty: the shipped `layout.toml`).
+pub fn layout(key: &str) -> Result<Layout, String> {
+    Layout::load(
+        key,
         include_str!("../../../connectors/native-csv-out/layout.toml"),
-        site,
         &LAYOUT_RULES,
     )
 }
@@ -67,31 +67,35 @@ pub struct Policy {
 }
 /// Package policy data.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-csv-out/policy.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/native-csv-out/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Package-owned destination budgets.
 pub fn delivery() -> Result<DeliveryPolicy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-csv-out/delivery.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "delivery.toml",
+        include_str!("../../../connectors/native-csv-out/delivery.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Served representation; a file announces no far-side version.
 pub fn compatibility() -> Result<Compatibility, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-csv-out/versions.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "versions.toml",
+        include_str!("../../../connectors/native-csv-out/versions.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Setup declaration with the served representation choices.
 pub fn declaration() -> Result<SetupAdapter, String> {
     Ok(compatibility()?.setup(
-        toml::from_str(include_str!(
-            "../../../connectors/native-csv-out/setup.toml"
-        ))
+        kyubi_sink_process::data::toml(
+            "setup.toml",
+            include_str!("../../../connectors/native-csv-out/setup.toml"),
+        )
         .map_err(|e| e.to_string())?,
     ))
 }
@@ -108,9 +112,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         },
         declaration()?,
         delivery()?,
-        toml::from_str(include_str!(
-            "../../../connectors/native-csv-out/rating.toml"
-        ))
+        kyubi_sink_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/native-csv-out/rating.toml"),
+        )
         .map_err(|e| e.to_string())?,
         vec![],
         vec![policy()?.namespace],

@@ -346,14 +346,45 @@ async fn a_site_layout_renames_and_drops_document_fields() {
         names(&shipped),
         ["_id", "log", "seq", "key", "kind", "evidence"]
     );
-    let directory = tempfile::tempdir().unwrap();
-    let site = directory.path().join("layout.toml");
-    std::fs::write(
-        &site,
+    let refused = [
+        (
+            "no-evidence.toml",
+            "[[output]]\nname = \"position\"\nfield = \"sequence\"\n",
+            "drops field evidence",
+        ),
+        (
+            "id.toml",
+            "[[output]]\nname = \"_id\"\nfield = \"sequence\"\n[[output]]\nname = \"e\"\nfield = \"evidence\"\n",
+            "document key",
+        ),
+        (
+            "dot.toml",
+            "[[output]]\nname = \"a.b\"\nfield = \"sequence\"\n[[output]]\nname = \"e\"\nfield = \"evidence\"\n",
+            "contain a dot",
+        ),
+    ];
+    let mut documents = vec![(
+        "site.toml",
         "[[output]]\nname = \"position\"\nfield = \"sequence\"\n[[output]]\nname = \"sealed\"\nfield = \"evidence\"\n[[output]]\nname = \"observed_ms\"\nfield = \"observed_time\"\n",
-    )
-    .unwrap();
-    let renamed = document(&layout(site.to_str().unwrap()).unwrap(), &log, &chain[1]).unwrap();
+    )];
+    documents.extend(refused.iter().map(|(key, text, _)| (*key, *text)));
+    // The site's documents reach the package as reviewed package data, in a child run.
+    if !kyubi_sink_layout::testing::with_documents(
+        "tests::a_site_layout_renames_and_drops_document_fields",
+        &documents,
+    ) {
+        let mut settings = draft("127.0.0.1:27017");
+        settings.values.insert("layout".into(), "site.toml".into());
+        let missing = Native::default().validate(settings).await.unwrap_err();
+        assert!(
+            missing
+                .to_string()
+                .contains("not in this package's reviewed data"),
+            "{missing}"
+        );
+        return;
+    }
+    let renamed = document(&layout("site.toml").unwrap(), &log, &chain[1]).unwrap();
     assert_eq!(
         names(&renamed),
         ["_id", "position", "sealed", "observed_ms"]
@@ -364,25 +395,9 @@ async fn a_site_layout_renames_and_drops_document_fields() {
         Some(chain[1].to_bytes().as_slice())
     );
     // Refused with its cause: no evidence, the document key, a dotted path.
-    for (text, cause) in [
-        (
-            "[[output]]\nname = \"position\"\nfield = \"sequence\"\n",
-            "drops field evidence",
-        ),
-        (
-            "[[output]]\nname = \"_id\"\nfield = \"sequence\"\n[[output]]\nname = \"e\"\nfield = \"evidence\"\n",
-            "document key",
-        ),
-        (
-            "[[output]]\nname = \"a.b\"\nfield = \"sequence\"\n[[output]]\nname = \"e\"\nfield = \"evidence\"\n",
-            "contain a dot",
-        ),
-    ] {
-        std::fs::write(&site, text).unwrap();
+    for (key, _, cause) in refused {
         let mut settings = draft("127.0.0.1:27017");
-        settings
-            .values
-            .insert("layout".into(), site.display().to_string());
+        settings.values.insert("layout".into(), key.into());
         let refused = Native::default().validate(settings).await.unwrap_err();
         assert!(refused.to_string().contains(cause), "{refused}");
     }

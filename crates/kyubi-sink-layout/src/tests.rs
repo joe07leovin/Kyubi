@@ -82,35 +82,51 @@ fn refusals_name_their_cause() {
 }
 
 #[test]
-fn a_site_file_replaces_the_shipped_layout() {
+fn a_site_document_replaces_the_shipped_layout() {
     let shipped = "[[output]]\nname = \"seq\"\nfield = \"sequence\"\n[[output]]\nname = \"evidence\"\nfield = \"evidence\"\n";
-    assert_eq!(
-        Layout::select(shipped, "", &RULES)
-            .unwrap()
-            .name(Field::Sequence),
-        Some("seq")
-    );
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("site.toml");
-    std::fs::write(&path, RENAMED).unwrap();
-    let site = Layout::select(shipped, path.to_str().unwrap(), &RULES).unwrap();
-    assert_eq!(site.name(Field::Sequence), Some("position"));
-    assert!(
-        Layout::select(shipped, "relative.toml", &RULES)
-            .unwrap_err()
-            .contains("absolute")
-    );
-    let missing = directory.path().join("missing.toml");
-    assert!(
-        Layout::select(shipped, missing.to_str().unwrap(), &RULES)
-            .unwrap_err()
-            .contains("cannot be read")
-    );
-    assert!(
-        Layout::select("[[output]]\n", "", &RULES)
-            .unwrap_err()
-            .starts_with("Shipped layout")
-    );
+    // Inside the child the package data holds a replacement and a site's own document.
+    if !crate::testing::with_documents(
+        "tests::a_site_document_replaces_the_shipped_layout",
+        &[("layout.toml", RENAMED), ("site.toml", RENAMED)],
+    ) {
+        // Without package data the shipped layout is the compiled default.
+        for key in ["", SHIPPED] {
+            assert_eq!(
+                Layout::load(key, shipped, &RULES)
+                    .unwrap()
+                    .name(Field::Sequence),
+                Some("seq")
+            );
+        }
+        assert!(
+            Layout::load("site.toml", shipped, &RULES)
+                .unwrap_err()
+                .contains("not in this package's reviewed data")
+        );
+        assert!(
+            Layout::load("", "[[output]]\n", &RULES)
+                .unwrap_err()
+                .starts_with("Layout layout.toml: ")
+        );
+        return;
+    }
+    for key in ["", SHIPPED, "site.toml"] {
+        let site = Layout::load(key, shipped, &RULES).unwrap();
+        assert_eq!(site.name(Field::Sequence), Some("position"));
+    }
+    for path in [
+        "/etc/layout.toml",
+        "..\\layout.toml",
+        "C:layout.toml",
+        ".hidden",
+    ] {
+        assert!(
+            Layout::load(path, shipped, &RULES)
+                .unwrap_err()
+                .contains("never a path"),
+            "{path}"
+        );
+    }
 }
 
 mod keys {

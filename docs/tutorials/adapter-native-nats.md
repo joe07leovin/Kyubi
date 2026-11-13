@@ -67,8 +67,8 @@ Expect `PASS native-nats-server/short` and `PASS native-nats-server/deep`.
   itself is never written into settings.
 - **Client name**: the name this connection shows in the server's connection list
   (default `kyubi`).
-- **Layout file** (optional): absolute path of your own layout file; empty uses
-  the shipped names. See "Names the receiver sees" below.
+- **Layout** (optional): the name of your own layout document in the package's
+  reviewed data (never a path); empty uses the shipped names. See "Names the receiver sees" below.
 
 ## On a leaf node
 
@@ -117,8 +117,10 @@ name = "Kyubi-Key"
 field = "key"
 ```
 
-To use your own names, copy that file, rename, reorder or drop entries, and put the
-copy's absolute path in the **Layout file** setting. Fields you can name: `log`, `key`, `sequence`, `kind`, `source_time`, `observed_time` (times in milliseconds since 1970; left out when a record has none).
+To use your own names, copy that file, rename, reorder or drop entries, and add the
+copy to the package's reviewed data as in "Use your own published names and reader
+profile" (docs/tutorials/022-your-own-names.md): either in place of `layout.toml`, or
+under its own name, which you then put in the **Layout** setting. Fields you can name: `log`, `key`, `sequence`, `kind`, `source_time`, `observed_time` (times in milliseconds since 1970; left out when a record has none).
 The payload is always the sealed record and `Nats-Msg-Id` stays NATS's own header, so neither is in the layout. Leave the setting empty for the shipped names. A layout is refused, with its
 cause, when it uses a name twice, names a field twice, asks for a field that does not
 exist, or uses a `Nats-` name, a `:` or a space.

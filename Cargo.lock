@@ -2432,8 +2432,13 @@ name = "kyubi-sink-layout"
 version = "0.1.0"
 dependencies = [
  "kyubi-core",
+ "kyubi-fs",
+ "kyubi-sink-layout",
+ "kyubi-sink-process",
  "proptest",
  "serde",
+ "serde_json",
+ "sha2 0.11.0",
  "tempfile",
  "toml",
 ]
@@ -2954,6 +2959,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "kyubi-core",
+ "kyubi-http-sink",
  "kyubi-sink-layout",
  "kyubi-sink-process",
  "reqwest",

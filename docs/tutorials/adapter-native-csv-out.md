@@ -53,8 +53,8 @@ destination.
   package. Kyubi does not create it.
 - **File name prefix**: letters, digits, dot, dash or underscore (default
   `kyubi-`).
-- **Layout file** (optional): absolute path of your own layout file; empty uses
-  the shipped names. See "Names the receiver sees" below.
+- **Layout** (optional): the name of your own layout document in the package's
+  reviewed data (never a path); empty uses the shipped names. See "Names the receiver sees" below.
 
 ## Names the receiver sees
 
@@ -82,8 +82,10 @@ name = "evidence"
 field = "evidence"
 ```
 
-To use your own names, copy that file, rename, reorder or drop entries, and put the
-copy's absolute path in the **Layout file** setting. Fields you can name: `sequence`, `log`, `key`, `kind`, `evidence`, `source_time`, `observed_time` (times in milliseconds since 1970, an empty cell when a record has none).
+To use your own names, copy that file, rename, reorder or drop entries, and add the
+copy to the package's reviewed data as in "Use your own published names and reader
+profile" (docs/tutorials/022-your-own-names.md): either in place of `layout.toml`, or
+under its own name, which you then put in the **Layout** setting. Fields you can name: `sequence`, `log`, `key`, `kind`, `evidence`, `source_time`, `observed_time` (times in milliseconds since 1970, an empty cell when a record has none).
 `sequence`, `log` and `evidence` are required: they tell, on restart, what is already on disk and whose file it is. A file written with other columns is refused (`... was written with other columns than the selected layout`); give the new layout its own folder or prefix. Leave the setting empty for the shipped names. A layout is refused, with its
 cause, when it uses a name twice, names a field twice, asks for a field that does not
 exist, drops a required column, or puts a comma or quote in a name.

@@ -71,8 +71,8 @@ simulator is the reference.
 
 The package connects directly; it ignores proxy environment variables and does
 not follow redirects.
-- **Layout file** (optional): absolute path of your own layout file; empty uses
-  the shipped names. See "Names the receiver sees" below.
+- **Layout** (optional): the name of your own layout document in the package's
+  reviewed data (never a path); empty uses the shipped names. See "Names the receiver sees" below.
 
 ## Names the receiver sees
 
@@ -98,8 +98,10 @@ name = "kyubi.kind"
 field = "kind"
 ```
 
-To use your own names, copy that file, rename, reorder or drop entries, and put the
-copy's absolute path in the **Layout file** setting. Fields you can name: `log`, `sequence`, `key`, `kind`.
+To use your own names, copy that file, rename, reorder or drop entries, and add the
+copy to the package's reviewed data as in "Use your own published names and reader
+profile" (docs/tutorials/022-your-own-names.md): either in place of `layout.toml`, or
+under its own name, which you then put in the **Layout** setting. Fields you can name: `log`, `sequence`, `key`, `kind`.
 The sequence is required: a receiver finds each record's place by it. The body and the record times are OTLP's own fields. The scope name (`kyubi`) is package data in `policy.toml`. Leave the setting empty for the shipped names. A layout is refused, with its
 cause, when it uses a name twice, names a field twice, asks for a field that does not
 exist, drops the sequence, or uses `service.name`.

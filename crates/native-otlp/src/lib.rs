@@ -43,28 +43,36 @@ pub struct Policy {
 }
 /// Captured protocol bounds.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!("../../../connectors/native-otlp/policy.toml"))
-        .map_err(|e| e.to_string())
+    kyubi_sink_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/native-otlp/policy.toml"),
+    )
+    .map_err(|e| e.to_string())
 }
 /// Package-owned destination budgets.
 pub fn delivery() -> Result<DeliveryPolicy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-otlp/delivery.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "delivery.toml",
+        include_str!("../../../connectors/native-otlp/delivery.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Far-side declarations and served representations.
 pub fn compatibility() -> Result<Compatibility, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-otlp/versions.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "versions.toml",
+        include_str!("../../../connectors/native-otlp/versions.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Setup descriptor; representation choices come from the compatibility data.
 pub fn declaration() -> Result<SetupAdapter, String> {
     Ok(compatibility()?.setup(
-        toml::from_str(include_str!("../../../connectors/native-otlp/setup.toml"))
-            .map_err(|e| format!("{e}"))?,
+        kyubi_sink_process::data::toml(
+            "setup.toml",
+            include_str!("../../../connectors/native-otlp/setup.toml"),
+        )
+        .map_err(|e| e.to_string())?,
     ))
 }
 #[derive(serde::Deserialize)]
@@ -73,9 +81,10 @@ struct CredentialMetadata {
     credentials: Vec<kyubi_core::credentials::CredentialDeclaration>,
 }
 fn credentials() -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
-    toml::from_str::<CredentialMetadata>(include_str!(
-        "../../../connectors/native-otlp/credentials.toml"
-    ))
+    kyubi_sink_process::data::toml::<CredentialMetadata>(
+        "credentials.toml",
+        include_str!("../../../connectors/native-otlp/credentials.toml"),
+    )
     .map(|metadata| metadata.credentials)
     .map_err(|_| "Invalid credential declaration".into())
 }
@@ -92,8 +101,11 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         },
         declaration()?,
         delivery()?,
-        toml::from_str(include_str!("../../../connectors/native-otlp/rating.toml"))
-            .map_err(|e| format!("{e}"))?,
+        kyubi_sink_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/native-otlp/rating.toml"),
+        )
+        .map_err(|e| e.to_string())?,
         credentials()?,
         vec![policy()?.namespace],
         compatibility()?,
@@ -121,15 +133,12 @@ const RESERVED: [&str; 12] = [
 /// The logs URL below the base address, after the package's own address rules.
 fn target(endpoint: &str) -> Result<Url, Error> {
     let bad = |why: &str| Error::Detail(format!("Receiver {why}"));
-    let base = Url::parse(endpoint).map_err(|_| bad("must be an http or https address"))?;
-    if !matches!(base.scheme(), "http" | "https") || base.host_str().is_none() {
+    // The shared HTTP destination rules: http or https, no credentials, query or fragment.
+    let base = kyubi_http_sink::endpoint(endpoint).map_err(|_| {
+        bad("must be an http or https address without credentials (use the header reference), query or fragment")
+    })?;
+    if base.host_str().is_none() {
         return Err(bad("must be an http or https address with a host"));
-    }
-    if !base.username().is_empty() || base.password().is_some() {
-        return Err(bad("must not carry credentials; use the header reference"));
-    }
-    if base.query().is_some() || base.fragment().is_some() {
-        return Err(bad("must not carry a query or fragment"));
     }
     let path = format!("{}/{}", base.path().trim_end_matches('/'), otlp::LOGS_PATH);
     let mut logs = base;

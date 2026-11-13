@@ -139,14 +139,45 @@ fn export_carries_bytes_identity_and_times_in_otlp_json() {
 async fn a_site_layout_renames_and_drops_attributes() {
     let log = sample_log();
     let chain = sealed_chain(&log, 2);
-    let directory = tempfile::tempdir().unwrap();
-    let site = directory.path().join("layout.toml");
-    std::fs::write(
-        &site,
+    let refused = [
+        (
+            "no-sequence.toml",
+            "[[output]]\nname = \"plant.log\"\nfield = \"log\"\n",
+            "drops field sequence",
+        ),
+        (
+            "resource.toml",
+            "[[output]]\nname = \"service.name\"\nfield = \"sequence\"\n",
+            "resource attribute",
+        ),
+        (
+            "body.toml",
+            "[[output]]\nname = \"a\"\nfield = \"sequence\"\n[[output]]\nname = \"b\"\nfield = \"evidence\"\n",
+            "cannot be written",
+        ),
+    ];
+    let mut documents = vec![(
+        "site.toml",
         "[[output]]\nname = \"plant.position\"\nfield = \"sequence\"\n[[output]]\nname = \"plant.channel\"\nfield = \"key\"\n",
-    )
-    .unwrap();
-    let layout = otlp::layout(site.to_str().unwrap()).unwrap();
+    )];
+    documents.extend(refused.iter().map(|(key, text, _)| (*key, *text)));
+    // The site's documents reach the package as reviewed package data, in a child run.
+    if !kyubi_sink_layout::testing::with_documents(
+        "tests::a_site_layout_renames_and_drops_attributes",
+        &documents,
+    ) {
+        let mut settings = draft("http://127.0.0.1:4318");
+        settings.values.insert("layout".into(), "site.toml".into());
+        let missing = Native::default().validate(settings).await.unwrap_err();
+        assert!(
+            missing
+                .to_string()
+                .contains("not in this package's reviewed data"),
+            "{missing}"
+        );
+        return;
+    }
+    let layout = otlp::layout("site.toml").unwrap();
     let names = otlp::Names {
         layout: &layout,
         service: "plant",
@@ -165,25 +196,9 @@ async fn a_site_layout_renames_and_drops_attributes() {
     assert_eq!(keys, ["plant.position", "plant.channel"]);
     assert_eq!(otlp::records(&body, "plant.position").unwrap()[1].0, 2);
     // A layout without the sequence, or naming the resource's attribute, is refused.
-    for (text, cause) in [
-        (
-            "[[output]]\nname = \"plant.log\"\nfield = \"log\"\n",
-            "drops field sequence",
-        ),
-        (
-            "[[output]]\nname = \"service.name\"\nfield = \"sequence\"\n",
-            "resource attribute",
-        ),
-        (
-            "[[output]]\nname = \"a\"\nfield = \"sequence\"\n[[output]]\nname = \"b\"\nfield = \"evidence\"\n",
-            "cannot be written",
-        ),
-    ] {
-        std::fs::write(&site, text).unwrap();
+    for (key, _, cause) in refused {
         let mut settings = draft("http://127.0.0.1:4318");
-        settings
-            .values
-            .insert("layout".into(), site.display().to_string());
+        settings.values.insert("layout".into(), key.into());
         let refused = Native::default().validate(settings).await.unwrap_err();
         assert!(refused.to_string().contains(cause), "{refused}");
     }

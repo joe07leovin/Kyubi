@@ -21,12 +21,12 @@ const LAYOUT_RULES: Rules = Rules {
     required: &[Field::Sequence],
     name: attribute_name,
 };
-/// The attribute layout: the shipped one when `site` is empty, else the site's file.
+/// The attribute layout: the package data document `key` (empty: the shipped `layout.toml`).
 /// The body (evidence) and the record times are OTLP's own fields, not attributes.
-pub fn layout(site: &str) -> Result<Layout, String> {
-    Layout::select(
+pub fn layout(key: &str) -> Result<Layout, String> {
+    Layout::load(
+        key,
         include_str!("../../../connectors/native-otlp/layout.toml"),
-        site,
         &LAYOUT_RULES,
     )
 }

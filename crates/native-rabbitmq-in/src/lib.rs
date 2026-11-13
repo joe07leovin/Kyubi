@@ -58,23 +58,26 @@ pub struct Policy {
 }
 /// Package policy data.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-rabbitmq-in/policy.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/native-rabbitmq-in/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Declared far-side compatibility, separate from package version.
 pub fn compatibility() -> Result<Compatibility, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-rabbitmq-in/versions.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "versions.toml",
+        include_str!("../../../connectors/native-rabbitmq-in/versions.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Connection settings form.
 pub fn declaration() -> Result<SetupAdapter, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-rabbitmq-in/setup.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/native-rabbitmq-in/setup.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Credential requirements of the password login.
@@ -84,9 +87,10 @@ pub fn credentials() -> Result<Vec<CredentialDeclaration>, String> {
     struct File {
         credentials: Vec<CredentialDeclaration>,
     }
-    toml::from_str::<File>(include_str!(
-        "../../../connectors/native-rabbitmq-in/credentials.toml"
-    ))
+    kyubi_source_process::data::toml::<File>(
+        "credentials.toml",
+        include_str!("../../../connectors/native-rabbitmq-in/credentials.toml"),
+    )
     .map(|file| file.credentials)
     .map_err(|e| e.to_string())
 }
@@ -128,9 +132,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     manifest.capabilities = capabilities();
     manifest.credentials = credentials()?;
     manifest.performance = Some(
-        toml::from_str(include_str!(
-            "../../../connectors/native-rabbitmq-in/rating.toml"
-        ))
+        kyubi_source_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/native-rabbitmq-in/rating.toml"),
+        )
         .map_err(|e| e.to_string())?,
     );
     if let EntryPoint::Native { arguments, .. } = &mut manifest.entry {

@@ -56,7 +56,7 @@ max_bytes = 4096
 type = "reference"
 [[fields]]
 id = "layout"
-label = "Layout file"
-help = "Optional absolute path of a layout file on the package host that renames, reorders or drops the message headers it adds; empty uses the shipped names (layout.toml of this package)"
+label = "Layout"
+help = "Optional key of a layout document in the reviewed package data that renames, reorders or drops the message headers it adds; never a path; empty uses the shipped names (layout.toml of this package)"
 required = false
-max_bytes = 4096
+max_bytes = 128

@@ -60,32 +60,36 @@ pub struct Policy {
 }
 /// Captured protocol bounds.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-mongodb/policy.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/native-mongodb/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Package-owned destination budgets.
 pub fn delivery() -> Result<DeliveryPolicy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-mongodb/delivery.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "delivery.toml",
+        include_str!("../../../connectors/native-mongodb/delivery.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Far-side declarations and served representations.
 pub fn compatibility() -> Result<Compatibility, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-mongodb/versions.toml"
-    ))
+    kyubi_sink_process::data::toml(
+        "versions.toml",
+        include_str!("../../../connectors/native-mongodb/versions.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Setup descriptor; representation choices come from the compatibility data.
 pub fn declaration() -> Result<SetupAdapter, String> {
     Ok(compatibility()?.setup(
-        toml::from_str(include_str!(
-            "../../../connectors/native-mongodb/setup.toml"
-        ))
-        .map_err(|e| format!("{e}"))?,
+        kyubi_sink_process::data::toml(
+            "setup.toml",
+            include_str!("../../../connectors/native-mongodb/setup.toml"),
+        )
+        .map_err(|e| e.to_string())?,
     ))
 }
 #[derive(serde::Deserialize)]
@@ -94,9 +98,10 @@ struct CredentialMetadata {
     credentials: Vec<kyubi_core::credentials::CredentialDeclaration>,
 }
 fn credentials() -> Result<Vec<kyubi_core::credentials::CredentialDeclaration>, String> {
-    toml::from_str::<CredentialMetadata>(include_str!(
-        "../../../connectors/native-mongodb/credentials.toml"
-    ))
+    kyubi_sink_process::data::toml::<CredentialMetadata>(
+        "credentials.toml",
+        include_str!("../../../connectors/native-mongodb/credentials.toml"),
+    )
     .map(|metadata| metadata.credentials)
     .map_err(|_| "Invalid credential declaration".into())
 }
@@ -113,10 +118,11 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         },
         declaration()?,
         delivery()?,
-        toml::from_str(include_str!(
-            "../../../connectors/native-mongodb/rating.toml"
-        ))
-        .map_err(|e| format!("{e}"))?,
+        kyubi_sink_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/native-mongodb/rating.toml"),
+        )
+        .map_err(|e| e.to_string())?,
         credentials()?,
         vec![policy()?.namespace],
         compatibility()?,
@@ -226,11 +232,11 @@ const LAYOUT_RULES: Rules = Rules {
     required: &[Field::Sequence, Field::Evidence],
     name: field_name,
 };
-/// The document layout: the shipped one when `site` is empty, else the site's file.
-pub fn layout(site: &str) -> Result<Layout, String> {
-    Layout::select(
+/// The document layout: the package data document `key` (empty: the shipped `layout.toml`).
+pub fn layout(key: &str) -> Result<Layout, String> {
+    Layout::load(
+        key,
         include_str!("../../../connectors/native-mongodb/layout.toml"),
-        site,
         &LAYOUT_RULES,
     )
 }

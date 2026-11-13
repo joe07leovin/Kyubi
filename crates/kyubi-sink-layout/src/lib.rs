@@ -1,21 +1,23 @@
 //! Output names as data. A destination writes a few names its receiver's owner may
 //! want to change: message headers, log record attributes, document fields, CSV
 //! columns. A layout file lists those names, in order, and the neutral field each one
-//! carries; the package ships a default layout equal to its original names and a site
-//! may select its own file in setup. This is the same idea as the database lane's
-//! table layout (one data file per output, the shipped one reproducing today's names).
+//! carries; the package ships a default layout equal to its original names. A layout
+//! is a run-time package document (`kyubi_sink_process::data`): a site replaces the
+//! shipped `layout.toml`, or adds its own document and names its key in setup, through
+//! the reviewed package data; never through a file path. This is the same idea as the
+//! database lane's table layout (one data file per output, the shipped one reproducing
+//! today's names).
 //!
 //! A layout is refused, with its cause, when it names an output twice, carries a field
 //! twice, asks for a field that does not exist or that this destination cannot write,
 //! or drops a field the destination needs (for example the evidence or the sequence).
 use kyubi_core::{Envelope, LogId, Record, TimestampMs};
 use serde::Deserialize;
-use std::path::Path;
 
-/// Setup field that selects a site's layout file; empty selects the shipped layout.
+/// Setup field naming the layout document's key; empty selects the shipped layout.
 pub const SETTING: &str = "layout";
-/// Largest layout file read.
-pub const FILE_BYTES: u64 = 65_536;
+/// Key of the shipped layout document in the package data.
+pub const SHIPPED: &str = "layout.toml";
 /// Longest output name accepted.
 pub const NAME_BYTES: usize = 128;
 
@@ -124,18 +126,30 @@ impl Layout {
             outputs: file.output,
         })
     }
-    /// The shipped layout when `site` is empty, else the site's layout file at that
-    /// absolute path. Every refusal names the layout and its cause.
-    pub fn select(shipped: &str, site: &str, rules: &Rules) -> Result<Self, String> {
-        if site.is_empty() {
-            return Self::parse(shipped, rules).map_err(|cause| format!("Shipped layout: {cause}"));
+    /// The layout document `key` (empty: the shipped `layout.toml`), read the run-time
+    /// way: a reviewed replacement in the package data when the host pins one, else the
+    /// compiled `shipped` default for the shipped key. A key is a document name, never a
+    /// path; a key the package data does not hold is refused. Refusals name the key.
+    pub fn load(key: &str, shipped: &str, rules: &Rules) -> Result<Self, String> {
+        let key = if key.is_empty() { SHIPPED } else { key };
+        if key.len() > NAME_BYTES
+            || key
+                .chars()
+                .any(|c| c.is_control() || matches!(c, '/' | '\\' | ':'))
+            || key.starts_with('.')
+        {
+            return Err(format!(
+                "Layout {key:?} must be a document name from the package data, never a path"
+            ));
         }
-        let path = Path::new(site);
-        if !path.is_absolute() {
-            return Err("Layout file must be an absolute path".into());
+        let default = if key == SHIPPED { shipped } else { "" };
+        let text = kyubi_sink_process::data::text(key, default)?;
+        if text.is_empty() {
+            return Err(format!(
+                "Layout {key} is not in this package's reviewed data"
+            ));
         }
-        let text = read(path).map_err(|cause| format!("Layout file {site}: {cause}"))?;
-        Self::parse(&text, rules).map_err(|cause| format!("Layout file {site}: {cause}"))
+        Self::parse(&text, rules).map_err(|cause| format!("Layout {key}: {cause}"))
     }
     /// Output names in writing order.
     pub fn outputs(&self) -> &[Output] {
@@ -191,18 +205,7 @@ pub fn time(field: Field, envelope: &Envelope) -> Option<i64> {
     }
 }
 
-fn read(path: &Path) -> Result<String, String> {
-    use std::io::Read as _;
-    let file = std::fs::File::open(path).map_err(|e| format!("cannot be read: {e}"))?;
-    let mut text = String::new();
-    file.take(FILE_BYTES + 1)
-        .read_to_string(&mut text)
-        .map_err(|e| format!("cannot be read as text: {e}"))?;
-    if text.len() as u64 > FILE_BYTES {
-        return Err(format!("is larger than {FILE_BYTES} bytes"));
-    }
-    Ok(text)
-}
-
+#[cfg(feature = "test-support")]
+pub mod testing;
 #[cfg(test)]
 mod tests;

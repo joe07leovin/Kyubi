@@ -231,6 +231,123 @@ Could not run here: every Docker smoke case (no Docker); nothing against a real 
 RabbitMQ or OpenTelemetry Collector, and no https. Smoke runs needed `USER` set; the whole-repo
 `--build-only` fails here on kyubi-kafka's rdkafka build (missing curl headers), unrelated; each
 case was built with `--case`.
+Caught up with main (2026-11-13, lanes README "Catch up with main before the laptop re-check"):
+merged origin/main (Cargo.lock: main's, then cargo added only this branch's crates; the old
+claude-cloud.md stays deleted, its text is here). Every package file (setup, policy, versions,
+rating, delivery, credentials) of the ten packages is now the compiled default handed to
+`kyubi_source_process::data::toml` / `kyubi_sink_process::data::toml`, as in the templates.
+The layout is one of these run-time documents, read in one place (`kyubi_sink_layout::Layout::load`
+over `kyubi_sink_process::data`): the `layout` setting is now a document key in the reviewed
+package data (empty = shipped `layout.toml`), never a path; the old absolute-path loader is
+gone. The renamed-layout tests of the five sinks now receive their layouts as pinned package
+data in a child test run (`kyubi_sink_layout::testing::with_documents`, test-support only), and
+also check that an unknown key and a path are refused. Tutorials say how to supply a layout.
+OTLP's address check uses main's `kyubi_http_sink::endpoint`; its client and confirmation stay
+its own (no proxy, no retry, TLS 1.2 minimum, partial-success and busy replies, bounded reply),
+which `kyubi_http_sink::client` / `confirmed` do not do. The five shared crates are classified
+as installed-package family code (`[package.metadata.kyubi] package = true`, like
+kyubi-http-sink), so `adapter_agnostic` passes and the architecture crate list holds.
+Still open: `architecture` fails `installed_packages_are_discovered...` because
+native-sparkplug-in depends on kyubi-mqtt (a package with a binary) for its Sparkplug protobuf
+types; this predates the catch-up (the same rule failed on the branch before) and main alone
+passes 15/15. The fix is to move kyubi-mqtt's `sparkplug_proto` into a library both use, which
+this lane may not do (it must not edit kyubi-mqtt): main lane. tools/smoke/run.py is main's,
+unchanged.
+
+## Batch 3 — business systems in (WANT 2a3a6b; owner request 2026-11-13)
+Status: WAITING (starts only when main-lane task 020 is DONE on main: it supplies the
+`template-business` package and the shared business suite; do not start from anything older)
+Branch: `adapters/business-systems-in`, made from main at that point. Read-only adapters; no work
+orders or other writes. Each is a copy of `template-business` and passes the shared business
+suite unchanged, including every field-mismatch case.
+The first one is the fix the owner asked for: openMAINT stops depending on the old Python
+runner. Port what connectors/python-openmaint already does (CMDBuild REST v3, cards and
+workflow instances, provisioned session by reference, an expired session fails visibly) into a
+native installed package; its frozen fixtures in connectors/python-openmaint/tests are the
+answer key: the same records must come out. Do not delete or change the Python connector.
+
+| # | Adapter | Folder name | Proof available |
+|---|---|---|---|
+| 1 | openMAINT / CMDBuild (REST v3) | `native-openmaint` | fixtures from the Python connector; a real server on the laptop |
+| 2 | Tulip (tables and completion records, public API) | `native-tulip` | simulator from public documentation; not proven on a real system |
+| 3 | Generic REST / JSON business records | `native-rest-business` | loopback only |
+| 4 | eMaint (CMMS) | `native-emaint` | simulator from public documentation; not proven on a real system |
+| 5 | SAP equipment, orders, costs (OData) | `native-sap` | simulator from public documentation; not proven on a real system |
+
+Tulip (added 2026-11-13, owner: most plants he meets run it). Confirm every request and field
+against Tulip's public API documentation before writing code; if it cannot be confirmed, stop
+that adapter and say so. Its tutorial also shows the other direction with what exists today:
+Tulip reading Kyubi's MQTT output, as written steps marked "not proven on a real Tulip".
+IBM Maximo moves to the next batch.
+For 2, 4 and 5: cite the public documentation page each request and field comes from; where the
+documentation is unclear, leave the field unmapped and say so; never guess a field's meaning.
+State "not proven on a real system" in the adapter's README and tutorial.
+
+## Batch 3b — Tulip and eMaint (owner 2026-11-13)
+Status: BRIEF
+Branch: `adapters/business-systems-in` (the batch 3 work, pushed under that name). Batch 3 was
+started before Tulip was added; it is next, as described above (`native-tulip`: tables and
+completion records, read-only, every request and field confirmed from Tulip's public API
+documentation, stop if it cannot be confirmed; tutorial also shows Tulip reading Kyubi's MQTT).
+eMaint can now be built (`native-emaint`), from the reviewer's notes below; read on
+2026-11-13 from the vendor's public reference, "eMaint X4 API v2", https://api.x4.emaint.com/
+(cite that page). Anything not in these notes is unmapped or not built, never guessed.
+- Server: per customer. Login returns `serverUrl`; every later call goes there, under `/api/v2`.
+  `GET /version` needs no login and answers 2.0.0.
+- Login: either HTTP Basic on every request, or `GET /GetLoginToken` with headers `username`,
+  `password`, `XT-UserAgent`, answering `{valid, message, token, serverUrl}`; then
+  `Authorization: Bearer <token>` with the same `XT-UserAgent`. A token lasts 7 days. User and
+  password by `env:` reference only.
+- Read: `POST /getAnyData`, JSON body: `table` (for example `WORK`), `columns` (comma-separated
+  names), optional `filter` `{logic, filters:[{field, operator, value}]}`, `sortBy`
+  `[{field, dir}]`, and paging by `pageNumber` + `pageSize` or `offset` + `count`. Send
+  `Accept: application/json`. Answer: `{"valid": true, "message": "", "data": {"<TABLE>": [..]}}`;
+  field names upper-case; dates as ISO text.
+- Tables and fields seen in the reference's examples only (there is no full list; treat any
+  other field as unmapped): work orders `WORK`: WO, WO_TYPE, DATE_WO, ADDDATE, TIME, ADDUSER,
+  COMPID, BRIEF_DESC, WORK_DESC, WORKSTATUS, STATTYPE, ASSIGNID. Assets `COMPINFO`: COMPID,
+  COMP_DESC, BUILDING, FLR_LEVEL, ROOM_SPCE.
+- Not documented, so do not assume: a last-changed field (only ADDDATE, the creation date, is
+  shown), a maximum page size, rate limits, how an expired token answers. Read whole snapshots
+  with a sort on the id; table, columns and page size are setup data.
+- A refused login answers 401 at login and 405 with message "Authentication failure" on data
+  calls; 403 is a permission refusal. Treat all three as visible failures naming the reference.
+- Writes exist (`/record`, `/records`, `/closeWorkOrder` and others): not used, not built.
+Mark it "not proven on a real system".
+SAP, checked by the reviewer on 2026-11-13 against SAP Help Portal (S/4HANA Cloud 2608 and
+S/4HANA 2025 FPS02; pages under help.sap.com/docs/SAP_S4HANA_CLOUD, "Read Equipment", "Read
+Maintenance Order Header", "Maintenance Order (Version 2)"). Add these as citations beside the
+package ones:
+- Confirmed: the equipment service path, entity set, both keys and all 12 mapped properties;
+  the maintenance order path, entity set and key; 12 of 13 order properties; the cost item
+  request with P_GLAccountHierarchy and /Set; both are OData V2.
+- Fix: the maintenance order service the adapter calls is deprecated (cloud 2308, on-premise
+  2023; SAP may switch it off about a year after). Its successor is still OData V2, at
+  `/sap/opu/odata/sap/API_MAINTENANCEORDER;v=2`, with the same entities and header properties.
+  Make the service path setup data, default to version 2, keep the old path as a stated
+  choice for older systems, and say in the README and tutorial which one a site needs.
+  The plan path rule that forbids `;` or `=` must not block it (if it does, record the gap).
+- `SystemStatusText` is missing from the old service's documentation sample but present in
+  version 2 and in SAP's own client; keep it, and note that in citations.
+- Not verified: the free sandbox (it answers 401 without a key). Owner to decide on a key.
+Generic first (lane rule added 2026-11-13; applies to this batch before merge): SAP, Maximo,
+eMaint and Tulip are profiles over generic readers, not four crates. One generic OData V2
+reader (d.results, __next, key predicates, /Date()/ values) with SAP equipment, orders (old and
+version 2 as two profiles, the old one marked "vendor retiring, since 2023") and costs as
+data; Maximo, eMaint and Tulip as profiles of `native-rest-business`, which gains what they
+need as stated choices (a POST query body, a login step that returns a token and a server
+address, an API-key header, next-link or page / offset paging). Your Result gap (f) is this
+same point. openMAINT keeps its own package only for what its answer key truly requires; say
+what that is. If a profile cannot express something, name it in Result; do not fork the code.
+Result goes under "Batch 3 Result" as item 6.
+
+## Batch 3 Result
+1.
+2.
+3.
+4.
+5.
+Could not run here:
 
 ## Batch 3 — business systems in (WANT 2a3a6b; owner request 2026-11-13)
 Status: WAITING (starts only when main-lane task 020 is DONE on main: it supplies the

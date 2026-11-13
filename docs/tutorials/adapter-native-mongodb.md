@@ -84,8 +84,8 @@ Expect `PASS native-mongodb-server/short` and `PASS native-mongodb-server/deep`.
   never written into settings. Names and passwords must be printable ASCII.
   SCRAM-SHA-256 needs MongoDB 4.0 or later.
 - **Authentication database**: where the user is defined, usually `admin`.
-- **Layout file** (optional): absolute path of your own layout file; empty uses
-  the shipped names. See "Names the receiver sees" below.
+- **Layout** (optional): the name of your own layout document in the package's
+  reviewed data (never a path); empty uses the shipped names. See "Names the receiver sees" below.
 
 ## Names the receiver sees
 
@@ -114,8 +114,10 @@ name = "evidence"
 field = "evidence"
 ```
 
-To use your own names, copy that file, rename, reorder or drop entries, and put the
-copy's absolute path in the **Layout file** setting. Fields you can name: `log`, `sequence`, `key`, `kind`, `evidence`, `source_time`, `observed_time` (times in milliseconds since 1970, null when a record has none).
+To use your own names, copy that file, rename, reorder or drop entries, and add the
+copy to the package's reviewed data as in "Use your own published names and reader
+profile" (docs/tutorials/022-your-own-names.md): either in place of `layout.toml`, or
+under its own name, which you then put in the **Layout** setting. Fields you can name: `log`, `sequence`, `key`, `kind`, `evidence`, `source_time`, `observed_time` (times in milliseconds since 1970, null when a record has none).
 `evidence` and `sequence` are required; `_id` stays `<log>:<sequence>` so a replay is recognised. Keep one layout per collection: a replay is compared with the stored document. Leave the setting empty for the shipped names. A layout is refused, with its
 cause, when it uses a name twice, names a field twice, asks for a field that does not
 exist, drops evidence or sequence, or uses `_id`, a leading `$` or a dot.

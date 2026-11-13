@@ -6,13 +6,24 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+# Family code used only by installed packages, like kyubi-http-sink.
+[package.metadata.kyubi]
+package = true
+[features]
+# Runs a test in a child process with run-time package documents pinned.
+test-support = ["dep:kyubi-fs", "dep:serde_json", "dep:sha2", "dep:tempfile"]
 [dependencies]
 kyubi-core.workspace = true
+kyubi-sink-process.workspace = true
 serde.workspace = true
 toml.workspace = true
+kyubi-fs = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
 [dev-dependencies]
 kyubi-core = { workspace = true, features = ["test-support"] }
-tempfile.workspace = true
+kyubi-sink-layout = { path = ".", features = ["test-support"] }
 proptest.workspace = true
 [lints]
 workspace = true

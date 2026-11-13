@@ -23,6 +23,7 @@ toml.workspace = true
 zeroize.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "io-std", "macros", "rt-multi-thread", "time", "sync"] }
 [dev-dependencies]
+kyubi-sink-layout = { path = "../kyubi-sink-layout", features = ["test-support"] }
 kyubi-sink-process = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 [lints]
