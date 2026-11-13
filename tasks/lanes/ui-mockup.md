@@ -1,5 +1,5 @@
 # Side task — one coherent UI mockup
-Status: BRIEF
+Status: BUILT
 
 Branch: `design/ui-mockup`, made from origin/main. Design work only: one HTML file and one
 short map. No engine code, no WANT.md edits. The reviewer (architect window) reads every push.
@@ -103,5 +103,54 @@ Check:
   a change arriving from it as a proposal. The reviewer follows each one.
 
 ## Result
+Changed: `docs/designs/kyubi-ui.html` rewritten (one file, no framework, no network, one palette
+from home-export, one definition per function); first version kept as `kyubi-ui-first.html`;
+`kyubi-ui-v2.html` untouched; `docs/designs/README.md` (spine, WANT item → screen table, not built).
+Check: opened from file:// in Chromium (Playwright): 0 console errors, 0 page errors. Every visible
+button, link and tab clicked one at a time across 43 screen states (881 clicks); each changes the page, except
+clicking the item that is already selected (current tab, current nav item, open list item). The
+six walk-throughs below were run by script exactly as written.
+Spine: find · read (In) → understand (Model) → decide (Approvals) → send (Out) → act (Rulebook);
+nav, Home cards and the six setup steps use it in that order. One verb: Promote (signed as rN).
+
+Clicks from "New site" to "reading and sending": form 5, from a bundle 5, Ask 6 (5 without
+the sentence). Typing is not counted.
+1. Ask: New site → With Ask → type "Like Site A, but send to the plant database only." → Send →
+   Yes to Ask’s proposal (the last one, in the Ask panel) → Yes, the code matches →
+   Promote · signed as r31. Home: Site E "Reading and sending", Bundle 1, Out has the plant
+   database only. (Form: New site → With the form → Yes, the code matches → Yes to all 5
+   answered → Promote · signed as r31.)
+2. Bundle: New site → From a bundle → Bundle 12 · Packaging → Yes, the code matches →
+   Promote · signed as r31. Home: Site E runs Bundle 12; names, asking devices and writes wait
+   on "things need you".
+3. Remap (Site A): Model → Remap on the DB12.TT3 row (Outlet temperature) → It means: Product
+   temperature → Correction → type a why → Propose · goes to Approvals with its rehearsal
+   (rehearsal shown: 8,412 past readings …) → Promote · signed as r31 (Bundle 13) → Undo (Recently
+   promoted) → Undo · promotes Bundle 12 again, signed as r31. Model shows Outlet temperature again.
+4. Conflict: Approvals → Bowl temperature high limit on F-201 → Both → Promote · signed as r31.
+   History "kept both"; Model › Limits shows 44 °C, 42 °C on F-201 as a local addition.
+5. Uncertain write: Rulebook → Reconcile (B-1910 row of R-033) → It went through → Seal the
+   decision · signed as r31. Run reads confirmed, decided by r31. (From Home: Reconcile → …, 3.)
+6. Git: Settings → Versions and files → Connect a repository → Connect → line-2-plc.toml (read-only
+   preview) → Open in Approvals (change from the repository: poll 1000 → 500 ms, with rehearsal)
+   → Promote · signed as r31. In › Sources shows Line 2 PLC at 360 /s.
+
+Questions for the owner (not on screen, or shown as an assumption):
+1. Infor, NetSuite, Autodesk profiles: in the adapter library now, or after the first pilot?
+   (Left out.)
+2. "Yes to all answered" in setup: one click accepts every evidence-backed answer. Keep it, or
+   one Yes per step (form becomes 9 clicks)?
+3. Does promoting a site's first bundle need two people, like rules? Shown with one.
+4. Do names, remaps, limits and layouts need one promoter or two? Shown: one; rules, write
+   policies and spreadsheet writes two.
+5. Undo of the head-office Bundle 12 is shown as one click for a site person. Should a site be
+   able to step back a bundle head office promoted, or only refuse the next one?
+6. Where does "still to send" belong for a source (the gap list puts health under In)? Shown only
+   for destinations; sources show "sealed through".
+7. Who may approve a range for asking devices, and is it a bundle change (promoted) or a site
+   setting? Shown as promoted by r31.
+8. Sharing words with us (2a3a5) is in Settings › Versions and files; is that the right place?
+9. Bundle numbering: one counter per site (shown), or one shared line across sites?
+10. The plant computer pairing code and the 10-second recipe health check are invented details.
 
 ## Review
