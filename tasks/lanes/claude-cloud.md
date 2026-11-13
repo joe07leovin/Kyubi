@@ -111,3 +111,17 @@ batches, which most real topics use, and records each as a gap. Both need a foll
 these are sold as ready. The lane's four contract gaps (no sealed confirmation to a source; a
 node death widened to the whole source; fixed refusal codes; payload limit not told to the
 package) go to the main lane.
+
+### Batch 2 — reviewed 2026-11-13 on the laptop: REDO for one fault, not merged (branch at 7f42a7a)
+Passed here: fmt; clippy on the ten new or extended crates; 70 tests including the unchanged
+shared suite for all five new adapters and the two batch 1 sinks again; loopback smoke at both
+depths for CSV out, OTLP out, MongoDB out, NATS in and RabbitMQ in; real MongoDB 7.0.14 and
+real NATS in (nats 2.10.22) in Docker at both depths. Shared code went into three small crates
+(AMQP, NATS, source position), no copies. Volumes 3 -> 3, no containers left.
+Fix before merge:
+1. Both RabbitMQ real-broker cases fail the same way as in batch 1: `rabbitmq-in-broker` and
+   `native-rabbitmq-broker` end "deadline elapsed" at both depths. One fault in the shared
+   broker fixture or the AMQP code; fixing batch 1 fix 2 should clear both. Re-run both here.
+Carried from batch 1 (this branch contains batch 1): MQTT in rate, Kafka in skipping. Batch 2
+cannot merge before batch 1. Tutorials not yet followed step by step for this batch; do that
+at the re-review.
