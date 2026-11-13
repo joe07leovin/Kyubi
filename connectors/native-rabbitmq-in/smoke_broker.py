@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 import tomllib
 
@@ -38,7 +39,11 @@ if sys.argv[1:] == ['--prepare']:
     raise SystemExit(0)
 
 owner, port = sys.argv[1:]
-config = (HERE / POLICY['config']).resolve()
+# RabbitMQ's config parser refuses CR line ends, and a Windows checkout may turn the
+# repository file into CRLF: mount an LF-only copy owned by this fixture. The path
+# depends only on the owner, so a reused container still finds it.
+config = Path(tempfile.gettempdir()) / f'{owner}-rabbitmq.conf'
+config.write_text((HERE / POLICY['config']).read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
 inspected = run('docker', 'container', 'inspect', owner, check=False)
 if inspected.returncode == 0:
     container = json.loads(inspected.stdout)[0]
@@ -60,6 +65,11 @@ while True:
             timeout=POLICY['probe_seconds'])
         break
     except (RuntimeError, subprocess.TimeoutExpired):
+        state = run('docker', 'container', 'inspect', '-f', '{{.State.Running}}', owner, check=False)
+        if state.stdout.strip() != 'true':
+            # The broker stopped by itself: show why instead of waiting for the deadline.
+            print(run('docker', 'logs', owner, check=False).stdout, file=sys.stderr, flush=True)
+            raise RuntimeError('owned broker stopped during startup; its log is above')
         if time.monotonic() > deadline:
             print(run('docker', 'logs', owner, check=False).stdout, file=sys.stderr, flush=True)
             raise
