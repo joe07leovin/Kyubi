@@ -28,7 +28,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::kokonoe_payload::{KokonoeMessage, MappingVersion, MessageKind, PayloadContext, encode};
+use crate::kokonoe_payload::{
+    KokonoeMessage, MappingVersion, MessageKind, PayloadContext, encode_with_layout,
+};
 use crate::kokonoe_topic::{Topic, TopicMap};
 use kyubi_core::channel::ChannelId;
 use kyubi_core::envelope::Envelope;
@@ -169,7 +171,8 @@ impl KokonoeProjection {
             mapping_version: self.mapping_version,
             kind: self.kinds.get(&channel).map(String::as_str),
         };
-        let Some(message) = encode(&self.log, envelope, &ctx) else {
+        let Some(message) = encode_with_layout(&self.log, envelope, &ctx, self.map.tree().layout())
+        else {
             return Projection::NotPublished;
         };
         let tree = self.map.tree();

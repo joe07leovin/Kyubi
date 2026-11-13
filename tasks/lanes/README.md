@@ -51,3 +51,37 @@ line (lane rule 4). Do not edit the engine.
 ## What happens next
 The reviewer checks the whole batch on the laptop: shared suite, smoke run with Docker, the
 tutorial followed step by step. A batch merges only when all five pass.
+
+## Catch up with main before the laptop re-check (2026-11-13 evening)
+Main moved under every open branch: task 022 made package files run-time data and tightened
+the guard. On the laptop none of the open branches merges cleanly or follows the new rule, so
+none was merged. For each of your branches, in this order, then push and say "caught up" in
+its Result:
+1. Merge origin/main into the branch. Cargo.lock: take main's and let cargo update it. The old
+   per-tool lane files (`codex-cloud.md`, `claude-cloud.md`) are gone on main: keep them
+   deleted and keep your text in the content-named lane file. Lane file conflicts: keep both.
+2. Read package files the run-time way. Every `include_str!` of a setup, policy, profile,
+   versions, rating, delivery or layout file becomes the compiled default handed to
+   `kyubi_source_process::data::toml(...)` / `kyubi_sink_process::data::toml(...)` (or
+   `::json`), exactly as `crates/template-source` and `crates/template-sink` do on main. One
+   place per shared crate, not one per package. A layout or profile a site may replace is one
+   of these documents; no second loader.
+3. `cargo test -p kyubi-core --test adapter_agnostic` passes with your crates present. A
+   vendor or layout name it reports in a shared crate moves into the package's data.
+4. Where main already has the shared piece, use it and delete your copy (for example
+   `kyubi-http-sink` for an HTTP destination's endpoint and confirmed post).
+5. Re-run your own checks. Do not change tools/smoke/run.py; if your branch edited it, say
+   what you needed in Result and take main's version.
+What the laptop found, branch by branch:
+- `adapters/telegraf-in`: see "Laptop re-check" in data-and-plant.md (silence must be loss).
+- `adapters/open-databases-out`: real conflicts in native-influxdb lib.rs and the main.rs of
+  native-mysql, native-postgres, native-webhook (main reads policy at run time and moved the
+  HTTP pieces to `kyubi-http-sink`). The layout files become run-time documents (item 2).
+- `adapters/sql-rest-csv-in`, `adapters/plant-protocols-in`: both edited tools/smoke/run.py
+  (item 5); sql-rest-csv-in also conflicts in connectors/native-sqlserver/smoke.toml.
+- `adapters/messaging-and-files`, `adapters/business-systems-in`: only lock and lane-file
+  conflicts, but still load the old way (item 2).
+- `main-work/write-packages`: conflicts in kyubi-gateway config.rs, observation.rs and
+  runtime.rs. Main's guard carries exceptions for the gateway's device wiring that your work
+  makes unnecessary: remove those exceptions from `adapter_agnostic` in the same change and
+  show the guard passing without them.

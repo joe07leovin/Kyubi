@@ -20,9 +20,9 @@ intake_hosts = ["127.0.0.1", "localhost", "::1"]
 max_package_frame_bytes = 65536
 package_control_ms = 5000
 
-# Address segments of the command intake: <root>/<edge>/<actor>/<action>.
+# Action names of the command intake and its client name suffix. The transport's
+# own address layout is the intake's data (gateway configuration `topics`).
 [intake]
-command_root = "kyubi-command"
 request_action = "request"
 approve_action = "approve"
 client_suffix = "-gateway"

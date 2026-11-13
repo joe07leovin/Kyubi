@@ -240,12 +240,9 @@ fn not_sent(reason: NotSent) -> Outcome {
 }
 /// What this package can write and how the gateway reads it back.
 pub fn declaration() -> Result<Declaration, String> {
-    let declaration: Declaration = toml::from_str(include_str!(
+    kyubi_write_process::declaration(include_str!(
         "../../../connectors/native-opcua-write/write.toml"
     ))
-    .map_err(|e| e.to_string())?;
-    declaration.validate()?;
-    Ok(declaration)
 }
 /// Standard write manifest for exact artifact bytes.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
@@ -256,10 +253,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
             bytes,
         },
         env!("CARGO_PKG_VERSION"),
-        toml::from_str(include_str!(
-            "../../../connectors/native-opcua-write/setup.toml"
-        ))
-        .map_err(|e| e.to_string())?,
+        kyubi_write_process::data::toml(
+            "setup.toml",
+            include_str!("../../../connectors/native-opcua-write/setup.toml"),
+        )?,
         declaration()?.namespace,
         Default::default(),
     )

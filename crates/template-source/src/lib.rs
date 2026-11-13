@@ -32,23 +32,26 @@ pub struct Policy {
 }
 /// Replace policy data when filling in your package.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-source/policy.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/template-source/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Declared far-side compatibility, separate from package version.
 pub fn compatibility() -> Result<Compatibility, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-source/versions.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "versions.toml",
+        include_str!("../../../connectors/template-source/versions.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Actual adapter form; replace fields in the adjacent descriptor.
 pub fn declaration() -> Result<SetupAdapter, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-source/setup.toml"
-    ))
+    kyubi_source_process::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/template-source/setup.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Replace the sample point with protocol-derived addresses and encodings.
@@ -83,9 +86,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         ReadCapability::Setup,
     ];
     manifest.performance = Some(
-        toml::from_str(include_str!(
-            "../../../connectors/template-source/rating.toml"
-        ))
+        kyubi_source_process::data::toml(
+            "rating.toml",
+            include_str!("../../../connectors/template-source/rating.toml"),
+        )
         .map_err(|e| e.to_string())?,
     );
     if let EntryPoint::Native { arguments, .. } = &mut manifest.entry {

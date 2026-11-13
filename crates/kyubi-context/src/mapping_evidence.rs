@@ -18,14 +18,45 @@ use crate::mapping_rules::{MappingStatus, RawMappingRow};
 use crate::mapping_schema::col;
 use crate::mapping_suggest::suggest_segment;
 
-/// Per-site cap on confirmed machines of one class counted at full weight.
-pub const DEFAULT_SITE_CAP: f64 = 50.0;
-/// Pseudo-count scale kept by a child class per `is_a` hop when it inherits a parent's counts.
-pub const DEFAULT_SHRINKAGE_GAMMA: f64 = 0.5;
-/// Lowest Tversky score at which a machine type is guessed from its sensor set.
-pub const DEFAULT_TVERSKY_MIN_SCORE: f64 = 0.65;
-/// Smallest shrinkage accepted; keeps inherited pseudo-counts strictly positive.
-const MIN_GAMMA: f64 = 0.05;
+include!(concat!(env!("OUT_DIR"), "/evidence_policy.rs"));
+
+/// Site-owned choices for evidence accumulation and inference.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct EvidencePolicy {
+    /// Confirmed machines counted at full weight per scope.
+    pub site_cap: f64,
+    /// Evidence retained per inheritance hop.
+    pub shrinkage_gamma: f64,
+    /// Minimum similarity before suggesting a machine type.
+    pub tversky_min_score: f64,
+}
+impl Default for EvidencePolicy {
+    fn default() -> Self {
+        Self {
+            site_cap: DEFAULT_SITE_CAP,
+            shrinkage_gamma: DEFAULT_SHRINKAGE_GAMMA,
+            tversky_min_score: DEFAULT_TVERSKY_MIN_SCORE,
+        }
+    }
+}
+impl EvidencePolicy {
+    /// Reject non-finite or ineffective choices instead of silently using defaults.
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.site_cap.is_finite()
+            || self.site_cap < 1.0
+            || !self.shrinkage_gamma.is_finite()
+            || !(MIN_GAMMA..=1.0).contains(&self.shrinkage_gamma)
+            || !self.tversky_min_score.is_finite()
+            || !(0.0..=1.0).contains(&self.tversky_min_score)
+        {
+            return Err(
+                "Evidence policy requires a positive cap and bounded shrinkage/similarity".into(),
+            );
+        }
+        Ok(())
+    }
+}
 
 /// Column holding the engineer's answer to an equipment rule warning (an extra workbook cell).
 pub const RULE_ANSWER_COLUMN: &str = col::RULE_ANSWER;

@@ -53,6 +53,10 @@ pub struct Config {
     /// Replacement layout file; the shipped layout applies when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<PathBuf>,
+    /// The intake transport's own address layout, read by the composition root
+    /// that owns the transport; opaque here and bound into the policy digest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topics: Option<toml::Table>,
     #[serde(skip)]
     resolved: Option<Resolved>,
 }

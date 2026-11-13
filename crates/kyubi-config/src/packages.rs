@@ -272,6 +272,36 @@ impl DirectoryPackages {
         let manifest: AdapterManifest =
             crate::input::parse_toml(text).map_err(|e| e.to_string())?;
         manifest.validate(self.limits)?;
+        for (key, path) in &manifest.data {
+            let path = self.regular(source, path)?;
+            let bytes =
+                crate::input::read_bounded(&path, self.limits.document_bytes).map_err(|_| {
+                    format!("Runtime document {key} exceeds document admission or cannot be read")
+                })?;
+            let text = std::str::from_utf8(&bytes)
+                .map_err(|_| format!("Runtime document {key} is not UTF-8"))?;
+            match path.extension().and_then(|s| s.to_str()) {
+                Some("toml") => {
+                    toml::from_str::<toml::Value>(text).map_err(|e| {
+                        format!(
+                            "Runtime document {key}: invalid TOML syntax at bytes {:?}",
+                            e.span()
+                        )
+                    })?;
+                }
+                Some("json") => {
+                    serde_json::from_str::<serde_json::Value>(text).map_err(|e| {
+                        format!(
+                            "Runtime document {key}: invalid JSON syntax at line {}, column {}",
+                            e.line(),
+                            e.column()
+                        )
+                    })?;
+                }
+                _ => {}
+            }
+        }
+
         let mut bytes = raw.len() as u64;
         for file in &manifest.files {
             bytes = bytes
@@ -541,6 +571,9 @@ mod tests {
         let artifact = b"disposable bridge bytes, deliberately never executed";
         fs::write(path.join("bridge.jar"), artifact).unwrap();
         let manifest = AdapterManifest {
+            business: None,
+            data: Default::default(),
+            implementation_version: None,
             compatibility: Default::default(),
             outage_heartbeat_ms: None,
             performance: Some(
@@ -743,6 +776,56 @@ mod tests {
                 0o600
             );
         }
+    }
+    #[test]
+    fn reviewed_data_is_inventory_pinned_and_malformed_text_never_installs() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = candidate(dir.path(), "runtime-data");
+        let manifest_path = source.join(MANIFEST_FILE);
+        let mut manifest: AdapterManifest =
+            toml::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+        let text = b"label = 'My reader'\n";
+        fs::write(source.join("profile.toml"), text).unwrap();
+        manifest.files.push(PackageFile {
+            path: "profile.toml".into(),
+            sha256: hash(text),
+            bytes: text.len() as u64,
+        });
+        manifest
+            .data
+            .insert("profile.toml".into(), "profile.toml".into());
+        fs::write(&manifest_path, toml::to_string(&manifest).unwrap()).unwrap();
+        let mut store = DirectoryPackages::new(dir.path().join("managed"), limits()).unwrap();
+        let review = store.review(source.to_str().unwrap()).unwrap();
+        assert_eq!(review.package.manifest.data["profile.toml"], "profile.toml");
+        let installed = store
+            .install(source.to_str().unwrap(), &review.review)
+            .unwrap();
+        let artifact = store.artifacts().unwrap().remove(0).1;
+        let environment =
+            crate::installed_sources::data_environment(&installed, &artifact).unwrap();
+        let pins: std::collections::BTreeMap<String, kyubi_fs::PinnedText> = serde_json::from_str(
+            environment[std::ffi::OsStr::new(kyubi_fs::TEXT_PINS_ENV)]
+                .to_str()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            pins["profile.toml"].read().unwrap(),
+            std::str::from_utf8(text).unwrap()
+        );
+        fs::write(&pins["profile.toml"].path, b"label = 'Changed'\n").unwrap();
+        assert!(pins["profile.toml"].read().is_err());
+        fs::write(&pins["profile.toml"].path, text).unwrap();
+        let broken = b"label = [";
+        fs::write(source.join("profile.toml"), broken).unwrap();
+        manifest.version = "2.0.0".into();
+        manifest.files.last_mut().unwrap().sha256 = hash(broken);
+        manifest.files.last_mut().unwrap().bytes = broken.len() as u64;
+        fs::write(&manifest_path, toml::to_string(&manifest).unwrap()).unwrap();
+        let cause = store.review(source.to_str().unwrap()).unwrap_err();
+        println!("{cause}");
+        assert!(cause.contains("TOML"));
     }
     #[test]
     fn package_review_is_invalidated_by_another_registration() {

@@ -10,7 +10,7 @@ use ratatui::{
 };
 
 const BUSINESS: &str = "kind:businessobservation";
-const WORK_ORDERS: &str = "entity:cmdbuild.process.CorrectiveMaint";
+
 /// A background read; at most one runs and one newer intent is retained.
 #[derive(Debug, Clone)]
 pub enum Job {
@@ -394,7 +394,10 @@ impl InspectApp {
                     kind: LogKind::Raw,
                     expected: None,
                     after: None,
-                    query: WORK_ORDERS.into(),
+                    query: self
+                        .selected_resource()
+                        .map(|r| format!("entity:{}", r.group.entity))
+                        .unwrap_or_else(|| BUSINESS.into()),
                 };
                 self.queue(Job::Page(self.request.clone()));
             }
@@ -502,11 +505,13 @@ impl InspectApp {
             .as_ref()
             .and_then(|p| Some(self.observed?.get().saturating_sub(p.head?.get())))
             .unwrap_or(0);
-        let work_orders = self.is_work_orders();
+        let work_orders = self.is_resource_filter();
         let status = format!(
             "{} | {} | {} new records | {}",
             if work_orders {
-                "Work Orders"
+                self.selected_resource()
+                    .map(|r| r.resource.as_str())
+                    .unwrap_or("Business revisions")
             } else if self.business {
                 "Business revisions"
             } else {
@@ -550,7 +555,7 @@ impl InspectApp {
         frame.render_widget(
             Paragraph::new(vec![
                 Line::styled(
-                    "w Work Orders  j/k select  PgDn/PgUp page  / filter",
+                    "w Selected resource  j/k select  PgDn/PgUp page  / filter",
                     t.bar(),
                 ),
                 Line::styled(
@@ -571,19 +576,27 @@ impl InspectApp {
             );
             frame.render_widget(Clear, rect);
             if self.help {
-                frame.render_widget(Paragraph::new(format!("PgDn next scanned page / PgUp previous\nLeft/Right raw / mapping / write\nw Work Orders; append the order number to the filter for its revisions\n/ filter; Enter accept / Esc cancel\ndevice: channel: command: kind: entity: after: before:\nTime filters use local epoch milliseconds\nf follow; selection/inspection pauses follow\ni/Enter details; j/k scroll detail; Esc close\n[ and ] choose linked RecordRef; l follows\nBackspace returns after closing details\nr refresh; q exits through Configure guard\nNo repair, edits, writes or command approval.\nPayload preview limited to first {} bytes.", self.policy.payload_hex_preview_bytes)).wrap(Wrap {trim:false}).block(panel(" Inspect help ",t)),rect);
+                frame.render_widget(Paragraph::new(format!("PgDn next scanned page / PgUp previous\nLeft/Right raw / mapping / write\nw Selected resource; add a record ID to filter its revisions\n/ filter; Enter accept / Esc cancel\ndevice: channel: command: kind: entity: after: before:\nTime filters use local epoch milliseconds\nf follow; selection/inspection pauses follow\ni/Enter details; j/k scroll detail; Esc close\n[ and ] choose linked RecordRef; l follows\nBackspace returns after closing details\nr refresh; q exits through Configure guard\nNo repair, edits, writes or command approval.\nPayload preview limited to first {} bytes.", self.policy.payload_hex_preview_bytes)).wrap(Wrap {trim:false}).block(panel(" Inspect help ",t)),rect);
             } else {
                 self.detail(frame, rect);
             }
         }
     }
-    fn is_work_orders(&self) -> bool {
+    fn selected_resource(&self) -> Option<&BusinessPreview> {
+        self.page
+            .as_ref()?
+            .records
+            .get(self.selected)?
+            .business
+            .as_ref()
+    }
+    fn is_resource_filter(&self) -> bool {
         self.request.kind == LogKind::Raw
             && self
                 .request
                 .query
                 .split_whitespace()
-                .any(|term| term.eq_ignore_ascii_case(WORK_ORDERS))
+                .any(|term| term.starts_with("entity:"))
     }
     fn list(&self, frame: &mut Frame, area: Rect) {
         let t = self.theme;
@@ -613,7 +626,7 @@ impl InspectApp {
         let inside = block.inner(area);
         frame.render_widget(block, area);
         let mut lines = Vec::new();
-        let work_orders = self.is_work_orders();
+        let work_orders = self.is_resource_filter();
         if let Some(page) = &self.page {
             let start = self.selected.saturating_sub(inside.height as usize / 2);
             for (i, row) in page

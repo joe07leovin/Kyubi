@@ -1,0 +1,5 @@
+[resources.equipment]
+label = "Assets"
+identifier = "/asset_code"
+[resources.equipment.fields]
+Identifier = "/asset_code"

@@ -4,7 +4,7 @@ raw | Paused | 0 new records | Ready
 Decoded envelopes only; f Inspect help ────────────────────────────────────────────────────────────────────────────────────────────────                         
 Filter:                   PgDn next scanned page / PgUp previous                                                                                                
 ╭ batch-demo/raw / UTC ti Left/Right raw / mapping / write                                                                             ─────────────────────────
-│ >       1 00:00:01 RawP w Work Orders; append the order number to the filter for its revisions                                                                
+│ >       1 00:00:01 RawP w Selected resource; add a record ID to filter its revisions                                                                          
 │         2 00:00:02 RawP / filter; Enter accept / Esc cancel                                                                                                   
 │         3 00:00:03 RawP device: channel: command: kind: entity: after: before:                                                                                
 │         4 00:00:04 RawP Time filters use local epoch milliseconds                                                                    010101010101010101010101 
@@ -47,7 +47,7 @@ Filter:                   PgDn next scanned page / PgUp previous
 │                                                                                                                                                               
 │                                                                                                                                                               
 ╰────────────────────────                                                                                                                                       
-w Work Orders  j/k select  PgDn/PgUp page  / filter                                                                                                             
+w Selected resource  j/k select  PgDn/PgUp page  / filter                                                                                                       
 f follow  r refresh  i details  [/] link  l open link  ? help  q quit                                                                                           
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
@@ -150,7 +150,7 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 46:001-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 47:000-024 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 47:025-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
-48:000-050 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
-48:051-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+48:000-056 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+48:057-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 49:000-068 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
 49:069-159 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE

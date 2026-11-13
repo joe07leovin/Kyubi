@@ -56,7 +56,7 @@ fn run(args: &[String]) -> Result<(), String> {
             ProcessSpec {
                 executable: std::fs::canonicalize(&args[1]).map_err(|e| e.to_string())?,
                 arguments: vec![],
-                environment: Default::default(),
+                environment: kyubi_process::data::environment(),
             },
             limits.process,
         )
@@ -91,8 +91,9 @@ fn run(args: &[String]) -> Result<(), String> {
         runtime
             .block_on(business_reader::check(&host))
             .map_err(|e| e.to_string())?;
-        let mapping = JsonMapping::compile(template_business::MAPPING, limits.mapping)
-            .map_err(|e| e.to_string())?;
+        let mapping =
+            JsonMapping::compile(template_business::mapping()?.as_bytes(), limits.mapping)
+                .map_err(|e| e.to_string())?;
         let mut outbox = Outbox::open(
             Path::new(&args[4]),
             binding.scope.as_str(),

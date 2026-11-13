@@ -2066,9 +2066,11 @@ dependencies = [
  "kyubi-core",
  "proptest",
  "rumqttc",
+ "serde",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -2098,6 +2100,7 @@ dependencies = [
  "cargo_metadata",
  "futures-core",
  "futures-util",
+ "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
  "kyubi-opcua-common",
@@ -2162,11 +2165,13 @@ dependencies = [
  "crc32c",
  "futures-core",
  "kyubi-core",
+ "proc-macro2",
  "proptest",
  "regex",
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "syn 2.0.119",
  "thiserror 2.0.21",
  "tokio",
  "toml",
@@ -2210,6 +2215,8 @@ name = "kyubi-fs"
 version = "0.1.0"
 dependencies = [
  "rustix 1.1.6",
+ "serde",
+ "sha2 0.11.0",
  "tempfile",
  "windows-sys 0.61.2",
 ]
@@ -2250,6 +2257,16 @@ dependencies = [
  "kyubi-gateway",
  "kyubi-security",
  "tokio",
+ "toml",
+]
+
+[[package]]
+name = "kyubi-http-sink"
+version = "0.1.0"
+dependencies = [
+ "kyubi-core",
+ "kyubi-sink-process",
+ "reqwest",
 ]
 
 [[package]]
@@ -2454,7 +2471,9 @@ dependencies = [
  "arrow-array",
  "kyubi-core",
  "parquet",
+ "serde",
  "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
@@ -2590,6 +2609,7 @@ name = "kyubi-write-process"
 version = "0.1.0"
 dependencies = [
  "kyubi-core",
+ "kyubi-process",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2870,10 +2890,10 @@ dependencies = [
  "futures-util",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-http-sink",
  "kyubi-process",
  "kyubi-sink-process",
  "kyubi-sql-sink",
- "native-webhook",
  "reqwest",
  "serde",
  "serde_json",
@@ -2970,6 +2990,7 @@ dependencies = [
  "futures-util",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-http-sink",
  "kyubi-process",
  "kyubi-sink-process",
  "kyubi-sql-sink",

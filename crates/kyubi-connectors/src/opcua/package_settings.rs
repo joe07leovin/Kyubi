@@ -10,9 +10,13 @@ use std::path::{Path, PathBuf};
 
 pub(super) fn declaration(id: &str) -> Result<SetupAdapter, String> {
     let mut declared: SetupDeclaration =
-        toml::from_str(super::SETUP_DECLARATION).map_err(|_| "Invalid native setup declaration")?;
-    let security: SetupDeclaration = toml::from_str(include_str!("package-security.toml"))
-        .map_err(|_| "Invalid native security declaration")?;
+        kyubi_source_process::data::toml("setup.toml", super::SETUP_DECLARATION)
+            .map_err(|_| "Invalid native setup declaration")?;
+    let security: SetupDeclaration = kyubi_source_process::data::toml(
+        "package-security.toml",
+        include_str!("package-security.toml"),
+    )
+    .map_err(|_| "Invalid native security declaration")?;
     declared.adapter.id = id.into();
     declared
         .adapter
@@ -49,8 +53,9 @@ pub(super) fn credential_declarations(
 }
 
 pub(super) fn channel_declaration(id: &str) -> Result<SetupAdapter, String> {
-    let mut declared: SetupDeclaration = toml::from_str(super::SOURCE_SETUP_DECLARATION)
-        .map_err(|_| "Invalid native channel declaration")?;
+    let mut declared: SetupDeclaration =
+        kyubi_source_process::data::toml("source-setup.toml", super::SOURCE_SETUP_DECLARATION)
+            .map_err(|_| "Invalid native channel declaration")?;
     declared.adapter.id = format!("{id}-channel");
     declared.validate().map_err(str::to_owned)?;
     Ok(declared.adapter)

@@ -24,7 +24,7 @@ struct Args {
 /// Broker intake: the actor comes from the ACL-bound topic, never the payload.
 struct BrokerIntake {
     inner: kyubi_command_mqtt::CommandMqtt,
-    root: String,
+    topics: kyubi_command_mqtt::TopicLayout,
     edge: String,
 }
 impl Intake for BrokerIntake {
@@ -38,16 +38,13 @@ impl Intake for BrokerIntake {
             else {
                 return Ok(None);
             };
-            let parts: Vec<_> = delivery.topic.split('/').collect();
-            let [root, edge, actor, action] = parts.as_slice() else {
-                return Err(IntakeError::Contract);
-            };
-            if *root != self.root || *edge != self.edge {
-                return Err(IntakeError::Contract);
-            }
+            let (actor, action) = self
+                .topics
+                .request_parts(&delivery.topic, &self.edge)
+                .ok_or(IntakeError::Contract)?;
             Ok(Some(Delivery {
-                actor: (*actor).to_owned(),
-                action: (*action).to_owned(),
+                actor: actor.to_owned(),
+                action: action.to_owned(),
                 retained: delivery.retained,
                 payload: delivery.payload,
             }))
@@ -91,6 +88,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .select_workspace(configuration, store, &policy)
             .await?;
     }
+    // The intake's own address layout; the gateway binds it into its digest unread.
+    let topics: kyubi_command_mqtt::TopicLayout = match config.topics.clone() {
+        Some(table) => toml::Value::Table(table).try_into()?,
+        None => Default::default(),
+    };
+    topics.validate()?;
     if args.describe {
         println!("{}", config.describe()?);
         return Ok(());
@@ -112,14 +115,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         password.expose(),
         &config.edge,
     )
-    .await?;
+    .await?
+    .with_topics(topics.clone(), &config.edge)?;
     let results = Arc::new(BrokerResults {
         sender: mqtt.sender(),
         edge: config.edge.clone(),
     });
     let intake = Box::new(BrokerIntake {
         inner: mqtt,
-        root: layout.intake.command_root,
+        topics,
         edge: config.edge.clone(),
     });
     let drivers = Arc::new(kyubi_gateway::runtime::PackageDrivers::new(&config)?);

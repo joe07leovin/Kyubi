@@ -59,12 +59,11 @@ pub struct Limits {
     /// Deadline for write package control exchanges (ms).
     pub package_control_ms: u64,
 }
-/// Intake address segments `<root>/<edge>/<actor>/<action>`.
+/// Action names and the intake client name; the transport's own address
+/// layout is the intake's data (configuration `topics`), not the gateway's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Intake {
-    /// Command root.
-    pub command_root: String,
     /// Request action.
     pub request_action: String,
     /// Approve action.
@@ -163,10 +162,15 @@ pub struct Words {
     #[serde(default)]
     pub states: BTreeMap<String, String>,
 }
+/// Logical run-time document key of the gateway layout.
+pub const DOCUMENT: &str = "gateway-layout.toml";
+/// Compiled default of [`DOCUMENT`], equal to the original behaviour.
+pub const SHIPPED: &str = include_str!("gateway-layout.toml");
 impl Layout {
-    /// The shipped layout compiled into the gateway.
+    /// The selected layout: a reviewed run-time document when one is supplied
+    /// through the package data envelope, else the compiled default.
     pub fn shipped() -> Result<Self, String> {
-        Self::parse(include_str!("gateway-layout.toml"))
+        Self::parse(&kyubi_process::data::text(DOCUMENT, SHIPPED)?)
     }
     /// Parse and check a complete replacement.
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -176,11 +180,7 @@ impl Layout {
     }
     fn validate(&self) -> Result<(), String> {
         let l = &self.limits;
-        let names = [
-            &self.intake.command_root,
-            &self.intake.request_action,
-            &self.intake.approve_action,
-        ];
+        let names = [&self.intake.request_action, &self.intake.approve_action];
         let request = &self.request;
         let fields = [
             &request.id,
@@ -225,6 +225,7 @@ impl Layout {
             .contains(&0)
             || l.intake_hosts.is_empty()
             || names.iter().any(|s| s.is_empty() || s.contains('/'))
+            || names[0] == names[1]
             || !unique(&fields)
             || fields.iter().any(|s| s.is_empty())
             || self.approval.id == self.approval.policy_digest

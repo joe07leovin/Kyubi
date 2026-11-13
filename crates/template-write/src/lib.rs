@@ -27,26 +27,23 @@ pub struct Policy {
 }
 /// Captured fixture policy.
 pub fn policy() -> Result<Policy, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-write/policy.toml"
-    ))
-    .map_err(|e| e.to_string())
+    kyubi_write_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/template-write/policy.toml"),
+    )
 }
 /// What this package can write and how it reads back.
 pub fn declaration() -> Result<Declaration, String> {
-    let declaration: Declaration = toml::from_str(include_str!(
+    kyubi_write_process::declaration(include_str!(
         "../../../connectors/template-write/write.toml"
     ))
-    .map_err(|e| e.to_string())?;
-    declaration.validate()?;
-    Ok(declaration)
 }
 /// Package identity and settings form.
 pub fn setup() -> Result<SetupAdapter, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/template-write/setup.toml"
-    ))
-    .map_err(|e| e.to_string())
+    kyubi_write_process::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/template-write/setup.toml"),
+    )
 }
 /// The standard write manifest builder, not a private format.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {

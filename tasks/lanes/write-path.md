@@ -120,15 +120,15 @@ Fixed in code and NOT moved (gateway, kyubi-command, kyubi-write-process, kyubi-
    ceilings are caller data. Contract facts: `write-v1`, frame version 1, request ids from 1.
 6. Out of my crates: core command model is native Int16 (`CommandRequest.value: i16`, target
    `I16Be`; core command.rs is still deferred "WANT #4"), so packages can only declare `i16be`;
-   kyubi-command-mqtt keeps topic roots `kyubi-command/`, `kyubi-result/`, its loopback host list
-   and packet/keep-alive numbers (main lane, task 022).
+   kyubi-command-mqtt keeps its loopback host list and packet/keep-alive numbers (its topic roots
+   became data on main, task 022, and the gateway now uses them; see catch-up below).
 Changes needed in crates I may not edit:
 - kyubi-connectors/tests/architecture.rs: `new_adapters_are_separate_and_address_types_are_a_leaf`
   expects kyubi-opcua-write deps {core, command, opcua-common}; now {kyubi-core, kyubi-opcua-common,
   kyubi-write-process} (it is a write package; a bin package may not depend on kyubi-command). Add
-  "kyubi-gateway-broker" to `NEW` (and to the "not in the read process closure" list). Unrelated
-  failures already there: kyubi-sql-sink missing from the list, native-influxdb crosses its ports.
-- kyubi-command-mqtt: take the command/result roots from the gateway layout (`[intake]`).
+  "kyubi-gateway-broker" to the expected crate list (`workspace_has_the_expected_crates`) and to the
+  "not in the read process closure" list. (The kyubi-sql-sink and native-influxdb failures noted
+  before are fixed on main.)
 - tools/command-demo: write the new gateway config (`[[writers]]`, `package`, `data_dir`,
   `packages_dir`), install `kyubi-opcua-write` via `--package-manifest` + `kyubi adapters
   review/install`, build `-p kyubi-gateway-broker -p kyubi-opcua-write`; check-settings.py must run
@@ -142,5 +142,50 @@ kafka|siemens|microsoft|..." crates/kyubi-gateway crates/kyubi-command` finds 0 
 Could not run: Docker broker rehearsal (skipped, no broker); tools/smoke and tools/command-demo
 (Docker, and need the updates above); the `kyubi` CLI install path for write packages (kyubi-bin not
 built; the suite uses the same review/install code through the qualification helper).
+
+
+Caught up with main (2026-11-13, after 022): origin/main merged; Cargo.lock taken from main and
+updated by cargo; no lane-file or tools/smoke conflicts (this branch never edited tools/).
+- Conflicts in kyubi-gateway config.rs, observation.rs, runtime.rs: kept this branch's protocol-free
+  gateway. Main's site-owned command topic templates (`kyubi_command_mqtt::TopicLayout`, default
+  `connectors/native-mqtt/command-topics.toml`) are reused as is: the gateway configuration takes an
+  optional opaque `[topics]` table (bound into the policy digest, never read by the gateway), and
+  the broker composition root (kyubi-gateway-broker) turns it into the TopicLayout, validates it
+  before `--describe`, subscribes with `with_topics` and parses actor/action with `request_parts`.
+  The gateway layout's own `intake.command_root` is gone (it duplicated main's topic layout); the
+  layout keeps only action names and the client suffix (and now refuses equal action names).
+- Package files read the run-time way: kyubi-write-process re-exports `kyubi_process::data` (one
+  place) and adds `declaration(default)` over the run-time document `write.toml`
+  (`kyubi_write_process::DECLARATION`). template-write (policy, write, setup) and kyubi-opcua-write
+  (write, setup) hand their compiled defaults to it; no `toml::from_str(include_str!(..))` remains.
+  The gateway's write host now launches each write package with the reviewed inventory-pinned
+  envelope (`kyubi_config::installed_sources::data_environment`, the same as sources and
+  destinations), and per-target sessions extend that environment instead of replacing it.
+  The gateway layout's compiled default is the run-time document `gateway-layout.toml` read through
+  the same `kyubi_process::data::text`; the explicit `layout = "<path>"` replacement feeds the same
+  single `Layout::parse`.
+- New shared suite case `reviewed_declaration_document_replaces_the_compiled_default` (11 cases
+  now): a reviewed `write.toml` installed with the package changes the declaration the gateway sees
+  (and the digest); a broken one is refused, never defaulted. Both packages pass it unchanged.
+- Suite fix: reading the write log after a gateway stop waits (bounded, 20 s) for the stopped
+  runtime's threads to release the log lock; before, `intent_is_sealed_before_anything_is_sent`
+  failed 2 of 7 runs with `Open(Locked)` on the OPC UA package. Nothing asserted was loosened.
+- Guard: removed main's gateway exceptions from `adapter_agnostic` (the config.rs/observation.rs
+  skip, the `recordRef` runtime.rs allowance and the identifier list `kyubi_command_mqtt`,
+  `CommandMqtt`, `kyubi_opcua_write`, `mqtt`, `OpcUaWriteDriver`). kyubi-gateway passes with no
+  exception. Main's guard no longer reads `pending`, so kyubi-gateway-broker's transport file is
+  declared with the guard's existing per-file mechanism, `[package.metadata.kyubi.deferred]
+  "src/main.rs"` (printed as PENDING, like kyubi-core's command.rs) until command intake becomes a
+  package; kyubi-write-process keeps `package = true` (the port library the write packages use,
+  as kyubi-http-sink on main).
+Re-run after catch-up (Linux sandbox): fmt --check clean; clippy -D warnings clean for the 7 crates
+(all targets) and kyubi-gateway with test-support; cargo test on kyubi-core, kyubi-command,
+kyubi-write-process, kyubi-gateway, kyubi-gateway-broker, template-write, kyubi-opcua-write: 291
+passed, 0 failed (each package 11/11 suite cases); `cargo test -p kyubi-core --test adapter_agnostic`
+PASS without the removed exceptions; `cargo test -p kyubi-connectors --test architecture`: 13 passed,
+2 failed (`new_adapters_are_separate_and_address_types_are_a_leaf`,
+`workspace_has_the_expected_crates`), both from this branch's crates and listed above, none from
+main; `cargo tree -p kyubi-gateway -e normal` has no protocol crate; the vendor/protocol search of
+kyubi-gateway, kyubi-command and kyubi-write-process finds 0 lines. Copy test not repeated.
 
 ## Review

@@ -7,8 +7,7 @@ use std::path::Path;
 
 use anyhow::anyhow;
 use kyubi_context::mapping_evidence::{
-    DEFAULT_SHRINKAGE_GAMMA, DEFAULT_SITE_CAP, EvidenceWeights, SiteEvidenceInput,
-    check_equipment_rules,
+    EvidencePolicy, EvidenceWeights, SiteEvidenceInput, check_equipment_rules,
 };
 use kyubi_context::mapping_ontology::RuleEntry;
 use kyubi_core::ports::{WorkspaceReference, WorkspaceReferenceEntry};
@@ -21,25 +20,21 @@ use crate::mapping_view::Stored;
 use crate::ontology::{OntologyInfo, TermInfo};
 use crate::style::{self, Stream, Tone};
 
-fn compute_weights(info: &OntologyInfo, stored: &Stored) -> EvidenceWeights {
+fn compute_weights(
+    info: &OntologyInfo,
+    stored: &Stored,
+    policy: &EvidencePolicy,
+) -> EvidenceWeights {
     let exceptions = check_equipment_rules(&info.ontology, &stored.rows);
-    let site = stored
-        .rows
-        .iter()
-        .find_map(|r| {
-            let s = r.cell("site");
-            (!s.is_empty()).then_some(s)
-        })
-        .unwrap_or("default");
     EvidenceWeights::recompute(
         &info.ontology,
         &[SiteEvidenceInput {
-            site,
+            site: "",
             rows: &stored.rows,
             exceptions: &exceptions,
         }],
-        DEFAULT_SITE_CAP,
-        DEFAULT_SHRINKAGE_GAMMA,
+        policy.site_cap,
+        policy.shrinkage_gamma,
     )
 }
 
@@ -78,12 +73,19 @@ fn format_top_weights(weights: &EvidenceWeights, class: &str) -> String {
 }
 
 pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
-    let channels = if config.try_exists()? { Some(Channels::load(config)?) } else { None };
+    let channels = if config.try_exists()? {
+        Some(Channels::load(config)?)
+    } else {
+        None
+    };
     let path = channels.as_ref().and_then(|c| c.ontology.as_ref());
     let info = crate::ontology::info(path).ok_or_else(|| anyhow!("no ontology can be read"))?;
     let ontology = &info.ontology;
     let stored = crate::mapping_view::load(config)?;
-    let weights = compute_weights(&info, &stored);
+    let schema = crate::workspace::load_for_edit(config)?
+        .context
+        .mapping_schema()?;
+    let weights = compute_weights(&info, &stored, schema.evidence());
     let usage = counts(&stored, |row| row.equipment_class.as_str());
     let mut entries: Vec<_> =
         info.machine_types
@@ -141,11 +143,24 @@ pub(crate) fn reference(config: &Path) -> anyhow::Result<WorkspaceReference> {
 
 /// Runs the command on the terminal.
 pub fn run(config: &Path, args: &OntologyShowArgs) -> anyhow::Result<()> {
-    let channels = if config.try_exists()? { Some(Channels::load(config)?) } else { None };
+    let channels = if config.try_exists()? {
+        Some(Channels::load(config)?)
+    } else {
+        None
+    };
     let path = channels.as_ref().and_then(|c| c.ontology.as_ref());
     let info = crate::ontology::info(path).ok_or_else(|| anyhow!("no ontology can be read"))?;
     let stored = crate::mapping_view::load(config)?;
-    render(&info, &stored, args.json, &mut std::io::stdout())
+    let schema = crate::workspace::load_for_edit(config)?
+        .context
+        .mapping_schema()?;
+    render(
+        &info,
+        &stored,
+        args.json,
+        &mut std::io::stdout(),
+        schema.evidence(),
+    )
 }
 
 /// How many mapped tags use each word of a column.
@@ -185,10 +200,11 @@ pub fn render(
     stored: &Stored,
     json: bool,
     out: &mut dyn Write,
+    policy: &EvidencePolicy,
 ) -> anyhow::Result<()> {
     let types = counts(stored, |r| r.equipment_class.as_str());
     let measures = counts(stored, |r| r.signal_property.as_str());
-    let weights = compute_weights(info, stored);
+    let weights = compute_weights(info, stored, policy);
     if json {
         let rule_json = |rules: &[RuleEntry]| {
             rules
@@ -330,7 +346,7 @@ mod tests {
         };
         let info = crate::ontology::info(Some(&crate::ontology::test_dictionary())).unwrap();
         let mut out = Vec::new();
-        render(&info, &stored, json, &mut out).unwrap();
+        render(&info, &stored, json, &mut out, &EvidencePolicy::default()).unwrap();
         String::from_utf8(out).unwrap()
     }
 

@@ -30,13 +30,23 @@ refuse write packages. Every package passes the shared write suite
 (`kyubi_gateway::write_contract_tests!`); start from `crates/template-write`
 and `connectors/template-write` ([tutorial](tutorials/write-template.md)).
 
-Names, words and numbers the gateway uses (intake segments, message field
+Names, words and numbers the gateway uses (intake action names, message field
 names, refusal words, kill-switch words, target/identity/rate/size bounds) live
-in the shipped `crates/kyubi-gateway/src/gateway-layout.toml`. A site supplies a
-whole replacement with `layout = "<path>"`; it is bound into the policy digest
-and a malformed one is refused with its cause. The `kyubi-gateway` binary is
-built by `kyubi-gateway-broker`, the composition root that adds the broker
-intake.
+in the shipped `crates/kyubi-gateway/src/gateway-layout.toml`, the compiled
+default of the run-time document `gateway-layout.toml`. A site supplies a whole
+replacement with `layout = "<path>"`; it is bound into the policy digest and a
+malformed one is refused with its cause, never replaced by the default. The
+`kyubi-gateway` binary is built by `kyubi-gateway-broker`, the composition root
+that adds the broker intake. The broker's topic templates are the intake's own
+data: an optional `[topics]` table (`request`, `result`, as in
+`connectors/native-mqtt/command-topics.toml`) in the gateway configuration,
+bound into the digest by the gateway and read only by the broker intake.
+
+A write package's own files (`write.toml`, `setup.toml`, a policy) are run-time
+documents in the same way as for sources and destinations: compiled defaults,
+replaced by reviewed inventory-pinned documents that the gateway hands to the
+package process. A replaced `write.toml` changes what the package declares, and
+so the approval digest; a malformed one is refused.
 
 A server acceptance is **AwaitingReadback**, never Confirmed. Confirmation cites
 a newer, fresh, Good native Int16 reading from the normal raw WAL for the exact

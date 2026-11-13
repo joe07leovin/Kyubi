@@ -11,7 +11,7 @@ package = true
 name = "native-influxdb"
 path = "src/main.rs"
 [dependencies]
-native-webhook = { path = "../native-webhook" }
+kyubi-http-sink = { path = "../kyubi-http-sink" }
 kyubi-sql-sink = { path = "../kyubi-sql-sink" }
 kyubi-core.workspace = true
 kyubi-sink-process.workspace = true

@@ -91,6 +91,14 @@ reading the value back.
   that disagree are shown side by side; a changed name is a new proposal, a vanished one is
   flagged; a controller that holds names returns them when it lists points. UTF-8 files only;
   no real vendor export read yet
+- Names a customer can change are data: MQTT / Sparkplug topic roots, reserved segments and
+  payload keys (a layout file chosen in setup), command and result topics, quality words (one
+  table), Parquet columns, mapping column names and the evidence limits (schema pack), and every
+  package's setup, profile and delivery files. Shipped defaults are unchanged; a replacement
+  travels in a reviewed package, pinned by hash, takes effect with no rebuild, and a malformed
+  or altered one is refused with its cause. No vendor is named in the CLI or terminal screens
+  (a business package declares its own labels and entry points); the guard covers every shared
+  crate and fails on a vendor or layout name. A replacement's hash is still written by hand
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
@@ -464,6 +472,11 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
     IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider
   - In, data: MQTT · Sparkplug B · Kafka · NATS · AMQP · SQL polling · REST poll · CSV files · Telegraf (Influx line protocol) ·
     AVEVA PI · SAP · IBM Maximo
+  - In, business and engineering (added 2026-11-13: common across industry and needed so
+    context spans systems; each a profile over a generic reader, 2a3a6a, never its own code;
+    built after the first pilot unless a pilot plant runs one): Infor (M3, LN, CloudSuite,
+    EAM) · Oracle NetSuite · Autodesk (Vault, Construction Cloud, Fusion: drawings, parts
+    lists and documents as context)
   - Out: SQL Server · PostgreSQL / TimescaleDB · MySQL · InfluxDB · Snowflake · Databricks ·
     AWS IoT · Azure IoT Hub · Google Pub/Sub · S3 · Kinesis · Azure Event Hubs · Azure Data Lake ·
     REST / webhook · MongoDB · CSV file · OPC UA server · BigQuery · AVEVA PI · OpenTelemetry ·

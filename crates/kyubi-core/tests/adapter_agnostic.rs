@@ -1,4 +1,4 @@
-//! Architectural boundary guard; scans itself as well as every other test.
+//! Production literal and identifier inventory; test fixtures are outside the boundary.
 use std::{fs, io, path::Path};
 
 fn files(directory: &Path, visit: &mut impl FnMut(&Path) -> io::Result<()>) -> io::Result<()> {
@@ -19,10 +19,15 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
     // Split spellings let this file participate in exactly the same scan.
     let pattern = [
         "(?i)opc", ".?", "ua|mod", "bus|plc", "4x|\\bs", "7\\b|we", "ft|mq", "tt|spark",
-        "plug|kaf", "ka",
-    ]
-    .concat();
+        "plug|kaf", "ka|open", "maint|cmdb", "uild|maestro", "hub|high", "byte|rockwell|omron|siemens|mitsubishi|schneider|beckhoff|postgres|mysql|sql.?server|influxdb|erpnext|odoo|maximo|tulip|(?-i:kokonoe-meta|^kokonoe$|_unmapped|^_recovery$|^_meta$|^_status$|schemaVersion|sourceTime|recordRef|mappingVersion)",
+    ].concat();
     let forbidden = regex::Regex::new(&pattern)?;
+    let identifiers = regex::Regex::new(
+        pattern
+            .split("|(?-i:")
+            .next()
+            .ok_or("missing vendor pattern")?,
+    )?;
     for probe in [
         ["OPC", " UA"].concat(),
         ["mod", "bus"].concat(),
@@ -48,10 +53,6 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
         if classification["package"].as_bool() == Some(true) {
             continue;
         }
-        if let Some(reason) = classification["pending"].as_str() {
-            eprintln!("PENDING adapter boundary: {} — {reason}", package.name);
-            continue;
-        }
         let directory = package
             .manifest_path
             .parent()
@@ -73,11 +74,19 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
                     );
                     return Ok(());
                 }
-                let content = fs::read_to_string(path)?;
-                for (line, text) in content.lines().enumerate() {
-                    if forbidden.is_match(text) {
-                        failures.push(format!("{}:{}: {text}", path.display(), line + 1));
-                    }
+                if path.extension().and_then(|e| e.to_str()) == Some("rs")
+                    && !relative.starts_with("tests/")
+                    && !relative.starts_with("examples/")
+                {
+                    let content = fs::read_to_string(path)?;
+                    let syntax = syn::parse_file(&content).map_err(io::Error::other)?;
+                    let mut inventory = Inventory {
+                        forbidden: &forbidden,
+                        identifiers: &identifiers,
+                        file: path,
+                        failures: &mut failures,
+                    };
+                    syn::visit::Visit::visit_file(&mut inventory, &syntax);
                 }
             }
             Ok(())
@@ -97,4 +106,76 @@ fn shared_layers_have_no_adapter_knowledge() -> Result<(), Box<dyn std::error::E
     })?;
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     Ok(())
+}
+
+struct Inventory<'a> {
+    forbidden: &'a regex::Regex,
+    identifiers: &'a regex::Regex,
+    file: &'a Path,
+    failures: &'a mut Vec<String>,
+}
+impl Inventory<'_> {
+    fn literal(&mut self, text: &str, line: usize) {
+        let file = self.file.file_name().and_then(|p| p.to_str()).unwrap_or("");
+        // Process labels are immutable CLI identities, not emitted topic roots.
+        let process_label =
+            text == "kokonoe" && ["run_kokonoe.rs", "run_reload.rs"].contains(&file);
+        if self.forbidden.is_match(text) && !process_label {
+            self.failures
+                .push(format!("{}:{line}: {text:?}", self.file.display()));
+        }
+    }
+    fn tokens(&mut self, tokens: proc_macro2::TokenStream) {
+        for token in tokens {
+            match token {
+                proc_macro2::TokenTree::Group(g) => self.tokens(g.stream()),
+                proc_macro2::TokenTree::Literal(l) => {
+                    if let Ok(lit) = syn::parse_str::<syn::LitStr>(&l.to_string()) {
+                        self.literal(&lit.value(), l.span().start().line);
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
+}
+fn test_only(attrs: &[syn::Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("test")
+            || (a.path().is_ident("cfg")
+                && a.parse_args::<syn::Path>()
+                    .is_ok_and(|p| p.is_ident("test")))
+    })
+}
+impl<'ast> syn::visit::Visit<'ast> for Inventory<'_> {
+    fn visit_item(&mut self, item: &'ast syn::Item) {
+        let attrs = match item {
+            syn::Item::Mod(i) => &i.attrs,
+            syn::Item::Fn(i) => &i.attrs,
+            _ => return syn::visit::visit_item(self, item),
+        };
+        if !test_only(attrs) {
+            syn::visit::visit_item(self, item);
+        }
+    }
+    fn visit_path(&mut self, path: &'ast syn::Path) {
+        for segment in &path.segments {
+            let name = segment.ident.to_string();
+            if self.identifiers.is_match(&name) {
+                self.literal(&name, segment.ident.span().start().line);
+            }
+        }
+        syn::visit::visit_path(self, path);
+    }
+    fn visit_attribute(&mut self, a: &'ast syn::Attribute) {
+        if !a.path().is_ident("doc") {
+            syn::visit::visit_attribute(self, a);
+        }
+    }
+    fn visit_lit_str(&mut self, l: &'ast syn::LitStr) {
+        self.literal(&l.value(), l.span().start().line);
+    }
+    fn visit_macro(&mut self, m: &'ast syn::Macro) {
+        self.tokens(m.tokens.clone());
+    }
 }

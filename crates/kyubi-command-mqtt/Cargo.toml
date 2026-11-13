@@ -11,6 +11,8 @@ kyubi-core.workspace = true
 rumqttc.workspace = true
 tokio = { workspace = true, features = ["rt", "time"] }
 thiserror.workspace = true
+serde.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

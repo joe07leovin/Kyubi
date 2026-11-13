@@ -5,16 +5,18 @@ use kyubi_core::{
 use kyubi_names::{Extracted, Limits};
 /// Package-owned fields; no collection or write capability.
 pub fn setup() -> Result<SetupAdapter, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/kyubi-plcopen-names/setup.toml"
-    ))
+    kyubi_names::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/kyubi-plcopen-names/setup.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Explicit extraction budgets from adjacent policy data.
 pub fn limits() -> Result<Limits, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/kyubi-plcopen-names/policy.toml"
-    ))
+    kyubi_names::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/kyubi-plcopen-names/policy.toml"),
+    )
     .map_err(|e| e.to_string())
 }
 /// Native inventory through the shared package constructor.
@@ -23,9 +25,10 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
 }
 /// Extract literal declarations from this documented source layout.
 pub fn extract(text: &str, limits: Limits) -> Result<Extracted, SourceFailure> {
-    let profile: kyubi_names::profile::Xml = toml::from_str(include_str!(
-        "../../../connectors/kyubi-plcopen-names/profile.toml"
-    ))
+    let profile: kyubi_names::profile::Xml = kyubi_names::data::toml(
+        "profile.toml",
+        include_str!("../../../connectors/kyubi-plcopen-names/profile.toml"),
+    )
     .map_err(|_| SourceFailure::Configuration)?;
     kyubi_names::profile::extract(text, profile, limits)
 }

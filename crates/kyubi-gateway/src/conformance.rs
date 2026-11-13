@@ -67,7 +67,8 @@ macro_rules! write_contract_tests {
             kill_between_send_and_readback_leaves_uncertain,
             same_request_twice_writes_once,
             unapproved_package_cannot_be_reached,
-            describe_is_read_only_and_digest_bound);
+            describe_is_read_only_and_digest_bound,
+            reviewed_declaration_document_replaces_the_compiled_default);
     };
     (@case $fixture:expr, $($name:ident),+) => {
         $(
@@ -98,6 +99,9 @@ pub fn run_case(fixture: &dyn Fixture, name: &str) {
             "same_request_twice_writes_once" => twice(fixture).await,
             "unapproved_package_cannot_be_reached" => unapproved(fixture).await,
             "describe_is_read_only_and_digest_bound" => describe(fixture).await,
+            "reviewed_declaration_document_replaces_the_compiled_default" => {
+                documents(fixture).await
+            }
             other => panic!("unknown write contract case {other}"),
         }
     });
@@ -182,6 +186,9 @@ fn installation(root: &Path) -> PathBuf {
 }
 /// The package's own declaration, through the same approval resolution.
 async fn declared(installed: &InstalledFixture) -> kyubi_core::adapter_write::Declaration {
+    resolve(installed).await.unwrap().declaration
+}
+async fn resolve(installed: &InstalledFixture) -> Result<crate::package::Writer, String> {
     let policy = kyubi_config::bootstrap_policy().unwrap();
     let artifacts =
         kyubi_config::packages::DirectoryPackages::in_state(&installed.state, policy.packages)
@@ -193,10 +200,7 @@ async fn declared(installed: &InstalledFixture) -> kyubi_core::adapter_write::De
     };
     let admission = kyubi_process::Admission::new(std::num::NonZeroUsize::MIN).unwrap();
     let bounds = crate::layout::Layout::shipped().unwrap().package_bounds();
-    crate::package::Writer::resolve(&artifacts, &approval, bounds, &admission)
-        .await
-        .unwrap()
-        .declaration
+    crate::package::Writer::resolve(&artifacts, &approval, bounds, &admission).await
 }
 /// A configuration a person would write for this package and simulator.
 async fn document(root: &Path, simulator: &dyn Simulator, installed: &InstalledFixture) -> Value {
@@ -459,7 +463,20 @@ impl Harness {
         )
         .build()
         .unwrap();
-        let writer = WalWriter::<Sealing>::open(config.clone()).await.unwrap();
+        // A stopped gateway's runtime threads release the log lock shortly after
+        // its task returns; wait for that, bounded, rather than read early.
+        let deadline = tokio::time::Instant::now() + WAIT;
+        let writer = loop {
+            match WalWriter::<Sealing>::open(config.clone()).await {
+                Err(kyubi_wal::WalError::Open(e))
+                    if matches!(*e, kyubi_wal::OpenError::Locked { .. })
+                        && tokio::time::Instant::now() < deadline =>
+                {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                opened => break opened.unwrap(),
+            }
+        };
         let replay = kyubi_command::CommandCoordinator::open(
             writer,
             kyubi_command::LedgerLimits::within(10_000, 10_000).unwrap(),
@@ -848,4 +865,40 @@ async fn describe(fixture: &dyn Fixture) {
         let message = load(&path).await.err().unwrap().to_string();
         assert!(!message.contains("canary"), "{message}");
     }
+}
+async fn documents(fixture: &dyn Fixture) {
+    use kyubi_config::packages::qualification::{install_candidate, native_candidate_with_data};
+    let root = tempfile::tempdir().unwrap();
+    let plain = install_native(
+        &installation(root.path()),
+        &fixture.executable(),
+        |p, s, b| fixture.manifest(p, s, b),
+    )
+    .unwrap();
+    let compiled = declared(&plain).await;
+    let reviewed = |name: &str, text: String| {
+        let base = root.path().join(name);
+        std::fs::create_dir_all(&base).unwrap();
+        let candidate = base.join("candidate");
+        native_candidate_with_data(
+            &candidate,
+            &fixture.executable(),
+            |p, s, b| fixture.manifest(p, s, b),
+            &[(kyubi_write_process::DECLARATION, &text)],
+        )
+        .unwrap();
+        install_candidate(&base.join("state"), &candidate).unwrap()
+    };
+    // A site's reviewed declaration is read at run time, through the inventory pin.
+    let mut narrowed = compiled.clone();
+    narrowed.maximum = compiled.minimum + (compiled.maximum - compiled.minimum) / 2;
+    let site = reviewed("site", toml::to_string(&narrowed).unwrap());
+    assert_ne!(site.package.digest, plain.package.digest);
+    assert_eq!(declared(&site).await, narrowed);
+    // A broken replacement is refused; it never falls back to the compiled default.
+    let mut inverted = compiled.clone();
+    inverted.minimum = compiled.maximum;
+    inverted.maximum = compiled.minimum;
+    let broken = reviewed("broken", toml::to_string(&inverted).unwrap());
+    assert!(resolve(&broken).await.is_err());
 }

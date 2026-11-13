@@ -70,10 +70,12 @@ impl Writer {
         let EntryPoint::Native { arguments, .. } = &package.manifest.entry else {
             return Err("write packages must be native artifacts".into());
         };
+        // Reviewed run-time documents reach the package exactly as for sources
+        // and destinations: inventory-pinned, absent means the compiled default.
         let process = ProcessSpec {
             executable: artifact.clone(),
             arguments: arguments.iter().map(OsString::from).collect(),
-            environment: BTreeMap::new(),
+            environment: kyubi_config::installed_sources::data_environment(package, artifact)?,
         };
         let mut session = Session::spawn(&process, bounds, admission)?;
         let Outcome::Declared { declaration } = session
@@ -277,7 +279,7 @@ impl ProcessWriteDriver {
         admission: Arc<Admission>,
     ) -> Self {
         let mut process = writer.process.clone();
-        process.environment = environment;
+        process.environment.extend(environment);
         let bounds = writer.bounds(bounds);
         Self {
             writer,

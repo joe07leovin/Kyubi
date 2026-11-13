@@ -6,8 +6,8 @@ use arrow_array::{
     TimestampMillisecondArray, UInt8Array, UInt64Array, builder::FixedSizeBinaryBuilder,
 };
 use kyubi_core::{
-    ChannelId, Envelope, Hash32, LogReplay, LogStoreError, PayloadEncoding, QualityClass, Record,
-    SeqId, channel::ScalarValue,
+    ChannelId, Envelope, Hash32, LogReplay, LogStoreError, PayloadEncoding, Record, SeqId,
+    channel::ScalarValue,
 };
 use parquet::{arrow::ArrowWriter, file::properties::WriterProperties};
 
@@ -23,6 +23,9 @@ pub enum ExportError {
     /// The requested range has no records.
     #[error("WAL export range must be nonempty")]
     Empty,
+    /// Invalid caller-supplied output layout.
+    #[error("{0}")]
+    Layout(String),
     /// Arrow or Parquet could not represent the projection.
     #[error(transparent)]
     Parquet(#[from] parquet::errors::ParquetError),
@@ -34,7 +37,7 @@ struct Values<'a> {
     address: Option<&'a str>,
     time: Option<i64>,
     origin: Option<i64>,
-    quality: Option<&'static str>,
+    quality: Option<String>,
     status: Option<u64>,
     gap_cause: Option<u8>,
     gap_start: Option<i64>,
@@ -45,8 +48,11 @@ struct Values<'a> {
     text: Option<String>,
 }
 
-impl<'a> From<&'a Envelope> for Values<'a> {
-    fn from(envelope: &'a Envelope) -> Self {
+impl<'a> Values<'a> {
+    fn from_with_words(
+        envelope: &'a Envelope,
+        words: &kyubi_core::presentation::QualityWords,
+    ) -> Self {
         match envelope.record() {
             Record::RawPayload(reading) => {
                 let mut row = Self {
@@ -54,11 +60,9 @@ impl<'a> From<&'a Envelope> for Values<'a> {
                     address: Some(reading.channel.address.as_str()),
                     time: Some(reading.t_wall.get()),
                     origin: reading.t_origin.map(kyubi_core::TimestampMs::get),
-                    quality: reading.source_quality.map(|quality| match quality.class {
-                        QualityClass::Good => "good",
-                        QualityClass::Uncertain => "uncertain",
-                        QualityClass::Bad => "bad",
-                    }),
+                    quality: reading
+                        .source_quality
+                        .map(|quality| words.word(quality.class).to_owned()),
                     status: reading
                         .source_quality
                         .and_then(|quality| quality.native)
@@ -86,7 +90,7 @@ impl<'a> From<&'a Envelope> for Values<'a> {
             Record::DataGap(gap) => Self {
                 channel: Some(gap.channel),
                 time: Some(gap.last_seen.get()),
-                quality: Some("gap"),
+                quality: Some(words.gap.clone()),
                 gap_cause: Some(gap.cause.code()),
                 gap_start: Some(gap.last_seen.get()),
                 gap_end: Some(gap.detected_at.get()),
@@ -97,9 +101,12 @@ impl<'a> From<&'a Envelope> for Values<'a> {
     }
 }
 
-fn batch(log: &str, envelopes: &[Envelope]) -> Result<RecordBatch, ExportError> {
+fn batch(log: &str, envelopes: &[Envelope], layout: &Layout) -> Result<RecordBatch, ExportError> {
     const SHA256_BYTES: i32 = 32;
-    let rows: Vec<_> = envelopes.iter().map(Values::from).collect();
+    let rows: Vec<_> = envelopes
+        .iter()
+        .map(|e| Values::from_with_words(e, &layout.quality))
+        .collect();
     let mut hashes = FixedSizeBinaryBuilder::new(SHA256_BYTES);
     for envelope in envelopes {
         hashes
@@ -107,91 +114,91 @@ fn batch(log: &str, envelopes: &[Envelope]) -> Result<RecordBatch, ExportError> 
             .map_err(parquet::errors::ParquetError::from)?;
     }
     macro_rules! field {
-        ($name:literal, $nullable:expr, $array:expr) => {
+        ($name:expr, $nullable:expr, $array:expr) => {
             ($name, Arc::new($array) as ArrayRef, $nullable)
         };
     }
     Ok(RecordBatch::try_from_iter_with_nullable([
         field!(
-            "log",
+            layout.column("evidence_log"),
             false,
             StringArray::from_iter_values(envelopes.iter().map(|_| log))
         ),
         field!(
-            "record",
+            layout.column("sequence"),
             false,
             UInt64Array::from_iter_values(envelopes.iter().map(|e| e.id().get()))
         ),
-        field!("hash", false, hashes.finish()),
+        field!(layout.column("evidence_hash"), false, hashes.finish()),
         field!(
-            "record_kind",
+            layout.column("record_type"),
             false,
             UInt8Array::from_iter_values(envelopes.iter().map(|e| e.record().kind().code()))
         ),
         field!(
-            "channel",
+            layout.column("channel_identity"),
             true,
             StringArray::from_iter(rows.iter().map(|r| r.channel.map(|id| id.to_string())))
         ),
         field!(
-            "name",
+            layout.column("source_address"),
             true,
             StringArray::from_iter(rows.iter().map(|r| r.address))
         ),
         field!(
-            "time",
+            layout.column("receive_timestamp"),
             true,
             TimestampMillisecondArray::from_iter(rows.iter().map(|r| r.time)).with_timezone_utc()
         ),
         field!(
-            "time_origin",
+            layout.column("origin_timestamp"),
             true,
             TimestampMillisecondArray::from_iter(rows.iter().map(|r| r.origin)).with_timezone_utc()
         ),
         field!(
-            "quality",
+            layout.column("source_quality"),
             true,
-            StringArray::from_iter(rows.iter().map(|r| r.quality))
+            StringArray::from_iter(rows.iter().map(|r| r.quality.as_deref()))
         ),
         field!(
-            "status",
+            layout.column("native_status"),
             true,
             UInt64Array::from_iter(rows.iter().map(|r| r.status))
         ),
         field!(
-            "gap_cause",
+            layout.column("loss_reason"),
             true,
             UInt8Array::from_iter(rows.iter().map(|r| r.gap_cause))
         ),
         field!(
-            "gap_start",
+            layout.column("loss_start"),
             true,
             TimestampMillisecondArray::from_iter(rows.iter().map(|r| r.gap_start))
                 .with_timezone_utc()
         ),
         field!(
-            "gap_end",
+            layout.column("loss_end"),
             true,
             TimestampMillisecondArray::from_iter(rows.iter().map(|r| r.gap_end))
                 .with_timezone_utc()
         ),
         field!(
-            "value_f64",
+            layout.column("floating_value"),
             true,
             Float64Array::from_iter(rows.iter().map(|r| r.float))
         ),
         field!(
-            "value_i64",
+            layout.column("integer_value"),
             true,
             Int64Array::from_iter(rows.iter().map(|r| r.integer))
         ),
         field!(
-            "value_bool",
+            layout.column("boolean_value"),
             true,
             BooleanArray::from_iter(rows.iter().map(|r| r.boolean))
         ),
         field!(
-            "value_text",
+            layout.column("text_value"),
             true,
             StringArray::from_iter(rows.iter().map(|r| r.text.as_deref()))
         ),
@@ -207,11 +214,22 @@ pub async fn write_range(
     batch_rows: NonZeroUsize,
     destination: impl Write + Send,
 ) -> Result<(), ExportError> {
+    write_range_with_layout(log, range, batch_rows, destination, &Layout::default()).await
+}
+/// Export using a validated caller-owned column and quality layout.
+pub async fn write_range_with_layout(
+    log: &dyn LogReplay,
+    range: Range<SeqId>,
+    batch_rows: NonZeroUsize,
+    destination: impl Write + Send,
+    layout: &Layout,
+) -> Result<(), ExportError> {
+    layout.validate().map_err(ExportError::Layout)?;
     if range.is_empty() {
         return Err(ExportError::Empty);
     }
     let log_id = log.log().to_string();
-    let schema = batch(&log_id, &[])?.schema();
+    let schema = batch(&log_id, &[], layout)?.schema();
     let properties = WriterProperties::builder()
         .set_max_row_group_row_count(Some(batch_rows.get()))
         .build();
@@ -227,7 +245,7 @@ pub async fn write_range(
             .ok_or(ExportError::Incomplete(expected))?;
         rows.push(envelope);
         if rows.len() == batch_rows.get() {
-            writer.write(&batch(&log_id, &rows)?)?;
+            writer.write(&batch(&log_id, &rows, layout)?)?;
             rows.clear();
         }
         expected = expected
@@ -235,8 +253,108 @@ pub async fn write_range(
             .map_err(|_| ExportError::Incomplete(expected))?;
     }
     if !rows.is_empty() {
-        writer.write(&batch(&log_id, &rows)?)?;
+        writer.write(&batch(&log_id, &rows, layout)?)?;
     }
     writer.close()?;
     Ok(())
+}
+
+/// Physical names are data; logical field slots and typed values remain stable.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layout {
+    /// Logical export slot to physical column name.
+    pub columns: std::collections::BTreeMap<String, String>,
+    /// Shared quality word table injected by the caller.
+    #[serde(skip)]
+    pub quality: kyubi_core::presentation::QualityWords,
+}
+impl Default for Layout {
+    fn default() -> Self {
+        #[allow(clippy::expect_used, reason = "shipped column layout tested")]
+        toml::from_str(include_str!("../../../config/parquet-columns.toml"))
+            .expect("valid shipped export layout")
+    }
+}
+impl Layout {
+    /// Validate a site document before creating any output.
+    pub fn from_document(text: &str) -> Result<Self, String> {
+        let layout: Self =
+            toml::from_str(text).map_err(|e| format!("Invalid export layout: {e}"))?;
+        layout.validate()?;
+        Ok(layout)
+    }
+    /// Require exactly the supported slots and distinct usable physical names.
+    pub fn validate(&self) -> Result<(), String> {
+        self.quality.validate()?;
+        let defaults = Self::default();
+        if self.columns.keys().ne(defaults.columns.keys())
+            || self
+                .columns
+                .values()
+                .any(|s| s.is_empty() || s.chars().any(char::is_control))
+            || self
+                .columns
+                .values()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != self.columns.len()
+        {
+            return Err(
+                "Export columns must define every slot with distinct nonempty names".into(),
+            );
+        }
+        Ok(())
+    }
+    fn column(&self, role: &str) -> &str {
+        #[allow(
+            clippy::expect_used,
+            reason = "complete layout validated before export"
+        )]
+        self.columns.get(role).expect("declared export slot")
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod layout_tests {
+    use super::*;
+    #[test]
+    fn renamed_columns_and_quality_words_reach_the_projection() {
+        let mut layout = Layout::default();
+        layout
+            .columns
+            .insert("source_quality".into(), "condition".into());
+        layout.quality.gap = "missing".into();
+        let record = Envelope::seal(
+            SeqId::new(1).unwrap(),
+            Hash32::from_bytes([0; 32]),
+            Record::DataGap(kyubi_core::DataGap {
+                channel: kyubi_core::SourceChannel {
+                    device: kyubi_core::DeviceId::new("fixture").unwrap(),
+                    adapter: "fixture".into(),
+                    address: kyubi_core::ChannelAddress::new("point").unwrap(),
+                    encoding: PayloadEncoding::Json,
+                }
+                .id(),
+                last_seen: kyubi_core::TimestampMs::new(0),
+                detected_at: kyubi_core::TimestampMs::new(1),
+                cause: kyubi_core::GapCause::Disconnected,
+            }),
+        );
+        layout.validate().unwrap();
+        let projected = batch("fixture/raw", &[record], &layout).unwrap();
+        let column = projected
+            .column_by_name("condition")
+            .unwrap()
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .unwrap();
+        assert_eq!(column.value(0), "missing");
+        assert!(projected.column_by_name("quality").is_none());
+        layout
+            .columns
+            .insert("native_status".into(), "condition".into());
+        assert!(layout.validate().unwrap_err().contains("distinct"));
+    }
 }
