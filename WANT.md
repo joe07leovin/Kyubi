@@ -79,6 +79,13 @@ reading the value back.
 - Sort of a signal: reading, setpoint, state or alarm is its own field, found only from a whole
   revealing word in the name (SP, PV, ALM ...) and left unsure otherwise; the bench scores it on
   its own
+- Names from where they already exist: reader packages open PLC project and symbol files
+  (PLCopen XML, Rockwell L5X, Omron CX-Programmer symbol export; each a data profile over one
+  shared reader) from a file handed to the CLI or a watched folder; the file is kept as
+  evidence by hash and never written; every name is a proposal showing its source; two sources
+  that disagree are shown side by side; a changed name is a new proposal, a vanished one is
+  flagged; a controller that holds names returns them when it lists points. UTF-8 files only;
+  no real vendor export read yet
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

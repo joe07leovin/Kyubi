@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Names can be read from where they already exist: hand Kyubi a PLC project or symbol file and
+  it proposes the names with their source, keeps the file as evidence, and never changes it.
+  (021)
 - Decided: generic readers with vendor profiles. SAP, Maximo, eMaint and Tulip become data over
   a few generic readers, so a new vendor or version needs no code. A profile also says when a
   vendor is retiring a version, and Kyubi warns from that day. (WANT 2a3a6a)

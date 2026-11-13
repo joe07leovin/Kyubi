@@ -1,5 +1,5 @@
 # 021 — Context: names from where they already exist
-Status: BUILT
+Status: DONE
 
 First: 019 is REDO. Do the two fixes in its Review, in its own commit, and set 019 to BUILT
 before starting this task. Then build 021 in a second commit.
@@ -59,3 +59,20 @@ Tutorial: `docs/tutorials/021-names-from-files.md`; install/import/repeat/rename
 Problems: real vendor exports/controllers and other OSes not exercised; UTF-8 documented layouts only, omissions remain in raw evidence; local/mounted folder access uses OS permissions (no remote login invented); storage admission stops visibly without deleting retained evidence. Signing, weights and other export families remain out of scope.
 
 ## Review
+Verdict: DONE (r1). Commit 10c0806. Run here through tools/build_setup.py: fmt, workspace clippy,
+1638 tests (0 failed, 5 ignored) including adapter_agnostic and the unchanged names suite for
+the template and all three readers; smoke `template-names` PASS at both depths.
+Tutorial followed step by step: proposal with its source and evidence hash; the same file again
+"Already captured"; a renamed label "Changed; proposal"; candidates listed. Also tried: a second
+source for the same address is shown beside the first, neither chosen; a non-UTF-8 file is
+refused with its cause and exit 1; the source file's hash is unchanged. The interactive review
+step was not followed by hand (covered by tests).
+Generic first (rules 13): each reader is a 31-line shell and a data profile over one shared
+reader; no vendor name in shared code; each README cites its public layout document; samples
+are our own.
+Carried: (1) UTF-8 only. Exports from older engineering tools are often in a regional encoding;
+today they are refused plainly, so the first real export will tell whether encodings are needed
+as profile data. (2) Bench share right from files alone is 26% study / 14% unseen, with 663 /
+103 wrong: the files give names, the cells still come from guessing on those names. Raise it
+when comments and types are used as evidence (2a3a4b), not by tuning. (3) No real vendor export
+or controller has been read. Not exercised: Linux.
