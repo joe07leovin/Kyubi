@@ -39,36 +39,35 @@ fn headers(
         [] => {}
         [kind, user, password] if kind == "basic" => headers.push((
             "authorization".into(),
-            native_sap::basic_authorization(&secret(user)?, &secret(password)?)?,
+            native_odata::basic_authorization(&secret(user)?, &secret(password)?)?,
         )),
         [kind, token] if kind == "bearer" => headers.push((
             "authorization".into(),
-            native_sap::bearer_authorization(&secret(token)?)?,
+            native_odata::bearer_authorization(&secret(token)?)?,
         )),
         _ => return Err("Use basic env:USER env:PASSWORD or bearer env:TOKEN".into()),
     }
     Ok(headers)
 }
-fn parse_files(args: &[String]) -> Result<native_sap::SimulatorFiles, String> {
-    let mut files = native_sap::SimulatorFiles::default();
-    for arg in args {
-        let (kind, path) = arg
-            .split_once('=')
-            .ok_or("Use equipment=FILE, orders=FILE or costs=FILE")?;
-        let slot = match kind {
-            "equipment" => &mut files.equipment,
-            "orders" => &mut files.orders,
-            "costs" => &mut files.costs,
-            _ => return Err("Use equipment=FILE, orders=FILE or costs=FILE".into()),
-        };
-        *slot = Some(path.into());
-    }
-    Ok(files)
+/// Simulator routes from `PROFILE.json=RECORDS.json` pairs: each profile's
+/// request path serves its record file.
+fn parse_routes(args: &[String], limit: usize) -> Result<Vec<native_odata::Route>, String> {
+    let usage = "Use PROFILE.json=RECORDS.json for each simulated entity set";
+    args.iter()
+        .map(|arg| {
+            // A profile file name holds no `=`; the record path may.
+            let (profile, records) = arg.split_once('=').ok_or(usage)?;
+            let settings: serde_json::Value =
+                serde_json::from_slice(&read(Path::new(profile), limit)?)
+                    .map_err(|_| "Invalid profile")?;
+            native_odata::route(&settings, records.into())
+        })
+        .collect()
 }
 fn run(args: &[String]) -> Result<(), String> {
-    let limits = native_sap::policy()?;
+    let limits = native_odata::policy()?;
     if args.first().is_some_and(|s| s == "--package-manifest") && args.len() == 4 {
-        let manifest = native_sap::manifest(
+        let manifest = native_odata::manifest(
             args[1].clone(),
             args[2].clone(),
             args[3].parse().map_err(|_| "Invalid artifact length")?,
@@ -82,7 +81,7 @@ fn run(args: &[String]) -> Result<(), String> {
             std::io::stdout().lock(),
             limits.process.request_bytes,
             limits.process.response_bytes,
-            native_sap::dispatch,
+            native_odata::dispatch,
         )
         .map_err(|e| e.to_string());
     }
@@ -92,9 +91,12 @@ fn run(args: &[String]) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     if args.first().is_some_and(|s| s == "--simulate") && args.len() >= 3 {
-        return runtime.block_on(native_sap::simulate(&args[1], parse_files(&args[2..])?));
+        return runtime.block_on(native_odata::simulate(
+            &args[1],
+            parse_routes(&args[2..], limits.mapping.document_bytes.get())?,
+        ));
     }
-    if args.first().is_some_and(|s| s == "--collect") && args.len() >= 6 {
+    if args.first().is_some_and(|s| s == "--collect") && args.len() >= 7 {
         // Explicit executable is the reviewed installed artifact, not an adapter id.
         let host = PluginHost::new(
             ProcessSpec {
@@ -106,18 +108,32 @@ fn run(args: &[String]) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
         let mut settings: serde_json::Value = serde_json::from_slice(&read(
-            Path::new(&args[3]),
+            Path::new(&args[4]),
             limits.mapping.document_bytes.get(),
         )?)
         .map_err(|_| "Invalid settings")?;
         // The endpoint is part of the reviewed profile and bounds `__next` links.
         settings["endpoint"] = args[2].clone().into();
-        let binding = native_sap::binding(&settings)?;
+        // The mapping is the profile folder's own file, read now as data.
+        native_odata::attach_mapping(
+            &mut settings,
+            Path::new(&args[3]),
+            limits.mapping.document_bytes.get(),
+        )?;
+        // Say which profile and which of its states runs (for example a
+        // vendor service that is being retired); the text is profile data.
+        if let Some(profile) = settings["profile"].as_str() {
+            println!(
+                "Profile: {profile} ({})",
+                settings["status"].as_str().unwrap_or("status not stated")
+            );
+        }
+        let binding = native_odata::binding(&settings)?;
         let _guard = runtime.enter();
         let transport = HttpReadTransport::new(
             HttpReadConfig {
                 base_url: args[2].clone(),
-                headers: headers(&args[6..], limits.outbox.receipt_bytes)?,
+                headers: headers(&args[7..], limits.outbox.receipt_bytes)?,
                 allow_loopback_http: true,
                 trust: TrustRoots::System,
             },
@@ -125,7 +141,7 @@ fn run(args: &[String]) -> Result<(), String> {
         )
         .map_err(|e| e.to_string())?;
         let token = kyubi_security::credentials::Resolver::environment()
-            .resolve(&args[5], limits.outbox.receipt_bytes)
+            .resolve(&args[6], limits.outbox.receipt_bytes)
             .map_err(|e| e.to_string())?;
         let address = settings["ingress"]
             .as_str()
@@ -137,10 +153,10 @@ fn run(args: &[String]) -> Result<(), String> {
         runtime
             .block_on(business_reader::check(&host))
             .map_err(|e| e.to_string())?;
-        let mapping = JsonMapping::compile(native_sap::mapping_for(&settings)?, limits.mapping)
+        let mapping = JsonMapping::compile(native_odata::mapping_for(&settings)?, limits.mapping)
             .map_err(|e| e.to_string())?;
         let mut outbox = Outbox::open(
-            Path::new(&args[4]),
+            Path::new(&args[5]),
             binding.scope.as_str(),
             binding.instance.as_str(),
             limits.outbox,
@@ -179,7 +195,7 @@ fn run(args: &[String]) -> Result<(), String> {
         );
         return Ok(());
     }
-    Err("Use --simulate host:port equipment=FILE [orders=FILE] [costs=FILE]; --collect installed-artifact endpoint settings.json outbox.db env:INGRESS [basic env:USER env:PASSWORD | bearer env:TOKEN]; or --package-manifest artifact hash bytes".into())
+    Err("Use --simulate host:port PROFILE.json=RECORDS.json...; --collect installed-artifact endpoint profile-folder settings.json outbox.db env:INGRESS [basic env:USER env:PASSWORD | bearer env:TOKEN]; or --package-manifest artifact hash bytes".into())
 }
 fn main() -> std::process::ExitCode {
     match run(&std::env::args().skip(1).collect::<Vec<_>>()) {

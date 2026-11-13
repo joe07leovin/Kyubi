@@ -1,0 +1,17 @@
+{"package":"native-odata","profiles":["profile-equipment.json"],"record":"record-equipment.json","other_instance":"s4-b",
+ "cases":{
+  "Unmapped":{"set":{"EquipmentIsInactive":false}},
+  "Renamed":{"rename":{"EquipmentName":"EquipmentDescription"}},
+  "Layout":{"rename":{"EquipmentName":"EquipmentDescription"}},
+  "Removed":{"remove":["EquipmentName"]},
+  "Required":{"remove":["EquipmentName"]},
+  "Type":{"set":{"EquipmentName":7}},
+  "DateFormat":{"set":{"LastChangeDateTime":"2025-11-13T10:00:00Z"}},
+  "NumberFormat":{"set":{"GrossWeight":"120,500"}},
+  "UnitFormat":{"set":{"GrossWeightUnit":"kilogram"}},
+  "Empty":{"set":{"EquipmentName":""}},
+  "ReformattedId":{"set":{"Equipment":"PLANT-1010/10000001"}},
+  "Disagreement":{"other_only":true,"set":{"EquipmentName":"Feed pump P-101 (other system)"}}
+ },
+ "not_expressible":{}
+}

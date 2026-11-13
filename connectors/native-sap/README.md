@@ -1,138 +1,116 @@
-# native-sap: SAP equipment, maintenance orders and order costs (read-only)
+# native-sap: SAP equipment, maintenance orders and order costs (profiles)
 
-**Not proven on a real system.** This package and its loopback simulator were
-built from public documentation only. No request below has been sent to a real
-SAP S/4HANA system. Treat every field as unverified until someone checks it
-against a real system and SAP Business Accelerator Hub.
+This folder is data only: SAP profiles over the generic OData V2 reader
+`native-odata` (`crates/native-odata`, `connectors/native-odata`). There is no
+SAP crate. Install `native-odata`; pick a profile here.
 
-It reads snapshots. It sends only GET requests, never a write, work order or
-status change. A snapshot is not complete change history: deletions and
-intermediate changes are not seen.
+**Not proven on a real system.** Built from public documentation and the
+reviewer's check of SAP Help Portal; tried only against the package's loopback
+simulator. No request below has been sent to a real SAP S/4HANA system. SAP's
+free sandbox was not tried (it answers 401 without an API key; the owner
+decides on a key).
 
-## What it reads
+Read-only snapshots: only GET requests, never a write, work order or status
+change. A snapshot is not complete change history.
 
-| Entity kind | Request (below the endpoint) | Identity |
-|---|---|---|
-| `equipment` | `sap/opu/odata/sap/API_EQUIPMENT/Equipment?$select=...` | `Equipment` |
-| `maintenance-order` | `sap/opu/odata/sap/API_MAINTENANCEORDER/MaintenanceOrder?$select=...` | `MaintenanceOrder` |
-| `maintenance-order-cost-item` | `sap/opu/odata/sap/API_MAINTENANCEORDER/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set?$select=...` | `__metadata/uri` |
+## Which profile a site needs
 
-One settings file per kind: `settings-equipment.json`, `settings-orders.json`,
-`settings-costs.json`. Each names the service path (`service`), the entity set,
-the record selector `/d/results` and the identity. Optional: `sap_client` (sent
-as the `sap-client` query parameter); for cost items, `parameters` holds the
-`P_GLAccountHierarchy` value, which must not contain `/`, `%`, `:`, `?`, `#` or
-`\` (they would need percent-encoding, which the shared reader does not allow
-in a path segment). A single quote is doubled.
+| Profile | Reads | Request (below the endpoint) | Identity | Status |
+|---|---|---|---|---|
+| `profile-equipment.json` | equipment | `sap/opu/odata/sap/API_EQUIPMENT/Equipment` | `Equipment` | current |
+| `profile-orders-v2.json` | maintenance orders | `sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintenanceOrder` | `MaintenanceOrder` | **default for orders** |
+| `profile-orders-retiring.json` | maintenance orders | `sap/opu/odata/sap/API_MAINTENANCEORDER/MaintenanceOrder` | `MaintenanceOrder` | vendor retiring, since 2023 |
+| `profile-costs-v2.json` | order cost items | `sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set` | `__metadata/uri` | **default for cost items** |
+| `profile-costs-retiring.json` | order cost items | `sap/opu/odata/sap/API_MAINTENANCEORDER/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set` | `__metadata/uri` | vendor retiring, since 2023 |
 
-Every request also sends `Accept: application/json`. `$format=json` is not
-sent: the reachable documentation does not show it.
+Every request adds `$select` with exactly the mapped fields.
 
-`$select` lists exactly the fields in the kind's mapping file, so only
-documented fields are requested. Anything else the server returns is kept in
-the raw record and shown as `Unmapped`.
+- **Use the version 2 profiles.** SAP deprecated the old maintenance order
+  service (`API_MAINTENANCEORDER`, no `;v=2`) in S/4HANA Cloud 2308 and S/4HANA
+  2023, and may switch it off about a year after. Its successor is still OData
+  V2, at `API_MAINTENANCEORDER;v=2`, with the same entities and header
+  properties.
+- **Use a `-retiring` profile only** for an older system that has no version 2
+  service. When it runs,
+  collection prints `Profile: ... (vendor retiring, since 2023: ...)` first.
+- Not sure which one your system has? Ask your SAP team whether the service
+  `API_MAINTENANCEORDER;v=2` is active for your user. If it is, use version 2.
+  A profile for a service that is not active fails visibly (SAP answers an
+  error status); nothing is marked sent.
 
-## Paging
+Both order profiles share `mapping-orders.json`; both cost profiles share
+`mapping-costs.json`. The cost item request is confirmed on the old service; on
+version 2 it rests on the reviewer's note that version 2 has the same entities.
 
-Only server-driven paging is implemented. When a page carries `d.__next`, its
-URI names the next partial set. It is followed only when it is on the
-configured origin and the same resource path; its query (for example
-`$skiptoken=...`) is repeated exactly. A next link to another host, scheme or
-path, or one without a query, refuses the page visibly.
+## Settings a site changes
 
-Not implemented, because it could not be cited or made safe from the reachable
-documentation: client paging with `$top`/`$skip` (no documented stable order,
-so a record could be missed), OData V4 `@odata.nextLink` (these services are
-OData V2), `$inlinecount`, `$filter`, `$expand`.
+The profiles are the reviewed files; copy one and change only:
 
-A single response is limited to 1 MiB and 500 entities (`policy.toml`). If the
-server sends a larger page without `__next`, collection fails visibly; nothing
-is truncated.
+- `scope` and `instance`: your names for this SAP system.
+- For cost items, `parameters.P_GLAccountHierarchy`: your G/L account
+  hierarchy. It must not contain `/`, `%`, `:`, `?`, `#` or `\`; a single
+  quote is doubled.
+- If your system needs a client number, add
+  `"query":[{"name":"sap-client","value":"100"}]`.
 
-## Authentication
+The endpoint (HTTPS origin, ending with `/`) and credentials are given at
+collection time: `basic env:SAP_USER env:SAP_PASSWORD` or
+`bearer env:SAP_TOKEN`, values in those environment variables only.
 
-Credentials are references only. `--collect` takes optional trailing
-arguments: `basic env:SAP_USER env:SAP_PASSWORD` or `bearer env:SAP_TOKEN`.
-Business package manifests cannot yet declare credential requirements, so the
-setup form only offers reference fields (`username`, `password`, `token`).
-OAuth token fetching, X.509 client certificates and SAP-specific single sign-on
-are not implemented. HTTPS uses the platform trust store; plain HTTP only for
-the numeric loopback simulator.
+## Fields
 
-## Version
+`mapping-*.json` maps the documented fields; `citations.json` says where each
+request and field comes from. The package's tests fail if a mapped field or a
+profile has no citation.
 
-The manifest declares the only shape implemented: `sap-odata-v2-json`
-(`d/results`, `d/__next`). The server's version is not read: reported as not
-announced.
+Sources, in short:
 
-## Sources
-
-The full per-field table is `citations.json`, next to the mapping files. A test
-fails if a mapped field has no citation.
-
-SAP Business Accelerator Hub and help.sap.com could not be reached from the
-build sandbox:
-
-- https://api.sap.com/api/API_EQUIPMENT/overview (not reached)
-- https://api.sap.com/api/API_MAINTENANCEORDER/overview (not reached)
-
-What was reachable and used, all published by SAP:
-
-- SAP's generated client for API_EQUIPMENT, version 2.1.0 (2022): service path,
-  entity set, keys, property names, types, maximum lengths and labels.
-  https://registry.npmjs.org/@sap/cloud-sdk-vdm-equipment-service/-/cloud-sdk-vdm-equipment-service-2.1.0.tgz
-  (`Equipment.d.ts`, `Equipment.js`, `equipment-service-csn.json`)
-- SAP's generated client for API_MAINTENANCEORDER, version 2.1.0 (2022): the
-  same for `MaintenanceOrder`, `MaintOrderActlPlndCostItm` (key
-  `P_GLAccountHierarchy`, navigation `Set`) and `MaintOrderActlPlndCostItmSet`.
-  https://registry.npmjs.org/@sap/cloud-sdk-vdm-maintenance-order-service/-/cloud-sdk-vdm-maintenance-order-service-2.1.0.tgz
-- SAP Cloud SDK, Apache-2.0: `$select` and other `$`-prefixed query options,
-  `Accept: application/json`, `Name='value'` key predicates with doubled quotes,
-  decimals as JSON strings, `__metadata` as an OData member of each entity.
-  https://registry.npmjs.org/@sap-cloud-sdk/odata-common/-/odata-common-3.26.4.tgz
-- SAP Cloud SDK OData V2, Apache-2.0: collections in `d.results`, dates as
-  `/Date(milliseconds[+-hhmm])/`, comma-separated `$select`.
-  https://registry.npmjs.org/@sap-cloud-sdk/odata-v2/-/odata-v2-3.26.4.tgz
-- SAP pyodata documentation: `__next` is a URI identifying the next partial
-  set; `sap-client` and `$skiptoken` as query parameters.
-  https://github.com/SAP/python-pyodata/blob/master/docs/usage/querying.rst
-- SAP pyodata source: `__next` sits inside `d`; a cross-origin `__next` is
-  rejected. https://github.com/SAP/python-pyodata/blob/master/pyodata/v2/service.py
-- RFC 3986 section 5.2 (relative next links), RFC 7617 (Basic), RFC 6750 (Bearer).
-
-The generated clients are from 2022. Field names may have changed since, and
-whether SAP has deprecated or replaced either service was not checked. The two
-generated-client packages carry the SAP Developer License; they were read as
-documentation only. No code from any SAP package is copied or linked here.
+- SAP Help Portal, checked by the reviewer on 2026-11-13 (S/4HANA Cloud 2608 and
+  S/4HANA 2025 FPS02), pages under https://help.sap.com/docs/SAP_S4HANA_CLOUD:
+  "Read Equipment" (service path, entity set, both keys and all 12 mapped
+  properties), "Read Maintenance Order Header" (path, entity set, key, 12 of 13
+  order properties, the cost item request), "Maintenance Order (Version 2)"
+  (the successor path, same entities and header properties). The reviewer
+  recorded the page titles, not deep links.
+- SAP's generated clients for API_EQUIPMENT and API_MAINTENANCEORDER (npm,
+  2.1.0, 2022), the SAP Cloud SDK (Apache-2.0) and SAP pyodata, read as
+  documentation only; no SAP code is copied or linked.
+- `SystemStatusText` is missing from the old service's documentation sample but
+  present in version 2 and in SAP's own client; it is kept, for both order
+  profiles, as SAP's text (not translated to a status).
 
 ## Left unmapped on purpose
 
-- Equipment: the eight `EquipmentIs...` flags are all labelled only
-  "Checkbox."; `FunctionalLocation` is labelled "Object ID of Functional
-  Location or Equipment." with no description (`FunctionalLocationLabelName` is
-  mapped instead).
+- Equipment: the eight `EquipmentIs...` flags (labelled only "Checkbox.");
+  `FunctionalLocation` (no description; `FunctionalLocationLabelName` is mapped).
 - Orders: `MaintOrdBasicStartDateTime` and the other timestamps labelled only
   "UTC Time Stamp in Short Form".
-- Cost items: actual, planned, baseline and estimated amounts all carry the
-  same label "Amount in Company Code Currency." (the global-currency ones too),
-  so which is which is not documented. Only `AmountInCompanyCodeCurrency` is
-  mapped, and whether an item is actual or planned is not documented.
-- `LastChangeDateTime` is mapped, but its label is the generic "UTC Time Stamp";
-  "last change" comes from SAP's property name only.
+- Cost items: actual, planned, baseline and estimated amounts share one label,
+  so only `AmountInCompanyCodeCurrency` is mapped; whether an item is actual or
+  planned is not documented.
+
+## Shared suite
+
+The unchanged shared business suite runs against every profile here
+(`suite-*.json` hold the source mutations). Cases a field table cannot express
+are skipped by name, with the reason in the suite file:
+
+- Equipment: all 14 cases.
+- Orders (both profiles): 11; no number field, no unit field, and the only
+  required field is the key (the identity).
+- Cost items (both profiles): 11; no date field, the only required field
+  (`__metadata`) holds the identity, and that identity has no format rule.
 
 ## Known limits
 
-- Equipment has a two-part key (`Equipment`, `ValidityEndDate`; usage periods).
-  The shared snapshot reader takes one identity field, so `Equipment` is used. If
-  one page holds two usage periods of the same equipment with different content,
-  the page is refused visibly, never merged.
+- Equipment has a two-part key (`Equipment`, `ValidityEndDate`). The shared
+  snapshot reader takes one identity field, so `Equipment` is used; a page with
+  two usage periods of the same equipment and different content is refused.
 - Cost items have a nine-part key, so the identity is the server's
-  `__metadata/uri`. It includes the host name: reaching the same system under
-  another host name gives new identities (use a new scope for it).
-- The shared business suite runs against the equipment simulator. Orders and
-  cost items are checked by this package's own tests (paging, exact bytes, no
-  unexpected proposals); they lack the documented unit fields some suite cases
-  need.
+  `__metadata/uri`, which includes the host name.
+- A `__next` link whose path spells `;v=2` differently (for example
+  percent-encoded as `%3Bv%3D2`) is refused as leaving the resource. What SAP
+  sends was not checked on a real system.
 
 ## Try it
 

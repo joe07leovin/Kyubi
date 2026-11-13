@@ -1,7 +1,10 @@
-//! Read-only SAP OData V2 business package (equipment, maintenance orders and
-//! their cost items). Built from public documentation only and not proven on a
-//! real system; every request and field is cited in connectors/native-sap.
-//! Only this package knows SAP service, entity set and field names.
+//! Generic read-only OData V2 business reader. It owns the OData V2 JSON
+//! shape (`d.results`, `d.__next`), key predicates, `$select`, `/Date()/`
+//! values (checked by the profile's mapping patterns) and Basic or Bearer
+//! headers. Everything a vendor or a vendor version differs in (service path,
+//! entity set, key parameters, navigation, fixed query parameters, record
+//! selector, identity, field table, citations) is a profile: data in a
+//! `connectors/<name>` folder, read at run time. No vendor name is in this code.
 use kyubi_core::{adapter::*, business::IdentityPart, connection_setup::SetupAdapter};
 use kyubi_ingest_json::{
     business_reader::Limits,
@@ -13,29 +16,11 @@ use reqwest::Url;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-/// Package-owned mappings, one per declared entity kind, never host defaults.
-pub const MAPPINGS: &[(&str, &[u8])] = &[
-    (
-        "equipment",
-        include_bytes!("../../../connectors/native-sap/mapping-equipment.json"),
-    ),
-    (
-        "maintenance-order",
-        include_bytes!("../../../connectors/native-sap/mapping-orders.json"),
-    ),
-    (
-        "maintenance-order-cost-item",
-        include_bytes!("../../../connectors/native-sap/mapping-costs.json"),
-    ),
-];
-/// Example equipment settings (API_EQUIPMENT, entity set Equipment).
-pub const SETTINGS_EQUIPMENT: &str =
-    include_str!("../../../connectors/native-sap/settings-equipment.json");
-/// Example order settings (API_MAINTENANCEORDER, entity set MaintenanceOrder).
-pub const SETTINGS_ORDERS: &str =
-    include_str!("../../../connectors/native-sap/settings-orders.json");
-/// Example cost item settings (API_MAINTENANCEORDER, MaintOrderActlPlndCostItm/Set).
-pub const SETTINGS_COSTS: &str = include_str!("../../../connectors/native-sap/settings-costs.json");
+/// Key a profile uses to name its mapping file (a file in its own folder).
+pub const MAPPING_FILE: &str = "mapping";
+/// Key holding the mapping text loaded from the profile folder at run time.
+/// The binding hash covers it, so a changed mapping is a new profile hash.
+pub const MAPPING_DOCUMENT: &str = "mapping_document";
 /// OData V2 metadata member present in every entity; kept raw, never requested.
 const METADATA: &str = "__metadata";
 /// Entities per simulator page when a simulator file holds an array.
@@ -43,13 +28,14 @@ pub const SIMULATOR_PAGE: usize = 2;
 
 /// Explicit source and runtime budgets.
 pub fn policy() -> Result<Limits, String> {
-    toml::from_str(include_str!("../../../connectors/native-sap/policy.toml"))
+    toml::from_str(include_str!("../../../connectors/native-odata/policy.toml"))
         .map_err(|e| e.to_string())
 }
-/// The installed package advertises the existing business-v1 capability.
+/// One installed package serves every OData V2 profile; the profile is data
+/// in the collection settings, bound into every record's profile hash.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
     let setup: SetupAdapter =
-        toml::from_str(include_str!("../../../connectors/native-sap/setup.toml"))
+        toml::from_str(include_str!("../../../connectors/native-odata/setup.toml"))
             .map_err(|e| e.to_string())?;
     let mut manifest = AdapterManifest::native(
         setup,
@@ -64,29 +50,52 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     )?;
     manifest.capabilities = vec![ReadCapability::BusinessPages];
     // The only shape implemented: OData V2 JSON (d/results, d/__next).
-    manifest.protocols = vec!["sap-odata-v2-json".into()];
+    manifest.protocols = vec!["odata-v2-json".into()];
     Ok(manifest)
 }
-/// Mapping table for the settings' declared entity kind.
-pub fn mapping_for(settings: &Value) -> Result<&'static [u8], String> {
-    let kind = settings["entity_kind"]
+/// Mapping table loaded from the profile folder (see [`attach_mapping`]).
+pub fn mapping_for(settings: &Value) -> Result<&[u8], String> {
+    settings[MAPPING_DOCUMENT]
         .as_str()
-        .ok_or("Missing entity kind")?;
-    MAPPINGS
-        .iter()
-        .find(|(name, _)| *name == kind)
-        .map(|(_, bytes)| *bytes)
-        .ok_or_else(|| "Undeclared entity kind".into())
+        .map(str::as_bytes)
+        .ok_or_else(|| "Profile mapping not loaded".into())
 }
-/// Exact profile hash covers selectors, endpoint, source binding and mapping bytes.
+/// Read the mapping file a profile names from its own folder and keep its
+/// exact text in the settings. The name must be a plain file name in that
+/// folder. A mapping given inline in a settings file is refused, so the
+/// mapping used is always the profile folder's reviewed file.
+pub fn attach_mapping(settings: &mut Value, folder: &Path, limit: usize) -> Result<(), String> {
+    use std::io::Read;
+    if settings.get(MAPPING_DOCUMENT).is_some() {
+        return Err("A profile names its mapping file; inline mappings are refused".into());
+    }
+    let name = settings[MAPPING_FILE]
+        .as_str()
+        .ok_or("Profile names no mapping file")?;
+    let name = checked_segment(name).map_err(|_| "Mapping must be a file in the profile folder")?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(folder.join(name))
+        .map_err(|e| format!("Mapping {name}: {e}"))?
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > limit {
+        return Err("Mapping exceeds package byte budget".into());
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "Mapping is not UTF-8")?;
+    serde_json::from_str::<Value>(&text).map_err(|_| "Mapping is not JSON")?;
+    settings[MAPPING_DOCUMENT] = Value::String(text);
+    Ok(())
+}
+/// Exact profile hash covers selectors, endpoint, source binding and the
+/// mapping text the settings carry.
 pub fn binding(settings: &Value) -> Result<PageBinding, String> {
     let part = |key: &str| {
         IdentityPart::new(settings[key].as_str().ok_or("Missing binding")?)
             .map_err(|e| e.to_string())
     };
-    let mapping = std::str::from_utf8(mapping_for(settings)?).map_err(|_| "Invalid mapping")?;
-    let digest = serde_json::to_vec(&json!({"settings":settings,"mapping":mapping}))
-        .map_err(|e| e.to_string())?;
+    mapping_for(settings)?;
+    let digest = serde_json::to_vec(&json!({ "settings": settings })).map_err(|e| e.to_string())?;
     Ok(PageBinding {
         scope: part("scope")?,
         instance: part("instance")?,
@@ -126,6 +135,7 @@ fn checked_segment(value: &str) -> Result<&str, String> {
 }
 /// Path segments below the endpoint: service path, entity set (with key
 /// parameters for a parameterised entity) and optional navigation property.
+/// A service segment may carry matrix parameters such as `;v=2`.
 pub fn segments(settings: &Value) -> Result<Vec<String>, String> {
     let mut path = Vec::new();
     for part in settings["service"]
@@ -184,10 +194,18 @@ pub fn plan(settings: &Value, cursor: Option<&str>) -> Result<Value, String> {
         None => {
             let mut query =
                 vec![json!({"name":"$select","value":select_list(mapping_for(settings)?)?})];
-            if let Some(client) = settings.get("sap_client") {
-                query.push(
-                    json!({"name":"sap-client","value":client.as_str().ok_or("Invalid client")?}),
-                );
+            // Fixed query parameters the profile states (for example a client
+            // number). Sent on the first request; the server's next link
+            // carries its own query.
+            if let Some(fixed) = settings.get("query") {
+                for field in fixed.as_array().ok_or("Invalid fixed query")? {
+                    let name = field["name"].as_str().ok_or("Invalid fixed query")?;
+                    let value = field["value"].as_str().ok_or("Invalid fixed query")?;
+                    if name.is_empty() || name == "$select" {
+                        return Err("Invalid fixed query".into());
+                    }
+                    query.push(json!({"name":name,"value":value}));
+                }
             }
             query
         }
@@ -234,7 +252,7 @@ pub fn dispatch(operation: Operation, params: Value) -> Result<Value, ProtocolEr
     let invalid = || ProtocolError::Document;
     match operation {
         Operation::Describe => Ok(
-            json!({"plugin_id":"native-sap","plugin_version":env!("CARGO_PKG_VERSION"),"capabilities":["plan_read","decode_page"]}),
+            json!({"plugin_id":"native-odata","plugin_version":env!("CARGO_PKG_VERSION"),"capabilities":["plan_read","decode_page"]}),
         ),
         Operation::PlanRead => {
             plan(&params["settings"], params["cursor"].as_str()).map_err(|_| invalid())
@@ -266,20 +284,27 @@ pub fn dispatch(operation: Operation, params: Value) -> Result<Value, ProtocolEr
     }
 }
 
-/// Files the simulator serves: equipment, orders and cost items. A missing file
-/// answers 404 for that entity set.
-#[derive(Clone, Default)]
-pub struct SimulatorFiles {
-    /// API_EQUIPMENT/Equipment.
-    pub equipment: Option<PathBuf>,
-    /// API_MAINTENANCEORDER/MaintenanceOrder.
-    pub orders: Option<PathBuf>,
-    /// API_MAINTENANCEORDER/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set.
-    pub costs: Option<PathBuf>,
+/// One simulator route: the request path a profile's settings produce and the
+/// record file served there. A request to any other path answers 404.
+#[derive(Clone, Debug)]
+pub struct Route {
+    /// Absolute request path, built exactly as the shared transport builds it.
+    pub path: String,
+    /// Record file: an object is one entity, an array is paged.
+    pub file: PathBuf,
+}
+/// The route for a profile's settings: its request path, served from `file`.
+pub fn route(settings: &Value, file: PathBuf) -> Result<Route, String> {
+    Ok(Route {
+        path: request_url("http://simulator.invalid/", settings)?
+            .path()
+            .to_owned(),
+        file,
+    })
 }
 /// Loopback-only disposable OData V2 simulator. Editing a file changes the next
 /// GET response; requests never write to the record system.
-pub async fn simulate(address: &str, files: SimulatorFiles) -> Result<(), String> {
+pub async fn simulate(address: &str, routes: Vec<Route>) -> Result<(), String> {
     use tokio::net::TcpListener;
     let address: std::net::SocketAddr = address.parse().map_err(|_| "Invalid simulator address")?;
     if !address.ip().is_loopback() {
@@ -292,23 +317,7 @@ pub async fn simulate(address: &str, files: SimulatorFiles) -> Result<(), String
         "READY http://{}/",
         listener.local_addr().map_err(|e| e.to_string())?
     );
-    serve(listener, files).await
-}
-fn simulator_file<'a>(path: &str, files: &'a SimulatorFiles) -> Option<&'a Path> {
-    let file = match path {
-        "/sap/opu/odata/sap/API_EQUIPMENT/Equipment" => &files.equipment,
-        "/sap/opu/odata/sap/API_MAINTENANCEORDER/MaintenanceOrder" => &files.orders,
-        _ if path
-            .strip_prefix(
-                "/sap/opu/odata/sap/API_MAINTENANCEORDER/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='",
-            )
-            .is_some_and(|rest| rest.len() > "')/Set".len() && rest.ends_with("')/Set")) =>
-        {
-            &files.costs
-        }
-        _ => return None,
-    };
-    file.as_deref()
+    serve(listener, routes).await
 }
 /// One OData V2 JSON page from a simulator file: an object is one entity, an
 /// array is paged by `$skiptoken` with an absolute `__next` link.
@@ -352,7 +361,7 @@ fn simulator_page(record: &[u8], origin: &str, path: &str, query: &str) -> Resul
     Ok(body.into_bytes())
 }
 /// Existing-listener variant for race-free disposable tests.
-pub async fn serve(listener: tokio::net::TcpListener, files: SimulatorFiles) -> Result<(), String> {
+pub async fn serve(listener: tokio::net::TcpListener, routes: Vec<Route>) -> Result<(), String> {
     use std::io::Read;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let limits = policy()?;
@@ -381,9 +390,10 @@ pub async fn serve(listener: tokio::net::TcpListener, files: SimulatorFiles) -> 
             {
                 Some(target) => {
                     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-                    match simulator_file(path, &files) {
-                        Some(file) => {
-                            let file = std::fs::File::open(file).map_err(|e| e.to_string())?;
+                    match routes.iter().find(|route| route.path == path) {
+                        Some(route) => {
+                            let file =
+                                std::fs::File::open(&route.file).map_err(|e| e.to_string())?;
                             let mut record = Vec::new();
                             file.take(limits.http.response_bytes.get() as u64 + 1)
                                 .read_to_end(&mut record)

@@ -2441,6 +2441,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-odata"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-http-authorization",
+ "kyubi-ingest-json",
+ "kyubi-process",
+ "kyubi-security",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
 name = "native-openmaint"
 version = "0.1.0"
 dependencies = [
@@ -2466,25 +2485,6 @@ dependencies = [
  "kyubi-ingest-json",
  "kyubi-process",
  "kyubi-security",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "toml",
-]
-
-[[package]]
-name = "native-sap"
-version = "0.1.0"
-dependencies = [
- "kyubi-config",
- "kyubi-core",
- "kyubi-http-authorization",
- "kyubi-ingest-json",
- "kyubi-process",
- "kyubi-security",
- "reqwest",
  "serde",
  "serde_json",
  "tempfile",

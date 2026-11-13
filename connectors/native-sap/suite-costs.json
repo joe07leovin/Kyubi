@@ -1,0 +1,18 @@
+{"package":"native-odata","profiles":["profile-costs-v2.json","profile-costs-retiring.json"],"record":"record-costs.json","other_instance":"s4-b",
+ "cases":{
+  "Unmapped":{"set":{"PlannedMaintAmountInCoCrcy":"300.00"}},
+  "Renamed":{"rename":{"GLAccountName":"GLAccountLongName"}},
+  "Layout":{"rename":{"GLAccountName":"GLAccountLongName"}},
+  "Removed":{"remove":["GLAccountName"]},
+  "Type":{"set":{"GLAccountName":7}},
+  "NumberFormat":{"set":{"AmountInCompanyCodeCurrency":"250,00"}},
+  "UnitFormat":{"set":{"CompanyCodeCurrency":"euro (EUR)"}},
+  "Empty":{"set":{"GLAccountName":""}},
+  "Disagreement":{"other_only":true,"set":{"GLAccountName":"Spare parts (other system)"}}
+ },
+ "not_expressible":{
+  "missing_required_field_record_retained":"The only required cost item field is __metadata, which holds the identity (uri): without it there is no record to retain.",
+  "changed_date_format_refused_record_retained":"No date field is mapped for cost items.",
+  "reformatted_id_exact_and_visible":"The identity is the server's __metadata/uri, kept as one object without a format rule, so a reformatted identity cannot show a Format cause."
+ }
+}
