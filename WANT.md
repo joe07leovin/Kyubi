@@ -177,6 +177,16 @@ reading the value back.
     with addresses only reaches a stated share right from its files alone. First formats: Omron
     symbol export, PLCopen XML, Rockwell L5X; Siemens tag-table export next (licence and layout
     of each checked in the task brief)
+2a3a3d. Sealed-through acknowledgement for sources (decided 2026-11-13; built right after
+    2a3a3c): the host tells every source package the position through which its records are
+    sealed in the log. A source that takes from a queue, table or file (Kafka, NATS, RabbitMQ,
+    SQL, CSV in) confirms to the far side or moves its stored position only up to there, never
+    ahead. One contract for every source; a source that needs no acknowledgement ignores it;
+    announced through the version labels so an older package still runs. Shared source suite
+    gains: crash between read and seal loses nothing; nothing is confirmed to the far side
+    before it is sealed; after a restart a record already sealed is not sealed twice. The
+    interim lane rule ("never skip, repeating is allowed") is then retired and the side-lane
+    sources are moved to it
 2a3a4. Context edition and the lock: one context edition = schema + naming + dictionary
     under one hash (decided 2026-11-11). Edition 1 fixed from the gap list and reviewed by our OT
     engineer; one shared edition line, each site pins an edition and hash, promotion moves the

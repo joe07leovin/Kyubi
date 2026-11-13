@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: Kyubi will tell every source "sealed up to here", so a source that takes from a
+  queue, table or file confirms to the far side only what is safely in the log. Built right
+  after names-from-files. (WANT 2a3a3d)
 - A template for business-system adapters works: copy it, describe the system's fields, and it
   passes 14 checks for fields that are missing, renamed, changed or unknown without losing a
   record. (020)
