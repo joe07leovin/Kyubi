@@ -1,66 +1,33 @@
-# Send sealed evidence to SQL Server
+# Query SQL Server readings
 
-This destination is like a signed delivery receipt: Kyubi keeps the original envelope
-and advances only when the receiver confirms it. Reconnecting sends the same key,
-so a lost receipt does not need a second stored row.
+Like a register with a searchable index beside the original receipts, this destination keeps exact evidence and a readable view. The adapter uses SQL Server 2022 TDS transactions, XACT_ABORT and key-range locking to preserve the evidence key under replay. Readable strings use Unicode columns/literals. The fixture initializes a disposable Developer-edition database; sqlcmd uses `-y 0` without the incompatible `-h -1` option.
 
 ## Try it
 
-From the repository root, with Python 3.11+, the pinned Rust toolchain and the build
-prerequisites installed, run (use `python` instead of `python3` on Windows):
+Open Windows PowerShell in the checkout. Install Python 3.11+ and, for the real-server query check, run Docker Desktop with Linux containers. With the standard Python 3.13 location:
 
-```text
-python3 tools/build_setup.py -- cargo build --locked -p native-sqlserver
-python3 crates/kyubi-sql-sink/tests/probe.py --loopback target/debug/native-sqlserver connectors/native-sqlserver/simulate.py
+```powershell
+$python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+& $python tools/build_setup.py -- cargo build --locked -p native-sqlserver
+& $python tools/build_setup.py -- python tools/smoke/run.py --case native-sqlserver
+& $python tools/build_setup.py -- python crates/kyubi-sql-sink/tests/readable_probe.py native-sqlserver
 ```
 
-The second command owns a loopback protocol simulator, uses synthetic credentials,
-sends three sealed reference envelopes, reconnects, sends them again, and reads
-independent receiver receipts. It removes its own temporary files and process.
-Expect an ephemeral port followed by:
+Use your installed Python executable if its path differs. The smoke case supplies only its own public fixture credentials; no variables need to be exported. Expect `PASS native-sqlserver/short` and `PASS native-sqlserver/deep`. The query check owns a pinned Docker server, initializes its fixture credentials from smoke.toml, delivers three deterministic readings twice, runs the query, then removes its own container.
 
-```text
-READY 127.0.0.1:<port>
-PASS: 3 exact remote rows after reconnect/replay
+The plain query used against the sample is:
+
+```sql
+SELECT point, source_time_ms, value_i64, quality, log_id, position
+FROM kyubi.dbo.kyubi_evidence_readings
+WHERE point=N'temperature' AND source_time_ms BETWEEN 1700000000000 AND 1700000001000
+ORDER BY source_time_ms;
 ```
 
-It uses the native destination contract directly and needs no writable WAL. For the
-full installed delivery/outage/replica contract, run:
+The query check returns temperature values 21, 22 and 23 with distinct evidence positions. It prints `PASS: one point over a time range returns typed values; replay keeps 3 evidence and 3 readable rows`. Log and position identify the exact original bytes. `readable-evidence-v2` is the default declared shape; prior evidence shapes remain declared.
 
-```text
-python3 tools/build_setup.py -- cargo test --locked -p native-sqlserver
-```
-
-The shared WAL suite requires trusted local disk. Overlay and memory filesystems
-are deliberately refused; do not weaken that storage check.
-
-## Connect a real destination
-
-SQL Server 2022 (16.x) is declared. A serializable key-range lock fences insert/replay races. The table uses binary collation and exact hexadecimal evidence. An identical replay is accepted; different evidence under the same key is refused.
-
-Build the binary, generate its inventory with `--package-manifest <artifact-name>
-<sha256> <length>`, then use `kyubi adapters review` and `install --trust-code`.
-Use `kyubi connections template`, complete its typed settings, and follow the normal
-review/test/apply workflow. SQL table names are unqualified ASCII identifiers;
-creation requires DDL permission. Credentials remain `env:NAME` references. Resolve
-values only through the host credential flow. TLS is verified by default for SQL;
-explicit plaintext mode is only for an isolated fixture. HTTP endpoints should use
-HTTPS in production; redirects are never followed.
-
-The pinned real-server smoke case is `native-sqlserver-server` in this package's
-`smoke.toml`. It creates only a randomly named, ownership-labelled container,
-queries committed rows independently and removes that container and its anonymous
-volumes. It is opt-in through `tools/build_setup.py --docker`; set only the fixture
-references to the documented test values in `smoke-server.toml`, never production
-credentials. SQL Server uses `KYUBI_SQLSERVER_USER=sa`; other SQL fixtures use
-`KYUBI_DATABASE_USER=fixture`. The SQL fixture password is `Fixture-secret-123!`;
-the HTTP fixture token is `fixture-secret`.
+Source time stays NULL when absent; observation time is a separate field. Asset, semantic kind, measure, unit and sort are not fields in the delivered raw record, so this adapter does not invent them. Record-kind codes remain available. Unsupported/nonfinite/opaque scalar bytes remain in text/hex and in exact evidence, rather than fabricated numeric values.
 
 ## When something goes wrong
 
-Missing tools are named by preflight. An unsupported announced database release is
-refused before table creation. An undeclared representation is refused before
-connecting. SQL, authentication and transport errors return a fixed failure rather
-than echoing credentials or evidence. Missing confirmations leave the position
-unchanged: reconnect and replay. A webhook's successful response is meaningful only
-if its receiver obeys the durable idempotency contract above.
+A failed build preflight names the missing tool. `FAIL ...; evidence ...` retains disposable logs. An unreachable server, rejected credentials or unconfirmed commit/HTTP response keeps the record pending; correct the endpoint or permissions and retry. The database user needs create-table, insert and select permissions; TLS encryption is required outside the explicit plaintext fixture. A filesystem refused by the WAL must be replaced with supported storage, never bypassed.
