@@ -1,5 +1,5 @@
 # Side task: the write path as installed packages
-Status: BRIEF
+Status: BUILT
 Branch: `main-work/write-packages`, made from origin/main. One pull of main before you start.
 
 This is engine work done beside the main lane (owner decision 2026-11-13: adapters are frozen,
@@ -77,5 +77,70 @@ Check:
   exactly what could not run. The laptop runs the rest. Claim no PASS you did not see.
 
 ## Result
+Built (simulators only; nothing writes to a real device):
+- Contract `write-v1` (kyubi-core `adapter_write`, neutral types only, plus `ResourceKind::Write`):
+  the manifest says resource `write`; on `Declare` the digest-pinned artifact states namespace,
+  encodings, value range, deadline range, readback (`normal_source`) and optional settings owner.
+  New shared leaf `kyubi-write-process` (core only): bounded frames, package-side server (range,
+  deadline and one-attempt-per-id enforced before the backend runs), manifest builder.
+- `kyubi-gateway` is protocol-free: write package host (`ProcessWriteDriver` behind the existing
+  `WriteDriver`, existing coordinator/journal/ledger, kyubi-process host), injected intake, result
+  and driver ports, layout data. Only `[[writers]]` (exact id + digest, write resource) are ever
+  launched. Its binary and broker intake moved to new `kyubi-gateway-broker`; `cargo tree -p
+  kyubi-gateway` has no protocol crate; `pending` removed from kyubi-gateway and kyubi-command.
+- OPC UA write is the installed package `kyubi-opcua-write` (+ `connectors/native-opcua-write`);
+  it resolves its own reviewed workspace settings; the gateway only binds them into the digest.
+- `template-write` + `connectors/template-write`: loopback register device and simulator.
+- One shared suite `kyubi_gateway::write_contract_tests!` (10 named cases); template-write and the
+  OPC UA package (real loopback OPC UA server behind a fault-injecting relay) pass it unchanged.
+  Reachability test (`kyubi-gateway/tests/reachability.rs`): collector admission and destination
+  host refuse a write package; a non-write package cannot be approved for writing.
+- Docs: docs/command-gateway.md; tutorial docs/tutorials/write-template.md (steps run here).
+Business writes: `BusinessWriteDriver` already has the same shape (one bounded attempt;
+Accepted/Rejected/Uncertain/NotSent; readback only through `BusinessReadbackVerifier` over sealed
+normal-source evidence; same `NotSentReason`, `WriteTimeout` ceiling rule, journal and ledger). They
+join as a second declared target kind of `write-v1` (a business target and action list in the
+declaration, `BusinessWrite` frames on the same host and server) driven by `BusinessCoordinator`,
+and pass the same suite cases; not built here.
+Copy test: copied template-write as `copy-write` (both folders, renamed inside them only): 10/10
+suite cases PASS; then removed and Cargo.lock restored. Smoke: the smoke runner has no write case
+kind (tools/), so no smoke.toml ships (it would be run as a source case); the suite's
+`describe_is_read_only_and_digest_bound` is the CLI-level smoke and passed for all three.
+Fixed in code and NOT moved (gateway, kyubi-command, kyubi-write-process, kyubi-gateway-broker):
+1. Name syntax `[a-z0-9-]` for edge/actor/alias (`Config::name`): identity safety shared with
+   transport ACL segments; its length is layout data.
+2. Stable state keys are the Rust state names (`Confirmed`, `Refused(Expired)`); shown words are
+   data (`[words.states]`).
+3. Operator diagnostics and startup errors in English (anyhow messages, `READY gateway ...`,
+   "result publication unavailable", "audit alarm"); not refusal/outcome words.
+4. Configuration and `--describe` key names (`writers`, `points`, `policyDigest`, ...) and the
+   policy archive path `<write_dir>.policies/<digest>.json`: the configuration format itself and
+   paths read by tools/command-demo and the docs.
+5. Lower bound 1 for `WriteTimeout::within` and `LedgerLimits::within` (zero is unbounded); the
+   ceilings are caller data. Contract facts: `write-v1`, frame version 1, request ids from 1.
+6. Out of my crates: core command model is native Int16 (`CommandRequest.value: i16`, target
+   `I16Be`; core command.rs is still deferred "WANT #4"), so packages can only declare `i16be`;
+   kyubi-command-mqtt keeps topic roots `kyubi-command/`, `kyubi-result/`, its loopback host list
+   and packet/keep-alive numbers (main lane, task 022).
+Changes needed in crates I may not edit:
+- kyubi-connectors/tests/architecture.rs: `new_adapters_are_separate_and_address_types_are_a_leaf`
+  expects kyubi-opcua-write deps {core, command, opcua-common}; now {kyubi-core, kyubi-opcua-common,
+  kyubi-write-process} (it is a write package; a bin package may not depend on kyubi-command). Add
+  "kyubi-gateway-broker" to `NEW` (and to the "not in the read process closure" list). Unrelated
+  failures already there: kyubi-sql-sink missing from the list, native-influxdb crosses its ports.
+- kyubi-command-mqtt: take the command/result roots from the gateway layout (`[intake]`).
+- tools/command-demo: write the new gateway config (`[[writers]]`, `package`, `data_dir`,
+  `packages_dir`), install `kyubi-opcua-write` via `--package-manifest` + `kyubi adapters
+  review/install`, build `-p kyubi-gateway-broker -p kyubi-opcua-write`; check-settings.py must run
+  `cargo test -p kyubi-opcua-write --test workspace_settings configured_broker_dispatch_uses_reviewed_settings`
+  with `KYUBI_TEST_GATEWAY_BINARY`. tools/smoke/run.py: a write case kind.
+Check output (Linux sandbox, ext4, WAL accepted): fmt --check clean; clippy -D warnings clean for
+kyubi-core, kyubi-command, kyubi-write-process, kyubi-gateway (with and without test-support),
+kyubi-gateway-broker, template-write, kyubi-opcua-write; cargo test on those 7 crates: 289 passed,
+0 failed; adapter_agnostic PASS; search `grep -rniE "opc.?ua|modbus|plc4x|\bs7\b|mqtt|sparkplug|
+kafka|siemens|microsoft|..." crates/kyubi-gateway crates/kyubi-command` finds 0 lines (tests included).
+Could not run: Docker broker rehearsal (skipped, no broker); tools/smoke and tools/command-demo
+(Docker, and need the updates above); the `kyubi` CLI install path for write packages (kyubi-bin not
+built; the suite uses the same review/install code through the qualification helper).
 
 ## Review

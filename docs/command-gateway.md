@@ -11,6 +11,33 @@ normal Source ← simulator → raw WAL → Kyubi Host → MQTT consumer
                                 └→ gateway → write WAL: confirmed → MQTT result
 ```
 
+## Write packages (write-v1)
+
+Writes go through installed write packages; the gateway knows no protocol. A
+package is a normal reviewed install (`kyubi adapters review/install`) whose
+manifest has resource `write` and contract `write-v1`. On `Declare` the
+digest-pinned artifact states what it can write: namespace (the normal
+source's), value encodings, native value range, single-attempt deadline range,
+readback (`normal_source`) and, optionally, the workspace settings owner it
+resolves. A person approves a package for writing by listing its exact id and
+digest under `[[writers]]` in the gateway configuration; each `[[points]]` entry
+names its `package`. Anything else is refused at startup and never launched.
+The gateway drives each target's package through the existing `WriteDriver`
+port, coordinator, journal and ledger: one process per target, no device I/O on
+`Open`, one bounded `Write` per approved command, an unanswered attempt is
+Uncertain and its session discarded. The collector and destination hosts
+refuse write packages. Every package passes the shared write suite
+(`kyubi_gateway::write_contract_tests!`); start from `crates/template-write`
+and `connectors/template-write` ([tutorial](tutorials/write-template.md)).
+
+Names, words and numbers the gateway uses (intake segments, message field
+names, refusal words, kill-switch words, target/identity/rate/size bounds) live
+in the shipped `crates/kyubi-gateway/src/gateway-layout.toml`. A site supplies a
+whole replacement with `layout = "<path>"`; it is bound into the policy digest
+and a malformed one is refused with its cause. The `kyubi-gateway` binary is
+built by `kyubi-gateway-broker`, the composition root that adds the broker
+intake.
+
 A server acceptance is **AwaitingReadback**, never Confirmed. Confirmation cites
 a newer, fresh, Good native Int16 reading from the normal raw WAL for the exact
 channel/value. This is observed agreement, not proof of physical actuation or
@@ -18,7 +45,10 @@ causation when another writer can touch the point.
 
 ## Reviewed native driver operating settings
 
-In `kyubi open`, F1 **Shift+P** lists **Native OPC UA command driver** alongside
+The OPC UA write package (`kyubi-opcua-write`, folder `connectors/native-opcua-write`)
+declares the settings owner below; the gateway passes the reviewed document to
+the package, which resolves it, and binds the result into the digest without
+interpreting it. In `kyubi open`, F1 **Shift+P** lists **Native OPC UA command driver** alongside
 the other registered component owners. Edit its declared limits, Enter to check,
 Ctrl+R to review and `y` to save. This checks settings only: it does not open a
 device session, grant writes, approve a command or attest gateway activation.
@@ -70,6 +100,10 @@ separate from this simulator-only operating-settings workflow.
 
 ## Run the isolated rehearsal
 
+> Pending: `tools/command-demo` still writes the earlier gateway configuration
+> (no `[[writers]]`, `package`, `data_dir` or `packages_dir`) and does not install the
+> OPC UA write package, so its scripts are refused until they are updated.
+
 Prerequisites: Rust toolchain from the repository, Python 3.11+, Docker and local
 Mosquitto tools (`mosquitto`, `mosquitto_passwd`, `mosquitto_pub`, `mosquitto_sub`).
 Start the existing simulator on loopback port 50000. If it already runs, reuse it;
@@ -78,7 +112,7 @@ do not create a second container on the same port. For a new simulator:
 ```sh
 docker run -d --name kyubi-return-plc -p 127.0.0.1:50000:50000 \
   mcr.microsoft.com/iotedge/opc-plc
-cargo build -p kyubi-bin -p kyubi-gateway
+cargo build -p kyubi-bin -p kyubi-gateway-broker -p kyubi-opcua-write
 python3 tools/command-demo/rehearse.py "$HOME/kyubi-return-rehearsal" \
   --binary target/debug/kyubi --gateway target/debug/kyubi-gateway
 ```
@@ -166,11 +200,13 @@ contains credential references, not passwords. `credentials.json`, `env.sh` and
 | Component | Responsibility |
 |---|---|
 | core command/execution types | Pure review, identities, bounds and canonical audit records; no runtime or protocol I/O. |
-| `kyubi-command` | LogStore-backed dedupe, lifecycle, per-target ownership and replay; only core/thiserror dependencies. |
+| `kyubi-command` | LogStore-backed dedupe, lifecycle, per-target ownership and replay; only core/thiserror dependencies; ceilings come from the caller. |
+| `kyubi-write-process` | write-v1 frames, package-side server and manifest builder; core only. |
+| `kyubi-gateway` | Protocol-free runtime over injected intake/result/driver ports, write package host, layout data, shared write suite. |
+| `kyubi-gateway-broker` | Composition root of the `kyubi-gateway` binary: adds the broker intake. |
 | `kyubi-command-mqtt` | MQTT5 intake/result transport; preserves retained flags and resubscribes on reconnect. |
 | `kyubi-opcua-common` | Canonical address and namespace resolution shared by read/write adapters; native types only. |
-| `kyubi-opcua-write` | One bounded native Int16 Write in its independently owned session; no approvals, WAL or MQTT. |
-| gateway composition root | Configuration, ACL-bound actors, live guards, bounded workers, WAL wiring, raw evidence and results. |
+| `kyubi-opcua-write` | Installed write package: one bounded native Int16 Write in its own session; no approvals, WAL or intake. |
 
 There is one authoritative gateway for each controlled target. Different IDs
 competing for a claimed target receive a sealed TargetBusy refusal. Acceptance
@@ -180,16 +216,18 @@ fresh matching normal-source reading can reconcile the claim. There is no
 manual force-release or distributed fencing in this profile. Historical
 approval alone is data, never an execution permit.
 
-There are 1–64 allowlisted targets, 1–32 requesters and 1–32 separate approvers,
-10,000 retained command IDs without eviction, 64 inbound deliveries and one
-worker queue slot per target. Intake is limited to 20 messages/second/principal;
-dispatch review allows at most 10/second/gateway and 4/second/target. Excess is
+With the shipped layout there are 1–64 allowlisted targets, 1–32 requesters and
+1–32 separate approvers, up to 10,000 retained command IDs without eviction, 64
+inbound deliveries and one worker queue slot per target. Intake is limited to
+20 messages/second/principal; dispatch review allows at most 10/second/gateway
+and 4/second/target. Each is a layout value. Excess is
 refused and audited, not queued for later actuation. Audit operations hold a
 shared mutex; network operations never hold it. A slow native attempt therefore
 does not hold the coordinator hostage. Audit failure intentionally stops new
 writes across the gateway; the collector is a different process.
 
-Native attempts are bounded by configured 1–30,000 ms, clamped to request expiry;
+Native attempts are bounded by the configured deadline, within the package's
+declared range (1–30,000 ms for the shipped packages), clamped to request expiry;
 the demo uses 5 seconds. Confirmation has its own 1–30,000 ms budget after the
 maximum write window, then becomes Uncertain. SIGINT/SIGTERM stop intake and let
 owned bounded workers finish, close the audit WAL and leave outstanding claims
