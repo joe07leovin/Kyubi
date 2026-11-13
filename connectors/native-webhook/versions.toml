@@ -3,4 +3,7 @@ label = "Webhook receiver"
 accepted = ["idempotent-post-v1"]
 [[serves]]
 level = "idempotent-post-v1"
+shape = "readable-evidence-v2"
+[[serves]]
+level = "idempotent-post-v1"
 shape = "sealed-json-v1"
