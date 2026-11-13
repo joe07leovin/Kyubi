@@ -197,6 +197,24 @@ Coupling audit fixes (messaging-and-business.md, coupling audit 2026-11-13, item
    readings and gaps. Main's kyubi-kafka (crates/kyubi-kafka/src/lib.rs, the record key) still
    has the sixth copy: this lane may not edit it; the main lane should depend on
    kyubi-sink-layout and call `key` (and could take a layout for its `kyubi-log` header too).
+6. Item 7, two Kafka stacks: kept, on purpose, for now; no code change. Why: (a) the consumer
+   needs only Metadata v4, ListOffsets v1 and Fetch v4 with record batch v2, read-only, with no
+   group and no offset commit, and positions in Kyubi's own position store; the hand-written
+   subset is about 950 lines and its loopback simulator uses the same codec, so the shared
+   source suite and the smoke case run with no broker and no C toolchain. (b) Main's destination
+   needs what is large to hand-write and well done by librdkafka: the idempotent producer
+   (enable.idempotence, acks=all, InitProducerId and sequence numbers), TLS and SASL. (c) rdkafka
+   (librdkafka, BSD-2) builds C with cmake and vendored OpenSSL; it does not build in this
+   sandbox (missing curl headers), so a consumer on it could not be tested here, and its
+   simulator would have to speak librdkafka's negotiated API versions (ApiVersions, newer
+   Fetch). (d) This lane may not edit kyubi-kafka. Cost of two stacks: Kafka protocol fixes in
+   two places, and the consumer still lacks TLS, SASL and compressed batches, which rdkafka has.
+   Follow-up for the main lane, pick one: either move native-kafka-in onto rdkafka (assign with
+   explicit offsets, enable.auto.commit=false, never commit, watermarks for retention gaps) and
+   give up the in-repo simulator for a container case, or move native-kafka-in/src/wire.rs into
+   a shared `kyubi-kafka-wire` crate and add Produce plus InitProducerId there so the destination
+   can leave rdkafka. Recommendation: the first once TLS/SASL/compression are needed in, the
+   second only if the C build stays a problem.
 Also removed: two uncompiled byte copies (native-nats/src/wire.rs, native-rabbitmq/src/amqp.rs)
 that the batch 2 rebuild had left behind after their code moved to the shared crates.
 Could not run here: every Docker smoke case (no Docker); nothing against a real MongoDB, NATS,
