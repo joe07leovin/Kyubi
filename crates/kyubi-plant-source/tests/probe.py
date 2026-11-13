@@ -2,6 +2,9 @@
 import argparse
 import json
 import os
+import re
+import socket
+import uuid
 from pathlib import Path
 import runpy
 import subprocess
@@ -54,14 +57,25 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
         control = Path(directory)/'control'
         control.write_text('ready')
         variables = dict(root=str(ROOT), python=sys.executable, port='0', suffix='.exe' if os.name == 'nt' else '', work=directory)
+        variables['owner']='kyubi-plant-probe-'+uuid.uuid4().hex
+        fixture_environment=dict(os.environ, **case.get('environment', {}))
+        if 'docker' in case.get('requires_commands',[]):
+            with socket.socket() as listener:
+                listener.bind(('127.0.0.1',0));variables['port']=str(listener.getsockname()[1])
         simulator, source = None, None
         try:
             if endpoint is None:
-                command = EXPAND(case['simulator_command'], variables)+[str(control)]
-                simulator = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
+                for command in EXPAND(case.get('prepare_commands', []),variables):
+                    subprocess.run(command,check=True,env=fixture_environment)
+                command = EXPAND(case['simulator_command'], variables)
+                if 'docker' not in case.get('requires_commands',[]):
+                    command += [str(control)]
+                simulator = subprocess.Popen(command, stdout=subprocess.PIPE, text=True, env=fixture_environment)
                 ready = simulator.stdout.readline().strip()
                 assert ready.startswith('READY '), 'protocol simulator did not become ready'
-                endpoint = ready.split(' ', 1)[1]
+                match=re.search(case['ready_line'], ready)
+                assert match and match['endpoint']==ready.split(' ',1)[1], 'readiness pattern truncated endpoint'
+                endpoint = match['endpoint']
             variables['endpoint'] = endpoint
             binary = Path(binary or EXPAND(case['artifact'], variables)).resolve()
             manifest = tomllib.loads(subprocess.check_output([str(binary),'--package-manifest',binary.name,'0'*64,str(binary.stat().st_size)],text=True))
@@ -72,7 +86,7 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
                 reference = values[field['field']]
                 scheme, name = reference.split(':',1)
                 assert scheme == 'env'
-                secrets[field['field']] = os.environ.get(name, 'fixture')
+                secrets[field['field']] = fixture_environment[name]
             source = Source(binary,manifest,dict(adapter=manifest['id'],values=values),case['channels'],secrets)
             versions = source.call(dict(kind='peer_versions'))
             assert versions['kind'] == 'peer_versions'
@@ -85,7 +99,7 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
                 assert result['kind'] in ('read','events'), 'poll was not successful: '+result.get('reason','')
                 samples = result.get('samples',[]) + [event['sample'] for event in result.get('events',[]) if event['kind']=='reading']
                 observed.extend(samples)
-                if case.get('probe_receipt_audit', False) and simulator is not None:
+                if case.get('probe_receipt_audit', False) and simulator is not None and 'docker' not in case.get('requires_commands',[]):
                     audit = control.with_suffix('.confirm.jsonl')
                     count = len(audit.read_text().splitlines()) if audit.exists() else 0
                     assert count == max(0, turn-1), 'peer confirmed ahead of the following Read'
@@ -93,7 +107,7 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
             assert {sample['channel']['address'] for sample in observed} == {c['address'] for c in case['channels']}
             if case.get('probe_clock', False):
                 assert any(sample['source_time_ms'] is not None for sample in observed), 'event clock must come from the peer'
-            if simulator is not None:
+            if simulator is not None and 'docker' not in case.get('requires_commands',[]):
                 control.write_text(case['probe_fault'])
                 result = source.call(dict(kind='read',limit=100))
                 loss_observed = result['kind']=='failed' or any(e['kind']=='loss' for e in result.get('events',[]))
@@ -104,6 +118,8 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
                 source.stop()
             if simulator is not None:
                 simulator.kill(); simulator.wait(timeout=POLICY['close_timeout_ms']/1000); simulator.stdout.close()
+                for command in EXPAND(case.get('cleanup_commands',[]),variables):
+                    subprocess.run(command,check=True,env=fixture_environment)
 
 
 if __name__ == '__main__':

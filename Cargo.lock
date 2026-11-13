@@ -2147,11 +2147,9 @@ name = "kyubi-plant-source"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "kyubi-config",
  "kyubi-core",
  "kyubi-process",
  "kyubi-source-process",
- "kyubi-wal",
  "serde",
  "serde_json",
  "tempfile",

@@ -547,7 +547,3 @@ pub async fn serve<D: Driver>(args: &[String]) -> Result<(), String> {
     .await
     .map_err(|e| e.to_string())
 }
-
-/// Real installed-package fixtures composed around the unchanged shared source suite.
-#[cfg(feature = "test-support")]
-pub mod qualification;

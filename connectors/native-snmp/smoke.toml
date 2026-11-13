@@ -1,4 +1,5 @@
 [[case]]
+environment = { KYUBI_SNMP_COMMUNITY = "fixture" }
 probe_clock = false
 probe_fault = "bad"
 probe_receipt_audit = false
@@ -13,6 +14,7 @@ settings = {"endpoint" = "{endpoint}", "community" = "env:KYUBI_SNMP_COMMUNITY"}
 channels = [{ protocol = { namespace = "snmp" }, address = "1.3.6.1.2.1.1.3.0", encoding = "json" }]
 
 [[case]]
+environment = { KYUBI_SNMP_COMMUNITY = "fixture" }
 probe_clock = false
 probe_fault = "bad"
 probe_receipt_audit = false

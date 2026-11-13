@@ -23,10 +23,11 @@ fn native_wire_probe() {
 #[tokio::test(flavor = "multi_thread")]
 async fn installed_shared_source_contract() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    kyubi_plant_source::qualification::run(
+    kyubi_source_process::conformance::qualify_smoke(
         std::path::Path::new(env!("CARGO_BIN_EXE_native-mtconnect")),
         native_mtconnect::manifest,
         &root.join("connectors/native-mtconnect/smoke.toml"),
+        "native-mtconnect",
     )
     .await;
 }
