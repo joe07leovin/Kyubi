@@ -1,6 +1,6 @@
 [package]
 name = "native-kafka-in"
-description = "Kafka consume-in installed source: hand-written read-only fetch client, no group, no offset commits"
+description = "Kafka consume-in installed source: hand-written read-only fetch client, no group, no offset commits, durable read position"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,8 +12,10 @@ name = "native-kafka-in"
 path = "src/main.rs"
 [dependencies]
 kyubi-core.workspace = true
+kyubi-source-position = { path = "../kyubi-source-position" }
 kyubi-source-process.workspace = true
 async-trait.workspace = true
+base64 = "0.22"
 crc32c.workspace = true
 serde.workspace = true
 serde_json.workspace = true

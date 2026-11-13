@@ -59,6 +59,25 @@ impl Simulator {
     pub fn append(&self, topic: &str, value: Option<&[u8]>) -> Option<i64> {
         self.append_batch(topic, 0, &[value])
     }
+    /// Append one record with a key and headers; returns its offset.
+    pub fn append_record(
+        &self,
+        topic: &str,
+        key: Option<&[u8]>,
+        value: Option<&[u8]>,
+        headers: &[(&[u8], Option<&[u8]>)],
+    ) -> Option<i64> {
+        self.append_records(
+            topic,
+            0,
+            &[wire::Produced {
+                key,
+                value,
+                headers,
+                ..wire::Produced::default()
+            }],
+        )
+    }
     /// Append one batch with the given attributes (for example a compression flag, which
     /// this simulator does not apply); returns the first offset.
     pub fn append_batch(
@@ -67,16 +86,34 @@ impl Simulator {
         attributes: i16,
         values: &[Option<&[u8]>],
     ) -> Option<i64> {
+        let records: Vec<_> = values
+            .iter()
+            .map(|value| wire::Produced {
+                value: *value,
+                ..wire::Produced::default()
+            })
+            .collect();
+        self.append_records(topic, attributes, &records)
+    }
+    fn append_records(
+        &self,
+        topic: &str,
+        attributes: i16,
+        records: &[wire::Produced<'_>],
+    ) -> Option<i64> {
         let retained = self.retained;
         self.with(topic, |log| {
             let base = log.end;
-            let records: Vec<_> = values
+            let records: Vec<_> = records
                 .iter()
                 .zip(0..)
-                .map(|(v, delta)| (delta, 0, *v))
+                .map(|(record, delta)| wire::Produced {
+                    offset_delta: delta,
+                    ..*record
+                })
                 .collect();
-            let bytes = wire::encode_batch(base, attributes, now_ms(), &records);
-            log.end += i64::try_from(values.len().max(1)).unwrap_or(1);
+            let bytes = wire::encode_records(base, attributes, now_ms(), &records);
+            log.end += i64::try_from(records.len().max(1)).unwrap_or(1);
             log.batches.push_back((base, log.end, bytes));
             while log.batches.len() > retained {
                 log.batches.pop_front();
@@ -102,7 +139,7 @@ impl Simulator {
     pub fn disconnect_all(&self) {
         self.cut.send_modify(|v| *v = v.wrapping_add(1));
     }
-    /// Append a decimal counter record to every topic each period.
+    /// Append a decimal counter record, keyed by its topic name, to every topic each period.
     pub fn spawn_counter(&self, period: Duration) -> tokio::task::JoinHandle<()> {
         let simulator = self.clone();
         tokio::spawn(async move {
@@ -116,7 +153,12 @@ impl Simulator {
                     Err(_) => return,
                 };
                 for topic in topics {
-                    simulator.append(&topic, Some(value.to_string().as_bytes()));
+                    simulator.append_record(
+                        &topic,
+                        Some(topic.as_bytes()),
+                        Some(value.to_string().as_bytes()),
+                        &[],
+                    );
                 }
             }
         })

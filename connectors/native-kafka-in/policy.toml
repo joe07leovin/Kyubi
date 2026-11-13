@@ -14,9 +14,12 @@ partition_max_bytes = 1048576
 retry_ms = 500
 # Re-read topic metadata this often to see new partitions and leader moves.
 metadata_refresh_ms = 30000
-# Largest record value forwarded as a reading; a larger value is reported as a
-# per-channel encode-failure gap. Keep at or below the connection's payload_bytes.
+# Largest reading payload forwarded (the record object, or the value in "value" mode);
+# a larger one is reported as a per-channel encode-failure gap. Keep at or below the
+# connection's payload_bytes.
 max_value_bytes = 65536
+# Bound of one stored partition read position (a decimal offset).
+position_bytes = 32
 # Discovery bound: more visible topics than this refuses discovery.
 browse_topics = 10000
 # Loopback simulator: topics it serves and how often it appends to each one.

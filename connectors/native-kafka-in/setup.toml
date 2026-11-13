@@ -1,6 +1,6 @@
 id = "native-kafka-in"
 label = "Kafka consume in"
-description = "Reads record values from existing topics; never joins a group or commits offsets; plaintext only; record keys and headers are not kept"
+description = "Reads records from existing topics with their keys, headers and offsets; keeps its own read position, never joins a group or commits offsets; may repeat after a crash, never skips; plaintext only"
 actions = []
 [[fields]]
 id = "brokers"
@@ -25,3 +25,23 @@ default = "plaintext"
 [fields.kind]
 type = "choice"
 options = [{value="plaintext",label="Plaintext"}]
+[[fields]]
+id = "start"
+label = "First start"
+help = "Where a partition with no stored read position starts: earliest replays every retained record, latest reads only new ones. A stored position always wins"
+required = true
+max_bytes = 16
+default = "earliest"
+[fields.kind]
+type = "choice"
+options = [{value="earliest",label="Earliest retained record"},{value="latest",label="Newest records only"}]
+[[fields]]
+id = "payload"
+label = "Reading payload"
+help = "record: one JSON object per record (topic, partition, offset, timestamp_ms, key, value, headers; bytes in base64), channels use encoding json. value: the exact value bytes only, keys and headers are not kept"
+required = true
+max_bytes = 16
+default = "record"
+[fields.kind]
+type = "choice"
+options = [{value="record",label="Record with key and headers"},{value="value",label="Value bytes only"}]

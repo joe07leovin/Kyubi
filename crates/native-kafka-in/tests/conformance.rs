@@ -56,7 +56,7 @@ async fn kafka_source_passes_shared_suite_and_refuses_missing_topic() {
             resource: kyubi_core::adapter::ResourceKind::Signals,
             enabled: true,
             settings,
-            channels: vec![native_kafka_in::channel("counter", "utf8").unwrap()],
+            channels: vec![native_kafka_in::channel("counter", "json").unwrap()],
             policy: source_policy,
         },
         runtime_profile: None,
@@ -69,7 +69,7 @@ async fn kafka_source_passes_shared_suite_and_refuses_missing_topic() {
     // A topic the broker does not have is refused as a configuration error, never
     // created (the client asks for metadata with automatic creation disabled).
     definition.connection.channels =
-        vec![native_kafka_in::channel("missing-topic", "utf8").unwrap()];
+        vec![native_kafka_in::channel("missing-topic", "json").unwrap()];
     let factory = conformance::installed_factory(
         installation.state,
         kyubi_core::EdgeId::new("kafka-in-fixture").unwrap(),

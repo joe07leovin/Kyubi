@@ -1,3 +1,7 @@
+# Kafka consume in: may repeat after a crash, never skips. The read position per topic
+# partition is stored only when the collector asks for the next read; after the harness
+# restart reading continues from it. Defaults: start = earliest, payload = record (one
+# JSON object per record with key, headers, partition and offset), so channels are json.
 [[case]]
 id = "kafka-in"
 policy = { interval_ms = 50 }
@@ -6,8 +10,8 @@ manifest_command = ["{root}/target/debug/native-kafka-in{suffix}", "--package-ma
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-kafka-in"]]
 simulator_command = ["{root}/target/debug/native-kafka-in{suffix}", "--simulate", "127.0.0.1:{port}"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
-settings = { "brokers" = "{endpoint}", "client_id" = "{owner}", "security_protocol" = "plaintext" }
-channels = [{ "protocol" = { "namespace" = "kafka" }, "address" = "counter", "encoding" = "utf8" }]
+settings = { "brokers" = "{endpoint}", "client_id" = "{owner}", "security_protocol" = "plaintext", "start" = "earliest", "payload" = "record" }
+channels = [{ "protocol" = { "namespace" = "kafka" }, "address" = "counter", "encoding" = "json" }]
 
 [[case]]
 id = "kafka-in-redpanda"
@@ -23,5 +27,5 @@ prepare_commands = [["{python}", "{root}/connectors/native-kafka-in/smoke_broker
 simulator_command = ["{python}", "{root}/connectors/native-kafka-in/smoke_broker.py", "{owner}", "{port}"]
 ready_line = "READY"
 cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
-settings = { "brokers" = "127.0.0.1:{port}", "client_id" = "{owner}", "security_protocol" = "plaintext" }
-channels = [{ "protocol" = { "namespace" = "kafka" }, "address" = "readings", "encoding" = "utf8" }]
+settings = { "brokers" = "127.0.0.1:{port}", "client_id" = "{owner}", "security_protocol" = "plaintext", "start" = "earliest", "payload" = "record" }
+channels = [{ "protocol" = { "namespace" = "kafka" }, "address" = "readings", "encoding" = "json" }]

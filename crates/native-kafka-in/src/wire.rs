@@ -591,8 +591,28 @@ pub struct Record {
     pub offset: i64,
     /// Record timestamp in Unix milliseconds; None when the producer set none (-1).
     pub timestamp: Option<i64>,
+    /// Key bytes; None when the producer set no key.
+    pub key: Option<Vec<u8>>,
     /// Value bytes; None is a tombstone.
     pub value: Option<Vec<u8>>,
+    /// Headers in record order: name bytes and value (None is a null header value).
+    pub headers: Vec<Header>,
+}
+/// One record header: name bytes and optional value bytes.
+pub type Header = (Vec<u8>, Option<Vec<u8>>);
+/// One record to encode (simulator and tests).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Produced<'a> {
+    /// Offset delta from the batch base offset.
+    pub offset_delta: i32,
+    /// Timestamp delta from the batch first timestamp.
+    pub timestamp_delta: i64,
+    /// Key; None for no key.
+    pub key: Option<&'a [u8]>,
+    /// Value; None for a tombstone.
+    pub value: Option<&'a [u8]>,
+    /// Headers: name and optional value.
+    pub headers: &'a [(&'a [u8], Option<&'a [u8]>)],
 }
 /// One decoded batch from a fetch response.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -629,20 +649,41 @@ pub fn encode_batch(
     first_timestamp: i64,
     records: &[(i32, i64, Option<&[u8]>)],
 ) -> Vec<u8> {
+    let records: Vec<Produced<'_>> = records
+        .iter()
+        .map(|(offset_delta, timestamp_delta, value)| Produced {
+            offset_delta: *offset_delta,
+            timestamp_delta: *timestamp_delta,
+            value: *value,
+            ..Produced::default()
+        })
+        .collect();
+    encode_records(base_offset, attributes, first_timestamp, &records)
+}
+/// Encode one uncompressed record batch v2 with keys and headers (simulator and tests).
+pub fn encode_records(
+    base_offset: i64,
+    attributes: i16,
+    first_timestamp: i64,
+    records: &[Produced<'_>],
+) -> Vec<u8> {
     let mut body = Writer::default();
-    for (offset_delta, ts_delta, value) in records {
+    for record in records {
         let mut rec = Writer::default();
         rec.i8(0)
-            .varlong(*ts_delta)
-            .varint(*offset_delta)
-            .varbytes(None)
-            .varbytes(*value)
-            .varint(0);
+            .varlong(record.timestamp_delta)
+            .varint(record.offset_delta)
+            .varbytes(record.key)
+            .varbytes(record.value)
+            .varint(i32::try_from(record.headers.len()).unwrap_or(i32::MAX));
+        for (name, value) in record.headers {
+            rec.varbytes(Some(name)).varbytes(*value);
+        }
         body.varint(i32::try_from(rec.0.len()).unwrap_or(i32::MAX));
         body.0.extend_from_slice(&rec.0);
     }
-    let last_delta = records.last().map_or(0, |r| r.0);
-    let max_ts = first_timestamp + records.iter().map(|r| r.1).max().unwrap_or(0);
+    let last_delta = records.last().map_or(0, |r| r.offset_delta);
+    let max_ts = first_timestamp + records.iter().map(|r| r.timestamp_delta).max().unwrap_or(0);
     let mut tail = Writer::default();
     tail.i16(attributes)
         .i32(last_delta)
@@ -728,9 +769,17 @@ fn decode_batch(base: i64, batch: &[u8]) -> Decoded<Batch> {
         rec.i8()?;
         let ts_delta = rec.varlong()?;
         let offset_delta = rec.varint()?;
-        rec.varbytes()?; // key: not kept
+        let key = rec.varbytes()?.map(<[u8]>::to_vec);
         let value = rec.varbytes()?.map(<[u8]>::to_vec);
-        // Headers are not kept; they are inside this record's bounded length.
+        let count = usize::try_from(rec.varint()?).map_err(|_| Malformed("header count"))?;
+        if count.saturating_mul(2) > rec.remaining() {
+            return Err(Malformed("header count exceeds record"));
+        }
+        let mut headers = Vec::with_capacity(count);
+        for _ in 0..count {
+            let name = rec.varbytes()?.ok_or(Malformed("null header name"))?;
+            headers.push((name.to_vec(), rec.varbytes()?.map(<[u8]>::to_vec)));
+        }
         let timestamp = if attributes & LOG_APPEND_TIME != 0 {
             max_ts
         } else {
@@ -739,7 +788,9 @@ fn decode_batch(base: i64, batch: &[u8]) -> Decoded<Batch> {
         records.push(Record {
             offset: base + i64::from(offset_delta),
             timestamp: (timestamp >= 0).then_some(timestamp),
+            key,
             value,
+            headers,
         });
     }
     Ok(Batch::Data { next, records })
@@ -773,15 +824,46 @@ mod tests {
                     Record {
                         offset: 10,
                         timestamp: Some(1_000),
-                        value: Some(b"a".to_vec())
+                        key: None,
+                        value: Some(b"a".to_vec()),
+                        headers: vec![],
                     },
                     Record {
                         offset: 12,
                         timestamp: Some(1_005),
-                        value: None
+                        key: None,
+                        value: None,
+                        headers: vec![],
                     },
                 ]
             }]
+        );
+    }
+
+    #[test]
+    fn keys_and_headers_are_kept() {
+        let headers: [(&[u8], Option<&[u8]>); 2] = [(b"h1", Some(b"v")), (b"h2", None)];
+        let bytes = encode_records(
+            3,
+            0,
+            7,
+            &[Produced {
+                key: Some(b"k"),
+                value: Some(b"x"),
+                headers: &headers,
+                ..Produced::default()
+            }],
+        );
+        let Batch::Data { records, .. } = &decode_batches(&bytes).unwrap()[0] else {
+            panic!("data");
+        };
+        assert_eq!(records[0].key.as_deref(), Some(&b"k"[..]));
+        assert_eq!(
+            records[0].headers,
+            vec![
+                (b"h1".to_vec(), Some(b"v".to_vec())),
+                (b"h2".to_vec(), None)
+            ]
         );
     }
 

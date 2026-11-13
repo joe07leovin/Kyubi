@@ -1,10 +1,13 @@
 //! Source-v3 dispatch: settings, channel admission, streaming reads, discovery and setup.
+//! Read positions are kept per topic partition in the package data directory and moved
+//! only when the host asks for the next read: it may repeat after a crash, never skips.
 use crate::{
     Policy,
     client::{Budgets, Cluster, Fault},
     wire::{self, Batch, FetchRequest, Metadata},
 };
 use async_trait::async_trait;
+use base64::Engine as _;
 use kyubi_core::{
     GapCause, QualityClass,
     adapter_capabilities::DiscoveredChannel,
@@ -13,9 +16,11 @@ use kyubi_core::{
     connection_setup::{SetupDraft, SetupReport},
     operations::LinkState,
 };
+use kyubi_source_position::Positions;
 use kyubi_source_process::server::{Backend, EventsBudget, ReplyBudget, RequestContext};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
+    path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::time::Instant;
@@ -25,10 +30,21 @@ const ENCODINGS: [&str; 3] = ["bytes", "utf8", "json"];
 /// Kafka error codes after which fresh metadata (a new leader) resolves the problem.
 const REROUTE: [i16; 8] = [3, 5, 6, 9, 56, 74, 75, 100];
 
+/// What one reading carries.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Payload {
+    /// One JSON object per record: topic, partition, offset, time, key, value, headers.
+    Record,
+    /// The exact value bytes only.
+    Value,
+}
 /// Validated connection settings.
 struct Settings {
     brokers: Vec<String>,
     client: String,
+    /// Where a partition without a stored position starts at the first connect.
+    start: i64,
+    payload: Payload,
 }
 fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
     crate::declaration()
@@ -59,7 +75,22 @@ fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
     if client.is_empty() || client.chars().any(char::is_control) {
         return Err(SourceFailure::Configuration);
     }
-    Ok(Settings { brokers, client })
+    let start = match value("start") {
+        "earliest" => wire::EARLIEST,
+        "latest" => wire::LATEST,
+        _ => return Err(SourceFailure::Configuration),
+    };
+    let payload = match value("payload") {
+        "record" => Payload::Record,
+        "value" => Payload::Value,
+        _ => return Err(SourceFailure::Configuration),
+    };
+    Ok(Settings {
+        brokers,
+        client,
+        start,
+        payload,
+    })
 }
 /// Kafka's own topic-name rule.
 fn topic_name(topic: &str) -> bool {
@@ -87,6 +118,52 @@ struct Partition {
     leader: i32,
     next: i64,
 }
+/// A partition: selected channel index and partition number.
+type Key = (usize, i32);
+/// The stored position of one topic partition inside this source's data directory.
+fn position_key(topic: &str, partition: i32) -> String {
+    format!("native-kafka-in/topic/{topic}/partition/{partition}")
+}
+/// One queued event and the partition position reached once it is handed over. An entry
+/// without an event only moves a position (batches without data, a new start point).
+struct Queued {
+    event: Option<WireEvent>,
+    mark: Option<(Key, i64)>,
+}
+/// One record as a reading in `record` payload mode. Field order is fixed, so a repeat
+/// of the same record is byte-identical.
+#[derive(serde::Serialize)]
+struct RecordJson<'a> {
+    topic: &'a str,
+    partition: i32,
+    offset: i64,
+    timestamp_ms: Option<i64>,
+    key: Option<String>,
+    value: Option<String>,
+    headers: Vec<(&'a str, Option<String>)>,
+}
+fn record_json(topic: &str, partition: i32, record: &wire::Record) -> Option<Vec<u8>> {
+    let encode = |bytes: &Option<Vec<u8>>| {
+        bytes
+            .as_ref()
+            .map(|b| base64::engine::general_purpose::STANDARD.encode(b))
+    };
+    let headers = record
+        .headers
+        .iter()
+        .map(|(name, value)| Some((std::str::from_utf8(name).ok()?, encode(value))))
+        .collect::<Option<Vec<_>>>()?;
+    serde_json::to_vec(&RecordJson {
+        topic,
+        partition,
+        offset: record.offset,
+        timestamp_ms: record.timestamp,
+        key: encode(&record.key),
+        value: encode(&record.value),
+        headers,
+    })
+    .ok()
+}
 
 struct Active {
     policy: Policy,
@@ -96,10 +173,17 @@ struct Active {
     cluster: Cluster,
     connected: bool,
     stale: bool,
-    partitions: BTreeMap<(usize, i32), Partition>,
+    start: i64,
+    payload: Payload,
+    partitions: BTreeMap<Key, Partition>,
+    positions: Option<Positions>,
+    /// Positions reached by the events of the last reply, stored at the next read.
+    handed: BTreeMap<Key, i64>,
+    /// Positions already stored.
+    saved: BTreeMap<Key, i64>,
     refresh: Instant,
     retry: Instant,
-    pending: VecDeque<WireEvent>,
+    pending: VecDeque<Queued>,
     last_seen: Vec<i64>,
     stopping: bool,
     finished: bool,
@@ -112,6 +196,7 @@ impl Active {
         settings: Settings,
         purpose: SourcePurpose,
         channels: Vec<WireChannel>,
+        positions: Option<Positions>,
     ) -> Self {
         let budgets = Budgets {
             client: settings.client,
@@ -123,12 +208,17 @@ impl Active {
             topics: channels.iter().map(|c| c.address.clone()).collect(),
             last_seen: vec![now; channels.len()],
             cluster: Cluster::new(settings.brokers, budgets),
+            start: settings.start,
+            payload: settings.payload,
             policy,
             purpose,
             channels,
             connected: false,
             stale: false,
             partitions: BTreeMap::new(),
+            positions,
+            handed: BTreeMap::new(),
+            saved: BTreeMap::new(),
             refresh: Instant::now(),
             retry: Instant::now(),
             pending: VecDeque::new(),
@@ -138,30 +228,70 @@ impl Active {
             cursor: 0,
         }
     }
-    fn gap(&mut self, channel: usize, cause: GapCause) {
-        self.pending.push_back(WireEvent::Gap {
+    fn gap_event(&self, channel: usize, cause: GapCause) -> WireEvent {
+        WireEvent::Gap {
             channel: self.channels[channel].clone(),
             cause: cause.code(),
             last_seen_ms: self.last_seen[channel],
             detected_at_ms: wall_ms(),
-        });
+        }
+    }
+    fn gap(&mut self, channel: usize, cause: GapCause, mark: Option<(Key, i64)>) {
+        let event = Some(self.gap_event(channel, cause));
+        self.pending.push_back(Queued { event, mark });
+    }
+    /// The stored next offset of a partition, if any. A damaged position is an error.
+    fn stored(&self, key: Key) -> Result<Option<i64>, Fault> {
+        let Some(positions) = &self.positions else {
+            return Ok(None);
+        };
+        positions
+            .load(&position_key(&self.topics[key.0], key.1))
+            .map_err(|_| Fault::Position)?
+            .map(|text| {
+                text.parse::<i64>()
+                    .ok()
+                    .filter(|v| *v >= 0)
+                    .ok_or(Fault::Position)
+            })
+            .transpose()
+    }
+    /// Store the positions the previous reply reached (the host asked for this read).
+    fn store_handed(&mut self) -> Result<(), SourceFailure> {
+        for (key, next) in std::mem::take(&mut self.handed) {
+            if self.saved.get(&key) == Some(&next) {
+                continue;
+            }
+            self.positions
+                .as_ref()
+                .ok_or(SourceFailure::Configuration)?
+                .save(&position_key(&self.topics[key.0], key.1), &next.to_string())
+                .map_err(|_| SourceFailure::Uncertain)?;
+            self.saved.insert(key, next);
+        }
+        Ok(())
     }
     /// Connection loss: one source-wide loss report per failed attempt; the host keeps
     /// exactly one open gap per channel and counts the attempts.
     fn lost(&mut self) {
         self.connected = false;
         self.cluster.disconnect();
-        self.pending.push_back(WireEvent::Loss {
-            cause: GapCause::Disconnected.code(),
+        self.pending.push_back(Queued {
+            event: Some(WireEvent::Loss {
+                cause: GapCause::Disconnected.code(),
+            }),
+            mark: None,
         });
         self.retry = Instant::now() + Duration::from_millis(self.policy.retry_ms.get());
         if self.stopping {
             self.finished = true;
         }
     }
-    /// Read metadata for the selected topics and position every partition. Partitions
-    /// seen at the first connect start at the live end; partitions that appear later
-    /// start at their oldest record; known partitions keep their expected offset.
+    /// Read metadata for the selected topics and position every partition. A stored
+    /// position is fetched from (a record may repeat, none is skipped). Without one,
+    /// partitions seen at the first connect start where the `start` setting says;
+    /// partitions that appear later start at their oldest record; known partitions keep
+    /// their expected offset.
     async fn connect(&mut self) -> Result<(), Fault> {
         let metadata = self.cluster.metadata(Some(&self.topics)).await?;
         let mut first: BTreeMap<i32, wire::ByTopic<(i32, i64)>> = BTreeMap::new();
@@ -183,14 +313,16 @@ impl Active {
             for p in &meta.partitions {
                 let leader = if p.error == wire::NONE { p.leader } else { -1 };
                 self.stale |= leader < 0;
-                match self.partitions.get_mut(&(index, p.partition)) {
+                let key = (index, p.partition);
+                match self.partitions.get_mut(&key) {
                     Some(known) => known.leader = leader,
                     None if leader >= 0 => {
-                        let at = if initial {
-                            wire::LATEST
-                        } else {
-                            wire::EARLIEST
-                        };
+                        if let Some(next) = self.stored(key)? {
+                            self.saved.insert(key, next);
+                            self.partitions.insert(key, Partition { leader, next });
+                            continue;
+                        }
+                        let at = if initial { self.start } else { wire::EARLIEST };
                         let group = first.entry(leader).or_default();
                         match group.iter_mut().find(|(t, _)| t == topic) {
                             Some((_, parts)) => parts.push((p.partition, at)),
@@ -208,13 +340,19 @@ impl Active {
                 };
                 for part in parts {
                     if part.error == wire::NONE {
+                        let key = (index, part.partition);
                         self.partitions.insert(
-                            (index, part.partition),
+                            key,
                             Partition {
                                 leader,
                                 next: part.offset,
                             },
                         );
+                        // The start point is stored like any position: after a handover.
+                        self.pending.push_back(Queued {
+                            event: None,
+                            mark: Some((key, part.offset)),
+                        });
                     } else {
                         self.stale = true;
                     }
@@ -226,13 +364,25 @@ impl Active {
             Instant::now() + Duration::from_millis(self.policy.metadata_refresh_ms.get());
         Ok(())
     }
-    /// Observed representation: the declared encoding when the value fits it, else bytes.
-    fn reading(&mut self, index: usize, record: wire::Record) {
+    /// Observed representation: the declared encoding when the payload fits it, else
+    /// bytes. In `record` mode the payload is the record's JSON object.
+    fn reading(&mut self, key: Key, record: wire::Record) {
+        let index = key.0;
+        let mark = Some((key, record.offset + 1));
         let selected = self.channels[index].clone();
         let tombstone = record.value.is_none();
-        let payload = record.value.unwrap_or_default();
+        let timestamp = record.timestamp;
+        let payload = match self.payload {
+            Payload::Value => record.value,
+            Payload::Record => record_json(&self.topics[index], key.1, &record),
+        };
+        let Some(payload) = payload.or((self.payload == Payload::Value).then(Vec::new)) else {
+            // A header name that is not text cannot be carried in the record object.
+            self.gap(index, GapCause::EncodeFailure, mark);
+            return;
+        };
         if payload.len() > self.policy.max_value_bytes.get() {
-            self.gap(index, GapCause::EncodeFailure);
+            self.gap(index, GapCause::EncodeFailure, mark);
             return;
         }
         let fits = match selected.encoding.as_str() {
@@ -245,24 +395,22 @@ impl Active {
             channel.encoding = "bytes".into();
         }
         self.last_seen[index] = wall_ms();
-        self.pending.push_back(WireEvent::Reading {
-            selected,
-            sample: WireSample {
-                channel,
-                payload,
-                source_time_ms: record.timestamp,
-                quality: Some(QualityClass::Good.code()),
-                status: tombstone.then_some(1),
-            },
+        self.pending.push_back(Queued {
+            event: Some(WireEvent::Reading {
+                selected,
+                sample: WireSample {
+                    channel,
+                    payload,
+                    source_time_ms: timestamp,
+                    quality: Some(QualityClass::Good.code()),
+                    status: tombstone.then_some(1),
+                },
+            }),
+            mark,
         });
     }
     /// Apply one partition's batches: readings go to `pending`, loss causes to `causes`.
-    fn apply(
-        &mut self,
-        key: (usize, i32),
-        batches: Vec<Batch>,
-        causes: &mut BTreeSet<(usize, u8)>,
-    ) {
+    fn apply(&mut self, key: Key, batches: Vec<Batch>, causes: &mut BTreeSet<(usize, u8)>) {
         let Some(mut next) = self.partitions.get(&key).map(|p| p.next) else {
             return;
         };
@@ -291,7 +439,7 @@ impl Active {
                             causes.insert((key.0, GapCause::Overflow.code()));
                         }
                         next = record.offset + 1;
-                        self.reading(key.0, record);
+                        self.reading(key, record);
                     }
                     if end > next {
                         // Offsets removed inside the batch (compaction) are records not seen.
@@ -324,6 +472,7 @@ impl Active {
             }
         }
         let mut causes = BTreeSet::new();
+        let mut fetched = BTreeSet::new();
         for (leader, parts) in leaders {
             let mut topics: wire::ByTopic<(i32, i64, i32)> = Vec::new();
             for (index, partition, offset) in parts {
@@ -348,6 +497,7 @@ impl Active {
                 };
                 for part in parts {
                     let key = (index, part.partition);
+                    fetched.insert(key);
                     match part.error {
                         wire::NONE => {
                             let batches = wire::decode_batches(&part.records)?;
@@ -365,38 +515,39 @@ impl Active {
         }
         for (index, cause) in causes {
             if let Some(cause) = GapCause::from_code(cause) {
-                self.gap(index, cause);
+                self.gap(index, cause, None);
+            }
+        }
+        // Positions past batches without readings (markers, unreadable, holes, a
+        // retention jump) move only once the gaps above were handed over.
+        for key in fetched {
+            if let Some(p) = self.partitions.get(&key) {
+                let mark = Some((key, p.next));
+                self.pending.push_back(Queued { event: None, mark });
             }
         }
         Ok(())
     }
-    /// After OFFSET_OUT_OF_RANGE: continue from the oldest retained record when behind,
-    /// or from the live end when ahead (the log was truncated or recreated).
-    async fn reposition(&mut self, leader: i32, key: (usize, i32)) -> Result<(), Fault> {
+    /// After OFFSET_OUT_OF_RANGE (the caller records an overflow gap): continue from
+    /// the oldest retained record, whether the position was behind it (records deleted
+    /// by retention) or ahead of the log end (truncated or recreated): never skip.
+    async fn reposition(&mut self, leader: i32, key: Key) -> Result<(), Fault> {
         let topic = self.topics[key.0].clone();
-        let mut bounds = [0i64; 2];
-        for (slot, at) in [wire::EARLIEST, wire::LATEST].into_iter().enumerate() {
-            let answer = self
-                .cluster
-                .list_offsets(leader, &vec![(topic.clone(), vec![(key.1, at)])])
-                .await?;
-            let part = answer
-                .into_iter()
-                .flat_map(|(_, parts)| parts)
-                .find(|p| p.partition == key.1)
-                .ok_or(Fault::Malformed("missing partition offset"))?;
-            if part.error != wire::NONE {
-                self.stale = true;
-                return Ok(());
-            }
-            bounds[slot] = part.offset;
+        let answer = self
+            .cluster
+            .list_offsets(leader, &vec![(topic, vec![(key.1, wire::EARLIEST)])])
+            .await?;
+        let part = answer
+            .into_iter()
+            .flat_map(|(_, parts)| parts)
+            .find(|p| p.partition == key.1)
+            .ok_or(Fault::Malformed("missing partition offset"))?;
+        if part.error != wire::NONE {
+            self.stale = true;
+            return Ok(());
         }
         if let Some(p) = self.partitions.get_mut(&key) {
-            p.next = if p.next < bounds[0] {
-                bounds[0]
-            } else {
-                bounds[1]
-            };
+            p.next = part.offset;
         }
         Ok(())
     }
@@ -408,30 +559,54 @@ impl Active {
         if limit == 0 || self.purpose != SourcePurpose::Collect {
             return Err(SourceFailure::Configuration);
         }
-        if self.pending.is_empty() && !self.finished && !self.stopping {
+        // Asking for this read means the previous reply was handed over: store it now.
+        self.store_handed()?;
+        let waiting = !self.pending.iter().any(|q| q.event.is_some());
+        if waiting && !self.finished && !self.stopping {
             if !self.connected {
                 let wait = Duration::from_millis(u64::from(self.policy.max_wait_ms.get()));
                 tokio::time::sleep_until(self.retry.min(Instant::now() + wait)).await;
-                if Instant::now() >= self.retry && self.connect().await.is_err() {
-                    self.lost();
+                if Instant::now() >= self.retry {
+                    match self.connect().await {
+                        Ok(()) => {}
+                        Err(Fault::Position) => return Err(SourceFailure::Uncertain),
+                        Err(_) => self.lost(),
+                    }
                 }
             }
-            if self.connected && self.fetch_round().await.is_err() {
-                self.lost();
+            if self.connected {
+                match self.fetch_round().await {
+                    Ok(()) => {}
+                    Err(Fault::Position) => return Err(SourceFailure::Uncertain),
+                    Err(_) => self.lost(),
+                }
             }
         }
         let mut budget = EventsBudget::new(ctx)?;
         let mut events = Vec::new();
-        while events.len() < limit {
-            let Some(event) = self.pending.pop_front() else {
-                break;
+        let mut handed = BTreeMap::new();
+        while let Some(Queued { event, mark }) = self.pending.pop_front() {
+            let Some(event) = event else {
+                handed.extend(mark);
+                continue;
             };
+            if events.len() >= limit {
+                self.pending.push_front(Queued {
+                    event: Some(event),
+                    mark,
+                });
+                break;
+            }
             if budget.admit(&event) {
                 events.push(event);
+                handed.extend(mark);
                 continue;
             }
             if !events.is_empty() {
-                self.pending.push_front(event);
+                self.pending.push_front(Queued {
+                    event: Some(event),
+                    mark,
+                });
                 break;
             }
             // A single reading larger than the reply frame cannot be carried: report it
@@ -444,11 +619,10 @@ impl Active {
                 .iter()
                 .position(|c| *c == selected)
                 .ok_or(SourceFailure::Budget)?;
-            self.gap(index, GapCause::EncodeFailure);
-            if let Some(gap) = self.pending.pop_back() {
-                self.pending.push_front(gap);
-            }
+            let gap = Some(self.gap_event(index, GapCause::EncodeFailure));
+            self.pending.push_front(Queued { event: gap, mark });
         }
+        self.handed = handed;
         Ok(SourceResult::Events {
             events,
             link: if self.connected {
@@ -545,12 +719,20 @@ fn discovered(
         })
         .collect()
 }
-fn admit_channels(policy: &Policy, channels: &[WireChannel]) -> Result<(), SourceFailure> {
+fn admit_channels(
+    policy: &Policy,
+    payload: Payload,
+    channels: &[WireChannel],
+) -> Result<(), SourceFailure> {
     let mut seen = BTreeSet::new();
     for c in channels {
+        let encoding = match payload {
+            Payload::Record => c.encoding == "json",
+            Payload::Value => ENCODINGS.contains(&c.encoding.as_str()),
+        };
         if c.protocol.namespace != policy.namespace
             || !topic_name(&c.address)
-            || !ENCODINGS.contains(&c.encoding.as_str())
+            || !encoding
             || !c.settings.is_empty()
             || !seen.insert(c.address.as_str())
         {
@@ -563,16 +745,34 @@ fn refused(fault: Fault) -> SourceFailure {
     match fault {
         Fault::MissingTopic(_) => SourceFailure::Configuration,
         Fault::Broker(wire::UNSUPPORTED_VERSION) => SourceFailure::Unsupported,
+        Fault::Position => SourceFailure::Uncertain,
         _ => SourceFailure::Unreachable,
     }
 }
 
-/// Package-local session. Exactly one open session per process.
+/// Package-local session. Exactly one open session per process. Without a data
+/// directory, collection is refused: positions could not be kept.
 #[derive(Default)]
 pub struct Native {
+    data: Option<PathBuf>,
     active: Option<Active>,
 }
 impl Native {
+    /// A session storing read positions under `data` (the package data directory).
+    pub fn new(data: PathBuf) -> Self {
+        Self {
+            data: Some(data),
+            active: None,
+        }
+    }
+    /// A session whose data directory comes from the host invocation.
+    pub fn from_environment() -> Result<Self, String> {
+        let data = std::env::var_os(DATA_DIRECTORY_ENV).map(PathBuf::from);
+        if data.as_ref().is_some_and(|path| !path.is_absolute()) {
+            return Err("Package data path must be absolute".into());
+        }
+        Ok(Self { data, active: None })
+    }
     async fn dispatch(
         &mut self,
         operation: SourceOperation,
@@ -596,7 +796,11 @@ impl Native {
                 }
                 let policy = policy()?;
                 let parsed = settings(&draft)?;
-                let mut active = Active::new(policy, parsed, SourcePurpose::Browse, vec![]);
+                let payload = match parsed.payload {
+                    Payload::Record => "Record object: key, value, headers, partition, offset",
+                    Payload::Value => "Value bytes only; keys and headers are not kept",
+                };
+                let mut active = Active::new(policy, parsed, SourcePurpose::Browse, vec![], None);
                 let metadata = active.cluster.metadata(None).await.map_err(refused)?;
                 active.cluster.disconnect();
                 let visible = metadata.topics.iter().filter(|t| !t.internal).count();
@@ -610,8 +814,13 @@ impl Native {
                             ("Security".into(), "Plaintext: no TLS, no SASL".into()),
                             (
                                 "Offsets".into(),
-                                "Never committed; no consumer group".into(),
+                                "Never committed; no consumer group; position kept locally".into(),
                             ),
+                            (
+                                "Repeats".into(),
+                                "May repeat after a crash, never skips".into(),
+                            ),
+                            ("Payload".into(), payload.into()),
                         ],
                     },
                 })
@@ -627,8 +836,14 @@ impl Native {
                 }
                 let policy = policy()?;
                 let parsed = settings(&draft)?;
-                admit_channels(&policy, &channels)?;
-                let mut active = Active::new(policy, parsed, purpose, channels);
+                admit_channels(&policy, parsed.payload, &channels)?;
+                let positions = if purpose == SourcePurpose::Collect {
+                    let data = self.data.as_deref().ok_or(SourceFailure::Configuration)?;
+                    Some(Positions::new(data, policy.position_bytes.get()))
+                } else {
+                    None
+                };
+                let mut active = Active::new(policy, parsed, purpose, channels, positions);
                 let link = if purpose == SourcePurpose::Collect {
                     if active.channels.is_empty() {
                         return Err(SourceFailure::Configuration);

@@ -6,26 +6,42 @@ notice board without taking anything down: Kyubi never joins a consumer group,
 never commits an offset and never writes to the broker, so other readers see the
 board exactly as before.
 
-One channel is one topic, all of its partitions. You declare how the record
-value is meant to be read: `bytes` (default), `utf8` or `json`. What is kept:
+One channel is one topic, all of its partitions. Two connection settings decide
+what you get:
 
-- the record value, byte for byte; a value that is not valid text or JSON for the
-  declared encoding is kept as `bytes` instead of being dropped or changed;
-- the record's own time (producer time, or broker append time where the topic
-  uses it) as the source time;
-- an empty value (a deletion marker, "tombstone") as an empty reading with
-  status `1`.
+- `payload`: `record` (default) keeps each record as one JSON object, so the
+  channel's encoding is `json`:
 
-Record keys and headers are **not** kept. Connections are plaintext only (no TLS,
-no SASL); use it on an isolated network.
+  ```text
+  {"topic":"counter","partition":0,"offset":41,"timestamp_ms":1763030400123,"key":"Y291bnRlcg==","value":"NDI=","headers":[["unit","YmFy"]]}
+  ```
 
-Reading starts at the newest record each time collection starts. After a dropped
-connection it continues where it stopped, as long as those records still exist;
-the time without a connection is recorded as a gap either way. Records that vanished before they were read
-(deleted by retention or compaction) are recorded as an overflow gap on that
-topic's channel. Compressed record batches cannot be decoded yet; each one is
-recorded as an encode-failure gap on its channel, never silently skipped. Ask
-producers for `compression.type=none` on topics you read.
+  Key, value and header values are base64 (`null` when absent); the fields are
+  always in this order, so the same record always gives the same bytes. Most
+  producers put the identity of a thing (a pump, an order) in the key, so keep
+  this mode unless you only need the values. `value` keeps only the value, byte
+  for byte, declared as `bytes`, `utf8` or `json`; a value that does not fit is
+  kept as `bytes`. Keys and headers are not kept in `value` mode.
+- `start`: where a partition starts the very first time, when Kyubi has no read
+  position for it yet: `earliest` (default, every record the topic still keeps)
+  or `latest` (only new records).
+
+The record's own time (producer time, or broker append time where the topic uses
+it) is the source time. A deletion marker ("tombstone") has an empty value and
+status `1`. Connections are plaintext only (no TLS, no SASL); use it on an
+isolated network.
+
+**It may repeat after a crash, it never skips.** Kyubi keeps its own read
+position for every partition (like a bookmark on that notice board) and moves it
+only after the records before it were handed over. After a stop, a crash or a
+lost connection, reading continues from the bookmark, so records published while
+Kyubi was stopped are still read, and a few records may be read twice. A repeat
+is easy to spot: same topic, partition and offset, same bytes. Records deleted by
+retention or compaction before they were read are recorded as an overflow gap on
+that topic's channel, and reading continues at the oldest record still kept.
+Compressed record batches cannot be decoded yet; each one is recorded as an
+encode-failure gap on its channel, never silently skipped. Ask producers for
+`compression.type=none` on topics you read.
 
 ## Try it
 
@@ -76,6 +92,9 @@ Expect `PASS kafka-in-redpanda/short` and `PASS kafka-in-redpanda/deep`.
 - An unreachable broker shows the source link as down; one disconnected gap is
   recorded per channel, `still down` notes repeat, and reading resumes when the
   broker answers.
+- A channel whose encoding is not `json` is refused with the default `record`
+  payload; declare `json`, or set `payload` to `value`.
 - Gaps with cause `overflow` mean records were deleted before Kyubi read them;
-  `encode failure` means a compressed batch, or a value larger than 64 KiB.
+  `encode failure` means a compressed batch, or a reading larger than 64 KiB.
+- The same offsets twice after a restart are expected repeats, not new records.
 - `FAIL ...; evidence ...` from the smoke run names the retained logs to inspect.

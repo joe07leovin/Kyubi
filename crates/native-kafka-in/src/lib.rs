@@ -1,6 +1,9 @@
 //! Kafka consume-in installed source. A hand-written, read-only fetch client:
 //! it never joins a consumer group and never commits an offset, so nothing is
-//! acknowledged to the far side. Lost connections and skipped offsets are reported as loss.
+//! acknowledged to the far side. The read position of every topic partition is kept in
+//! the package data directory and moved only when the host asks for the next read, so
+//! it may repeat after a crash and never skips. Records gone before they were read
+//! (retention, compaction) and lost connections are reported as loss.
 use kyubi_core::{adapter::*, adapter_versions::*, connection_setup::*};
 use kyubi_source_process::server::Limits;
 use tokio::net::TcpListener;
@@ -34,8 +37,10 @@ pub struct Policy {
     pub retry_ms: std::num::NonZeroU64,
     /// Metadata refresh interval, milliseconds.
     pub metadata_refresh_ms: std::num::NonZeroU64,
-    /// Largest record value forwarded as a reading, bytes.
+    /// Largest reading payload forwarded (record object or value), bytes.
     pub max_value_bytes: std::num::NonZeroUsize,
+    /// Bound of one stored partition position, bytes.
+    pub position_bytes: std::num::NonZeroUsize,
     /// Most topics returned by discovery.
     pub browse_topics: std::num::NonZeroUsize,
     /// Topics the loopback simulator serves.
@@ -75,7 +80,8 @@ pub fn capabilities() -> Vec<ReadCapability> {
         ReadCapability::Setup,
     ]
 }
-/// A channel for one topic (all its partitions) with an operator-declared encoding.
+/// A channel for one topic (all its partitions) with an operator-declared encoding:
+/// `json` for the default `record` payload; `bytes`, `utf8` or `json` for `value`.
 pub fn channel(
     topic: &str,
     encoding: &str,
@@ -148,7 +154,7 @@ pub async fn run(args: &[String]) -> Result<(), String> {
     kyubi_source_process::server::serve(
         tokio::io::stdin(),
         tokio::io::stdout(),
-        &mut Native::default(),
+        &mut Native::from_environment()?,
         limits,
     )
     .await

@@ -19,6 +19,8 @@ pub enum Fault {
     MissingTopic(String),
     /// The broker refused a request with this Kafka error code.
     Broker(i16),
+    /// The stored read position could not be read: never a silent restart elsewhere.
+    Position,
 }
 impl From<wire::Malformed> for Fault {
     fn from(m: wire::Malformed) -> Self {
