@@ -537,3 +537,15 @@ Normal QuestDB real-server smoke was attempted: short and deep both fail while
 sealing mapping-history, `UnsafeStorage(filesystem=overlay)`, before collection
 or destination delivery. Evidence: `/tmp/kyubi-smoke-s_7j85w6` and
 `/tmp/kyubi-smoke-z3j0xcue`. This does not reproduce the laptop's destination failure.
+
+### ClickHouse re-check — 2026-11-13 cloud follow-up
+Caught up on the same database branch. Restored the excluded profile/tutorial for
+review; no engine, HTTP SQL or timeout change. Pinned 24.8.4.13 PASSes default and
+renamed layouts, typed point/time query, independent exact evidence and replay.
+The shared `--batch-records 256` probe also PASSes all mixed-record receipts after
+reconnect/replay; separately timed delivery took 4.031 s. Profile replay tests PASS.
+Normal real-server host smoke was attempted: short and deep fail only while
+sealing mapping-history on overlay, before collection/delivery. Evidence:
+`/tmp/kyubi-smoke-f7pjrrfs` and `/tmp/kyubi-smoke-s4p1hchj`.
+The laptop's deadline failure was NOT reproduced or fixed; trusted-disk host
+smoke/laptop failure logs remain necessary before either profile is merged.

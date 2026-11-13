@@ -1,0 +1,10 @@
+observe = "SELECT journal AS log_id,ordinal AS position,evidence FROM kyubi_evidence FINAL FORMAT JSON"
+readable_columns = ["sensor", "at_utc", "reading", "journal", "ordinal"]
+readable_query = "SELECT sensor,at_utc,reading,journal,ordinal FROM site_samples WHERE sensor='temperature' AND at_utc BETWEEN '2023-11-14 22:13:20' AND '2023-11-14 22:13:21' ORDER BY at_utc FORMAT JSON"
+readable_count = "SELECT count() AS rows FROM site_samples FORMAT JSON"
+
+[result_fields]
+point = "sensor"
+time = "at_utc"
+value = "reading"
+position = "ordinal"
