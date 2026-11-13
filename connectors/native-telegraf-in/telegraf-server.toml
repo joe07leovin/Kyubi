@@ -1,0 +1,10 @@
+image = "telegraf:1.32.3-alpine"
+bridge_port = 8086
+fixture_token = "public-fixture-token"
+command_seconds = 120
+ready_seconds = 30
+retry_ms = 100
+buffer_bytes = 65536
+fixture_interval_ms = 100
+fixture_batch = 1
+fixture_buffer = 128

@@ -1,0 +1,33 @@
+# Copy this folder and its connectors folder; rename this package and binary.
+[package]
+name = "native-telegraf-in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[[bin]]
+name = "native-telegraf-in"
+path = "src/main.rs"
+[dependencies]
+influxdb-line-protocol = "2.0.0"
+url = "2"
+kyubi-push-source = { path = "../kyubi-push-source" }
+kyubi-core.workspace = true
+kyubi-source-process.workspace = true
+kyubi-process.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thread"] }
+tokio-util = { workspace = true, features = ["codec"] }
+futures-util = { workspace = true, features = ["sink"] }
+[dev-dependencies]
+kyubi-push-source = { path = "../kyubi-push-source", features = ["test-support"] }
+kyubi-config.workspace = true
+kyubi-source-process = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+[lints]
+workspace = true

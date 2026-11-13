@@ -1,0 +1,12 @@
+path = "/push"
+content_type = "application/json"
+producer_body = "{\"name\":\"temperature\",\"value\":{number},\"time_ms\":{time_ms},\"quality\":1,\"extra\":\"retained\"}"
+valid_batch = "[{\"name\":\"temperature\",\"value\":21,\"time_ms\":1700000000001,\"quality\":2,\"extra\":\"retained\"},{\"name\":\"temperature\",\"value\":22,\"time_ms\":1700000000002,\"quality\":1}]"
+partial_batch = "[{\"name\":\"temperature\",\"value\":23,\"time_ms\":1700000000003,\"quality\":1},{\"name\":\"temperature\",\"value\":9,\"time_ms\":\"not-an-integer\"}]"
+accepted = 2
+partial_accepted = 1
+time_base_ms = 1700000000000
+producer_timeout_ms = 12000
+producer_interval_ms = 100
+response_bytes = 65536
+auth_scheme = "Bearer"
