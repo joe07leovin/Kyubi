@@ -1,0 +1,43 @@
+# Loopback simulator. The collector gets a fixture session in its own
+# environment, as an operator provisions one; the simulator accepts only it.
+[[case]]
+id = "native-openmaint"
+artifact = "{root}/target/debug/native-openmaint{suffix}"
+manifest_command = ["{root}/target/debug/native-openmaint{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-openmaint"]]
+prepare_commands = [["{python}", "-c", "import shutil; shutil.copyfile(r'{root}/connectors/native-openmaint/record.json',r'{work}/record.json')"]]
+simulator_command = ["{root}/target/debug/native-openmaint{suffix}", "--simulate", "127.0.0.1:{port}", "{work}/record.json", "fixture-session"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { endpoint = "{endpoint}" }
+contract_package = "native-openmaint"
+contract_test = "conformance"
+contract_artifact = "{root}/target/debug/native-openmaint-contract{suffix}"
+[case.business]
+settings = "connectors/native-openmaint/settings.json"
+collect_command = ["{python}", "-c", "import os,subprocess,sys; sys.exit(subprocess.call(sys.argv[1:], env=dict(os.environ, OPENMAINT_SESSION='fixture-session')))", "{root}/target/debug/native-openmaint{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
+record_file = "{work}/record.json"
+[[case.business.mutations]]
+label = "Rename source field"
+rename = { Description = "NewDescription" }
+expect = ["/Description: Missing", "/NewDescription: Unmapped"]
+[[case.business.mutations]]
+label = "Add unmapped field"
+set = { field_from_source = "kept without guessing" }
+expect = ["/field_from_source: Unmapped"]
+
+# A real openMAINT (the laptop demo): skipped unless KYUBI_OPENMAINT_ENDPOINT
+# (the .../services/rest/v3/ URL) and OPENMAINT_SESSION are set. Reads the
+# CorrectiveMaint workflow instances twice; nothing is changed on the server.
+[[case]]
+id = "native-openmaint-real"
+artifact = "{root}/target/debug/native-openmaint{suffix}"
+manifest_command = ["{root}/target/debug/native-openmaint{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-openmaint"]]
+prerequisite_commands = [["{python}", "-c", "import os,sys; sys.exit(0 if os.environ.get('KYUBI_OPENMAINT_ENDPOINT') and os.environ.get('OPENMAINT_SESSION') else 1)"]]
+contract_package = "native-openmaint"
+contract_test = "conformance"
+contract_artifact = "{root}/target/debug/native-openmaint-contract{suffix}"
+[case.business]
+settings = "connectors/native-openmaint/real-settings.json"
+collect_command = ["{python}", "-c", "import os,subprocess,sys; sys.exit(subprocess.call(sys.argv[1:4] + [os.environ['KYUBI_OPENMAINT_ENDPOINT']] + sys.argv[4:]))", "{root}/target/debug/native-openmaint{suffix}", "--collect", "{installed_artifact}", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
+record_file = "{work}/no-mutations.json"

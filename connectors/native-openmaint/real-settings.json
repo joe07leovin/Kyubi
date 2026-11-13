@@ -1,0 +1,1 @@
+{"scope":"laptop-openmaint-demo","instance":"corrective-maint","api_contract":"cmdbuild-4.0-rest-v3","resource":"process_instances","class_name":"CorrectiveMaint","page_size":2,"session":"env:OPENMAINT_SESSION"}

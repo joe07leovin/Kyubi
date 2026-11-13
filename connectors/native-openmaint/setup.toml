@@ -1,0 +1,20 @@
+id = "native-openmaint"
+label = "openMAINT / CMDBuild (REST v3)"
+description = "Read-only cards or workflow instances of one class; provisioned session; snapshot, not complete history"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "REST v3 endpoint"
+help = "Base URL ending in /services/rest/v3/; HTTPS, or HTTP to a numeric loopback address only"
+required = true
+max_bytes = 2048
+default = "http://127.0.0.1:0/openmaint/services/rest/v3/"
+[[fields]]
+id = "session"
+label = "Session reference"
+help = "provider:name of a session provisioned outside Kyubi (sent as CMDBuild-Authorization); never the session itself"
+required = true
+max_bytes = 4096
+default = "env:OPENMAINT_SESSION"
+[fields.kind]
+type = "reference"

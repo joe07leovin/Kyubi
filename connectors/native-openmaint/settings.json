@@ -1,0 +1,1 @@
+{"scope":"demo-plant","instance":"maint-assets","api_contract":"cmdbuild-4.0-rest-v3","resource":"cards","class_name":"DemoAsset","page_size":2,"session":"env:OPENMAINT_SESSION"}
