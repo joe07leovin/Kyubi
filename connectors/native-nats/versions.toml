@@ -1,0 +1,7 @@
+# JetStream publish acknowledgements with message headers need NATS server 2.2.0 or later.
+[[speaks]]
+label = "NATS server"
+minimum = "2.2.0"
+[[serves]]
+level = "jetstream"
+shape = "kyubi-envelope-v1"

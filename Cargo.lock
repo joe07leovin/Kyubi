@@ -2570,6 +2570,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-nats"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-sink-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+ "zeroize",
+]
+
+[[package]]
 name = "native-sparkplug-in"
 version = "0.1.0"
 dependencies = [

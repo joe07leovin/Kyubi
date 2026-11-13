@@ -1,0 +1,11 @@
+# Each envelope is one JetStream publish; a batch succeeds only after every PubAck.
+batch_records = 256
+request_bytes = 8388608
+response_bytes = 16384
+# One unconfirmed message at a time: a refusal can never let a later message
+# of the same key be stored first.
+in_flight = 1
+ack_timeout_ms = 30000
+retry_ms = 2000
+idle_ms = 100
+json_depth = 32
