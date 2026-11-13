@@ -305,7 +305,9 @@ reading the value back.
     packs) so the expert only confirms, rejects or corrects; every correction, limit and rule
     carries one plain sentence of why, with who and when, and is never deleted, only superseded.
     No separate knowledge base to fill in
-2a3a4a. Context delivered alongside the data (decided 2026-11-13: "what is the use of building
+2a3a4a. Context delivered alongside the data (moved up 2026-11-13: built right after 2a3a3d
+    and before 2a3a4; rows carry the approved mapping's version until editions exist)
+    (decided 2026-11-13: "what is the use of building
     an ontology if you can't use it"): every way out that can hold tables or documents also
     receives the confirmed context, not only the readings. One neutral, declared shape for all
     of them: assets (each with its kind), parts (which asset belongs to which), points (which
