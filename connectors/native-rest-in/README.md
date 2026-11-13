@@ -1,0 +1,30 @@
+# REST JSON polling in
+
+Read-only HTTP GET snapshots with one JSON value per explicitly declared RFC 6901
+pointer. The existing bounded HTTP read transport and strict JSON projection are
+reused; no new HTTP client, JSON parser or engine dispatch is introduced.
+
+Use an HTTPS base URL ending in `/` and a relative unescaped `resource` path.
+An explicit fixture option permits HTTP only on numeric loopback addresses. Queries,
+credentials in URLs, traversal, automatic retries and redirects are not accepted.
+Optional bearer credentials are host-resolved `env:NAME` references.
+
+`paths` is a JSON array of unique pointers, such as `["/temperature", "/pressure"]`.
+The empty pointer selects the whole document and browses as the nonempty `$` address.
+Each reading has encoding `json` and retains the selected JSON type. JSON formatting
+may be normalized by the shared projection. Set `timestamp` to the pointer to an
+integer Unix-milliseconds field if one exists; otherwise source time is unavailable.
+Missing paths, duplicate JSON keys, malformed bodies, bad timestamps, HTTP errors,
+timeouts and exceeded byte budgets are explicit failed polls, producing host-owned
+loss evidence rather than fabricated values or empty successes.
+
+One GET supplies a whole selected snapshot. Bounded Read replies drain that same
+snapshot before making the next GET, retaining its source time across pages. A
+value that does not fit a reply remains pending; it is never discarded to fit.
+StopIntake drains pending values and stops new GETs. This is a current-value source,
+not a consuming queue: it has no row offset and does not claim complete observation
+of changes between polls. No application release is announced by this GET exchange;
+operator output reports the version as not announced.
+
+Budgets live in `policy.toml`. See `docs/tutorials/adapter-native-rest-in.md` for an
+owned loopback walkthrough and the unchanged installed source/WAL/outage suite.

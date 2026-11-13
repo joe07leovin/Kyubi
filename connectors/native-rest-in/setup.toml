@@ -1,0 +1,52 @@
+id = "native-rest-in"
+label = "REST JSON polling"
+description = "Read-only bounded HTTP GET snapshots; one JSON value per declared pointer"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "API base directory"
+help = "HTTPS base URL ending in /; no credentials, query or fragment"
+required = true
+max_bytes = 4096
+default = "https://example.invalid/"
+[fields.kind]
+type = "endpoint"
+[[fields]]
+id = "resource"
+label = "Relative resource path"
+help = "Unescaped path segments within the reviewed base; no query or traversal"
+required = true
+max_bytes = 4096
+default = "snapshot"
+[[fields]]
+id = "paths"
+label = "JSON paths"
+help = "JSON array of distinct RFC 6901 pointers, for example [\"/temperature\"]"
+required = true
+max_bytes = 16384
+default = '["/value"]'
+[[fields]]
+id = "timestamp"
+label = "Source time pointer"
+help = "Optional RFC 6901 pointer to integer Unix milliseconds; absent means source time unavailable"
+required = false
+max_bytes = 4096
+default = ""
+[[fields]]
+id = "allow_loopback_http"
+label = "Permit a plaintext loopback fixture"
+help = "Only numeric loopback HTTP is permitted; remote HTTP remains refused"
+required = true
+max_bytes = 5
+default = "false"
+[fields.kind]
+type = "boolean"
+[[fields]]
+id = "token"
+label = "Bearer token reference"
+help = "Optional env:NAME reference resolved only by the host"
+required = false
+max_bytes = 16384
+default = ""
+[fields.kind]
+type = "reference"

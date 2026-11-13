@@ -1,0 +1,11 @@
+namespace = "rest-json"
+runtime_threads = 2
+timeout_ms = 5000
+document_bytes = 1048576
+header_bytes = 16384
+target_bytes = 4096
+in_flight = 1
+channels = 64
+path_depth = 32
+path_segments = 32
+poll_ms = 100

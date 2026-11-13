@@ -1,0 +1,3 @@
+[[speaks]]
+label = "HTTP JSON source"
+accepted = ["json-get-v1"]
