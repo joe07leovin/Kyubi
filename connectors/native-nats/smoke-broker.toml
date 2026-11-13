@@ -2,3 +2,11 @@ image = "nats:2.10.22"
 deadline_seconds = 60
 command_seconds = 90
 container_port = 4222
+# The stream the independent reader creates before the run (fixture data; the package
+# itself never creates a stream). Also used by the leaf case (created at the hub).
+[stream]
+name = "evidence"
+subjects = ["evidence"]
+storage = "file"
+replicas = 1
+client_name = "kyubi-smoke-consumer"

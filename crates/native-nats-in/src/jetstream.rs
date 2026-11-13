@@ -17,6 +17,24 @@ use tokio::{
 /// JetStream error code for "stream not found".
 pub const STREAM_NOT_FOUND: u64 = 10059;
 
+/// Replicas and storage of the consumer this package creates (setup data).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConsumerStorage {
+    /// Consumer replicas; 0 follows the stream's own replica count.
+    pub replicas: u64,
+    /// Keep the consumer's state in memory (true) or in files (false).
+    pub memory: bool,
+}
+
+/// Storage kind and replicas of a stream the fixture publisher creates (policy data).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamStorage<'a> {
+    /// JetStream storage kind: `file` or `memory`.
+    pub storage: &'a str,
+    /// Stream replicas.
+    pub replicas: u64,
+}
+
 /// Why the JetStream session stopped.
 #[derive(Debug)]
 pub enum Fault {
@@ -273,14 +291,15 @@ impl JetStream {
         start: Option<u64>,
         subjects: &[String],
         inactive: Duration,
+        storage: &ConsumerStorage,
     ) -> Result<String, Fault> {
         let mut config = serde_json::json!({
             "ack_policy": "none",
             "replay_policy": "instant",
             "filter_subjects": subjects,
             "inactive_threshold": u64::try_from(inactive.as_nanos()).unwrap_or(u64::MAX),
-            "num_replicas": 1,
-            "mem_storage": true,
+            "num_replicas": storage.replicas,
+            "mem_storage": storage.memory,
         });
         match start {
             Some(sequence) => {
@@ -350,12 +369,16 @@ impl JetStream {
 
     /// Create the stream capturing `subjects` (fixture publisher only; the package never
     /// creates or changes a stream). An existing stream of that name is accepted.
-    pub async fn create(&mut self, subjects: &[String]) -> Result<(), Fault> {
+    pub async fn create(
+        &mut self,
+        subjects: &[String],
+        storage: &StreamStorage<'_>,
+    ) -> Result<(), Fault> {
         let body = serde_json::json!({
             "name": self.stream,
             "subjects": subjects,
-            "storage": "file",
-            "num_replicas": 1,
+            "storage": storage.storage,
+            "num_replicas": storage.replicas,
         });
         match self
             .request(&format!("STREAM.CREATE.{}", self.stream), &body)

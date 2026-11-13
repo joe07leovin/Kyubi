@@ -224,6 +224,55 @@ async fn servers_without_jetstream_or_with_tls_are_refused() {
 }
 
 #[tokio::test]
+async fn the_client_name_is_setup_data() {
+    assert_eq!(
+        draft("127.0.0.1:4222")
+            .values
+            .get("client_name")
+            .map(String::as_str),
+        Some("kyubi")
+    );
+    for bad in ["", "line\nbreak"] {
+        let mut settings = draft("127.0.0.1:4222");
+        settings.values.insert("client_name".into(), bad.into());
+        assert!(
+            Native::default().validate(settings).await.is_err(),
+            "{bad:?}"
+        );
+    }
+    // The configured name is the one the server sees in CONNECT.
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = listener.local_addr().unwrap().to_string();
+    let server = tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let (reader, mut writer) = socket.into_split();
+        writer
+            .write_all(b"INFO {\"version\":\"2.10.22\",\"headers\":true,\"jetstream\":true,\"max_payload\":1048576}\r\n")
+            .await
+            .unwrap();
+        let mut line = String::new();
+        tokio::io::BufReader::new(reader)
+            .read_line(&mut line)
+            .await
+            .unwrap();
+        line
+    });
+    let mut settings = draft(&endpoint);
+    settings
+        .values
+        .insert("client_name".into(), "plant-7 evidence".into());
+    let _ = tokio::time::timeout(
+        Duration::from_secs(2),
+        Native::default().open(sample_log(), settings, vec![], CredentialValues::new()),
+    )
+    .await;
+    let connect = server.await.unwrap();
+    let json: serde_json::Value =
+        serde_json::from_str(connect.strip_prefix("CONNECT ").unwrap().trim()).unwrap();
+    assert_eq!(json["name"], "plant-7 evidence");
+}
+
+#[tokio::test]
 async fn behind_a_leaf_only_a_store_in_the_configured_domain_counts() {
     let log = sample_log();
     let chain = sealed_chain(&log, 3);

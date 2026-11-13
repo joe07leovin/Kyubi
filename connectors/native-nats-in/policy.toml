@@ -29,6 +29,10 @@ fixture_version = "2.10.22"
 unsupported_version = "2.9.25"
 simulator_stream = "plant"
 simulator_capture = ["plant.>"]
+# The fixture publisher (smoke cases against a real server) creates its stream like this.
+simulator_stream_storage = "file"
+simulator_stream_replicas = 1
+simulator_client_name = "kyubi-fixture-publisher"
 simulator_subjects = ["plant.line1.temperature", "plant.line1.count"]
 # Appended with the fixture subjects, so stream sequences of one subject are not contiguous.
 simulator_other_subject = "plant.line1.other"

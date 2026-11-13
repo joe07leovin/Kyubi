@@ -55,3 +55,32 @@ required = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
+[[fields]]
+id = "client_name"
+label = "Client name"
+help = "Name this connection shows in the server's connection list (CONNECT name)"
+required = true
+max_bytes = 128
+default = "kyubi-consume-in"
+[[fields]]
+id = "consumer_replicas"
+label = "Consumer replicas"
+help = "Replicas of the temporary consumer Kyubi creates on the stream; 0 follows the stream's own replica count"
+required = true
+max_bytes = 1
+default = "1"
+[fields.kind]
+type = "unsigned"
+min = 0
+max = 5
+unit = "replicas"
+[[fields]]
+id = "consumer_storage"
+label = "Consumer storage"
+help = "Where the server keeps the temporary consumer's state; it never holds messages and is removed after the session"
+required = true
+max_bytes = 16
+default = "memory"
+[fields.kind]
+type = "choice"
+options = [{value="memory",label="Memory"},{value="file",label="File"}]

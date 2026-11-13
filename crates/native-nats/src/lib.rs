@@ -204,6 +204,11 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
             "Authentication needs exactly its own references: password uses username and password, token uses token, none uses neither".into(),
         ));
     }
+    if !client::valid_client_name(value(settings, "client_name")) {
+        return Err(Error::Detail(
+            "Client name must be 1 to 128 bytes without control characters".into(),
+        ));
+    }
     layout(value(settings, kyubi_sink_layout::SETTING)).map_err(Error::Detail)?;
     Ok(())
 }
@@ -460,7 +465,7 @@ impl Native {
         let connection = greeting
             .login(
                 &auth,
-                "kyubi",
+                value(settings, "client_name"),
                 client::Limits {
                     line_bytes: policy.line_bytes.get(),
                     reply_bytes: policy.reply_bytes.get(),

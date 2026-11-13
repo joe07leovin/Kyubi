@@ -357,6 +357,62 @@ async fn settings_channels_and_missing_streams_are_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn consumer_replicas_storage_and_client_name_are_setup_data() {
+    let defaults = draft("127.0.0.1:4222", "plant");
+    let value = |name: &str| defaults.values.get(name).map(String::as_str);
+    assert_eq!(value("client_name"), Some("kyubi-consume-in"));
+    assert_eq!(value("consumer_replicas"), Some("1"));
+    assert_eq!(value("consumer_storage"), Some("memory"));
+    let data = tempfile::tempdir().unwrap();
+    let mut native = Native::new(data.path().into());
+    for (name, bad) in [
+        ("client_name", ""),
+        ("consumer_replicas", "6"),
+        ("consumer_storage", "disk"),
+    ] {
+        let mut settings = draft("127.0.0.1:4222", "plant");
+        settings.values.insert(name.into(), bad.into());
+        assert!(
+            matches!(
+                native
+                    .handle(SourceOperation::Validate { settings }, ctx())
+                    .await,
+                SourceResult::Failed {
+                    reason: SourceFailure::Configuration
+                }
+            ),
+            "{name}={bad}"
+        );
+    }
+    // The defaults reach the consumer the server is asked to create, and so do changes.
+    for (replicas, storage, memory) in [("1", "memory", true), ("3", "file", false)] {
+        let (sim, endpoint) = server(10).await;
+        sim.append(A, b"1");
+        let mut settings = draft(&endpoint, "plant");
+        settings
+            .values
+            .insert("consumer_replicas".into(), replicas.into());
+        settings
+            .values
+            .insert("consumer_storage".into(), storage.into());
+        settings
+            .values
+            .insert("client_name".into(), "plant-7 reader".into());
+        let data = tempfile::tempdir().unwrap();
+        let mut native = Native::new(data.path().into());
+        assert!(matches!(
+            open_with(&mut native, settings).await,
+            SourceResult::Opened { .. }
+        ));
+        assert_eq!(payloads(&events(&mut native, 1).await).len(), 1);
+        let config = sim.last_consumer().unwrap();
+        assert_eq!(config["num_replicas"], replicas.parse::<u64>().unwrap());
+        assert_eq!(config["mem_storage"], memory);
+        close(&mut native).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn fixture_publisher_creates_its_stream_and_keeps_appending() {
     use tokio::io::{AsyncBufReadExt, BufReader};
     let policy = native_nats_in::policy().unwrap();

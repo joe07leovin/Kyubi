@@ -65,6 +65,8 @@ Expect `PASS native-nats-server/short` and `PASS native-nats-server/deep`.
 - **Authentication**: `none`, `password` (username and password references) or
   `token` (a token reference). References look like `env:NATS_TOKEN`; the value
   itself is never written into settings.
+- **Client name**: the name this connection shows in the server's connection list
+  (default `kyubi`).
 - **Layout file** (optional): absolute path of your own layout file; empty uses
   the shipped names. See "Names the receiver sees" below.
 

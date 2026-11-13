@@ -122,6 +122,10 @@ pub fn valid_stream(stream: &str) -> bool {
         .chars()
         .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '.' | '*' | '>' | '/' | '\\'))
 }
+/// A client name for CONNECT (setup data): 1 to 128 bytes without control characters.
+pub fn valid_client_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
+}
 
 /// Login method with its resolved secrets.
 pub enum Auth {

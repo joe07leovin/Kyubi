@@ -8,7 +8,7 @@
 //! account. Also the fixture publisher for a real server (`--publish`).
 use crate::{
     Policy,
-    jetstream::{Fault, JetStream},
+    jetstream::{Fault, JetStream, StreamStorage},
 };
 use kyubi_nats_common::{
     client::{self, Auth},
@@ -44,6 +44,8 @@ struct State {
     consumers: BTreeMap<String, Consumer>,
     created: u64,
     acknowledgements: u64,
+    /// Configuration of the most recently created consumer.
+    last_consumer: Option<serde_json::Value>,
 }
 impl State {
     fn first(&self) -> u64 {
@@ -103,6 +105,7 @@ impl State {
             Some(_) => return refuse(400, 10084, "deliver policy not simulated"),
         };
         self.created += 1;
+        self.last_consumer = Some(config.clone());
         let name = format!("SIM{}", self.created);
         self.consumers.insert(
             name.clone(),
@@ -205,6 +208,7 @@ impl Simulator {
                 consumers: BTreeMap::new(),
                 created: 0,
                 acknowledgements: 0,
+                last_consumer: None,
             })),
         }
     }
@@ -248,6 +252,10 @@ impl Simulator {
     /// `$JS.ACK` messages received so far (the package must never send one).
     pub fn acknowledgements(&self) -> u64 {
         self.lock().acknowledgements
+    }
+    /// Configuration of the most recently created consumer, as the client sent it.
+    pub fn last_consumer(&self) -> Option<serde_json::Value> {
+        self.lock().last_consumer.clone()
     }
     /// Consumers that currently exist.
     pub fn consumers(&self) -> usize {
@@ -414,13 +422,19 @@ pub async fn publish(endpoint: &str, policy: &Policy, deadline: Duration) -> Res
                 .await
                 .map_err(|e| e.to_string())?;
             let connection = greeting
-                .login(&Auth::None, "kyubi-fixture-publisher", limits)
+                .login(&Auth::None, &policy.simulator_client_name, limits)
                 .await
                 .map_err(|e| e.to_string())?;
             let mut stream =
                 JetStream::new(connection, &policy.simulator_stream, Domain::local(), wait);
             stream
-                .create(&policy.simulator_capture)
+                .create(
+                    &policy.simulator_capture,
+                    &StreamStorage {
+                        storage: &policy.simulator_stream_storage,
+                        replicas: policy.simulator_stream_replicas,
+                    },
+                )
                 .await
                 .map_err(|fault| format!("{fault:?}"))?;
             Ok::<_, String>(stream)

@@ -19,6 +19,13 @@ TLS); use it on an isolated network. The server must be NATS 2.10.0 or later. Lo
 is none, username and password, or a token, always given as references such as
 `env:NATS_TOKEN`, never typed in.
 
+Kyubi reads through a temporary consumer it creates on the stream for each session
+and the server removes afterwards. Three settings describe it, with these defaults:
+**Client name** `kyubi-consume-in` (the name in the server's connection list),
+**Consumer replicas** `1` (0 follows the stream's own replica count; at most 5) and
+**Consumer storage** `memory` (or `file`). The stream itself is never created or
+changed.
+
 **It may repeat after a crash, it never skips.** Kyubi remembers the last message it
 handed on only when it asks for the next ones. After a restart it continues from that
 point, so a few messages may be read a second time; a repeat is the very same stream

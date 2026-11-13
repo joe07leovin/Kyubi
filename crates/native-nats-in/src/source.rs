@@ -2,7 +2,7 @@
 //! position, discovery and loss reporting.
 use crate::{
     Policy,
-    jetstream::{Delivery, Event, Fault, JetStream},
+    jetstream::{ConsumerStorage, Delivery, Event, Fault, JetStream},
 };
 use async_trait::async_trait;
 use kyubi_core::{
@@ -49,6 +49,8 @@ struct Settings {
     stream: String,
     domain: Domain,
     authentication: String,
+    client_name: String,
+    consumer: ConsumerStorage,
 }
 fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
     crate::declaration()
@@ -62,14 +64,27 @@ fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
         || stream.is_empty()
         || !client::valid_stream(stream)
         || !Auth::consistent(value("authentication"), |key| !value(key).is_empty())
+        || !client::valid_client_name(value("client_name"))
     {
         return Err(SourceFailure::Configuration);
     }
+    let consumer = ConsumerStorage {
+        replicas: value("consumer_replicas")
+            .parse()
+            .map_err(|_| SourceFailure::Configuration)?,
+        memory: match value("consumer_storage") {
+            "memory" => true,
+            "file" => false,
+            _ => return Err(SourceFailure::Configuration),
+        },
+    };
     Ok(Settings {
         endpoint: value("endpoint").into(),
         stream: stream.into(),
         domain,
         authentication: value("authentication").into(),
+        client_name: value("client_name").into(),
+        consumer,
     })
 }
 fn admit_channels(policy: &Policy, channels: &[WireChannel]) -> Result<(), SourceFailure> {
@@ -228,7 +243,7 @@ impl Active {
         let connection = greeting
             .login(
                 &auth,
-                "kyubi-consume-in",
+                &self.settings.client_name,
                 client::Limits {
                     line_bytes: self.policy.line_bytes.get(),
                     reply_bytes: self.policy.message_bytes.get(),
@@ -275,7 +290,7 @@ impl Active {
         }
         let name = link
             .stream
-            .consumer(self.next, &self.subjects, inactive)
+            .consumer(self.next, &self.subjects, inactive, &self.settings.consumer)
             .await?;
         link.consumer = Some(name);
         link.pull = None;

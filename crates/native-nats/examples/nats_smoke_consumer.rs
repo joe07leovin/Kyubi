@@ -1,6 +1,7 @@
 //! Development-only independent JetStream reader for the Docker smoke case; never installed.
-//! Creates the `evidence` stream, prints READY, then reads stored messages in stream
-//! order through the JetStream API and writes one receipt line per stored envelope.
+//! Creates the stream described in `[stream]` of smoke-broker.toml (name, subjects,
+//! storage kind, replicas, client name), prints READY, then reads stored messages in
+//! stream order through the JetStream API and writes one receipt line per stored envelope.
 //! An optional JetStream domain addresses a stream in that domain (for example the hub
 //! of a leaf node pair); empty or absent is the connected server's own JetStream.
 use kyubi_nats_common::domain::Domain;
@@ -10,8 +11,27 @@ use std::{
     time::{Duration, Instant},
 };
 
-const STREAM: &str = "evidence";
 type Failure = Box<dyn std::error::Error>;
+
+/// The fixture stream, as smoke-broker.toml describes it.
+#[derive(serde::Deserialize)]
+struct Stream {
+    name: String,
+    subjects: Vec<String>,
+    storage: String,
+    replicas: u64,
+    client_name: String,
+}
+#[derive(serde::Deserialize)]
+struct Fixture {
+    stream: Stream,
+}
+fn fixture() -> Result<Stream, Failure> {
+    Ok(toml::from_str::<Fixture>(include_str!(
+        "../../../connectors/native-nats/smoke-broker.toml"
+    ))?
+    .stream)
+}
 
 struct Client {
     reader: BufReader<TcpStream>,
@@ -19,7 +39,7 @@ struct Client {
     next: u64,
 }
 impl Client {
-    fn connect(address: &str) -> Result<Self, Failure> {
+    fn connect(address: &str, name: &str) -> Result<Self, Failure> {
         let socket = TcpStream::connect(address)?;
         socket.set_read_timeout(Some(Duration::from_secs(10)))?;
         let mut client = Self {
@@ -31,8 +51,17 @@ impl Client {
         if !info.starts_with("INFO ") {
             return Err("not a NATS server".into());
         }
-        client.writer.write_all(
-            b"CONNECT {\"verbose\":false,\"pedantic\":false,\"headers\":true,\"no_responders\":true,\"protocol\":1,\"name\":\"kyubi-smoke-consumer\"}\r\nSUB _INBOX.kyubi-smoke.* 1\r\nPING\r\n",
+        let connect = serde_json::json!({
+            "verbose": false,
+            "pedantic": false,
+            "headers": true,
+            "no_responders": true,
+            "protocol": 1,
+            "name": name,
+        });
+        write!(
+            client.writer,
+            "CONNECT {connect}\r\nSUB _INBOX.kyubi-smoke.* 1\r\nPING\r\n"
         )?;
         while client.line()? != "PONG" {}
         Ok(client)
@@ -115,14 +144,20 @@ fn main() -> Result<(), Failure> {
     };
     let domain = Domain::parse(domain).ok_or("invalid JetStream domain")?;
     let deadline = Instant::now() + Duration::from_secs(deadline.parse()?);
+    let stream = fixture()?;
+    let config = serde_json::json!({
+        "name": stream.name,
+        "subjects": stream.subjects,
+        "storage": stream.storage,
+        "num_replicas": stream.replicas,
+    })
+    .to_string();
     // The container needs a moment before it accepts clients and JetStream answers.
     let mut client = loop {
-        let attempt = Client::connect(address).and_then(|mut client| {
+        let attempt = Client::connect(address, &stream.client_name).and_then(|mut client| {
             let created = client.request(
-                &domain.api(&format!("STREAM.CREATE.{STREAM}")),
-                &format!(
-                    "{{\"name\":\"{STREAM}\",\"subjects\":[\"{STREAM}\"],\"storage\":\"file\",\"num_replicas\":1}}"
-                ),
+                &domain.api(&format!("STREAM.CREATE.{}", stream.name)),
+                &config,
             )?;
             let reply: serde_json::Value = serde_json::from_slice(&created)?;
             // 10058: the stream already exists with this name.
@@ -146,7 +181,7 @@ fn main() -> Result<(), Failure> {
     let mut sequence = 1_u64;
     loop {
         let reply = client.request(
-            &domain.api(&format!("STREAM.MSG.GET.{STREAM}")),
+            &domain.api(&format!("STREAM.MSG.GET.{}", stream.name)),
             &format!("{{\"seq\":{sequence}}}"),
         )?;
         let reply: serde_json::Value = serde_json::from_slice(&reply)?;

@@ -52,6 +52,12 @@ pub struct Policy {
     pub unsupported_version: String,
     /// Name of the simulated stream.
     pub simulator_stream: String,
+    /// Storage kind (`file` or `memory`) of the stream the fixture publisher creates.
+    pub simulator_stream_storage: String,
+    /// Replicas of the stream the fixture publisher creates.
+    pub simulator_stream_replicas: u64,
+    /// CONNECT name of the fixture publisher.
+    pub simulator_client_name: String,
     /// Subject patterns the simulated stream captures.
     pub simulator_capture: Vec<String>,
     /// Subjects the simulator appends a counter to.

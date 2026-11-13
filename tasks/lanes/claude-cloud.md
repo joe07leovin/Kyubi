@@ -215,6 +215,16 @@ Coupling audit fixes (messaging-and-business.md, coupling audit 2026-11-13, item
    a shared `kyubi-kafka-wire` crate and add Produce plus InitProducerId there so the destination
    can leave rdkafka. Recommendation: the first once TLS/SASL/compression are needed in, the
    second only if the C build stays a problem.
+7. Item 8, NATS names and storage as data: the CONNECT client name is a setup field in both NATS
+   packages (out: `client_name`, default `kyubi`; in: default `kyubi-consume-in`), checked by
+   kyubi-nats-common `valid_client_name`. NATS in's consumer replicas and storage kind are setup
+   fields (`consumer_replicas` 0..5, default 1; `consumer_storage` memory|file, default memory);
+   the simulator records the consumer configuration it was asked for and a test checks both the
+   defaults and changed values reach it. The packages never create a stream; the two fixtures
+   that do now read it from data: the out smoke reader from `[stream]` in
+   connectors/native-nats/smoke-broker.toml (name, subjects, storage file, replicas 1, client
+   name), the in fixture publisher from policy.toml (`simulator_stream_storage`,
+   `simulator_stream_replicas`, `simulator_client_name`). All values equal the previous ones.
 Also removed: two uncompiled byte copies (native-nats/src/wire.rs, native-rabbitmq/src/amqp.rs)
 that the batch 2 rebuild had left behind after their code moved to the shared crates.
 Could not run here: every Docker smoke case (no Docker); nothing against a real MongoDB, NATS,
