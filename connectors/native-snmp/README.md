@@ -1,0 +1,17 @@
+# SNMP counters
+
+Like a meter reader checking numbered counters, this source reads without changing device state.
+
+Clean-room implementation follows RFC 3416 (GET, GETNEXT and response PDUs), RFC 2578 SMI types and X.690 BER. No vendor SDK or protocol-library source was copied.
+
+SNMP v2c only. GET and GETNEXT, bounded subtree Browse, signed integers, unsigned counters, octet strings and OIDs. Exception values, wrong request IDs and error-status fail the poll. Community is an env:NAME credential reference, never a literal setup secret.
+
+SNMPv3/authPriv, SET, traps, informs, bulk operations and MIB-name resolution are not implemented.
+
+Counters and TimeTicks retain their native numeric type in JSON; TimeTicks is uptime, not an epoch clock. No source timestamp or quality is fabricated.
+
+Limits are explicit in policy.toml: frame size, timeout, channel count and pending queue. Exceeding a bound is an error/loss, not successful truncation. Failed polling is surfaced to the host; event-session loss is reported. Setup and versions are package documents. Endpoint configuration must identify a trusted read-only peer.
+
+The second smoke case uses a digest-pinned snmpd image; both native reads and Browse were checked against it.
+
+See [the tutorial](../../docs/tutorials/adapter-native-snmp.md) for the independent simulator probe. smoke.toml also wires the package into the host smoke runner. The installed shared source contract test stays enabled; an overlay WAL filesystem is correctly refused.

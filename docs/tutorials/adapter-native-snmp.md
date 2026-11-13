@@ -1,0 +1,26 @@
+# SNMP counters
+
+Like a meter reader checking numbered counters, this source collects values without controlling the equipment. SNMP v2c only. GET and GETNEXT, bounded subtree Browse, signed integers, unsigned counters, octet strings and OIDs. Exception values, wrong request IDs and error-status fail the poll. Community is an env:NAME credential reference, never a literal setup secret.
+
+From the repository root, with the pinned Rust toolchain and Python 3.11 or later:
+
+```sh
+export CARGO_INCREMENTAL=0
+export KYUBI_TEST_PLUGIN_PYTHON="$(command -v python3)"
+cargo build --locked -p native-snmp
+python3 crates/kyubi-plant-source/tests/probe.py connectors/native-snmp/smoke.toml
+```
+
+The probe starts and owns an independent loopback peer, opens the native process, browses and reads the selected points, then injects a corrupt reply or event gap. It prints:
+
+```text
+PASS: real protocol reads, Browse, peer evidence, original clocks/flags and explicit loss
+```
+
+An unexpected response, missing loss report or wrong point set fails the command with an assertion. Against a disconnected real endpoint, opening or polling reports failure rather than invented data. Stop collection before changing endpoints.
+
+Counters and TimeTicks retain their native numeric type in JSON; TimeTicks is uptime, not an epoch clock. No source timestamp or quality is fabricated.
+
+SNMPv3/authPriv, SET, traps, informs, bulk operations and MIB-name resolution are not implemented.
+
+The second smoke case uses a digest-pinned snmpd image; both native reads and Browse were checked against it. See the connector README and smoke.toml for the declared limits and host smoke cases.
