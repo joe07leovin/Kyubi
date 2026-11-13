@@ -314,3 +314,21 @@ and deep, including the outage step (silence reported as one loss, then recovere
 tutorial probes pass. No engine edits; package files read the run-time way. One fix by the
 reviewer: the real-Telegraf fixture removes its own earlier container before starting again,
 so it survives the restart the outage step makes.
+
+## Laptop re-check 2026-11-13 22:30, `adapters/open-databases-out` 1cfabbb: NOT merged yet
+Passes: merges cleanly onto main; format, lint, guard; all tests (after a fix to main's shared
+test helper, e2be95e: an upgrade candidate now carries the package's data files, the fault the
+builder reported); all nine loopback smoke cases, short and deep.
+Real servers in Docker, one at a time: TimescaleDB PASS, MariaDB PASS, PostgreSQL PASS, MySQL
+short PASS (deep was interrupted). The laptop ran out of memory twice during these runs, so
+InfluxDB and SQL Server have not run and MySQL deep is unconfirmed.
+Fails, for the builder:
+1. QuestDB 8.2.2 real server: `native-questdb-server: down: delivery confirmation deadline
+   exceeded`, short and deep, three runs, also with Docker's memory reset and with
+   `verify_wait_ms` raised from 3000 to 10000. The loopback case passes. The package writes
+   and then cannot read its own write back; look at how a write to a WAL table becomes
+   visible to the verify query, on the real server, not the stand-in.
+2. ClickHouse real server: "deadline elapsed", short and deep, one run only (memory was tight;
+   cause not read). Reproduce before changing anything.
+Plan: merge the branch without the QuestDB folder once InfluxDB, SQL Server and ClickHouse
+have a clean run; QuestDB returns when item 1 is fixed.
