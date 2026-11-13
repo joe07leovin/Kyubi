@@ -1,0 +1,11 @@
+# What the OPC UA write package can write and how the gateway reads it back:
+# native Int16 values, confirmed by a newer reading from the normal OPC UA source.
+namespace = "opcua"
+encodings = ["i16be"]
+minimum = -32768
+maximum = 32767
+deadline_min_ms = 1
+deadline_max_ms = 30000
+readback = "normal_source"
+frame_bytes = 65536
+settings_owner = "kyubi-opcua-write-native"

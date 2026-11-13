@@ -22,8 +22,10 @@ impl WriteDriver for FakeDriver {
 }
 #[tokio::test]
 async fn interchangeable_drivers_have_independent_failures_and_receive_no_coordinator() {
-    let operation =
-        NativeWrite::from_request(&f::request("id"), WriteTimeout::from_millis(500).unwrap());
+    let operation = NativeWrite::from_request(
+        &f::request("id"),
+        WriteTimeout::within(500, 30_000).unwrap(),
+    );
     let mut failing = FakeDriver {
         device: f::target().device,
         adapter: f::target().adapter,
@@ -32,7 +34,7 @@ async fn interchangeable_drivers_have_independent_failures_and_receive_no_coordi
     };
     let mut other_target = f::target();
     other_target.device = DeviceId::new("healthy-device").unwrap();
-    other_target.adapter = "modbus".into();
+    other_target.adapter = "fixture-b".into();
     let request = kyubi_core::command::CommandRequest::new(
         kyubi_core::command::CommandId::new("other").unwrap(),
         other_target.clone(),
@@ -41,10 +43,10 @@ async fn interchangeable_drivers_have_independent_failures_and_receive_no_coordi
     )
     .unwrap();
     let other_operation =
-        NativeWrite::from_request(&request, WriteTimeout::from_millis(500).unwrap());
+        NativeWrite::from_request(&request, WriteTimeout::within(500, 30_000).unwrap());
     let mut healthy = FakeDriver {
         device: other_target.device,
-        adapter: "modbus".into(),
+        adapter: "fixture-b".into(),
         outcome: WriteOutcome::Accepted(NativeStatus::new(0)),
         calls: 0,
     };
@@ -65,10 +67,10 @@ async fn interchangeable_drivers_have_independent_failures_and_receive_no_coordi
 #[tokio::test]
 async fn a_driver_rejects_foreign_targets_without_a_native_attempt() {
     let operation =
-        NativeWrite::from_request(&f::request("id"), WriteTimeout::from_millis(1).unwrap());
+        NativeWrite::from_request(&f::request("id"), WriteTimeout::within(1, 30_000).unwrap());
     let mut driver = FakeDriver {
         device: DeviceId::new("other-device").unwrap(),
-        adapter: "modbus".into(),
+        adapter: "fixture-b".into(),
         outcome: WriteOutcome::Accepted(NativeStatus::new(0)),
         calls: 0,
     };
@@ -77,6 +79,6 @@ async fn a_driver_rejects_foreign_targets_without_a_native_attempt() {
         WriteOutcome::NotSent(NotSentReason::UnsupportedTarget)
     );
     assert_eq!(driver.calls, 0);
-    assert!(WriteTimeout::from_millis(0).is_none());
-    assert!(WriteTimeout::from_millis(30_001).is_none());
+    assert!(WriteTimeout::within(0, 30_000).is_none());
+    assert!(WriteTimeout::within(30_001, 30_000).is_none());
 }

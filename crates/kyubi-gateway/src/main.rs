@@ -1,15 +1,14 @@
-//! Opt-in local simulator command gateway. The read process remains read-only.
-mod config;
-mod observation;
-mod runtime;
-mod wire;
+//! Gateway composition root: the one place that chooses the intake transport.
+//! The library it composes knows no transport or device protocol.
 use clap::Parser;
-use kyubi_core::{Alarm, AlarmSink, TimestampMs};
+use kyubi_core::BoxFuture;
+use kyubi_gateway::intake::{Delivery, Intake, IntakeError, Results, Unavailable};
+use std::sync::Arc;
 #[derive(Parser)]
 struct Args {
     #[arg(long)]
     config: std::path::PathBuf,
-    /// Print policy and targets without opening the write log or any device.
+    /// Print policy, approved writers and targets without opening the write log or any device.
     #[arg(long)]
     describe: bool,
     /// Existing workspace settings.db, edited by Kyubi F1 or reviewed settings files.
@@ -22,19 +21,52 @@ struct Args {
     #[arg(long, requires = "workspace_config")]
     workspace_store: Option<std::path::PathBuf>,
 }
-struct Alarms;
-impl AlarmSink for Alarms {
-    fn raise(&self, alarm: Alarm) {
-        eprintln!("audit alarm: {alarm:?}");
+/// Broker intake: the actor comes from the ACL-bound topic, never the payload.
+struct BrokerIntake {
+    inner: kyubi_command_mqtt::CommandMqtt,
+    root: String,
+    edge: String,
+}
+impl Intake for BrokerIntake {
+    fn next(&mut self) -> BoxFuture<'_, Result<Option<Delivery>, IntakeError>> {
+        Box::pin(async move {
+            let Some(delivery) = self
+                .inner
+                .next()
+                .await
+                .map_err(|_| IntakeError::Unavailable)?
+            else {
+                return Ok(None);
+            };
+            let parts: Vec<_> = delivery.topic.split('/').collect();
+            let [root, edge, actor, action] = parts.as_slice() else {
+                return Err(IntakeError::Contract);
+            };
+            if *root != self.root || *edge != self.edge {
+                return Err(IntakeError::Contract);
+            }
+            Ok(Some(Delivery {
+                actor: (*actor).to_owned(),
+                action: (*action).to_owned(),
+                retained: delivery.retained,
+                payload: delivery.payload,
+            }))
+        })
     }
 }
-fn now() -> TimestampMs {
-    TimestampMs::new(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-            .unwrap_or(i64::MIN),
-    )
+struct BrokerResults {
+    sender: kyubi_command_mqtt::ResultSender,
+    edge: String,
+}
+impl Results for BrokerResults {
+    fn send<'a>(&'a self, actor: &'a str, body: Vec<u8>) -> BoxFuture<'a, Result<(), Unavailable>> {
+        Box::pin(async move {
+            self.sender
+                .send(&self.edge, actor, body)
+                .await
+                .map_err(|_| Unavailable)
+        })
+    }
 }
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -47,7 +79,7 @@ async fn main() -> anyhow::Result<()> {
         None => kyubi_config::bootstrap_policy()?,
     };
     let credentials = kyubi_security::credentials::Resolver::environment();
-    let mut config = config::Config::load(&args.config, &policy)?;
+    let mut config = kyubi_gateway::config::Config::load(&args.config, &policy).await?;
     use kyubi_core::credentials::CredentialProvider as _;
     credentials.validate(&config.username)?;
     credentials.validate(&config.password)?;
@@ -55,20 +87,49 @@ async fn main() -> anyhow::Result<()> {
         args.workspace_config.as_deref(),
         args.workspace_store.as_deref(),
     ) {
-        config.select_workspace(configuration, store, &policy)?;
+        config
+            .select_workspace(configuration, store, &policy)
+            .await?;
     }
     if args.describe {
-        let mut description = serde_json::json!({"policyDigest": config.digest()?.to_string(),
-            "targets": config.points.iter().map(|p| &p.alias).collect::<Vec<_>>()});
-        if let Some(resolved) = &config.resolved_operating {
-            description["operatingPolicy"] = serde_json::to_value(resolved)?;
-        }
-        println!("{description}");
+        println!("{}", config.describe()?);
         return Ok(());
     }
-    runtime::run(config, policy, &credentials).await
+    policy.validate()?;
+    let (username, password) = config.credentials(
+        &credentials,
+        policy
+            .runtime
+            .runtime_input_max_bytes
+            .min(std::num::NonZeroUsize::from(std::num::NonZeroU16::MAX)),
+    )?;
+    let layout = config.layout()?.clone();
+    let mqtt = kyubi_command_mqtt::CommandMqtt::local(
+        &config.broker_host,
+        config.broker_port,
+        &format!("{}{}", config.edge, layout.intake.client_suffix),
+        username.expose(),
+        password.expose(),
+        &config.edge,
+    )
+    .await?;
+    let results = Arc::new(BrokerResults {
+        sender: mqtt.sender(),
+        edge: config.edge.clone(),
+    });
+    let intake = Box::new(BrokerIntake {
+        inner: mqtt,
+        root: layout.intake.command_root,
+        edge: config.edge.clone(),
+    });
+    let drivers = Arc::new(kyubi_gateway::runtime::PackageDrivers::new(&config)?);
+    kyubi_gateway::runtime::run(
+        config,
+        policy,
+        intake,
+        results,
+        drivers,
+        Box::pin(kyubi_gateway::runtime::shutdown_signal()),
+    )
+    .await
 }
-
-#[cfg(test)]
-#[path = "../../../testdata/credential_provider.rs"]
-mod credential_tests;

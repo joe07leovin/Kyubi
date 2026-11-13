@@ -20,5 +20,3 @@ tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync
 [lints]
 workspace = true
 
-[package.metadata.kyubi]
-pending = "WANT #4"

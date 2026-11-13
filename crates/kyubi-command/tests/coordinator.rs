@@ -11,7 +11,7 @@ use kyubi_wal::testing::{Fault, FaultyStorage};
 use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
 use std::sync::Arc;
 fn limits() -> LedgerLimits {
-    LedgerLimits::new(20).unwrap()
+    LedgerLimits::within(20, 10_000).unwrap()
 }
 fn gateway() -> ActorId {
     ActorId::new("gateway").unwrap()
@@ -129,7 +129,7 @@ async fn conflicting_id_or_one_refusal_does_not_mutate_another_command() {
 async fn capacity_refuses_new_ids_without_evicting_existing_decisions() {
     let mut coordinator = CommandCoordinator::open(
         InMemoryLogStore::new(f::log()),
-        LedgerLimits::new(1).unwrap(),
+        LedgerLimits::within(1, 10_000).unwrap(),
     )
     .await
     .unwrap();
@@ -150,8 +150,8 @@ async fn capacity_refuses_new_ids_without_evicting_existing_decisions() {
             .lookup(&CommandId::new("two").unwrap())
             .is_none()
     );
-    assert!(LedgerLimits::new(0).is_none());
-    assert!(LedgerLimits::new(10_001).is_none());
+    assert!(LedgerLimits::within(0, 10_000).is_none());
+    assert!(LedgerLimits::within(10_001, 10_000).is_none());
 }
 #[tokio::test]
 async fn replay_checks_lifecycle_not_only_hashes() {
@@ -259,7 +259,7 @@ async fn replay_refuses_over_capacity_history_instead_of_forgetting_old_ids() {
     let mut store = InMemoryLogStore::new(f::log());
     store.append(f::records()).await.unwrap();
     assert!(matches!(
-        CommandCoordinator::open(store, LedgerLimits::new(1).unwrap()).await,
+        CommandCoordinator::open(store, LedgerLimits::within(1, 10_000).unwrap()).await,
         Err(CoordinatorError::Capacity)
     ));
 }

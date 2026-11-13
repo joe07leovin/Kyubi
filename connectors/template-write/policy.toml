@@ -1,0 +1,5 @@
+# Replace fixture budgets with measured requirements; keep bounded I/O.
+runtime_threads = 2
+line_bytes = 256
+connect_timeout_ms = 2000
+initial_value = 0

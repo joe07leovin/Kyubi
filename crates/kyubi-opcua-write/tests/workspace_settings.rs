@@ -1,157 +1,57 @@
-//! Normal read-only gateway entry point over disposable configuration and policy state.
+//! Reviewed OPC UA driver settings reach the gateway through the package's own
+//! settings owner: the gateway pins them, binds them into its digest and never
+//! interprets them.
 #![allow(clippy::unwrap_used)]
-use kyubi_core::{ActorId, TimestampMs, configuration::*};
-use std::{
-    num::NonZeroUsize,
-    path::Path,
-    process::{Command, Output},
+use kyubi_config::workspace_snapshot::{bundles_dir, digest, revision_digest};
+use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
+use kyubi_core::{
+    ActorId, ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Provenance, Record,
+    TimestampMs,
 };
+use kyubi_opcua_common::write_settings::WriteSettingsOwner;
+use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
+use std::sync::Arc;
 
-fn describe(config: &Path, database: Option<&Path>) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_kyubi-gateway"));
-    command.arg("--config").arg(config).arg("--describe");
-    if let Some(path) = database {
-        command.arg("--settings-database").arg(path);
-    }
-    command.output().unwrap()
+struct Quiet;
+impl kyubi_core::AlarmSink for Quiet {
+    fn raise(&self, _: kyubi_core::Alarm) {}
 }
-fn fixture(root: &Path) -> Vec<u8> {
-    toml::to_string(&serde_json::json!({
+
+#[tokio::test]
+async fn reviewed_workspace_settings_are_pinned_into_the_policy_digest() {
+    let dir = tempfile::tempdir().unwrap();
+    let install = dir.path().join("install");
+    std::fs::create_dir_all(&install).unwrap();
+    let installed = kyubi_gateway::conformance::install_native(
+        &install,
+        std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-opcua-write")),
+        kyubi_opcua_write::manifest,
+    )
+    .unwrap();
+    let gateway = dir.path().join("gateway.toml");
+    let document = serde_json::json!({
         "edge": "input-check",
-        "write_dir": root.join("write"), "raw_dir": root.join("raw"),
-        "pki_dir": root.join("pki"), "kill_switch": root.join("kill"),
-        "acknowledge_insecure_simulator": true,
-        "broker_host": "127.0.0.1", "broker_port": 1883,
-        "gateway_user": "gateway", "username": "env:KYUBI_DISPOSABLE_USERNAME", "password": "env:KYUBI_DISPOSABLE_PASSWORD",
+        "write_dir": dir.path().join("write"), "raw_dir": dir.path().join("raw"),
+        "data_dir": dir.path().join("data"), "packages_dir": installed.state,
+        "kill_switch": dir.path().join("kill"), "acknowledge_insecure_simulator": true,
+        "broker_host": "127.0.0.1", "broker_port": 1883, "gateway_user": "gateway",
+        "username": "env:KYUBI_DISPOSABLE_USERNAME", "password": "env:KYUBI_DISPOSABLE_PASSWORD",
         "requesters": ["requester"], "approvers": ["approver"],
+        "writers": [{"package": installed.package.manifest.id, "digest": installed.package.digest}],
         "points": [{
-            "alias": "point", "device": "opc-plc",
+            "alias": "point", "package": installed.package.manifest.id, "device": "plc",
             "endpoint": "opc.tcp://127.0.0.1:50000",
-            "address": "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scalar_Static_Int16",
+            "address": "nsu=urn:kyubi:fixture;s=Scalar_Static_Int16",
             "minimum": -100, "maximum": 100, "max_step": 10,
             "ttl_ms": 1000, "observation_age_ms": 1000,
             "write_timeout_ms": 1000, "confirmation_timeout_ms": 1000
         }]
-    }))
-    .unwrap()
-    .into_bytes()
-}
-#[test]
-fn describe_consumes_reviewed_byte_budget_and_preserves_digest_after_reopen() {
-    let dir = tempfile::tempdir().unwrap();
-    let config = dir.path().join("gateway.toml");
-    let bytes = fixture(dir.path());
-    std::fs::write(&config, &bytes).unwrap();
-    let old = describe(&config, None);
-    assert!(
-        old.status.success(),
-        "{}",
-        String::from_utf8_lossy(&old.stderr)
-    );
-    let path = dir.path().join("settings.db");
-    let mut policy = kyubi_config::bootstrap_policy().unwrap();
-    policy.runtime.runtime_input_max_bytes = NonZeroUsize::new(bytes.len() - 1).unwrap();
-    let mut store = kyubi_config::Database::open(&path, policy, TimestampMs::new(1)).unwrap();
-    let initial = store.snapshot().unwrap();
-    drop(store);
-    let refused = describe(&config, Some(&path));
-    assert!(!refused.status.success());
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("byte budget"));
-    policy.runtime.runtime_input_max_bytes = NonZeroUsize::new(bytes.len()).unwrap();
-    store = kyubi_config::Database::open(&path, policy, TimestampMs::new(2)).unwrap();
-    let updated = store
-        .update(
-            initial.revision,
-            policy,
-            ActorId::new("input-check").unwrap(),
-            TimestampMs::new(2),
-        )
-        .unwrap();
-    assert_eq!(
-        store.update(
-            initial.revision,
-            policy,
-            ActorId::new("stale-editor").unwrap(),
-            TimestampMs::new(3)
-        ),
-        Err(ConfigurationError::Stale)
-    );
-    drop(store);
-    let admitted = describe(&config, Some(&path));
-    assert!(
-        admitted.status.success(),
-        "{}",
-        String::from_utf8_lossy(&admitted.stderr)
-    );
-    assert_eq!(admitted.stdout, old.stdout);
-    assert_eq!(std::fs::read(&config).unwrap(), bytes);
-    assert_eq!(
-        kyubi_config::Database::read(&path)
-            .unwrap()
-            .snapshot()
-            .unwrap(),
-        updated
-    );
-    for effect in ["write", "raw", "pki", "kill"] {
-        assert!(!dir.path().join(effect).exists());
-    }
-}
-#[test]
-fn describe_rejects_selected_missing_or_corrupt_store_instead_of_using_defaults() {
-    let dir = tempfile::tempdir().unwrap();
-    let config = dir.path().join("gateway.toml");
-    std::fs::write(&config, fixture(dir.path())).unwrap();
-    let database = dir.path().join("settings.db");
-    assert!(!describe(&config, Some(&database)).status.success());
-    assert!(!database.exists());
-    let corrupt = b"disposable invalid database";
-    std::fs::write(&database, corrupt).unwrap();
-    assert!(!describe(&config, Some(&database)).status.success());
-    assert_eq!(std::fs::read(&database).unwrap(), corrupt);
-    assert!(!dir.path().join("write").exists());
-}
-#[test]
-fn describe_never_echoes_invalid_input_and_rejects_nonregular_missing_or_non_utf8() {
-    let dir = tempfile::tempdir().unwrap();
-    let config = dir.path().join("invalid.toml");
-    for bytes in [
-        b"edge = 'redaction-canary'\nedge = 'redaction-canary'\n".as_slice(),
-        b"edge = ['redaction-canary']\n",
-        b"\xff\xfegateway-canary",
-    ] {
-        std::fs::write(&config, bytes).unwrap();
-        let result = describe(&config, None);
-        assert!(!result.status.success());
-        let message = String::from_utf8_lossy(&result.stderr);
-        assert!(!message.contains("canary"), "{message}");
-        assert!(!message.contains("edge ="), "{message}");
-        assert_eq!(std::fs::read(&config).unwrap(), bytes);
-    }
-    assert!(!describe(dir.path(), None).status.success());
-    assert!(
-        !describe(&dir.path().join("missing.toml"), None)
-            .status
-            .success()
-    );
-}
-
-#[tokio::test]
-async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_policy() {
-    use kyubi_config::workspace_snapshot::{bundles_dir, digest, revision_digest};
-    use kyubi_core::connection_setup::ConfigurationSettingsOwner as _;
-    use kyubi_core::{ApprovedBy, EdgeId, LogId, LogStore as _, MappingChange, Provenance, Record};
-    use kyubi_opcua_common::write_settings::WriteSettingsOwner;
-    use kyubi_wal::{LogMode, Sealing, WalConfig, WalWriter};
-    use std::sync::Arc;
-    struct Quiet;
-    impl kyubi_core::AlarmSink for Quiet {
-        fn raise(&self, _: kyubi_core::Alarm) {}
-    }
-    let dir = tempfile::tempdir().unwrap();
-    let gateway = dir.path().join("gateway.toml");
-    std::fs::write(&gateway, fixture(dir.path())).unwrap();
-    let before = describe(&gateway, None);
-    assert!(before.status.success());
+    });
+    std::fs::write(&gateway, toml::to_string(&document).unwrap()).unwrap();
+    let policy = kyubi_config::bootstrap_policy().unwrap();
+    let load = || kyubi_gateway::config::Config::load(&gateway, &policy);
+    let before = load().await.unwrap().describe().unwrap();
+    assert!(before.get("operatingPolicy").is_none());
     let base = dir.path().join("channels.toml");
     let base_bytes = b"[edge]\nid='input-check'\n";
     std::fs::write(&base, base_bytes).unwrap();
@@ -165,7 +65,7 @@ async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_poli
     draft
         .values
         .insert("sdk_max_incoming_chunk_size".into(), "24576".into());
-    let collection=serde_json::to_vec(&serde_json::json!({"version":1,"config_digest":digest(base_bytes),"devices":[],"component_settings":[draft]})).unwrap();
+    let collection = serde_json::to_vec(&serde_json::json!({"version":1,"config_digest":digest(base_bytes),"devices":[],"component_settings":[draft]})).unwrap();
     let mapping = b"mapping fixture";
     std::fs::write(folder.join("mapping.csv"), mapping).unwrap();
     std::fs::write(folder.join("collection.json"), &collection).unwrap();
@@ -198,61 +98,30 @@ async fn describe_pins_a_verified_workspace_and_exposes_its_captured_driver_poli
         .await
         .unwrap();
     writer.close().await.unwrap();
-    let selected = || {
-        Command::new(env!("CARGO_BIN_EXE_kyubi-gateway"))
-            .arg("--config")
-            .arg(&gateway)
-            .arg("--workspace-config")
-            .arg(&base)
-            .arg("--workspace-store")
-            .arg(&store)
-            .arg("--describe")
-            .output()
-            .unwrap()
+    let selected = || async {
+        let mut config = load().await?;
+        config.select_workspace(&base, &store, &policy).await?;
+        config.describe()
     };
-    let active = selected();
-    assert!(
-        active.status.success(),
-        "{}",
-        String::from_utf8_lossy(&active.stderr)
-    );
-    let description: serde_json::Value = serde_json::from_slice(&active.stdout).unwrap();
-    assert_eq!(
-        description["operatingPolicy"]["settings"]["disconnect_timeout_ms"],
-        7
-    );
-    assert_eq!(
-        description["operatingPolicy"]["settings"]["sdk"]["max_incoming_chunk_size"],
-        24576
-    );
-    assert_eq!(description["operatingPolicy"]["revision"], revision);
-    assert_ne!(
-        description["policyDigest"],
-        serde_json::from_slice::<serde_json::Value>(&before.stdout).unwrap()["policyDigest"]
-    );
-    assert_eq!(selected().stdout, active.stdout);
+    let active = selected().await.unwrap();
+    let settings = &active["operatingPolicy"]["packages"]["native-opcua-write"];
+    assert_eq!(settings["disconnect_timeout_ms"], 7);
+    assert_eq!(settings["sdk"]["max_incoming_chunk_size"], 24576);
+    assert_eq!(active["operatingPolicy"]["revision"], revision);
+    assert_ne!(active["policyDigest"], before["policyDigest"]);
+    assert_eq!(selected().await.unwrap(), active);
     std::fs::write(&base, b"changed").unwrap();
-    assert!(!selected().status.success());
+    assert!(selected().await.is_err());
     std::fs::write(&base, base_bytes).unwrap();
     std::fs::write(folder.join("mapping.csv"), b"tampered").unwrap();
-    assert!(!selected().status.success());
-    assert!(!dir.path().join("write").exists());
-    assert!(!dir.path().join("raw").exists());
-    assert!(!dir.path().join("pki").exists());
+    assert!(selected().await.is_err());
+    for effect in ["write", "raw", "data", "kill"] {
+        assert!(!dir.path().join(effect).exists(), "{effect}");
+    }
 }
 
-#[test]
-fn ordinary_gateway_toml_cannot_supply_internal_verified_operating_state() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("gateway.toml");
-    let mut bytes = b"resolved_operating = 'unreviewed-policy-canary'\n".to_vec();
-    bytes.extend_from_slice(&fixture(dir.path()));
-    std::fs::write(&path, bytes).unwrap();
-    let result = describe(&path, None);
-    assert!(!result.status.success());
-    assert!(!String::from_utf8_lossy(&result.stderr).contains("canary"));
-}
-
+const ADDRESS: &str = "nsu=http://microsoft.com/Opc/OpcPlc/ReferenceTest;s=Scalar_Static_Int16";
+use std::process::Command;
 /// Explicit failure rehearsal only; ordinary scoped gates do not start Docker.
 #[tokio::test]
 async fn configured_broker_dispatch_uses_reviewed_settings() {
@@ -271,7 +140,10 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         time::{Duration, Instant, SystemTime, UNIX_EPOCH},
     };
     use tokio::io::AsyncReadExt as _;
-    let Some(broker) = std::env::var_os("KYUBI_TEST_WRITE_OWNER_BROKER") else {
+    let (Some(broker), Some(gateway_binary)) = (
+        std::env::var_os("KYUBI_TEST_WRITE_OWNER_BROKER"),
+        std::env::var_os("KYUBI_TEST_GATEWAY_BINARY"),
+    ) else {
         eprintln!(
             "Explicit broker dispatch rehearsal not selected; no runtime qualification claimed."
         );
@@ -366,13 +238,31 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         review,
     ]);
     let config = root.join("gateway.toml");
-    let mut document: toml::Value =
-        toml::from_str(std::str::from_utf8(&fixture(&root)).unwrap()).unwrap();
-    document["edge"] = toml::Value::String(edge.to_string());
-    document["broker_port"] = toml::Value::Integer(i64::from(broker_port));
-    document["points"][0]["endpoint"] = toml::Value::String(endpoint.clone());
-    document["points"][0]["observation_age_ms"] = toml::Value::Integer(60_000);
-    document["points"][0]["ttl_ms"] = toml::Value::Integer(30_000);
+    let install = root.join("install");
+    std::fs::create_dir_all(&install).unwrap();
+    let installed = kyubi_gateway::conformance::install_native(
+        &install,
+        std::path::Path::new(env!("CARGO_BIN_EXE_kyubi-opcua-write")),
+        kyubi_opcua_write::manifest,
+    )
+    .unwrap();
+    let document = serde_json::json!({
+        "edge": edge.as_str(),
+        "write_dir": root.join("write"), "raw_dir": root.join("raw"),
+        "data_dir": root.join("data"), "packages_dir": installed.state,
+        "kill_switch": root.join("kill"), "acknowledge_insecure_simulator": true,
+        "broker_host": "127.0.0.1", "broker_port": broker_port, "gateway_user": "gateway",
+        "username": "env:KYUBI_DISPOSABLE_USERNAME", "password": "env:KYUBI_DISPOSABLE_PASSWORD",
+        "requesters": ["requester"], "approvers": ["approver"],
+        "writers": [{"package": installed.package.manifest.id, "digest": installed.package.digest}],
+        "points": [{
+            "alias": "point", "package": installed.package.manifest.id, "device": "opc-plc",
+            "endpoint": endpoint.clone(), "address": ADDRESS,
+            "minimum": -100, "maximum": 100, "max_step": 10,
+            "ttl_ms": 30000, "observation_age_ms": 60000,
+            "write_timeout_ms": 1000, "confirmation_timeout_ms": 1000
+        }]
+    });
     std::fs::write(&config, toml::to_string(&document).unwrap()).unwrap();
     std::fs::write(root.join("kill"), "off\n").unwrap();
     let store = state.join("mapping.csv");
@@ -384,7 +274,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         "--workspace-store",
         store.to_str().unwrap(),
     ];
-    let described = Command::new(env!("CARGO_BIN_EXE_kyubi-gateway"))
+    let described = Command::new(&gateway_binary)
         .args(args)
         .arg("--describe")
         .output()
@@ -442,7 +332,12 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
         .unwrap()[0]
         .id();
     raw.append(vec![Record::RawPayload(RawReading {
-        channel: kyubi_core::testing::command::target(),
+        channel: kyubi_core::SourceChannel {
+            device: DeviceId::new("opc-plc").unwrap(),
+            adapter: kyubi_opcua_write::declaration().unwrap().namespace,
+            address: kyubi_core::ChannelAddress::new(ADDRESS).unwrap(),
+            encoding: kyubi_core::PayloadEncoding::I16Be,
+        },
         payload: Payload::from(42_i16.to_be_bytes().to_vec()),
         run: RunId::new(opened.get()),
         t_wall: now(),
@@ -468,7 +363,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     let log_path = root.join("gateway.log");
     let log = std::fs::File::create(&log_path).unwrap();
     let mut gateway = OwnedChild(
-        Command::new(env!("CARGO_BIN_EXE_kyubi-gateway"))
+        Command::new(&gateway_binary)
             .args(args)
             .env("KYUBI_DISPOSABLE_USERNAME", "gateway")
             .env(
@@ -599,7 +494,7 @@ async fn configured_broker_dispatch_uses_reviewed_settings() {
     let policy = kyubi_config::bootstrap_policy().unwrap();
     let replay = kyubi_command::CommandCoordinator::open(
         writer,
-        kyubi_command::LedgerLimits::new(policy.gateway.ledger_capacity.get()).unwrap(),
+        kyubi_command::LedgerLimits::within(policy.gateway.ledger_capacity.get(), 10_000).unwrap(),
     )
     .await
     .unwrap();

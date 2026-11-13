@@ -1,0 +1,12 @@
+# Identity and settings of the installed OPC UA write package.
+id = "native-opcua-write"
+label = "OPC UA write (loopback simulator profile)"
+description = "One bounded native Int16 Write per approved command; explicitly consented loopback simulator only"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "Endpoint"
+help = "Loopback opc.tcp endpoint; each approved target names its own in the gateway configuration"
+required = true
+max_bytes = 256
+default = "opc.tcp://127.0.0.1:50000"

@@ -7,9 +7,10 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WriteTimeout(Duration);
 impl WriteTimeout {
-    /// Accepts 1–30,000 milliseconds; zero/unbounded attempts are forbidden.
-    pub fn from_millis(ms: u32) -> Option<Self> {
-        (1..=30_000)
+    /// Accepts 1 ms up to the caller's ceiling, which comes from the write
+    /// package's declaration or policy data; zero/unbounded attempts are forbidden.
+    pub fn within(ms: u32, ceiling_ms: u32) -> Option<Self> {
+        (1..=ceiling_ms)
             .contains(&ms)
             .then(|| Self(Duration::from_millis(u64::from(ms))))
     }

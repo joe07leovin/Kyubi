@@ -1,0 +1,10 @@
+# What this package can write and how the gateway reads it back. Declare only
+# what the code implements; the gateway refuses targets outside it.
+namespace = "template-write"
+encodings = ["i16be"]
+minimum = -1000
+maximum = 1000
+deadline_min_ms = 1
+deadline_max_ms = 30000
+readback = "normal_source"
+frame_bytes = 65536

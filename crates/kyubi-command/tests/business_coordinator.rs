@@ -90,7 +90,7 @@ fn state() -> BusinessActionReview {
     }
 }
 fn limits() -> LedgerLimits {
-    LedgerLimits::new(4).unwrap()
+    LedgerLimits::within(4, 10_000).unwrap()
 }
 fn gateway() -> ActorId {
     ActorId::new("gateway").unwrap()
@@ -166,7 +166,7 @@ async fn business_receipts_and_review_survive_memory_and_real_wal_replay() {
 async fn conflicting_retry_and_capacity_never_forget_retained_identities() {
     let mut coordinator = BusinessCoordinator::open(
         InMemoryLogStore::new(f::log()),
-        LedgerLimits::new(1).unwrap(),
+        LedgerLimits::within(1, 10_000).unwrap(),
     )
     .await
     .unwrap();
@@ -242,7 +242,7 @@ async fn malformed_review_duplicate_request_and_scalar_history_are_refused() {
         .await
         .unwrap();
     assert!(matches!(
-        BusinessCoordinator::open(store, LedgerLimits::new(1).unwrap()).await,
+        BusinessCoordinator::open(store, LedgerLimits::within(1, 10_000).unwrap()).await,
         Err(CoordinatorError::Capacity)
     ));
 }
@@ -369,7 +369,7 @@ async fn inconsistent_durable_head_cannot_create_a_receipt_in_either_coordinator
 }
 
 fn timeout() -> kyubi_command::WriteTimeout {
-    kyubi_command::WriteTimeout::from_millis(500).unwrap()
+    kyubi_command::WriteTimeout::within(500, 30_000).unwrap()
 }
 fn now() -> TimestampMs {
     TimestampMs::new(f::ISSUED + 30)

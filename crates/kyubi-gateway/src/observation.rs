@@ -1,24 +1,25 @@
+//! Normal-source readback evidence: verified raw readings of approved targets.
 use crate::config::Config;
 use anyhow::{Result, ensure};
+use kyubi_core::channel::ScalarValue;
 use kyubi_core::command::CommandObservation;
-use kyubi_core::{ChannelId, EdgeId, Limit, LogId, PayloadEncoding, Record, RecordRef, SeqId};
+use kyubi_core::{ChannelId, EdgeId, Limit, LogId, Record, RecordRef, SeqId};
 use kyubi_wal::{Manifest, WalConfig, WalReader};
 use std::collections::HashMap;
 use std::sync::Arc;
-pub(crate) struct Observations {
+/// Verified normal-source readings of approved targets, for readback only.
+pub struct Observations {
     reader: WalReader,
     cursor: Option<SeqId>,
     rows: std::num::NonZeroU32,
+    /// Caught-up readings; empty while the reader is catching up.
     pub latest: HashMap<ChannelId, CommandObservation>,
     // Private catch-up state is never used for command authorization.
     retained: HashMap<ChannelId, CommandObservation>,
     epochs: HashMap<kyubi_core::DeviceId, kyubi_core::RunId>,
 }
 impl Observations {
-    #[cfg(test)]
-    pub fn open(config: &Config) -> Result<Self> {
-        Self::open_with_settings(config, Default::default(), Default::default())
-    }
+    /// Open the raw log read-only with the captured policies.
     pub fn open_with_settings(
         config: &Config,
         policy: kyubi_core::configuration::GatewayPolicy,
@@ -46,6 +47,7 @@ impl Observations {
             epochs: HashMap::new(),
         })
     }
+    /// Read the next bounded page; publish only once caught up with the head.
     pub fn refresh(&mut self, config: &Config) -> Result<()> {
         // Limit work per tick. The cache becomes unavailable while catching up.
         let rows = self
@@ -68,7 +70,7 @@ impl Observations {
                     self.retained.retain(|channel, _| {
                         !config.points.iter().any(|p| {
                             p.device == event.device.as_str()
-                                && p.target().is_ok_and(|t| t.id() == *channel)
+                                && config.target(p).is_ok_and(|t| t.id() == *channel)
                         })
                     });
                     match &event.transition {
@@ -78,7 +80,9 @@ impl Observations {
                             self.epochs.remove(&event.device);
                             if config.points.iter().any(|p| {
                                 p.device == event.device.as_str()
-                                    && source_origin("opcua", &p.endpoint) == event.origin
+                                    && config.target(p).is_ok_and(|t| {
+                                        source_origin(&t.adapter, &p.endpoint) == event.origin
+                                    })
                             }) {
                                 self.epochs.insert(
                                     event.device.clone(),
@@ -109,17 +113,22 @@ impl Observations {
             }
             if let Record::RawPayload(r) = row.record() {
                 let channel = r.channel.id();
-                if config
+                let expected = config
                     .points
                     .iter()
-                    .any(|p| p.target().is_ok_and(|t| t.id() == channel))
-                {
-                    if self.epochs.get(&r.channel.device) == Some(&r.run)
-                        && r.channel.encoding == PayloadEncoding::I16Be
-                        && r.payload.as_bytes().len() == 2
-                        && r.late.is_none()
-                    {
-                        let bytes = r.payload.as_bytes();
+                    .find_map(|p| config.target(p).ok().filter(|t| t.id() == channel));
+                if let Some(expected) = expected {
+                    let value = match expected.encoding.decode_scalar(r.payload.as_bytes()) {
+                        Some(ScalarValue::Signed(v)) => i16::try_from(v).ok(),
+                        Some(ScalarValue::Unsigned(v)) => i16::try_from(v).ok(),
+                        _ => None,
+                    };
+                    if let (true, Some(value)) = (
+                        self.epochs.get(&r.channel.device) == Some(&r.run)
+                            && r.channel.encoding == expected.encoding
+                            && r.late.is_none(),
+                        value,
+                    ) {
                         self.retained.insert(
                             channel,
                             CommandObservation {
@@ -129,7 +138,7 @@ impl Observations {
                                 },
                                 channel,
                                 quality: r.source_quality.map(|q| q.class),
-                                value: i16::from_be_bytes([bytes[0], bytes[1]]),
+                                value,
                                 at: r.t_wall,
                             },
                         );
@@ -155,48 +164,17 @@ impl Observations {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Point;
     use kyubi_core::source_lifecycle::{
         SourceHistory, SourceLifecycle, SourceTransition, source_origin,
     };
-    use kyubi_core::{
-        ActorId, DeviceId, Hash32, LogStore, MonoNs, Payload, RawReading, RunId, TimestampMs,
-    };
+    use kyubi_core::{ActorId, Hash32, LogStore, MonoNs, Payload, RawReading, RunId, TimestampMs};
     use kyubi_wal::{LogMode, Sealing, WalWriter};
     #[tokio::test]
     async fn readback_is_bound_to_the_configured_endpoint_and_open_epoch_across_restart() {
+        #![allow(clippy::unwrap_used)]
         let temp = tempfile::tempdir().unwrap();
-        let mut target = kyubi_core::testing::command::target();
-        target.adapter = "opcua".into();
-        let config = Config {
-            resolved_operating: None,
-            edge: "test-edge".into(),
-            raw_dir: temp.path().join("raw"),
-            write_dir: temp.path().join("write"),
-            pki_dir: temp.path().join("pki"),
-            kill_switch: temp.path().join("kill"),
-            acknowledge_insecure_simulator: true,
-            broker_host: "127.0.0.1".into(),
-            broker_port: 1883,
-            gateway_user: "gateway".into(),
-            username: "env:TEST_USERNAME".into(),
-            password: "env:TEST_PASSWORD".into(),
-            requesters: vec!["consumer-a".into()],
-            approvers: vec!["operator-b".into()],
-            points: vec![Point {
-                alias: "point".into(),
-                device: target.device.to_string(),
-                endpoint: "opc.tcp://127.0.0.1:50000".into(),
-                address: target.address.to_string(),
-                minimum: -100,
-                maximum: 100,
-                max_step: 10,
-                ttl_ms: 1000,
-                observation_age_ms: 1000,
-                write_timeout_ms: 1000,
-                confirmation_timeout_ms: 1000,
-            }],
-        };
+        let config = Config::fixture(temp.path(), "127.0.0.1:50000", "loopback-device");
+        let target = config.target(&config.points[0]).unwrap();
         let log = LogId::raw(EdgeId::new(&config.edge).unwrap());
         let cfg = WalConfig::builder(
             &config.raw_dir,
@@ -210,8 +188,8 @@ mod tests {
         let event = |endpoint: &str, transition| {
             Record::SourceLifecycle(SourceLifecycle {
                 by: ActorId::new("run").unwrap(),
-                device: DeviceId::new("opc-plc").unwrap(),
-                origin: source_origin("opcua", endpoint),
+                device: target.device.clone(),
+                origin: source_origin("loopback-device", endpoint),
                 selected: Hash32::from_bytes([1; 32]),
                 history: SourceHistory::Legacy,
                 at: TimestampMs::new(100),
@@ -234,7 +212,9 @@ mod tests {
         // Legacy unbound data cannot authorize a write.
         writer.append(vec![reading(1)]).await.unwrap();
         writer.record_acked_head().await.unwrap();
-        let mut view = Observations::open(&config).unwrap();
+        let mut view =
+            Observations::open_with_settings(&config, Default::default(), Default::default())
+                .unwrap();
         view.refresh(&config).unwrap();
         assert!(view.latest.is_empty());
         let correct = &config.points[0].endpoint;
@@ -281,7 +261,8 @@ mod tests {
             assert_eq!(view.latest[&target.id()].value, 42);
         }
         // A gateway restart reconstructs the same binding from the raw chain.
-        view = Observations::open(&config).unwrap();
+        view = Observations::open_with_settings(&config, Default::default(), Default::default())
+            .unwrap();
         view.refresh(&config).unwrap();
         assert_eq!(view.latest.len(), 1);
         writer
@@ -301,10 +282,7 @@ mod tests {
         view.refresh(&config).unwrap();
         assert!(view.latest.is_empty());
         let wrong = writer
-            .append(vec![event(
-                "opc.tcp://127.0.0.1:50001",
-                SourceTransition::Opened,
-            )])
+            .append(vec![event("127.0.0.1:50001", SourceTransition::Opened)])
             .await
             .unwrap()[0]
             .id();

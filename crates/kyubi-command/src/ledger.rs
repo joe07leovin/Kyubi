@@ -12,10 +12,10 @@ pub struct LedgerLimits {
     max_commands: usize,
 }
 impl LedgerLimits {
-    /// Accepts 1–10,000 retained identities. Capacity exhaustion refuses new
-    /// commands; it never evicts an acted-upon identity to make space.
-    pub fn new(max_commands: usize) -> Option<Self> {
-        (1..=10_000)
+    /// Accepts 1 up to the policy ceiling of retained identities. Capacity
+    /// exhaustion refuses new commands; it never evicts an acted-upon identity.
+    pub fn within(max_commands: usize, ceiling: usize) -> Option<Self> {
+        (1..=ceiling)
             .contains(&max_commands)
             .then_some(Self { max_commands })
     }

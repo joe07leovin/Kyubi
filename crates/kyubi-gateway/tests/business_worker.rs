@@ -26,7 +26,7 @@ fn command(timeout: u32) -> BusinessWrite {
         Revision::Native(part("r1")),
         part("reschedule"),
         b"{}".to_vec(),
-        WriteTimeout::from_millis(timeout).unwrap(),
+        WriteTimeout::within(timeout, 30_000).unwrap(),
     )
     .unwrap()
 }
@@ -238,7 +238,7 @@ async fn supervised_timeout_is_sealed_and_retains_ownership_after_wal_reopen() {
             },
         }),
     };
-    let limits = LedgerLimits::new(4).unwrap();
+    let limits = LedgerLimits::within(4, 10_000).unwrap();
     let mut coordinator =
         BusinessCoordinator::open(WalWriter::<Sealing>::open(config()).await.unwrap(), limits)
             .await
@@ -250,7 +250,7 @@ async fn supervised_timeout_is_sealed_and_retains_ownership_after_wal_reopen() {
             Some(&policy),
             &state,
             kyubi_core::ActorId::new("gateway").unwrap(),
-            WriteTimeout::from_millis(20).unwrap(),
+            WriteTimeout::within(20, 30_000).unwrap(),
         )
         .await
         .unwrap();
@@ -288,7 +288,7 @@ async fn supervised_timeout_is_sealed_and_retains_ownership_after_wal_reopen() {
                 Some(&policy),
                 &state,
                 kyubi_core::ActorId::new("gateway").unwrap(),
-                WriteTimeout::from_millis(20).unwrap()
+                WriteTimeout::within(20, 30_000).unwrap()
             )
             .await
             .unwrap()

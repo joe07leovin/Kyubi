@@ -41,6 +41,8 @@ pub enum ResourceKind {
     Sink,
     /// Read-only extraction of labels from supplied engineering documents.
     Names,
+    /// One bounded native write attempt, reachable only by the command gateway.
+    Write,
 }
 
 /// Installed code entry point. No shell expansion or post-install script exists.
@@ -296,7 +298,8 @@ impl AdapterManifest {
             || !text(&self.publisher)
             || self.protocols.is_empty()
             || self.platforms.is_empty()
-            || (self.capabilities.is_empty() && self.resources != ResourceKind::Sink)
+            || (self.capabilities.is_empty()
+                && !matches!(self.resources, ResourceKind::Sink | ResourceKind::Write))
             || self
                 .protocols
                 .iter()
@@ -311,7 +314,7 @@ impl AdapterManifest {
         self.validate_credentials()?;
         match (&self.resources, &self.performance) {
             (ResourceKind::Signals, Some(rating)) => rating.validate()?,
-            (ResourceKind::Business | ResourceKind::Names, None) => {}
+            (ResourceKind::Business | ResourceKind::Names | ResourceKind::Write, None) => {}
             (ResourceKind::Sink, Some(rating)) => rating.validate()?,
             _ => {
                 return Err(
@@ -327,6 +330,7 @@ impl AdapterManifest {
             ResourceKind::Business => "business-v1",
             ResourceKind::Sink => crate::adapter_sink::CONTRACT,
             ResourceKind::Names => "source-v3",
+            ResourceKind::Write => crate::adapter_write::CONTRACT,
         };
         if self.contract != expected_contract
             || (self.resources == ResourceKind::Signals
@@ -335,6 +339,8 @@ impl AdapterManifest {
                 && !self.capabilities.contains(&ReadCapability::BusinessPages))
             || (self.resources == ResourceKind::Names
                 && (self.capabilities != [ReadCapability::Browse] || self.channel_setup.is_some()))
+            || (self.resources == ResourceKind::Write
+                && (!self.capabilities.is_empty() || self.channel_setup.is_some()))
         {
             return Err("Package resource and read contract do not match".into());
         }

@@ -1,5 +1,5 @@
 //! Concurrent callers against one coordinator. This covers durable admission and
-//! review, not MQTT authentication or physical execution/target leases.
+//! review, not transport authentication or physical execution/target leases.
 #![allow(clippy::unwrap_used)]
 use kyubi_command::{CommandCoordinator, CommandState, CoordinatorError, LedgerLimits, Receipt};
 use kyubi_core::command::{
@@ -37,7 +37,7 @@ async fn coordinator(path: &std::path::Path) -> (Shared, kyubi_wal::WalReader) {
     .unwrap();
     let store = WalWriter::<Sealing>::open(config).await.unwrap();
     let reader = store.reader();
-    let coordinator = CommandCoordinator::open(store, LedgerLimits::new(20).unwrap())
+    let coordinator = CommandCoordinator::open(store, LedgerLimits::within(20, 10_000).unwrap())
         .await
         .unwrap();
     (Arc::new(Mutex::new(coordinator)), reader)
@@ -256,7 +256,7 @@ async fn cancelling_an_uncertain_append_cannot_let_another_waiting_user_mutate_a
             inner: InMemoryLogStore::new(f::log()),
             started: Some(started),
         },
-        LedgerLimits::new(20).unwrap(),
+        LedgerLimits::within(20, 10_000).unwrap(),
     )
     .await
     .unwrap();

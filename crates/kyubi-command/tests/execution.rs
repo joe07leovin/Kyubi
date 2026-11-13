@@ -11,10 +11,10 @@ fn actor() -> ActorId {
     ActorId::new("gateway").unwrap()
 }
 fn timeout() -> WriteTimeout {
-    WriteTimeout::from_millis(50).unwrap()
+    WriteTimeout::within(50, 30_000).unwrap()
 }
 fn limits() -> LedgerLimits {
-    LedgerLimits::new(20).unwrap()
+    LedgerLimits::within(20, 10_000).unwrap()
 }
 async fn begin<L: kyubi_core::LogStore>(
     c: &mut CommandCoordinator<L>,

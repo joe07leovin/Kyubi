@@ -21,7 +21,7 @@ fn operation(parameters: Vec<u8>) -> Result<BusinessWrite, kyubi_core::business:
         Revision::Native(part("revision-8")),
         part("reschedule"),
         parameters,
-        WriteTimeout::from_millis(500).unwrap(),
+        WriteTimeout::within(500, 30_000).unwrap(),
     )
 }
 struct Adapter {

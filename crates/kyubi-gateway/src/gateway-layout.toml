@@ -1,0 +1,78 @@
+# Shipped gateway layout. A site replaces this whole file with its own (gateway
+# configuration `layout = "<path>"`); the replacement is bound into the policy digest.
+
+[limits]
+max_targets = 64
+max_requesters = 32
+max_approvers = 32
+max_name_bytes = 64
+max_ttl_ms = 30000
+max_confirmation_ms = 30000
+max_observation_age_ms = 60000
+max_payload_bytes = 4096
+rate_window_ms = 1000
+principal_per_window = 20
+gateway_dispatch_per_window = 10
+target_dispatch_per_window = 4
+worker_queue = 1
+max_ledger_commands = 10000
+intake_hosts = ["127.0.0.1", "localhost", "::1"]
+max_package_frame_bytes = 65536
+package_control_ms = 5000
+
+# Address segments of the command intake: <root>/<edge>/<actor>/<action>.
+[intake]
+command_root = "kyubi-command"
+request_action = "request"
+approve_action = "approve"
+client_suffix = "-gateway"
+
+# Field names in a request message.
+[request]
+id = "id"
+target = "target"
+value = "value"
+issued_at_ms = "issued_at_ms"
+expires_at_ms = "expires_at_ms"
+policy_digest = "policy_digest"
+reason = "reason"
+
+# Field names in an approval message.
+[approval]
+id = "id"
+policy_digest = "policy_digest"
+
+# Field names in a published result.
+[result]
+id = "id"
+state = "state"
+record = "recordRef"
+request = "requestRef"
+duplicate = "duplicate"
+error = "error"
+policy = "policyDigest"
+
+# Words sealed as refusal reasons and attempt notes, and kill-switch file words.
+[words]
+unknown_principal = "unknown principal"
+rejected_input = "retained, oversized or rate-limited input"
+invalid_request = "invalid request JSON"
+invalid_request_id = "invalid request id"
+not_allowlisted = "target not allowlisted"
+policy_mismatch = "policy digest mismatch"
+invalid_values = "invalid request values"
+conflict = "id conflict or identity capacity reached"
+invalid_approval = "invalid approval JSON"
+invalid_approval_id = "invalid approval id"
+unknown_request = "unknown request"
+no_longer_allowlisted = "target no longer allowlisted"
+not_permitted = "action not permitted for principal"
+worker_unavailable = "worker unavailable"
+attempt_note = "one native attempt; source read-back required"
+confirmation_expired = "normal-source confirmation deadline expired; claim retained"
+kill_on = "on"
+kill_off = "off"
+
+# Shown state words, keyed by the stable state name (for example "Confirmed" or
+# "Refused(Expired)"). A state without an entry is shown by its stable name.
+[words.states]
