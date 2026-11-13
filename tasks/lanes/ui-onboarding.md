@@ -1,5 +1,5 @@
 # Side task — the new-site screen only
-Status: BRIEF
+Status: REDO
 
 This replaces tasks/lanes/ui-mockup.md, which is stopped: rewriting the whole mockup made it
 harder to use each time (owner: "every pass it is making it even more confusing"). From now
@@ -83,3 +83,24 @@ Check:
 ## Result
 
 ## Review
+Verdict: REDO, first look by the owner and the reviewer, 2026-11-13 (v3 at c1b28ea)
+Owner: on the In step, after picking an adapter and pressing Create, nothing moves on.
+Cause, read from the file: Create works, but Test stays disabled until Browse has been
+pressed further up, and Continue stays disabled until one source reads. Nothing on screen
+says so. Fixes, on `design/ui-onboarding`, changing only the In step of `kyubi-ui-v3.html`:
+1. Order follows what really happens. Address and port, then the secured connection (Kyubi's
+   identity, the device's identity), then Test, and only after it reads: Browse and choose
+   points. A person cannot list the points of a device that has not let them in yet.
+2. Never a dead button without its reason. Whenever Test, Continue or Next is disabled, one
+   plain line beside it says the single next thing needed, for example "Next: enter the
+   address" or "Next: say whether the fingerprint matches". Same rule on every setup step.
+3. One visible "you are here" inside the form: the current small step is marked, done ones
+   show a tick, later ones are quiet. After Create the eye must land on step b.
+4. Waiting is not a second press of the same button. After the first Test the form shows
+   "waiting for the device owner" with what the owner has to do, and a separate "The owner
+   has accepted it, test again".
+5. Picking the plant computer is the first thing on the step and reads as a step; today it is
+   easy to miss and silently blocks Continue.
+6. Result: list the exact clicks again for the secured PLC, and say in one sentence what a
+   person sees at each moment they might stop and wonder.
+
