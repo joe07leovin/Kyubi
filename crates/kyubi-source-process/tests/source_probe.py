@@ -2,6 +2,9 @@
 import argparse
 import json
 import os
+import re
+import socket
+import uuid
 from pathlib import Path
 import subprocess
 import sys
@@ -19,10 +22,10 @@ def expand(value, variables):
 
 
 class Session:
-    def __init__(self, binary, manifest, settings, channels, directory):
+    def __init__(self, binary, manifest, settings, channels, directory, fixture_environment):
         self.id = 0
         self.version = 4 if manifest['contract'] == 'source-v4' else 3
-        environment = dict(os.environ, KYUBI_ADAPTER_DATA_DIRECTORY=str(directory))
+        environment = dict(fixture_environment, KYUBI_ADAPTER_DATA_DIRECTORY=str(directory))
         self.child = subprocess.Popen([str(binary), '--request-bytes', str(POLICY['request_bytes']), '--reply-bytes', str(POLICY['response_bytes']), '--json-depth', str(POLICY['json_depth'])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
         self.exchange(dict(kind='describe'))
         private = {}
@@ -31,7 +34,7 @@ class Session:
                 reference = settings['values'].get(field['field'], '')
                 if reference:
                     _, name = reference.split(':', 1)
-                    private[field['field']] = os.environ.get(name, 'source_reader' if field['field'] == 'username' else 'fixture-secret')
+                    private[field['field']] = fixture_environment[name]
         operation = dict(kind='open', connection='probe-source', purpose='collect', settings=settings, channels=channels)
         if self.version == 4:
             operation['credentials'] = private
@@ -70,15 +73,24 @@ def run(case_file, case_id=None, binary=None, endpoint=None):
     with tempfile.TemporaryDirectory(prefix='kyubi-source-probe-') as directory:
         work = Path(directory)
         variables = dict(root=str(ROOT), work=str(work), port='0', receipts=str(work/'receipts.jsonl'), python=sys.executable, suffix='.exe' if os.name == 'nt' else '')
+        fixture_environment=dict(os.environ, **case.get('environment', {}))
+        variables['owner']='kyubi-source-probe-'+uuid.uuid4().hex
+        if 'docker' in case.get('requires_commands',[]):
+            with socket.socket() as listener:
+                listener.bind(('127.0.0.1',0));variables['port']=str(listener.getsockname()[1])
         child = None
         session = None
         try:
             if endpoint is None:
-                child = subprocess.Popen(expand(case['simulator_command'], variables), stdout=subprocess.PIPE, text=True)
+                for command in expand(case.get('prepare_commands',[]),variables):
+                    subprocess.run(command,check=True,env=fixture_environment)
+                child = subprocess.Popen(expand(case['simulator_command'], variables), stdout=subprocess.PIPE, text=True,env=fixture_environment)
                 ready = child.stdout.readline().strip()
                 if not ready.startswith('READY '):
                     raise AssertionError('simulator did not become ready')
-                endpoint = ready.split(' ', 1)[1]
+                match=re.search(case['ready_line'],ready)
+                assert match and match['endpoint']==ready.split(' ',1)[1], 'readiness pattern truncated a path or endpoint'
+                endpoint = match['endpoint']
             variables['endpoint'] = endpoint
             if 'port' in case.get('settings', {}):
                 variables['port'] = endpoint.rsplit(':', 1)[1]
@@ -89,19 +101,19 @@ def run(case_file, case_id=None, binary=None, endpoint=None):
             settings = dict(adapter=manifest['setup']['id'], values=values)
             channels = expand(case['channels'], variables)
             state = work/'private'
-            session = Session(binary, manifest, settings, channels, state)
+            session = Session(binary, manifest, settings, channels, state, fixture_environment)
             first = session.read()
             assert first, 'a real observation must be returned'
             assert first[0]['source_time_ms'] is not None
             session.crash()
             if case.get('delivery_semantics'):
-                session = Session(binary, manifest, settings, channels, state)
+                session = Session(binary, manifest, settings, channels, state, fixture_environment)
                 repeated = session.read()
                 assert repeated == first, 'restart must replay exact row bytes and source time'
                 second = session.read()
                 assert second and second != first, 'the next Read must advance only the previous batch'
                 session.crash()
-                session = Session(binary, manifest, settings, channels, state)
+                session = Session(binary, manifest, settings, channels, state, fixture_environment)
                 assert session.read() == second, 'the last offered row must repeat after crash'
                 session.crash()
                 print('PASS: may repeat after a crash, never skips; exact row identity and source time')
@@ -114,6 +126,8 @@ def run(case_file, case_id=None, binary=None, endpoint=None):
                 child.kill()
                 child.wait(timeout=POLICY['close_timeout_ms']/1000)
                 child.stdout.close()
+                for command in expand(case.get('cleanup_commands',[]),variables):
+                    subprocess.run(command,check=True,env=fixture_environment)
 
 
 if __name__ == '__main__':

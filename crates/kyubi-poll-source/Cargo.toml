@@ -1,0 +1,19 @@
+[package]
+name = "kyubi-poll-source"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[dependencies]
+kyubi-core.workspace = true
+kyubi-source-process.workspace = true
+kyubi-sink-process.workspace = true
+kyubi-fs.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+[dev-dependencies]
+tempfile.workspace = true
+[lints]
+workspace = true

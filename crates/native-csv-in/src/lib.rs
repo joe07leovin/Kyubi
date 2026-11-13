@@ -4,7 +4,7 @@ use kyubi_core::{
     adapter::AdapterManifest, adapter_source::*, adapter_versions::PeerVersion,
     connection_setup::SetupDraft, credentials::CredentialValues,
 };
-use kyubi_sql_sink::poll::{Cursors, Observation, PollSource, Polling, SourceDocuments};
+use kyubi_poll_source::{Cursors, Observation, PollSource, Polling, SourceDocuments};
 use sha2::{Digest, Sha256};
 use std::{
     num::{NonZeroU64, NonZeroUsize},

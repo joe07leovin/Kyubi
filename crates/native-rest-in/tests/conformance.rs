@@ -9,7 +9,7 @@ fn native_process_probe() {
             std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap_or_else(|| "python3".into()),
         )
         .current_dir(&root)
-        .arg(root.join("crates/kyubi-sql-sink/tests/source_probe.py"))
+        .arg(root.join("crates/kyubi-source-process/tests/source_probe.py"))
         .arg(root.join("connectors/native-rest-in/smoke.toml"))
         .arg("--case")
         .arg(case)
@@ -29,7 +29,7 @@ fn native_process_probe() {
 #[tokio::test(flavor = "multi_thread")]
 async fn installed_shared_source_contract() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    kyubi_sql_sink::source_qualification::qualify(
+    kyubi_source_process::conformance::qualify_smoke(
         std::path::Path::new(env!("CARGO_BIN_EXE_native-rest-in")),
         native_rest_in::manifest,
         &root.join("connectors/native-rest-in/smoke.toml"),

@@ -11,6 +11,7 @@ package = true
 name = "native-sql-in"
 path = "src/main.rs"
 [dependencies]
+kyubi-poll-source = { path = "../kyubi-poll-source" }
 native-postgres = { path = "../native-postgres" }
 native-mysql = { path = "../native-mysql" }
 native-sqlserver = { path = "../native-sqlserver" }

@@ -4,10 +4,8 @@ use kyubi_core::{
     adapter::AdapterManifest, adapter_source::*, adapter_versions::PeerVersion,
     connection_setup::SetupDraft, credentials::CredentialValues,
 };
-use kyubi_sql_sink::{
-    Connect,
-    poll::{Cursors, Observation, PollDatabase, PollSource, Polling, SourceDocuments},
-};
+use kyubi_poll_source::{Cursors, Observation, PollSource, Polling, SourceDocuments};
+use kyubi_sql_sink::{Connect, poll::PollDatabase};
 use std::num::{NonZeroU64, NonZeroUsize};
 /// Package-owned polling budgets.
 #[derive(serde::Deserialize)]

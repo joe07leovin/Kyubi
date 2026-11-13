@@ -10,7 +10,7 @@ prerequisites installed (use `python` instead of `python3` on Windows):
 
 ```text
 python3 tools/build_setup.py -- cargo build --locked -p native-sql-in
-python3 crates/kyubi-sql-sink/tests/source_probe.py connectors/native-sql-in/smoke.toml
+python3 crates/kyubi-source-process/tests/source_probe.py connectors/native-sql-in/smoke.toml
 ```
 
 The probe starts an owned loopback simulator, supplies only synthetic credentials,
@@ -33,8 +33,8 @@ file marking or deletion is sent ahead of that position.
 The first probe uses PostgreSQL. Exercise both other reused drivers too:
 
 ```text
-python3 crates/kyubi-sql-sink/tests/source_probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-mysql
-python3 crates/kyubi-sql-sink/tests/source_probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-sqlserver
+python3 crates/kyubi-source-process/tests/source_probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-mysql
+python3 crates/kyubi-source-process/tests/source_probe.py connectors/native-sql-in/smoke.toml --case native-sql-in-sqlserver
 ```
 
 For real input, use a SELECT-only account and an immutable append table with

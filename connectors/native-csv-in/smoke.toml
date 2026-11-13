@@ -6,7 +6,7 @@ manifest_command = ["{root}/target/debug/native-csv-in{suffix}", "--package-mani
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-csv-in"]]
 delivery_semantics = "may repeat after a crash, never skips"
 simulator_command = ["{python}", "{root}/connectors/native-csv-in/simulate.py", "{work}/inbox"]
-ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+ready_line = 'READY (?P<endpoint>[^\r\n]+)'
 settings = {"folder" = "{endpoint}", "timestamp_column" = "source_time_ms"}
 channels = [{ protocol = { namespace = "csv-file" }, address = "rows", encoding = "json" }]
 

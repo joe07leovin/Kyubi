@@ -2474,6 +2474,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-poll-source"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-sink-process",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "kyubi-process"
 version = "0.1.0"
 dependencies = [
@@ -2550,11 +2565,7 @@ dependencies = [
  "async-trait",
  "kyubi-config",
  "kyubi-core",
- "kyubi-fs",
- "kyubi-process",
  "kyubi-sink-process",
- "kyubi-source-process",
- "kyubi-wal",
  "serde",
  "serde_json",
  "tempfile",
@@ -2889,9 +2900,9 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-poll-source",
  "kyubi-process",
  "kyubi-source-process",
- "kyubi-sql-sink",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -2974,7 +2985,6 @@ dependencies = [
  "kyubi-ingest-json",
  "kyubi-process",
  "kyubi-source-process",
- "kyubi-sql-sink",
  "serde",
  "serde_json",
  "tempfile",
@@ -2990,6 +3000,7 @@ dependencies = [
  "kyubi-config",
  "kyubi-core",
  "kyubi-fs",
+ "kyubi-poll-source",
  "kyubi-process",
  "kyubi-sink-process",
  "kyubi-source-process",

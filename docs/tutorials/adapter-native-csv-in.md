@@ -10,7 +10,7 @@ prerequisites installed (use `python` instead of `python3` on Windows):
 
 ```text
 python3 tools/build_setup.py -- cargo build --locked -p native-csv-in
-python3 crates/kyubi-sql-sink/tests/source_probe.py connectors/native-csv-in/smoke.toml
+python3 crates/kyubi-source-process/tests/source_probe.py connectors/native-csv-in/smoke.toml
 ```
 
 The probe starts an owned loopback simulator, supplies only synthetic credentials,
