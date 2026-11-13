@@ -30,6 +30,11 @@ reading the value back.
   acks=all, per-key order, manifest in-flight window) and Kokonoe MQTT JSON/Sparkplug; one
   position per destination, resumed after restart and package upgrade; no publishing protocol
   in the engine (real TLS/SASL brokers not yet exercised)
+- Database and webhook destinations (merged 2026-11-13): PostgreSQL, MySQL, SQL Server,
+  InfluxDB and an HTTP webhook, each proven against a real server in Docker (webhook against a
+  stand-in). Every record is kept as sealed evidence and as a readable row (time, point, typed
+  value, quality) pointing back at its evidence; one point over a time range is one plain
+  query; the same record twice gives one row. The rows carry no asset, kind or unit yet (2a3a4a)
 - Context schema as data (kyubi-context): levels, roles, columns, checks, workbook, egress rows
   and Kokonoe topics come from schema packs (isa95, isa88, isa51, isa95+isa88; a company schema is
   one more file, zero engine edits); no pack = raw-address paths; isa95 output byte-identical
@@ -412,7 +417,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
   EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
 - In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT · ERPNext · Odoo (item 3)
-- Out: MQTT JSON ✅ · Sparkplug B ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
+- Out: MQTT JSON ✅ · Sparkplug B ✅ · PostgreSQL ✅ · MySQL ✅ · SQL Server ✅ · InfluxDB ✅ · webhook ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
 - Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
   - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·
     IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider

@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Merged: database destinations. PostgreSQL, MySQL, SQL Server, InfluxDB and a webhook now
+  receive readable rows you can query, beside the sealed evidence; each was proven against a
+  real server on the laptop.
 - Names can be read from where they already exist: hand Kyubi a PLC project or symbol file and
   it proposes the names with their source, keeps the file as evidence, and never changes it.
   (021)
