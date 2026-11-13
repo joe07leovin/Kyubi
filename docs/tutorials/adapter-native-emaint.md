@@ -51,11 +51,13 @@ The shared business suite does run for eMaint (login, query body, decode and
 mapping, through a test-only loopback client):
 
 ```sh
-cargo test -p native-http-json --test conformance emaint
+KYUBI_HTTP_JSON_SUITE=native-emaint:0 cargo test -p native-http-json --test conformance -- --skip every_profile_passes_the_shared_suite
 ```
 
+(On PowerShell set `$env:KYUBI_HTTP_JSON_SUITE = "native-emaint:0"` first.)
+
 ```text
-test result: ok. 14 passed; 0 failed; ...
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; ...
 ```
 
 See the query a page sends (on Windows `.\target\debug\native-http-json.exe`):

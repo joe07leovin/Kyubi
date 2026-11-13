@@ -17,7 +17,7 @@ use native_http_json::{
 use serde_json::{Value, json};
 use std::{cell::RefCell, io::Read, path::Path};
 
-const USAGE: &str = "Use --simulate host:port profile-folder record.json [--settings file] [--also records.json] [--require header env:NAME] [--require-basic env:USER env:PASSWORD] [--login-require header env:NAME]; --plan settings.json [cursor]; --sendable settings.json; --preview installed-artifact endpoint settings.json mapping.json; --collect installed-artifact endpoint settings.json mapping.json outbox.db env:NAME; or --package-manifest artifact hash bytes";
+const USAGE: &str = "Use --simulate host:port profile-folder record.json [--settings file] [--also records.json] [--require header env:NAME] [--require-basic env:USER env:PASSWORD] [--login-require header env:NAME]; --plan settings.json [--mapping mapping.json] [cursor]; --sendable settings.json; --preview installed-artifact endpoint settings.json mapping.json; --collect installed-artifact endpoint settings.json mapping.json outbox.db env:NAME; or --package-manifest artifact hash bytes";
 
 fn read(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
@@ -59,7 +59,12 @@ fn simulator(args: &[String]) -> Result<Simulator, String> {
     while let Some(flag) = options.next() {
         let mut next = || options.next().ok_or("Missing option value");
         match flag.as_str() {
-            "--settings" => settings = dir.join(next()?),
+            "--settings" => {
+                // Another part of the profile: its records come from the
+                // record file given, without the main part's fixed extras.
+                settings = dir.join(next()?);
+                also = None;
+            }
             "--also" => also = Some(next()?.into()),
             "--require" => {
                 let name = next()?;
@@ -137,8 +142,19 @@ impl Source {
         )
         .map_err(|e| e.to_string())?;
         let (operator, parsed) = settings_file(Path::new(settings))?;
-        if parsed.mapping_sha256.is_some() {
-            return Err("mapping_sha256 is set by the collecting host, not in settings".into());
+        if parsed.mapping_sha256.is_some()
+            || parsed.select_list.is_some()
+            || parsed.endpoint.is_some()
+        {
+            return Err(
+                "mapping_sha256, select_list and endpoint are set by the collecting host, not in settings"
+                    .into(),
+            );
+        }
+        // Say which profile and which of its states runs (for example a
+        // vendor service that is being retired); the text is profile data.
+        if let Some(status) = &parsed.status {
+            println!("Profile: {} ({status})", parsed.profile);
         }
         if parsed.method == Method::Post {
             return Err(host::POST_GAP.into());
@@ -146,7 +162,10 @@ impl Source {
         let mapping_bytes = read(Path::new(mapping), limits.mapping.document_bytes.get())?;
         let compiled =
             JsonMapping::compile(&mapping_bytes, limits.mapping).map_err(|e| e.to_string())?;
-        let settings = native_http_json::with_mapping(&operator, &mapping_bytes)?;
+        let mut settings = native_http_json::with_mapping(&operator, &mapping_bytes)?;
+        // The endpoint bounds next links; it is not part of the profile digest.
+        settings["endpoint"] = json!(endpoint);
+        let parsed = RestSettings::parse(&settings, &limits)?;
         let binding = native_http_json::binding(&settings)?;
         let session = host::connect(runtime, &parsed, endpoint, &limits, &mut |r| secret(r))?;
         runtime
@@ -297,9 +316,24 @@ fn run(args: &[String]) -> Result<(), String> {
         )
         .map_err(|e| e.to_string());
     }
-    if args.first().is_some_and(|s| s == "--plan") && matches!(args.len(), 2 | 3) {
-        let (_, parsed) = settings_file(Path::new(&args[1]))?;
-        let cursor = args.get(2).map(String::as_str);
+    if args.first().is_some_and(|s| s == "--plan") && matches!(args.len(), 2..=5) {
+        // `--mapping file` builds the select list, as the collecting host does.
+        let (mut rest, mut mapping) = (args[2..].to_vec(), None);
+        if rest.first().is_some_and(|s| s == "--mapping") && rest.len() >= 2 {
+            mapping = Some(rest[1].clone());
+            rest.drain(..2);
+        }
+        let (mut value, mut parsed) = settings_file(Path::new(&args[1]))?;
+        if let Some(mapping) = mapping {
+            let bytes = read(Path::new(&mapping), limits.mapping.document_bytes.get())?;
+            value = native_http_json::with_mapping(&value, &bytes)?;
+            parsed = RestSettings::parse(&value, &limits)?;
+        }
+        let cursor = match rest.as_slice() {
+            [] => None,
+            [cursor] => Some(cursor.as_str()),
+            _ => return Err(USAGE.into()),
+        };
         let plan = native_http_json::plan(&parsed, cursor)?;
         let method = match parsed.method {
             Method::Get => "GET",

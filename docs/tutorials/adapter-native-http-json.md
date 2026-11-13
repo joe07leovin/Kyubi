@@ -7,17 +7,18 @@ on first. They copy every entry exactly, translate only the lines you gave them
 a dictionary for, and mark every other line "not translated" instead of
 guessing. They never write in the catalogue.
 
-`native-http-json` is that librarian; the card is a **profile folder**.
-The package knows no vendor. IBM Maximo, Tulip and eMaint are each a folder of
-data (`connectors/native-maximo`, `connectors/native-tulip`,
-`connectors/native-emaint`) over this one package, and
-`connectors/native-rest-business` is its own small demo. What a profile can
-say is listed in `connectors/native-http-json/README.md`: the list path,
-fixed query parameters or a POST query body, where the records are, the id,
-the paging style (none, next link, page number, offset, with or without a
-stated position or total), headers (plain, `env:` references, HTTP Basic), a
-login that returns a token and a server address, and the refusal codes the far
-side documents with what to tell you.
+`native-http-json` is that librarian; the card is a **profile folder**. The
+reader knows no vendor and no protocol dialect. IBM Maximo, Tulip, eMaint,
+openMAINT and SAP (over OData) are each a folder of data
+(`connectors/native-maximo`, `-tulip`, `-emaint`, `-openmaint`, `-sap`) over
+this one package, and `connectors/native-rest-business` is its own small demo.
+Everything a card can say is listed in `connectors/native-http-json/README.md`:
+the path, fixed query parameters, a select list built from the field table, a
+POST query body, where the records are, the id, paging (none, next link, page
+number, offset, with or without a stated position, total or continuation
+text), headers (plain, `env:` references, HTTP Basic), a login that returns a
+token and a server address, checks a page and each record must pass, and the
+refusal codes the far side documents with what to tell you.
 
 ## Try it
 
@@ -37,110 +38,80 @@ Linux:
 python3 tools/build_setup.py -- python3 tools/smoke/run.py --case native-rest-business
 ```
 
-The rehearsal builds the package, runs the shared business suite over every
-profile folder (`test result: ok. 57 passed`: 14 named mismatch checks for
-each of the four profiles, and a check that no profile folder is left out),
-starts the demo record system with three records served two per page
-(`?page=N&size=2`), installs the package into temporary state, collects,
-restarts and collects again without adding copies. Then it edits one record
-while the simulator runs. Expect, among other lines:
+The rehearsal builds the package and runs the shared business suite once per
+profile part of every folder. Expect ten lines such as
 
 ```text
-Rename source field: EQ-001: snapshot inspected (delivery not yet confirmed)
-Proposal /name: Missing; raw field retained; mapping unchanged
-Proposal /display_name: Unmapped; raw field retained; mapping unchanged
-EQ-002: snapshot inspected (delivery not yet confirmed)
-EQ-003: snapshot inspected (delivery not yet confirmed)
-Durably acknowledged: 3 in 3 pages; snapshot only, not complete change history
-Add unmapped field: EQ-001: snapshot inspected (delivery not yet confirmed)
-...
-Proposal /field_from_source: Unmapped; raw field retained; mapping unchanged
-...
-PASS native-http-json/short
-PASS native-http-json/deep
+native-openmaint/settings.json: 14 shared cases passed; not expressible: []
+native-sap/settings-costs-v2.json: 11 shared cases passed; not expressible: ["changed_date_format_refused_record_retained", "missing_required_field_record_retained", "reformatted_id_exact_and_visible"]
+All profile parts: 128 shared cases passed
 ```
 
-"3 in 3 pages" is two full pages and the empty page that ends the walk. The
-same rehearsal for each vendor profile is `--case native-maximo`,
-`--case native-tulip` and `--case native-emaint` (see their tutorials).
+(a part whose field table cannot express a case names it, with the reason in
+its `profile.json`). Then it collects the demo profile twice and edits a
+record while the simulator runs, ending:
 
-To see the request a profile sends without sending it:
+```text
+PASS native-rest-business/short
+PASS native-rest-business/deep
+```
+
+The same reader speaks three very different dialects. See the first request
+each would send, without sending anything (on Windows
+`.\target\debug\native-http-json.exe`):
 
 ```sh
-./target/debug/native-http-json --plan connectors/native-rest-business/settings.json 2
+./target/debug/native-http-json --plan connectors/native-rest-business/settings.json
+./target/debug/native-http-json --plan connectors/native-openmaint/settings-instances.json
+./target/debug/native-http-json --plan connectors/native-sap/settings-equipment.json --mapping connectors/native-sap/mapping-equipment.json
 ```
 
 ```text
-{"body":null,"login":null,"method":"GET","path":["records"],"query":[{"name":"page","value":"2"},{"name":"size","value":"2"}]}
+{"body":null,"login":null,"method":"GET","path":["records"],"query":[{"name":"page","value":"1"},{"name":"size","value":"2"}]}
+{"body":null,"login":null,"method":"GET","path":["processes","CorrectiveMaint","instances"],"query":[{"name":"start","value":"0"},{"name":"limit","value":"2"},{"name":"sort","value":"[{\"property\": \"_id\", \"direction\": \"ASC\"}]"}]}
+{"body":null,"login":null,"method":"GET","path":["sap","opu","odata","sap","API_EQUIPMENT","Equipment"],"query":[{"name":"$select","value":"Equipment,ValidityEndDate,EquipmentName,EquipmentCategory,TechnicalObjectType,MaintenancePlant,FunctionalLocationLabelName,SuperordinateEquipment,Material,SerialNumber,AssetManufacturerName,GrossWeight,GrossWeightUnit,LastChangeDateTime"}]}
 ```
 
-(On Windows: `.\target\debug\native-http-json.exe --plan ...`.)
+A page number, an offset with a sort, an OData `$select` built from the field
+table: all three are settings, none is code. Each profile's own tutorial
+(`adapter-native-<folder>.md`) shows its simulator and its smoke case.
 
-To look at the simulator yourself, copy the editable record and start it with
-the profile folder on an unused port. PowerShell:
+## Make a profile of your own
 
-```powershell
-$demo = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
-$record = Join-Path $demo.FullName 'record.json'
-Copy-Item connectors/native-rest-business/record.json $record
-.\target\debug\native-http-json.exe --simulate 127.0.0.1:18948 connectors/native-rest-business $record
-```
-
-Linux:
-
-```sh
-demo=$(mktemp -d) && cp connectors/native-rest-business/record.json "$demo/record.json"
-./target/debug/native-http-json --simulate 127.0.0.1:18948 connectors/native-rest-business "$demo/record.json"
-```
-
-It prints `READY http://127.0.0.1:18948/`. In a second window
-(`Invoke-RestMethod` on PowerShell, `curl -s` on Linux):
-
-```sh
-curl -s "http://127.0.0.1:18948/records?page=2&size=2"
-```
-
-```text
-{"items":[{"id":"EQ-003","name":"Dosing pump","modified":"2026-11-13T10:10:00Z","pressure":"3.25","unit":"kPa"}],"page":2}
-```
-
-The simulator answers whatever the profile's settings describe: give
-`--settings other.json` with another paging style and it serves that style.
-Add `--require Authorization env:DEMO_TOKEN` to require a header holding the
-value of that environment variable. Editing the record file changes the next
-response; the simulator answers no other method (`405 Method Not Allowed`).
-Stop it with Ctrl+C. This inspection seals nothing.
+Copy `connectors/native-rest-business` to `connectors/native-<system>`, set
+`name` in `profile.json` to the folder name, and change `settings.json`
+(path, records pointer, id, paging) and `mapping.json` to what the system's
+public documentation says, citing each request and field in a
+`citations.json`. Add a `smoke.toml` like the demo's. No code and no list
+changes: the shared suite and the citation test find the folder by its
+`profile.json`.
 
 ## What goes wrong
 
 - A required page parameter is missing or wrong: the far side answers an error
   status and collection stops before moving its position; nothing is marked
   sent. A status the profile documents under `refusals` is shown with the
-  profile's explanation (for example "the API key is missing, wrong, revoked or
-  expired"); any other status is shown as it is. Nothing is retried.
+  profile's explanation; any other status is shown as it is. Nothing is retried.
 - A secret typed into settings instead of `env:NAME` is refused before any
-  request; a header may hold a plain `value` only when it is not a secret.
+  request; a credential variable that is not set is named
+  (`Missing credential env:NAME`) before any request.
 - The far side ignores the page parameter and returns the same page again:
   the walk stops with "business traversal repeated a cursor". A walk longer than
-  the policy allows stops with "exceeded its page or byte budget". Raise
-  `[traversal] pages` only after checking the far side really has that many pages.
+  the policy allows stops with "exceeded its page or byte budget".
 - An answer whose stated position is not the one asked for, a page larger than
-  asked for, a page that contradicts a stated total, a record without its
-  revision field (when `revision` is set), a malformed id, or an answer without
-  the profile's `accept` value is refused for the whole page; no id, revision
-  or position is invented.
-- A login that answers a server address that is not HTTPS, or not in the
-  profile's `servers` list, is refused before any data call.
+  asked for, a page that contradicts a stated total, a continuation text other
+  than the profile's, a field that breaks one of the profile's `checks`, a
+  malformed or repeated id, or an answer without the profile's `accept` value
+  is refused for the whole page; no id, revision or position is invented.
+- A next link to another origin or another resource, and a login that answers
+  a server address that is not HTTPS or not in the profile's `servers` list,
+  are refused before any further call.
 - A profile that reads with a POST query (eMaint) stops before any request:
-  this build plans the body (`--plan` shows it) but the shared transport sends
-  GET only. That gap is with the main lane.
+  the body is planned (`--plan` shows it) but the shared transport sends GET
+  only. That gap is with the main lane.
 - Field changes on the far side never change the mapping: each shows as a
-  proposal and the raw record is kept. Edit `mapping.json` after review; the
+  proposal and the raw record is kept. Edit the mapping after review; the
   changed mapping is a new profile digest.
-- A native revision must change whenever the record changes. If the far side
-  changes a record and keeps its revision, the second copy is refused as a
-  conflict, never overwritten; leave `revision` empty to use content hashes.
 
 These are snapshots: a deleted record is not detected and changes between two
-collections are not seen. The demo is proven only against the loopback
-simulator.
+collections are not seen.

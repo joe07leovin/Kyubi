@@ -1,0 +1,325 @@
+{
+ "package": "native-http-json",
+ "name": "native-sap",
+ "settings": "settings-equipment.json",
+ "mapping": "mapping-equipment.json",
+ "record": "record-equipment.json",
+ "citations": "citations.json",
+ "entities": [
+  {
+   "settings": "settings-orders-v2.json",
+   "mapping": "mapping-orders.json",
+   "record": "record-orders.json",
+   "suite": {
+    "other_instance": "s4-b",
+    "cases": {
+     "unmapped": {
+      "set": {
+       "MaintOrdBasicStartDateTime": "/Date(1763078400000+0000)/"
+      }
+     },
+     "renamed": {
+      "rename": {
+       "MaintenanceOrderDesc": "MaintenanceOrderDescription"
+      }
+     },
+     "layout": {
+      "rename": {
+       "MaintenanceOrderDesc": "MaintenanceOrderDescription"
+      }
+     },
+     "removed": {
+      "remove": [
+       "MaintenanceOrderDesc"
+      ]
+     },
+     "type": {
+      "set": {
+       "MaintenanceOrderDesc": 7
+      }
+     },
+     "date_format": {
+      "set": {
+       "MaintOrdBasicStartDate": "2025-11-14"
+      }
+     },
+     "empty": {
+      "set": {
+       "MaintenanceOrderDesc": ""
+      }
+     },
+     "reformatted_id": {
+      "set": {
+       "MaintenanceOrder": "1010/000004000001"
+      }
+     },
+     "disagreement": {
+      "set": {
+       "MaintenanceOrderDesc": "Replace pump seal (other system)"
+      }
+     }
+    },
+    "not_expressible": {
+     "missing_required_field_record_retained": "The only required order field is the key MaintenanceOrder, which is also the identity: without it there is no record to retain.",
+     "changed_number_format_refused_record_retained": "No number field is mapped for orders (none is documented with a number meaning).",
+     "changed_unit_format_refused_record_retained": "No unit field is mapped for orders."
+    },
+    "index": 0
+   }
+  },
+  {
+   "settings": "settings-orders-retiring.json",
+   "mapping": "mapping-orders.json",
+   "record": "record-orders.json",
+   "suite": {
+    "other_instance": "s4-b",
+    "cases": {
+     "unmapped": {
+      "set": {
+       "MaintOrdBasicStartDateTime": "/Date(1763078400000+0000)/"
+      }
+     },
+     "renamed": {
+      "rename": {
+       "MaintenanceOrderDesc": "MaintenanceOrderDescription"
+      }
+     },
+     "layout": {
+      "rename": {
+       "MaintenanceOrderDesc": "MaintenanceOrderDescription"
+      }
+     },
+     "removed": {
+      "remove": [
+       "MaintenanceOrderDesc"
+      ]
+     },
+     "type": {
+      "set": {
+       "MaintenanceOrderDesc": 7
+      }
+     },
+     "date_format": {
+      "set": {
+       "MaintOrdBasicStartDate": "2025-11-14"
+      }
+     },
+     "empty": {
+      "set": {
+       "MaintenanceOrderDesc": ""
+      }
+     },
+     "reformatted_id": {
+      "set": {
+       "MaintenanceOrder": "1010/000004000001"
+      }
+     },
+     "disagreement": {
+      "set": {
+       "MaintenanceOrderDesc": "Replace pump seal (other system)"
+      }
+     }
+    },
+    "not_expressible": {
+     "missing_required_field_record_retained": "The only required order field is the key MaintenanceOrder, which is also the identity: without it there is no record to retain.",
+     "changed_number_format_refused_record_retained": "No number field is mapped for orders (none is documented with a number meaning).",
+     "changed_unit_format_refused_record_retained": "No unit field is mapped for orders."
+    },
+    "index": 0
+   }
+  },
+  {
+   "settings": "settings-costs-v2.json",
+   "mapping": "mapping-costs.json",
+   "record": "record-costs.json",
+   "suite": {
+    "other_instance": "s4-b",
+    "cases": {
+     "unmapped": {
+      "set": {
+       "PlannedMaintAmountInCoCrcy": "300.00"
+      }
+     },
+     "renamed": {
+      "rename": {
+       "GLAccountName": "GLAccountLongName"
+      }
+     },
+     "layout": {
+      "rename": {
+       "GLAccountName": "GLAccountLongName"
+      }
+     },
+     "removed": {
+      "remove": [
+       "GLAccountName"
+      ]
+     },
+     "type": {
+      "set": {
+       "GLAccountName": 7
+      }
+     },
+     "number_format": {
+      "set": {
+       "AmountInCompanyCodeCurrency": "250,00"
+      }
+     },
+     "unit_format": {
+      "set": {
+       "CompanyCodeCurrency": "euro (EUR)"
+      }
+     },
+     "empty": {
+      "set": {
+       "GLAccountName": ""
+      }
+     },
+     "disagreement": {
+      "set": {
+       "GLAccountName": "Spare parts (other system)"
+      }
+     }
+    },
+    "not_expressible": {
+     "missing_required_field_record_retained": "The only required cost item field is __metadata, which holds the identity (uri): without it there is no record to retain.",
+     "changed_date_format_refused_record_retained": "No date field is mapped for cost items.",
+     "reformatted_id_exact_and_visible": "The identity is the server's __metadata/uri, kept as one object without a format rule, so a reformatted identity cannot show a Format cause."
+    }
+   }
+  },
+  {
+   "settings": "settings-costs-retiring.json",
+   "mapping": "mapping-costs.json",
+   "record": "record-costs.json",
+   "suite": {
+    "other_instance": "s4-b",
+    "cases": {
+     "unmapped": {
+      "set": {
+       "PlannedMaintAmountInCoCrcy": "300.00"
+      }
+     },
+     "renamed": {
+      "rename": {
+       "GLAccountName": "GLAccountLongName"
+      }
+     },
+     "layout": {
+      "rename": {
+       "GLAccountName": "GLAccountLongName"
+      }
+     },
+     "removed": {
+      "remove": [
+       "GLAccountName"
+      ]
+     },
+     "type": {
+      "set": {
+       "GLAccountName": 7
+      }
+     },
+     "number_format": {
+      "set": {
+       "AmountInCompanyCodeCurrency": "250,00"
+      }
+     },
+     "unit_format": {
+      "set": {
+       "CompanyCodeCurrency": "euro (EUR)"
+      }
+     },
+     "empty": {
+      "set": {
+       "GLAccountName": ""
+      }
+     },
+     "disagreement": {
+      "set": {
+       "GLAccountName": "Spare parts (other system)"
+      }
+     }
+    },
+    "not_expressible": {
+     "missing_required_field_record_retained": "The only required cost item field is __metadata, which holds the identity (uri): without it there is no record to retain.",
+     "changed_date_format_refused_record_retained": "No date field is mapped for cost items.",
+     "reformatted_id_exact_and_visible": "The identity is the server's __metadata/uri, kept as one object without a format rule, so a reformatted identity cannot show a Format cause."
+    }
+   }
+  },
+  {
+   "settings": "real-settings-equipment.json",
+   "mapping": "mapping-equipment.json"
+  }
+ ],
+ "simulator": {
+  "base": ""
+ },
+ "suite": {
+  "other_instance": "s4-b",
+  "cases": {
+   "unmapped": {
+    "set": {
+     "EquipmentIsInactive": false
+    }
+   },
+   "renamed": {
+    "rename": {
+     "EquipmentName": "EquipmentDescription"
+    }
+   },
+   "layout": {
+    "rename": {
+     "EquipmentName": "EquipmentDescription"
+    }
+   },
+   "removed": {
+    "remove": [
+     "EquipmentName"
+    ]
+   },
+   "required": {
+    "remove": [
+     "EquipmentName"
+    ]
+   },
+   "type": {
+    "set": {
+     "EquipmentName": 7
+    }
+   },
+   "date_format": {
+    "set": {
+     "LastChangeDateTime": "2025-11-13T10:00:00Z"
+    }
+   },
+   "number_format": {
+    "set": {
+     "GrossWeight": "120,500"
+    }
+   },
+   "unit_format": {
+    "set": {
+     "GrossWeightUnit": "kilogram"
+    }
+   },
+   "empty": {
+    "set": {
+     "EquipmentName": ""
+    }
+   },
+   "reformatted_id": {
+    "set": {
+     "Equipment": "PLANT-1010/10000001"
+    }
+   },
+   "disagreement": {
+    "set": {
+     "EquipmentName": "Feed pump P-101 (other system)"
+    }
+   }
+  },
+  "not_expressible": {}
+ }
+}

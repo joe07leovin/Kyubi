@@ -1,23 +1,25 @@
-# SAP profiles over the generic OData V2 package (native-odata). One case per
-# profile, each driving the same installed native-odata artifact with that
-# profile's folder and settings. Loopback simulator built from public
-# documentation; not proven on a real system. No container image of a real SAP
-# system exists, so there is no second case per profile.
+# SAP profiles (data only) over the generic HTTP JSON reader native-http-json.
+# One case per profile, each driving the same installed native-http-json
+# artifact with that profile's settings and mapping. Loopback simulator shaped
+# by the profile's own settings, built from public documentation; not proven
+# on a real system. No container image of a real SAP system exists, so there
+# is no second case per profile.
 [[case]]
 id = "native-sap-equipment"
-artifact = "{root}/target/debug/native-odata{suffix}"
-manifest_command = ["{root}/target/debug/native-odata{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-odata"]]
+artifact = "{root}/target/debug/native-http-json{suffix}"
+manifest_command = ["{root}/target/debug/native-http-json{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-http-json"]]
 prepare_commands = [["{python}", "-c", "import shutil; shutil.copyfile(r'{root}/connectors/native-sap/record-equipment.json',r'{work}/record.json')"]]
-simulator_command = ["{root}/target/debug/native-odata{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap/profile-equipment.json={work}/record.json"]
+simulator_command = ["{root}/target/debug/native-http-json{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap", "{work}/record.json", "--settings", "settings-equipment.json"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
-contract_package = "native-odata"
+# The shared business suite, run by the generic package over every profile.
+contract_package = "native-http-json"
 contract_test = "conformance"
-contract_artifact = "{root}/target/debug/native-odata-contract{suffix}"
+contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
-settings = "connectors/native-sap/profile-equipment.json"
-collect_command = ["{root}/target/debug/native-odata{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{root}/connectors/native-sap", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
+settings = "connectors/native-sap/settings-equipment.json"
+collect_command = ["{root}/target/debug/native-http-json{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{business_settings}", "{root}/connectors/native-sap/mapping-equipment.json", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
 record_file = "{work}/record.json"
 [[case.business.mutations]]
 label = "Rename source field"
@@ -30,19 +32,20 @@ expect = ["/EquipmentIsInactive: Unmapped"]
 
 [[case]]
 id = "native-sap-orders-v2"
-artifact = "{root}/target/debug/native-odata{suffix}"
-manifest_command = ["{root}/target/debug/native-odata{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-odata"]]
+artifact = "{root}/target/debug/native-http-json{suffix}"
+manifest_command = ["{root}/target/debug/native-http-json{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-http-json"]]
 prepare_commands = [["{python}", "-c", "import json; json.dump(json.load(open(r'{root}/connectors/native-sap/record-orders.json'))[0], open(r'{work}/record.json','w'))"]]
-simulator_command = ["{root}/target/debug/native-odata{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap/profile-orders-v2.json={work}/record.json"]
+simulator_command = ["{root}/target/debug/native-http-json{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap", "{work}/record.json", "--settings", "settings-orders-v2.json"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
-contract_package = "native-odata"
+# The shared business suite, run by the generic package over every profile.
+contract_package = "native-http-json"
 contract_test = "conformance"
-contract_artifact = "{root}/target/debug/native-odata-contract{suffix}"
+contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
-settings = "connectors/native-sap/profile-orders-v2.json"
-collect_command = ["{root}/target/debug/native-odata{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{root}/connectors/native-sap", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
+settings = "connectors/native-sap/settings-orders-v2.json"
+collect_command = ["{root}/target/debug/native-http-json{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{business_settings}", "{root}/connectors/native-sap/mapping-orders.json", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
 record_file = "{work}/record.json"
 [[case.business.mutations]]
 label = "Rename source field"
@@ -55,19 +58,20 @@ expect = ["/MaintOrdBasicStartDateTime: Unmapped"]
 
 [[case]]
 id = "native-sap-orders-retiring"
-artifact = "{root}/target/debug/native-odata{suffix}"
-manifest_command = ["{root}/target/debug/native-odata{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-odata"]]
+artifact = "{root}/target/debug/native-http-json{suffix}"
+manifest_command = ["{root}/target/debug/native-http-json{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-http-json"]]
 prepare_commands = [["{python}", "-c", "import json; json.dump(json.load(open(r'{root}/connectors/native-sap/record-orders.json'))[0], open(r'{work}/record.json','w'))"]]
-simulator_command = ["{root}/target/debug/native-odata{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap/profile-orders-retiring.json={work}/record.json"]
+simulator_command = ["{root}/target/debug/native-http-json{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap", "{work}/record.json", "--settings", "settings-orders-retiring.json"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
-contract_package = "native-odata"
+# The shared business suite, run by the generic package over every profile.
+contract_package = "native-http-json"
 contract_test = "conformance"
-contract_artifact = "{root}/target/debug/native-odata-contract{suffix}"
+contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
-settings = "connectors/native-sap/profile-orders-retiring.json"
-collect_command = ["{root}/target/debug/native-odata{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{root}/connectors/native-sap", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
+settings = "connectors/native-sap/settings-orders-retiring.json"
+collect_command = ["{root}/target/debug/native-http-json{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{business_settings}", "{root}/connectors/native-sap/mapping-orders.json", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
 record_file = "{work}/record.json"
 [[case.business.mutations]]
 label = "Rename source field"
@@ -76,19 +80,20 @@ expect = ["vendor retiring, since 2023", "/MaintenanceOrderDesc: Missing", "/Mai
 
 [[case]]
 id = "native-sap-costs-v2"
-artifact = "{root}/target/debug/native-odata{suffix}"
-manifest_command = ["{root}/target/debug/native-odata{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-odata"]]
+artifact = "{root}/target/debug/native-http-json{suffix}"
+manifest_command = ["{root}/target/debug/native-http-json{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-http-json"]]
 prepare_commands = [["{python}", "-c", "import shutil; shutil.copyfile(r'{root}/connectors/native-sap/record-costs.json',r'{work}/record.json')"]]
-simulator_command = ["{root}/target/debug/native-odata{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap/profile-costs-v2.json={work}/record.json"]
+simulator_command = ["{root}/target/debug/native-http-json{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap", "{work}/record.json", "--settings", "settings-costs-v2.json"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
-contract_package = "native-odata"
+# The shared business suite, run by the generic package over every profile.
+contract_package = "native-http-json"
 contract_test = "conformance"
-contract_artifact = "{root}/target/debug/native-odata-contract{suffix}"
+contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
-settings = "connectors/native-sap/profile-costs-v2.json"
-collect_command = ["{root}/target/debug/native-odata{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{root}/connectors/native-sap", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
+settings = "connectors/native-sap/settings-costs-v2.json"
+collect_command = ["{root}/target/debug/native-http-json{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{business_settings}", "{root}/connectors/native-sap/mapping-costs.json", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
 record_file = "{work}/record.json"
 [[case.business.mutations]]
 label = "Rename source field"
@@ -101,19 +106,20 @@ expect = ["/PlannedMaintAmountInCoCrcy: Unmapped"]
 
 [[case]]
 id = "native-sap-costs-retiring"
-artifact = "{root}/target/debug/native-odata{suffix}"
-manifest_command = ["{root}/target/debug/native-odata{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
-build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-odata"]]
+artifact = "{root}/target/debug/native-http-json{suffix}"
+manifest_command = ["{root}/target/debug/native-http-json{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-http-json"]]
 prepare_commands = [["{python}", "-c", "import shutil; shutil.copyfile(r'{root}/connectors/native-sap/record-costs.json',r'{work}/record.json')"]]
-simulator_command = ["{root}/target/debug/native-odata{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap/profile-costs-retiring.json={work}/record.json"]
+simulator_command = ["{root}/target/debug/native-http-json{suffix}", "--simulate", "127.0.0.1:{port}", "{root}/connectors/native-sap", "{work}/record.json", "--settings", "settings-costs-retiring.json"]
 ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
 settings = { endpoint = "{endpoint}" }
-contract_package = "native-odata"
+# The shared business suite, run by the generic package over every profile.
+contract_package = "native-http-json"
 contract_test = "conformance"
-contract_artifact = "{root}/target/debug/native-odata-contract{suffix}"
+contract_artifact = "{root}/target/debug/native-http-json-contract{suffix}"
 [case.business]
-settings = "connectors/native-sap/profile-costs-retiring.json"
-collect_command = ["{root}/target/debug/native-odata{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{root}/connectors/native-sap", "{business_settings}", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
+settings = "connectors/native-sap/settings-costs-retiring.json"
+collect_command = ["{root}/target/debug/native-http-json{suffix}", "--collect", "{installed_artifact}", "{endpoint}", "{business_settings}", "{root}/connectors/native-sap/mapping-costs.json", "{state}/outbox.db", "env:KYUBI_SMOKE_BUSINESS_TOKEN"]
 record_file = "{work}/record.json"
 [[case.business.mutations]]
 label = "Rename source field"

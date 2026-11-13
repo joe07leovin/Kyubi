@@ -142,7 +142,7 @@ fn next_links_stay_on_origin_and_resource() -> Result<(), String> {
         ("?cursor=x", None),
         ("https://erp.example:8443/api/records?page=2", origin),
     ] {
-        link_query(link, &path, origin)?;
+        link_query(link, &path, origin, None)?;
     }
     for (link, origin) in [
         ("https://other.example/api/records?page=2", origin),
@@ -151,7 +151,7 @@ fn next_links_stay_on_origin_and_resource() -> Result<(), String> {
         ("/api/records", None),
         ("/api/records?page=2#x", None),
     ] {
-        if link_query(link, &path, origin).is_ok() {
+        if link_query(link, &path, origin, None).is_ok() {
             return Err(format!("Accepted {link}"));
         }
     }
@@ -484,5 +484,198 @@ fn simulator_refuses_writes_and_other_methods() -> Result<(), String> {
         return Err(format!("POST answered {status}"));
     }
     let _ = simulator::TOKEN;
+    Ok(())
+}
+
+/// A neutral OData V2 shaped example: no vendor, only the shape it reads.
+fn odata_example() -> Value {
+    json!({"scope":"example","instance":"a","entity_kind":"item",
+        "list_path":["odata","Example.svc","Items"],"records":"/d/results","identity":"/Id",
+        "select":{"param":"$select","except":["__metadata"]},
+        "paging":{"style":"next_link","next":"/d/__next","endpoint_origin":true}})
+}
+const ODATA_MAPPING: &str = r#"{"version":1,"fields":[
+ {"from":"/__metadata","to":"/odata/metadata","required":false,"kind":"object"},
+ {"from":"/Id","to":"/id","required":true,"kind":"string"},
+ {"from":"/Name","to":"/label","required":false,"kind":"string"},
+ {"from":"/Name","to":"/name_again","required":false,"kind":"string"}]}"#;
+
+#[test]
+fn every_sap_part_reads_its_records_exactly_through_next_links() -> Result<(), String> {
+    let dir = common::connectors().join("native-sap");
+    let profile = Profile::load(&dir)?;
+    let mut checked = 0;
+    for run in profile.runs() {
+        let rig = Rig::new("native-sap", Some(&run.settings), None, false)?;
+        let mapping = rig.mapping(&run.mapping)?;
+        let mut settings = rig.settings(&run.settings, &mapping)?;
+        settings["endpoint"] = json!(rig.endpoint);
+        let records = std::fs::read(dir.join(&run.record)).map_err(|e| e.to_string())?;
+        let raw: Vec<Box<serde_json::value::RawValue>> =
+            if records.trim_ascii_start().first() == Some(&b'[') {
+                serde_json::from_slice(&records).map_err(|e| e.to_string())?
+            } else {
+                vec![serde_json::from_slice(&records).map_err(|e| e.to_string())?]
+            };
+        // The first request asks for exactly the mapped fields.
+        let parsed = RestSettings::parse(&settings, &limits()?)?;
+        let plan = native_http_json::plan(&parsed, None)?;
+        let compiled =
+            kyubi_ingest_json::mapping::JsonMapping::compile(&mapping, limits()?.mapping)
+                .map_err(|e| e.to_string())?;
+        if plan["query"][0]["name"] != "$select"
+            || plan["query"][0]["value"]
+                .as_str()
+                .is_none_or(|v| v.contains("__metadata"))
+        {
+            return Err(format!("{}: first query {}", run.settings, plan["query"]));
+        }
+        let mut cursor: Option<String> = None;
+        let mut payloads = Vec::new();
+        let mut pages = 0;
+        loop {
+            let (_, page) = rig.page(&settings, cursor.as_deref())?;
+            pages += 1;
+            for entry in &page.submissions {
+                let view = compiled
+                    .inspect(&entry.payload)
+                    .map_err(|e| e.to_string())?;
+                if !view.proposals.is_empty() {
+                    return Err(format!("{}: {:?}", run.settings, view.proposals));
+                }
+                payloads.push(entry.payload.clone());
+            }
+            cursor = page.next_token;
+            if cursor.is_none() || pages > 10 {
+                break;
+            }
+        }
+        // Two records per simulator page: no loss, no reordering, exact bytes.
+        let expected: Vec<Vec<u8>> = raw.iter().map(|r| r.get().as_bytes().to_vec()).collect();
+        if payloads != expected || pages != raw.len().div_ceil(2).max(1) {
+            return Err(format!(
+                "{}: read {} in {pages} pages",
+                run.settings,
+                payloads.len()
+            ));
+        }
+        checked += 1;
+    }
+    if checked != 5 {
+        return Err(format!("{checked} SAP parts read"));
+    }
+    Ok(())
+}
+
+#[test]
+fn key_predicates_quote_and_matrix_parameters_pass_the_shared_plan_rule() -> Result<(), String> {
+    let mut settings = odata_example();
+    settings["list_path"] = json!(["odata", "Example.svc;v=2", "Items(P_Key='{key}')", "Set"]);
+    settings["vars"] = json!({"key":"O'NEIL"});
+    settings["double_in_path"] = json!("'");
+    let settings = native_http_json::with_mapping(&settings, ODATA_MAPPING.as_bytes())?;
+    let parsed = RestSettings::parse(&settings, &limits()?)?;
+    let plan = native_http_json::plan(&parsed, None)?;
+    if plan["path"] != json!(["odata", "Example.svc;v=2", "Items(P_Key='O''NEIL')", "Set"]) {
+        return Err(format!("Path {}", plan["path"]));
+    }
+    kyubi_ingest_json::plugin::read::ReadPlan::decode(plan, limits()?.plan)
+        .map_err(|e| e.to_string())?;
+    // A value the shared plan rule cannot carry is refused, never escaped.
+    let mut slash = settings.clone();
+    slash["vars"] = json!({"key":"0102/1000/SET"});
+    let parsed = RestSettings::parse(&slash, &limits()?)?;
+    let plan = native_http_json::plan(&parsed, None)?;
+    if kyubi_ingest_json::plugin::read::ReadPlan::decode(plan, limits()?.plan).is_ok() {
+        return Err("A key holding / was accepted".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn select_is_built_from_the_mapping_only() -> Result<(), String> {
+    let mut settings = odata_example();
+    settings["query"] = json!([{"name":"sap-client","value":"100"}]);
+    let with = native_http_json::with_mapping(&settings, ODATA_MAPPING.as_bytes())?;
+    let plan = native_http_json::plan(&RestSettings::parse(&with, &limits()?)?, None)?;
+    if plan["query"]
+        != json!([{"name":"$select","value":"Id,Name"},{"name":"sap-client","value":"100"}])
+    {
+        return Err(format!("Query {}", plan["query"]));
+    }
+    // Without the host's select list nothing is planned; a fixed $select is refused.
+    if native_http_json::plan(&RestSettings::parse(&settings, &limits()?)?, None).is_ok() {
+        return Err("Planned without a select list".into());
+    }
+    settings["query"] = json!([{"name":"$select","value":"*"}]);
+    if RestSettings::parse(&settings, &limits()?).is_ok() {
+        return Err("Fixed $select accepted".into());
+    }
+    Ok(())
+}
+
+#[test]
+fn odata_next_links_stay_on_the_endpoint_and_resource() -> Result<(), String> {
+    let mut settings = native_http_json::with_mapping(&odata_example(), ODATA_MAPPING.as_bytes())?;
+    settings["endpoint"] = json!("https://odata.example/");
+    let next = |settings: &Value, link: &str| -> Result<Option<String>, String> {
+        let parsed = RestSettings::parse(settings, &limits()?)?;
+        let body = json!({"d":{"results":[],"__next":link}}).to_string();
+        native_http_json::decode(
+            &parsed,
+            native_http_json::binding(settings)?,
+            &limits()?,
+            None,
+            body.as_bytes(),
+        )
+        .map(|page| page.next_token)
+    };
+    for link in [
+        "https://odata.example/odata/Example.svc/Items?$skiptoken=20",
+        "Items?$skiptoken=20",
+        "/odata/Example.svc/Items?$skiptoken=20",
+    ] {
+        if next(&settings, link)? != Some("$skiptoken=20".into()) {
+            return Err(format!("Refused {link}"));
+        }
+    }
+    for bad in [
+        "https://other.example/odata/Example.svc/Items?$skiptoken=20",
+        "http://odata.example/odata/Example.svc/Items?$skiptoken=20",
+        "https://odata.example/odata/Other.svc/Items?$skiptoken=20",
+        "https://odata.example/elsewhere/odata/Example.svc/Items?$skiptoken=20",
+        "https://odata.example/odata/Example.svc/Items",
+        "https://user@odata.example/odata/Example.svc/Items?$skiptoken=20",
+    ] {
+        if next(&settings, bad).is_ok() {
+            return Err(format!("Accepted {bad}"));
+        }
+    }
+    // A matrix parameter stays part of the resource the link must stay on.
+    let mut versioned = settings.clone();
+    versioned["list_path"] = json!(["odata", "Example.svc;v=2", "Items"]);
+    if next(
+        &versioned,
+        "https://odata.example/odata/Example.svc/Items?$skiptoken=4",
+    )
+    .is_ok()
+    {
+        return Err("Link without the matrix parameter accepted".into());
+    }
+    if next(
+        &versioned,
+        "https://odata.example/odata/Example.svc;v=2/Items?$skiptoken=4",
+    )? != Some("$skiptoken=4".into())
+    {
+        return Err("Versioned link refused".into());
+    }
+    // The continuation repeats exactly the server's query on the same path.
+    let parsed = RestSettings::parse(&settings, &limits()?)?;
+    let plan = native_http_json::plan(&parsed, Some("$skiptoken=20&sap-client=100"))?;
+    if plan["query"]
+        != json!([{"name":"$skiptoken","value":"20"},{"name":"sap-client","value":"100"}])
+    {
+        return Err(format!("Continuation {}", plan["query"]));
+    }
     Ok(())
 }

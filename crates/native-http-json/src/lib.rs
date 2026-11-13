@@ -126,6 +126,10 @@ pub enum Paging {
         /// links need none. Links to any other origin are refused.
         #[serde(default)]
         origin: Option<String>,
+        /// Absolute links on the endpoint's own origin are allowed (the
+        /// endpoint is given at collection, not in the profile).
+        #[serde(default)]
+        endpoint_origin: bool,
     },
     /// Page number and page size.
     Page {
@@ -185,6 +189,20 @@ pub enum Paging {
 }
 fn yes() -> bool {
     true
+}
+
+/// A select parameter built from the mapping: the first request asks for
+/// exactly the top-level fields the mapping documents, so undocumented
+/// fields are not requested.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Select {
+    /// Query parameter name (for example `$select`).
+    pub param: String,
+    /// Top-level names never requested (for example a metadata member the
+    /// far side always sends).
+    #[serde(default)]
+    pub except: Vec<String>,
 }
 
 /// How each record's bytes are submitted.
@@ -450,6 +468,24 @@ pub struct RestSettings {
     /// this profile speaks).
     #[serde(default)]
     pub endpoint_suffix: Option<String>,
+    /// Select parameter built from the mapping.
+    #[serde(default)]
+    pub select: Option<Select>,
+    /// Character doubled inside variable values placed in the path (string
+    /// literal quoting, for example `'` in a key predicate `Set(Key='{key}')`).
+    #[serde(default)]
+    pub double_in_path: Option<String>,
+    /// Profile state shown at collection (for example a vendor service that
+    /// is being retired).
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Select list from the mapping, set by the collecting host.
+    #[serde(default)]
+    pub select_list: Option<String>,
+    /// Endpoint of this collection, set by the collecting host; bounds next
+    /// links. Not part of the profile digest.
+    #[serde(default)]
+    pub endpoint: Option<String>,
     /// Headers of every request (plain values or references).
     #[serde(default)]
     pub headers: Vec<Header>,
@@ -524,6 +560,18 @@ impl RestSettings {
         {
             return Err("A login needs a path and a token pointer".into());
         }
+        if let Some(select) = &settings.select
+            && (select.param.is_empty() || settings.query.iter().any(|p| p.name == select.param))
+        {
+            return Err("The select parameter is built from the mapping, not fixed".into());
+        }
+        if settings
+            .double_in_path
+            .as_ref()
+            .is_some_and(|d| d.chars().count() != 1)
+        {
+            return Err("double_in_path is one character".into());
+        }
         // Every `{name}` used must be defined.
         settings.list_path()?;
         settings.records_pointer()?;
@@ -544,9 +592,17 @@ impl RestSettings {
     pub fn text(&self, template: &str) -> Result<String, String> {
         expand(template, &self.vars, |v| v.to_owned())
     }
-    /// List path with variables filled.
+    /// List path with variables filled (doubling `double_in_path` in them).
     pub fn list_path(&self) -> Result<Vec<String>, String> {
-        self.list_path.iter().map(|s| self.text(s)).collect()
+        self.list_path
+            .iter()
+            .map(|s| {
+                expand(s, &self.vars, |v| match &self.double_in_path {
+                    Some(d) => v.replace(d.as_str(), &d.repeat(2)),
+                    None => v.to_owned(),
+                })
+            })
+            .collect()
     }
     /// Records pointer with variables filled as escaped pointer tokens.
     pub fn records_pointer(&self) -> Result<String, String> {
@@ -705,15 +761,46 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     Ok(manifest)
 }
 
-/// Settings as the host hands them to the plugin: with the mapping's SHA-256.
+/// Settings as the host hands them to the plugin: with the mapping's SHA-256
+/// and, when the profile has a select parameter, the select list.
 pub fn with_mapping(settings: &Value, mapping: &[u8]) -> Result<Value, String> {
     let mut settings = settings.clone();
+    let select: Option<Select> = match settings.get("select") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(serde_json::from_value(value.clone()).map_err(|_| "Invalid select")?),
+    };
     let fields = settings
         .as_object_mut()
         .ok_or("Settings are not an object")?;
     let digest = kyubi_core::business::payload_digest(mapping).map_err(|e| e.to_string())?;
     fields.insert("mapping_sha256".into(), json!(digest.to_string()));
+    if let Some(select) = select {
+        fields.insert("select_list".into(), json!(select_list(mapping, &select)?));
+    }
     Ok(settings)
+}
+
+/// Comma-separated top-level names of the mapping's `from` pointers, in
+/// mapping order, without repeats and without `except`.
+pub fn select_list(mapping: &[u8], select: &Select) -> Result<String, String> {
+    let value: Value = serde_json::from_slice(mapping).map_err(|_| "Invalid mapping")?;
+    let mut names: Vec<String> = Vec::new();
+    for rule in value["fields"].as_array().ok_or("Invalid mapping")? {
+        let from = rule["from"].as_str().ok_or("Invalid mapping")?;
+        let name = from
+            .strip_prefix('/')
+            .and_then(|rest| rest.split('/').next())
+            .ok_or("Invalid mapping")?
+            .replace("~1", "/")
+            .replace("~0", "~");
+        if !select.except.contains(&name) && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    if names.is_empty() {
+        return Err("Empty select list".into());
+    }
+    Ok(names.join(","))
 }
 
 /// Exact profile hash covers the settings (without the host's delivery
@@ -738,6 +825,7 @@ pub fn binding(settings: &Value) -> Result<PageBinding, String> {
     let mut source = settings.clone();
     if let Some(fields) = source.as_object_mut() {
         fields.remove("ingress");
+        fields.remove("endpoint");
     }
     let digest = serde_json::to_vec(&source).map_err(|e| e.to_string())?;
     Ok(PageBinding {
@@ -807,7 +895,15 @@ pub fn plan(settings: &RestSettings, cursor: Option<&str>) -> Result<Value, Stri
         // The link's query is the server's complete continuation.
         (Paging::NextLink { .. }, Some(token)) => parse_query(token)?,
         _ => {
-            let mut query = settings.query_part(false)?;
+            let mut query = Vec::new();
+            if let Some(select) = &settings.select {
+                let list = settings
+                    .select_list
+                    .clone()
+                    .ok_or("Settings carry no select list")?;
+                query.push((select.param.clone(), list));
+            }
+            query.extend(settings.query_part(false)?);
             if place(&settings.paging) == Place::Query {
                 query.extend(
                     page_fields(settings, cursor)?
@@ -944,11 +1040,25 @@ pub fn decode(
     // read short without notice.
     page.next_token = match &settings.paging {
         Paging::None => None,
-        Paging::NextLink { next, origin } => match root.pointer(next) {
+        Paging::NextLink {
+            next,
+            origin,
+            endpoint_origin,
+        } => match root.pointer(next) {
             None | Some(Value::Null) => None,
             Some(Value::String(link)) if link.is_empty() => None,
             Some(Value::String(link)) => {
-                Some(link_query(link, &settings.list_path()?, origin.as_deref())?)
+                let (own, base) = match settings.endpoint.as_deref().map(split_url) {
+                    Some(Some((o, b))) => (Some(o), Some(b)),
+                    Some(None) => return Err("Invalid endpoint".into()),
+                    None => (None, None),
+                };
+                let origin = match (origin.as_deref(), endpoint_origin) {
+                    (Some(o), _) => Some(o),
+                    (None, true) => own,
+                    (None, false) => None,
+                };
+                Some(link_query(link, &settings.list_path()?, origin, base)?)
             }
             Some(_) => return Err("Next link is not text".into()),
         },
@@ -1013,12 +1123,26 @@ pub fn decode(
     Ok(page)
 }
 
+/// `(origin, path)` of an absolute `http(s)` URL.
+fn split_url(url: &str) -> Option<(&str, &str)> {
+    let after = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let end = after.find(['/', '?']).unwrap_or(after.len());
+    let origin = &url[..url.len() - after.len() + end];
+    let rest = &after[end..];
+    Some((origin, rest.split_once('?').map_or(rest, |(p, _)| p)))
+}
+
 /// Accept a next link only for the same list resource and an allowed origin;
-/// keep its encoded query as the continuation token.
+/// keep its encoded query as the continuation token. With `base` (the
+/// endpoint's path) the link's path must be exactly the list resource below
+/// it; a relative path resolves against the list request.
 pub fn link_query(
     link: &str,
     list_path: &[String],
     origin: Option<&str>,
+    base: Option<&str>,
 ) -> Result<String, String> {
     if link
         .chars()
@@ -1040,8 +1164,28 @@ pub fn link_query(
         link
     };
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let path = path_unescape(path)?;
     let resource = format!("/{}", list_path.join("/"));
-    if !path.is_empty() && !path.ends_with(&resource) {
+    let full = match base {
+        Some(base) => format!("{}{resource}", base.trim_end_matches('/')),
+        None => resource.clone(),
+    };
+    let path = match (path.starts_with('/'), list_path.split_last()) {
+        (false, Some((_, parent))) if !path.is_empty() => {
+            // Relative to the list request: the same directory.
+            let parent = parent.iter().map(|s| format!("/{s}")).collect::<String>();
+            format!(
+                "{}{parent}/{path}",
+                full.strip_suffix(&resource).unwrap_or("")
+            )
+        }
+        _ => path,
+    };
+    let same = match base {
+        Some(_) => path == full,
+        None => path.ends_with(&resource),
+    };
+    if !path.is_empty() && !same {
         return Err("Next link names another resource".into());
     }
     if query.is_empty() {
@@ -1065,6 +1209,11 @@ pub fn parse_query(query: &str) -> Result<Vec<(String, String)>, String> {
             Ok((name, unescape(value)?))
         })
         .collect()
+}
+
+/// Percent-decode a URL path (no `+` rule).
+fn path_unescape(text: &str) -> Result<String, String> {
+    unescape(&text.replace('+', "%2B"))
 }
 
 fn unescape(text: &str) -> Result<String, String> {
@@ -1098,6 +1247,28 @@ pub struct Entity {
     pub settings: String,
     /// Mapping file in the profile folder.
     pub mapping: String,
+    /// Simulator record file of this entity (one object or an array).
+    #[serde(default)]
+    pub record: Option<String>,
+    /// Shared business suite mutations for this entity; when given, the
+    /// suite runs against it too.
+    #[serde(default)]
+    pub suite: Option<Value>,
+}
+
+/// One runnable part of a profile: settings, mapping, record and suite.
+#[derive(Clone, Debug)]
+pub struct Run {
+    /// Settings file.
+    pub settings: String,
+    /// Mapping file.
+    pub mapping: String,
+    /// Record file for the simulator.
+    pub record: String,
+    /// More fixed records (main part only).
+    pub also: Option<String>,
+    /// Suite mutations (null when the suite does not run on it).
+    pub suite: Value,
 }
 
 /// A profile folder's `profile.json`: which files are its settings, mapping,
@@ -1147,6 +1318,27 @@ impl Profile {
             return Err("Profile is for another package".into());
         }
         Ok(profile)
+    }
+    /// The main part, then every entity that names a record.
+    pub fn runs(&self) -> Vec<Run> {
+        let main = Run {
+            settings: self.settings.clone(),
+            mapping: self.mapping.clone(),
+            record: self.record.clone(),
+            also: self.also.clone(),
+            suite: self.suite.clone(),
+        };
+        std::iter::once(main)
+            .chain(self.entities.iter().filter_map(|e| {
+                Some(Run {
+                    settings: e.settings.clone(),
+                    mapping: e.mapping.clone(),
+                    record: e.record.clone()?,
+                    also: None,
+                    suite: e.suite.clone().unwrap_or(Value::Null),
+                })
+            }))
+            .collect()
     }
 }
 

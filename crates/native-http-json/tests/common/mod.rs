@@ -76,6 +76,23 @@ fn required(settings: &RestSettings) -> Result<(Pairs, Pairs), String> {
     Ok((data, login))
 }
 
+/// Names a package a parent test run installed for its child runs.
+pub const INSTALLED: &str = "KYUBI_HTTP_JSON_INSTALLED";
+
+/// Install the package through the real review and install path into `root`
+/// (owned and removed by the caller).
+pub fn install(root: &Path) -> Result<PathBuf, String> {
+    let installed = kyubi_config::packages::qualification::install_native(
+        root,
+        Path::new(env!("CARGO_BIN_EXE_native-http-json")),
+        native_http_json::manifest,
+    )?;
+    if installed.package.manifest.resources != kyubi_core::adapter::ResourceKind::Business {
+        return Err("Wrong installed resource".into());
+    }
+    Ok(installed.artifact)
+}
+
 pub struct Rig {
     pub runtime: tokio::runtime::Runtime,
     server: tokio::task::JoinHandle<Result<(), String>>,
@@ -107,14 +124,12 @@ impl Rig {
         let dir = connectors().join(name);
         let profile = Profile::load(&dir)?;
         let root = tempfile::tempdir().map_err(|e| e.to_string())?;
-        let installed = kyubi_config::packages::qualification::install_native(
-            root.path(),
-            Path::new(env!("CARGO_BIN_EXE_native-http-json")),
-            native_http_json::manifest,
-        )?;
-        if installed.package.manifest.resources != kyubi_core::adapter::ResourceKind::Business {
-            return Err("Wrong installed resource".into());
-        }
+        // A child run uses the package its parent installed once for all
+        // profile parts; any other run installs into its own state.
+        let artifact = match std::env::var_os(INSTALLED) {
+            Some(artifact) => PathBuf::from(artifact),
+            None => install(root.path())?,
+        };
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(limits.runtime_threads.get())
             .enable_all()
@@ -122,11 +137,16 @@ impl Rig {
             .map_err(|e| e.to_string())?;
         let guard = runtime.enter();
         let file = root.path().join("record.json");
+        // The part of the profile these settings belong to (else the main one).
+        let runs = profile.runs();
+        let run = settings
+            .and_then(|file| runs.iter().find(|run| run.settings == file))
+            .unwrap_or(&runs[0]);
         let (record, also) = match records {
             Some(list) => (serde_json::to_vec(list).map_err(|e| e.to_string())?, None),
             None => (
-                std::fs::read(dir.join(&profile.record)).map_err(|e| e.to_string())?,
-                profile.also.as_ref().map(|f| dir.join(f)),
+                std::fs::read(dir.join(&run.record)).map_err(|e| e.to_string())?,
+                run.also.as_ref().map(|f| dir.join(f)),
             ),
         };
         std::fs::write(&file, record).map_err(|e| e.to_string())?;
@@ -165,7 +185,7 @@ impl Rig {
         let server = runtime.spawn(async move { simulator::serve(listener, sim).await });
         let plugin = PluginHost::new(
             ProcessSpec {
-                executable: installed.artifact,
+                executable: artifact,
                 arguments: vec![],
                 environment: Default::default(),
             },

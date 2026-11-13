@@ -183,6 +183,24 @@ State "not proven on a real system" in the adapter's README and tutorial.
      crates/native-http-json/tests/answer_key.rs and runs over the openMAINT profile: frozen
      fixtures and the live Python connector give equal identity and content digests, plan and
      cursor (7 tests). The Python connector is unchanged.
+   - Item 2, OData is profile data. crates/native-odata, connectors/native-odata and its
+     tutorial are removed; the five SAP profiles are settings files in connectors/native-sap
+     run by `native-http-json`. OData V2 is stated per file: records `/d/results`, next-link
+     pointer `/d/__next` with `endpoint_origin` (absolute links only on the endpoint's own
+     origin, path exactly the list resource below the endpoint, relative links resolved),
+     `select` (`$select` built by the collecting host from the mapping, `except` `__metadata`),
+     key predicate and matrix parameter as path templates (`Set(P_GLAccountHierarchy='{hierarchy}')`,
+     `API_MAINTENANCEORDER;v=2`) with `double_in_path: "'"`, `status` printed at collection
+     ("vendor retiring, since 2023"), and the login style as headers (Basic or Bearer by
+     reference, `real-settings-equipment.json`). `/Date()/` needed no code: mapping patterns
+     check it. Generic code added once: those five settings and the host-set `endpoint`. OData
+     V4 is expressible the same way (`records: "/value"`, `next: "/@odata.nextLink"`); no V4
+     profile shipped because none is cited. SAP citations moved to the generic citation shape
+     (per settings file and per mapping field; the two unreachable hub pages are marked so).
+     The shared suite now runs once per profile part in child runs, skips named with reasons in
+     each `profile.json` (`not_expressible`): 10 parts, 128 shared cases (equipment, demo,
+     Maximo, Tulip, eMaint, openMAINT 14 each; SAP orders and costs 11 each). Package policy is
+     the larger of the two old ones (500 entities per page and outbox, 1000 pages).
 Gaps for the main lane (shared code not edited):
 (g) The shared read transport is GET-only and a read plan has no body: eMaint's POST query cannot
 be sent (main-lane decision). (a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink

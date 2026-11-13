@@ -36,7 +36,9 @@ python3 tools/build_setup.py -- python3 tools/smoke/run.py --no-build --case nat
 ```
 
 The rehearsal runs the shared business suite over every profile folder
-(`test result: ok. 57 passed`; Maximo's 14 checks are the `maximo::` lines),
+(one child run per profile part; Maximo's line is
+`native-maximo/settings.json: 14 shared cases passed; not expressible: []`, and
+the summary `All profile parts: 128 shared cases passed`),
 starts the Maximo stand-in, installs the generic package, collects the asset
 `A6002`, restarts and collects it again without adding a copy. Then, while the
 stand-in keeps running, it edits the asset:

@@ -1,8 +1,12 @@
 # native-sap: SAP equipment, maintenance orders and order costs (profiles)
 
-This folder is data only: SAP profiles over the generic OData V2 reader
-`native-odata` (`crates/native-odata`, `connectors/native-odata`). There is no
-SAP crate. Install `native-odata`; pick a profile here.
+This folder is data only: SAP profiles over the one generic HTTP JSON reader
+`native-http-json` (`crates/native-http-json`, choices listed in
+`connectors/native-http-json/README.md`). OData V2 is not code either: its
+shape is stated in each settings file (records under `/d/results`, next link
+at `/d/__next` on the endpoint's own origin, `$select` built from the mapping,
+key predicates with quotes doubled). There is no SAP crate and no OData crate.
+Install `native-http-json`; pick a settings file here.
 
 **Not proven on a real system.** Built from public documentation and the
 reviewer's check of SAP Help Portal; tried only against the package's loopback
@@ -17,13 +21,16 @@ change. A snapshot is not complete change history.
 
 | Profile | Reads | Request (below the endpoint) | Identity | Status |
 |---|---|---|---|---|
-| `profile-equipment.json` | equipment | `sap/opu/odata/sap/API_EQUIPMENT/Equipment` | `Equipment` | current |
-| `profile-orders-v2.json` | maintenance orders | `sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintenanceOrder` | `MaintenanceOrder` | **default for orders** |
-| `profile-orders-retiring.json` | maintenance orders | `sap/opu/odata/sap/API_MAINTENANCEORDER/MaintenanceOrder` | `MaintenanceOrder` | vendor retiring, since 2023 |
-| `profile-costs-v2.json` | order cost items | `sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set` | `__metadata/uri` | **default for cost items** |
-| `profile-costs-retiring.json` | order cost items | `sap/opu/odata/sap/API_MAINTENANCEORDER/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set` | `__metadata/uri` | vendor retiring, since 2023 |
+| `settings-equipment.json` | equipment | `sap/opu/odata/sap/API_EQUIPMENT/Equipment` | `Equipment` | current |
+| `settings-orders-v2.json` | maintenance orders | `sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintenanceOrder` | `MaintenanceOrder` | **default for orders** |
+| `settings-orders-retiring.json` | maintenance orders | `sap/opu/odata/sap/API_MAINTENANCEORDER/MaintenanceOrder` | `MaintenanceOrder` | vendor retiring, since 2023 |
+| `settings-costs-v2.json` | order cost items | `sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set` | `__metadata/uri` | **default for cost items** |
+| `settings-costs-retiring.json` | order cost items | `sap/opu/odata/sap/API_MAINTENANCEORDER/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set` | `__metadata/uri` | vendor retiring, since 2023 |
 
-Every request adds `$select` with exactly the mapped fields.
+Every first request adds `$select` with exactly the mapped fields (except
+`__metadata`). `profile.json` names the settings, mapping, record and shared
+suite data of each part; `real-settings-equipment.json` is the equipment
+request with HTTP Basic by reference, as a real system needs.
 
 - **Use the version 2 profiles.** SAP deprecated the old maintenance order
   service (`API_MAINTENANCEORDER`, no `;v=2`) in S/4HANA Cloud 2308 and S/4HANA
@@ -47,15 +54,20 @@ version 2 it rests on the reviewer's note that version 2 has the same entities.
 The profiles are the reviewed files; copy one and change only:
 
 - `scope` and `instance`: your names for this SAP system.
-- For cost items, `parameters.P_GLAccountHierarchy`: your G/L account
-  hierarchy. It must not contain `/`, `%`, `:`, `?`, `#` or `\`; a single
-  quote is doubled.
+- For cost items, `vars.hierarchy`: your G/L account hierarchy, placed in the
+  key predicate `P_GLAccountHierarchy='{hierarchy}'`. A single quote in it is
+  doubled (`double_in_path`); one holding `/`, `%`, `:`, `?`, `#` or `\` is
+  refused by the shared plan rule.
 - If your system needs a client number, add
   `"query":[{"name":"sap-client","value":"100"}]`.
 
-The endpoint (HTTPS origin, ending with `/`) and credentials are given at
-collection time: `basic env:SAP_USER env:SAP_PASSWORD` or
-`bearer env:SAP_TOKEN`, values in those environment variables only.
+- Credentials (the login style is data): add to `headers`
+  `{"name":"Authorization","basic":{"user":"env:SAP_USER","password":"env:SAP_PASSWORD"}}`
+  (as `real-settings-equipment.json` does), or for a token obtained outside
+  Kyubi `{"name":"Authorization","reference":"env:SAP_TOKEN","prefix":"Bearer"}`.
+  Values live in those environment variables only.
+
+The endpoint (HTTPS origin, ending with `/`) is given at collection time.
 
 ## Fields
 
@@ -91,9 +103,10 @@ Sources, in short:
 
 ## Shared suite
 
-The unchanged shared business suite runs against every profile here
-(`suite-*.json` hold the source mutations). Cases a field table cannot express
-are skipped by name, with the reason in the suite file:
+The unchanged shared business suite runs against every profile here (the
+`suite` data of each part in `profile.json` holds the source mutations). Cases
+a field table cannot express are skipped by name, with the reason under
+`not_expressible`:
 
 - Equipment: all 14 cases.
 - Orders (both profiles): 11; no number field, no unit field, and the only
@@ -108,9 +121,13 @@ are skipped by name, with the reason in the suite file:
   two usage periods of the same equipment and different content is refused.
 - Cost items have a nine-part key, so the identity is the server's
   `__metadata/uri`, which includes the host name.
-- A `__next` link whose path spells `;v=2` differently (for example
-  percent-encoded as `%3Bv%3D2`) is refused as leaving the resource. What SAP
-  sends was not checked on a real system.
+- A `__next` link is followed only on the endpoint's origin and exactly the
+  requested path (percent escapes decoded before comparing). What SAP sends was
+  not checked on a real system.
+- OData V4 (records under `/value`, next link `@odata.nextLink`) would be a new
+  settings file, not code: `"records":"/value"`,
+  `"paging":{"style":"next_link","next":"/@odata.nextLink","endpoint_origin":true}`.
+  None is shipped: no SAP V4 service was cited for these records.
 
 ## Try it
 

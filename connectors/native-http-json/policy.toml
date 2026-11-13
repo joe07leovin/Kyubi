@@ -15,7 +15,7 @@ path_segments = 8
 query_parameters = 8
 query_value_bytes = 8192
 [page]
-entities = 100
+entities = 500
 payload_bytes = 1048576
 continuation_bytes = 8192
 [mapping]
@@ -23,9 +23,9 @@ document_bytes = 1048576
 rules = 100
 path_depth = 32
 [outbox]
-items = 100
+items = 500
 bytes = 4194304
 receipt_bytes = 8192
 database_bytes = 16777216
 [traversal]
-pages = 100
+pages = 1000

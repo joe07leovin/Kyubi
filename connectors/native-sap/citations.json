@@ -1,86 +1,99 @@
 {
- "package": "native-odata",
+ "package": "native-http-json",
  "note": "Where each request and mapped field of the SAP profiles comes from. Not proven on a real SAP system. The package sources (vdm-*, sdk-*, pyodata-*) were read in the build sandbox; SAP Business Accelerator Hub and help.sap.com could not be reached from it. The help-* sources were checked by the reviewer on 2026-11-13 on SAP Help Portal (S/4HANA Cloud 2608 and S/4HANA 2025 FPS02); the reviewer recorded the page titles under help.sap.com/docs/SAP_S4HANA_CLOUD, not the deep links. File names are paths inside the cited package tarball.",
  "sources": {
-  "hub-equipment": {"url": "https://api.sap.com/api/API_EQUIPMENT/overview", "used_for": "Not reachable from the build sandbox; check against it before trusting a field."},
-  "hub-order": {"url": "https://api.sap.com/api/API_MAINTENANCEORDER/overview", "used_for": "Not reachable from the build sandbox; check against it before trusting a field."},
-  "vdm-equipment": {"url": "https://registry.npmjs.org/@sap/cloud-sdk-vdm-equipment-service/-/cloud-sdk-vdm-equipment-service-2.1.0.tgz", "files": ["package/Equipment.d.ts", "package/Equipment.js", "package/equipment-service-csn.json"], "used_for": "SAP's generated client for API_EQUIPMENT (published by SAP on npm, 2022): service path /sap/opu/odata/sap/API_EQUIPMENT, entity set Equipment, keys Equipment and ValidityEndDate, property names, EDM types, maximum lengths and field labels."},
-  "vdm-order": {"url": "https://registry.npmjs.org/@sap/cloud-sdk-vdm-maintenance-order-service/-/cloud-sdk-vdm-maintenance-order-service-2.1.0.tgz", "files": ["package/MaintenanceOrder.d.ts", "package/MaintenanceOrder.js", "package/MaintOrderActlPlndCostItm.d.ts", "package/MaintOrderActlPlndCostItm.js", "package/MaintOrderActlPlndCostItmSet.d.ts", "package/maintenance-order-service-csn.json"], "used_for": "SAP's generated client for API_MAINTENANCEORDER (published by SAP on npm, 2022): service path /sap/opu/odata/sap/API_MAINTENANCEORDER, entity sets MaintenanceOrder and MaintOrderActlPlndCostItm (key P_GLAccountHierarchy, navigation Set to MaintOrderActlPlndCostItmSet), property names, EDM types, maximum lengths and labels."},
-  "sdk-common": {"url": "https://registry.npmjs.org/@sap-cloud-sdk/odata-common/-/odata-common-3.26.4.tgz", "files": ["package/dist/request/odata-get-all-request-config.js", "package/dist/request/odata-request-config.js", "package/dist/uri-conversion/get-resource-path.js", "package/dist/de-serializers/uri-value-converter.js", "package/dist/de-serializers/default-de-serializers.js", "package/dist/de-serializers/payload-value-converter.js", "package/dist/entity-deserializer.js"], "used_for": "SAP Cloud SDK (Apache-2.0), how SAP's own client reads these services: GET {service}/{entity set} with $-prefixed $select; Accept: application/json; key predicate Name=value inside parentheses; Edm.String literal quoted with single quotes doubled; Edm.Decimal and Edm.Int64 carried as JSON strings; __metadata and __deferred are OData members of an entity."},
-  "sdk-v2": {"url": "https://registry.npmjs.org/@sap-cloud-sdk/odata-v2/-/odata-v2-3.26.4.tgz", "files": ["package/dist/request-builder/response-data-accessor.js", "package/dist/de-serializers/converters.js", "package/dist/uri-conversion/get-select.js", "package/dist/extract-odata-etag.js", "package/dist/request-builder/batch/batch-response-deserializer.js"], "used_for": "OData V2 JSON shape: a collection is d.results; Edm.DateTime and Edm.DateTimeOffset are /Date(milliseconds[+-hhmm])/; $select is a comma-separated list; __metadata carries uri and etag."},
-  "pyodata-querying": {"url": "https://github.com/SAP/python-pyodata/blob/master/docs/usage/querying.rst", "used_for": "SAP's OData V2 client documentation: a partial listing carries a __next name/value pair whose value is a URI identifying the next partial set; sap-client and $skiptoken passed as URL query parameters."},
-  "pyodata-service": {"url": "https://github.com/SAP/python-pyodata/blob/master/pyodata/v2/service.py", "used_for": "__next is read inside d next to results; a __next on another scheme/host/port is rejected."},
-  "rfc3986": {"url": "https://www.rfc-editor.org/rfc/rfc3986#section-5.2", "used_for": "Resolving a relative __next against the request URL."},
-  "rfc7617": {"url": "https://www.rfc-editor.org/rfc/rfc7617#section-2", "used_for": "Basic authentication header."},
-  "rfc6750": {"url": "https://www.rfc-editor.org/rfc/rfc6750#section-2.1", "used_for": "Bearer token header."},
-  "help-equipment": {"url": "https://help.sap.com/docs/SAP_S4HANA_CLOUD", "page": "Read Equipment", "checked": "2026-11-13 by the reviewer, S/4HANA Cloud 2608 and S/4HANA 2025 FPS02", "used_for": "Confirms the equipment service path /sap/opu/odata/sap/API_EQUIPMENT, entity set Equipment, both keys (Equipment, ValidityEndDate) and all 12 mapped properties; OData V2."},
-  "help-order": {"url": "https://help.sap.com/docs/SAP_S4HANA_CLOUD", "page": "Read Maintenance Order Header", "checked": "2026-11-13 by the reviewer, S/4HANA Cloud 2608 and S/4HANA 2025 FPS02", "used_for": "Confirms the old service path /sap/opu/odata/sap/API_MAINTENANCEORDER, entity set MaintenanceOrder and key; 12 of the 13 mapped order properties (SystemStatusText is not in this page's sample); the cost item request MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set; OData V2. The service is deprecated (S/4HANA Cloud 2308, S/4HANA 2023); SAP may switch it off about a year after."},
-  "help-order-v2": {"url": "https://help.sap.com/docs/SAP_S4HANA_CLOUD", "page": "Maintenance Order (Version 2)", "checked": "2026-11-13 by the reviewer, S/4HANA Cloud 2608 and S/4HANA 2025 FPS02", "used_for": "The successor service, still OData V2, at /sap/opu/odata/sap/API_MAINTENANCEORDER;v=2 with the same entities and header properties; SystemStatusText is present."}
- },
- "profiles": {
-  "profile-equipment.json": {"sources": ["help-equipment", "vdm-equipment", "sdk-common", "sdk-v2"]},
-  "profile-orders-v2.json": {"sources": ["help-order-v2", "help-order", "vdm-order", "sdk-common", "sdk-v2"], "note": "Default for orders. Path and entities from the reviewer's check of 'Maintenance Order (Version 2)'."},
-  "profile-orders-retiring.json": {"sources": ["help-order", "vdm-order", "sdk-common", "sdk-v2"], "note": "Vendor retiring, since 2023. Only for a system that has no version 2."},
-  "profile-costs-v2.json": {"sources": ["help-order-v2", "help-order", "vdm-order", "sdk-common"], "note": "Default for cost items. The cost item request is confirmed on the old service; on version 2 it rests on the reviewer's note that version 2 has the same entities."},
-  "profile-costs-retiring.json": {"sources": ["help-order", "vdm-order", "sdk-common"], "note": "Vendor retiring, since 2023. Only for a system that has no version 2."}
- },
- "requests": [
-  {"what": "GET {endpoint}sap/opu/odata/sap/API_EQUIPMENT/Equipment?$select=...", "sources": ["help-equipment", "vdm-equipment", "sdk-common", "sdk-v2"]},
-  {"what": "GET {endpoint}sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintenanceOrder?$select=... (default)", "sources": ["help-order-v2", "sdk-common", "sdk-v2"]},
-  {"what": "GET {endpoint}sap/opu/odata/sap/API_MAINTENANCEORDER/MaintenanceOrder?$select=... (vendor retiring, since 2023)", "sources": ["help-order", "vdm-order", "sdk-common", "sdk-v2"]},
-  {"what": "GET {endpoint}sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set?$select=... (default)", "sources": ["help-order-v2", "help-order", "sdk-common"]},
-  {"what": "GET {endpoint}sap/opu/odata/sap/API_MAINTENANCEORDER/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set?$select=... (vendor retiring, since 2023)", "sources": ["help-order", "vdm-order", "sdk-common"]},
-  {"what": "Header Accept: application/json (no $format parameter is sent: not found in the reachable documentation)", "sources": ["sdk-common"]},
-  {"what": "Optional sap-client query parameter: a fixed query entry in the profile, {\"name\":\"sap-client\",\"value\":\"100\"}", "sources": ["pyodata-querying"]},
-  {"what": "Next page: follow d.__next (same origin and path only); its query (for example $skiptoken) is repeated exactly", "sources": ["pyodata-querying", "pyodata-service", "rfc3986"]},
-  {"what": "Not implemented: client paging with $top/$skip (no documented stable order), OData V4 @odata.nextLink (these services are OData V2), $inlinecount, $filter, $expand", "sources": ["sdk-common", "vdm-equipment", "vdm-order"]},
-  {"what": "Authorization: Basic or Bearer from env: references", "sources": ["rfc7617", "rfc6750"]}
- ],
- "fields": {
-  "equipment": {
-   "__metadata": {"label": "OData V2 entity metadata (uri, type, etag), kept as one object", "sources": ["sdk-common", "sdk-v2"]},
-   "Equipment": {"label": "Equipment Number. Number by which a piece of equipment can be clearly identified. Max 18", "sources": ["help-equipment", "vdm-equipment"]},
-   "ValidityEndDate": {"label": "Valid To Date. Date indicating up to when an entry is valid. Key", "sources": ["help-equipment", "vdm-equipment", "sdk-v2"]},
-   "EquipmentName": {"label": "Description of technical object. Max 40", "sources": ["help-equipment", "vdm-equipment"]},
-   "EquipmentCategory": {"label": "Equipment category. Max 1", "sources": ["help-equipment", "vdm-equipment"]},
-   "TechnicalObjectType": {"label": "Type of Technical Object. Max 10", "sources": ["help-equipment", "vdm-equipment"]},
-   "MaintenancePlant": {"label": "Maintenance Plant. Max 4", "sources": ["help-equipment", "vdm-equipment"]},
-   "FunctionalLocationLabelName": {"label": "Functional Location Label. Max 40", "sources": ["help-equipment", "vdm-equipment"]},
-   "SuperordinateEquipment": {"label": "Superordinate Equipment. Max 18", "sources": ["help-equipment", "vdm-equipment"]},
-   "Material": {"label": "Material Number. Max 18", "sources": ["help-equipment", "vdm-equipment"]},
-   "SerialNumber": {"label": "Serial Number. Max 18", "sources": ["help-equipment", "vdm-equipment"]},
-   "AssetManufacturerName": {"label": "Manufacturer of Asset. Max 30", "sources": ["help-equipment", "vdm-equipment"]},
-   "GrossWeight": {"label": "Weight of object. Edm.Decimal, carried as a JSON string", "sources": ["help-equipment", "vdm-equipment", "sdk-common"]},
-   "GrossWeightUnit": {"label": "Unit of weight. Max 3", "sources": ["help-equipment", "vdm-equipment"]},
-   "LastChangeDateTime": {"label": "UTC Time Stamp in Short Form (YYYYMMDDhhmmss); Edm.DateTimeOffset. The label is generic: 'last change' comes from SAP's property name only", "sources": ["help-equipment", "vdm-equipment", "sdk-v2"]}
+  "hub-equipment": {
+   "url": "https://api.sap.com/api/API_EQUIPMENT/overview",
+   "used_for": "Not reachable from the build sandbox; check against it before trusting a field.",
+   "reachable": false
   },
-  "maintenance-order": {
-   "__metadata": {"label": "OData V2 entity metadata, kept as one object", "sources": ["sdk-common", "sdk-v2"]},
-   "MaintenanceOrder": {"label": "Order Number. Key that uniquely identifies an order within a client. Max 12", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "MaintenanceOrderType": {"label": "Order Type. Max 4", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "MaintenanceOrderDesc": {"label": "Description. Short description of the order. Max 40", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "Equipment": {"label": "Equipment Number. Max 18", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "FunctionalLocation": {"label": "Functional Location. Label that uniquely identifies a functional location. Max 30", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "MaintenancePlant": {"label": "Maintenance Plant. Max 4", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "MaintPriority": {"label": "Priority. Max 1", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "MaintenanceActivityType": {"label": "Maintenance Activity Type. Max 3", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "MaintOrdBasicStartDate": {"label": "Maint Ord Basic Start Date. Edm.DateTime", "sources": ["help-order", "help-order-v2", "vdm-order", "sdk-v2"]},
-   "MaintOrdBasicEndDate": {"label": "Maint Ord Basic End Date. Edm.DateTime", "sources": ["help-order", "help-order-v2", "vdm-order", "sdk-v2"]},
-   "MaintenanceNotification": {"label": "Notification Number. Max 12", "sources": ["help-order", "help-order-v2", "vdm-order"]},
-   "SystemStatusText": {"label": "System Status Line. Max 40; kept as SAP's text, not translated to a status. Missing from the old service's documentation sample (help-order) but present in version 2 (help-order-v2) and in SAP's own client (vdm-order); kept for both order profiles", "sources": ["help-order-v2", "vdm-order"]},
-   "LastChangeDateTime": {"label": "UTC Time Stamp in Short Form; Edm.DateTimeOffset. The label is generic: 'last change' comes from SAP's property name only", "sources": ["help-order", "help-order-v2", "vdm-order", "sdk-v2"]}
+  "hub-order": {
+   "url": "https://api.sap.com/api/API_MAINTENANCEORDER/overview",
+   "used_for": "Not reachable from the build sandbox; check against it before trusting a field.",
+   "reachable": false
   },
-  "maintenance-order-cost-item": {
-   "__metadata": {"label": "OData V2 entity metadata; __metadata/uri is the identity because the entity has a nine-part key", "sources": ["sdk-common", "sdk-v2"]},
-   "MaintenanceOrder": {"label": "Order ID. Max 12", "sources": ["vdm-order"]},
-   "Equipment": {"label": "Equipment Number. Max 18", "sources": ["vdm-order"]},
-   "CompanyCode": {"label": "Company Code. Max 4", "sources": ["vdm-order"]},
-   "FiscalYear": {"label": "Fiscal Year. Max 4", "sources": ["vdm-order"]},
-   "AccountingDocument": {"label": "Journal Entry. Max 10", "sources": ["vdm-order"]},
-   "GLAccount": {"label": "G/L Account. Max 10", "sources": ["vdm-order"]},
-   "GLAccountName": {"label": "G/L Account Short Text. Max 20", "sources": ["vdm-order"]},
-   "AmountInCompanyCodeCurrency": {"label": "Amount in Company Code Currency. Edm.Decimal as a JSON string; whether an item is actual or planned is not documented", "sources": ["vdm-order", "sdk-common"]},
-   "CompanyCodeCurrency": {"label": "Company Code Currency. Max 5", "sources": ["vdm-order"]}
+  "vdm-equipment": {
+   "url": "https://registry.npmjs.org/@sap/cloud-sdk-vdm-equipment-service/-/cloud-sdk-vdm-equipment-service-2.1.0.tgz",
+   "files": [
+    "package/Equipment.d.ts",
+    "package/Equipment.js",
+    "package/equipment-service-csn.json"
+   ],
+   "used_for": "SAP's generated client for API_EQUIPMENT (published by SAP on npm, 2022): service path /sap/opu/odata/sap/API_EQUIPMENT, entity set Equipment, keys Equipment and ValidityEndDate, property names, EDM types, maximum lengths and field labels."
+  },
+  "vdm-order": {
+   "url": "https://registry.npmjs.org/@sap/cloud-sdk-vdm-maintenance-order-service/-/cloud-sdk-vdm-maintenance-order-service-2.1.0.tgz",
+   "files": [
+    "package/MaintenanceOrder.d.ts",
+    "package/MaintenanceOrder.js",
+    "package/MaintOrderActlPlndCostItm.d.ts",
+    "package/MaintOrderActlPlndCostItm.js",
+    "package/MaintOrderActlPlndCostItmSet.d.ts",
+    "package/maintenance-order-service-csn.json"
+   ],
+   "used_for": "SAP's generated client for API_MAINTENANCEORDER (published by SAP on npm, 2022): service path /sap/opu/odata/sap/API_MAINTENANCEORDER, entity sets MaintenanceOrder and MaintOrderActlPlndCostItm (key P_GLAccountHierarchy, navigation Set to MaintOrderActlPlndCostItmSet), property names, EDM types, maximum lengths and labels."
+  },
+  "sdk-common": {
+   "url": "https://registry.npmjs.org/@sap-cloud-sdk/odata-common/-/odata-common-3.26.4.tgz",
+   "files": [
+    "package/dist/request/odata-get-all-request-config.js",
+    "package/dist/request/odata-request-config.js",
+    "package/dist/uri-conversion/get-resource-path.js",
+    "package/dist/de-serializers/uri-value-converter.js",
+    "package/dist/de-serializers/default-de-serializers.js",
+    "package/dist/de-serializers/payload-value-converter.js",
+    "package/dist/entity-deserializer.js"
+   ],
+   "used_for": "SAP Cloud SDK (Apache-2.0), how SAP's own client reads these services: GET {service}/{entity set} with $-prefixed $select; Accept: application/json; key predicate Name=value inside parentheses; Edm.String literal quoted with single quotes doubled; Edm.Decimal and Edm.Int64 carried as JSON strings; __metadata and __deferred are OData members of an entity."
+  },
+  "sdk-v2": {
+   "url": "https://registry.npmjs.org/@sap-cloud-sdk/odata-v2/-/odata-v2-3.26.4.tgz",
+   "files": [
+    "package/dist/request-builder/response-data-accessor.js",
+    "package/dist/de-serializers/converters.js",
+    "package/dist/uri-conversion/get-select.js",
+    "package/dist/extract-odata-etag.js",
+    "package/dist/request-builder/batch/batch-response-deserializer.js"
+   ],
+   "used_for": "OData V2 JSON shape: a collection is d.results; Edm.DateTime and Edm.DateTimeOffset are /Date(milliseconds[+-hhmm])/; $select is a comma-separated list; __metadata carries uri and etag."
+  },
+  "pyodata-querying": {
+   "url": "https://github.com/SAP/python-pyodata/blob/master/docs/usage/querying.rst",
+   "used_for": "SAP's OData V2 client documentation: a partial listing carries a __next name/value pair whose value is a URI identifying the next partial set; sap-client and $skiptoken passed as URL query parameters."
+  },
+  "pyodata-service": {
+   "url": "https://github.com/SAP/python-pyodata/blob/master/pyodata/v2/service.py",
+   "used_for": "__next is read inside d next to results; a __next on another scheme/host/port is rejected."
+  },
+  "rfc3986": {
+   "url": "https://www.rfc-editor.org/rfc/rfc3986#section-5.2",
+   "used_for": "Resolving a relative __next against the request URL."
+  },
+  "rfc7617": {
+   "url": "https://www.rfc-editor.org/rfc/rfc7617#section-2",
+   "used_for": "Basic authentication header."
+  },
+  "rfc6750": {
+   "url": "https://www.rfc-editor.org/rfc/rfc6750#section-2.1",
+   "used_for": "Bearer token header."
+  },
+  "help-equipment": {
+   "url": "https://help.sap.com/docs/SAP_S4HANA_CLOUD",
+   "page": "Read Equipment",
+   "checked": "2026-11-13 by the reviewer, S/4HANA Cloud 2608 and S/4HANA 2025 FPS02",
+   "used_for": "Confirms the equipment service path /sap/opu/odata/sap/API_EQUIPMENT, entity set Equipment, both keys (Equipment, ValidityEndDate) and all 12 mapped properties; OData V2."
+  },
+  "help-order": {
+   "url": "https://help.sap.com/docs/SAP_S4HANA_CLOUD",
+   "page": "Read Maintenance Order Header",
+   "checked": "2026-11-13 by the reviewer, S/4HANA Cloud 2608 and S/4HANA 2025 FPS02",
+   "used_for": "Confirms the old service path /sap/opu/odata/sap/API_MAINTENANCEORDER, entity set MaintenanceOrder and key; 12 of the 13 mapped order properties (SystemStatusText is not in this page's sample); the cost item request MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set; OData V2. The service is deprecated (S/4HANA Cloud 2308, S/4HANA 2023); SAP may switch it off about a year after."
+  },
+  "help-order-v2": {
+   "url": "https://help.sap.com/docs/SAP_S4HANA_CLOUD",
+   "page": "Maintenance Order (Version 2)",
+   "checked": "2026-11-13 by the reviewer, S/4HANA Cloud 2608 and S/4HANA 2025 FPS02",
+   "used_for": "The successor service, still OData V2, at /sap/opu/odata/sap/API_MAINTENANCEORDER;v=2 with the same entities and header properties; SystemStatusText is present."
   }
  },
  "left_unmapped": {
@@ -98,6 +111,391 @@
    "ActualMaintAmountInGlobCrcy, PlannedMaintAmountInGlobCrcy, BaselineMaintAmountInGlobCrcy, EstimatedMaintAmountInGlobCrcy": "Labelled 'Amount in Company Code Currency.' although the name says global currency; contradictory, so unmapped.",
    "MaintOrdCostAnlysSpendCategory": "Labelled 'Hierarchy parent node.'; meaning unclear.",
    "every other documented property": "Not requested ($select) yet."
+  }
+ },
+ "requests": {
+  "settings-equipment.json": {
+   "sources": [
+    "help-equipment",
+    "vdm-equipment",
+    "sdk-common",
+    "sdk-v2"
+   ],
+   "documented": "GET {endpoint}sap/opu/odata/sap/API_EQUIPMENT/Equipment?$select=..."
+  },
+  "settings-orders-v2.json": {
+   "sources": [
+    "help-order-v2",
+    "help-order",
+    "vdm-order",
+    "sdk-common",
+    "sdk-v2"
+   ],
+   "documented": "GET {endpoint}sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintenanceOrder?$select=... (default) Default for orders. Path and entities from the reviewer's check of 'Maintenance Order (Version 2)'."
+  },
+  "settings-orders-retiring.json": {
+   "sources": [
+    "help-order",
+    "vdm-order",
+    "sdk-common",
+    "sdk-v2"
+   ],
+   "documented": "GET {endpoint}sap/opu/odata/sap/API_MAINTENANCEORDER/MaintenanceOrder?$select=... (vendor retiring, since 2023) Vendor retiring, since 2023. Only for a system that has no version 2."
+  },
+  "settings-costs-v2.json": {
+   "sources": [
+    "help-order-v2",
+    "help-order",
+    "vdm-order",
+    "sdk-common"
+   ],
+   "documented": "GET {endpoint}sap/opu/odata/sap/API_MAINTENANCEORDER;v=2/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set?$select=... (default) Default for cost items. The cost item request is confirmed on the old service; on version 2 it rests on the reviewer's note that version 2 has the same entities."
+  },
+  "settings-costs-retiring.json": {
+   "sources": [
+    "help-order",
+    "vdm-order",
+    "sdk-common"
+   ],
+   "documented": "GET {endpoint}sap/opu/odata/sap/API_MAINTENANCEORDER/MaintOrderActlPlndCostItm(P_GLAccountHierarchy='...')/Set?$select=... (vendor retiring, since 2023) Vendor retiring, since 2023. Only for a system that has no version 2."
+  },
+  "real-settings-equipment.json": {
+   "sources": [
+    "help-equipment",
+    "rfc7617",
+    "sdk-common",
+    "sdk-v2",
+    "vdm-equipment"
+   ],
+   "documented": "GET {endpoint}sap/opu/odata/sap/API_EQUIPMENT/Equipment?$select=... With Authorization: Basic from two env: references (RFC 7617); a Bearer token is the same header with a reference and the prefix Bearer (RFC 6750)."
+  }
+ },
+ "shared_request_notes": [
+  {
+   "what": "Header Accept: application/json (no $format parameter is sent: not found in the reachable documentation)",
+   "sources": [
+    "sdk-common"
+   ]
+  },
+  {
+   "what": "Optional sap-client query parameter: a fixed query entry in the profile, {\"name\":\"sap-client\",\"value\":\"100\"}",
+   "sources": [
+    "pyodata-querying"
+   ]
+  },
+  {
+   "what": "Next page: follow d.__next (same origin and path only); its query (for example $skiptoken) is repeated exactly",
+   "sources": [
+    "pyodata-querying",
+    "pyodata-service",
+    "rfc3986"
+   ]
+  },
+  {
+   "what": "Not implemented: client paging with $top/$skip (no documented stable order), OData V4 @odata.nextLink (these services are OData V2), $inlinecount, $filter, $expand",
+   "sources": [
+    "sdk-common",
+    "vdm-equipment",
+    "vdm-order"
+   ]
+  },
+  {
+   "what": "Authorization: Basic or Bearer from env: references",
+   "sources": [
+    "rfc7617",
+    "rfc6750"
+   ]
+  }
+ ],
+ "mappings": {
+  "mapping-equipment.json": {
+   "/__metadata": {
+    "sources": [
+     "sdk-common",
+     "sdk-v2"
+    ],
+    "documented": "OData V2 entity metadata (uri, type, etag), kept as one object"
+   },
+   "/Equipment": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Equipment Number. Number by which a piece of equipment can be clearly identified. Max 18"
+   },
+   "/ValidityEndDate": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment",
+     "sdk-v2"
+    ],
+    "documented": "Valid To Date. Date indicating up to when an entry is valid. Key"
+   },
+   "/EquipmentName": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Description of technical object. Max 40"
+   },
+   "/EquipmentCategory": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Equipment category. Max 1"
+   },
+   "/TechnicalObjectType": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Type of Technical Object. Max 10"
+   },
+   "/MaintenancePlant": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Maintenance Plant. Max 4"
+   },
+   "/FunctionalLocationLabelName": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Functional Location Label. Max 40"
+   },
+   "/SuperordinateEquipment": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Superordinate Equipment. Max 18"
+   },
+   "/Material": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Material Number. Max 18"
+   },
+   "/SerialNumber": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Serial Number. Max 18"
+   },
+   "/AssetManufacturerName": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Manufacturer of Asset. Max 30"
+   },
+   "/GrossWeight": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment",
+     "sdk-common"
+    ],
+    "documented": "Weight of object. Edm.Decimal, carried as a JSON string"
+   },
+   "/GrossWeightUnit": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment"
+    ],
+    "documented": "Unit of weight. Max 3"
+   },
+   "/LastChangeDateTime": {
+    "sources": [
+     "help-equipment",
+     "vdm-equipment",
+     "sdk-v2"
+    ],
+    "documented": "UTC Time Stamp in Short Form (YYYYMMDDhhmmss); Edm.DateTimeOffset. The label is generic: 'last change' comes from SAP's property name only"
+   }
+  },
+  "mapping-orders.json": {
+   "/__metadata": {
+    "sources": [
+     "sdk-common",
+     "sdk-v2"
+    ],
+    "documented": "OData V2 entity metadata, kept as one object"
+   },
+   "/MaintenanceOrder": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Order Number. Key that uniquely identifies an order within a client. Max 12"
+   },
+   "/MaintenanceOrderType": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Order Type. Max 4"
+   },
+   "/MaintenanceOrderDesc": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Description. Short description of the order. Max 40"
+   },
+   "/Equipment": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Equipment Number. Max 18"
+   },
+   "/FunctionalLocation": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Functional Location. Label that uniquely identifies a functional location. Max 30"
+   },
+   "/MaintenancePlant": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Maintenance Plant. Max 4"
+   },
+   "/MaintPriority": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Priority. Max 1"
+   },
+   "/MaintenanceActivityType": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Maintenance Activity Type. Max 3"
+   },
+   "/MaintOrdBasicStartDate": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order",
+     "sdk-v2"
+    ],
+    "documented": "Maint Ord Basic Start Date. Edm.DateTime"
+   },
+   "/MaintOrdBasicEndDate": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order",
+     "sdk-v2"
+    ],
+    "documented": "Maint Ord Basic End Date. Edm.DateTime"
+   },
+   "/MaintenanceNotification": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "Notification Number. Max 12"
+   },
+   "/SystemStatusText": {
+    "sources": [
+     "help-order-v2",
+     "vdm-order"
+    ],
+    "documented": "System Status Line. Max 40; kept as SAP's text, not translated to a status. Missing from the old service's documentation sample (help-order) but present in version 2 (help-order-v2) and in SAP's own client (vdm-order); kept for both order profiles"
+   },
+   "/LastChangeDateTime": {
+    "sources": [
+     "help-order",
+     "help-order-v2",
+     "vdm-order",
+     "sdk-v2"
+    ],
+    "documented": "UTC Time Stamp in Short Form; Edm.DateTimeOffset. The label is generic: 'last change' comes from SAP's property name only"
+   }
+  },
+  "mapping-costs.json": {
+   "/__metadata": {
+    "sources": [
+     "sdk-common",
+     "sdk-v2"
+    ],
+    "documented": "OData V2 entity metadata; __metadata/uri is the identity because the entity has a nine-part key"
+   },
+   "/MaintenanceOrder": {
+    "sources": [
+     "vdm-order"
+    ],
+    "documented": "Order ID. Max 12"
+   },
+   "/Equipment": {
+    "sources": [
+     "vdm-order"
+    ],
+    "documented": "Equipment Number. Max 18"
+   },
+   "/CompanyCode": {
+    "sources": [
+     "vdm-order"
+    ],
+    "documented": "Company Code. Max 4"
+   },
+   "/FiscalYear": {
+    "sources": [
+     "vdm-order"
+    ],
+    "documented": "Fiscal Year. Max 4"
+   },
+   "/AccountingDocument": {
+    "sources": [
+     "vdm-order"
+    ],
+    "documented": "Journal Entry. Max 10"
+   },
+   "/GLAccount": {
+    "sources": [
+     "vdm-order"
+    ],
+    "documented": "G/L Account. Max 10"
+   },
+   "/GLAccountName": {
+    "sources": [
+     "vdm-order"
+    ],
+    "documented": "G/L Account Short Text. Max 20"
+   },
+   "/AmountInCompanyCodeCurrency": {
+    "sources": [
+     "vdm-order",
+     "sdk-common"
+    ],
+    "documented": "Amount in Company Code Currency. Edm.Decimal as a JSON string; whether an item is actual or planned is not documented"
+   },
+   "/CompanyCodeCurrency": {
+    "sources": [
+     "vdm-order"
+    ],
+    "documented": "Company Code Currency. Max 5"
+   }
   }
  }
 }

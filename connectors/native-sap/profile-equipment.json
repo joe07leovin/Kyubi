@@ -1,1 +1,0 @@
-{"package":"native-odata","profile":"SAP equipment (API_EQUIPMENT, OData V2)","status":"current","scope":"sap-demo","instance":"s4-a","entity_kind":"equipment","service":["sap","opu","odata","sap","API_EQUIPMENT"],"entity_set":"Equipment","records":"/d/results","identity":"/Equipment","mapping":"mapping-equipment.json"}
