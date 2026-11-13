@@ -30,3 +30,11 @@ help = "The existing PLC identity these source addresses belong to"
 required = false
 max_bytes = 64
 default = ""
+
+[[fields]]
+id = "recognition"
+label = "File recognition declaration"
+help = "Content signature and source-authored device selector; reviewed package data, not a filename guess"
+required = false
+max_bytes = 8192
+default = "{\"kind\": \"xml\", \"root\": \"project\", \"namespace\": \"http://www.plcopen.org/xml/tc6_0201\", \"device_path\": [\"instances\", \"configurations\", \"configuration\"], \"device_attribute\": \"name\"}"

@@ -2,6 +2,7 @@
 //! context inference, file writes, second protocol or reader-owned approvals.
 #[cfg(feature = "test-support")]
 pub mod conformance;
+pub mod finding;
 pub mod profile;
 pub mod xml;
 use kyubi_core::{

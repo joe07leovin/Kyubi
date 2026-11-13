@@ -1,5 +1,5 @@
 # Side task — finding files, and the list of what is missing
-Status: BRIEF
+Status: BUILT
 
 Branch: `main-work/finding-files`, made from origin/main. WANT 2a3a3f, whole item. This is
 main-line work done in a side window, so shared crates may be edited, but only those named
@@ -62,5 +62,11 @@ Check:
   did not run for that reason; the laptop runs them. Do not weaken a guard to get a pass.
 
 ## Result
+Commit: branch `main-work/finding-files` (this task commit).
+Changed: one bounded names-folder intake now serves watched imports and named places; reader-owned content declarations in all four packages; immutable hash evidence, ambiguous/unknown reports and cross-place reader requests; replaceable missing-word pack and auditable proposal-only answers with confirmed-peer one-point requests.
+Check output: pinned build, fmt (including included CLI modules), scoped all-target Clippy -D warnings, shared names tests, all four installed reader suites including a renamed installed template, CLI evidence/answer regression and adapter-agnostic guard PASS.
+Tutorial: docs/tutorials/finding-files.md; actual installed-reader CLI walkthrough PASS (5 unique files, renamed signatures, unknown evidence, repeat 0, changed revision 1, retained human answer).
+Policy and wording: crates/kyubi-names/finding-policy.toml and missing-words.toml; per-place --policy and per-command --words accept replacements. No activation or source write is introduced.
+Could not run here: live `kyubi run` watcher tick, sealed-log host smoke and Windows/laptop execution; this machine's overlay storage is rejected by the unchanged WAL guard. Inventory, installed Browse and proposal commands do not need that log and were exercised.
 
 ## Review

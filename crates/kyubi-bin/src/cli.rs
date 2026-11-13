@@ -157,6 +157,36 @@ pub enum Command {
 /// Engineering-file evidence uses the same pre-fill and mapping review.
 #[derive(Debug, Subcommand)]
 pub enum NamesCommand {
+    /// Register an explicitly named read-only folder with reviewed intake budgets.
+    AddPlace {
+        id: String,
+        folder: PathBuf,
+        #[arg(long)]
+        policy: Option<PathBuf>,
+    },
+    /// Scan named places through every installed reader and show counts/evidence.
+    Found,
+    /// Explain what is missing from known devices; wording comes from a pack.
+    Missing {
+        #[arg(long)]
+        words: Option<PathBuf>,
+    },
+    /// Answer one current missing line; every answer remains a proposal.
+    Answer {
+        id: String,
+        #[arg(long)]
+        by: String,
+        #[arg(long, group = "answer", required = true)]
+        text: Option<String>,
+        #[arg(long, group = "answer", required = true)]
+        file: Option<PathBuf>,
+        #[arg(long, group = "answer", required = true)]
+        does_not_exist: bool,
+        #[arg(long)]
+        words: Option<PathBuf>,
+    },
+    /// Display retained answers and their one-point peer proposals.
+    Answers,
     /// Keep a source file by hash and propose its labels; never activates them.
     Import {
         /// Installed reader connection ID (from connections list).

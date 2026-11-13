@@ -16,15 +16,15 @@ use std::{
 const STATE: &str = "source-names.json";
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Saved {
-    book: Book,
+pub(super) struct Saved {
+    pub(super) book: Book,
     review: Option<String>,
     feedback: BTreeMap<String, BTreeMap<String, (usize, usize)>>,
 }
-fn directory(config: &Path) -> PathBuf {
+pub(super) fn directory(config: &Path) -> PathBuf {
     crate::state::dir(config).join("source-names")
 }
-fn read(config: &Path, policy: ConfigurationPolicy) -> Result<Saved> {
+pub(super) fn read(config: &Path, policy: ConfigurationPolicy) -> Result<Saved> {
     let path = directory(config).join(STATE);
     match kyubi_fs::read_bounded(&path, policy.runtime.runtime_input_max_bytes) {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
@@ -32,7 +32,7 @@ fn read(config: &Path, policy: ConfigurationPolicy) -> Result<Saved> {
         Err(e) => Err(e.into()),
     }
 }
-fn write(path: &Path, bytes: &[u8], policy: ConfigurationPolicy) -> Result<()> {
+pub(super) fn write(path: &Path, bytes: &[u8], policy: ConfigurationPolicy) -> Result<()> {
     ensure!(
         bytes.len() <= policy.runtime.runtime_input_max_bytes.get(),
         "Names state exceeds runtime_input_max_bytes; existing state retained"
@@ -274,19 +274,13 @@ pub(crate) async fn poll(config: &Path, factory: &dyn BrowseFactory) -> Result<(
         } else {
             config.parent().unwrap_or_else(|| Path::new(".")).join(path)
         };
-        let files = kyubi_context::pack_files::files(
-            &path,
-            &[extension],
-            policy.runtime.runtime_input_max_bytes,
-            policy.admission.max_capacity,
-            "names source",
-        )
-        .map_err(anyhow::Error::msg)?;
-        ensure!(
-            files.len() <= policy.admission.max_capacity.get(),
-            "Watched names folder exceeds file admission capacity"
-        );
-        for (file, bytes) in files {
+        let budget = crate::names_places::default_budget()?;
+        let walked = kyubi_names::finding::walk(&path, budget, Some(&[extension]))
+            .map_err(anyhow::Error::msg)?;
+        for notice in walked.notices {
+            eprintln!("{notice}");
+        }
+        for kyubi_names::finding::File { path: file, bytes } in walked.files {
             let source = format!(
                 "{}:{}",
                 reader.connection.id,
@@ -304,6 +298,7 @@ pub(crate) async fn poll(config: &Path, factory: &dyn BrowseFactory) -> Result<(
             .await?;
         }
     }
+    crate::names_places::poll(config, factory).await?;
     Ok(())
 }
 pub(crate) fn command(
@@ -315,6 +310,14 @@ pub(crate) fn command(
     let policy = crate::settings::effective(config)?;
     use crate::cli::NamesCommand;
     match args {
+        NamesCommand::AddPlace { .. }
+        | NamesCommand::Found
+        | NamesCommand::Missing { .. }
+        | NamesCommand::Answer { .. }
+        | NamesCommand::Answers => {
+            let factory = build(channels.edge_id(None)?, policy)?;
+            crate::names_places::command(config, args, factory.as_ref())?;
+        }
         NamesCommand::Import {
             reader,
             device,

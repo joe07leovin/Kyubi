@@ -1,0 +1,16 @@
+[lines.names]
+missing = "No names at all"
+needs = "A project or symbol export with point names"
+holder = "The machine builder or integrator"
+[lines.units]
+missing = "Names without units"
+needs = "An engineering unit for this point, with its source"
+holder = "The machine builder or maintenance"
+[lines.kind]
+missing = "A machine of no known kind"
+needs = "A confirmed machine kind from the equipment documentation"
+holder = "The integrator or maintenance"
+[lines.reader]
+missing = "A file type no reader knows"
+needs = "A reader for this content, or an export in a supported layout"
+holder = "The machine builder or integrator"

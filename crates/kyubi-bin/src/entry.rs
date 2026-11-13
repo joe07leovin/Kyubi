@@ -25,6 +25,7 @@ mod mapping_review;
 mod mapping_view;
 mod model_show;
 mod names;
+mod names_places;
 mod ontology;
 mod ontology_proposals;
 mod ontology_show;

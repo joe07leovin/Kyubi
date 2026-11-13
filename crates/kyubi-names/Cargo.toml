@@ -8,6 +8,9 @@ publish.workspace = true
 test-support = ["kyubi-source-process/test-support","dep:kyubi-config", "dep:tempfile", "dep:kyubi-context"]
 [dependencies]
 kyubi-core.workspace = true
+kyubi-fs.workspace = true
+sha2.workspace = true
+regex.workspace = true
 kyubi-source-process.workspace = true
 kyubi-process.workspace = true
 kyubi-config = { workspace = true, optional = true, features = ["test-support"] }
@@ -21,3 +24,6 @@ quick-xml.workspace = true
 tokio = { workspace = true, features = ["io-std", "macros", "rt-multi-thread"] }
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
