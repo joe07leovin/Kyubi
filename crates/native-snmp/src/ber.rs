@@ -153,6 +153,15 @@ pub fn decode_oid(bytes: &[u8]) -> Result<String, E> {
         .join("."))
 }
 pub fn request(community: &[u8], id: i32, next: bool, points: &[String]) -> Result<Vec<u8>, E> {
+    request_version(community, id, next, points, crate::protocol()?.wire_version)
+}
+fn request_version(
+    community: &[u8],
+    id: i32,
+    next: bool,
+    points: &[String],
+    version: i32,
+) -> Result<Vec<u8>, E> {
     let mut bindings = vec![];
     for point in points {
         let mut b = oid(point)?;
@@ -163,7 +172,7 @@ pub fn request(community: &[u8], id: i32, next: bool, points: &[String]) -> Resu
     pdu.extend(integer(0));
     pdu.extend(integer(0));
     pdu.extend(tlv(0x30, &bindings));
-    let mut message = integer(1);
+    let mut message = integer(version);
     message.extend(tlv(4, community));
     message.extend(tlv(if next { 0xa1 } else { 0xa0 }, &pdu));
     Ok(tlv(0x30, &message))
@@ -175,7 +184,10 @@ pub fn response(
 ) -> Result<Vec<(String, serde_json::Value)>, E> {
     let mut input = bytes;
     let mut msg = typed(&mut input, 0x30)?;
-    if !input.is_empty() || signed(typed(&mut msg, 2)?)? != 1 || typed(&mut msg, 4)? != community {
+    if !input.is_empty()
+        || signed(typed(&mut msg, 2)?)? != i64::from(crate::protocol()?.wire_version)
+        || typed(&mut msg, 4)? != community
+    {
         return Err(E::Configuration);
     }
     let mut pdu = typed(&mut msg, 0xa2)?;
@@ -252,5 +264,37 @@ mod tests {
             assert_eq!(typed(&mut m, 4).unwrap(), b"fixture");
             assert_eq!(take(&mut m).unwrap().0, if next { 0xa1 } else { 0xa0 });
         }
+    }
+    #[test]
+    fn the_community_wire_version_is_encoded_from_profile_data() {
+        let profile = crate::Protocol::parse(
+            r#"public_reference="https://example.test/community"
+name="fixture-version"
+wire_version=0
+security="community"
+"#,
+        )
+        .unwrap();
+        let bytes = request_version(
+            b"fixture",
+            1,
+            false,
+            &["1.3.6.1.2.1.1.3.0".into()],
+            profile.wire_version,
+        )
+        .unwrap();
+        let mut input = bytes.as_slice();
+        let mut message = typed(&mut input, 0x30).unwrap();
+        assert_eq!(signed(typed(&mut message, 2).unwrap()).unwrap(), 0);
+        assert!(
+            crate::Protocol::parse(
+                r#"public_reference="facts"
+name="unsupported"
+wire_version=3
+security="usm"
+"#
+            )
+            .is_err()
+        );
     }
 }

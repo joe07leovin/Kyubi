@@ -73,20 +73,6 @@ pub struct Value {
     pub raw: Vec<u8>,
     pub time: Option<i64>,
 }
-fn size(g: u8, v: u8) -> Option<(usize, bool)> {
-    match (g, v) {
-        (1, 2) | (2, 1) => Some((1, false)),
-        (2, 2) => Some((7, true)),
-        (20, 1) | (22, 1) | (30, 1) | (32, 1) => Some((5, false)),
-        (20, 2) | (22, 2) | (30, 2) | (32, 2) => Some((3, false)),
-        (22, 5) | (32, 3) | (32, 7) => Some((11, true)),
-        (22, 6) | (32, 4) => Some((9, true)),
-        (30, 5) | (32, 5) => Some((5, false)),
-        (30, 6) | (32, 6) => Some((9, false)),
-        (32, 8) => Some((15, true)),
-        _ => None,
-    }
-}
 fn read<'a>(b: &mut &'a [u8], n: usize) -> Result<&'a [u8], E> {
     if b.len() < n {
         return Err(E::Configuration);
@@ -100,12 +86,20 @@ fn index(b: &mut &[u8], n: usize) -> Result<u32, E> {
     out[..n].copy_from_slice(read(b, n)?);
     Ok(u32::from_le_bytes(out))
 }
-pub fn objects(mut b: &[u8], maximum: usize) -> Result<Vec<Value>, E> {
+pub fn objects(b: &[u8], maximum: usize) -> Result<Vec<Value>, E> {
+    objects_with(b, maximum, &crate::object_table()?)
+}
+fn objects_with(mut b: &[u8], maximum: usize, table: &crate::Objects) -> Result<Vec<Value>, E> {
     let mut out = vec![];
     while !b.is_empty() {
         let h = read(&mut b, 3)?;
         let (g, v, q) = (h[0], h[1], h[2]);
-        let (length, time) = size(g, v).ok_or(E::Unsupported)?;
+        let spec = table
+            .object
+            .iter()
+            .find(|o| o.group == g && o.variation == v)
+            .ok_or(E::Unsupported)?;
+        let (length, time) = (spec.bytes, spec.time);
         let (prefix, start, count) = match q {
             0 => {
                 let start = index(&mut b, 1)?;
@@ -151,29 +145,21 @@ pub fn objects(mut b: &[u8], maximum: usize) -> Result<Vec<Value>, E> {
             let bytes = read(&mut b, length)?;
             let flags = bytes[0];
             let data = &bytes[1..if time { length - 6 } else { length }];
-            let address = format!(
-                "{}:{number}",
-                match g {
-                    1 | 2 => "binary",
-                    20 | 22 => "counter",
-                    30 | 32 => "analog",
-                    _ => return Err(E::Unsupported),
-                }
-            );
-            let value = if matches!(g, 1 | 2) {
+            let address = format!("{}:{number}", spec.kind);
+            let value = if spec.coding == crate::Coding::FlagBool {
                 serde_json::json!(flags & 128 != 0)
-            } else if matches!(g, 20 | 22) {
-                let mut value = [0; 4];
+            } else if spec.coding == crate::Coding::Unsigned {
+                let mut value = [0; 8];
                 value[..data.len()].copy_from_slice(data);
-                serde_json::json!(u32::from_le_bytes(value))
-            } else if matches!((g, v), (30, 5) | (32, 5) | (32, 7)) {
+                serde_json::json!(u64::from_le_bytes(value))
+            } else if spec.coding == crate::Coding::Float32 {
                 let f = f32::from_le_bytes(data.try_into().map_err(config)?);
                 if f.is_finite() {
                     serde_json::json!(f)
                 } else {
                     serde_json::json!({"non_finite_hex":kyubi_plant_source::hex(data)})
                 }
-            } else if matches!((g, v), (30, 6) | (32, 6) | (32, 8)) {
+            } else if spec.coding == crate::Coding::Float64 {
                 let f = f64::from_le_bytes(data.try_into().map_err(config)?);
                 if f.is_finite() {
                     serde_json::json!(f)
@@ -182,12 +168,12 @@ pub fn objects(mut b: &[u8], maximum: usize) -> Result<Vec<Value>, E> {
                 }
             } else {
                 let mut value = if data.last().is_some_and(|b| b & 128 != 0) {
-                    [255; 4]
+                    [255; 8]
                 } else {
-                    [0; 4]
+                    [0; 8]
                 };
                 value[..data.len()].copy_from_slice(data);
-                serde_json::json!(i32::from_le_bytes(value))
+                serde_json::json!(i64::from_le_bytes(value))
             };
             let time = if time {
                 let mut t = [0; 8];
@@ -235,5 +221,40 @@ mod tests {
     fn unknown_variation_and_truncation_are_not_silently_skipped() {
         assert!(objects(&[2, 3, 7, 1, 0], 10).is_err());
         assert!(objects(&[30, 1, 7, 1, 1], 10).is_err());
+    }
+    #[test]
+    fn another_kind_and_group_are_data_over_an_existing_primitive() {
+        let table = crate::Objects::parse(
+            r#"public_reference="https://example.test/facts"
+[[object]]
+group=21
+variation=2
+bytes=3
+time=false
+coding="unsigned"
+kind="frozen_counter"
+"#,
+        )
+        .unwrap();
+        assert!(table.kind("frozen_counter"));
+        let rows = objects_with(&[21, 2, 0x17, 1, 9, 1, 0x34, 0x12], 1, &table).unwrap();
+        assert_eq!(rows[0].address, "frozen_counter:9");
+        assert_eq!(rows[0].value, 4660);
+        assert_eq!(rows[0].raw, [1, 0x34, 0x12]);
+        assert_eq!(rows[0].time, None);
+        assert!(
+            crate::Objects::parse(
+                r#"public_reference="facts"
+[[object]]
+group=21
+variation=1
+bytes=2
+time=true
+coding="unsigned"
+kind="bad"
+"#
+            )
+            .is_err()
+        );
     }
 }

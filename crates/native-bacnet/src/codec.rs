@@ -94,15 +94,21 @@ pub fn object(kind: u32, instance: u32) -> Result<u32, E> {
     Ok((kind << 22) | instance)
 }
 pub fn point(value: &str) -> Result<(u32, u32), E> {
-    let p = value
-        .split(':')
-        .map(str::parse)
-        .collect::<Result<Vec<u32>, _>>()
-        .map_err(config)?;
+    let p = value.split(':').collect::<Vec<_>>();
     if p.len() != 3 {
         return Err(E::Configuration);
     }
-    Ok((object(p[0], p[1])?, p[2]))
+    let kind = match p[0].parse::<u32>() {
+        Ok(code) => code,
+        Err(_) => *crate::objects()?
+            .object_type
+            .get(p[0])
+            .ok_or(E::Configuration)?,
+    };
+    Ok((
+        object(kind, p[1].parse().map_err(config)?)?,
+        p[2].parse().map_err(config)?,
+    ))
 }
 pub fn packet(apdu: &[u8], reply: bool) -> Result<Vec<u8>, E> {
     let mut out = vec![0x81, 0x0a];
@@ -306,5 +312,21 @@ mod tests {
         );
         assert!(take(&mut &[0x45, 254, 0][..]).is_err());
         assert!(apdu(&[0x81, 0x0a, 0, 10, 1, 0, 0]).is_err());
+    }
+    #[test]
+    fn object_aliases_and_discovery_types_come_from_data() {
+        assert_eq!(
+            point("analog_input:7:85").unwrap(),
+            point("0:7:85").unwrap()
+        );
+        let text = include_str!("../../../connectors/native-bacnet/objects.toml").to_owned()
+            + "\nsite_object=512\n";
+        let table = crate::Objects::parse(&text).unwrap();
+        assert!(table.contains(512));
+        assert_eq!(table.object_type["site_object"], 512);
+        assert!(
+            crate::Objects::parse(&text.replace("site_object=512", "site_object=1024")).is_err()
+        );
+        assert!(crate::Objects::parse(&text.replace("site_object=512", "site_object=0")).is_err());
     }
 }

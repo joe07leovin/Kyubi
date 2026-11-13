@@ -35,6 +35,34 @@ use kyubi_core::{
     credentials::{CredentialValues, SecretValue},
 };
 use kyubi_plant_source::{Datagram, Driver, config, reading};
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Protocol {
+    public_reference: String,
+    name: String,
+    wire_version: i32,
+    security: String,
+}
+impl Protocol {
+    fn parse(text: &str) -> Result<Self, SourceFailure> {
+        let profile: Self = toml::from_str(text).map_err(config)?;
+        if profile.public_reference.is_empty()
+            || profile.name.is_empty()
+            || profile.wire_version < 0
+        {
+            return Err(SourceFailure::Configuration);
+        }
+        if profile.security != "community" {
+            return Err(SourceFailure::Unsupported);
+        }
+        Ok(profile)
+    }
+}
+fn protocol() -> Result<Protocol, SourceFailure> {
+    Protocol::parse(include_str!(
+        "../../../connectors/native-snmp/protocol.toml"
+    ))
+}
 /// SNMP v2c read-only UDP session. No SET, v1 trap, or v3 operation exists.
 pub struct Peer {
     udp: Datagram,
@@ -64,6 +92,7 @@ impl Driver for Peer {
         &DOCUMENTS
     }
     fn channels(s: &SetupDraft) -> Result<Vec<WireChannel>, SourceFailure> {
+        protocol()?;
         let points = DOCUMENTS.points(s)?;
         ber::arcs(&s.values["root"])?;
         points
@@ -95,8 +124,15 @@ impl Driver for Peer {
         Ok((
             peer,
             vec![PeerVersion {
-                label: "SNMP message".into(),
-                version: Some("2c".into()),
+                label: DOCUMENTS
+                    .compatibility()
+                    .map_err(config)?
+                    .speaks
+                    .first()
+                    .ok_or(SourceFailure::Configuration)?
+                    .label
+                    .clone(),
+                version: Some(protocol()?.name),
             }],
         ))
     }

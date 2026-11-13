@@ -1,0 +1,4 @@
+public_reference = "https://www.mitsubishielectric.com/fa/document/manual/plc/sh080008/sh080008ab.pdf"
+[device]
+D = { code=168, bit=false, radix=10, maximum=16777215 }
+M = { code=144, bit=true, radix=10, maximum=16777215 }

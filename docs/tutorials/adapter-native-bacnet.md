@@ -24,3 +24,21 @@ Raw application bytes and status flags are retained. Fault/out-of-service is bad
 COV, segmentation, BBMD, routed networks, discovery broadcasts, writes, commands and alarm acknowledgement are not implemented. Only primitive application values and selected Present_Value objects are exposed.
 
 Loopback only: no independently verified permissive-licence outstation image was selected. No GPL BACnet stack is included. See the connector README and smoke.toml for the declared limits and host smoke cases.
+
+## Change family facts without a Rust edit
+
+The adapter-owned [data file](../../connectors/native-bacnet/objects.toml) is the
+reviewed fact table, with its public source. Object-type codes and names are data. The named analog_input alias and numeric type 0 identify the same object.
+The shipped data reproduces the existing bytes. After editing reviewed data,
+rebuild and qualify the package; no engine edit or new vendor crate is needed.
+A genuinely different wire primitive still needs an explicit generic capability.
+
+With the same PowerShell `$python` and checkout as above:
+
+```powershell
+& $python tools/build_setup.py -- cargo test --locked -p native-bacnet --lib object_aliases_and_discovery
+```
+
+Expect the extension test to report `ok`. Invalid/duplicate facts are refused,
+with no successful truncated reading or write. The ordinary simulator/probe steps
+above remain unchanged. These are protocol/data tests, not equipment qualification.

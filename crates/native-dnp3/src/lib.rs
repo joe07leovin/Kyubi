@@ -39,9 +39,69 @@ struct Link {
     link_source: u16,
     link_destination: u16,
 }
+#[derive(Clone, Copy, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Coding {
+    FlagBool,
+    Unsigned,
+    Signed,
+    Float32,
+    Float64,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Object {
+    pub group: u8,
+    pub variation: u8,
+    pub bytes: usize,
+    pub time: bool,
+    pub coding: Coding,
+    pub kind: String,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Objects {
+    public_reference: String,
+    pub object: Vec<Object>,
+}
+impl Objects {
+    fn parse(text: &str) -> Result<Self, SourceFailure> {
+        let table: Self = toml::from_str(text).map_err(config)?;
+        let mut keys = std::collections::BTreeSet::new();
+        if table.public_reference.is_empty() || table.object.is_empty() {
+            return Err(SourceFailure::Configuration);
+        }
+        for o in &table.object {
+            let data = o
+                .bytes
+                .checked_sub(1 + if o.time { 6 } else { 0 })
+                .ok_or(SourceFailure::Configuration)?;
+            let valid = match o.coding {
+                Coding::FlagBool => data == 0,
+                Coding::Unsigned | Coding::Signed => matches!(data, 1 | 2 | 4 | 8),
+                Coding::Float32 => data == 4,
+                Coding::Float64 => data == 8,
+            };
+            if !valid
+                || o.kind.is_empty()
+                || o.kind.contains(':')
+                || !keys.insert((o.group, o.variation))
+            {
+                return Err(SourceFailure::Configuration);
+            }
+        }
+        Ok(table)
+    }
+    fn kind(&self, kind: &str) -> bool {
+        self.object.iter().any(|o| o.kind == kind)
+    }
+}
+pub(crate) fn object_table() -> Result<Objects, SourceFailure> {
+    Objects::parse(include_str!("../../../connectors/native-dnp3/objects.toml"))
+}
 fn point(value: &str) -> Result<(), SourceFailure> {
     let (kind, index) = value.split_once(':').ok_or(SourceFailure::Configuration)?;
-    if !matches!(kind, "binary" | "analog" | "counter") || index.parse::<u16>().is_err() {
+    if !object_table()?.kind(kind) || index.parse::<u16>().is_err() {
         return Err(SourceFailure::Configuration);
     }
     Ok(())

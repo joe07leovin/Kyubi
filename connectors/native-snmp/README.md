@@ -15,3 +15,12 @@ Limits are explicit in policy.toml: frame size, timeout, channel count and pendi
 The second smoke case uses a digest-pinned snmpd image; both native reads and Browse were checked against it.
 
 See [the tutorial](../../docs/tutorials/adapter-native-snmp.md) for the independent simulator probe. smoke.toml also wires the package into the host smoke runner. The installed shared source contract test stays enabled; an overlay WAL filesystem is correctly refused.
+
+## Message version as data
+
+`protocol.toml` declares the public community-message version name, BER wire
+integer and security format. Request encoding, response validation and advertised
+version evidence all use those facts; there is no version integer/name in the
+Rust implementation. The shipped and qualified profile remains v2c. Only the
+existing community message format is implemented; selecting USM/v3 is refused,
+not made to work by relabelling a packet. MIB/OID selection remains setup data.

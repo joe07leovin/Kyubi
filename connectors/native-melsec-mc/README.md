@@ -15,3 +15,12 @@ Limits are explicit in policy.toml: frame size, timeout, channel count and pendi
 Loopback only; the brief specifies no external server image.
 
 See [the tutorial](../../docs/tutorials/adapter-native-melsec-mc.md) for the independent simulator probe. smoke.toml also wires the package into the host smoke runner. The installed shared source contract test stays enabled; an overlay WAL filesystem is correctly refused.
+
+## Device facts as data
+
+`devices.toml` declares device prefix, numeric wire code, bit/word mode, address
+radix and maximum offset, with its public reference. D and M retain their exact
+existing frames. Another family using the same 3E read format is one data row,
+not a Rust match arm; the unit example adds a hexadecimal X bit-device row.
+Invalid radix/range facts fail validation. This does not implement another SLMP
+framing variant or a write operation; only the existing read primitive is reused.

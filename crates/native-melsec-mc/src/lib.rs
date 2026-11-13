@@ -37,22 +37,61 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 struct McPolicy {
     monitor_ticks: u16,
 }
-fn point(address: &str) -> Result<(u8, u32, bool), SourceFailure> {
-    let (kind, value) = address
-        .split_once(':')
-        .ok_or(SourceFailure::Configuration)?;
-    let offset = value.parse::<u32>().map_err(config)?;
-    if offset > 0xffffff {
-        return Err(SourceFailure::Configuration);
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Device {
+    code: u8,
+    bit: bool,
+    radix: u32,
+    maximum: u32,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Devices {
+    public_reference: String,
+    device: std::collections::BTreeMap<String, Device>,
+}
+impl Devices {
+    fn parse(text: &str) -> Result<Self, SourceFailure> {
+        let table: Self = toml::from_str(text).map_err(config)?;
+        if table.public_reference.is_empty()
+            || table.device.is_empty()
+            || table.device.iter().any(|(name, d)| {
+                name.is_empty()
+                    || name.contains(':')
+                    || !(2..=36).contains(&d.radix)
+                    || d.maximum > 0xffffff
+            })
+        {
+            return Err(SourceFailure::Configuration);
+        }
+        Ok(table)
     }
-    match kind {
-        "D" => Ok((0xa8, offset, false)),
-        "M" => Ok((0x90, offset, true)),
-        _ => Err(SourceFailure::Configuration),
+    fn point(&self, address: &str) -> Result<(u8, u32, bool), SourceFailure> {
+        let (kind, value) = address
+            .split_once(':')
+            .ok_or(SourceFailure::Configuration)?;
+        let d = self.device.get(kind).ok_or(SourceFailure::Configuration)?;
+        let offset = u32::from_str_radix(value, d.radix).map_err(config)?;
+        if offset > d.maximum {
+            return Err(SourceFailure::Configuration);
+        }
+        Ok((d.code, offset, d.bit))
     }
 }
+fn devices() -> Result<Devices, SourceFailure> {
+    Devices::parse(include_str!(
+        "../../../connectors/native-melsec-mc/devices.toml"
+    ))
+}
+fn point(address: &str) -> Result<(u8, u32, bool), SourceFailure> {
+    devices()?.point(address)
+}
 fn request(address: &str) -> Result<Vec<u8>, SourceFailure> {
-    let (code, offset, bit) = point(address)?;
+    request_with(&devices()?, address)
+}
+fn request_with(devices: &Devices, address: &str) -> Result<Vec<u8>, SourceFailure> {
+    let (code, offset, bit) = devices.point(address)?;
     let settings: McPolicy = toml::from_str(DOCUMENTS.policy).map_err(config)?;
     let mut data = settings.monitor_ticks.to_le_bytes().to_vec();
     data.extend(0x0401u16.to_le_bytes());
@@ -216,5 +255,17 @@ mod tests {
             .is_err()
         );
         assert!(decode("D:0", &[0xd0, 0, 1, 0xff, 0xff, 3, 0, 4, 0], &[0, 0, 1, 2]).is_err());
+    }
+    #[test]
+    fn another_device_family_is_a_data_row_including_its_radix() {
+        let text = include_str!("../../../connectors/native-melsec-mc/devices.toml").to_owned()
+            + "\nX = { code=156, bit=true, radix=16, maximum=8191 }\n";
+        let table = Devices::parse(&text).unwrap();
+        let frame = request_with(&table, "X:1a").unwrap();
+        assert_eq!(&frame[13..15], &[1, 0]);
+        assert_eq!(&frame[15..19], &[26, 0, 0, 156]);
+        assert!(table.point("X:2000").is_err());
+        assert!(Devices::parse(&text.replace("radix=16", "radix=1")).is_err());
+        assert!(Devices::parse(&text.replace("maximum=8191", "maximum=16777216")).is_err());
     }
 }

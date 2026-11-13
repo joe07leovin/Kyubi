@@ -17,3 +17,15 @@ Limits are explicit in policy.toml: frame size, timeout, channel count and pendi
 Loopback only: no independently verified permissive-licence outstation image was selected. No vendor SDK or GPL DNP3 library is included.
 
 See [the tutorial](../../docs/tutorials/adapter-native-dnp3.md) for the independent simulator probe. smoke.toml also wires the package into the host smoke runner. The installed shared source contract test stays enabled; an overlay WAL filesystem is correctly refused.
+
+## Object facts as data
+
+`objects.toml` declares each supported group/variation, emitted point kind, wire
+length, time presence and primitive coding, with the public specification source.
+Point validation and decoding use that same table. The shipped rows preserve all
+previous kinds and bytes; there is no group-to-kind name table in Rust. A matching
+flagged scalar family/variation is a data row; the extension test uses a flagged
+16-bit frozen counter. Duplicate group/variation pairs or impossible widths fail.
+A data row cannot add a new wire primitive, qualifier, security mode or control
+operation. Those remain explicit capabilities, and unsupported frames still fail.
+No new equipment or real outstation qualification is claimed by moving these facts.

@@ -15,3 +15,12 @@ Limits are explicit in policy.toml: frame size, timeout, channel count and pendi
 Loopback only: no independently verified permissive-licence outstation image was selected. No GPL BACnet stack is included.
 
 See [the tutorial](../../docs/tutorials/adapter-native-bacnet.md) for the independent simulator probe. smoke.toml also wires the package into the host smoke runner. The installed shared source contract test stays enabled; an overlay WAL filesystem is correctly refused.
+
+## Object families as data
+
+`objects.toml` holds the public object-type codes and aliases used by Browse.
+The shipped set is unchanged. Named aliases such as `analog_input:7:85` and the
+existing numeric `0:7:85` address the same object. Add a compatible object type as
+a data row; duplicate or out-of-range codes fail validation. Explicit numeric
+addresses keep their previous 10-bit object type admission. Browse still returns
+native numeric identities, and all services remain read-only and unsegmented.

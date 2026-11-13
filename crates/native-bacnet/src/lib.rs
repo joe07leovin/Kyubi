@@ -33,6 +33,35 @@ use kyubi_core::{
     credentials::CredentialValues,
 };
 use kyubi_plant_source::{Datagram, Driver, config, reading};
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Objects {
+    public_reference: String,
+    object_type: std::collections::BTreeMap<String, u32>,
+}
+impl Objects {
+    fn parse(text: &str) -> Result<Self, SourceFailure> {
+        let table: Self = toml::from_str(text).map_err(config)?;
+        let mut codes = std::collections::BTreeSet::new();
+        if table.public_reference.is_empty()
+            || table.object_type.is_empty()
+            || table.object_type.iter().any(|(name, code)| {
+                name.is_empty() || name.contains(':') || *code > 1023 || !codes.insert(*code)
+            })
+        {
+            return Err(SourceFailure::Configuration);
+        }
+        Ok(table)
+    }
+    fn contains(&self, code: u32) -> bool {
+        self.object_type.values().any(|v| *v == code)
+    }
+}
+fn objects() -> Result<Objects, SourceFailure> {
+    Objects::parse(include_str!(
+        "../../../connectors/native-bacnet/objects.toml"
+    ))
+}
 /// Local BACnet/IP session. Only discovery and property read services are available.
 pub struct Peer {
     udp: Datagram,
@@ -105,6 +134,7 @@ impl Driver for Peer {
         &DOCUMENTS
     }
     fn channels(s: &SetupDraft) -> Result<Vec<WireChannel>, SourceFailure> {
+        objects()?;
         DOCUMENTS
             .points(s)?
             .iter()
@@ -191,7 +221,7 @@ impl Driver for Peer {
                 return Err(SourceFailure::Configuration);
             }
             let id = codec::number(&object[0])?;
-            if matches!(id >> 22, 0..=5 | 13 | 14 | 19) {
+            if objects()?.contains(id >> 22) {
                 points.push(
                     DOCUMENTS.channel(&format!("{}:{}:85", id >> 22, id & 0x3fffff), "json")?,
                 );

@@ -26,3 +26,21 @@ Crash policy: may repeat after a crash, never skips. Event identity includes poi
 Unsolicited operation, application fragmentation, relative-time/CTO objects, packed binary static values, controls, writes and alarm acknowledgement are not implemented. Supported objects: g1v2; g2v1/2; g20v1/2; g22v1/2/5/6; g30v1/2/5/6; g32v1–8.
 
 Loopback only: no independently verified permissive-licence outstation image was selected. No vendor SDK or GPL DNP3 library is included. See the connector README and smoke.toml for the declared limits and host smoke cases.
+
+## Change family facts without a Rust edit
+
+The adapter-owned [data file](../../connectors/native-dnp3/objects.toml) is the
+reviewed fact table, with its public source. Group/variation, point kind, flagged scalar width and optional time are data; the example uses a frozen counter.
+The shipped data reproduces the existing bytes. After editing reviewed data,
+rebuild and qualify the package; no engine edit or new vendor crate is needed.
+A genuinely different wire primitive still needs an explicit generic capability.
+
+With the same PowerShell `$python` and checkout as above:
+
+```powershell
+& $python tools/build_setup.py -- cargo test --locked -p native-dnp3 --lib another_kind_and_group
+```
+
+Expect the extension test to report `ok`. Invalid/duplicate facts are refused,
+with no successful truncated reading or write. The ordinary simulator/probe steps
+above remain unchanged. These are protocol/data tests, not equipment qualification.
