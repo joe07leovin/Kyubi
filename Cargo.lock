@@ -2424,23 +2424,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
-name = "native-maximo"
-version = "0.1.0"
-dependencies = [
- "kyubi-config",
- "kyubi-core",
- "kyubi-ingest-json",
- "kyubi-process",
- "kyubi-security",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "toml",
-]
-
-[[package]]
 name = "native-odata"
 version = "0.1.0"
 dependencies = [
@@ -2478,23 +2461,6 @@ dependencies = [
 
 [[package]]
 name = "native-rest-business"
-version = "0.1.0"
-dependencies = [
- "kyubi-config",
- "kyubi-core",
- "kyubi-ingest-json",
- "kyubi-process",
- "kyubi-security",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-util",
- "toml",
-]
-
-[[package]]
-name = "native-tulip"
 version = "0.1.0"
 dependencies = [
  "kyubi-config",
