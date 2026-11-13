@@ -1,0 +1,30 @@
+{
+  "study": {
+    "addresses": {
+      "right": 0,
+      "wrong": 0,
+      "unsure": 7780,
+      "uncovered": 796
+    },
+    "files": {
+      "right": 2020,
+      "wrong": 663,
+      "unsure": 5097,
+      "uncovered": 796
+    }
+  },
+  "unseen": {
+    "addresses": {
+      "right": 0,
+      "wrong": 0,
+      "unsure": 3732,
+      "uncovered": 690
+    },
+    "files": {
+      "right": 521,
+      "wrong": 103,
+      "unsure": 3108,
+      "uncovered": 690
+    }
+  }
+}

@@ -8,13 +8,16 @@ are never automatically retried. The write gateway is currently simulator-qualif
 
 Every adapter, in or out, is an installed package behind one contract; the engine
 knows no protocol. Working today against simulators: OPC UA, Modbus (PLC4X),
-IEC 60870-5-104 and Omron FINS in; MQTT JSON, Sparkplug B and Kafka out. An outage
+IEC 60870-5-104 and Omron FINS in; MQTT JSON, Sparkplug B and Kafka out. PostgreSQL, MySQL,
+SQL Server, InfluxDB and a webhook receive readable, queryable rows beside the sealed evidence. An outage
 is logged once per point with one "still down" record per source, never per retry.
 Schema and naming come from data packs (ISA-95, ISA-88, ISA-5.1 or a company's own),
-and a bench scores how well names are guessed. One smoke run installs, runs, kills,
+and a bench scores how well names are guessed. What a kind of machine has is a dictionary pack
+of plain sentences, and a setpoint is told apart from a reading when the name says so. Names the builders already wrote are read from PLC project
+files as proposals that show their source. One smoke run installs, runs, kills,
 verifies and resumes every package. A new adapter starts from a template
 ([guide](docs/adapter-starter-kit.md)) and every adapter states the versions it speaks. Business systems (CMMS, ERP)
-have their own read-only template with tested field mapping. Secrets are references, never stored values.
+have their own read-only template with tested field mapping. Published names (topics, payload keys, export columns, quality words) and every package profile are data a site can replace without a rebuild, reviewed and pinned by hash. Secrets are references, never stored values.
 Business native reads and approved business actions remain in progress.
 
 [Install](docs/install.md) · [Get started](docs/getting-started.md)
@@ -31,8 +34,7 @@ flowchart LR
 ```
 
 Planned, in the order given in [WANT.md](WANT.md): 25-30 adapters each way built in
-batches from the starter kit beside the main work; setpoints told
-apart from readings; names read from controllers and from PLC and operator-screen files; a
+batches from the starter kit beside the main work; names from operator-screen files; a
 locked context edition with evidence counts; database and warehouse destinations; a rules engine
 that reads sealed values and seals its results back into the log
 ([ADR 0040](docs/adr/0040-rules-ask-signing-web.md)); write rules through the command

@@ -612,6 +612,7 @@ impl<'a> Prefill<'a> {
         variable: &kyubi_core::discovery::BrowseVariable,
         properties: Option<&kyubi_core::discovery::EngineeringProperties>,
     ) {
+        self.schema.bind_row(row);
         let naming = self.schema.namer();
         if naming.data().fields.is_empty() {
             return;

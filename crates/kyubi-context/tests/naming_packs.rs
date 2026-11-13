@@ -79,6 +79,7 @@ fn inputs() -> (Vec<BrowseVariable>, HashMap<String, EngineeringProperties>) {
                 );
             }
             BrowseVariable {
+                names: None,
                 node,
                 name: v["name"].as_str().unwrap().into(),
                 display_name: v["display_name"].as_str().unwrap().into(),
@@ -183,6 +184,7 @@ fn a_company_pack_changes_any_declared_field_with_zero_engine_changes() {
     let ontology = ontology();
     let known = Known::default();
     let variable = BrowseVariable {
+        names: None,
         node: "raw-address".into(),
         name: "Kessel".into(),
         display_name: "Kessel".into(),

@@ -1,0 +1,42 @@
+//! Caller-injected words; quality classes remain immutable domain facts.
+use crate::QualityClass;
+/// One text table shared by payloads, readers and exports.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QualityWords {
+    /// Explicitly good source quality.
+    pub good: String,
+    /// Indeterminate source quality.
+    pub uncertain: String,
+    /// Explicitly bad source quality.
+    pub bad: String,
+    /// Missing observation, not a value.
+    pub gap: String,
+}
+include!(concat!(env!("OUT_DIR"), "/quality_words.rs"));
+impl QualityWords {
+    /// Select a supplied word without changing the underlying quality class.
+    pub fn word(&self, class: QualityClass) -> &str {
+        match class {
+            QualityClass::Good => &self.good,
+            QualityClass::Uncertain => &self.uncertain,
+            QualityClass::Bad => &self.bad,
+        }
+    }
+    /// Reject invisible, multiline or ambiguous labels.
+    pub fn validate(&self) -> Result<(), String> {
+        let words = [&self.good, &self.uncertain, &self.bad, &self.gap];
+        if words
+            .iter()
+            .any(|s| s.is_empty() || s.chars().any(char::is_control))
+            || words
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != words.len()
+        {
+            return Err("Quality words must be distinct nonempty single-line labels".into());
+        }
+        Ok(())
+    }
+}

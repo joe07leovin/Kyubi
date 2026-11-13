@@ -35,4 +35,5 @@ extern crate self as kyubi_context;
 pub(crate) mod test_schema;
 
 pub mod dictionary_pack;
-mod pack_files;
+pub mod pack_files;
+pub mod source_names;

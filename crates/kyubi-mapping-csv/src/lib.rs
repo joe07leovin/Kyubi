@@ -114,6 +114,7 @@ pub fn read_mapping_with(
             row: first_row + index + 1,
             ..RawMappingRow::default()
         };
+        schema.bind_row(&mut row);
         for (name, kind, at) in &layout.known {
             let Some(at) = at else { continue };
             let value = record
@@ -194,7 +195,7 @@ pub fn write_mapping_with_metadata(
                 .iter()
                 .copied()
                 .chain(extras.iter().map(String::as_str))
-                .map(|name| row.cell(name)),
+                .map(|name| schema.cell(row, name)),
         )?;
     }
     writer
@@ -333,7 +334,7 @@ impl Layout {
         for required in REQUIRED {
             let found = known
                 .iter()
-                .find(|(name, _, _)| name == required)
+                .find(|(name, _, _)| name.eq_ignore_ascii_case(schema.column_name(required)))
                 .and_then(|(_, _, at)| *at);
             if found.is_none() {
                 return Err(MappingCsvError::MissingColumn(required));
@@ -586,3 +587,45 @@ mod tests {
 #[cfg(test)]
 #[path = "../../kyubi-context/tests/support/schema.rs"]
 mod schema_fixture;
+
+#[cfg(test)]
+mod renamed_columns {
+    use super::*;
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn schema_owns_physical_names_and_keeps_typed_identity() {
+        use kyubi_context::{
+            mapping_schema::{Column, SchemaVersion, Sheet},
+            schema_pack::SchemaPack,
+        };
+        let pack = SchemaPack {
+            slots: [
+                ("DEVICE".into(), "source_id".into()),
+                ("ADDRESS".into(), "point_id".into()),
+            ]
+            .into(),
+            ..Default::default()
+        };
+        let schema = MappingSchema::new(
+            SchemaVersion::CURRENT,
+            vec![
+                Column::text("source_id", Sheet::Signals, 0, 20, "Source"),
+                Column::text("point_id", Sheet::Signals, 1, 20, "Point"),
+            ],
+        )
+        .bind(&pack);
+        let rows = read_mapping(&schema, b"source_id,point_id\r\nsource-a,point-a\r\n").unwrap();
+        assert_eq!(rows[0].device, "source-a");
+        assert_eq!(rows[0].address, "point-a");
+        let output = write_mapping(&schema, &rows).unwrap();
+        assert!(
+            String::from_utf8(output.clone())
+                .unwrap()
+                .contains("source_id,point_id")
+        );
+        assert_eq!(
+            read_mapping(&schema, &output).unwrap()[0].device,
+            "source-a"
+        );
+    }
+}

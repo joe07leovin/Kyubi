@@ -10,6 +10,8 @@ use crate::mapping_schema::col;
 /// One row of a mapping file as read, before any checking: every cell is text, empty if missing.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RawMappingRow {
+    /// Captured schema aliases for typed columns; not a stored file column.
+    pub slot_aliases: std::collections::BTreeMap<String, String>,
     /// The row's number as the engineer sees it in the spreadsheet; used in every message.
     pub row: usize,
     /// `device` column.
@@ -179,7 +181,12 @@ impl RawMappingRow {
         } else {
             std::borrow::Cow::Borrowed(name)
         };
-        Some(match key.as_ref() {
+        let key = self
+            .slot_aliases
+            .get(key.as_ref())
+            .map(String::as_str)
+            .unwrap_or(key.as_ref());
+        Some(match key {
             col::DEVICE => &self.device,
             col::ADDRESS => &self.address,
             col::EQUIPMENT => &self.equipment,
@@ -208,7 +215,12 @@ impl RawMappingRow {
         } else {
             std::borrow::Cow::Borrowed(name)
         };
-        Some(match key.as_ref() {
+        let key = self
+            .slot_aliases
+            .get(key.as_ref())
+            .map(String::as_str)
+            .unwrap_or(key.as_ref());
+        Some(match key {
             col::DEVICE => &mut self.device,
             col::ADDRESS => &mut self.address,
             col::EQUIPMENT => &mut self.equipment,

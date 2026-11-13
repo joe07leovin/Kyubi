@@ -11,6 +11,7 @@ use kyubi_tui::app::{Action, Screen};
 fn make_row(i: usize, status: &str) -> RawMappingRow {
     RawMappingRow {
         row: i,
+        slot_aliases: Default::default(),
         device: "PLC1".into(),
         address: format!("TK{i:03}.LEVEL"),
         equipment: format!("TK-{i:03}"),

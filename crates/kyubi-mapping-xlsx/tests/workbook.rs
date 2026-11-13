@@ -60,6 +60,7 @@ fn row(
     max: &str,
 ) -> RawMappingRow {
     RawMappingRow {
+        slot_aliases: Default::default(),
         row: number,
         device: "opc-plc".into(),
         address: address.into(),

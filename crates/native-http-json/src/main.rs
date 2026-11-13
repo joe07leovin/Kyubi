@@ -11,26 +11,13 @@ use kyubi_ingest_json::{
     traversal::{RetainedPage, TraversalError, traverse},
 };
 use native_http_json::{
-    Method, Profile, RestSettings, host,
+    Method, Profile, RestSettings, host, read,
     simulator::{Simulator, simulate},
 };
 use serde_json::{Value, json};
-use std::{cell::RefCell, io::Read, path::Path};
+use std::{cell::RefCell, path::Path};
 
 const USAGE: &str = "Use --simulate host:port profile-folder record.json [--settings file] [--also records.json] [--require header env:NAME] [--require-basic env:USER env:PASSWORD] [--login-require header env:NAME]; --plan settings.json [--mapping mapping.json] [cursor]; --sendable settings.json; --preview installed-artifact endpoint settings.json mapping.json; --collect installed-artifact endpoint settings.json mapping.json outbox.db env:NAME; or --package-manifest artifact hash bytes";
-
-fn read(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?
-        .take(limit as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > limit {
-        return Err("Input exceeds package byte budget".into());
-    }
-    Ok(bytes)
-}
 
 fn secret(reference: &str) -> Result<String, String> {
     let limit = native_http_json::policy()?.http.response_header_bytes;
@@ -136,7 +123,8 @@ impl Source {
             ProcessSpec {
                 executable: std::fs::canonicalize(artifact).map_err(|e| e.to_string())?,
                 arguments: vec![],
-                environment: Default::default(),
+                // The plugin reads the same reviewed package data as this host.
+                environment: kyubi_process::data::environment(),
             },
             limits.process,
         )

@@ -13,6 +13,8 @@ use kyubi_core::{
     connection_setup::SetupDraft,
     credentials::CredentialValues,
 };
+/// Shared runtime document loader.
+pub use kyubi_process::data;
 use kyubi_process::{Admission, ManagedChild, ProcessSpec};
 pub use position::FilePositions;
 use serde::Serialize;

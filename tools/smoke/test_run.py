@@ -60,11 +60,11 @@ class Contract(unittest.TestCase):
             for case in tomllib.loads(path.read_text())["case"]:
                 self.assertNotIn(case["id"], names)
                 names.add(case["id"])
-                for field in ("artifact", "simulator_command", "ready_line", "settings"):
+                for field in (("artifact", "settings") if "names" in case else ("artifact", "simulator_command", "ready_line", "settings")):
                     self.assertIn(field, case)
                 self.assertTrue("package_command" in case or "manifest_command" in case)
                 if "contract_package" in case:
-                    self.assertIn("business", case, "The business table must belong to its case, not the TOML root")
+                    self.assertTrue("business" in case or "names" in case, "The resource table must belong to its case, not the TOML root")
         self.assertTrue(names)
 
     def test_shared_config_uses_current_sections_and_empty_selections(self):

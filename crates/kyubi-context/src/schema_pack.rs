@@ -135,6 +135,11 @@ pub struct ReviewColumn {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SchemaPack {
+    /// Optional site-owned evidence choices, inherited with this pack.
+    pub evidence: Option<crate::mapping_evidence::EvidencePolicy>,
+    /// Typed record slot to physical mapping column name.
+    #[serde(default)]
+    pub slots: BTreeMap<String, String>,
     /// Stable identifier, independent of its filename.
     pub id: String,
     /// Abstract metadata packs cannot be selected on their own.
@@ -301,6 +306,10 @@ impl Catalog {
                     if !next.summary_keys.is_empty() {
                         merged.summary_keys.clone_from(&next.summary_keys);
                     }
+                    merged.slots.extend(next.slots.clone());
+                    if next.evidence.is_some() {
+                        merged.evidence = next.evidence.clone();
+                    }
                     merged.naming.extend(next.naming.clone());
                     merged.presentation.extend(next.presentation.clone());
                     for column in &next.columns {
@@ -401,6 +410,21 @@ impl Engine {
         active: BTreeSet<String>,
         limit: NonZeroUsize,
     ) -> Result<Self, ContextError> {
+        if let Some(policy) = &pack.evidence {
+            policy.validate().map_err(|e| invalid("evidence", &e))?;
+        }
+        let mut slots = BTreeSet::new();
+        for (role, name) in &pack.slots {
+            if crate::mapping_schema::col::default_slot(role).is_none()
+                || name.is_empty()
+                || !slots.insert(name.to_ascii_lowercase())
+            {
+                return Err(invalid(
+                    "slots",
+                    "unknown role or repeated/empty mapping column",
+                ));
+            }
+        }
         let levels = pack.levels.as_deref().unwrap_or_default();
         let mut ids = BTreeSet::new();
         if levels
@@ -434,11 +458,15 @@ impl Engine {
                 return Err(invalid(name, "presentation references an undeclared field"));
             }
         }
-        if pack
-            .role_field
-            .as_ref()
-            .is_some_and(|name| !crate::mapping_schema::semantic_field(name))
-        {
+        let semantic = |name: &str| {
+            let slot = pack
+                .slots
+                .iter()
+                .find(|(_, physical)| physical.eq_ignore_ascii_case(name))
+                .and_then(|(role, _)| crate::mapping_schema::col::default_slot(role));
+            crate::mapping_schema::semantic_field(slot.unwrap_or(name))
+        };
+        if pack.role_field.as_ref().is_some_and(|name| !semantic(name)) {
             return Err(invalid(
                 "role_field",
                 "source identity and review evidence cannot hold a context role",
@@ -450,7 +478,7 @@ impl Engine {
             .chain(&pack.edit_fields)
             .chain(pack.naming.values())
         {
-            if !crate::mapping_schema::semantic_field(name) {
+            if !semantic(name) {
                 return Err(invalid(
                     name,
                     "source identity and review evidence are not editable context",

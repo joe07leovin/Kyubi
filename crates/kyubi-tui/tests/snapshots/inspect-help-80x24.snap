@@ -4,7 +4,7 @@ raw | Paused | 0 new records | Ready
 De Inspect help ────────────────────────────────────────────────────────────── …
 Fi PgDn next scanned page / PgUp previous                                       
 ╭  Left/Right raw / mapping / write                                           ─╮
-│  w Work Orders; append the order number to the filter for its revisions      │
+│  w Selected resource; add a record ID to filter its revisions                │
 │  / filter; Enter accept / Esc cancel                                         │
 │  device: channel: command: kind: entity: after: before:                      │
 │  Time filters use local epoch milliseconds                                   │
@@ -21,7 +21,7 @@ Fi PgDn next scanned page / PgUp previous
 │                                                                              │
 │                                                                              │
 ╰─                                                                            ─╯
-w Work Orders  j/k select  PgDn/PgUp page  / filter                             
+w Selected resource  j/k select  PgDn/PgUp page  / filter                       
 f follow  r refresh  i details  [/] link  l open link  ? help  q quit           
 STYLES (inclusive column ranges: foreground/background/modifiers)
 00:000-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
@@ -86,7 +86,7 @@ STYLES (inclusive column ranges: foreground/background/modifiers)
 21:000-001 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
 21:002-077 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 21:078-079 Rgb(144, 188, 255)/Rgb(15, 23, 40)/NONE
-22:000-050 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
-22:051-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
+22:000-056 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
+22:057-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE
 23:000-068 Rgb(215, 224, 237)/Rgb(15, 23, 40)/BOLD
 23:069-079 Rgb(215, 224, 237)/Rgb(15, 23, 40)/NONE

@@ -1,0 +1,14 @@
+[[case]]
+id = "template-names"
+artifact = "{root}/target/debug/template-names{suffix}"
+manifest_command = ["{root}/target/debug/template-names{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-names"]]
+settings = {}
+contract_package = "template-names"
+contract_test = "conformance"
+contract_artifact = "{root}/target/debug/template-names-contract{suffix}"
+[case.names]
+sample = "connectors/template-names/sample.tsv"
+vanished = "connectors/template-names/vanished.tsv"
+name = "Pump_Flow_PV"
+policy = "connectors/template-names/policy.toml"

@@ -1,5 +1,5 @@
-# Lane: Claude cloud
-Branch: `lane/claude-cloud-batch-1`
+# Lane: messaging and business
+Branch: `adapters/messaging`
 
 ## Batch 1 — messaging out and in (WANT 2a3b and "Ships with")
 Status: BRIEF
@@ -28,7 +28,7 @@ Could not run here:
 
 ## Batch 2 — more out, and the batch 1 brokers in (owner decision 2026-11-13: keep going)
 Status: WAITING (starts when batch 1 is BUILT and its pull request is open)
-Branch: `lane/claude-cloud-batch-2`, made from the batch 1 branch so its code can be reused;
+Branch: `adapters/messaging-and-files`, made from the batch 1 branch so its code can be reused;
 its own pull request. Same rules as batch 1.
 1-3 are destinations on the sink contract; 4-5 are sources on the source contract.
 Shared crate allowed: one per broker family if the in and out packages of NATS or of RabbitMQ
@@ -51,8 +51,8 @@ share code (connection, credentials); never a second copy (rules.md 11).
 Could not run here:
 
 ## Batch 3 — business systems in (WANT 2a3a6b; owner request 2026-11-13)
-Status: BUILT (4 of 5; 3 eMaint STOPPED, see Result)
-Branch: `lane/claude-cloud-batch-3`, made from main at that point. Read-only adapters; no work
+Status: BUILT (eMaint built but cannot collect, see Result item 6)
+Branch: `adapters/business-systems-in`, made from main at that point. Read-only adapters; no work
 orders or other writes. Each is a copy of `template-business` and passes the shared business
 suite unchanged, including every field-mismatch case.
 The first one is the fix the owner asked for: openMAINT stops depending on the old Python
@@ -64,14 +64,77 @@ answer key: the same records must come out. Do not delete or change the Python c
 | # | Adapter | Folder name | Proof available |
 |---|---|---|---|
 | 1 | openMAINT / CMDBuild (REST v3) | `native-openmaint` | fixtures from the Python connector; a real server on the laptop |
-| 2 | Generic REST / JSON business records | `native-rest-business` | loopback only |
-| 3 | eMaint (CMMS) | `native-emaint` | simulator from public documentation; not proven on a real system |
-| 4 | SAP equipment, orders, costs (OData) | `native-sap` | simulator from public documentation; not proven on a real system |
-| 5 | IBM Maximo (REST / OSLC) | `native-maximo` | simulator from public documentation; not proven on a real system |
+| 2 | Tulip (tables and completion records, public API) | `native-tulip` | simulator from public documentation; not proven on a real system |
+| 3 | Generic REST / JSON business records | `native-rest-business` | loopback only |
+| 4 | eMaint (CMMS) | `native-emaint` | simulator from public documentation; not proven on a real system |
+| 5 | SAP equipment, orders, costs (OData) | `native-sap` | simulator from public documentation; not proven on a real system |
 
-For 3-5: cite the public documentation page each request and field comes from; where the
+Tulip (added 2026-11-13, owner: most plants he meets run it). Confirm every request and field
+against Tulip's public API documentation before writing code; if it cannot be confirmed, stop
+that adapter and say so. Its tutorial also shows the other direction with what exists today:
+Tulip reading Kyubi's MQTT output, as written steps marked "not proven on a real Tulip".
+IBM Maximo moves to the next batch.
+For 2, 4 and 5: cite the public documentation page each request and field comes from; where the
 documentation is unclear, leave the field unmapped and say so; never guess a field's meaning.
 State "not proven on a real system" in the adapter's README and tutorial.
+
+## Batch 3b — Tulip and eMaint (owner 2026-11-13)
+Status: BUILT (see Batch 3 Result item 6)
+Branch: `adapters/business-systems-in` (the batch 3 work, pushed under that name). Batch 3 was
+started before Tulip was added; it is next, as described above (`native-tulip`: tables and
+completion records, read-only, every request and field confirmed from Tulip's public API
+documentation, stop if it cannot be confirmed; tutorial also shows Tulip reading Kyubi's MQTT).
+eMaint can now be built (`native-emaint`), from the reviewer's notes below; read on
+2026-11-13 from the vendor's public reference, "eMaint X4 API v2", https://api.x4.emaint.com/
+(cite that page). Anything not in these notes is unmapped or not built, never guessed.
+- Server: per customer. Login returns `serverUrl`; every later call goes there, under `/api/v2`.
+  `GET /version` needs no login and answers 2.0.0.
+- Login: either HTTP Basic on every request, or `GET /GetLoginToken` with headers `username`,
+  `password`, `XT-UserAgent`, answering `{valid, message, token, serverUrl}`; then
+  `Authorization: Bearer <token>` with the same `XT-UserAgent`. A token lasts 7 days. User and
+  password by `env:` reference only.
+- Read: `POST /getAnyData`, JSON body: `table` (for example `WORK`), `columns` (comma-separated
+  names), optional `filter` `{logic, filters:[{field, operator, value}]}`, `sortBy`
+  `[{field, dir}]`, and paging by `pageNumber` + `pageSize` or `offset` + `count`. Send
+  `Accept: application/json`. Answer: `{"valid": true, "message": "", "data": {"<TABLE>": [..]}}`;
+  field names upper-case; dates as ISO text.
+- Tables and fields seen in the reference's examples only (there is no full list; treat any
+  other field as unmapped): work orders `WORK`: WO, WO_TYPE, DATE_WO, ADDDATE, TIME, ADDUSER,
+  COMPID, BRIEF_DESC, WORK_DESC, WORKSTATUS, STATTYPE, ASSIGNID. Assets `COMPINFO`: COMPID,
+  COMP_DESC, BUILDING, FLR_LEVEL, ROOM_SPCE.
+- Not documented, so do not assume: a last-changed field (only ADDDATE, the creation date, is
+  shown), a maximum page size, rate limits, how an expired token answers. Read whole snapshots
+  with a sort on the id; table, columns and page size are setup data.
+- A refused login answers 401 at login and 405 with message "Authentication failure" on data
+  calls; 403 is a permission refusal. Treat all three as visible failures naming the reference.
+- Writes exist (`/record`, `/records`, `/closeWorkOrder` and others): not used, not built.
+Mark it "not proven on a real system".
+SAP, checked by the reviewer on 2026-11-13 against SAP Help Portal (S/4HANA Cloud 2608 and
+S/4HANA 2025 FPS02; pages under help.sap.com/docs/SAP_S4HANA_CLOUD, "Read Equipment", "Read
+Maintenance Order Header", "Maintenance Order (Version 2)"). Add these as citations beside the
+package ones:
+- Confirmed: the equipment service path, entity set, both keys and all 12 mapped properties;
+  the maintenance order path, entity set and key; 12 of 13 order properties; the cost item
+  request with P_GLAccountHierarchy and /Set; both are OData V2.
+- Fix: the maintenance order service the adapter calls is deprecated (cloud 2308, on-premise
+  2023; SAP may switch it off about a year after). Its successor is still OData V2, at
+  `/sap/opu/odata/sap/API_MAINTENANCEORDER;v=2`, with the same entities and header properties.
+  Make the service path setup data, default to version 2, keep the old path as a stated
+  choice for older systems, and say in the README and tutorial which one a site needs.
+  The plan path rule that forbids `;` or `=` must not block it (if it does, record the gap).
+- `SystemStatusText` is missing from the old service's documentation sample but present in
+  version 2 and in SAP's own client; keep it, and note that in citations.
+- Not verified: the free sandbox (it answers 401 without a key). Owner to decide on a key.
+Generic first (lane rule added 2026-11-13; applies to this batch before merge): SAP, Maximo,
+eMaint and Tulip are profiles over generic readers, not four crates. One generic OData V2
+reader (d.results, __next, key predicates, /Date()/ values) with SAP equipment, orders (old and
+version 2 as two profiles, the old one marked "vendor retiring, since 2023") and costs as
+data; Maximo, eMaint and Tulip as profiles of `native-rest-business`, which gains what they
+need as stated choices (a POST query body, a login step that returns a token and a server
+address, an API-key header, next-link or page / offset paging). Your Result gap (f) is this
+same point. openMAINT keeps its own package only for what its answer key truly requires; say
+what that is. If a profile cannot express something, name it in Result; do not fork the code.
+Result goes under "Batch 3 Result" as item 6.
 
 ## Batch 3 Result
 1. native-openmaint: BUILT. Native CMDBuild REST v3 reader of cards and workflow instances,
@@ -213,6 +276,26 @@ State "not proven on a real system" in the adapter's README and tutorial.
      `/` and `%`; (a) business manifests cannot declare credentials. Gap (b) no longer forces
      package code: the reader drives the shared traversal with its own read step once, for every
      profile. Not run here: any real openMAINT, SAP, Maximo, Tulip or eMaint; Windows forms.
+8. Caught up with main (2026-11-13, lanes README "Catch up with main before the laptop
+   re-check"). Merged origin/main (Cargo.lock: main's, then cargo added this branch's crates;
+   tasks/lanes/claude-cloud.md kept deleted, its Batch 3 / 3b text moved here). Item 2: the
+   package's policy.toml and setup.toml are now the compiled defaults handed to
+   `kyubi_process::data::toml` (the one business loader, as crates/template-business does), and
+   the plugin child gets the same reviewed data (`kyubi_process::data::environment()`). Profiles,
+   settings, mappings and record fixtures stay run-time files chosen at collection; they are all
+   read through one bounded read over the shared `kyubi_fs::read_bounded` (the two private copies
+   and the unbounded profile.json read removed); citations are read by tests only; no second
+   loader. New test runtime_documents.rs: a replaced setup form is used without a rebuild, a
+   malformed policy is refused naming the document. Item 3: `adapter_agnostic` passes. Item 4:
+   `kyubi-http-sink` is a destination's POST and has no reader part; main has no Basic/Bearer
+   helper, so `kyubi-http-authorization` stays, now marked a shared package library like
+   `kyubi-http-sink` (this fixes two `kyubi-connectors` architecture failures that predate the
+   merge: unexpected workspace crate, and native-http-json crossing its ports). Item 5:
+   tools/smoke/run.py not edited by this branch. fmt, clippy -D warnings and tests pass for
+   native-http-json and kyubi-http-authorization; smoke cases as before (eMaint SKIP for the POST
+   gap, openMAINT-real SKIP without a server). The generic package declares no business
+   presentation (`presentation.toml`, new on main): labels belong to a profile, and the
+   declaration is per package, so previews show "Selected resource".
 Gaps for the main lane (shared code not edited):
 (g) The shared read transport is GET-only and a read plan has no body: eMaint's POST query cannot
 be sent (main-lane decision). (a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink
@@ -274,6 +357,46 @@ Fix before merge:
 1. Both RabbitMQ real-broker cases fail the same way as in batch 1: `rabbitmq-in-broker` and
    `native-rabbitmq-broker` end "deadline elapsed" at both depths. One fault in the shared
    broker fixture or the AMQP code; fixing batch 1 fix 2 should clear both. Re-run both here.
+2. Shovel (owner 2026-11-13: plants he meets move data between brokers with RabbitMQ's Shovel
+   plugin). After fix 1, add one real-broker smoke case: two brokers, the Shovel plugin on one,
+   a shovel between them. RabbitMQ out publishes to the first and the records are counted on
+   the second; RabbitMQ in reads from a queue the shovel fills. Shovelled messages carry extra
+   headers and can arrive twice after a broken link: both must be handled as the lane rule
+   says (never skip, a repeat is recognisable). The tutorial for each RabbitMQ adapter gains a
+   short "through a shovel" section. No new adapter and no engine edits.
+3. NATS leaf nodes (owner 2026-11-13, from an OT engineer: plants run a small NATS server on
+   site joined outward to a central one as a leaf node). One real-server smoke case: a hub and
+   a leaf, each with JetStream in its own domain. NATS out publishes at the leaf and the
+   records are counted at the hub; NATS in reads at the leaf a stream that lives at the hub.
+   Both adapters gain an optional JetStream domain setting (empty = today's behaviour). With
+   the link cut and restored nothing is lost and a repeat is recognisable. Each NATS tutorial
+   gains a short "on a leaf node" section. No new adapter and no engine edits.
 Carried from batch 1 (this branch contains batch 1): MQTT in rate, Kafka in skipping. Batch 2
 cannot merge before batch 1. Tutorials not yet followed step by step for this batch; do that
 at the re-review.
+
+### Coupling audit, 2026-11-13 (owner: "check what is implemented for tight coupling"; rules.md 13)
+Read from the branches, top items verified by the reviewer.
+Business systems in (`adapters/business-systems-in`): SAP, Maximo, eMaint and Tulip as profile
+folders is right. Before merge:
+1. `native-openmaint` is still a vendor crate (about 1,000 lines) for what a REST profile can
+   say: offset paging with `start` / `limit`, a path template, a session header, records under
+   `/data`, a total pointer, an accept check on `/success`. Make it a profile; put into the
+   generic reader, once, only what the answer key truly needs (say what that was).
+2. `native-odata` fixes the next-link place (`/d/__next`) and so only speaks OData V2. The
+   next-link pointer, the select parameter and the login style are profile data, so V4 is a
+   profile, not code. Prefer one generic HTTP JSON reader with OData as profiles of it.
+3. One generic HTTP JSON reader across both lanes: `native-rest-in` on the other lane becomes
+   a profile of yours. Agree the crate's name in your Result.
+4. openMAINT's limits (page size 1..200, name length 128) are policy data.
+Messaging and files (`adapters/messaging-and-files`; `adapters/messaging` is contained in it,
+so only this one merges), before merge:
+5. Names a receiver's owner may want to change are fixed in code in five sinks: message
+   headers (`Kyubi-Log`, `Kyubi-Key`), OTLP attributes (`kyubi.sequence` ...), MongoDB document
+   fields (`log`, `key`, `kind`, `evidence`), the CSV header. One shared field-naming file
+   (the "layout" the database lane is building; use the same idea and say so), shipped
+   default equal to today's names.
+6. The message-key code is copied five times here and once on main: one shared place.
+7. Two Kafka stacks: `native-kafka-in` has its own wire code while main's Kafka destination
+   uses a library. Say in Result why, or move to one.
+8. NATS stream replicas and storage kind, and the client name, are setup data.

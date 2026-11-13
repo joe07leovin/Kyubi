@@ -672,3 +672,29 @@ fn kokonoe_never_uses_channel_mapping_topic() {
 
 #[path = "../../kyubi-context/tests/support/schema.rs"]
 mod schema_fixture;
+
+#[test]
+fn selected_layout_renames_root_key_and_quality_without_changing_evidence() {
+    let mut layout = kyubi_mqtt::layout::Layout::default();
+    layout.topics.values = "plant-events".into();
+    layout.keys.insert("value".into(), "measurement".into());
+    layout.quality.good = "valid".into();
+    layout.validate().unwrap();
+    let envelope = seal(1, Record::RawPayload(reading(PayloadEncoding::Json, b"12")));
+    let point = mapped();
+    let message = kyubi_mqtt::kokonoe_payload::encode_with_layout(
+        &log(),
+        &envelope,
+        &context(&point),
+        &layout,
+    )
+    .unwrap();
+    let value: serde_json::Value = serde_json::from_str(message.as_str()).unwrap();
+    assert_eq!(value["measurement"], 12);
+    assert!(value.get("value").is_none());
+    assert_eq!(value["quality"], "valid");
+    let tree = TopicTree::with_layout(layout.clone()).unwrap();
+    assert!(tree.state(&point).as_str().starts_with("plant-events/"));
+    layout.keys.insert("quality".into(), "measurement".into());
+    assert!(layout.validate().unwrap_err().contains("distinct"));
+}

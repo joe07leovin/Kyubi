@@ -12,46 +12,7 @@ use crate::mapping_rules::MappingStatus;
 /// The names of the columns that [`RawMappingRow`](crate::mapping_rules::RawMappingRow) has a
 /// field for. Anything else the schema lists, or a file carries, travels in its `extra` cells.
 pub mod col {
-    /// The device's id in `channels.toml`.
-    pub const DEVICE: &str = "device";
-    /// The channel's address in `channels.toml`.
-    pub const ADDRESS: &str = "address";
-    /// The equipment's name.
-    pub const EQUIPMENT: &str = "equipment";
-    /// The equipment's ontology class.
-    pub const EQUIPMENT_CLASS: &str = "equipment_class";
-    /// The signal's name.
-    pub const SIGNAL: &str = "signal";
-    /// The signal's ontology property.
-    pub const SIGNAL_PROPERTY: &str = "signal_property";
-    /// Unit of measure, free text.
-    pub const UOM: &str = "uom";
-    /// Unit of measure as a UCUM code.
-    pub const UOM_UCUM: &str = "uom_ucum";
-    /// Lower end of the engineering range.
-    pub const MIN: &str = "min";
-    /// Upper end of the engineering range.
-    pub const MAX: &str = "max";
-    /// Where the row stands in review.
-    pub const STATUS: &str = "status";
-    /// The variable's original browse name.
-    pub const DISPLAY_NAME: &str = "display_name";
-    /// Adapter-supplied tag name; the address and human browse label remain separate.
-    pub const TAG_NAME: &str = "tag_name";
-    /// Why a row is ignored.
-    pub const REASON: &str = "reason";
-    /// The cells the export guessed, as `column=value` pairs (see `RawMappingRow::is_guess`).
-    pub const GUESSED: &str = "guessed";
-    /// How sure the export is about the suggested parts: High, Medium or Low.
-    pub const CONFIDENCE: &str = "confidence";
-    /// Why the confidence is what it is, in plain words; the workbook shows it as hover text.
-    pub const CONFIDENCE_REASON: &str = "confidence_reason";
-    /// `yes` when the tag was not found in the PLC the last time the mapping was exported.
-    pub const NOT_FOUND: &str = "not_found";
-    /// Engineer's answer to an equipment rule warning (`Fix later`, `Correct as is`, `Wrong machine type`).
-    pub const RULE_ANSWER: &str = "rule_answer";
-    /// Engineer's note explaining an equipment rule exception.
-    pub const RULE_NOTE: &str = "rule_note";
+    include!(concat!(env!("OUT_DIR"), "/mapping_slots.rs"));
 }
 
 /// Source identity and review evidence are not semantic edits, regardless of pack labels.
@@ -341,6 +302,8 @@ pub struct MappingSchema {
     summary_keys: Vec<String>,
     review_columns: Vec<crate::schema_pack::ReviewColumn>,
     defaults: std::collections::BTreeMap<String, String>,
+    slots: std::collections::BTreeMap<String, String>,
+    evidence: crate::mapping_evidence::EvidencePolicy,
     namer: std::sync::Arc<crate::naming_pack::Naming>,
 }
 
@@ -350,6 +313,8 @@ impl MappingSchema {
     pub fn new(version: SchemaVersion, columns: Vec<Column>) -> Self {
         Self {
             version,
+            slots: Default::default(),
+            evidence: Default::default(),
             known_fields: columns
                 .iter()
                 .map(|column| column.name.to_ascii_lowercase())
@@ -392,6 +357,17 @@ impl MappingSchema {
 
     /// Attach pack-owned comparison and display semantics to every review/export consumer.
     pub fn bind(mut self, pack: &crate::schema_pack::SchemaPack) -> Self {
+        self.evidence = pack.evidence.clone().unwrap_or_default();
+        self.slots = pack
+            .slots
+            .iter()
+            .map(|(role, name)| {
+                (
+                    name.to_lowercase(),
+                    col::default_slot(role).unwrap_or(name).to_owned(),
+                )
+            })
+            .collect();
         self.path_fields = pack.mapping_path_fields.clone().unwrap_or_else(|| {
             pack.levels
                 .as_deref()
@@ -444,14 +420,21 @@ impl MappingSchema {
             .map(|column| column.name.clone())
             .collect();
         self.entity_fields.retain(|name| declared.contains(name));
-        self.shared_fields
-            .retain(|name| declared.contains(name) && semantic_field(name));
-        self.edit_fields
-            .retain(|name| declared.contains(name) && semantic_field(name));
+        self.shared_fields.retain(|name| {
+            declared.contains(name)
+                && semantic_field(self.slots.get(&name.to_ascii_lowercase()).unwrap_or(name))
+        });
+        self.edit_fields.retain(|name| {
+            declared.contains(name)
+                && semantic_field(self.slots.get(&name.to_ascii_lowercase()).unwrap_or(name))
+        });
         self.naming = pack
             .naming
             .iter()
-            .filter(|(_, name)| declared.contains(*name) && semantic_field(name))
+            .filter(|(_, name)| {
+                declared.contains(*name)
+                    && semantic_field(self.slots.get(&name.to_ascii_lowercase()).unwrap_or(name))
+            })
             .map(|(key, name)| (key.clone(), name.clone()))
             .collect();
         self.presentation = pack.presentation.clone();
@@ -523,6 +506,35 @@ impl MappingSchema {
             .iter()
             .find(|column| column.allowed == AllowedSource::OntologyClasses)
             .map(|column| column.name.as_str())
+    }
+    /// Physical column name selected for an immutable record slot.
+    pub fn column_name<'a>(&'a self, slot: &'a str) -> &'a str {
+        self.slots
+            .iter()
+            .find(|(_, value)| value.as_str() == slot)
+            .map_or(slot, |(name, _)| name)
+    }
+    /// Captured schema-pack evidence policy.
+    pub fn evidence(&self) -> &crate::mapping_evidence::EvidencePolicy {
+        &self.evidence
+    }
+    /// Bind typed row slots to this pack's file names; unknown columns remain generic cells.
+    pub fn bind_row(&self, row: &mut crate::RawMappingRow) {
+        row.slot_aliases = self
+            .slots
+            .iter()
+            .filter(|(a, b)| a != b)
+            .map(|(a, b)| (a.clone(), b.clone()))
+            .collect();
+    }
+    /// Read an output cell through this pack's declared alias, without changing the source row.
+    pub fn cell<'a>(&self, row: &'a crate::RawMappingRow, name: &str) -> &'a str {
+        row.cell(
+            self.slots
+                .get(&name.to_lowercase())
+                .map(String::as_str)
+                .unwrap_or(name),
+        )
     }
     /// Shared fields permitted by this pack.
     pub fn shared_fields(&self) -> &[String] {

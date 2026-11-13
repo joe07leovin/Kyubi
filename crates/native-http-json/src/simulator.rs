@@ -401,17 +401,7 @@ impl Simulator {
 
 /// Exact record slices of a file holding one object or an array of objects.
 pub fn load(path: &Path) -> Result<Vec<String>, String> {
-    use std::io::Read;
-    let limit = policy()?.http.response_bytes.get();
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .map_err(|e| e.to_string())?
-        .take(limit as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > limit {
-        return Err("Record file exceeds the budget".into());
-    }
+    let bytes = crate::read(path, policy()?.http.response_bytes.get())?;
     let text = std::str::from_utf8(&bytes)
         .map_err(|e| e.to_string())?
         .trim();

@@ -44,6 +44,9 @@ pub struct Cli {
 /// A one-off task.
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Source-authored names from installed read-only document readers.
+    #[command(subcommand)]
+    Names(NamesCommand),
     /// Import acknowledged sealed evidence into a local replica.
     #[command(subcommand)]
     Replica(ReplicaCommand),
@@ -150,6 +153,34 @@ pub enum Command {
     /// The plant model: what the current mapping says the plant is made of.
     #[command(subcommand, after_help = "Example:\n  kyubi model show")]
     Model(ModelCommand),
+}
+/// Engineering-file evidence uses the same pre-fill and mapping review.
+#[derive(Debug, Subcommand)]
+pub enum NamesCommand {
+    /// Keep a source file by hash and propose its labels; never activates them.
+    Import {
+        /// Installed reader connection ID (from connections list).
+        #[arg(long)]
+        reader: String,
+        /// PLC connection these exact addresses belong to.
+        #[arg(long)]
+        device: String,
+        /// Stable source label; defaults to the absolute file path.
+        #[arg(long)]
+        source: Option<String>,
+        file: PathBuf,
+    },
+    /// Show all source choices side by side, including changed/vanished names.
+    Show,
+    /// Open the ordinary mapping review with these source proposals.
+    Review {
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// List literal source name/comment pairs as candidate pack words only.
+    Candidates,
+    /// Record confirmation/correction counts from the active reviewed mapping.
+    Feedback,
 }
 
 /// Local desired settings; runtime activation is a separate event.

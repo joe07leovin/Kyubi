@@ -1,10 +1,7 @@
 //! Existing naming suggestions and merge semantics, independent of schema selection.
 use crate::mapping_confidence::assess_with_evidence;
 use crate::mapping_equipment::{fill_from_confirmed, infer_equipment_classes};
-use crate::mapping_evidence::{
-    DEFAULT_SHRINKAGE_GAMMA, DEFAULT_SITE_CAP, DEFAULT_TVERSKY_MIN_SCORE, EvidenceWeights,
-    SiteEvidenceInput, check_equipment_rules,
-};
+use crate::mapping_evidence::{EvidenceWeights, SiteEvidenceInput, check_equipment_rules};
 use crate::mapping_ontology::Ontology;
 use crate::mapping_prefill::{Known, Prefill, SiteRule};
 use crate::mapping_rules::{MappingStatus, RawMappingRow};
@@ -71,9 +68,16 @@ pub fn merge(
     let site = suggest
         .schema
         .defaults()
-        .get("site")
+        .get(
+            suggest
+                .schema
+                .naming()
+                .get("evidence_scope")
+                .map(String::as_str)
+                .unwrap_or(""),
+        )
         .map(String::as_str)
-        .unwrap_or("default");
+        .unwrap_or("");
     let weights = EvidenceWeights::recompute(
         suggest.ontology,
         &[SiteEvidenceInput {
@@ -81,8 +85,8 @@ pub fn merge(
             rows: &existing,
             exceptions: &exceptions,
         }],
-        DEFAULT_SITE_CAP,
-        DEFAULT_SHRINKAGE_GAMMA,
+        suggest.schema.evidence().site_cap,
+        suggest.schema.evidence().shrinkage_gamma,
     );
     let kept = existing.len();
     let mapped: HashSet<(String, String)> = existing
@@ -90,6 +94,11 @@ pub fn merge(
         .map(|r| (r.device.clone(), canonical(&r.address)))
         .collect();
     let mut rows = existing;
+    for row in rows.iter_mut().filter(|r| r.device == device) {
+        if let Some(variable) = variables.iter().find(|v| v.node == row.address) {
+            crate::source_names::browse_metadata(row, variable);
+        }
+    }
     let mut added = 0;
     for variable in variables {
         if mapped.contains(&(device.to_owned(), variable.node.to_string())) {
@@ -111,6 +120,7 @@ pub fn merge(
         )
         .with_weights(&weights)
         .fill_row(&mut row, variable, properties.get(&variable.node));
+        crate::source_names::browse_metadata(&mut row, variable);
         rows.push(row);
         added += 1;
     }
@@ -146,7 +156,7 @@ pub fn merge(
         &mut rows,
         suggest.ontology,
         &weights,
-        DEFAULT_TVERSKY_MIN_SCORE,
+        suggest.schema.evidence().tversky_min_score,
     )
     .into_iter()
     .map(|ic| (ic.device, ic.equipment))
@@ -204,7 +214,7 @@ pub fn reassess(
 ) {
     let weights = EvidenceWeights::from_ontology(
         &Ontology::new(Vec::new(), Vec::new(), Vec::new()),
-        DEFAULT_SHRINKAGE_GAMMA,
+        schema.evidence().shrinkage_gamma,
     );
     reassess_with_evidence(
         rows,

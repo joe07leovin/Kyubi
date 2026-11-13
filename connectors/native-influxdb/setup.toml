@@ -1,0 +1,40 @@
+id = "native-influxdb"
+label = "Influxdb"
+description = "Confirmed sealed evidence with stable log and position replay keys"
+actions = []
+
+[[fields]]
+id = "endpoint"
+label = "HTTP endpoint"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "http://127.0.0.1:8086/"
+[fields.kind]
+type = "endpoint"
+
+[[fields]]
+id = "org"
+label = "Organization"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "kyubi"
+
+[[fields]]
+id = "bucket"
+label = "Infinite-retention evidence bucket"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "evidence"
+
+[[fields]]
+id = "token"
+label = "Token reference"
+help = "Reviewed destination setting; credentials use references only"
+required = true
+max_bytes = 4096
+default = "env:KYUBI_HTTP_TOKEN"
+[fields.kind]
+type = "reference"

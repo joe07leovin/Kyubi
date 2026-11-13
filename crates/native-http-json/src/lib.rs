@@ -23,12 +23,20 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, num::NonZeroUsize};
 
-/// Explicit source and runtime budgets of the generic package.
+/// Explicit source and runtime budgets of the generic package: the compiled
+/// file is the default a site may replace through the reviewed package data.
 pub fn policy() -> Result<Limits, String> {
-    toml::from_str(include_str!(
-        "../../../connectors/native-http-json/policy.toml"
-    ))
-    .map_err(|e| e.to_string())
+    kyubi_process::data::toml(
+        "policy.toml",
+        include_str!("../../../connectors/native-http-json/policy.toml"),
+    )
+}
+
+/// Read one operator or profile document (settings, mapping, profile, record
+/// fixture) under a byte budget, with the shared bounded file read.
+pub fn read(path: &std::path::Path, limit: usize) -> Result<Vec<u8>, String> {
+    let limit = NonZeroUsize::new(limit).ok_or("Invalid document budget")?;
+    kyubi_fs::read_bounded(path, limit).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// One fixed query parameter.
@@ -829,10 +837,10 @@ fn is_var(name: &str) -> bool {
 /// installed package serves every profile: the profile is the settings and
 /// mapping handed to `--collect`, covered by the profile digest.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
-    let setup: SetupAdapter = toml::from_str(include_str!(
-        "../../../connectors/native-http-json/setup.toml"
-    ))
-    .map_err(|e| e.to_string())?;
+    let setup: SetupAdapter = kyubi_process::data::toml(
+        "setup.toml",
+        include_str!("../../../connectors/native-http-json/setup.toml"),
+    )?;
     let mut manifest = AdapterManifest::native(
         setup,
         PackageFile {
@@ -1398,9 +1406,11 @@ pub struct Profile {
 impl Profile {
     /// Read `profile.json` from a profile folder.
     pub fn load(dir: &std::path::Path) -> Result<Self, String> {
-        let text = std::fs::read_to_string(dir.join("profile.json"))
-            .map_err(|e| format!("{}: {e}", dir.display()))?;
-        let profile: Self = serde_json::from_str(&text)
+        let bytes = read(
+            &dir.join("profile.json"),
+            policy()?.mapping.document_bytes.get(),
+        )?;
+        let profile: Self = serde_json::from_slice(&bytes)
             .map_err(|e| format!("{}/profile.json: {e}", dir.display()))?;
         if profile.package != "native-http-json" {
             return Err("Profile is for another package".into());

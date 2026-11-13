@@ -102,6 +102,22 @@ pub fn validate(
                 .validate_draft_details(&connection.settings)?;
             continue;
         }
+        if connection.resource == ResourceKind::Names {
+            if package.manifest.contract != "source-v3"
+                || package.manifest.capabilities != [ReadCapability::Browse]
+                || !connection.channels.is_empty()
+            {
+                return Err(
+                    "Names readers only browse supplied documents; collection is not allowed"
+                        .into(),
+                );
+            }
+            package
+                .manifest
+                .setup
+                .validate_draft_details(&connection.settings)?;
+            continue;
+        }
         if connection.resource == ResourceKind::Sink {
             if package.manifest.contract != kyubi_core::adapter_sink::CONTRACT
                 || !connection.channels.is_empty()
