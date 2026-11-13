@@ -108,6 +108,18 @@ State "not proven on a real system" in the adapter's README and tutorial.
    from IBM's public Maximo REST API guide, read from its published gh-pages source on GitHub
    because the site and ibm.com/docs were unreachable here. Work orders not built: the guide gives
    no response fields for them. Suite 14/14 + 7 own tests; smoke PASS short/deep.
+6. native-tulip (batch 3b): BUILT for tables only, not proven on a real system. Read-only GET of
+   Tulip Table records and table definitions over API v3, HTTP Basic from `env:` references.
+   Every request and mapped field (`id`, `_createdAt`, `_updatedAt`, `_sequenceNumber`; table
+   `id`, `label`, `description`, `columns`) cited from Tulip-published material: its certified
+   Power Platform connector (microsoft/PowerPlatformConnectors c5f24b6b, certified-connectors/Tulip)
+   and tulip/tulip-mcp f05cd517 (= npm @tulip/mcp-server 1.4.0); support.tulip.co unreachable here.
+   Completion records STOPPED: no documented endpoint found. Tulip reading Kyubi's MQTT is in the
+   tutorial as unconfirmed written steps. One request of up to 99 records per table (the shared
+   decode gets no cursor, so offset paging cannot be carried; a fuller page is refused, never cut).
+   Suite 14/14 + 10 own tests; smoke PASS short/deep. The Basic/Bearer header builders now live
+   once in the shared crate `kyubi-http-authorization` (used by native-sap and native-tulip).
+   eMaint stays stopped until its documentation can be read.
 Gaps for the main lane (shared code not edited):
 (a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink
 only): every adapter uses reference setup fields without a declaration.
