@@ -1,0 +1,27 @@
+id = "native-kafka-in"
+label = "Kafka consume in"
+description = "Reads record values from existing topics; never joins a group or commits offsets; plaintext only; record keys and headers are not kept"
+actions = []
+[[fields]]
+id = "brokers"
+label = "Bootstrap brokers"
+help = "Comma-separated host:port addresses; no credentials in the address"
+required = true
+max_bytes = 4096
+[[fields]]
+id = "client_id"
+label = "Client id"
+help = "Name shown in broker logs and quotas for this reader"
+required = true
+max_bytes = 128
+default = "kyubi-consume-in"
+[[fields]]
+id = "security_protocol"
+label = "Connection security"
+help = "Plaintext only: use on an isolated network; TLS and SASL are not supported by this package"
+required = true
+max_bytes = 32
+default = "plaintext"
+[fields.kind]
+type = "choice"
+options = [{value="plaintext",label="Plaintext"}]

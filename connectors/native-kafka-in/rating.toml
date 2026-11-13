@@ -1,0 +1,4 @@
+values_per_second = 50
+warmup_ms = 500
+measurement_ms = 2000
+conditions = "One loopback simulator topic with one record every 10 ms, fetch long poll 100 ms, local block WAL"

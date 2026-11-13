@@ -1,0 +1,27 @@
+[package]
+name = "native-kafka-in"
+description = "Kafka consume-in installed source: hand-written read-only fetch client, no group, no offset commits"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[[bin]]
+name = "native-kafka-in"
+path = "src/main.rs"
+[dependencies]
+kyubi-core.workspace = true
+kyubi-source-process.workspace = true
+async-trait.workspace = true
+crc32c.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "io-std", "time", "sync", "macros", "rt-multi-thread"] }
+[dev-dependencies]
+kyubi-config.workspace = true
+kyubi-source-process = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+[lints]
+workspace = true

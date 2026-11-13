@@ -1,0 +1,6 @@
+# Kafka brokers announce no release in the APIs this package uses; status shows
+# "not announced". Minimum: Metadata v4 (no automatic topic creation), ListOffsets v1
+# and Fetch v4 with record batch format v2 all exist since Kafka 1.0.
+[[speaks]]
+label = "Kafka broker"
+minimum = "1.0.0"

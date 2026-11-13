@@ -1,0 +1,11 @@
+image = "docker.redpanda.com/redpandadata/redpanda:v24.3.18"
+memory = "1G"
+cpus = "1"
+deadline_seconds = 60
+command_seconds = 90
+poll_seconds = 0.2
+probe_seconds = 5
+internal_port = 9092
+external_port = 19092
+topic = "readings"
+produce_period_seconds = 0.005
