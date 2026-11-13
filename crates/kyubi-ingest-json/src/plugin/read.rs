@@ -40,21 +40,52 @@ pub struct PlanLimits {
     /// Maximum bytes per query value.
     pub query_value_bytes: NonZeroUsize,
 }
-/// A relative GET plan. No full URL, headers, credentials or method can be
-/// supplied. The HTTP host still validates base origin, permitted resource paths
-/// and credential scope, and encodes each path/query component separately.
+/// Read-safe request methods, a closed set. POST carries a query in its body
+/// (a query language in the request); it reads and never writes by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReadMethod {
+    /// Path and query only.
+    #[default]
+    Get,
+    /// Path and query plus a body the profile declares.
+    Post,
+}
+/// A relative read plan. No full URL, headers or credentials can be supplied.
+/// The HTTP host still validates base origin, permitted resource paths,
+/// credential scope and whether the profile declares a body-carrying read,
+/// and encodes each path/query component separately.
 #[derive(Debug)]
 pub struct ReadPlan {
     /// Validated path segments, never an already joined/escaped URL.
     pub path: Vec<IdentityPart>,
     /// Distinct query names and exact values.
     pub query: Vec<(IdentityPart, String)>,
+    /// GET unless the plan states POST; POST always carries a body.
+    pub method: ReadMethod,
+    /// Exact body bytes of a POST read; sent only when the profile declares it.
+    pub body: Option<Vec<u8>>,
+}
+impl ReadPlan {
+    /// A GET plan from already validated parts.
+    pub fn get(path: Vec<IdentityPart>, query: Vec<(IdentityPart, String)>) -> Self {
+        Self {
+            path,
+            query,
+            method: ReadMethod::Get,
+            body: None,
+        }
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WirePlan {
     path: Vec<String>,
     query: Vec<WireQuery>,
+    #[serde(default)]
+    method: ReadMethod,
+    #[serde(default)]
+    body: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -97,7 +128,16 @@ impl ReadPlan {
                 field.value,
             ));
         }
-        Ok(Self { path, query })
+        // A body travels with POST only, and POST always carries one.
+        if (wire.method == ReadMethod::Post) != wire.body.is_some() {
+            return Err(ResultError::Document);
+        }
+        Ok(Self {
+            path,
+            query,
+            method: wire.method,
+            body: wire.body.map(String::into_bytes),
+        })
     }
 }
 /// Trusted configured source binding; plugins cannot select another dataset.

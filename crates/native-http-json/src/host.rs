@@ -1,17 +1,15 @@
 //! Host side of the generic reader: credential headers, the optional login
 //! step, one request per page and visible refusals. Credentials are resolved
-//! here only, never in the plugin process. Uses the shared fixed-origin GET
-//! transport; nothing here names a vendor.
+//! here only, never in the plugin process. Uses the shared fixed-origin read
+//! transport (GET, or the POST query a profile declares); nothing here names
+//! a vendor.
 use crate::{Header, Login, Method, RestSettings, Stage};
 use kyubi_ingest_json::{
     business_reader::Limits,
-    http_read::{HttpReadConfig, HttpReadTransport, TrustRoots},
-    plugin::read::ReadPlan,
+    http_read::{DeclaredBody, HttpReadConfig, HttpReadTransport, TrustRoots},
+    plugin::read::{ReadMethod, ReadPlan},
 };
 use serde_json::{Value, json};
-
-/// Why a POST query is planned but not sent by this build.
-pub const POST_GAP: &str = "This profile reads with a POST query. Its body is planned (see --plan), but the shared read transport (kyubi-ingest-json http_read) sends GET only and its read plan has no body, so nothing is sent. Gap reported to the main lane; no request was made";
 
 /// Resolves a `provider:name` reference to its value.
 pub type Resolve<'a> = dyn FnMut(&str) -> Result<String, String> + 'a;
@@ -62,13 +60,23 @@ fn transport(
     base: &str,
     headers: Vec<(String, String)>,
     limits: &Limits,
+    method: Method,
 ) -> Result<HttpReadTransport, String> {
+    // A POST query is a read the profile declares; its body is JSON.
+    let read_body = match method {
+        Method::Get => None,
+        Method::Post => Some(DeclaredBody {
+            method: ReadMethod::Post,
+            content_type: "application/json".into(),
+        }),
+    };
     HttpReadTransport::new(
         HttpReadConfig {
             base_url: base.into(),
             headers,
             allow_loopback_http: true,
             trust: TrustRoots::System,
+            read_body,
         },
         limits.http,
     )
@@ -159,17 +167,17 @@ pub fn connect(
     let fixed = headers(&settings.headers, resolve)?;
     let Some(login) = &settings.login else {
         return Ok(Session {
-            transport: transport(endpoint, fixed, limits)?,
+            transport: transport(endpoint, fixed, limits, settings.method)?,
             base: endpoint.into(),
         });
     };
     let mut first = fixed.clone();
     first.extend(headers(&login.headers, resolve)?);
-    let gate = transport(endpoint, first, limits)?;
+    let gate = transport(endpoint, first, limits, Method::Get)?;
     let plan = ReadPlan::decode(json!({"path":login.path,"query":[]}), limits.plan)
         .map_err(|e| e.to_string())?;
     let response = runtime
-        .block_on(gate.get(&plan))
+        .block_on(gate.read(&plan))
         .map_err(|e| format!("Login request failed: {e}"))?;
     if response.ensure_success().is_err() {
         return Err(format!(
@@ -204,24 +212,21 @@ pub fn connect(
         kyubi_http_authorization::bearer(token)?,
     ));
     Ok(Session {
-        transport: transport(&base, later, limits)?,
+        transport: transport(&base, later, limits, settings.method)?,
         base,
     })
 }
 
-/// One data request for a validated plan; never retried. A POST query is
-/// refused here (see [`POST_GAP`]).
+/// One data request for a validated plan (GET, or the profile's POST query
+/// with the planned body); never retried.
 pub async fn fetch(
     session: &Session,
     settings: &RestSettings,
     plan: &ReadPlan,
 ) -> Result<Vec<u8>, String> {
-    if settings.method == Method::Post {
-        return Err(POST_GAP.into());
-    }
     let response = session
         .transport
-        .get(plan)
+        .read(plan)
         .await
         .map_err(|e| e.to_string())?;
     if response.ensure_success().is_err() {

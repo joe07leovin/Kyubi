@@ -20,6 +20,7 @@ fn limits() -> HttpReadLimits {
         response_header_bytes: NonZeroUsize::new(4096).unwrap(),
         request_target_bytes: NonZeroUsize::new(1024).unwrap(),
         max_in_flight: NonZeroUsize::new(1).unwrap(),
+        request_body_bytes: NonZeroUsize::new(64),
     }
 }
 fn config(base: String) -> HttpReadConfig {
@@ -28,6 +29,7 @@ fn config(base: String) -> HttpReadConfig {
         headers: vec![("X-Test-Session".into(), "fixture-session".into())],
         allow_loopback_http: true,
         trust: TrustRoots::System,
+        read_body: None,
     }
 }
 fn plan() -> ReadPlan {
@@ -83,7 +85,7 @@ async fn bytes_headers_and_encoded_components_stay_on_the_configured_origin() {
     response.extend_from_slice(body);
     let (base, request, task) = fixture(response, false).await;
     let reader = HttpReadTransport::new(config(base), limits()).unwrap();
-    let response = reader.get(&plan()).await.unwrap();
+    let response = reader.read(&plan()).await.unwrap();
     response.ensure_success().unwrap();
     assert_eq!(response.body, body);
     assert!(
@@ -110,7 +112,7 @@ async fn redirects_and_authentication_failures_are_never_retried_or_followed() {
     let address = other.local_addr().unwrap();
     let (base,_,task)=fixture(format!("HTTP/1.1 302 Found\r\nLocation: http://{address}/leak\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes(),false).await;
     let reader = HttpReadTransport::new(config(base), limits()).unwrap();
-    let response = reader.get(&plan()).await.unwrap();
+    let response = reader.read(&plan()).await.unwrap();
     assert_eq!(response.ensure_success(), Err(HttpReadError::Status(302)));
     assert!(
         tokio::time::timeout(Duration::from_millis(50), other.accept())
@@ -127,7 +129,7 @@ async fn redirects_and_authentication_failures_are_never_retried_or_followed() {
     bytes.extend_from_slice(body);
     let (base, _, task) = fixture(bytes, false).await;
     let reader = HttpReadTransport::new(config(base), limits()).unwrap();
-    let response = reader.get(&plan()).await.unwrap();
+    let response = reader.read(&plan()).await.unwrap();
     let error = response.ensure_success().unwrap_err();
     assert_eq!(error, HttpReadError::Status(401));
     assert!(!error.to_string().contains("sensitive"));
@@ -146,7 +148,7 @@ async fn declared_chunked_header_and_encoding_limits_fail_closed() {
         configured.response_bytes=NonZeroUsize::new(8).unwrap();
         configured.response_header_bytes=NonZeroUsize::new(header_budget).unwrap();
         let reader=HttpReadTransport::new(config(base),configured).unwrap();
-        assert!(matches!(reader.get(&plan()).await,Err(error) if error==expected));
+        assert!(matches!(reader.read(&plan()).await,Err(error) if error==expected));
         task.await.unwrap();
     }
 }
@@ -163,10 +165,10 @@ async fn timeout_capacity_and_cancellation_are_bounded_without_a_queue() {
     let reader = HttpReadTransport::new(config(base), configured).unwrap();
     {
         let plan = plan();
-        let mut first = std::pin::pin!(reader.get(&plan));
+        let mut first = std::pin::pin!(reader.read(&plan));
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         assert!(first.as_mut().poll(&mut cx).is_pending());
-        assert!(matches!(reader.get(&plan).await, Err(HttpReadError::Busy)));
+        assert!(matches!(reader.read(&plan).await, Err(HttpReadError::Busy)));
         assert!(matches!(first.await, Err(HttpReadError::Timeout)));
     }
     received.await.unwrap();
@@ -176,7 +178,7 @@ async fn timeout_capacity_and_cancellation_are_bounded_without_a_queue() {
     let reader = HttpReadTransport::new(config(base), limits()).unwrap();
     {
         let plan = plan();
-        let mut first = std::pin::pin!(reader.get(&plan));
+        let mut first = std::pin::pin!(reader.read(&plan));
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         assert!(first.as_mut().poll(&mut cx).is_pending());
     }
@@ -226,17 +228,17 @@ async fn configuration_and_manually_constructed_plans_cannot_bypass_target_guard
     ));
     let reader =
         HttpReadTransport::new(config("https://example.invalid/api/".into()), limits()).unwrap();
-    let bad = ReadPlan {
-        path: vec![IdentityPart::new("..").unwrap()],
-        query: vec![],
-    };
-    assert!(matches!(reader.get(&bad).await, Err(HttpReadError::Target)));
+    let bad = ReadPlan::get(vec![IdentityPart::new("..").unwrap()], vec![]);
+    assert!(matches!(
+        reader.read(&bad).await,
+        Err(HttpReadError::Target)
+    ));
     let mut configured = limits();
     configured.request_target_bytes = NonZeroUsize::new(1).unwrap();
     let reader =
         HttpReadTransport::new(config("https://example.invalid/api/".into()), configured).unwrap();
     assert!(matches!(
-        reader.get(&plan()).await,
+        reader.read(&plan()).await,
         Err(HttpReadError::Budget)
     ));
 }
@@ -248,7 +250,7 @@ async fn oversized_query_and_invalid_trust_configuration_fail_before_network() {
     let mut oversized = plan();
     oversized.query[0].1 = "x".repeat(1_000_000);
     assert!(matches!(
-        reader.get(&oversized).await,
+        reader.read(&oversized).await,
         Err(HttpReadError::Budget)
     ));
     let mut configured = config("http://127.0.0.1:1/api/".into());
@@ -365,7 +367,7 @@ async fn tls_requires_explicit_trust_and_a_matching_server_identity() {
             reviewed_file = Some((target, fingerprint, byte_limit));
         }
         let reader = HttpReadTransport::new(configured, limits()).unwrap();
-        let result = reader.get(&plan()).await;
+        let result = reader.read(&plan()).await;
         if success {
             let response = result.unwrap();
             response.ensure_success().unwrap();
@@ -507,7 +509,7 @@ async fn native_http_and_rust_hosted_vendor_plugin_match_the_legacy_submission()
     let mut configured = config(base);
     configured.headers = vec![("CMDBuild-Authorization".into(), "fixture-session".into())];
     let reader = HttpReadTransport::new(configured, limits()).unwrap();
-    let response = reader.get(&plan).await.unwrap();
+    let response = reader.read(&plan).await.unwrap();
     response.ensure_success().unwrap();
     assert_eq!(response.body, body);
     let first =
@@ -605,4 +607,296 @@ async fn native_http_and_rust_hosted_vendor_plugin_match_the_legacy_submission()
             .contains("cmdbuild-authorization: fixture-session\r\n")
     );
     task.await.unwrap();
+}
+
+const QUERY: &str = r#"{"table":"items","offset":0}"#;
+fn post_plan(body: &str) -> ReadPlan {
+    ReadPlan::decode(
+        json!({"path":["objects","café"],"query":[{"name":"filter","value":"a/b & c"}],"method":"post","body":body}),
+        PlanLimits {
+            path_segments: NonZeroU8::new(8).unwrap(),
+            query_parameters: NonZeroUsize::new(8).unwrap(),
+            query_value_bytes: NonZeroUsize::new(256).unwrap(),
+        },
+    )
+    .unwrap()
+}
+fn post_config(base: String) -> HttpReadConfig {
+    let mut configured = config(base);
+    configured.read_body = Some(DeclaredBody {
+        method: kyubi_ingest_json::plugin::read::ReadMethod::Post,
+        content_type: "application/json".into(),
+    });
+    configured
+}
+/// Accepts connections until `count`, returning each whole request (head and
+/// Content-Length body) and answering every one with `response`.
+async fn body_fixture(
+    response: Vec<u8>,
+) -> (String, tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (send, receive) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut request = Vec::new();
+            let mut buffer = [0; 1024];
+            let head = loop {
+                if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break end + 4;
+                }
+                let count = stream.read(&mut buffer).await.unwrap();
+                if count == 0 {
+                    return;
+                }
+                request.extend_from_slice(&buffer[..count]);
+            };
+            let text = String::from_utf8_lossy(&request[..head]).to_ascii_lowercase();
+            let length: usize = text
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length: "))
+                .map_or(0, |value| value.trim().parse().unwrap());
+            while request.len() < head + length {
+                let count = stream.read(&mut buffer).await.unwrap();
+                if count == 0 {
+                    break;
+                }
+                request.extend_from_slice(&buffer[..count]);
+            }
+            let _ = send.send(request);
+            let _ = stream.write_all(&response).await;
+        }
+    });
+    (format!("http://{address}/api/v3/"), receive)
+}
+fn ok(body: &[u8]) -> Vec<u8> {
+    let mut bytes = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    bytes.extend_from_slice(body);
+    bytes
+}
+
+#[tokio::test]
+async fn a_declared_post_read_sends_exactly_its_body_and_content_type() {
+    let (base, mut requests) = body_fixture(ok(br#"{"rows":[]}"#)).await;
+    let reader = HttpReadTransport::new(post_config(base), limits()).unwrap();
+    let response = reader.read(&post_plan(QUERY)).await.unwrap();
+    response.ensure_success().unwrap();
+    assert_eq!(response.body, br#"{"rows":[]}"#);
+    let request = requests.recv().await.unwrap();
+    let head = request.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+    let text = String::from_utf8_lossy(&request[..head]).to_ascii_lowercase();
+    // Origin-form target on the configured origin: no proxy in between.
+    assert!(
+        text.starts_with("post /api/v3/objects/caf%c3%a9?filter=a%2fb+%26+c http/1.1\r\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\r\ncontent-type: application/json\r\n"),
+        "{text}"
+    );
+    assert!(text.contains(&format!("\r\ncontent-length: {}\r\n", QUERY.len())));
+    assert!(text.contains("x-test-session: fixture-session\r\n"));
+    assert_eq!(&request[head..], QUERY.as_bytes());
+    // A GET plan on the same transport still sends no body.
+    reader.read(&plan()).await.unwrap();
+    let request = requests.recv().await.unwrap();
+    let text = String::from_utf8_lossy(&request).to_ascii_lowercase();
+    assert!(text.starts_with("get /api/v3/objects/"), "{text}");
+    assert!(!text.contains("content-type") && text.ends_with("\r\n\r\n"));
+}
+
+#[tokio::test]
+async fn an_undeclared_or_mismatched_body_is_refused_before_network() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/api/v3/", listener.local_addr().unwrap());
+    let reader = HttpReadTransport::new(config(base.clone()), limits()).unwrap();
+    assert_eq!(
+        reader.read(&post_plan(QUERY)).await.err(),
+        Some(HttpReadError::Undeclared)
+    );
+    // Even when declared, GET never carries a body and POST always does.
+    let reader = HttpReadTransport::new(post_config(base), limits()).unwrap();
+    let mut get_with_body = plan();
+    get_with_body.body = Some(b"{}".to_vec());
+    let mut post_without_body = post_plan(QUERY);
+    post_without_body.body = None;
+    for bad in [get_with_body, post_without_body] {
+        assert_eq!(
+            reader.read(&bad).await.err(),
+            Some(HttpReadError::Undeclared)
+        );
+    }
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
+    // The plan contract: closed method set, body with POST only.
+    let limits = PlanLimits {
+        path_segments: NonZeroU8::new(8).unwrap(),
+        query_parameters: NonZeroUsize::new(8).unwrap(),
+        query_value_bytes: NonZeroUsize::new(256).unwrap(),
+    };
+    for wire in [
+        json!({"path":["a"],"query":[],"method":"post"}),
+        json!({"path":["a"],"query":[],"body":"{}"}),
+        json!({"path":["a"],"query":[],"method":"get","body":"{}"}),
+        json!({"path":["a"],"query":[],"method":"delete","body":"{}"}),
+        json!({"path":["a"],"query":[],"method":"put","body":"{}"}),
+    ] {
+        assert!(ReadPlan::decode(wire.clone(), limits).is_err(), "{wire}");
+    }
+}
+
+#[tokio::test]
+async fn an_over_limit_body_and_an_unbounded_declaration_are_refused() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/api/v3/", listener.local_addr().unwrap());
+    let reader = HttpReadTransport::new(post_config(base.clone()), limits()).unwrap();
+    let budget = limits().request_body_bytes.unwrap().get();
+    let over = format!("\"{}\"", "x".repeat(budget - 1));
+    assert_eq!(over.len(), budget + 1);
+    assert_eq!(
+        reader.read(&post_plan(&over)).await.err(),
+        Some(HttpReadError::Budget)
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
+    // A declaration needs a policy budget, a read-safe non-GET method, a
+    // valid content type and no fixed Content-Type header beside it.
+    let mut unbounded = limits();
+    unbounded.request_body_bytes = None;
+    let mut declared_get = post_config(base.clone());
+    declared_get.read_body.as_mut().unwrap().method =
+        kyubi_ingest_json::plugin::read::ReadMethod::Get;
+    let mut bad_type = post_config(base.clone());
+    bad_type.read_body.as_mut().unwrap().content_type = "application/json\r\nX: y".into();
+    let mut fixed_type = post_config(base.clone());
+    fixed_type
+        .headers
+        .push(("Content-Type".into(), "text/plain".into()));
+    for (configured, limits) in [
+        (post_config(base), unbounded),
+        (declared_get, limits()),
+        (bad_type, limits()),
+        (fixed_type, limits()),
+    ] {
+        assert!(matches!(
+            HttpReadTransport::new(configured, limits),
+            Err(HttpReadError::Configuration)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn post_reads_follow_no_redirect_and_are_never_retried() {
+    let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = other.local_addr().unwrap();
+    for status in [
+        "307 Temporary Redirect",
+        "308 Permanent Redirect",
+        "303 See Other",
+    ] {
+        let (base, mut requests) = body_fixture(
+            format!("HTTP/1.1 {status}\r\nLocation: http://{address}/leak\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .into_bytes(),
+        )
+        .await;
+        let reader = HttpReadTransport::new(post_config(base), limits()).unwrap();
+        let response = reader.read(&post_plan(QUERY)).await.unwrap();
+        assert!(response.ensure_success().is_err(), "{status}");
+        assert!(requests.recv().await.is_some());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), other.accept())
+                .await
+                .is_err(),
+            "{status} followed"
+        );
+    }
+    // A failed status and a dropped connection are each one attempt only.
+    for (answer, expected) in [
+        (
+            b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec(),
+            None,
+        ),
+        (vec![], Some(HttpReadError::Transport)),
+    ] {
+        let (base, mut requests) = body_fixture(answer).await;
+        let reader = HttpReadTransport::new(post_config(base), limits()).unwrap();
+        let result = reader.read(&post_plan(QUERY)).await;
+        match expected {
+            None => assert_eq!(
+                result.unwrap().ensure_success(),
+                Err(HttpReadError::Status(503))
+            ),
+            Some(error) => assert_eq!(result.err(), Some(error)),
+        }
+        assert!(requests.recv().await.is_some());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), requests.recv())
+                .await
+                .is_err(),
+            "retried"
+        );
+        assert_eq!(reader.available_capacity(), 1);
+    }
+}
+
+/// Runs only as the child of the proxy test, with proxy variables set.
+#[tokio::test]
+async fn post_read_proxy_probe_child() {
+    let Ok(base) = std::env::var("KYUBI_TEST_PROXY_PROBE_BASE") else {
+        return;
+    };
+    let reader = HttpReadTransport::new(post_config(base), limits()).unwrap();
+    reader
+        .read(&post_plan(QUERY))
+        .await
+        .unwrap()
+        .ensure_success()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn post_reads_ignore_proxy_variables() {
+    let proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let proxy_url = format!("http://{}", proxy.local_addr().unwrap());
+    let (base, mut requests) = body_fixture(ok(b"{}")).await;
+    let child = tokio::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "post_read_proxy_probe_child",
+            "--test-threads",
+            "1",
+        ])
+        .env("KYUBI_TEST_PROXY_PROBE_BASE", &base)
+        .env("HTTP_PROXY", &proxy_url)
+        .env("http_proxy", &proxy_url)
+        .env("HTTPS_PROXY", &proxy_url)
+        .env("ALL_PROXY", &proxy_url)
+        .env_remove("NO_PROXY")
+        .env_remove("no_proxy")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .status();
+    let status = tokio::time::timeout(Duration::from_secs(20), child)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(status.success());
+    let request = requests.recv().await.unwrap();
+    assert!(String::from_utf8_lossy(&request).starts_with("POST /api/v3/"));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), proxy.accept())
+            .await
+            .is_err()
+    );
 }

@@ -444,7 +444,7 @@ All of these are built from public documentation against simulators: not proven 
 system.
 
 ## Main-lane fix — a read may carry a body (2026-11-13 night)
-Status: BRIEF
+Status: BUILT
 Branch: `main-work/read-with-body`, made from origin/main. Shared code, so keep it small.
 Why: eMaint is on main but cannot read. Its profile asks with a POST query; the shared read
 transport (`crates/kyubi-ingest-json/src/http_read.rs`) sends GET only and a read plan has
@@ -459,3 +459,47 @@ Check: format, clippy -D warnings, tests of the touched crates; the shared busin
 passes for every profile on main; the `native-emaint` smoke case now PASSES, short and deep,
 where it SKIPs today; a profile that declares a body over the size limit is refused with its
 cause. Say in Result what the cloud could not run.
+
+### Result
+What changed:
+- Shared read plan (`kyubi-ingest-json` `plugin/read.rs`): a plan may state `method` from a
+  closed set (`get` default, `post`) and an exact `body`; POST always carries a body, GET
+  never does; any other method or combination is refused at decode.
+- Shared read transport (`http_read.rs`): `get` became `read`. A plan with a body is sent only
+  when the trusted host config declares it (`HttpReadConfig.read_body`: method plus content
+  type, from the profile's data); otherwise `Undeclared`, before any connection. The body is
+  bounded by `http.request_body_bytes`, a policy number (absent = no body allowed; a
+  declaration without it, a declared GET, a bad content type or a fixed Content-Type header
+  beside it is a configuration error). Every guard stays: fixed origin, no redirect, no proxy,
+  no retry, bounded sizes, admission released on cancel. The durable-ingress POST
+  (`post_submission`) is untouched and separate.
+- `native-http-json`: the POST gap path is gone (`POST_GAP`, `--sendable`, the test-only POST
+  client in the suite rig). A `method: post` profile plans its body as part of the plan and
+  sends it through the shared transport as `application/json`. A profile whose body is over
+  the policy limit is refused at settings check: "The POST query body is N bytes, over the
+  policy limit of M bytes (http.request_body_bytes); nothing is sent". Policy data:
+  `connectors/native-http-json/policy.toml` `request_body_bytes = 65536`. No vendor name in
+  shared code.
+- `native-emaint` smoke case: the `--sendable` prerequisite (it existed only for the gap) is
+  dropped; the case gives fixture `EMAINT_USERNAME`/`EMAINT_PASSWORD` values for the
+  collector's login references. READMEs and the two tutorials say it now collects.
+Checks (cloud, `KYUBI_SKIP_DOCKER_TESTS=1`): fmt --check clean; clippy -D warnings clean for
+kyubi-ingest-json, native-http-json, template-business, kyubi-bin (all targets).
+Tests: kyubi-ingest-json all pass (http_read 14, including 5 new: POST read sends exactly its
+body and content type; undeclared or mismatched body refused before network; over-limit body
+and unbounded declaration refused; POST reads follow no 303/307/308 redirect and are not
+retried after 503 or a dropped connection; POST reads ignore proxy variables, checked in a
+child process); native-http-json all pass (profiles 19, conformance 15, answer_key 7,
+runtime_documents 2; new: eMaint's POST read through `host::fetch`, body over the policy limit
+refused with its cause); template-business conformance 14; kyubi-bin run_business 6. Shared
+business suite: every profile part passes (128 shared cases, eMaint included).
+Smoke: PASS short and deep for native-emaint (SKIP before), native-rest-business,
+native-maximo, native-tulip, native-openmaint, the five native-sap cases and
+template-business.
+Guards: `adapter_agnostic` passes. `kyubi-connectors --test architecture`: 13 pass, 2 fail,
+both already on origin/main (this change edits no Cargo.toml, and the test reads only the
+workspace manifests): `workspace_has_the_expected_crates` (`kyubi-push-source` is not in its
+list) and `installed_packages_..._leaf_infrastructure` (`native-telegraf-in` depends on
+`kyubi-push-source`).
+Not run in the cloud: Docker cases (none of the business profiles has one) and no real eMaint
+server (the profile is still not proven on a real system).

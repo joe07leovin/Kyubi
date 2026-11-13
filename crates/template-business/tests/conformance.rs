@@ -67,6 +67,7 @@ impl Records {
                 headers: vec![],
                 allow_loopback_http: true,
                 trust: TrustRoots::System,
+                read_body: None,
             },
             limits.http,
         )
@@ -126,7 +127,7 @@ impl Fixture for Records {
         let limits = self.limits()?;
         let page=self.runtime.block_on(async {
             let plan=self.host.plan_read("plan",&json!({"settings":settings,"cursor":null}),limits.plan).await.map_err(|e|e.to_string())?;
-            let response=self.transport.get(&plan).await.map_err(|e|e.to_string())?;
+            let response=self.transport.read(&plan).await.map_err(|e|e.to_string())?;
             response.ensure_success().map_err(|e|e.to_string())?;
             self.host.decode_page("decode",&json!({"settings":settings,"body":std::str::from_utf8(&response.body).map_err(|e|e.to_string())?}),&binding,limits.page).await.map_err(|e|e.to_string())
         })?;
