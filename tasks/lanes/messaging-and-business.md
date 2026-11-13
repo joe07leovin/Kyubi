@@ -85,7 +85,31 @@ Branch: `adapters/business-systems-in` (the batch 3 work, pushed under that name
 started before Tulip was added; it is next, as described above (`native-tulip`: tables and
 completion records, read-only, every request and field confirmed from Tulip's public API
 documentation, stop if it cannot be confirmed; tutorial also shows Tulip reading Kyubi's MQTT).
-eMaint stays stopped until its documentation can be read; do not build it from guesses.
+eMaint can now be built (`native-emaint`), from the reviewer's notes below; read on
+2026-11-13 from the vendor's public reference, "eMaint X4 API v2", https://api.x4.emaint.com/
+(cite that page). Anything not in these notes is unmapped or not built, never guessed.
+- Server: per customer. Login returns `serverUrl`; every later call goes there, under `/api/v2`.
+  `GET /version` needs no login and answers 2.0.0.
+- Login: either HTTP Basic on every request, or `GET /GetLoginToken` with headers `username`,
+  `password`, `XT-UserAgent`, answering `{valid, message, token, serverUrl}`; then
+  `Authorization: Bearer <token>` with the same `XT-UserAgent`. A token lasts 7 days. User and
+  password by `env:` reference only.
+- Read: `POST /getAnyData`, JSON body: `table` (for example `WORK`), `columns` (comma-separated
+  names), optional `filter` `{logic, filters:[{field, operator, value}]}`, `sortBy`
+  `[{field, dir}]`, and paging by `pageNumber` + `pageSize` or `offset` + `count`. Send
+  `Accept: application/json`. Answer: `{"valid": true, "message": "", "data": {"<TABLE>": [..]}}`;
+  field names upper-case; dates as ISO text.
+- Tables and fields seen in the reference's examples only (there is no full list; treat any
+  other field as unmapped): work orders `WORK`: WO, WO_TYPE, DATE_WO, ADDDATE, TIME, ADDUSER,
+  COMPID, BRIEF_DESC, WORK_DESC, WORKSTATUS, STATTYPE, ASSIGNID. Assets `COMPINFO`: COMPID,
+  COMP_DESC, BUILDING, FLR_LEVEL, ROOM_SPCE.
+- Not documented, so do not assume: a last-changed field (only ADDDATE, the creation date, is
+  shown), a maximum page size, rate limits, how an expired token answers. Read whole snapshots
+  with a sort on the id; table, columns and page size are setup data.
+- A refused login answers 401 at login and 405 with message "Authentication failure" on data
+  calls; 403 is a permission refusal. Treat all three as visible failures naming the reference.
+- Writes exist (`/record`, `/records`, `/closeWorkOrder` and others): not used, not built.
+Mark it "not proven on a real system".
 Result goes under "Batch 3 Result" as item 6.
 
 ## Batch 3 Result
