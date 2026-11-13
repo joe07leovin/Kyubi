@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Two side lanes start building adapters in batches of five: databases and webhook out in
+  one, NATS, RabbitMQ and MQTT / Sparkplug / Kafka in the other. Each batch is checked on the
+  laptop and merged only when all five pass. (tasks/lanes)
 - A starter kit for adapters: copy a template, fill in the protocol, and it passes the same exam
   as every other adapter without touching the engine. Every adapter now states which versions
   it speaks, and Kyubi refuses a mismatch with a clear message. One script checks a machine has
