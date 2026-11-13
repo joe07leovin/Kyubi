@@ -1,0 +1,3 @@
+[[speaks]]
+label = "CSV document"
+accepted = ["rfc4180-header-v1"]

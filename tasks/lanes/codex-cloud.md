@@ -1,5 +1,5 @@
 # Lane: Codex cloud
-Branch: `lane/codex-cloud-batch-1`
+Branch: `lane/codex-cloud-batch-2` (based on `lane/codex-cloud-batch-1`)
 
 ## Batch 1 — databases out (WANT 2a3a7)
 Status: BUILT
@@ -29,5 +29,30 @@ Could not run here:
 - PostgreSQL short/deep normal CLI smoke builds successfully but fails while opening mapping-history on overlay. Other CLI smoke runs are not claimed; their declarations/images validate. Full WAL/outage/replica smoke requires trusted local storage on the reviewer machine.
 - SQL Server real-server pull returned Forbidden for mcr.microsoft.com/mssql/server:2022-CU16-ubuntu-22.04. Simulator handshake, version refusal, replay, missing/lost acknowledgement checks pass.
 - GitHub API read returned Forbidden. Branch push/PR outcome is reported in the setup chat; no merge or main push is authorized.
+
+## Batch 2 — three more ways in (owner decision 2026-11-13: ten in, ten out)
+Status: BUILT (based on `lane/codex-cloud-batch-1`; branch `lane/codex-cloud-batch-2`)
+All three are sources on the source contract, polled. Every poll that fails is reported as
+loss; a row or line is read once (keep the position the way the templates do); values keep
+the time the far side gives them where it gives one. Read-only: never write to the far side.
+A batch of three, not five, to reach the round number.
+
+| # | Adapter | Folder name | Real server for the second smoke case |
+|---|---|---|---|
+| 1 | SQL polling in (PostgreSQL, MySQL, SQL Server; reuse the batch 1 drivers and shared crate) | `native-sql-in` | the batch 1 images |
+| 2 | REST poll in (HTTP GET, JSON, one value per declared path) | `native-rest-in` | none; loopback only |
+| 3 | CSV files in (a watched folder, one row per reading, a file is read once) | `native-csv-in` | none; a temp folder |
+
+## Batch 2 Result
+1. SQL polling: source-v4, one immutable event row per JSON reading, actual server release admission, source timestamps, SELECT-only polling via added read methods on the existing Batch 1 drivers (no driver copies). Atomic local positions/file lease and next-Read handoff live in the existing shared crate. Immutable contiguous keys from 1 are required; a missing key fails instead of being skipped. Three reused wire simulators, three pinned real-server cases, README and tutorial. All three process replay probes PASS; real PostgreSQL 16.4 and MySQL 8.4.3 PASS with SELECT-only source_reader accounts. Contract gap (lane rule 4): no "sealed through" acknowledgement; approved interim semantics are "may repeat after a crash, never skips", committing only on the following Read and retaining stable table/key bytes.
+2. REST polling: source-v4, bounded GET-only transport and strict JSON projection reused from the existing implementation; no new HTTP client/parser. Declared root/array/escaped pointers, bounded snapshot pages, source Unix-millisecond timestamps, optional bearer references, verified TLS, explicit numeric-loopback HTTP fixture only, no redirects/retries. Every failed poll is explicit; pending oversized values are not dropped. Loopback, smoke, README and tutorial PASS, including HTTP failure, malformed/ambiguous JSON, missing paths and reply-budget tests. Peer application release remains unannounced.
+3. CSV polling: source-v3, immutable UTF-8 header CSV folder, full-file hash and physical record start line identity, multiline/CRLF support, exact field strings and optional original timestamp. Does not write, delete, rename or mark an input; reuses the shared cursor/handoff instead of copying it. Folder simulator, smoke, README and tutorial PASS. Tests cover crashes, next-Read advancement, changed versions, malformed headers/time and lost inbox. Contract gap (lane rule 4): no "sealed through" acknowledgement; approved interim semantics are "may repeat after a crash, never skips", committing only on the following Read. Producer retains immutable published inputs.
+Validation: preflight, cargo fmt --check, scoped all-targets Clippy -D warnings PASS. Full scoped attempt: 35 PASS, six WAL failures; added root-pointer coverage and final targeted run: 36 PASS with those six already diagnosed checks explicitly filtered. All five walkthrough cases PASS. Real PostgreSQL/MySQL replay probes PASS without remote writes by the adapters. New dependency licences audited: permissive MIT/Apache/BSD, no GPL family. Engine unchanged. Three adapter commits on the stacked Batch 2 branch.
+Could not run here:
+- The unchanged shared source exercise for native-sql-in, native-rest-in and native-csv-in fails when opening its reference WAL in source_qualification.rs: UnsafeStorage, filesystem overlay. It remains enabled. All three unchanged Batch 1 SQL sink shared-contract regressions fail at the same WAL guard in kyubi-sink-process/src/conformance.rs; they also remain enabled.
+- REST short/deep ordinary CLI smoke builds successfully, but fails while sealing mapping-history on overlay. Other full CLI smoke cases are not claimed. All declarations and exact image pins validate; complete WAL/outage/rate/replica checks remain for trusted local storage.
+- SQL Server real-container validation remains unavailable: its pinned Batch 1 image pull was denied with Forbidden and the image is not installed. TDS loopback replay is verified. No TLS or storage guard was weakened.
+- GitHub API was Forbidden during Batch 1. The Batch 2 branch push and stacked PR attempt are reported in chat; no main push or merge.
+
 
 ## Review

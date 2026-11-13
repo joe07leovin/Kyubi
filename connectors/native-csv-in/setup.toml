@@ -1,0 +1,20 @@
+id = "native-csv-in"
+label = "CSV polling source"
+description = "Read-only source; may repeat after a crash, never skips"
+actions = []
+
+[[fields]]
+id = "folder"
+label = "Published CSV folder"
+help = "Source-owned setting; never an inline credential"
+required = true
+max_bytes = 4096
+default = "/absolute/path/to/inbox"
+
+[[fields]]
+id = "timestamp_column"
+label = "Optional Unix-milliseconds column"
+help = "Source-owned setting; never an inline credential"
+required = false
+max_bytes = 4096
+default = ""

@@ -1,0 +1,32 @@
+# Copy this folder and its connectors folder; rename this package and binary.
+[package]
+name = "native-csv-in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[[bin]]
+name = "native-csv-in"
+path = "src/main.rs"
+[dependencies]
+csv.workspace = true
+kyubi-sql-sink = { path = "../kyubi-sql-sink" }
+kyubi-fs.workspace = true
+sha2.workspace = true
+kyubi-core.workspace = true
+kyubi-source-process.workspace = true
+kyubi-process.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thread"] }
+[dev-dependencies]
+kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
+kyubi-config.workspace = true
+kyubi-source-process = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+[lints]
+workspace = true
