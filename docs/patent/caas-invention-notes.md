@@ -25,6 +25,15 @@ Baseline for this update: private `joe07leovin/Kyubi`, `main` at `4a92988`.
 
 ### The idea in one paragraph (not itself patentable)
 
+**Kyubi turns archaic, siloed knowledge into reusable context** (the owner's statement of the
+core, 2026-11-13). A plant's knowledge is old and scattered: in PLC programs and comments
+written decades ago, HMI screens, alarm lists, spreadsheets, each vendor's own system, and the
+heads of people close to retiring. Each silo is readable only by its own tool or its own
+person, and none of it can be reused by another machine, another site or an AI. Kyubi reads it
+where it lies (P13), has the people who know it confirm or correct it once with the reason
+(P8), counts that as evidence (P9), and keeps the result in one signed form that every rule,
+check, write, site and AI can reuse (P10-P12).
+
 Other industrial data products move data first and add meaning afterwards, per plant, now with
 AI help. Kyubi is context first: the meaning of a plant (what each signal is, what each kind of
 machine has, why a limit is what it is) is captured once from where it already exists and from
@@ -86,7 +95,10 @@ Each is a hypothesis for counsel, not a finding of novelty.
 - **The combination.** The strongest candidate may be the interaction: P8 holds the meaning, P9
   ranks it, P10 gates every change to it and every actor on it, P11 and P12 consume it, all over
   one sealed fact log that records its own gaps. Counsel should say whether to claim the
-  combination, the parts, or both.
+  combination, the parts, or both. Stated as a method: extracting meaning from heterogeneous
+  legacy artefacts and from people, normalising it into one signed, superseding, evidence-
+  weighted representation, and reusing that same representation across machines of a kind,
+  across sites, and as the precondition for rules, checks, writes and AI agents.
 
 ### Prior-art scan, 2026-11-13 (a first pass by web search, not a patent search)
 
