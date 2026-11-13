@@ -2328,6 +2328,7 @@ name = "kyubi-sink-layout"
 version = "0.1.0"
 dependencies = [
  "kyubi-core",
+ "proptest",
  "serde",
  "tempfile",
  "toml",

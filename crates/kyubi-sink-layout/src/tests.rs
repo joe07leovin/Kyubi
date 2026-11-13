@@ -112,3 +112,43 @@ fn a_site_file_replaces_the_shipped_layout() {
             .starts_with("Shipped layout")
     );
 }
+
+mod keys {
+    use super::*;
+    use kyubi_core::{
+        Chain,
+        testing::{sample_log, sealed_chain, strategies},
+    };
+    use proptest::prelude::*;
+
+    #[test]
+    fn a_log_wide_record_is_keyed_by_its_log() {
+        let log = sample_log();
+        for envelope in sealed_chain(&log, 3) {
+            assert_eq!(key(&log, &envelope), log.to_string());
+            assert_eq!(times(&envelope), (None, None));
+        }
+    }
+
+    proptest! {
+        #[test]
+        fn a_reading_is_keyed_by_its_channel(reading in strategies::reading()) {
+            let log = sample_log();
+            let expected = (reading.channel.id().to_string(), reading.t_origin, reading.t_wall);
+            let envelope = Chain::new(log.clone()).append(Record::RawPayload(reading)).unwrap();
+            prop_assert_eq!(key(&log, &envelope), expected.0);
+            prop_assert_eq!(times(&envelope), (expected.1, Some(expected.2)));
+            prop_assert_eq!(time(Field::ObservedTime, &envelope), Some(expected.2.get()));
+            prop_assert_eq!(kind(&envelope), "RawPayload");
+        }
+
+        #[test]
+        fn a_gap_is_keyed_by_its_channel(gap in strategies::data_gap()) {
+            let log = sample_log();
+            let expected = (gap.channel.to_string(), gap.detected_at);
+            let envelope = Chain::new(log.clone()).append(Record::DataGap(gap)).unwrap();
+            prop_assert_eq!(key(&log, &envelope), expected.0);
+            prop_assert_eq!(times(&envelope), (Some(expected.1), Some(expected.1)));
+        }
+    }
+}

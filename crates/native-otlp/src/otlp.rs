@@ -2,7 +2,7 @@
 //! ExportLogsServiceRequest, lowerCamelCase fields, 64-bit integers as strings and
 //! bytes as standard base64, as the OTLP JSON encoding requires.
 use base64::{Engine, engine::general_purpose::STANDARD};
-use kyubi_core::{Envelope, LogId, Record, TimestampMs};
+use kyubi_core::{Envelope, LogId, TimestampMs};
 use kyubi_sink_layout::{Field, Layout, Rules};
 use serde_json::{Value, json};
 
@@ -31,15 +31,6 @@ pub fn layout(site: &str) -> Result<Layout, String> {
     )
 }
 
-/// Channel identity a destination keys ordering by; the log id for log-wide records.
-pub fn key(log: &LogId, envelope: &Envelope) -> String {
-    match envelope.record() {
-        Record::RawPayload(value) => value.channel.id().to_string(),
-        Record::DataGap(gap) => gap.channel.to_string(),
-        _ => log.to_string(),
-    }
-}
-
 fn nanos(time: TimestampMs) -> Option<String> {
     u64::try_from(time.get())
         .ok()?
@@ -55,11 +46,8 @@ fn text(key: &str, value: String) -> Value {
 /// layout's attributes.
 fn record(layout: &Layout, log: &LogId, envelope: &Envelope) -> Value {
     // Device time where the record has one; Kyubi's own observation time otherwise.
-    let (time, observed) = match envelope.record() {
-        Record::RawPayload(value) => (value.t_origin.and_then(nanos), nanos(value.t_wall)),
-        Record::DataGap(gap) => (nanos(gap.detected_at), nanos(gap.detected_at)),
-        _ => (None, None),
-    };
+    let (time, observed) = kyubi_sink_layout::times(envelope);
+    let (time, observed) = (time.and_then(nanos), observed.and_then(nanos));
     let attributes: Vec<Value> = layout
         .outputs()
         .iter()
@@ -69,7 +57,7 @@ fn record(layout: &Layout, log: &LogId, envelope: &Envelope) -> Value {
                 "key": output.name,
                 "value": {"intValue": envelope.id().get().to_string()},
             })),
-            Field::Key => Some(text(&output.name, key(log, envelope))),
+            Field::Key => Some(text(&output.name, kyubi_sink_layout::key(log, envelope))),
             Field::Kind => Some(text(&output.name, kyubi_sink_layout::kind(envelope))),
             // Not allowed by the rules: the body and the record times carry these.
             Field::Evidence | Field::SourceTime | Field::ObservedTime => None,

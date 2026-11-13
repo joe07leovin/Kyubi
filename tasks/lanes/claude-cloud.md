@@ -190,6 +190,13 @@ Coupling audit fixes (messaging-and-business.md, coupling audit 2026-11-13, item
    the shipped files (receipt keys and smoke stream/queue names are fixture formats). Each sink
    gains a renamed-layout test; the shared delivery suites are unchanged and pass. Each tutorial
    has "Names the receiver sees".
+5. Item 6, one message key: the key derivation (reading -> channel id, gap -> channel, else the
+   log id) is `kyubi_sink_layout::key`, used by all five sinks; the five copies are gone, and the
+   record times (reading: device and observed time, gap: detection time) are
+   `kyubi_sink_layout::times`, used by OTLP and by the layouts' time fields. Property tests cover
+   readings and gaps. Main's kyubi-kafka (crates/kyubi-kafka/src/lib.rs, the record key) still
+   has the sixth copy: this lane may not edit it; the main lane should depend on
+   kyubi-sink-layout and call `key` (and could take a layout for its `kyubi-log` header too).
 Also removed: two uncompiled byte copies (native-nats/src/wire.rs, native-rabbitmq/src/amqp.rs)
 that the batch 2 rebuild had left behind after their code moved to the shared crates.
 Could not run here: every Docker smoke case (no Docker); nothing against a real MongoDB, NATS,

@@ -2,8 +2,8 @@
 //! reported delivered only after the broker confirmed every message of it.
 use async_trait::async_trait;
 use kyubi_core::{
-    Envelope, LogId, Record, SeqId, adapter::*, adapter_sink::*, adapter_versions::*,
-    connection_setup::*, credentials::CredentialValues,
+    Envelope, LogId, SeqId, adapter::*, adapter_sink::*, adapter_versions::*, connection_setup::*,
+    credentials::CredentialValues,
 };
 use kyubi_sink_layout::{Field, Layout, Rules};
 use kyubi_sink_process::{Error, server::Backend};
@@ -135,14 +135,6 @@ pub fn layout(site: &str) -> Result<Layout, String> {
         &LAYOUT_RULES,
     )
 }
-/// Channel identity a destination keys ordering by; the log id for log-wide records.
-fn key(log: &LogId, envelope: &Envelope) -> String {
-    match envelope.record() {
-        Record::RawPayload(value) => value.channel.id().to_string(),
-        Record::DataGap(gap) => gap.channel.to_string(),
-        _ => log.to_string(),
-    }
-}
 /// The layout's header table for one envelope, in layout order: text as long strings,
 /// the sequence and times as signed 64-bit integers; a time the record lacks is left out.
 pub fn headers(layout: &Layout, log: &LogId, envelope: &Envelope) -> Vec<(String, Value)> {
@@ -153,7 +145,7 @@ pub fn headers(layout: &Layout, log: &LogId, envelope: &Envelope) -> Vec<(String
             let text = |text: String| Value::LongStr(text.into_bytes());
             let value = match output.field {
                 Field::Log => text(log.to_string()),
-                Field::Key => text(key(log, envelope)),
+                Field::Key => text(kyubi_sink_layout::key(log, envelope)),
                 Field::Kind => text(kyubi_sink_layout::kind(envelope)),
                 Field::Sequence => Value::I64(i64::try_from(envelope.id().get()).ok()?),
                 Field::SourceTime | Field::ObservedTime | Field::Evidence => {

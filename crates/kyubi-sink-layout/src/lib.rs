@@ -8,7 +8,7 @@
 //! A layout is refused, with its cause, when it names an output twice, carries a field
 //! twice, asks for a field that does not exist or that this destination cannot write,
 //! or drops a field the destination needs (for example the evidence or the sequence).
-use kyubi_core::{Envelope, Record, TimestampMs};
+use kyubi_core::{Envelope, LogId, Record, TimestampMs};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -151,6 +151,17 @@ impl Layout {
     /// Position of `field` in writing order, if the layout writes it.
     pub fn position(&self, field: Field) -> Option<usize> {
         self.outputs.iter().position(|output| output.field == field)
+    }
+}
+
+/// Message key: the source channel identity a destination keys ordering by (a
+/// reading's channel id, a gap's channel), the log id for log-wide records. The one
+/// copy for every destination package.
+pub fn key(log: &LogId, envelope: &Envelope) -> String {
+    match envelope.record() {
+        Record::RawPayload(value) => value.channel.id().to_string(),
+        Record::DataGap(gap) => gap.channel.to_string(),
+        _ => log.to_string(),
     }
 }
 

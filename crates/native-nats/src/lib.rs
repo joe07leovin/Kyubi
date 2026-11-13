@@ -6,8 +6,8 @@
 //! stream in that domain counts; the publish itself is an ordinary one at the leaf.
 use async_trait::async_trait;
 use kyubi_core::{
-    Envelope, LogId, Record, SeqId, adapter::*, adapter_sink::*, adapter_versions::*,
-    connection_setup::*, credentials::CredentialValues,
+    Envelope, LogId, SeqId, adapter::*, adapter_sink::*, adapter_versions::*, connection_setup::*,
+    credentials::CredentialValues,
 };
 use kyubi_nats_common::{
     client::{self, Auth, AuthError, ConnectError, Connection, Incoming},
@@ -147,14 +147,6 @@ pub fn layout(site: &str) -> Result<Layout, String> {
         &LAYOUT_RULES,
     )
 }
-/// Channel identity a destination keys ordering by; the log id for log-wide records.
-fn key(log: &LogId, envelope: &Envelope) -> String {
-    match envelope.record() {
-        Record::RawPayload(value) => value.channel.id().to_string(),
-        Record::DataGap(gap) => gap.channel.to_string(),
-        _ => log.to_string(),
-    }
-}
 /// The layout's headers for one envelope, in layout order; a time the record does not
 /// have is left out.
 pub fn headers(layout: &Layout, log: &LogId, envelope: &Envelope) -> Vec<(String, String)> {
@@ -164,7 +156,7 @@ pub fn headers(layout: &Layout, log: &LogId, envelope: &Envelope) -> Vec<(String
         .filter_map(|output| {
             let value = match output.field {
                 Field::Log => log.to_string(),
-                Field::Key => key(log, envelope),
+                Field::Key => kyubi_sink_layout::key(log, envelope),
                 Field::Sequence => envelope.id().get().to_string(),
                 Field::Kind => kyubi_sink_layout::kind(envelope),
                 Field::SourceTime | Field::ObservedTime | Field::Evidence => {

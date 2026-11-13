@@ -7,8 +7,8 @@
 use async_trait::async_trait;
 use base64::Engine as _;
 use kyubi_core::{
-    Envelope, LogId, Record, SeqId, adapter::*, adapter_sink::*, adapter_versions::*,
-    connection_setup::*, credentials::CredentialValues,
+    Envelope, LogId, SeqId, adapter::*, adapter_sink::*, adapter_versions::*, connection_setup::*,
+    credentials::CredentialValues,
 };
 use kyubi_sink_layout::{Field, Layout, Rules};
 use kyubi_sink_process::{Error, server::Backend};
@@ -176,15 +176,6 @@ fn field(value: &str) -> String {
     }
 }
 
-/// Channel identity a destination keys ordering by; the log id for log-wide records.
-fn key(log: &LogId, envelope: &Envelope) -> String {
-    match envelope.record() {
-        Record::RawPayload(value) => value.channel.id().to_string(),
-        Record::DataGap(gap) => gap.channel.to_string(),
-        _ => log.to_string(),
-    }
-}
-
 /// One row in layout order, LF-terminated; a time the record lacks is an empty cell.
 pub fn row(layout: &Layout, log: &LogId, envelope: &Envelope) -> String {
     let cells: Vec<String> = layout
@@ -193,7 +184,7 @@ pub fn row(layout: &Layout, log: &LogId, envelope: &Envelope) -> String {
         .map(|output| match output.field {
             Field::Sequence => envelope.id().get().to_string(),
             Field::Log => field(&log.to_string()),
-            Field::Key => field(&key(log, envelope)),
+            Field::Key => field(&kyubi_sink_layout::key(log, envelope)),
             Field::Kind => field(&kyubi_sink_layout::kind(envelope)),
             Field::Evidence => {
                 base64::engine::general_purpose::STANDARD.encode(envelope.to_bytes())

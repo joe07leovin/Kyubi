@@ -6,8 +6,8 @@
 use async_trait::async_trait;
 use bson::{Document, Value};
 use kyubi_core::{
-    Envelope, LogId, Record, SeqId, adapter::*, adapter_sink::*, adapter_versions::*,
-    connection_setup::*, credentials::CredentialValues,
+    Envelope, LogId, SeqId, adapter::*, adapter_sink::*, adapter_versions::*, connection_setup::*,
+    credentials::CredentialValues,
 };
 use kyubi_sink_layout::{Field, Layout, Rules};
 use kyubi_sink_process::{Error, server::Backend};
@@ -199,14 +199,6 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
     Ok(())
 }
 
-/// Source channel identity used as the record key (as the Kafka destination does).
-fn key(log: &LogId, envelope: &Envelope) -> String {
-    match envelope.record() {
-        Record::RawPayload(value) => value.channel.id().to_string(),
-        Record::DataGap(gap) => gap.channel.to_string(),
-        _ => log.to_string(),
-    }
-}
 /// `_id` of the document for one record of a log.
 pub fn document_id(log: &LogId, sequence: u64) -> String {
     format!("{log}:{sequence}")
@@ -253,7 +245,7 @@ pub fn document(layout: &Layout, log: &LogId, envelope: &Envelope) -> Result<Doc
             Field::Sequence => {
                 Value::Int64(i64::try_from(sequence).map_err(|_| "Sequence exceeds a BSON int64")?)
             }
-            Field::Key => Value::String(key(log, envelope)),
+            Field::Key => Value::String(kyubi_sink_layout::key(log, envelope)),
             Field::Kind => Value::Int32(i32::from(envelope.record().kind() as u8)),
             Field::Evidence => Value::Binary(0, envelope.to_bytes()),
             Field::SourceTime | Field::ObservedTime => {
