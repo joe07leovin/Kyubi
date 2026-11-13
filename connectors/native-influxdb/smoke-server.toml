@@ -1,0 +1,19 @@
+image = "influxdb:2.7.11"
+port = 8086
+command_seconds = 30
+deadline_seconds = 120
+poll_seconds = 0.2
+format = "csv"
+probe = ["docker", "exec", "{owner}", "influx", "ping"]
+observe = ["docker", "exec", "{owner}", "influx", "query", "--org", "kyubi", "--token", "fixture-secret", "--raw", "from(bucket:\"evidence\") |> range(start: 0) |> filter(fn: (r) => r._measurement == \"kyubi_evidence\" and r._field == \"evidence\") |> keep(columns:[\"log\",\"position\",\"_value\"])"]
+initialize = []
+readable_query = ["docker", "exec", "{owner}", "influx", "query", "--org", "kyubi", "--token", "fixture-secret", "--raw", "from(bucket:\"evidence\") |> range(start: 2023-11-14T22:13:20Z, stop: 2023-11-14T22:13:21Z) |> filter(fn: (r) => r._measurement == \"kyubi_readings\") |> pivot(rowKey:[\"_time\",\"log\",\"position\"], columnKey:[\"_field\"], valueColumn:\"_value\") |> filter(fn: (r) => r.point == \"temperature\") |> map(fn: (r) => ({_value: \"READABLE|\"+r.point+\"|\"+r.value_type+\"|\"+string(v:r.value_i64)}))"]
+readable_count = ["docker", "exec", "{owner}", "influx", "query", "--org", "kyubi", "--token", "fixture-secret", "--raw", "from(bucket:\"evidence\") |> range(start: 2023-11-14T22:13:20Z, stop: 2023-11-14T22:13:21Z) |> filter(fn: (r) => r._measurement == \"kyubi_readings\") |> filter(fn: (r) => r._field == \"kind\") |> group() |> count() |> map(fn: (r) => ({_value:\"COUNT|\"+string(v:r._value)}))"]
+[environment]
+DOCKER_INFLUXDB_INIT_MODE = "setup"
+DOCKER_INFLUXDB_INIT_USERNAME = "fixture"
+DOCKER_INFLUXDB_INIT_PASSWORD = "Fixture-secret-123!"
+DOCKER_INFLUXDB_INIT_ORG = "kyubi"
+DOCKER_INFLUXDB_INIT_BUCKET = "evidence"
+DOCKER_INFLUXDB_INIT_ADMIN_TOKEN = "fixture-secret"
+DOCKER_INFLUXDB_INIT_RETENTION = "0"
