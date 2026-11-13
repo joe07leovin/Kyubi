@@ -1,0 +1,35 @@
+id = "native-otlp"
+label = "OpenTelemetry (OTLP/HTTP logs)"
+description = "Ordered sealed evidence as OpenTelemetry log records; a record counts as sent only after an HTTP 2xx reply that rejects none of it; JSON encoding"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "Receiver"
+help = "OTLP/HTTP base address, for example http://127.0.0.1:4318; /v1/logs is appended; no credentials in the address"
+required = true
+max_bytes = 512
+default = "http://127.0.0.1:4318"
+[fields.kind]
+type = "endpoint"
+[[fields]]
+id = "service_name"
+label = "Service name"
+help = "Value of the service.name resource attribute on every exported record"
+required = true
+max_bytes = 256
+default = "kyubi"
+[[fields]]
+id = "header_name"
+label = "Authentication header"
+help = "Header that carries the reference below, for example authorization"
+required = true
+max_bytes = 128
+default = "authorization"
+[[fields]]
+id = "header_value"
+label = "Authentication header value reference"
+help = "Optional registered provider:name reference holding the whole header value (for example Bearer and a token); never inline; https only, except to a loopback receiver"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"

@@ -2628,6 +2628,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-otlp"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "kyubi-core",
+ "kyubi-sink-process",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "native-rabbitmq"
 version = "0.1.0"
 dependencies = [

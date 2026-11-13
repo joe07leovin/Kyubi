@@ -1,0 +1,9 @@
+# OTLP/HTTP announces no receiver version; the package reports it as not announced.
+# "1.0" names the stable OTLP 1.x logs signal over HTTP that this package speaks.
+[[speaks]]
+label = "OTLP/HTTP"
+accepted = ["1.0"]
+# Logs signal, JSON encoding only (no protobuf, no compression); one log record per sealed envelope.
+[[serves]]
+level = "otlp-http-json-logs"
+shape = "kyubi-envelope-v1"

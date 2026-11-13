@@ -1,0 +1,16 @@
+# Loopback OTLP/HTTP simulator only. There is no receiver container case: a stock
+# collector gives no independent per-record receipt to compare against. A record counts
+# as sent only after the simulator stored it (fsync) and replied 2xx.
+[[case]]
+id = "native-otlp"
+artifact = "{root}/target/debug/native-otlp{suffix}"
+manifest_command = ["{root}/target/debug/native-otlp{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-otlp"]]
+simulator_command = ["{root}/target/debug/native-otlp{suffix}", "--simulate", "127.0.0.1:{port}", "{receipts}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { endpoint = "http://{endpoint}", service_name = "kyubi", header_name = "authorization" }
+consumed_kinds = ["reading", "gap", "other"]
+# An export the receiver stored but whose reply was lost is sent again, byte for byte.
+duplicates = "identical-evidence"
+failure_checks = [{ id = "wrong-path", settings = { endpoint = "http://{endpoint}/missing" }, expect = "HTTP 404" }]

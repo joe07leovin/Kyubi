@@ -1,0 +1,5 @@
+# Reference condition for the loopback simulator; measure your own receiver before relying on more.
+values_per_second = 1
+warmup_ms = 100
+measurement_ms = 1000
+conditions = "One loopback OTLP/HTTP simulator, one export request per record, host polling every 100 ms, local block WAL"

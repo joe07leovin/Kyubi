@@ -1,0 +1,12 @@
+# Each export request is confirmed by an HTTP 2xx reply that rejects none of its records.
+batch_records = 256
+request_bytes = 8388608
+response_bytes = 16384
+# Log records per export request; requests go one at a time. One record per request:
+# a partial rejection inside a larger request could leave a later record of a key stored
+# while an earlier one waits for the retry.
+in_flight = 1
+ack_timeout_ms = 30000
+retry_ms = 2000
+idle_ms = 100
+json_depth = 32

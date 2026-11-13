@@ -1,0 +1,11 @@
+# Bounded HTTP I/O for the OTLP client and its loopback simulator.
+namespace = "otlp"
+runtime_threads = 2
+# Largest export request body (OTLP JSON, envelope bytes base64-encoded).
+body_bytes = 4194304
+# Largest reply body read from the receiver (an export reply is a few hundred bytes).
+reply_bytes = 65536
+# Simulator only: request line plus headers it accepts.
+header_bytes = 16384
+# Connecting to the receiver must finish within this time.
+timeout_ms = 5000
