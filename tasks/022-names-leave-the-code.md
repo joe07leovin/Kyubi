@@ -1,5 +1,5 @@
 # 022 — Names a customer can change leave the code
-Status: BUILT
+Status: DONE
 
 ## Brief
 Goal: WANT 2a3a6c, whole item. An audit on 2026-11-13 found names and one vendor still fixed in
@@ -60,3 +60,15 @@ Tutorial: docs/tutorials/022-your-own-names.md; broker walkthrough and its reade
 Limits: Windows and disposable simulators verified; Linux, real controllers/business servers and installed Python bridge launch not exercised. Awaiting independent review before 023.
 
 ## Review
+Verdict: DONE (reviewed 2026-11-13 on the laptop, commit b0e55c5)
+- fmt, workspace clippy -D warnings, tests of all 34 touched crates: pass. Guard: clean pass; my own
+  probes (a vendor name in kyubi-tui, a payload key name in kyubi-bin) both fail it, then restored.
+- Smoke against a real broker: mqtt-json, mqtt-sparkplug, mqtt-own-names (root `plant-data/`, key
+  `measurement` seen by an independent subscriber) and kyubi-plcopen-names PASS, short and deep; no
+  volume or temp folder left behind. Tutorial followed: all three steps give the stated output.
+- One loader for every package (kyubi-process data), pinned by hash through the existing review
+  and install; no vendor or layout name left in shared code; face limit gone; evidence policy in
+  the schema pack. Screen text "Work Orders" is now "Selected resource" unless a package names it.
+- Carried forward, not blocking: the tutorial's last two steps are test commands with crate names
+  (rules 12), and a person replacing a document must write its hash and size by hand. Both belong
+  to the bundle work (WANT 2a3a4c), where a replacement is made by saying it, not by editing files.

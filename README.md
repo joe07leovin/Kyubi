@@ -17,7 +17,7 @@ of plain sentences, and a setpoint is told apart from a reading when the name sa
 files as proposals that show their source. One smoke run installs, runs, kills,
 verifies and resumes every package. A new adapter starts from a template
 ([guide](docs/adapter-starter-kit.md)) and every adapter states the versions it speaks. Business systems (CMMS, ERP)
-have their own read-only template with tested field mapping. Secrets are references, never stored values.
+have their own read-only template with tested field mapping. Published names (topics, payload keys, export columns, quality words) and every package profile are data a site can replace without a rebuild, reviewed and pinned by hash. Secrets are references, never stored values.
 Business native reads and approved business actions remain in progress.
 
 [Install](docs/install.md) · [Get started](docs/getting-started.md)

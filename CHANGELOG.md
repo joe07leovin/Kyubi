@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Names a customer can change left the code: topic roots, payload keys, export columns, quality
+  words and every package profile are now files a site can replace without a rebuild, reviewed
+  and pinned by hash; no vendor is named in shared code and a guard keeps it so. (022)
 - Decided: Kyubi looks for project files only in places a person points it to, says what it
   found, and keeps a plain list of what is still missing and who usually has it; a person
   fills a line or marks it "does not exist". (WANT 2a3a3f)

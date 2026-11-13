@@ -91,6 +91,14 @@ reading the value back.
   that disagree are shown side by side; a changed name is a new proposal, a vanished one is
   flagged; a controller that holds names returns them when it lists points. UTF-8 files only;
   no real vendor export read yet
+- Names a customer can change are data: MQTT / Sparkplug topic roots, reserved segments and
+  payload keys (a layout file chosen in setup), command and result topics, quality words (one
+  table), Parquet columns, mapping column names and the evidence limits (schema pack), and every
+  package's setup, profile and delivery files. Shipped defaults are unchanged; a replacement
+  travels in a reviewed package, pinned by hash, takes effect with no rebuild, and a malformed
+  or altered one is refused with its cause. No vendor is named in the CLI or terminal screens
+  (a business package declares its own labels and entry points); the guard covers every shared
+  crate and fails on a vendor or layout name. A replacement's hash is still written by hand
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
