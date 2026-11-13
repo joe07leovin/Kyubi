@@ -430,3 +430,15 @@ so only this one merges), before merge:
 7. Two Kafka stacks: `native-kafka-in` has its own wire code while main's Kafka destination
    uses a library. Say in Result why, or move to one.
 8. NATS stream replicas and storage kind, and the client name, are setup data.
+
+## Laptop re-check 2026-11-13 21:15, `adapters/business-systems-in` 96ac15f: MERGED
+No engine edits: one generic reader (`native-http-json`), one small shared piece for HTTP
+logins, and each product as a folder of data. Format, lint, tests, the guard and the business
+suite pass. Smoke PASS, short and deep: the generic REST profile, openMAINT, Tulip, Maximo and
+five SAP cases (equipment, orders and costs, current and retiring versions).
+Not working yet, said honestly by the package: eMaint SKIPs. Its profile reads with a POST
+query and the shared read transport sends GET only, so nothing is sent. That is one missing
+choice in the shared transport (a read may carry a body), to add once, on the main lane.
+Not run: `native-openmaint-real`, which needs the owner's own openMAINT containers.
+All of these are built from public documentation against simulators: not proven on a real
+system.

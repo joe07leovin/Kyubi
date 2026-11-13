@@ -4,6 +4,9 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Business systems read through one generic reader, with openMAINT, Tulip, SAP and Maximo as
+  data profiles (simulators only; eMaint waits for one transport change).
+  (tasks/lanes/messaging-and-business.md)
 - Decided: certificates get a warning before they expire, a plain "waiting for the other
   side to accept" state, and renewal, the same for every source and destination. (WANT 2a3c2)
 - Kyubi can now receive what a plant's existing Telegraf sends, and JSON posted by other

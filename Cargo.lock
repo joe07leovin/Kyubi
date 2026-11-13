@@ -2231,6 +2231,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-http-authorization"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+]
+
+[[package]]
 name = "kyubi-http-sink"
 version = "0.1.0"
 dependencies = [
@@ -2876,6 +2883,26 @@ dependencies = [
  "kyubi-process",
  "kyubi-push-source",
  "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-http-json"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-fs",
+ "kyubi-http-authorization",
+ "kyubi-ingest-json",
+ "kyubi-process",
+ "kyubi-security",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
