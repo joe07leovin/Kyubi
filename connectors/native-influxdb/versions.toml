@@ -1,0 +1,6 @@
+[[speaks]]
+label = "InfluxDB write API"
+accepted = ["v2"]
+[[serves]]
+level = "v2"
+shape = "sealed-line-v1"

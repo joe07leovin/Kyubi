@@ -1,0 +1,29 @@
+[[case]]
+id = "native-influxdb"
+artifact = "{root}/target/debug/native-influxdb{suffix}"
+manifest_command = ["{root}/target/debug/native-influxdb{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "native-influxdb"]]
+simulator_command = ["{python}", "{root}/connectors/native-influxdb/simulate.py", "{port}", "{receipts}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "identical-evidence"
+settings = {"endpoint" = "http://{endpoint}/"}
+
+[[case]]
+id = "native-influxdb-server"
+artifact = "{root}/target/debug/native-influxdb{suffix}"
+manifest_command = ["{root}/target/debug/native-influxdb{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "native-influxdb"]]
+simulator_command = ["{python}", "{root}/connectors/native-influxdb/smoke_server.py", "{owner}", "{port}", "{receipts}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "identical-evidence"
+settings = {"endpoint" = "http://{endpoint}/"}
+requires_commands = ["docker"]
+image_files = ["connectors/native-influxdb/smoke-server.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+prepare_commands = [["{python}", "{root}/connectors/native-influxdb/smoke_server.py", "--prepare"]]
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
