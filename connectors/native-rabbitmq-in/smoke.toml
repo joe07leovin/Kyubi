@@ -1,0 +1,33 @@
+# Loopback queue broker first, then a real RabbitMQ broker in Docker with an independent publisher.
+# May repeat after a crash, never skips: a delivery is acknowledged to the broker only when the
+# host asks for the next read, so the outage step (the package or the broker connection is cut)
+# brings the unacknowledged deliveries back, flagged redelivered (status 1). The harness has no
+# duplicate policy for source cases (`duplicates` is read only for destination feeds), so a
+# repeated reading is simply sealed again with its own receive time.
+[[case]]
+id = "rabbitmq-in"
+policy = { interval_ms = 50 }
+artifact = "{root}/target/debug/native-rabbitmq-in{suffix}"
+manifest_command = ["{root}/target/debug/native-rabbitmq-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-rabbitmq-in"]]
+simulator_command = ["{root}/target/debug/native-rabbitmq-in{suffix}", "--simulate", "127.0.0.1:{port}"]
+ready_line = "READY (?P<endpoint>[^\\r\\n]+)"
+settings = { endpoint = "{endpoint}", virtual_host = "/", authentication = "anonymous" }
+channels = [{ protocol = { namespace = "rabbitmq-queue" }, address = "counter", encoding = "utf8" }]
+
+[[case]]
+id = "rabbitmq-in-broker"
+policy = { interval_ms = 50 }
+artifact = "{root}/target/debug/native-rabbitmq-in{suffix}"
+manifest_command = ["{root}/target/debug/native-rabbitmq-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+requires_commands = ["docker"]
+image_files = ["connectors/native-rabbitmq-in/smoke-broker.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-rabbitmq-in"], ["cargo", "build", "--locked", "-p", "native-rabbitmq-in", "--example", "rabbitmq_in_smoke_publisher"]]
+prepare_commands = [["{python}", "{root}/connectors/native-rabbitmq-in/smoke_broker.py", "--prepare"]]
+simulator_command = ["{python}", "{root}/connectors/native-rabbitmq-in/smoke_broker.py", "{owner}", "{port}"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
+settings = { endpoint = "127.0.0.1:{port}", virtual_host = "/", authentication = "anonymous" }
+channels = [{ protocol = { namespace = "rabbitmq-queue" }, address = "readings", encoding = "utf8" }]

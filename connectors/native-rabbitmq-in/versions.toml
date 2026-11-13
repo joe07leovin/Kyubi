@@ -1,0 +1,4 @@
+# The broker announces its release in connection.start ("version"); older series are refused.
+[[speaks]]
+label = "RabbitMQ server"
+minimum = "3.8.0"

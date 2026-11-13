@@ -1,0 +1,16 @@
+# Shared by the RabbitMQ out and in packages (one copy, rules.md 11): codec, login, simulator core.
+[package]
+name = "kyubi-amqp-common"
+description = "AMQP 0-9-1 codec, client login and loopback broker core shared by the RabbitMQ packages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[dependencies]
+kyubi-core.workspace = true
+async-trait.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time", "macros"] }
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+[lints]
+workspace = true

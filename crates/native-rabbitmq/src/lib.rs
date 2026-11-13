@@ -7,16 +7,15 @@ use kyubi_core::{
 };
 use kyubi_sink_process::{Error, server::Backend};
 use std::{collections::BTreeMap, time::Duration};
-use tokio::{
-    net::TcpStream,
-    time::{Instant, timeout, timeout_at},
-};
+use tokio::time::{Instant, timeout, timeout_at};
 
-pub mod amqp;
+/// The AMQP 0-9-1 codec, shared with the RabbitMQ source package.
+pub use kyubi_amqp_common::amqp;
 mod simulator;
 pub use simulator::simulate;
 
-use amqp::{Close, Method, Properties, Value, Wire};
+use amqp::{Method, Properties, Value, Wire};
+use kyubi_amqp_common::client::{self, CHANNEL, Login, closed, expect};
 
 /// Connection budgets and simulator settings from the adjacent policy file.
 #[derive(serde::Deserialize)]
@@ -108,12 +107,6 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     )
 }
 
-/// How the package logs in.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Login {
-    Password,
-    Anonymous,
-}
 /// Checked destination settings.
 #[derive(Clone)]
 struct Settings {
@@ -134,54 +127,25 @@ fn settings(draft: &SetupDraft) -> Result<Settings, Error> {
         .map_err(Error::Detail)?;
     let value = |name: &str| draft.values.get(name).map(String::as_str).unwrap_or("");
     let endpoint = value("endpoint");
-    let port = endpoint
-        .rsplit_once(':')
-        .filter(|(host, _)| !host.is_empty())
-        .and_then(|(_, port)| port.parse::<u16>().ok())
-        .filter(|port| *port != 0);
-    if port.is_none()
-        || endpoint.contains(['@', '/', '\\'])
-        || endpoint.chars().any(char::is_whitespace)
-    {
-        return Err(Error::Detail(
-            "Broker address must be host:port without credentials or a path".into(),
-        ));
-    }
+    client::check_endpoint(endpoint).map_err(Error::Detail)?;
     for (name, label) in [
         ("virtual_host", "Virtual host"),
         ("exchange", "Exchange"),
         ("routing_key", "Routing key"),
     ] {
-        if value(name).len() > 255 || value(name).chars().any(char::is_control) {
-            return Err(Error::Detail(format!(
-                "{label} must be at most 255 bytes of text"
-            )));
-        }
+        client::check_name(label, value(name)).map_err(Error::Detail)?;
     }
     if value("virtual_host").is_empty() || value("routing_key").is_empty() {
         return Err(Error::Detail(
             "Virtual host and routing key are required".into(),
         ));
     }
-    let login = match value("authentication") {
-        "password" => {
-            if value("username").is_empty() || value("password").is_empty() {
-                return Err(Error::Detail(
-                    "Password login needs username and password references".into(),
-                ));
-            }
-            Login::Password
-        }
-        "anonymous" => {
-            if !value("username").is_empty() || !value("password").is_empty() {
-                return Err(Error::Detail(
-                    "Anonymous login takes no username or password references".into(),
-                ));
-            }
-            Login::Anonymous
-        }
-        _ => return Err(Error::Detail("Unknown login choice".into())),
-    };
+    let login = client::login(
+        value("authentication"),
+        value("username"),
+        value("password"),
+    )
+    .map_err(Error::Detail)?;
     Ok(Settings {
         endpoint: endpoint.into(),
         virtual_host: value("virtual_host").into(),
@@ -201,7 +165,6 @@ struct Session {
     /// False while a batch is in progress or after any failure; such a session is never reused.
     healthy: bool,
 }
-const CHANNEL: u16 = 1;
 
 /// Destination session state.
 #[derive(Default)]
@@ -211,157 +174,35 @@ pub struct Native {
     peers: Vec<PeerVersion>,
 }
 
-fn closed(scope: &str, close: &Close) -> String {
-    format!("RabbitMQ closed the {scope}: {close}")
-}
-
-/// Wait for one reply on `channel`, failing on a server close.
-async fn expect(
-    wire: &mut Wire,
-    channel: u16,
-    wanted: impl Fn(&Method) -> bool,
-) -> Result<Method, String> {
-    loop {
-        let frame = wire.next_significant().await?;
-        let method = amqp::method_of(&frame)?;
-        match &method {
-            Method::ConnectionClose(close) => {
-                let _ = wire.send_method(0, &Method::ConnectionCloseOk).await;
-                return Err(closed("connection", close));
-            }
-            Method::ChannelClose(close) => {
-                let _ = wire
-                    .send_method(frame.channel, &Method::ChannelCloseOk)
-                    .await;
-                return Err(closed("channel", close));
-            }
-            Method::ConnectionBlocked(_) | Method::ConnectionUnblocked => continue,
-            _ if frame.channel == channel && wanted(&method) => return Ok(method),
-            other => return Err(format!("unexpected AMQP reply {other:?}")),
-        }
-    }
-}
-
 async fn connect(
     settings: &Settings,
     credentials: &CredentialValues,
     policy: &Policy,
 ) -> Result<(Session, Option<String>), String> {
-    let socket = TcpStream::connect(settings.endpoint.as_str())
-        .await
-        .map_err(|e| format!("cannot reach {}: {e}", settings.endpoint))?;
-    socket.set_nodelay(true).map_err(|e| e.to_string())?;
-    let mut wire = Wire::new(socket, policy.frame_bytes.get());
-    wire.send(&amqp::PROTOCOL_HEADER).await?;
-    let start = amqp::method_of(&wire.next_significant().await?)?;
-    let Method::ConnectionStart {
-        major: 0,
-        minor: 9,
-        properties,
-        mechanisms,
-        ..
-    } = start
-    else {
-        return Err("server did not start an AMQP 0-9-1 connection".into());
+    let options = client::Options {
+        endpoint: &settings.endpoint,
+        virtual_host: &settings.virtual_host,
+        login: settings.login,
+        frame_bytes: policy.frame_bytes.get(),
+        heartbeat_seconds: policy.heartbeat_seconds,
+        capabilities: &[
+            "publisher_confirms",
+            "basic.nack",
+            "authentication_failure_close",
+        ],
     };
-    let version = amqp::text(&properties, "version");
-    let (mechanism, response) = match settings.login {
-        Login::Password => {
-            let get = |field: &str| {
-                credentials
-                    .get(field)
-                    .map(|v| v.expose().to_owned())
-                    .ok_or_else(|| format!("missing {field} credential"))
-            };
-            let mut response = vec![0];
-            response.extend_from_slice(get("username")?.as_bytes());
-            response.push(0);
-            response.extend_from_slice(get("password")?.as_bytes());
-            ("PLAIN", response)
-        }
-        Login::Anonymous => ("ANONYMOUS", Vec::new()),
-    };
-    if !mechanisms.split(' ').any(|offered| offered == mechanism) {
-        return Err(format!(
-            "server does not offer SASL {mechanism} login (offers: {mechanisms})"
-        ));
-    }
-    let capabilities = [
-        "publisher_confirms",
-        "basic.nack",
-        "authentication_failure_close",
-    ]
-    .into_iter()
-    .map(|name| (name.to_owned(), Value::Bool(true)))
-    .collect();
-    let client = vec![
-        ("product".into(), Value::LongStr(b"Kyubi".to_vec())),
-        (
-            "version".into(),
-            Value::LongStr(env!("CARGO_PKG_VERSION").as_bytes().to_vec()),
-        ),
-        ("capabilities".into(), Value::Table(capabilities)),
-    ];
-    wire.send_method(
-        0,
-        &Method::ConnectionStartOk {
-            properties: client,
-            mechanism: mechanism.into(),
-            response,
-            locale: "en_US".into(),
-        },
-    )
-    .await?;
-    let tune = expect(&mut wire, 0, |m| {
-        matches!(m, Method::ConnectionTune { .. } | Method::ConnectionSecure)
-    })
-    .await
-    .map_err(|e| format!("login with SASL {mechanism} was refused: {e}"))?;
-    let Method::ConnectionTune {
+    let client::Connection {
+        mut wire,
         frame_max,
         heartbeat,
-        ..
-    } = tune
-    else {
-        return Err("server asked for a SASL challenge this package does not answer".into());
-    };
-    let ours = policy.frame_bytes.get();
-    let frame_max = match frame_max as usize {
-        0 => ours,
-        theirs => theirs.min(ours),
-    };
-    if frame_max < amqp::MIN_FRAME {
-        return Err(format!(
-            "server frame_max {frame_max} is below the AMQP minimum"
-        ));
-    }
-    let heartbeat = match (policy.heartbeat_seconds, heartbeat) {
-        (0, _) => 0,
-        (ours, 0) => ours,
-        (ours, theirs) => ours.min(theirs),
-    };
-    wire.set_limit(frame_max);
-    wire.send_method(
-        0,
-        &Method::ConnectionTuneOk {
-            channel_max: 1,
-            frame_max: u32::try_from(frame_max).map_err(|_| "frame_max too large")?,
-            heartbeat,
-        },
-    )
-    .await?;
-    wire.send_method(
-        0,
-        &Method::ConnectionOpen {
-            vhost: settings.virtual_host.clone(),
-        },
-    )
-    .await?;
-    expect(&mut wire, 0, |m| matches!(m, Method::ConnectionOpenOk)).await?;
-    wire.send_method(CHANNEL, &Method::ChannelOpen).await?;
-    expect(&mut wire, CHANNEL, |m| matches!(m, Method::ChannelOpenOk)).await?;
+        version,
+    } = client::connect(&options, credentials)
+        .await
+        .map_err(|e| e.to_string())?;
     wire.send_method(CHANNEL, &Method::ConfirmSelect).await?;
-    expect(&mut wire, CHANNEL, |m| matches!(m, Method::ConfirmSelectOk)).await?;
+    expect(&mut wire, CHANNEL, |m| matches!(m, Method::ConfirmSelectOk))
+        .await
+        .map_err(|e| e.to_string())?;
     if !settings.exchange.is_empty() {
         wire.send_method(
             CHANNEL,
@@ -376,13 +217,14 @@ async fn connect(
         expect(&mut wire, CHANNEL, |m| {
             matches!(m, Method::ExchangeDeclareOk)
         })
-        .await?;
+        .await
+        .map_err(|e| e.to_string())?;
     }
     Ok((
         Session {
             wire,
             frame_max,
-            heartbeat: Duration::from_secs(heartbeat.into()),
+            heartbeat,
             next_tag: 1,
             max_body: delivery()?.request_bytes.get(),
             healthy: true,
@@ -450,6 +292,7 @@ async fn publish(
             ]),
             delivery_mode: Some(2),
             message_id: Some(format!("{log_text}:{}", envelope.id().get())),
+            timestamp: None,
         };
         let mut out = Vec::new();
         amqp::content_frames(
@@ -533,10 +376,7 @@ impl Backend for Native {
         credentials: CredentialValues,
     ) -> Result<(), Error> {
         let settings = settings(&draft)?;
-        let expected: &[&str] = match settings.login {
-            Login::Password => &["password", "username"],
-            Login::Anonymous => &[],
-        };
+        let expected = settings.login.fields();
         if !credentials
             .keys()
             .map(String::as_str)
@@ -623,14 +463,8 @@ impl Backend for Native {
                 }
             }
         }
-        if outcome.is_ok() && !session.heartbeat.is_zero() {
-            if session.wire.last_read.elapsed() > session.heartbeat * 2 {
-                outcome = Err("RabbitMQ missed two heartbeats".into());
-            } else if session.wire.last_write.elapsed() >= session.heartbeat / 2 {
-                let mut out = Vec::new();
-                amqp::frame(&mut out, amqp::HEARTBEAT, 0, &[]).map_err(Error::Detail)?;
-                outcome = session.wire.send(&out).await;
-            }
+        if outcome.is_ok() {
+            outcome = client::keep_alive(&mut session.wire, session.heartbeat).await;
         }
         outcome.map_err(|cause| {
             let error = fail(cause);
@@ -641,29 +475,7 @@ impl Backend for Native {
     async fn close(&mut self) -> Result<(), Error> {
         if let Some(mut session) = self.session.take().filter(|s| s.healthy) {
             let wait = Duration::from_millis(policy().map_err(Error::Detail)?.close_ms.get());
-            let _ = timeout(wait, async {
-                session
-                    .wire
-                    .send_method(
-                        0,
-                        &Method::ConnectionClose(Close {
-                            code: 200,
-                            text: "Goodbye".into(),
-                            class: 0,
-                            method: 0,
-                        }),
-                    )
-                    .await?;
-                loop {
-                    let frame = session.wire.next_significant().await?;
-                    if frame.channel == 0
-                        && amqp::method_of(&frame).is_ok_and(|m| m == Method::ConnectionCloseOk)
-                    {
-                        return Ok::<_, String>(());
-                    }
-                }
-            })
-            .await;
+            let _ = timeout(wait, client::close(&mut session.wire)).await;
         }
         self.opened = None;
         Ok(())

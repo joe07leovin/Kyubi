@@ -1,0 +1,44 @@
+id = "native-rabbitmq-in"
+label = "RabbitMQ consume in (AMQP 0-9-1)"
+description = "Reads messages from existing queues; acknowledges each one to the broker only after Kyubi took it; may repeat after a crash, never skips; plaintext only"
+actions = []
+[[fields]]
+id = "endpoint"
+label = "Broker address"
+help = "host:port of the AMQP listener, usually port 5672; plaintext only (no TLS), no credentials in the address"
+required = true
+max_bytes = 256
+default = "127.0.0.1:5672"
+[[fields]]
+id = "virtual_host"
+label = "Virtual host"
+help = "RabbitMQ virtual host; / is the default one"
+required = true
+max_bytes = 255
+default = "/"
+[[fields]]
+id = "authentication"
+label = "Login"
+help = "Password (SASL PLAIN) needs the two references below; anonymous needs a broker that offers ANONYMOUS"
+required = true
+max_bytes = 16
+default = "password"
+[fields.kind]
+type = "choice"
+options = [{value="password",label="Username and password"},{value="anonymous",label="Anonymous"}]
+[[fields]]
+id = "username"
+label = "Username reference"
+help = "Registered provider:name reference, never an inline username"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"
+[[fields]]
+id = "password"
+label = "Password reference"
+help = "Registered provider:name reference, never an inline password"
+required = false
+max_bytes = 4096
+[fields.kind]
+type = "reference"

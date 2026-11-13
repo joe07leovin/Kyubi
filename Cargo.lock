@@ -1859,6 +1859,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-amqp-common"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-core",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-api"
 version = "0.1.0"
 dependencies = [
@@ -2665,8 +2674,25 @@ name = "native-rabbitmq"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "kyubi-amqp-common",
  "kyubi-core",
  "kyubi-sink-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "native-rabbitmq-in"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "kyubi-amqp-common",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-source-process",
  "serde",
  "serde_json",
  "tempfile",

@@ -1,0 +1,650 @@
+//! Source-v4 dispatch: settings, queue admission, streaming reads with
+//! acknowledgement after hand-over, and setup.
+//!
+//! Acknowledgement rule: the deliveries a `Read` returns are acknowledged
+//! (basic.ack, multiple) only when the host asks for the next `Read`, because
+//! only then were they handed to the host. Nothing is acknowledged earlier, and
+//! a delivery tag is only ever acknowledged on the connection that gave it.
+//! When a connection ends, the broker requeues every unacknowledged delivery
+//! and hands it out again flagged as redelivered: the source may repeat after
+//! a crash or reconnect, it never skips. The broker holds the read position,
+//! so no local position file is kept.
+use crate::{
+    Policy,
+    amqp::{self, Frame, Method, Properties},
+};
+use async_trait::async_trait;
+use kyubi_amqp_common::client::{self, CHANNEL, Failure, Kind, Login};
+use kyubi_core::{
+    GapCause, QualityClass,
+    adapter_source::*,
+    adapter_versions::PeerVersion,
+    connection_setup::{SetupDraft, SetupReport},
+    credentials::CredentialValues,
+    operations::LinkState,
+};
+use kyubi_source_process::server::{Backend, EventsBudget, RequestContext};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tokio::time::{Instant, timeout, timeout_at};
+
+/// Protocol-native status of a reading the broker delivered before (the
+/// basic.deliver redelivered flag): a possible repeat of an earlier reading.
+pub const REDELIVERED: u32 = 1;
+/// Encodings an operator may declare for a queue channel.
+const ENCODINGS: [&str; 3] = ["bytes", "utf8", "json"];
+/// Client capabilities: the broker tells this consumer when its queue is deleted.
+const CAPABILITIES: [&str; 2] = ["consumer_cancel_notify", "authentication_failure_close"];
+
+/// Validated connection settings.
+struct Settings {
+    endpoint: String,
+    virtual_host: String,
+    login: Login,
+}
+fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
+    crate::declaration()
+        .map_err(|_| SourceFailure::Configuration)?
+        .validate_draft_details(draft)
+        .map_err(|_| SourceFailure::Configuration)?;
+    let value = |key: &str| draft.values.get(key).map(String::as_str).unwrap_or("");
+    let refuse = |_| SourceFailure::Configuration;
+    client::check_endpoint(value("endpoint")).map_err(refuse)?;
+    client::check_name("Virtual host", value("virtual_host")).map_err(refuse)?;
+    if value("virtual_host").is_empty() {
+        return Err(SourceFailure::Configuration);
+    }
+    let login = client::login(
+        value("authentication"),
+        value("username"),
+        value("password"),
+    )
+    .map_err(refuse)?;
+    Ok(Settings {
+        endpoint: value("endpoint").into(),
+        virtual_host: value("virtual_host").into(),
+        login,
+    })
+}
+/// A queue name RabbitMQ accepts: 1 to 255 bytes of text.
+fn queue_name(queue: &str) -> bool {
+    !queue.is_empty() && client::check_name("Queue", queue).is_ok()
+}
+fn admit_channels(policy: &Policy, channels: &[WireChannel]) -> Result<(), SourceFailure> {
+    let mut seen = BTreeSet::new();
+    for c in channels {
+        if c.protocol.namespace != policy.namespace
+            || !queue_name(&c.address)
+            || !ENCODINGS.contains(&c.encoding.as_str())
+            || !c.settings.is_empty()
+            || !seen.insert(c.address.as_str())
+        {
+            return Err(SourceFailure::Configuration);
+        }
+    }
+    Ok(())
+}
+fn wall_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(0)
+}
+fn policy() -> Result<Policy, SourceFailure> {
+    crate::policy().map_err(|_| SourceFailure::Configuration)
+}
+fn refused(failure: &Failure) -> SourceFailure {
+    match failure.kind {
+        Kind::Authentication => SourceFailure::Authentication,
+        Kind::Configuration => SourceFailure::Configuration,
+        Kind::Unreachable | Kind::Lost => SourceFailure::Unreachable,
+    }
+}
+
+/// (connection generation, delivery tag)
+type Tag = (u64, u64);
+/// One event waiting for the host, with the delivery it answers for.
+struct Pending {
+    event: WireEvent,
+    tag: Option<Tag>,
+}
+
+/// One open connection consuming every selected queue on channel 1.
+struct Link {
+    wire: amqp::Wire,
+    heartbeat: Duration,
+    generation: u64,
+    /// Consumer tag to selected channel index.
+    consumers: BTreeMap<String, usize>,
+}
+
+struct Active {
+    policy: Policy,
+    settings: Settings,
+    credentials: CredentialValues,
+    channels: Vec<WireChannel>,
+    link: Option<Link>,
+    /// Generation of the newest connection attempt.
+    generation: u64,
+    version: Option<String>,
+    retry: Instant,
+    pending: VecDeque<Pending>,
+    /// Last delivery handed to the host by the previous Read; acknowledged on the next.
+    handed: Option<Tag>,
+    last_seen: Vec<i64>,
+    stopping: bool,
+    finished: bool,
+    issue: Option<SourceFailure>,
+}
+impl Active {
+    fn timeout(&self) -> Duration {
+        Duration::from_millis(self.policy.timeout_ms.get())
+    }
+    fn push(&mut self, event: WireEvent, tag: Option<Tag>) {
+        self.pending.push_back(Pending { event, tag });
+    }
+    fn gap(&self, index: usize, cause: GapCause) -> WireEvent {
+        WireEvent::Gap {
+            channel: self.channels[index].clone(),
+            cause: cause.code(),
+            last_seen_ms: self.last_seen[index],
+            detected_at_ms: wall_ms(),
+        }
+    }
+    /// Connection loss: one source-wide report per lost connection or failed attempt.
+    /// Unacknowledged deliveries return from the broker, flagged redelivered.
+    fn lost(&mut self) {
+        self.link = None;
+        self.push(
+            WireEvent::Loss {
+                cause: GapCause::Disconnected.code(),
+            },
+            None,
+        );
+        self.retry = Instant::now() + Duration::from_millis(self.policy.retry_ms.get());
+        if self.stopping {
+            self.finished = true;
+        }
+    }
+    /// The declared encoding when the body fits it, else bytes; never coerced.
+    fn reading(
+        &mut self,
+        index: usize,
+        properties: Properties,
+        body: Vec<u8>,
+        redelivered: bool,
+        tag: Tag,
+    ) {
+        if body.len() > self.policy.max_value_bytes.get() {
+            let gap = self.gap(index, GapCause::EncodeFailure);
+            self.push(gap, Some(tag));
+            return;
+        }
+        let selected = self.channels[index].clone();
+        let fits = match selected.encoding.as_str() {
+            "utf8" => std::str::from_utf8(&body).is_ok(),
+            "json" => serde_json::from_slice::<serde::de::IgnoredAny>(&body).is_ok(),
+            _ => true,
+        };
+        let mut channel = selected.clone();
+        if !fits {
+            channel.encoding = "bytes".into();
+        }
+        self.last_seen[index] = wall_ms();
+        let source_time_ms = properties
+            .timestamp
+            .and_then(|seconds| i64::try_from(seconds).ok())
+            .and_then(|seconds| seconds.checked_mul(1000));
+        self.push(
+            WireEvent::Reading {
+                selected,
+                sample: WireSample {
+                    channel,
+                    payload: body,
+                    source_time_ms,
+                    quality: Some(QualityClass::Good.code()),
+                    status: redelivered.then_some(REDELIVERED),
+                },
+            },
+            Some(tag),
+        );
+    }
+    /// Apply one incoming frame: deliveries and cancels become events; any other
+    /// method is returned to the caller.
+    async fn accept(&mut self, link: &mut Link, frame: Frame) -> Result<Option<Method>, Failure> {
+        let method = amqp::method_of(&frame)?;
+        if let Some(failure) = client::refusal(&mut link.wire, frame.channel, &method).await {
+            return Err(failure);
+        }
+        match method {
+            Method::BasicDeliver {
+                tag,
+                delivery_tag,
+                redelivered,
+                ..
+            } => {
+                let content = timeout(
+                    self.timeout(),
+                    link.wire
+                        .content(frame.channel, self.policy.max_body_bytes.get()),
+                )
+                .await
+                .map_err(|_| "AMQP message content did not arrive in time".to_owned())??;
+                let index = *link
+                    .consumers
+                    .get(&tag)
+                    .ok_or_else(|| format!("delivery for unknown consumer {tag}"))?;
+                let (properties, body) = content;
+                self.reading(
+                    index,
+                    properties,
+                    body,
+                    redelivered,
+                    (link.generation, delivery_tag),
+                );
+                Ok(None)
+            }
+            Method::BasicCancel { tag } if link.consumers.contains_key(&tag) => {
+                // The queue was deleted: report the loss and stop with a terminal issue.
+                self.push(
+                    WireEvent::Loss {
+                        cause: GapCause::Disconnected.code(),
+                    },
+                    None,
+                );
+                self.issue = Some(SourceFailure::Configuration);
+                self.stopping = true;
+                self.finished = true;
+                Ok(None)
+            }
+            Method::ConnectionBlocked(_) | Method::ConnectionUnblocked => Ok(None),
+            other => Ok(Some(other)),
+        }
+    }
+    /// Check every queue exists (passive declare), set prefetch, consume each one.
+    async fn setup(&mut self, link: &mut Link) -> Result<(), Failure> {
+        for channel in &self.channels {
+            link.wire
+                .send_method(
+                    CHANNEL,
+                    &Method::QueueDeclare {
+                        queue: channel.address.clone(),
+                        passive: true,
+                        durable: false,
+                    },
+                )
+                .await?;
+            client::expect(&mut link.wire, CHANNEL, |m| {
+                matches!(m, Method::QueueDeclareOk { .. })
+            })
+            .await?;
+        }
+        link.wire
+            .send_method(
+                CHANNEL,
+                &Method::BasicQos {
+                    prefetch_count: self.policy.prefetch.get(),
+                },
+            )
+            .await?;
+        client::expect(&mut link.wire, CHANNEL, |m| matches!(m, Method::BasicQosOk)).await?;
+        for index in 0..self.channels.len() {
+            let tag = format!("kyubi-{index}");
+            link.consumers.insert(tag.clone(), index);
+            link.wire
+                .send_method(
+                    CHANNEL,
+                    &Method::BasicConsume {
+                        queue: self.channels[index].address.clone(),
+                        tag: tag.clone(),
+                    },
+                )
+                .await?;
+            // Deliveries of the queues consumed so far may arrive before this reply.
+            loop {
+                let frame = link.wire.next_significant().await?;
+                match self.accept(link, frame).await? {
+                    None => {}
+                    Some(Method::BasicConsumeOk { tag: answered }) if answered == tag => break,
+                    Some(other) => {
+                        return Err(format!("unexpected AMQP reply {other:?}").into());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    async fn connect(&mut self) -> Result<(), Failure> {
+        let options = client::Options {
+            endpoint: &self.settings.endpoint,
+            virtual_host: &self.settings.virtual_host,
+            login: self.settings.login,
+            frame_bytes: self.policy.frame_bytes.get(),
+            heartbeat_seconds: self.policy.heartbeat_seconds,
+            capabilities: &CAPABILITIES,
+        };
+        let connection = client::connect(&options, &self.credentials).await?;
+        self.generation += 1;
+        let mut link = Link {
+            wire: connection.wire,
+            heartbeat: connection.heartbeat,
+            generation: self.generation,
+            consumers: BTreeMap::new(),
+        };
+        self.setup(&mut link).await?;
+        self.version = connection.version;
+        self.link = Some(link);
+        Ok(())
+    }
+    async fn connect_bounded(&mut self) -> Result<(), Failure> {
+        let wait = self.timeout();
+        timeout(wait, self.connect()).await.unwrap_or_else(|_| {
+            Err(Failure {
+                kind: Kind::Unreachable,
+                text: "RabbitMQ did not finish connection setup in time".into(),
+            })
+        })
+    }
+    /// Read whatever the broker sent: wait up to the pull time for the first
+    /// delivery, then take only what already arrived.
+    async fn pull(&mut self) {
+        let Some(mut link) = self.link.take() else {
+            return;
+        };
+        let until = Instant::now() + Duration::from_millis(self.policy.pull_ms.get());
+        let outcome: Result<(), Failure> = loop {
+            if self.finished {
+                break Ok(());
+            }
+            let deadline = if self.pending.is_empty() {
+                until
+            } else {
+                Instant::now()
+            };
+            let frame = match timeout_at(deadline, link.wire.next_significant()).await {
+                Err(_) => break Ok(()),
+                Ok(Err(cause)) => break Err(cause.into()),
+                Ok(Ok(frame)) => frame,
+            };
+            match self.accept(&mut link, frame).await {
+                Ok(None) => {}
+                Ok(Some(other)) => {
+                    break Err(format!("unexpected AMQP frame while consuming: {other:?}").into());
+                }
+                Err(failure) => break Err(failure),
+            }
+        };
+        match outcome {
+            Ok(()) => self.link = Some(link),
+            Err(_) => self.lost(),
+        }
+    }
+    async fn read(
+        &mut self,
+        limit: usize,
+        ctx: RequestContext,
+    ) -> Result<SourceResult, SourceFailure> {
+        if limit == 0 {
+            return Err(SourceFailure::Configuration);
+        }
+        // The host asked again, so everything the previous Read returned was handed
+        // over: only now acknowledge it, on the connection that delivered it.
+        if let Some((generation, delivery_tag)) = self.handed.take()
+            && let Some(link) = self.link.as_mut().filter(|l| l.generation == generation)
+            && link
+                .wire
+                .send_method(
+                    CHANNEL,
+                    &Method::BasicAck {
+                        delivery_tag,
+                        multiple: true,
+                    },
+                )
+                .await
+                .is_err()
+        {
+            self.lost();
+        }
+        if self.pending.is_empty() && !self.finished && !self.stopping {
+            if self.link.is_none() {
+                let pull = Duration::from_millis(self.policy.pull_ms.get());
+                tokio::time::sleep_until(self.retry.min(Instant::now() + pull)).await;
+                if Instant::now() >= self.retry
+                    && let Err(failure) = self.connect_bounded().await
+                {
+                    self.push(
+                        WireEvent::Notice {
+                            notice: SourceNotice::ConnectionFailure {},
+                        },
+                        None,
+                    );
+                    self.lost();
+                    if matches!(failure.kind, Kind::Authentication | Kind::Configuration) {
+                        self.issue = Some(refused(&failure));
+                        self.finished = true;
+                    }
+                }
+            }
+            self.pull().await;
+        }
+        if let Some(link) = self.link.as_mut()
+            && client::keep_alive(&mut link.wire, link.heartbeat)
+                .await
+                .is_err()
+        {
+            self.lost();
+        }
+        let mut budget = EventsBudget::new(ctx)?;
+        let mut events = Vec::new();
+        let mut handed = None;
+        while events.len() < limit {
+            let Some(item) = self.pending.pop_front() else {
+                break;
+            };
+            if budget.admit(&item.event) {
+                if let Some(tag) = item.tag.filter(|(g, _)| *g == self.generation) {
+                    handed = Some(tag);
+                }
+                events.push(item.event);
+                continue;
+            }
+            if !events.is_empty() {
+                self.pending.push_front(item);
+                break;
+            }
+            // A single reading larger than the reply frame cannot be carried: report it
+            // as an encode-failure gap for its channel rather than stalling or dropping it.
+            let WireEvent::Reading { selected, .. } = &item.event else {
+                return Err(SourceFailure::Budget);
+            };
+            let index = self
+                .channels
+                .iter()
+                .position(|c| c == selected)
+                .ok_or(SourceFailure::Budget)?;
+            let gap = self.gap(index, GapCause::EncodeFailure);
+            self.pending.push_front(Pending {
+                event: gap,
+                tag: item.tag,
+            });
+        }
+        self.handed = handed;
+        let finished = self.finished && self.pending.is_empty();
+        Ok(SourceResult::Events {
+            events,
+            link: if self.link.is_some() {
+                LinkState::Up
+            } else {
+                LinkState::Down
+            },
+            finished,
+            issue: if finished { self.issue } else { None },
+        })
+    }
+}
+
+/// Package-local session. Exactly one open session per process.
+#[derive(Default)]
+pub struct Native {
+    credentials: CredentialValues,
+    active: Option<Active>,
+}
+impl Native {
+    async fn dispatch(
+        &mut self,
+        operation: SourceOperation,
+        ctx: RequestContext,
+    ) -> Result<SourceResult, SourceFailure> {
+        match operation {
+            SourceOperation::Describe {} => Ok(SourceResult::Described {
+                id: crate::declaration()
+                    .map_err(|_| SourceFailure::Configuration)?
+                    .id,
+                version: env!("CARGO_PKG_VERSION").into(),
+                capabilities: crate::capabilities(),
+                protocols: vec![WireProtocol {
+                    namespace: policy()?.namespace,
+                }],
+                credentials: crate::credentials().map_err(|_| SourceFailure::Configuration)?,
+            }),
+            SourceOperation::Validate { settings: draft } => {
+                if self.active.is_some() {
+                    return Err(SourceFailure::Configuration);
+                }
+                // Shape only: references are resolved by the host for Open, not here.
+                let parsed = settings(&draft)?;
+                Ok(SourceResult::Validated {
+                    report: SetupReport {
+                        summary: "Settings accepted; not activated".into(),
+                        details: vec![
+                            ("Broker".into(), parsed.endpoint),
+                            ("Virtual host".into(), parsed.virtual_host),
+                            ("Security".into(), "Plaintext: no TLS".into()),
+                            (
+                                "Acknowledgement".into(),
+                                "After the host asks for the next read; may repeat after a crash, never skips".into(),
+                            ),
+                        ],
+                    },
+                })
+            }
+            SourceOperation::Open {
+                purpose,
+                settings: draft,
+                channels,
+                ..
+            } => {
+                if self.active.is_some() || purpose != SourcePurpose::Collect || channels.is_empty()
+                {
+                    return Err(SourceFailure::Configuration);
+                }
+                let policy = policy()?;
+                let parsed = settings(&draft)?;
+                admit_channels(&policy, &channels)?;
+                if !self.credentials.keys().map(String::as_str).eq(parsed
+                    .login
+                    .fields()
+                    .iter()
+                    .copied())
+                {
+                    return Err(SourceFailure::Configuration);
+                }
+                let now = wall_ms();
+                let mut active = Active {
+                    last_seen: vec![now; channels.len()],
+                    policy,
+                    settings: parsed,
+                    credentials: std::mem::take(&mut self.credentials),
+                    channels,
+                    link: None,
+                    generation: 0,
+                    version: None,
+                    retry: Instant::now(),
+                    pending: VecDeque::new(),
+                    handed: None,
+                    stopping: false,
+                    finished: false,
+                    issue: None,
+                };
+                active
+                    .connect_bounded()
+                    .await
+                    .map_err(|failure| refused(&failure))?;
+                self.active = Some(active);
+                Ok(SourceResult::Opened {
+                    link: LinkState::Up,
+                })
+            }
+            SourceOperation::Read { limit } => {
+                self.active
+                    .as_mut()
+                    .ok_or(SourceFailure::Configuration)?
+                    .read(limit, ctx)
+                    .await
+            }
+            SourceOperation::StopIntake {} => {
+                let active = self.active.as_mut().ok_or(SourceFailure::Configuration)?;
+                // No new deliveries are taken; what already arrived drains through Read,
+                // still acknowledged one Read later. Whatever is left unacknowledged at
+                // Close goes back to the queue.
+                active.stopping = true;
+                active.finished = true;
+                Ok(SourceResult::IntakeStopped {})
+            }
+            SourceOperation::Close {} => {
+                if let Some(mut link) = self.active.take().and_then(|a| a.link) {
+                    let wait = Duration::from_millis(policy()?.close_ms.get());
+                    let _ = timeout(wait, client::close(&mut link.wire)).await;
+                }
+                Ok(SourceResult::Closed {})
+            }
+            _ => Err(SourceFailure::Unsupported),
+        }
+    }
+}
+#[async_trait]
+impl Backend for Native {
+    fn peer_versions(&self) -> Vec<PeerVersion> {
+        let Ok(compatibility) = crate::compatibility() else {
+            return Vec::new();
+        };
+        match &self.active {
+            Some(active) => compatibility
+                .speaks
+                .iter()
+                .map(|speaks| PeerVersion {
+                    label: speaks.label.clone(),
+                    version: active.version.clone(),
+                })
+                .collect(),
+            None => compatibility.unannounced(),
+        }
+    }
+    fn wire_version(&self) -> u32 {
+        CREDENTIAL_SOURCE_VERSION
+    }
+    fn open_credentials(&mut self, values: CredentialValues) -> Result<(), SourceFailure> {
+        let declared = crate::credentials().map_err(|_| SourceFailure::Configuration)?;
+        if values
+            .keys()
+            .any(|key| !declared.iter().any(|c| &c.field == key))
+        {
+            return Err(SourceFailure::Configuration);
+        }
+        self.credentials = values;
+        Ok(())
+    }
+    async fn handle(&mut self, operation: SourceOperation, ctx: RequestContext) -> SourceResult {
+        self.dispatch(operation, ctx)
+            .await
+            .unwrap_or_else(|reason| SourceResult::Failed { reason })
+    }
+    async fn shutdown(&mut self) -> Result<(), SourceFailure> {
+        self.active = None;
+        self.credentials = CredentialValues::new();
+        Ok(())
+    }
+}

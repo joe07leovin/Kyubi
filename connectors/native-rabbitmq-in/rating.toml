@@ -1,0 +1,4 @@
+values_per_second = 50
+warmup_ms = 500
+measurement_ms = 2000
+conditions = "One loopback simulator queue filled every 10 ms, prefetch 256, acknowledged one host read later, local block WAL"

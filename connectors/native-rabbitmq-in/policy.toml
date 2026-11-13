@@ -1,0 +1,31 @@
+# Budgets for the RabbitMQ consume-in package and its loopback simulator. Times: milliseconds.
+namespace = "rabbitmq-queue"
+runtime_threads = 2
+# Largest AMQP frame this package accepts or sends (RabbitMQ's default frame_max).
+frame_bytes = 131072
+# Connect, login, queue check and consume setup deadline.
+timeout_ms = 5000
+# Heartbeat seconds offered to the broker; 0 disables heartbeats.
+heartbeat_seconds = 30
+# How long close waits for the broker's close-ok.
+close_ms = 1000
+# Deliveries the broker may hand over before they are acknowledged (basic.qos).
+# Acknowledgement waits for the host's next read, so this bounds what may repeat.
+prefetch = 256
+# Longest wait inside one host read for the first delivery.
+pull_ms = 200
+# Delay before reconnecting after a lost connection.
+retry_ms = 1000
+# Largest message body read off the connection; a larger one breaks the connection.
+max_body_bytes = 8388608
+# Largest body kept as a reading; a larger one is an encode-failure gap on its
+# channel. Keep at or below the connection's payload_bytes.
+max_value_bytes = 65536
+# Simulator: the version it announces, and one the package must refuse.
+fixture_version = "4.1.0"
+unsupported_version = "3.7.0"
+# Simulator: queues it serves, counter period per queue, delivery tick, ready messages kept.
+simulator_queues = ["counter"]
+simulator_period_ms = 10
+simulator_tick_ms = 5
+simulator_retained = 100000

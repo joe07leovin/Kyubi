@@ -1,0 +1,15 @@
+image = "rabbitmq:4.1.0"
+# The RabbitMQ family's disposable smoke configuration (guest over PLAIN, ANONYMOUS mapped to guest).
+config = "../native-rabbitmq/smoke-rabbitmq.conf"
+memory = "1g"
+cpus = "1"
+deadline_seconds = 90
+command_seconds = 90
+poll_seconds = 0.5
+probe_seconds = 10
+internal_port = 5672
+# The guest account the independent publisher uses inside the disposable broker.
+publisher_user = "guest"
+publisher_password = "guest"
+queue = "readings"
+publish_period_ms = 5
