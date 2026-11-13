@@ -93,11 +93,16 @@ Fixes before merge:
 3. Tutorials: the five pages are one text with the name swapped (the InfluxDB and webhook pages
    talk about SQL table permissions). One page per adapter about that adapter, exact Windows
    commands as in the 018 tutorial, and nothing a reader has to guess.
-For the owner to decide (not a fault against the brief): all five store each record as one
-sealed blob keyed by log and position; InfluxDB writes every point at timestamp zero. That is a
-correct evidence archive and a poor thing to query. A second declared shape with readable
-columns (source time, point, value, quality) beside the evidence would be added, never
-replacing this one.
+4. Readable shape (owner decision 2026-11-13: "what's the use of a non-queryable db"). All five
+   store each record as one sealed blob keyed by log and position; InfluxDB writes every point
+   at timestamp zero. Keep that as the evidence, and add a second declared shape, on by default,
+   with readable columns: source time, point, value (typed), quality, and whatever neutral
+   context the record already carries (asset, kind, measure, unit, sort), each row pointing back
+   at its evidence by log and position. InfluxDB points use the source time. The webhook sends
+   the same readable fields as JSON. A plain query for one point over a time range must return
+   rows in the tutorial and in a test. Same record twice still gives one row. No engine edits;
+   if a context field is not in the record the adapter receives, leave the column out and say
+   so in Result rather than inventing it.
 
 ### Batch 2 — reviewed 2026-11-13 on the laptop: REDO, not merged (branch at 3cc8471)
 Passed here: fmt; clippy on the three new crates and the batch 1 crates it extended; 33 tests
