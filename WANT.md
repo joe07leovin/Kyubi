@@ -276,7 +276,14 @@ reading the value back.
     recipe version through the same path, with the program's data kept. Heavy programs go on a
     second box, never beside the log. Open source only, each licence checked before a recipe
     ships; no commercial program; secrets created at install are references, never in the
-    recipe or the bundle
+    recipe or the bundle. Open source first (owner 2026-11-13): unlike a commercial system,
+    an open one can be run on our own machine, so its adapter is really proven, not built
+    from documentation. Candidates, licence and current terms checked before each ships:
+    brokers Mosquitto, NATS, RabbitMQ; databases PostgreSQL / TimescaleDB, InfluxDB OSS,
+    QuestDB, ClickHouse; charts Grafana (with a starter dashboard over the readable rows and
+    the context tables, 2a3a4a), Apache Superset; collecting Telegraf, Node-RED; maintenance
+    openMAINT; business ERPNext, Odoo Community; operator screens FUXA. ERPNext and Odoo
+    also join the business adapters (2a3a6b), proven against a real local server
 2a3a5. Context: pilot loop with our OT engineers (runs alongside on their calendar and blocks
     nothing; decided 2026-11-12), each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
@@ -377,7 +384,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
 - In, devices: OPC UA ✅ · Modbus TCP ✅ (PLC4X) · Siemens S7 (PLC4X driver) ·
   EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
-- In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT (item 3)
+- In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT · ERPNext · Odoo (item 3)
 - Out: MQTT JSON ✅ · Sparkplug B ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
 - Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
   - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·

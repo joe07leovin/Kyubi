@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: open source first. Recipes and adapters favour open programs (Grafana, ERPNext,
+  Odoo, Node-RED and others) because they can be run and really proven on our own machine.
 - Decided: starter recipes for a new site. Kyubi installs open-source programs (broker,
   database, charts, openMAINT) from their official source after approval, connects to them and
   watches them; recipes are promoted and undone like any other change. (WANT 2a3a4d)
