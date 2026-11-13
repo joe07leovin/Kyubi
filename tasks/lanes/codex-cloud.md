@@ -44,4 +44,31 @@ A batch of three, not five, to reach the round number.
 3.
 Could not run here:
 
+## Batch 3 — plant protocols in (WANT "Target, In, plant"; owner decision 2026-11-13)
+Status: BRIEF
+Branch: `lane/codex-cloud-batch-3`, made from origin/main (it needs nothing from batches 1-2).
+Five sources on the source contract, each a copy of `template-source`. Read-only: never write,
+command, acknowledge an alarm or change a device. Polled ones report every failed poll as loss;
+event ones report a lost session as loss. Keep the device's own time and quality where the
+protocol carries them. Points and Browse through Setup where the protocol can list them.
+Clean-room: written from the public specification or openly published descriptions; no GPL /
+LGPL code or dependency, no vendor SDK. State in each README which document it follows and
+which parts of the protocol are NOT implemented. Version labels: only what the code speaks.
+
+| # | Adapter | Folder name | Real server for the second smoke case |
+|---|---|---|---|
+| 1 | SNMP poll in (v2c; v3 authPriv if it fits, else say not implemented) | `native-snmp` | a pinned snmpd image |
+| 2 | MTConnect in (HTTP agent: probe, current, sample with sequence gaps as loss) | `native-mtconnect` | a pinned MTConnect agent image |
+| 3 | BACnet/IP in (Who-Is / I-Am, ReadProperty, ReadPropertyMultiple; COV optional) | `native-bacnet` | a pinned permissive-licence simulator image, else loopback only |
+| 4 | DNP3 in (outstation polling over TCP: integrity and event polls, time and flags kept) | `native-dnp3` | a pinned permissive-licence outstation simulator, else loopback only |
+| 5 | Mitsubishi MC protocol in (SLMP 3E binary over TCP, device memory words and bits) | `native-melsec-mc` | none; loopback only |
+
+## Batch 3 Result
+1.
+2.
+3.
+4.
+5.
+Could not run here:
+
 ## Review
