@@ -1,0 +1,32 @@
+# Copy this folder and its connectors folder; rename this package and binary.
+[package]
+name = "native-webhook"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+[package.metadata.kyubi]
+package = true
+[[bin]]
+name = "native-webhook"
+path = "src/main.rs"
+[dependencies]
+kyubi-sql-sink = { path = "../kyubi-sql-sink" }
+kyubi-core.workspace = true
+kyubi-sink-process.workspace = true
+kyubi-process.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["net", "io-std", "macros", "rt-multi-thread"] }
+tokio-util = { workspace = true, features = ["codec"] }
+futures-util = { workspace = true, features = ["sink"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json", "query"] }
+[dev-dependencies]
+kyubi-sql-sink = { path = "../kyubi-sql-sink", features = ["test-support"] }
+kyubi-config.workspace = true
+kyubi-sink-process = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+[lints]
+workspace = true

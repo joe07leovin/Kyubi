@@ -1,0 +1,9 @@
+# Replace delivery budgets with measured requirements; confirmations remain mandatory.
+batch_records = 256
+request_bytes = 8388608
+response_bytes = 16384
+in_flight = 64
+ack_timeout_ms = 30000
+retry_ms = 2000
+idle_ms = 100
+json_depth = 32
