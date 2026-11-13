@@ -1,0 +1,13 @@
+image = "postgres:16.4"
+port = 5432
+command_seconds = 30
+deadline_seconds = 120
+poll_seconds = 0.2
+format = "pipe"
+probe = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 1"]
+observe = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT log_id || '|' || position || '|' || evidence FROM kyubi_evidence ORDER BY CAST(position AS NUMERIC(20))"]
+initialize = []
+[environment]
+POSTGRES_DB = "kyubi"
+POSTGRES_USER = "fixture"
+POSTGRES_PASSWORD = "Fixture-secret-123!"

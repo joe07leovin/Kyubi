@@ -1,0 +1,91 @@
+"""Owned loopback receipt store and lifecycle; protocol codecs stay in each package."""
+import asyncio
+import contextvars
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tomllib
+
+
+READER = contextvars.ContextVar('reader')
+
+class Store:
+    def __init__(self, receipts, control):
+        self.path = Path(receipts)
+        self.control = Path(control) if control else None
+        self.rows = {}
+        if self.path.exists():
+            for line in self.path.read_text().splitlines():
+                row = json.loads(line)
+                self.rows[(row['log'], row['sequence'])] = row['evidence']
+        self.lock = asyncio.Lock()
+
+    async def commit(self, staged):
+        while self.control and self.control.exists() and self.control.read_text().strip() == 'blocked':
+            if READER.get().at_eof():
+                raise ConnectionResetError('client disconnected before commit')
+            await asyncio.sleep(0.01)
+        async with self.lock:
+            for key, evidence in staged.items():
+                if key in self.rows and self.rows[key] != evidence:
+                    raise ValueError('conflicting replay')
+            fresh = [(key, value) for key, value in staged.items() if key not in self.rows]
+            if fresh:
+                with self.path.open('a', encoding='utf-8') as output:
+                    for (log, seq), evidence in fresh:
+                        output.write(json.dumps(dict(log=log, sequence=seq, evidence=evidence))+'\n')
+                    output.flush()
+                    os.fsync(output.fileno())
+                self.rows.update(staged)
+        if self.control and self.control.exists() and self.control.read_text().strip() == 'drop-ack':
+            self.control.write_text('ready')
+            raise ConnectionResetError('receipt committed; confirmation lost')
+
+    async def query(self, text, staged):
+        upper = text.upper()
+        if upper.startswith(('BEGIN', 'START TRANSACTION', 'SET XACT_ABORT')):
+            staged.clear()
+        elif upper.startswith('COMMIT'):
+            await self.commit(staged)
+            staged.clear()
+        elif 'ROLLBACK' in upper:
+            staged.clear()
+        elif upper.startswith(('INSERT', 'IF NOT EXISTS')):
+            match = re.search(r"VALUES \('([0-9a-f]+)','([0-9]+)','([0-9a-f]+)'\)", text)
+            if not match:
+                raise ValueError('unsupported insert')
+            log, seq, evidence = match.groups()
+            key = (log, int(seq))
+            staged.setdefault(key, self.rows.get(key, evidence))
+        elif upper.startswith('SELECT EVIDENCE'):
+            match = re.search(r"log_id='([0-9a-f]+)' AND position='([0-9]+)'", text)
+            if not match:
+                raise ValueError('unsupported select')
+            log, seq = match.groups()
+            return staged.get((log, int(seq)), self.rows.get((log, int(seq))))
+        elif not upper.startswith(('CREATE TABLE', 'IF OBJECT_ID', 'SET ', 'SELECT @@')):
+            raise ValueError('unsupported SQL')
+        return None
+
+
+async def serve(handler, script):
+    policy = tomllib.loads(Path(script).with_name('policy.toml').read_text())
+    port, receipts = int(sys.argv[1]), sys.argv[2]
+    control = sys.argv[3] if len(sys.argv) > 3 else None
+    version = sys.argv[4] if len(sys.argv) > 4 else policy['fixture_version']
+    store = Store(receipts, control)
+    async def connection(reader, writer):
+        try:
+            READER.set(reader)
+            await handler(reader, writer, store, version, policy['frame_bytes'])
+        except (EOFError, ConnectionError, asyncio.IncompleteReadError, ValueError):
+            pass
+        finally:
+            writer.close()
+            await writer.wait_closed()
+    server = await asyncio.start_server(connection, '127.0.0.1', port, limit=policy['frame_bytes'])
+    print(f'READY 127.0.0.1:{server.sockets[0].getsockname()[1]}', flush=True)
+    async with server:
+        await server.serve_forever()
