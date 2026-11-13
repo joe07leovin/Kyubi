@@ -164,6 +164,11 @@ pub(crate) fn render(
         }
         InspectorTab::Source => {
             lines.extend([fact("Connection", &r.device), Line::raw(r.address.clone())]);
+            lines.extend(
+                kyubi_context::source_names::review_lines(r)
+                    .into_iter()
+                    .map(Line::raw),
+            );
             if !compact {
                 lines.extend([
                     Line::raw(""),

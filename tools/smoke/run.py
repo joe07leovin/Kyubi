@@ -209,6 +209,24 @@ def install(case, variables, cli):
         shutil.copy2(artifact, package / artifact.name)
         manifest = command(expand(case["manifest_command"], variables))
         (package / "adapter.toml").write_text(manifest, encoding="utf-8")
+    documents=case.get("runtime_documents", {})
+    if documents:
+        manifest_path=package / "adapter.toml"
+        additions=[]
+        bindings=[]
+        for key, document in documents.items():
+            if Path(key).name!=key:
+                raise RuntimeError("Smoke document key must be one filename")
+            text=(ROOT / document["source"]).read_text(encoding="utf-8")
+            for before,after in document.get("replacements", {}).items():
+                if before not in text: raise RuntimeError("Smoke replacement did not match its default")
+                text=text.replace(before,after)
+            raw=text.encode("utf-8")
+            (package/key).write_bytes(raw)
+            additions.append("\n[[files]]\npath = " + VALUE(key) + "\nsha256 = " + VALUE(hashlib.sha256(raw).hexdigest()) + "\nbytes = " + str(len(raw)) + "\n")
+            bindings.append(VALUE(key)+" = "+VALUE(key))
+        with manifest_path.open("a",encoding="utf-8") as out:
+            out.write("".join(additions)+"\n[data]\n"+"\n".join(bindings)+"\n")
     manifest = tomllib.loads((package / "adapter.toml").read_text(encoding="utf-8"))
     review = json.loads(cli("adapters", "review", package, "--json"))
     cli("adapters", "install", package, "--confirm", review["review"], "--trust-code")
@@ -268,7 +286,7 @@ def build_contract(case=None):
     CONTRACTS_BUILT.add(key)
 
 
-def qualify_sources(plan, variables, cli):
+def qualify_sources(plan, variables, cli, fixture_environment):
     candidate = Path(variables["work"]) / "qualification-sources.toml"
     cli("connections", "export", candidate)
     document = tomllib.loads(candidate.read_text(encoding="utf-8"))
@@ -289,7 +307,7 @@ def qualify_sources(plan, variables, cli):
         raise RuntimeError("No source was selected for the shared outage contract")
     path = Path(variables["work"]) / "qualification.json"
     path.write_text(json.dumps(cases), encoding="utf-8")
-    environment = dict(os.environ, KYUBI_SOURCE_CONFORMANCE_CASES=str(path), KYUBI_TEST_PLUGIN_PYTHON=sys.executable)
+    environment = dict(fixture_environment, KYUBI_SOURCE_CONFORMANCE_CASES=str(path), KYUBI_TEST_PLUGIN_PYTHON=sys.executable)
     result = subprocess.run([str(CONTRACT), "--nocapture"], cwd=ROOT, env=environment,
                             capture_output=True, timeout=POLICY["command_seconds"])
     log = Path(variables["work"]) / "qualification.log"
@@ -359,6 +377,15 @@ def check_delivery(case, current, events):
                 raise RuntimeError("repeated state changed the sealed payload")
         else:
             seen[sequence] = event
+    if case.get("expected_topic_prefix"):
+        data=[event for event in events if event["sequence"] in {row["record"] for row in current}]
+        if not data or any(not e.get("topic", "").startswith(case["expected_topic_prefix"]) for e in data):
+            raise RuntimeError("Broker did not receive the selected topic root")
+        for event in data:
+            payload=json.loads(bytes(event["payload"]))
+            if not all(key in payload for key in case.get("expected_payload_keys", [])):
+                raise RuntimeError("Broker did not receive the selected payload keys")
+        print("Observed broker root " + case["expected_topic_prefix"] + " and payload keys " + ", ".join(case.get("expected_payload_keys", [])),flush=True)
     expected = [row["record"] for row in current if row["kind"] in case["consumed_kinds"]]
     if [seq for seq in seen if seq in expected] != expected:
         raise RuntimeError("consumed sequence is missing or reordered")
@@ -386,6 +413,8 @@ def execute(case, shape, variables):
         variables.update(state=state, config=config, receipts=Path(variables["work"]) / "receipts.jsonl")
         config.write_text(CONFIG("smoke", state), encoding="utf-8")
         environment = os.environ.copy()
+        for item in plan:
+            environment.update(expand(item.get("environment", {}), variables))
         def cli(*args):
             return command([variables["binary"], "--config", str(config), *map(str, args)], env=environment)
         simulations=[]
@@ -401,15 +430,18 @@ def execute(case, shape, variables):
             simulator=start_simulator(item, variables, owned)
             simulations.append((item, dict(variables), simulator))
             version_labels[item["id"]] = install(item, variables, cli)
+        if "names" in case:
+            exercise_names(case, variables, cli, owned, environment)
+            return
         if "business" in case:
             exercise_business(case, variables, cli, owned, environment)
             return
-        qualify_sources(plan, variables, cli)
+        qualify_sources(plan, variables, cli, environment)
         minimum = case.get("minimum_values", POLICY["minimum_values"])
         first = None
         for turn in range(2):
             collector = Owned([variables["binary"], "--config", str(config), "run"],
-                              Path(variables["work"]) / f"run-{turn}.log")
+                              Path(variables["work"]) / f"run-{turn}.log", env=environment)
             owned.append(collector)
             # Do not open the configuration DB while the collector is bootstrapping it.
             wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
@@ -481,6 +513,81 @@ def execute(case, shape, variables):
                 errors.append(str(error))
         if errors:
             raise RuntimeError("Fixture cleanup failed: " + "; ".join(errors))
+
+
+def exercise_names(case, variables, cli, owned, environment):
+    """File evidence uses the normal install, config and review command paths."""
+    contract = expand(case["contract_artifact"], variables)
+    if contract not in CONTRACTS_RUN:
+        print(command([contract, "--nocapture"]), end="", flush=True)
+        CONTRACTS_RUN.add(contract)
+    sample = ROOT / case["names"]["sample"]
+    original = sample.read_bytes()
+    file = Path(variables["work"]) / sample.name
+    file.write_bytes(original)
+    def intake(path=file, source="manual"):
+        return cli("names", "import", "--reader", case["id"], "--device", "plc", "--source", source, path)
+    def state():
+        return STORAGE["native_path"](Path(variables["state"]) / "source-names" / "source-names.json").read_bytes()
+    intake()
+    first = state()
+    intake()
+    if state() != first or file.read_bytes() != original or sample.read_bytes() != original:
+        raise RuntimeError("Repeated file changed state or source bytes")
+    show = cli("names", "show")
+    if case["names"]["name"] not in show or "manual" not in show or "Feed flow" not in show:
+        raise RuntimeError("Missing literal name/comment/source")
+    conflict = Path(variables["work"]) / ("conflict" + sample.suffix)
+    conflict.write_bytes(original.replace(b"Feed flow", b"Other source comment"))
+    intake(conflict, "second")
+    show = cli("names", "show")
+    if not all(value in show for value in ("manual", "second", "Feed flow", "Other source comment")):
+        raise RuntimeError("Conflicting sources not both visible")
+    file.write_bytes(original.replace(b"Feed flow", b"Changed comment"))
+    intake()
+    if "Changed; proposal" not in cli("names", "show"):
+        raise RuntimeError("Changed metadata was not a new proposal")
+    file.write_bytes((ROOT / case["names"]["vanished"]).read_bytes())
+    intake()
+    if "Vanished; kept" not in cli("names", "show"):
+        raise RuntimeError("Vanished name was removed")
+    previous = state()
+    limit = tomllib.loads((ROOT / case["names"]["policy"]).read_text())["document_bytes"]
+    for label, content in [("encoding", b"\xff\xfe"), ("malformed", b"<broken"), ("oversized", b"x" * (limit + 1))]:
+        bad = Path(variables["work"]) / (label + sample.suffix)
+        bad.write_bytes(content)
+        try:
+            intake(bad, label)
+        except RuntimeError as error:
+            expected = "UTF-8" if label == "encoding" else "refused"
+            if expected not in str(error):
+                raise
+        else:
+            raise RuntimeError("Invalid source accepted: " + label)
+        evidence = Path(variables["state"]) / "source-names" / "evidence" / hashlib.sha256(content).hexdigest()
+        if state() != previous or STORAGE["native_path"](evidence).read_bytes() != content or bad.read_bytes() != content:
+            raise RuntimeError("Failed input changed proposals or lost original evidence")
+    # A local mounted folder has no login. The existing runtime tick owns polling.
+    watched = Path(variables["work"]) / "watched"
+    watched.mkdir()
+    watched_file = watched / sample.name
+    watched_file.write_bytes(original)
+    candidate = Path(variables["work"]) / "watched.toml"
+    cli("connections", "export", candidate)
+    document = tomllib.loads(candidate.read_text(encoding="utf-8"))
+    definition = next(item for item in document["source"] if item["id"] == case["id"])
+    definition["settings"]["values"].update(directory=str(watched), device="plc", extension=sample.suffix.lstrip("."))
+    apply_candidate(document, candidate, cli)
+    collector = Owned([variables["binary"], "--config", str(variables["config"]), "run"],
+                      Path(variables["work"]) / "names-watch.log", env=environment)
+    owned.append(collector)
+    wait(lambda: case["id"] + ":" in cli("names", "show"), [collector])
+    watched_file.write_bytes(original.replace(b"Feed flow", b"Watched revision"))
+    wait(lambda: "Watched revision" in cli("names", "show"), [collector])
+    collector.stop()
+    if watched_file.read_bytes() != original.replace(b"Feed flow", b"Watched revision"):
+        raise RuntimeError("Watcher wrote to its source")
+    (Path(variables["work"]) / "names-proof.txt").write_text(cli("names", "show"), encoding="utf-8")
 
 
 def exercise_business(case, variables, cli, owned, environment):

@@ -268,9 +268,19 @@ impl InstalledSources {
         &self,
         security: crate::configuration::SecurityPolicy,
     ) -> Result<Vec<crate::adapter_capabilities::SourceDefinition>, String> {
+        self.definitions_for(crate::adapter::ResourceKind::Signals, security)
+    }
+
+    /// Capture one resource family with its pinned runtime and security policy.
+    /// Callers choose a declared capability family; session ownership stays local.
+    pub fn definitions_for(
+        &self,
+        resource: crate::adapter::ResourceKind,
+        security: crate::configuration::SecurityPolicy,
+    ) -> Result<Vec<crate::adapter_capabilities::SourceDefinition>, String> {
         self.connections
             .iter()
-            .filter(|connection| connection.resource == crate::adapter::ResourceKind::Signals)
+            .filter(|connection| connection.resource == resource)
             .map(|connection| {
                 let runtime_profile = connection
                     .runtime

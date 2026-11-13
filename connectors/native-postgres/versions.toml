@@ -1,0 +1,13 @@
+[[speaks]]
+label = "PostgreSQL server"
+minimum = "16"
+maximum = "16.99"
+[[serves]]
+level = "postgresql-16"
+shape = "readable-evidence-v2"
+[[serves]]
+level = "postgresql-16"
+shape = "sealed-sql-row-v1"
+[[serves]]
+level = "postgresql-16"
+shape = "timescaledb-ordinary-table-v1"

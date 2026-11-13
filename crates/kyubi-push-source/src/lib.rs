@@ -22,7 +22,7 @@ use std::{
     io::Read,
     num::{NonZeroU64, NonZeroUsize},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::oneshot};
@@ -60,6 +60,10 @@ pub struct Policy {
     pub accept_retry_ms: NonZeroU64,
     /// Reference host polling interval in milliseconds.
     pub poll_ms: NonZeroU64,
+    /// Default expected delivery interval; zero disables silence detection.
+    pub expected_interval_ms: u64,
+    /// Authenticated read-only listener status path.
+    pub status_path: String,
     /// Maximum admitted record nesting.
     pub json_depth: NonZeroUsize,
     /// Exact accepted POST paths, supplied by the package.
@@ -81,15 +85,24 @@ pub struct Documents {
 impl Documents {
     /// Decode the explicit package policy.
     pub fn policy(&self) -> Result<Policy, String> {
-        toml::from_str(self.policy).map_err(|_| "Invalid listener policy".into())
+        kyubi_source_process::data::toml("policy.toml", self.policy)
     }
     /// Decode the package-owned setup form.
     pub fn declaration(&self) -> Result<SetupAdapter, String> {
-        toml::from_str(self.setup).map_err(|_| "Invalid listener setup".into())
+        let mut setup: SetupAdapter = kyubi_source_process::data::toml("setup.toml", self.setup)?;
+        let policy = self.policy()?;
+        if let Some(field) = setup
+            .fields
+            .iter_mut()
+            .find(|f| f.id == "expected_interval_ms")
+        {
+            field.default = Some(policy.expected_interval_ms.to_string());
+        }
+        Ok(setup)
     }
     /// Decode the declared compatibility labels.
     pub fn compatibility(&self) -> Result<Compatibility, String> {
-        toml::from_str(self.versions).map_err(|_| "Invalid version declaration".into())
+        kyubi_source_process::data::toml("versions.toml", self.versions)
     }
     /// Declare only setup reference fields for transient resolution.
     pub fn credentials(&self) -> Result<Vec<CredentialDeclaration>, String> {
@@ -161,7 +174,10 @@ impl Documents {
         m.capabilities = capabilities();
         m.protocols = vec![self.policy()?.namespace];
         m.compatibility = self.compatibility()?;
-        m.performance = Some(toml::from_str(self.rating).map_err(|_| "Invalid rating")?);
+        m.performance = Some(kyubi_source_process::data::toml(
+            "rating.toml",
+            self.rating,
+        )?);
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
             *arguments = [
                 "--request-bytes",
@@ -176,6 +192,13 @@ impl Documents {
         }
         Ok(m)
     }
+}
+fn expected_interval(settings: &SetupDraft, policy: &Policy) -> u64 {
+    settings
+        .values
+        .get("expected_interval_ms")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(policy.expected_interval_ms)
 }
 fn capabilities() -> Vec<ReadCapability> {
     vec![
@@ -265,6 +288,8 @@ struct Queue {
     offered: Vec<Entry>,
     bytes: usize,
     loss: bool,
+    last_delivery: Option<Instant>,
+    silence_reported: bool,
     accepting: bool,
 }
 impl Queue {
@@ -310,15 +335,6 @@ async fn receive<C: Codec>(
     HttpState(app): HttpState<Arc<App<C>>>,
     request: Request<Body>,
 ) -> Response {
-    if request.method() != axum::http::Method::POST {
-        return reply(
-            StatusCode::METHOD_NOT_ALLOWED,
-            vec![Issue::new(0, "post_required")],
-        );
-    }
-    if !app.policy.paths.iter().any(|p| p == request.uri().path()) {
-        return reply(StatusCode::NOT_FOUND, vec![Issue::new(0, "unknown_path")]);
-    }
     if let Some(token) = &app.token {
         let valid = request
             .headers()
@@ -338,6 +354,30 @@ async fn receive<C: Codec>(
                 vec![Issue::new(0, "token_required")],
             );
         }
+    }
+    if request.method() == axum::http::Method::GET && request.uri().path() == app.policy.status_path
+    {
+        let interval = expected_interval(&app.settings, &app.policy);
+        let Ok(queue) = app.queue.lock() else {
+            return reply(
+                StatusCode::SERVICE_UNAVAILABLE,
+                vec![Issue::new(0, "queue_unavailable")],
+            );
+        };
+        return axum::Json(serde_json::json!({
+            "silence_detection": if interval == 0 { "disabled" } else { "enabled" },
+            "expected_interval_ms": interval,
+            "state": if queue.silence_reported { "down" } else if queue.last_delivery.is_some() { "receiving" } else { "waiting" }
+        })).into_response();
+    }
+    if request.method() != axum::http::Method::POST {
+        return reply(
+            StatusCode::METHOD_NOT_ALLOWED,
+            vec![Issue::new(0, "post_required")],
+        );
+    }
+    if !app.policy.paths.iter().any(|p| p == request.uri().path()) {
+        return reply(StatusCode::NOT_FOUND, vec![Issue::new(0, "unknown_path")]);
     }
     let query = request.uri().query().unwrap_or_default().to_owned();
     let encoding = match request
@@ -707,17 +747,34 @@ impl<C: Codec> Native<C> {
                 }
                 let mut queue = self.queue.lock().map_err(config)?;
                 queue.next_read();
+                let interval = self
+                    .settings
+                    .as_ref()
+                    .map(|s| expected_interval(s, &p))
+                    .unwrap_or(p.expected_interval_ms);
+                let silent = !self.stopped
+                    && interval > 0
+                    && queue.pending.is_empty()
+                    && !queue.silence_reported
+                    && queue
+                        .last_delivery
+                        .is_some_and(|at| at.elapsed() > Duration::from_millis(interval));
                 let mut budget = EventsBudget::new(c)?;
                 let mut events = Vec::new();
-                if queue.loss {
+                if queue.loss || silent {
                     let event = WireEvent::Loss {
-                        cause: kyubi_core::GapCause::Disconnected.code(),
+                        cause: if silent {
+                            kyubi_core::GapCause::Silence.code()
+                        } else {
+                            kyubi_core::GapCause::Disconnected.code()
+                        },
                     };
                     if !budget.admit(&event) {
                         return Err(SourceFailure::Budget);
                     }
                     events.push(event);
                     queue.loss = false;
+                    queue.silence_reported |= silent;
                 }
                 while events.len() < limit {
                     let Some(front) = queue.pending.front() else {
@@ -736,10 +793,16 @@ impl<C: Codec> Native<C> {
                     if let Some(entry) = queue.pending.pop_front() {
                         events.push(event);
                         queue.offered.push(entry);
+                        queue.last_delivery = Some(Instant::now());
+                        queue.silence_reported = false;
                     }
                 }
                 Ok(SourceResult::Events {
-                    link: LinkState::Up,
+                    link: if queue.silence_reported {
+                        LinkState::Down
+                    } else {
+                        LinkState::Up
+                    },
                     events,
                     finished: self.stopped && queue.pending.is_empty() && queue.offered.is_empty(),
                     issue: None,

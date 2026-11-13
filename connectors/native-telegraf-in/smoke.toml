@@ -8,7 +8,7 @@ manifest_command = ["{root}/target/debug/native-telegraf-in{suffix}", "--package
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-telegraf-in"]]
 simulator_command = ["{python}", "{root}/connectors/native-telegraf-in/simulate.py", "{port}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
-settings = { listen = "{endpoint}", token = "", unauthenticated_loopback = "true" }
+settings = { expected_interval_ms = "500", listen = "{endpoint}", token = "", unauthenticated_loopback = "true" }
 channels = [{ protocol = { namespace = "influx-line" }, address = '["cpu",{"host":"fixture"},"temperature"]', encoding = "json" }]
 
 [[case]]
@@ -19,7 +19,7 @@ manifest_command = ["{root}/target/debug/native-telegraf-in{suffix}", "--package
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-telegraf-in"]]
 simulator_command = ["{python}", "{root}/connectors/native-telegraf-in/telegraf_server.py", "{owner}", "{port}", "{work}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
-settings = { listen = "{endpoint}", token = "", unauthenticated_loopback = "true" }
+settings = { expected_interval_ms = "500", listen = "{endpoint}", token = "", unauthenticated_loopback = "true" }
 channels = [{ protocol = { namespace = "influx-line" }, address = '["cpu",{"host":"fixture"},"temperature"]', encoding = "json" }]
 requires_commands = ["docker"]
 image_files = ["connectors/native-telegraf-in/telegraf-server.toml"]

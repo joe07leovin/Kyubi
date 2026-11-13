@@ -5,7 +5,7 @@ use crate::{
     observation::Observations,
     wire,
 };
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Result, anyhow};
 use kyubi_command::{
     CommandCoordinator, CommandState, LedgerLimits, NativeWrite, NotSentReason, Receipt,
     WriteDriver, WriteOutcome, WriteTimeout,
@@ -142,7 +142,8 @@ pub(crate) async fn run(
         password.expose(),
         &config.edge,
     )
-    .await?;
+    .await?
+    .with_topics(config.topics.clone(), &config.edge)?;
     let shared = Shared {
         config: Arc::new(config),
         policy,
@@ -214,13 +215,11 @@ async fn intake(
     rates: &mut HashMap<String, (Instant, u32)>,
     delivery: Delivery,
 ) -> Result<()> {
-    let parts: Vec<_> = delivery.topic.split('/').collect();
-    ensure!(
-        parts.len() == 4 && parts[0] == "kyubi-command" && parts[1] == shared.config.edge,
-        "broker ACL/topic contract failed"
-    );
-    let actor = parts[2];
-    let action = parts[3];
+    let (actor, action) = shared
+        .config
+        .topics
+        .request_parts(&delivery.topic, &shared.config.edge)
+        .ok_or_else(|| anyhow!("broker ACL/topic contract failed"))?;
     if !shared
         .config
         .requesters

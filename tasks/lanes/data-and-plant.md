@@ -2,7 +2,7 @@
 Branch: `adapters/databases-out`
 
 ## Batch 1 — databases out (WANT 2a3a7)
-Status: BRIEF
+Status: BUILT
 All five are destinations on the sink contract. One row per sealed record; per-key order kept;
 a record counts as sent only after the database confirms the commit; a resend after a restart
 must not create a second row (use the log identity and position as the key).
@@ -18,12 +18,17 @@ the idempotent key, table set-up); the SQL dialect and driver stay in each packa
 | 5 | REST / webhook (HTTP POST, 2xx = confirmed) | `native-webhook` | none; loopback only |
 
 ## Result
-1.
-2.
-3.
-4.
-5.
+1. PostgreSQL: shared transactional sink + native driver; PostgreSQL 16 ordinary-table and TimescaleDB ordinary-table shapes, loopback protocol simulator, pinned postgres:16.4 smoke, tutorial. Four local checks and real-server exact readback/replay PASS.
+2. MySQL: native MySQL 8.4 driver, InnoDB transaction and binary composite replay key, loopback simulator, pinned mysql:8.4.3 smoke, tutorial. Four local checks and real-server exact readback/replay PASS.
+3. SQL Server: TDS driver, serializable key-range insertion and exact replay check, 2022/16.x metadata, loopback simulator, pinned 2022-CU16-ubuntu-22.04 smoke, tutorial. Four local checks PASS; real-server image pull denied (Forbidden).
+4. InfluxDB: v2 HTTP line protocol, stable point identity and exact evidence; infinite-retention bucket required, no invented peer release. Loopback, pinned influxdb:2.7.11 smoke, tutorial. Four local checks and real-server exact readback/replay PASS.
+5. Webhook: serial HTTP POST, stable Idempotency-Key, 2xx confirmation only, verified TLS/no redirects; receiver must durably deduplicate. Loopback and tutorial. Four local checks PASS. Reuses HTTP transport helpers with InfluxDB.
+Validation: build preflight, cargo fmt --check, scoped all-targets Clippy -D warnings PASS; 24 targeted tests PASS (including four shared SQL transaction tests). Five loopback tutorial probes PASS. Three real-server probes independently observed exactly three unchanged records after reconnect/replay. New dependencies audited: permissive licences, no GPL-family code. One commit per adapter, no engine changes.
 Could not run here:
+- All five unchanged installed_sink_shared_contract tests fail before delivery at kyubi-sink-process/src/conformance.rs:256: UnsafeStorage, filesystem overlay. They remain unchanged and enabled; final targeted run explicitly filtered those five after the full scoped attempt established the blocker.
+- PostgreSQL short/deep normal CLI smoke builds successfully but fails while opening mapping-history on overlay. Other CLI smoke runs are not claimed; their declarations/images validate. Full WAL/outage/replica smoke requires trusted local storage on the reviewer machine.
+- SQL Server real-server pull returned Forbidden for mcr.microsoft.com/mssql/server:2022-CU16-ubuntu-22.04. Simulator handshake, version refusal, replay, missing/lost acknowledgement checks pass.
+- GitHub API read returned Forbidden. Branch push/PR outcome is reported in the setup chat; no merge or main push is authorized.
 
 ## Batch 2 — three more ways in (owner decision 2026-11-13: ten in, ten out)
 Status: WAITING (starts when batch 1 is BUILT; branch `adapters/sql-rest-csv-in`)
@@ -177,3 +182,127 @@ Could not run here:
 - Both enabled installed_shared_source_contract tests fail at the unchanged reference WAL guard in kyubi-source-process/src/conformance/installed.rs:91, Open(UnsafeStorage { filesystem: "overlay", ... }), after their positive installed preflight. Their durable rate/outage/reopen qualification cannot execute here; tests remain enabled.
 - native-http-in normal CLI smoke at short and deep paths fails at the same overlay guard while opening mapping-history, before collection. Full Telegraf CLI smoke (including the real agent case) was not repeated on this unsupported storage; the separate real native Telegraf probe above passes and is not claimed as durable host smoke.
 - Windows/laptop execution still needs the reviewer. No guard was weakened and no PASS is claimed for blocked WAL tests.
+
+## Batch 5 — open-source databases out, as profiles (owner 2026-11-13: open source first, generic first)
+Status: BRIEF
+Branch: `adapters/open-databases-out`, made from `adapters/databases-out` (it needs that
+branch's shared SQL sink and readable rows). Rule 13 is the point of this batch: each of these
+is a profile, a `connectors/<name>` folder of data over the existing generic sink, with no
+new crate. If one cannot be said as data, add the missing choice to the generic sink once and
+say what it was in Result; do not fork it.
+
+| # | Destination | Folder name | Proof available |
+|---|---|---|---|
+| 1 | TimescaleDB (PostgreSQL profile; readable rows in a hypertable) | `native-timescaledb` | official image, exact tag |
+| 2 | MariaDB (MySQL profile) | `native-mariadb` | official image, exact tag |
+| 3 | QuestDB (PostgreSQL wire profile) | `native-questdb` | official image, exact tag |
+| 4 | ClickHouse (HTTP interface) | `native-clickhouse` | official image, exact tag |
+
+Each keeps the sealed evidence and the readable rows exactly as batch 1 does, each row pointing
+back at its evidence; the same record twice gives one row (say how each engine guarantees it,
+and if one cannot, say so plainly and mark that destination "may repeat"). Confirm each
+engine's dialect points from its public documentation and cite them in the profile. Check
+each licence allows our use as a destination we connect to (we ship no part of it) and note
+it in the README. Tutorial per destination ends with one plain query for one point over a time
+range returning rows. Smoke cases need no hand-set variables.
+
+Layout as data (owner 2026-11-13: "we are getting tightly coupled with column names; it
+should be generic"). Today the readable row's columns are one fixed list in the shared sink
+(`COLUMNS` in crates/kyubi-sql-sink/src/readable.rs: source_time_ms, value_i64 ...); only the
+table name is setup data. Change it in this batch, once, in the generic sink, for the five
+merged databases and the four new ones:
+- A layout is a data file: table name, and for each column its name, which neutral field
+  feeds it (source time, observed time, device, point, value, quality, evidence log and
+  position ...), its type and its time unit. The shipped layout reproduces today's columns
+  exactly, so nothing already written changes.
+- A site may select its own layout (its own column names, fewer columns, one value column
+  typed per point, a time column as a timestamp) with no code change. A layout that drops
+  the evidence reference, names a column twice or asks for a field that does not exist is
+  refused with its cause. No column name in Rust outside tests.
+- The same layout file drives the webhook's JSON field names and InfluxDB's field and tag
+  names. Test: the same records through the shipped layout and through a renamed one return
+  the same values to the tutorial query written with each layout's names.
+
+## Batch 5 Result
+1.
+2.
+3.
+4.
+Could not run here:
+
+### Review fixes — Batch 1 (2026-11-13)
+1. Removed incompatible sqlcmd `-h -1` from probe, initialize and observe; retained `-y 0` for untruncated evidence. Observer ignores non-data header rows. Real SQL Server still cannot run here: pinned image pull fails with `Forbidden`; laptop re-run remains required.
+2. Smoke cases now declare their fixture credentials in case-owned `environment` data, separately for loopback and real servers. The existing smoke runner passes that same environment to installation, collector and shared qualification. No real secrets or hand exports are required.
+3. Replaced the five tutorials with adapter-specific Windows PowerShell commands, permissions, query examples, expected values and failure behavior.
+4. Added default declared `readable-evidence-v2` alongside the original evidence shapes. SQL companion tables commit atomically with evidence and use the same log/position primary key. Separate signed, exact unsigned, floating, boolean and text columns retain type; timestamps and quality stay nullable when absent. InfluxDB writes a readable measurement and evidence at source time (observation time only when no device clock exists); webhook includes the same readable JSON plus its evidence identity. No asset, semantic kind, measure, unit or sort is invented: those context fields are absent from delivered raw records. Generic record kind is retained.
+Validation: real PostgreSQL 16.4, MySQL 8.4.3 and InfluxDB 2.7.11 query probes return temperature values 21/22/23 over the declared time range, after duplicate delivery, with exactly three evidence and three readable rows. The webhook loopback query returns the same three typed values once each. New deterministic fixture and query checks are reusable scripts beside the shared tests. Scoped fmt/clippy and 27 tests pass; all five enabled installed sink contract tests still fail only at the unchanged overlay WAL guard. Full host smoke still requires supported WAL storage; Windows execution and real SQL Server confirmation remain for the reviewer. No production engine edits.
+
+### Batch 1 — re-checked 2026-11-13 on the laptop: PASS, merged into main (branch at 8683490)
+Run here: fmt; clippy on the six crates; 32 tests; smoke at both depths for all nine cases with
+no hand-set variable: PostgreSQL, MySQL, SQL Server, InfluxDB and webhook against their
+stand-ins, and real postgres 16.4, mysql 8.4.3, SQL Server 2022-CU16 and influxdb 2.7.11 in
+Docker. Each tutorial's query step followed: one point over a time range returns 21, 22, 23
+once each from every database and from the webhook's JSON, also after the same records are
+delivered twice. No file outside the lane's folders except tools/smoke/run.py (one parameter
+passed on) and Cargo.lock; no engine edits. Containers 4 -> 4, volumes 3 -> 3.
+Fixed by the reviewer on the branch (two lines): the runner did not hand a case's credentials
+to the step that starts the collector; the SQL Server case named its user variable differently
+from the adapter.
+Carried: (1) the records an adapter receives carry no asset, kind, measure, unit or sort, so the
+readable rows have none; that is WANT 2a3a4a. (2) Each database is still a small crate of its
+own (100-150 lines of dialect) over the shared sink, built before rules.md 13; batch 5 turns
+dialects into profiles and these five should follow. (3) One run of the SQL Server stand-in
+case timed out because the feeding `template-source` refused with "Budget" under load; it
+passed three times after. That is the main lane's template, not this adapter; watch for it.
+
+### Coupling audit, 2026-11-13 (owner: "check what is implemented for tight coupling"; rules.md 13)
+Read from the branches, top items verified by the reviewer. These block a merge where marked.
+SQL / REST / CSV in (`adapters/sql-rest-csv-in`): NOT merged until 1-4 are done.
+1. SQL in reads a table that must have columns named `id`, `value`, `source_time_ms`
+   (the SELECT is fixed in each driver's `poll`). A customer's table never looks like that.
+   Table, key column, value column(s), time column and their types are setup data; the query
+   is built from them; no column name in Rust.
+2. SQL in refuses any table whose keys are not 1, 2, 3 ... without a gap. Real tables have
+   gaps. Make "strictly increasing" the rule; "no gaps" a stated policy choice.
+3. The engine is chosen by a `match` on "postgres" / "mysql" / "sqlserver" in native-sql-in:
+   a new engine needs code. An engine is a profile over the generic SQL piece (the same
+   profiles batch 5 introduces for writing).
+4. `native-rest-in` is a second REST / JSON reader beside the profile-driven one on
+   `adapters/business-systems-in`. One generic HTTP JSON reader; this becomes a profile of it
+   (agree the shared crate's name in your Result; the other lane is told the same).
+5. CSV in: extension, delimiter, header row and time format are setup data, not `.csv`, comma,
+   header, Unix milliseconds only.
+6. `kyubi-poll-source` decides what a credential is from the field's name ("username",
+   "token"): declare the purpose in setup.toml.
+Databases out (merged; fix in batch 5 with the layout work): the `{table}_readings` name, the
+InfluxDB measurement names and the webhook's JSON keys are part of the layout file too.
+Plant protocols in (`adapters/plant-protocols-in`), smaller, before merge: the tables of
+Mitsubishi device codes (only D and M today), DNP3 kinds, BACnet object types and the SNMP
+version are data files, so a new device family is a line of data.
+Telegraf in: fine as it is.
+Across branches (do not fix alone; say in Result what you would share): three shared source
+crates repeat one lifecycle (`kyubi-plant-source`, `kyubi-poll-source`, `kyubi-push-source`).
+
+## Laptop re-check 2026-11-13 evening, `adapters/telegraf-in` a400d9d merged onto main 03eedab: NOT merged
+Passes: no engine edits; format, lint, the three crates' tests and the guard (after fix 2 below).
+Fails: every smoke case (`native-telegraf-in`, `native-telegraf-in-server`, `native-http-in`,
+short and deep) ends "deadline elapsed". Each one starts, seals values, then the shared outage
+step stops the sender and waits for a gap that never comes: a listener cannot see that its
+sender died. The smoke run was never run in the cloud, so this is its first run.
+Fix on the branch, then say so in Batch 4 Result (I re-check when the branch moves):
+1. Silence is loss, as data. The shared listener (`kyubi-push-source`) reports loss to the host
+   once when a source that has delivered goes quiet for longer than an expected interval, and
+   the host does the rest (one gap per point, "still down", "recovered" on the next delivery).
+   The interval is a setup field with a default from policy.toml, not a number in Rust; a
+   sender that only posts on change can switch it off, and then says so in `status`. Smoke
+   cases set it short. No change to the smoke runner or the shared suite.
+2. Main changed under you (task 022): package files are read at run time. In
+   `kyubi-push-source` `Documents`, read policy, setup, versions and rating through
+   `kyubi_source_process::data::toml("<file>.toml", <compiled default>)` as
+   `crates/template-source` now does, instead of `toml::from_str`. Merge origin/main first
+   (two conflicts: Cargo.lock, take main's and let cargo update it; this file, keep both).
+3. Tutorial: add what a person sees when the sender goes quiet.
+
+### Batch 4 Result — caught up (2026-11-13 evening)
+Merged origin/main 6de865c into adapters/telegraf-in; kept both lane texts and main's smoke runner. BUILT, caught up. Shared Documents now uses the standard pinned runtime TOML API for setup, policy, versions and rating. The shared listener reports Silence loss once after a delivered source exceeds its setup expected_interval_ms; the default is policy data. It stays down until a new delivery and does not infer startup loss or interrupt StopIntake drain. Zero disables detection for send-on-change sources; authenticated GET /status explicitly reports disabled. All three smoke cases select 500 ms; both tutorials and READMEs explain gap, still-down and recovery.
+Validation: architecture guard PASS; format and all-target clippy -D warnings PASS; 10 parser/process tests PASS, including actual HTTP checks of no startup loss, one silence loss, persistent down, recovery and disabled status for both adapters. Both enabled installed-source tests fail only at the unchanged overlay UnsafeStorage WAL guard. Short/deep host smoke attempted for both loopback cases and the real Telegraf case (Docker enabled); all stop at the same mapping-history overlay guard before collection, so durable host outage/recovery is not claimed here. No engine edits, smoke runner edits, or storage override.

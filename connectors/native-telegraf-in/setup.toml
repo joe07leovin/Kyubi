@@ -38,3 +38,15 @@ help = "JSON array of measurement, tags and field objects; unselected fields are
 required = true
 max_bytes = 8192
 default = "[{\"measurement\":\"cpu\",\"tags\":{\"host\":\"fixture\"},\"field\":\"temperature\"}]"
+
+[[fields]]
+id = "expected_interval_ms"
+label = "Expected delivery interval"
+help = "Silence after delivery reports one loss; 0 disables detection for send-on-change sources. GET /status reports disabled. Default comes from policy.toml."
+required = true
+max_bytes = 20
+[fields.kind]
+type = "unsigned"
+min = 0
+max = 9223372036854775807
+unit = "ms"

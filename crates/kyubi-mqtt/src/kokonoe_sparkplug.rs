@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 
 use crate::kokonoe_payload::{
-    Latest, MappingVersion, Origin, cause_name, is_valid_json, quality_name, replaces_latest, worst,
+    Latest, MappingVersion, Origin, cause_name, is_valid_json, replaces_latest, worst,
 };
 use crate::kokonoe_topic::PointPath;
 use kyubi_context::mapping::UnitOfMeasure;
@@ -378,7 +378,7 @@ pub enum PropertyValue {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Property {
     /// The key.
-    pub key: &'static str,
+    pub key: String,
     /// The value.
     pub value: PropertyValue,
 }
@@ -432,6 +432,7 @@ struct Current {
 /// the log), what it has seen, and the message `seq`.
 #[derive(Debug, Clone)]
 pub struct SparkplugFace {
+    layout: crate::layout::Layout,
     log: LogId,
     map: SparkplugMap,
     mapping_version: Option<MappingVersion>,
@@ -448,6 +449,7 @@ impl SparkplugFace {
     /// A face of `log` through `map`, named by bundle `mapping_version`.
     pub fn new(log: LogId, map: SparkplugMap, mapping_version: Option<MappingVersion>) -> Self {
         Self {
+            layout: crate::layout::Layout::default(),
             log,
             map,
             mapping_version,
@@ -457,6 +459,11 @@ impl SparkplugFace {
         }
     }
 
+    /// Use the same validated property and quality layout as the publication package.
+    pub fn with_layout(mut self, layout: crate::layout::Layout) -> Self {
+        self.layout = layout;
+        self
+    }
     /// The map.
     pub fn map(&self) -> &SparkplugMap {
         &self.map
@@ -593,7 +600,7 @@ impl SparkplugFace {
                         None,
                         &record_ref,
                         Origin::Live,
-                        Some(("gapCause", cause_name(g.cause).to_owned())),
+                        Some(("gap_cause", cause_name(g.cause).to_owned())),
                     ),
                 };
                 (g.channel, metric, g.detected_at)
@@ -628,7 +635,7 @@ impl SparkplugFace {
             .source_quality
             .map_or(QualityClass::Uncertain, |q| q.class);
         let extra = match &r.late {
-            Some(LateDelivery::Backfill { gap }) => Some(("gapRecord", gap.to_string())),
+            Some(LateDelivery::Backfill { gap }) => Some(("gap_record", gap.to_string())),
             _ => None,
         };
         Metric {
@@ -660,27 +667,39 @@ impl SparkplugFace {
     ) -> Vec<Property> {
         let mut props = vec![
             prop(
-                "quality",
-                PropertyValue::String(Some(quality_name(quality).to_owned())),
+                self.layout.key("quality"),
+                PropertyValue::String(Some(self.layout.quality.word(quality).to_owned())),
             ),
-            prop("status", PropertyValue::UInt64(status.map(u64::from))),
-            prop("unit", PropertyValue::String(def.unit.clone())),
             prop(
-                "recordRef",
+                self.layout.key("status"),
+                PropertyValue::UInt64(status.map(u64::from)),
+            ),
+            prop(
+                self.layout.key("unit"),
+                PropertyValue::String(def.unit.clone()),
+            ),
+            prop(
+                self.layout.key("record_ref"),
                 PropertyValue::String(Some(record_ref.to_string())),
             ),
-            prop("seq", PropertyValue::UInt64(Some(record_ref.seq.get()))),
             prop(
-                "mappingVersion",
+                self.layout.key("seq"),
+                PropertyValue::UInt64(Some(record_ref.seq.get())),
+            ),
+            prop(
+                self.layout.key("mapping_version"),
                 PropertyValue::UInt32(self.mapping_version.map(MappingVersion::get)),
             ),
             prop(
-                "source",
+                self.layout.key("source"),
                 PropertyValue::String(Some(origin.as_str().to_owned())),
             ),
         ];
         if let Some((key, value)) = extra {
-            props.push(prop(key, PropertyValue::String(Some(value))));
+            props.push(prop(
+                self.layout.key(key),
+                PropertyValue::String(Some(value)),
+            ));
         }
         props
     }
@@ -694,10 +713,16 @@ impl SparkplugFace {
             is_historical: false,
             value: None,
             properties: vec![
-                prop("quality", PropertyValue::String(Some("bad".to_owned()))),
-                prop("unit", PropertyValue::String(def.unit.clone())),
                 prop(
-                    "mappingVersion",
+                    self.layout.key("quality"),
+                    PropertyValue::String(Some(self.layout.quality.bad.clone())),
+                ),
+                prop(
+                    self.layout.key("unit"),
+                    PropertyValue::String(def.unit.clone()),
+                ),
+                prop(
+                    self.layout.key("mapping_version"),
                     PropertyValue::UInt32(self.mapping_version.map(MappingVersion::get)),
                 ),
             ],
@@ -705,8 +730,11 @@ impl SparkplugFace {
     }
 }
 
-fn prop(key: &'static str, value: PropertyValue) -> Property {
-    Property { key, value }
+fn prop(key: impl Into<String>, value: PropertyValue) -> Property {
+    Property {
+        key: key.into(),
+        value,
+    }
 }
 
 fn bd_seq_metric(bd_seq: BdSeq) -> Metric {

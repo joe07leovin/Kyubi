@@ -79,3 +79,5 @@ offered batch. The source contract has no "sealed through" acknowledgement, so
 next-Read handoff cannot prove WAL sealing or exactly-once delivery. Supported
 WAL storage is still required; its guard remains unchanged. Limits and full
 format details are in the [connector README](../../connectors/native-http-in/README.md).
+
+After the first delivered batch, silence longer than `expected_interval_ms` reports one loss. The host shows a gap per selected point, still down while quiet, and recovered on the next delivery. The default comes from `policy.toml`. Send-on-change sources can set `expected_interval_ms = "0"`; authenticated `GET /status` then reports `silence_detection: disabled`. No loss is inferred before the first delivery.

@@ -107,6 +107,33 @@ def probe(name,binary=None):
             assert pending.result()[0]==204
             # Close is cancellation, never a delivery acknowledgement.
             assert source.call(dict(kind='close'))['kind']=='closed'
+            source.stop()
+            settings['values']['expected_interval_ms']='100'
+            source=open_source()
+            time.sleep(.15)
+            assert not source.call(dict(kind='read',limit=1))['events'], 'silence before first delivery is not loss'
+            pending=pool.submit(post,fixture['valid_batch'].encode())
+            take(fixture['accepted']);source.call(dict(kind='read',limit=1));assert pending.result()[0]==204
+            time.sleep(.15)
+            lost=source.call(dict(kind='read',limit=1))
+            assert [e['kind'] for e in lost['events']]==['loss'] and lost['link']=='down', lost
+            assert not source.call(dict(kind='read',limit=1))['events'], 'silence must report once'
+            pending=pool.submit(post,fixture['valid_batch'].encode())
+            take(fixture['accepted']);recovered=source.call(dict(kind='read',limit=1));assert pending.result()[0]==204
+            assert recovered['link']=='up', recovered
+            source.stop()
+            settings['values']['expected_interval_ms']='0'
+            source=open_source()
+            connection=HTTPConnection('127.0.0.1',port,timeout=3)
+            connection.request('GET',policy['status_path'],headers={'Authorization':fixture['auth_scheme']+' fixture-token'})
+            response=connection.getresponse()
+            assert response.status==200 and json.loads(response.read())['silence_detection']=='disabled'
+            connection.close()
+            pending=pool.submit(post,fixture['valid_batch'].encode())
+            take(fixture['accepted']);source.call(dict(kind='read',limit=1));assert pending.result()[0]==204
+            time.sleep(.15)
+            assert not source.call(dict(kind='read',limit=1))['events']
+            assert source.call(dict(kind='close'))['kind']=='closed'
             print('PASS: bounded/authenticated HTTP, partial refusal, next-Read confirmation, exact crash replay and drain')
         finally:
             if source is not None:source.stop()

@@ -16,3 +16,6 @@ poll_ms = 100
 json_depth = 64
 paths = ["/write", "/api/v2/write"]
 auth_schemes = ["Token", "Bearer"]
+
+expected_interval_ms = 30000
+status_path = "/status"

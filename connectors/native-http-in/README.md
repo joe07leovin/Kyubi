@@ -54,3 +54,5 @@ exact crash replay and drain. Installed qualification uses the unchanged shared
 `install_native`/`qualify_cases` path. No real external server is required.
 
 See [the tutorial](../../docs/tutorials/adapter-native-http-in.md).
+
+After the first delivered batch, silence longer than `expected_interval_ms` reports one loss. The host shows a gap per selected point, still down while quiet, and recovered on the next delivery. The default comes from `policy.toml`. Send-on-change sources can set `expected_interval_ms = "0"`; authenticated `GET /status` then reports `silence_detection: disabled`. No loss is inferred before the first delivery.

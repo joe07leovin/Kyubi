@@ -84,6 +84,7 @@ pub(crate) fn run(
         .iter()
         .map(|tag| {
             Ok(BrowseVariable {
+                names: None,
                 node: tag.id.clone(),
                 name: tag.name.clone(),
                 display_name: tag.name.clone(),

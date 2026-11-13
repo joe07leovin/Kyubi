@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kyubi · Header</title>
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=Caveat:wght@500&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<header style="width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-family: Roboto, system-ui, sans-serif; color: #15171A">
+  <label for="site" style="position: absolute; left: -9999px">Site</label>
+  <select id="site" style="min-height: 40px; border: 1px solid #E4E4DF; border-radius: 21px; padding: 0 16px; font: 500 14.5px Roboto, system-ui, sans-serif; background: #FFFFFF; color: #15171A"><option>{{site}}</option><option>Site B · Formulation (buffering)</option><option>Site C · Fill and finish</option><option>Site D · Warehouse</option></select>
+  <a href="FirstRun.dc.html" style="min-height: 40px; padding: 0 16px; border-radius: 21px; border: 1px dashed #D3D3CD; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; color: #15171A; font-size: 14px">+ New site</a>
+  <span style="flex: 1"></span>
+  <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #5C6066"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8.5" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg> r31 signed</span>
+  <sc-if value="{{show}}" hint-placeholder-val="{{ true }}">
+    <div style="flex-basis: 100%; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 16px 16px; border-radius: 14px; background: #EEF1F9; border: 1px solid #D8DEF0">
+      <span style="width: 34px; height: 34px; border-radius: 50%; background: #1F3A8A; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; flex: none"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 14h6M7.5 16.5h5"/><path d="M10 2.5a5 5 0 0 0-3 9c.6.5 1 1.2 1 2V14h4v-.5c0-.8.4-1.5 1-2a5 5 0 0 0-3-9z"/></svg></span>
+      <span style="flex: 1 1 360px; font-size: 15px; line-height: 1.5; color: #15171A">{{guide}}</span>
+      <span style="display: flex; gap: 8px"><sc-if value="{{hasNext}}" hint-placeholder-val="{{ true }}"><a href="{{nextHref}}" style="min-height: 40px; padding: 0 16px; border-radius: 19px; background: #1F3A8A; color: #FFFFFF; display: inline-flex; align-items: center; text-decoration: none; font-size: 14px">{{next}}</a></sc-if><button onClick="{{hide}}" style="min-height: 40px; padding: 0 16px; border-radius: 19px; border: 1px solid #C6CFEA; background: #FFFFFF; color: #1F3A8A; font: 14px Roboto, system-ui, sans-serif; cursor: pointer">Got it</button></span>
+    </div>
+  </sc-if>
+</header>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"guide":{"editor":"text","default":"This is your site at a glance."},"next":{"editor":"text","default":""},"nexthref":{"editor":"text","default":""},"site":{"editor":"text","default":"Site A · Packaging"},"$preview":{"width":1100,"height":120}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { hidden: false }; }
+  renderVals() { const g = this.props.guide ?? ''; const n = this.props.next ?? '';
+    return { site: this.props.site ?? 'Site A · Packaging', show: !!g && !this.state.hidden, guide: g, next: n, hasNext: !!n, nextHref: this.props.nexthref ?? '#', hide: () => this.setState({ hidden: true }) }; }
+}
+</script>
+</body>
+</html>

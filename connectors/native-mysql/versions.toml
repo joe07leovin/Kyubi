@@ -1,0 +1,10 @@
+[[speaks]]
+label = "MySQL server"
+minimum = "8.4"
+maximum = "8.4.99"
+[[serves]]
+level = "mysql-8.4"
+shape = "readable-evidence-v2"
+[[serves]]
+level = "mysql-8.4"
+shape = "sealed-sql-row-v1"

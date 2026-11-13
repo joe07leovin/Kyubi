@@ -1,0 +1,11 @@
+[columns]
+address = 0
+name = 1
+data_type = 2
+unit = 3
+[limits]
+document_bytes = 1048576
+rows = 100000
+xml_depth = 64
+xml_nodes = 100000
+runtime_threads = 2

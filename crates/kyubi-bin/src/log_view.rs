@@ -79,8 +79,17 @@ pub fn read(config: &Path, args: &ReadArgs) -> anyhow::Result<()> {
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     if !args.json && !history && args.log.is_none() {
-        for (owner, peers) in crate::operations::peer_versions(config, settings.runtime.operations_max_bytes.get()) {
-            for peer in peers { writeln!(out,"Peer {owner} | {}: {} (cached, not sealed history)",peer.label,peer.version.as_deref().unwrap_or("not announced"))?; }
+        for (owner, peers) in
+            crate::operations::peer_versions(config, settings.runtime.operations_max_bytes.get())
+        {
+            for peer in peers {
+                writeln!(
+                    out,
+                    "Peer {owner} | {}: {} (cached, not sealed history)",
+                    peer.label,
+                    peer.version.as_deref().unwrap_or("not announced")
+                )?;
+            }
         }
     }
     let shown = match show_with_policy(
@@ -272,6 +281,8 @@ fn broken_pipe(error: &anyhow::Error) -> bool {
 /// The names of channels: from the stored mapping where there is one, else the PLC's own.
 #[derive(Debug, Default)]
 pub struct Names {
+    quality: Option<kyubi_core::presentation::QualityWords>,
+    quality_error: Option<String>,
     /// `(device, address)` to the resolved context path and the unit, from the stored mapping.
     mapped: HashMap<(String, String), (String, Option<String>)>,
     /// The configured channels by identity, so a gap can be named.
@@ -279,14 +290,21 @@ pub struct Names {
 }
 
 impl Names {
-    /// The configured channels and the stored mapping. Whatever cannot be read is left out, with a
-    /// line on standard error: a view of the log is still useful with the PLC's own names.
+    /// Capture configured labels without silently replacing rejected package data.
+    /// An absent workspace keeps the standalone, default-labelled log reader usable.
     pub fn load(config: &Path) -> Self {
         let channels = match crate::workspace::load(config) {
             Ok(channels) => channels,
             Err(e) => {
                 eprintln!("kyubi: no names from {}: {e:#}", config.display());
-                return Self::default();
+                return if config.try_exists().unwrap_or(true) {
+                    Self {
+                        quality_error: Some(format!("{e:#}")),
+                        ..Self::default()
+                    }
+                } else {
+                    Self::default()
+                };
             }
         };
         Self::from_channels(config, &channels)
@@ -299,9 +317,31 @@ impl Names {
             .clone()
             .unwrap_or_else(|| crate::workspace::sources(channels));
         let mut names = Self {
+            quality: None,
+            quality_error: None,
             mapped: HashMap::new(),
             channels: configured.iter().map(|c| (c.id(), c.clone())).collect(),
         };
+        let quality = (|| -> anyhow::Result<kyubi_core::presentation::QualityWords> {
+            let policy = crate::settings::effective(config)?;
+            let document = kyubi_config::installed_sources::selected_document(
+                &crate::state::dir(config),
+                &channels.installed,
+                policy.packages,
+                "quality-words.toml",
+            )
+            .map_err(anyhow::Error::msg)?;
+            let words = match document {
+                Some(text) => toml::from_str(&text)?,
+                None => kyubi_core::presentation::QualityWords::default(),
+            };
+            words.validate().map_err(anyhow::Error::msg)?;
+            Ok(words)
+        })();
+        match quality {
+            Ok(words) => names.quality = Some(words),
+            Err(e) => names.quality_error = Some(format!("{e:#}")),
+        }
         if let Err(e) = names.load_mapping(config, channels, &configured) {
             eprintln!("kyubi: showing original source names: {e:#}");
         }
@@ -732,6 +772,9 @@ fn show_with_policy(
     out: &mut dyn Write,
     policy: InspectionPolicy,
 ) -> anyhow::Result<Shown> {
+    if let Some(error) = &names.quality_error {
+        anyhow::bail!("{error}");
+    }
     let (lines, shown) = collect_with_policy(reader, names, selection, now, policy)?;
     let width = lines
         .iter()
@@ -740,7 +783,16 @@ fn show_with_policy(
         .unwrap_or(0)
         .min(policy.read_name_width.get());
     for line in &lines {
-        write_line(out, line, width, json)?;
+        write_line_with_words(
+            out,
+            line,
+            width,
+            json,
+            names
+                .quality
+                .as_ref()
+                .unwrap_or(&kyubi_core::presentation::QualityWords::default()),
+        )?;
     }
     out.flush()?;
     Ok(shown)
@@ -756,6 +808,9 @@ fn follow_with_policy(
     out: &mut dyn Write,
     formatting: (usize, InspectionPolicy),
 ) -> anyhow::Result<Option<SeqId>> {
+    if let Some(error) = &names.quality_error {
+        anyhow::bail!("{error}");
+    }
     let (name_width, policy) = formatting;
     let mut seen = after;
     let mut batch = Vec::new();
@@ -774,7 +829,16 @@ fn follow_with_policy(
         },
     )?;
     for line in &batch {
-        write_line(out, line, name_width, json)?;
+        write_line_with_words(
+            out,
+            line,
+            name_width,
+            json,
+            names
+                .quality
+                .as_ref()
+                .unwrap_or(&kyubi_core::presentation::QualityWords::default()),
+        )?;
     }
     out.flush()?;
     Ok(seen)
@@ -877,9 +941,15 @@ fn read_failure(error: kyubi_core::ReadError) -> anyhow::Error {
     anyhow!("the log cannot be read: {error}")
 }
 
-fn write_line(out: &mut dyn Write, line: &Line, width: usize, json: bool) -> anyhow::Result<()> {
+fn write_line_with_words(
+    out: &mut dyn Write,
+    line: &Line,
+    width: usize,
+    json: bool,
+    words: &kyubi_core::presentation::QualityWords,
+) -> anyhow::Result<()> {
     if json {
-        writeln!(out, "{}", json_of(line))?;
+        writeln!(out, "{}", json_of_with_words(line, words))?;
         return Ok(());
     }
     let time = line.time.map_or_else(|| " ".repeat(23), time_text);
@@ -898,9 +968,9 @@ fn write_line(out: &mut dyn Write, line: &Line, width: usize, json: bool) -> any
                 || "no quality".to_owned(),
                 |(class, native)| match native {
                     Some(code) if class != QualityClass::Good => {
-                        format!("{} (0x{code:08x})", quality_word(class))
+                        format!("{} (0x{code:08x})", words.word(class))
                     }
-                    _ => quality_word(class).to_owned(),
+                    _ => words.word(class).to_owned(),
                 },
             );
             let tone = match quality.map(|q| q.0) {
@@ -945,7 +1015,10 @@ fn write_line(out: &mut dyn Write, line: &Line, width: usize, json: bool) -> any
     Ok(())
 }
 
-fn json_of(line: &Line) -> serde_json::Value {
+fn json_of_with_words(
+    line: &Line,
+    words: &kyubi_core::presentation::QualityWords,
+) -> serde_json::Value {
     let mut object = serde_json::json!({ "record": line.id.get() });
     let fields = object.as_object_mut();
     let Some(fields) = fields else {
@@ -973,7 +1046,7 @@ fn json_of(line: &Line) -> serde_json::Value {
             );
             match quality {
                 Some((class, native)) => {
-                    fields.insert("quality".to_owned(), quality_word(*class).into());
+                    fields.insert("quality".to_owned(), words.word(*class).into());
                     fields.insert(
                         "quality_code".to_owned(),
                         native.map_or(serde_json::Value::Null, Into::into),
@@ -1002,14 +1075,6 @@ fn json_of(line: &Line) -> serde_json::Value {
         }
     }
     object
-}
-
-fn quality_word(class: QualityClass) -> &'static str {
-    match class {
-        QualityClass::Good => "good",
-        QualityClass::Uncertain => "uncertain",
-        QualityClass::Bad => "bad",
-    }
 }
 
 fn cause_word(cause: GapCause) -> &'static str {
@@ -1197,6 +1262,53 @@ mod tests {
         String::from_utf8(out).unwrap()
     }
 
+    #[test]
+    fn rejected_workspace_labels_cannot_fall_back_to_shipped_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("channels.toml");
+        std::fs::write(&config, "not valid = [").unwrap();
+        let names = Names::load(&config);
+        let reader = log(&dir.path().join("log"));
+        let mut output = Vec::new();
+        assert!(
+            show(
+                &reader,
+                &names,
+                &Selection::default(),
+                TimestampMs::new(0),
+                true,
+                &mut output
+            )
+            .is_err()
+        );
+        assert!(output.is_empty());
+        assert!(
+            Names::load(&dir.path().join("absent.toml"))
+                .quality_error
+                .is_none()
+        );
+    }
+    #[test]
+    fn injected_quality_words_reach_human_and_json_readers() {
+        let envelope = Envelope::seal(
+            SeqId::new(1).unwrap(),
+            kyubi_core::Hash32::from_bytes([0; 32]),
+            reading("Point", 1.0, 1, Some(QualityClass::Good)),
+        );
+        let line = Line::of(
+            &envelope,
+            &Names::default(),
+            kyubi_core::configuration::InspectionPolicy::default(),
+        );
+        let words = kyubi_core::presentation::QualityWords {
+            good: "valid".into(),
+            ..Default::default()
+        };
+        assert_eq!(json_of_with_words(&line, &words)["quality"], "valid");
+        let mut output = Vec::new();
+        write_line_with_words(&mut output, &line, 10, false, &words).unwrap();
+        assert!(String::from_utf8(output).unwrap().contains("[valid]"));
+    }
     #[test]
     fn last_n_shows_the_newest_with_value_quality_and_the_exact_source_address() {
         let dir = tempfile::tempdir().unwrap();

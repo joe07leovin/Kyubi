@@ -30,6 +30,11 @@ reading the value back.
   acks=all, per-key order, manifest in-flight window) and Kokonoe MQTT JSON/Sparkplug; one
   position per destination, resumed after restart and package upgrade; no publishing protocol
   in the engine (real TLS/SASL brokers not yet exercised)
+- Database and webhook destinations (merged 2026-11-13): PostgreSQL, MySQL, SQL Server,
+  InfluxDB and an HTTP webhook, each proven against a real server in Docker (webhook against a
+  stand-in). Every record is kept as sealed evidence and as a readable row (time, point, typed
+  value, quality) pointing back at its evidence; one point over a time range is one plain
+  query; the same record twice gives one row. The rows carry no asset, kind or unit yet (2a3a4a)
 - Context schema as data (kyubi-context): levels, roles, columns, checks, workbook, egress rows
   and Kokonoe topics come from schema packs (isa95, isa88, isa51, isa95+isa88; a company schema is
   one more file, zero engine edits); no pack = raw-address paths; isa95 output byte-identical
@@ -79,6 +84,21 @@ reading the value back.
 - Sort of a signal: reading, setpoint, state or alarm is its own field, found only from a whole
   revealing word in the name (SP, PV, ALM ...) and left unsure otherwise; the bench scores it on
   its own
+- Names from where they already exist: reader packages open PLC project and symbol files
+  (PLCopen XML, Rockwell L5X, Omron CX-Programmer symbol export; each a data profile over one
+  shared reader) from a file handed to the CLI or a watched folder; the file is kept as
+  evidence by hash and never written; every name is a proposal showing its source; two sources
+  that disagree are shown side by side; a changed name is a new proposal, a vanished one is
+  flagged; a controller that holds names returns them when it lists points. UTF-8 files only;
+  no real vendor export read yet
+- Names a customer can change are data: MQTT / Sparkplug topic roots, reserved segments and
+  payload keys (a layout file chosen in setup), command and result topics, quality words (one
+  table), Parquet columns, mapping column names and the evidence limits (schema pack), and every
+  package's setup, profile and delivery files. Shipped defaults are unchanged; a replacement
+  travels in a reviewed package, pinned by hash, takes effect with no rebuild, and a malformed
+  or altered one is refused with its cause. No vendor is named in the CLI or terminal screens
+  (a business package declares its own labels and entry points); the guard covers every shared
+  crate and fails on a vendor or layout name. A replacement's hash is still written by hand
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
@@ -137,6 +157,31 @@ reading the value back.
     never replacing it; smoke cases pin exact simulator and broker image tags (no `latest`).
     Needed before adapters are built in batches (side lanes: adapters only, five per batch,
     merged only when all five pass the suite and the smoke run)
+2a3a6a. Generic readers and vendor profiles; what happens when the far side retires a version
+    (decided 2026-11-13). (1) Generic first: a vendor's system is a profile, data only, over
+    a generic reader for its family (REST / JSON, OData, SQL, files, line protocol): service
+    path, entities, keys, paging style, login style, field table and the public page each
+    fact comes from. Code is written only where a family truly differs, once, in the generic
+    reader. A new vendor, or a vendor's new version, is a new profile, added beside the old
+    one, with no code change; the shared suite runs against every profile. (2) Retired
+    versions: a profile states for each far-side version it speaks whether the vendor has
+    announced its end, with the date and the page; `status` shows "this site uses a version
+    its vendor is retiring" from that day, long before anything breaks. When the far side
+    finally refuses, the failure is plain (which version, retired when, which profile
+    replaces it), reading stops without inventing or dropping records, and the position is
+    kept so the replacement profile carries on from there. Moving a site to the new profile
+    is a bundle change (2a3a4c): rehearsed against that site, promoted, undone in one step.
+    Profile updates reach sites the same way
+2a3a6c. Names a customer can change leave the code (decided 2026-11-13 after an audit; built
+    next, before 2a3a3d): on main, MQTT / Sparkplug topic roots and payload key names, Parquet
+    export columns, command topics, quality words (three copies) and the mapping file's column
+    names are fixed in Rust; openMAINT is named in the CLI and the terminal screens; every
+    package compiles its profiles in, so a profile cannot change without a rebuild. All of
+    these become data with shipped defaults equal to today's; a site's replacement goes
+    through review and is digest pinned; the adapter-agnostic guard covers every shared crate
+    and fails on a vendor name or a fixed layout name. The adapter lanes carry the same audit
+    (database columns and table names, SQL in column names, message header and field names,
+    one HTTP JSON reader, openMAINT and OData as profiles)
 2a3a6b. Business starter template (decided 2026-11-13; built next after the dictionary task,
     ahead of 2a3a3c, because the business adapter batch waits on it): a third template beside
     source and sink for systems that hold records, not signals (CMMS, ERP). The core gains only
@@ -195,6 +240,35 @@ reading the value back.
     before it is sealed; after a restart a record already sealed is not sealed twice. The
     interim lane rule ("never skip, repeating is allowed") is then retired and the side-lane
     sources are moved to it
+2a3a3e. Finding devices on the plant network (decided 2026-11-13; the design's "New PLC ·
+    looks like Line 2 · Connect" has nothing behind it today: Kyubi can list the points inside
+    a device once it is given the address, it cannot find the device). Safe for a plant
+    network, in this order: (1) no traffic: addresses from files the site already has (an
+    asset list, a switch or DHCP export, the PLC project files of 2a3a3c); (2) listening
+    only: announcements devices already send; (3) asking, only on a range and at a pace a
+    person approved and signed, one gentle read-only question per address, never a port
+    sweep, every question logged, stopped at once from the screen. How to ask is declared by
+    each reader package as a capability (the engine knows no protocol, rules.md 8 and 13); a
+    package without it finds nothing. Whatever is found is a proposal showing how it was
+    found: address, what answered, the reader that fits and why, and the device it resembles
+    among those already confirmed. Nothing connects until a person says so. A simulator
+    network in the smoke run proves each step; an old or fragile device that must never be
+    asked can be listed and is skipped
+2a3a3f. Finding files, and asking for what is missing (decided 2026-11-13). (1) A person
+    points Kyubi at places, never the whole network: an engineering share, a backup server, a
+    folder; read-only, logins by reference. Kyubi walks them within a stated budget and says
+    what it found: each reader package declares how to recognise its own files (not by
+    extension alone), so the answer is "14 PLC projects, 3 screen projects, 2 alarm lists, 6
+    files no reader knows", each tied to the device it belongs to where that can be told.
+    Files are kept as evidence by hash and watched for change (2a3a3c). (2) What is still
+    missing is a list, in plain words, per device: no names at all, names without units, a
+    machine of no known kind, a file type no reader knows. Each line says what would fill it
+    and who usually holds it (the machine builder, the integrator, maintenance). (3) A person
+    answers a line by pointing at a file or folder, typing it, or saying it to Ask (item 6);
+    or marks it "does not exist", and then Kyubi proposes from similar confirmed devices and
+    asks for a yes or a correction one point at a time. An unknown file type becomes a
+    request for a reader, counted, so the next reader built is the one most plants need.
+    Nothing on this list is ever filled silently
 2a3a4. Context edition and the lock: one context edition = schema + naming + dictionary
     under one hash (decided 2026-11-11). Edition 1 fixed from the gap list and reviewed by our OT
     engineer; one shared edition line, each site pins an edition and hash, promotion moves the
@@ -219,7 +293,9 @@ reading the value back.
     left empty, never guessed. When the context changes the tables follow: a change is a new
     row with its edition and time, the old one is closed, never overwritten, so a past reading
     is still explained by the context of its day. Broker ways out carry the same as a retained
-    context message per asset. Part of the shared sink suite; no vendor name in shared code
+    context message per asset. Part of the shared sink suite; no vendor name in shared code.
+    Table and column names are a layout, data the site can replace, never fixed in code
+    (decided 2026-11-13; the readable rows get this first, in the open-databases batch)
 2a3a4a2. Batches as context (decided 2026-11-13): a batch (product, recipe, steps, material
     lots, start and end, who signed) arrives as business records from wherever it lives (Tulip,
     an ERP, the PLC). Kyubi ties it to the asset it ran on and to its time window, as a proposal
@@ -262,8 +338,33 @@ reading the value back.
     user's face (ADR 0040): people say a sentence and approve; Kyubi keeps the history. A team
     that uses Git can connect a repository: bundles are written to it, and a change arriving
     from it enters as a proposal with the same rehearsal and signature, never as a live edit.
-    No YAML, pipeline or script is asked of the user. Built after 2a3a4 for context and
-    settings; rules join with 2b
+    No YAML, pipeline or script is asked of the user. (6) Conflicts, one rule everywhere: no
+    silent winner. Every change is made against a named bundle; if the bundle moved meanwhile
+    (a second person, head office, Git), the change is not applied: it is shown beside what
+    changed underneath, in plain words, rehearsed again on the new base, and a person signs
+    which stands, both, or neither. Changes that touch different things go through without
+    asking. The decision is sealed and kept as evidence, so the same conflict is not asked
+    twice. Built after 2a3a4 for context and settings; rules join with 2b
+2a3a4d. Starter recipes for a new site (decided 2026-11-13: "recipe is the best, we involve
+    devops as well"): a site with nothing gets a working setup without Kyubi shipping anyone
+    else's software. A recipe is data: one open-source program (a broker, a database, charts,
+    openMAINT), its exact version from its official source, its settings, a health check and
+    the Kyubi adapter that connects to it. The customer approves; Kyubi installs it from the
+    official source, connects the adapter and watches its health; `status` shows it as "not
+    ours, you own it". Recipes are the same pinned versions the smoke run already starts, so
+    each one is tested on every run. They travel in the site bundle (2a3a4c): tried on a copy,
+    promoted with a signature, undone in one step, offered to many sites; an upgrade is a new
+    recipe version through the same path, with the program's data kept. Heavy programs go on a
+    second box, never beside the log. Open source only, each licence checked before a recipe
+    ships; no commercial program; secrets created at install are references, never in the
+    recipe or the bundle. Open source first (owner 2026-11-13): unlike a commercial system,
+    an open one can be run on our own machine, so its adapter is really proven, not built
+    from documentation. Candidates, licence and current terms checked before each ships:
+    brokers Mosquitto, NATS, RabbitMQ; databases PostgreSQL / TimescaleDB, InfluxDB OSS,
+    QuestDB, ClickHouse; charts Grafana (with a starter dashboard over the readable rows and
+    the context tables, 2a3a4a), Apache Superset; collecting Telegraf, Node-RED; maintenance
+    openMAINT; business ERPNext, Odoo Community; operator screens FUXA. ERPNext and Odoo
+    also join the business adapters (2a3a6b), proven against a real local server
 2a3a5. Context: pilot loop with our OT engineers (runs alongside on their calendar and blocks
     nothing; decided 2026-11-12), each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
@@ -342,6 +443,13 @@ reading the value back.
    in a request at one small door; it then takes the same path as any other write (signed
    policy or two signers, expiry, readback, every step sealed). An agent's policy is signed
    only after its rehearsal (2b) over sealed history; an agent never signs or approves
+   Spreadsheets into tickets (decided 2026-11-13): a plant that runs maintenance from Excel
+   gets a real system filled from the files it has. Kyubi reads the sheet through the tested
+   field mapping (2a3a6b), shows a rehearsal (so many assets and work orders would be created,
+   these rows are unclear), and after approval writes them to openMAINT (first) through the
+   gateway, each one read back; the same sheet twice creates nothing twice; an unclear row is
+   left for a person, never guessed. With the recipes (2a3a4d) a site goes from spreadsheets
+   to a running maintenance system
 5. Edge/cloud split: Nexo, sites, outbound-only mTLS link with per-collector keys, verified
    cloud replica, segment archive (S3/Blob/GCS, immutable, customer keys), cloud egress adapters
 6. Ask: separate Python service behind one API. Reads schema, tags, samples, signed names and
@@ -357,13 +465,18 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
 - In, devices: OPC UA ✅ · Modbus TCP ✅ (PLC4X) · Siemens S7 (PLC4X driver) ·
   EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
-- In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT (item 3)
-- Out: MQTT JSON ✅ · Sparkplug B ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
+- In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT · ERPNext · Odoo (item 3)
+- Out: MQTT JSON ✅ · Sparkplug B ✅ · PostgreSQL ✅ · MySQL ✅ · SQL Server ✅ · InfluxDB ✅ · webhook ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
 - Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
   - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·
     IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider
   - In, data: MQTT · Sparkplug B · Kafka · NATS · AMQP · SQL polling · REST poll · CSV files · Telegraf (Influx line protocol) ·
     AVEVA PI · SAP · IBM Maximo
+  - In, business and engineering (added 2026-11-13: common across industry and needed so
+    context spans systems; each a profile over a generic reader, 2a3a6a, never its own code;
+    built once the open adapter branches are merged; owner 2026-11-13): Infor (M3, LN, CloudSuite,
+    EAM) · Oracle NetSuite · Autodesk (Vault, Construction Cloud, Fusion: drawings, parts
+    lists and documents as context)
   - Out: SQL Server · PostgreSQL / TimescaleDB · MySQL · InfluxDB · Snowflake · Databricks ·
     AWS IoT · Azure IoT Hub · Google Pub/Sub · S3 · Kinesis · Azure Event Hubs · Azure Data Lake ·
     REST / webhook · MongoDB · CSV file · OPC UA server · BigQuery · AVEVA PI · OpenTelemetry ·

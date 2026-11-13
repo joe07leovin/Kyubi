@@ -1,0 +1,2 @@
+request = "kyubi-command/{edge}/{principal}/{action}"
+result = "kyubi-result/{edge}/{principal}"

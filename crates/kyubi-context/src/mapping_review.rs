@@ -312,6 +312,7 @@ impl ReviewSession {
                 if let Some(answer) = entry.answer {
                     row.status = answer.as_str().to_owned();
                     if answer == MappingStatus::Confirmed {
+                        crate::source_names::reviewed(&mut row);
                         match entry.approval {
                             Some(ApprovalCategory::EquipmentSummary) => {
                                 row.reason = EQUIPMENT_SUMMARY_APPROVAL.to_owned()

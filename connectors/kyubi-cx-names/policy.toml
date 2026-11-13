@@ -1,0 +1,5 @@
+document_bytes = 131072
+rows = 10000
+xml_depth = 64
+xml_nodes = 100000
+runtime_threads = 2
