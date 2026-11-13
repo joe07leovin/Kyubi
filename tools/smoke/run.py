@@ -396,7 +396,7 @@ def execute(case, shape, variables):
         first = None
         for turn in range(2):
             collector = Owned([variables["binary"], "--config", str(config), "run"],
-                              Path(variables["work"]) / f"run-{turn}.log")
+                              Path(variables["work"]) / f"run-{turn}.log", env=environment)
             owned.append(collector)
             # Do not open the configuration DB while the collector is bootstrapping it.
             wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
