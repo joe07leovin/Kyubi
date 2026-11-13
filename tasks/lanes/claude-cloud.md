@@ -127,6 +127,13 @@ Fix before merge:
 1. Both RabbitMQ real-broker cases fail the same way as in batch 1: `rabbitmq-in-broker` and
    `native-rabbitmq-broker` end "deadline elapsed" at both depths. One fault in the shared
    broker fixture or the AMQP code; fixing batch 1 fix 2 should clear both. Re-run both here.
+2. Shovel (owner 2026-11-13: plants he meets move data between brokers with RabbitMQ's Shovel
+   plugin). After fix 1, add one real-broker smoke case: two brokers, the Shovel plugin on one,
+   a shovel between them. RabbitMQ out publishes to the first and the records are counted on
+   the second; RabbitMQ in reads from a queue the shovel fills. Shovelled messages carry extra
+   headers and can arrive twice after a broken link: both must be handled as the lane rule
+   says (never skip, a repeat is recognisable). The tutorial for each RabbitMQ adapter gains a
+   short "through a shovel" section. No new adapter and no engine edits.
 Carried from batch 1 (this branch contains batch 1): MQTT in rate, Kafka in skipping. Batch 2
 cannot merge before batch 1. Tutorials not yet followed step by step for this batch; do that
 at the re-review.
