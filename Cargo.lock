@@ -2223,6 +2223,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-mqtt-subscribe"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bytes",
+ "kyubi-core",
+ "kyubi-source-process",
+ "rumqttc",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "kyubi-opcua-common"
 version = "0.1.0"
 dependencies = [
@@ -2539,6 +2552,22 @@ name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
+
+[[package]]
+name = "native-mqtt-in"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-mqtt-subscribe",
+ "kyubi-source-process",
+ "rumqttc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "toml",
+]
 
 [[package]]
 name = "nix"
