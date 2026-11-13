@@ -7,7 +7,7 @@ publish.workspace = true
 [package.metadata.kyubi]
 package = true
 [dependencies]
-base64 = "0.22"
+kyubi-http-authorization = { path = "../kyubi-http-authorization" }
 kyubi-core.workspace = true
 kyubi-ingest-json.workspace = true
 kyubi-process.workspace = true

@@ -1974,6 +1974,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyubi-http-authorization"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+]
+
+[[package]]
 name = "kyubi-iec104"
 version = "0.1.0"
 dependencies = [
@@ -2471,13 +2478,31 @@ dependencies = [
 name = "native-sap"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
  "kyubi-config",
  "kyubi-core",
+ "kyubi-http-authorization",
  "kyubi-ingest-json",
  "kyubi-process",
  "kyubi-security",
  "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "native-tulip"
+version = "0.1.0"
+dependencies = [
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-http-authorization",
+ "kyubi-ingest-json",
+ "kyubi-process",
+ "kyubi-security",
  "serde",
  "serde_json",
  "tempfile",

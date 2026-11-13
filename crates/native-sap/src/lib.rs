@@ -265,28 +265,6 @@ pub fn dispatch(operation: Operation, params: Value) -> Result<Value, ProtocolEr
         }
     }
 }
-/// `Authorization` value for HTTP Basic (RFC 7617): base64 of `user:password`.
-/// Kept in this package; a shared helper is a candidate for consolidation.
-pub fn basic_authorization(user: &str, password: &str) -> Result<String, String> {
-    if user.contains(':') || user.chars().chain(password.chars()).any(char::is_control) {
-        return Err("Invalid Basic credential".into());
-    }
-    Ok(format!(
-        "Basic {}",
-        base64(format!("{user}:{password}").as_bytes())
-    ))
-}
-/// `Authorization` value for a bearer token (RFC 6750).
-pub fn bearer_authorization(token: &str) -> Result<String, String> {
-    if token.is_empty() || token.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return Err("Invalid bearer credential".into());
-    }
-    Ok(format!("Bearer {token}"))
-}
-fn base64(bytes: &[u8]) -> String {
-    use base64::Engine as _;
-    base64::engine::general_purpose::STANDARD.encode(bytes)
-}
 
 /// Files the simulator serves: equipment, orders and cost items. A missing file
 /// answers 404 for that entity set.
@@ -442,3 +420,6 @@ pub async fn serve(listener: tokio::net::TcpListener, files: SimulatorFiles) -> 
         .await;
     }
 }
+
+/// Authorization header values, shared with the other business packages.
+pub use kyubi_http_authorization::{basic as basic_authorization, bearer as bearer_authorization};
