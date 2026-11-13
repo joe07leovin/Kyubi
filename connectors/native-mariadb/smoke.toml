@@ -1,0 +1,32 @@
+
+[[case]]
+id = "native-mariadb"
+artifact = "{root}/target/debug/native-mysql{suffix}"
+package_command = ["{root}/target/debug/native-mysql{suffix}", "--profile", "{root}/connectors/native-mariadb/profile.toml", "--package", "{package}", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "native-mysql"]]
+ready_line = 'READY (?P<endpoint>[^\r\n]+)'
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "identical-evidence"
+environment = { KYUBI_DATABASE_USER = "fixture", KYUBI_DATABASE_PASSWORD = "fixture-secret" }
+settings = { host = "127.0.0.1", port = "{port}", tls = "disabled" }
+simulator_command = ["{python}", "{root}/crates/kyubi-sql-sink/tests/profile_simulator.py", "{root}/connectors/native-mariadb", "{port}", "{receipts}"]
+
+[[case]]
+id = "native-mariadb-server"
+artifact = "{root}/target/debug/native-mysql{suffix}"
+package_command = ["{root}/target/debug/native-mysql{suffix}", "--profile", "{root}/connectors/native-mariadb/profile.toml", "--package", "{package}", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "template-source", "-p", "native-mysql"]]
+ready_line = 'READY (?P<endpoint>[^\r\n]+)'
+consumed_kinds = ["reading", "gap", "other"]
+duplicates = "identical-evidence"
+environment = { KYUBI_DATABASE_USER = "fixture", KYUBI_DATABASE_PASSWORD = "Fixture-secret-123!" }
+settings = { host = "127.0.0.1", port = "{port}", tls = "disabled" }
+simulator_command = ["{python}", "{root}/crates/kyubi-sql-sink/tests/container.py", "--spec", "{root}/connectors/native-mariadb/smoke-server.toml", "{owner}", "{port}", "{receipts}"]
+requires_commands = ["docker"]
+image_files = ["connectors/native-mariadb/smoke-server.toml"]
+skip_environment = { KYUBI_SKIP_DOCKER_TESTS = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+prepare_commands = [["{python}", "{root}/crates/kyubi-sql-sink/tests/container.py", "--spec", "{root}/connectors/native-mariadb/smoke-server.toml", "--prepare"]]
+cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]

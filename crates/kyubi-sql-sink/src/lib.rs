@@ -1,12 +1,16 @@
 //! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
+pub mod layout;
 pub mod readable;
 use async_trait::async_trait;
 use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_sink_process::Error;
 pub use readable::Readable;
+pub mod profile;
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
 pub struct Row {
+    /// Complete log name from the host header.
+    pub log_name: String,
     /// Full log identity, independent of the destination session.
     pub log: String,
     /// Unsigned sequence encoded without signed-database overflow.
@@ -41,16 +45,36 @@ pub fn table(value: &str) -> Result<&str, Error> {
 /// Small transaction port: implementations must compare replayed evidence exactly.
 #[async_trait]
 pub trait Database: Send {
+    /// Execute a profile-owned statement over this existing session.
+    async fn statement(&mut self, _sql: &str) -> Result<(), Error> {
+        Err(Error::Protocol)
+    }
+    /// Read one scalar from a profile-owned query over this existing session.
+    async fn scalar(&mut self, _sql: &str) -> Result<Option<String>, Error> {
+        Err(Error::Protocol)
+    }
+    /// A row-bearing statement; HTTP transports can send the row separately.
+    async fn statement_row(&mut self, sql: &str, _row: &Row) -> Result<(), Error> {
+        self.statement(sql).await
+    }
     /// Create the reviewed table if absent, preserving all existing rows.
-    async fn prepare(&mut self) -> Result<(), Error>;
+    async fn prepare(&mut self) -> Result<(), Error> {
+        Err(Error::Protocol)
+    }
     /// Begin one transaction.
-    async fn begin(&mut self) -> Result<(), Error>;
+    async fn begin(&mut self) -> Result<(), Error> {
+        Err(Error::Protocol)
+    }
     /// Insert or verify an identical existing row, never overwrite conflicting evidence.
-    async fn put(&mut self, row: &Row) -> Result<(), Error>;
+    async fn put(&mut self, _row: &Row) -> Result<(), Error> {
+        Err(Error::Protocol)
+    }
     /// Return only after the database confirms commit.
-    async fn commit(&mut self) -> Result<(), Error>;
+    async fn commit(&mut self) -> Result<(), Error> {
+        Err(Error::Protocol)
+    }
     /// Abort failed work; a disconnected session must be discarded by its owner.
-    async fn rollback(&mut self);
+    async fn rollback(&mut self) {}
 }
 /// Persist the batch in input order. A lost commit acknowledgement is safe to replay.
 pub async fn deliver(
@@ -62,6 +86,7 @@ pub async fn deliver(
     database.begin().await?;
     for envelope in envelopes {
         let row = Row {
+            log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: envelope.id().get().to_string(),
             evidence: hex(&envelope.to_bytes()),
@@ -80,19 +105,32 @@ pub async fn deliver(
 }
 
 /// Package-owned documents passed explicitly; no registry of adapter identities.
-pub struct Documents {
+pub struct Documents<'a> {
+    /// Optional generic SQL lifecycle data.
+    pub sql: Option<&'a str>,
     /// Form declaration.
-    pub setup: &'static str,
+    pub setup: &'a str,
     /// Delivery budgets.
-    pub delivery: &'static str,
+    pub delivery: &'a str,
     /// Compatibility labels.
-    pub versions: &'static str,
+    pub versions: &'a str,
     /// Reference conditions.
-    pub rating: &'static str,
+    pub rating: &'a str,
     /// Package namespace.
-    pub namespace: &'static str,
+    pub namespace: &'a str,
 }
-impl Documents {
+/// Read a concrete package's runtime policy through the standard data port.
+pub fn policy(default: &str) -> Result<toml::Value, String> {
+    kyubi_sink_process::data::toml("policy.toml", default)
+}
+impl Documents<'_> {
+    /// Read the generic SQL lifecycle document, if supplied.
+    pub fn sql_plan(&self) -> Result<Option<profile::SqlPlan>, String> {
+        self.sql
+            .map(|default| kyubi_sink_process::data::toml("sql.toml", default))
+            .transpose()
+    }
+
     /// Decode delivery limits from the reviewed package.
     pub fn delivery(&self) -> Result<kyubi_core::adapter_sink::DeliveryPolicy, String> {
         kyubi_sink_process::data::toml("delivery.toml", self.delivery).map_err(|e| e.to_string())
@@ -181,6 +219,14 @@ pub fn credential<'a>(
 /// Database transport opening and peer evidence belong to the driver.
 #[async_trait]
 pub trait Connect: Database + Sized + 'static {
+    /// Establish the same transport with profile-owned session/version choices.
+    async fn connect_profile(
+        _settings: &kyubi_core::connection_setup::SetupDraft,
+        _credentials: &kyubi_core::credentials::CredentialValues,
+        _plan: &profile::SqlPlan,
+    ) -> Result<(Self, String), Error> {
+        Err(Error::Protocol)
+    }
     /// Establish authenticated session and return actual peer version evidence.
     async fn connect(
         settings: &kyubi_core::connection_setup::SetupDraft,
@@ -188,26 +234,35 @@ pub trait Connect: Database + Sized + 'static {
     ) -> Result<(Self, String), Error>;
 }
 /// Shared SQL sink session; no dialect, protocol or driver dispatch.
-pub struct Sql<D> {
+pub struct Sql<'a, D> {
     /// Package metadata, injected by the concrete package.
-    pub documents: &'static Documents,
-    database: Option<D>,
+    pub documents: &'a Documents<'a>,
+    database: Option<Box<dyn Database>>,
+    profile: Option<profile::SqlPlan>,
+    _driver: std::marker::PhantomData<D>,
     log: Option<LogId>,
     peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
 }
-impl<D> Sql<D> {
+impl<'a, D> Sql<'a, D> {
+    /// Attach a reviewed data plan, without selecting a vendor in shared code.
+    pub fn with_profile(mut self, plan: profile::SqlPlan) -> Self {
+        self.profile = Some(plan);
+        self
+    }
     /// Construct an unopened package session.
-    pub fn new(documents: &'static Documents) -> Self {
+    pub fn new(documents: &'a Documents<'a>) -> Self {
         Self {
             documents,
             database: None,
+            profile: None,
+            _driver: std::marker::PhantomData,
             log: None,
             peers: Vec::new(),
         }
     }
 }
 #[async_trait]
-impl<D: Connect> kyubi_sink_process::server::Backend for Sql<D> {
+impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         self.peers.clone()
     }
@@ -217,6 +272,22 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<D> {
     ) -> Result<(), Error> {
         self.documents.validate(&settings)?;
         table(settings.values.get("table").ok_or(Error::Protocol)?)?;
+        let layout = layout::Layout::selected(&settings)?;
+        layout.table(settings.values.get("table").ok_or(Error::Protocol)?)?;
+        let plan = self
+            .profile
+            .clone()
+            .or(self.documents.sql_plan().map_err(failure)?);
+        if let Some(plan) = plan {
+            layout.definitions(&plan.types)?;
+            if let Some(field) = plan.http.as_ref().and_then(|h| h.evidence_field.as_ref())
+                && layout.column.iter().any(|c| &c.name == field)
+            {
+                return Err(Error::Detail(
+                    "Layout: column shadows sealed evidence".into(),
+                ));
+            }
+        }
         Ok(())
     }
     async fn open(
@@ -227,7 +298,24 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<D> {
         credentials: kyubi_core::credentials::CredentialValues,
     ) -> Result<(), Error> {
         self.validate(settings.clone()).await?;
-        let (mut database, version) = D::connect(&settings, &credentials).await?;
+        if self.profile.is_none() {
+            self.profile = self.documents.sql_plan().map_err(failure)?;
+        }
+        let (database, version) = if let Some(plan) = &self.profile {
+            D::connect_profile(&settings, &credentials, plan).await?
+        } else {
+            D::connect(&settings, &credentials).await?
+        };
+        let version = if let Some(plan) = &self.profile {
+            plan.version(&version)?
+        } else {
+            version
+        };
+        let mut database: Box<dyn Database> = if let Some(plan) = &self.profile {
+            Box::new(profile::Planned::new(database, plan.clone(), &settings)?)
+        } else {
+            Box::new(database)
+        };
         let compatibility = self.documents.compatibility().map_err(Error::Detail)?;
         self.peers = compatibility
             .speaks
@@ -247,7 +335,7 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<D> {
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
         let result = deliver(
-            self.database.as_mut().ok_or(Error::Io)?,
+            self.database.as_mut().ok_or(Error::Io)?.as_mut(),
             self.log.as_ref().ok_or(Error::Protocol)?,
             envelopes,
         )
@@ -297,13 +385,56 @@ pub mod qualification {
         pub fn new(
             binary: &Path,
             simulator: &Path,
-            documents: &'static Documents,
+            documents: &'static Documents<'static>,
             manifest: impl Fn(
                 String,
                 String,
                 u64,
             ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
             version: Option<&str>,
+        ) -> Arc<Self> {
+            Self::configured(binary, simulator, documents, manifest, version, None, &[])
+        }
+        /// Install a data profile over the same generic binary and existing shared host.
+        pub fn new_profile(
+            binary: &Path,
+            simulator: &Path,
+            base: &Documents<'_>,
+            path: &Path,
+            version: Option<&str>,
+        ) -> Arc<Self> {
+            let fixture: toml::Value = toml::from_str(
+                &std::fs::read_to_string(path.parent().unwrap().join("policy.toml")).unwrap(),
+            )
+            .unwrap();
+            let limit = usize::try_from(fixture["profile_bytes"].as_integer().unwrap())
+                .unwrap()
+                .try_into()
+                .unwrap();
+            let profile = crate::profile::Profile::load(base, path, limit).unwrap();
+            let documents = profile.documents();
+            Self::configured(
+                binary,
+                simulator,
+                &documents,
+                |name, hash, bytes| profile.manifest(name, hash, bytes),
+                version,
+                Some(profile.bytes()),
+                &[path.parent().unwrap().display().to_string()],
+            )
+        }
+        fn configured(
+            binary: &Path,
+            simulator: &Path,
+            documents: &Documents<'_>,
+            manifest: impl Fn(
+                String,
+                String,
+                u64,
+            ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
+            version: Option<&str>,
+            profile_bytes: Option<&[u8]>,
+            simulator_arguments: &[String],
         ) -> Arc<Self> {
             let directory = tempfile::tempdir().unwrap();
             let control = directory.path().join("control");
@@ -314,6 +445,7 @@ pub mod qualification {
             command
                 .env("KYUBI_FIXTURE_TOKEN", "PRIVATE-CREDENTIAL-CANARY")
                 .arg(simulator)
+                .args(simulator_arguments)
                 .arg("0")
                 .arg(directory.path().join("receipts.jsonl"))
                 .arg(&control);
@@ -334,7 +466,15 @@ pub mod qualification {
                 .strip_prefix("READY ")
                 .expect("simulator readiness");
             let (host, port) = endpoint.rsplit_once(':').unwrap();
-            let package = conformance::install_native(directory.path(), binary, manifest).unwrap();
+            let package =
+                conformance::install_native(directory.path(), binary, |name, hash, bytes| {
+                    if let Some(profile) = profile_bytes {
+                        std::fs::write(directory.path().join("candidate/profile.toml"), profile)
+                            .map_err(|_| "Cannot stage reviewed profile")?;
+                    }
+                    manifest(name, hash, bytes)
+                })
+                .unwrap();
             let mut settings = package.package.manifest.setup.initial_draft().unwrap();
             if settings.values.contains_key("host") {
                 settings.values.insert("host".into(), host.into());
@@ -399,6 +539,46 @@ pub mod qualification {
         pub fn receipts(&self) -> PathBuf {
             self.directory.path().join("receipts.jsonl")
         }
+    }
+    /// Qualify every data profile for this generic binary with the existing shared helpers.
+    pub async fn profiles(binary: &Path, documents: &Documents<'_>, check: &str) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let base: toml::Value = toml::from_str(documents.setup).unwrap();
+        let mut failures = Vec::new();
+        let mut paths: Vec<_> = std::fs::read_dir(root.join("connectors"))
+            .unwrap()
+            .map(|p| p.unwrap().path().join("profile.toml"))
+            .filter(|p| p.is_file())
+            .collect();
+        paths.sort();
+        for path in paths {
+            let data: toml::Value =
+                toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            if data.get("base").and_then(toml::Value::as_str) != base["id"].as_str() {
+                continue;
+            }
+            let fixture = || {
+                Installed::new_profile(
+                    binary,
+                    &root.join("crates/kyubi-sql-sink/tests/profile_simulator.py"),
+                    documents,
+                    &path,
+                    None,
+                )
+            };
+            let outcome = match check {
+                "contract" => {
+                    tokio::spawn(conformance::contract(fixture(), fixture(), fixture())).await
+                }
+                "replay" => tokio::spawn(replay(fixture())).await,
+                "blocked" => tokio::spawn(blocked(fixture())).await,
+                _ => panic!("Unknown qualification check"),
+            };
+            if let Err(error) = outcome {
+                failures.push(format!("{}: {error}", path.display()));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
     impl Drop for Installed {
         fn drop(&mut self) {
