@@ -1,0 +1,7 @@
+# The server announces its release in connection.start ("version"); older series are refused.
+[[speaks]]
+label = "RabbitMQ server"
+minimum = "3.8.0"
+[[serves]]
+level = "amqp-0-9-1"
+shape = "kyubi-envelope-v1"
