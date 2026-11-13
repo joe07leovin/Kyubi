@@ -1,5 +1,5 @@
 # 019 — Context: the dictionary as data, and the sort of a signal
-Status: BUILT
+Status: REDO
 
 ## Brief
 Goal: WANT 2a3a3b, whole item. What a kind of machine is and has stops being one built-in file
@@ -56,3 +56,18 @@ Tutorial: `docs/tutorials/019-dictionary.md`; uses disposable configuration and 
 Problems: Linux was not run. Ask proposals, rehearsal, edition locking/signatures and operator editing are future milestones, not claimed here. No adapters, tasks/lanes, owner WANT/rules, data, WAL state or local-demo script changed.
 
 ## Review
+Verdict: REDO (r1). Commit 0bea7c7. Run here: fmt, workspace clippy, 960 tests (0 failed, with
+020 in the tree), adapter_agnostic. Tutorial followed as written: all three parts matched.
+Reviewer-held exam, older fields: shipped 826/35/1613 and draft 908/35/1531, unchanged from 013;
+study and unseen older fields unchanged. Whole-word and case handling are right: SPEED, DISPLAY,
+SETUP, RESET, VALUES, ALARMS and LVLSP stay unsure; sp / Sp / pv / ALM / CMD are found.
+Fixes:
+1. Sort is guessed with no revealing word. The two `source_pattern` rules in
+   context/naming/industrial.toml turn any `..IC-nnn` tag into setpoint and any `..T-nnn` into
+   reading (`Plant_FIC-101` -> setpoint). On unseen names that gives 77 right / 78 wrong; the Brief
+   says such a name is unsure, never guessed. Remove sort-by-pattern from every pack (shipped and
+   draft); sort comes only from a whole revealing word.
+2. After 1, regenerate the baseline. Unseen sort wrong must be no higher than study sort wrong;
+   if it is, report the counts and the cause without reading unseen tags. Add a test that a
+   controller or transmitter tag with no sort word is unsure.
+Order: do this before 021 (its Brief says so); own commit; set BUILT.

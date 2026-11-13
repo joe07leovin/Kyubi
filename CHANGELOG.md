@@ -4,6 +4,11 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- A template for business-system adapters works: copy it, describe the system's fields, and it
+  passes 14 checks for fields that are missing, renamed, changed or unknown without losing a
+  record. (020)
+- The dictionary task was sent back for one fix: setpoints were being guessed from tag patterns
+  where the name gives no clue; they must stay "unsure". Everything else in it passed. (019)
 - Decided: a template for business-system adapters (CMMS, ERP) is the next main task after the
   dictionary, so a side lane can then build openMAINT, generic REST, eMaint, SAP and Maximo
   readers the way it builds database adapters now. (WANT 2a3a6b)

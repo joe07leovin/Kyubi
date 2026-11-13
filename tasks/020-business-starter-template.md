@@ -1,5 +1,5 @@
 # 020 — Business starter template and tested field mapping
-Status: BUILT
+Status: DONE
 
 Note: 019 is BUILT and not yet reviewed (owner decision 2026-11-13: build on, review both
 after). Do not change 019's dictionary or sort code here; if 020 needs a fix there, say so in
@@ -56,3 +56,13 @@ Check output: pinned Windows fmt --check PASS; workspace all-targets Clippy -D w
 Problems: Linux and real business servers not exercised; snapshot collection is not complete change history, automatic scheduling or write-back. 019 remains untouched and awaiting its separate review.
 
 ## Review
+Verdict: DONE (r1). Commit 6120e13. Run here through tools/build_setup.py: fmt, workspace clippy,
+960 tests (0 failed, 2 ignored) including adapter_agnostic and the 14 business cases by name
+(unmapped, renamed, removed, changed type / date / number / unit, missing required, empty,
+reformatted id, duplicate id, two systems disagree, layout change while running, restart).
+Tutorial followed: proposals and both PASS lines as stated; the standalone simulator serves the
+record and accepts no write. Copy test: the template copied under a new name passed the 14 cases
+and its smoke case with no other file touched (removed after). No vendor name in shared code.
+Carried to 021: the tutorial's bare `python` picks an old interpreter on this laptop (the
+preflight says so plainly); use the explicit interpreter form the 018 tutorial uses.
+Not exercised: Linux; a real business server. Snapshot reads only, as the Result says.

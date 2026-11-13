@@ -67,6 +67,12 @@ reading the value back.
   serve; the host checks what the far side announced at connect and refuses a version outside
   the range; `status` and `read` show it ("not announced" when the protocol has none); an
   undeclared choice, a dropped shape and an unpinned smoke image are refused
+- Business starter template: a third template for systems that hold records (CMMS, ERP),
+  read-only, on the existing business envelope and durable delivery; field names, kinds and id
+  formats are the package's data; one shared business suite of 14 mismatch and recovery cases
+  (unmapped, renamed, removed, changed format, missing, empty, ids, two systems disagreeing,
+  layout change, restart) that every business package passes; an unknown field is kept raw and
+  a changed layout is a proposal. Snapshot reads against a simulator; no real system yet
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe

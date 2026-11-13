@@ -13,7 +13,8 @@ is logged once per point with one "still down" record per source, never per retr
 Schema and naming come from data packs (ISA-95, ISA-88, ISA-5.1 or a company's own),
 and a bench scores how well names are guessed. One smoke run installs, runs, kills,
 verifies and resumes every package. A new adapter starts from a template
-([guide](docs/adapter-starter-kit.md)) and every adapter states the versions it speaks. Secrets are references, never stored values.
+([guide](docs/adapter-starter-kit.md)) and every adapter states the versions it speaks. Business systems (CMMS, ERP)
+have their own read-only template with tested field mapping. Secrets are references, never stored values.
 Business native reads and approved business actions remain in progress.
 
 [Install](docs/install.md) · [Get started](docs/getting-started.md)
