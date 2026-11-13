@@ -1,5 +1,5 @@
 # Side task — the new-site screen only
-Status: BRIEF
+Status: BUILT
 
 This replaces tasks/lanes/ui-mockup.md, which is stopped: rewriting the whole mockup made it
 harder to use each time (owner: "every pass it is making it even more confusing"). From now
@@ -81,5 +81,50 @@ Check:
   accepted.
 
 ## Result
+Changed: `docs/designs/kyubi-ui-v3.html` (copy of v2; only new-site setup changed). v2 and kyubi-ui.html unchanged.
+Open `kyubi-ui-v3.html` from the file system; "New site" (top bar) starts the Ask conversation.
+
+Walk-throughs (scripted with Playwright on file://; 0 console errors, 0 page errors):
+1. Ask, start to "reading": New site · type a name · Continue · ✦ Use your suggestion · Continue ·
+   ✦ Use your suggestion · Continue · ✦ Use your suggestion · Continue · ✦ Use your suggestion ·
+   Continue · Sign and apply → "Kyubi is reading from Line 1 PLC, Line 2 PLC."
+2. Form, start to "reading": New site · Use the form instead · type a name · Next: Schema · Use ·
+   Next: In · Use · Next: Tag names · Use · Next: Out · Use · Next: Check and start · Sign and apply
+   → same "reading" line.
+3. Uploaded schema: at Schema, Upload a schema (card) · Upload a file · (optional: ISA-88, ISA-5.1,
+   back to ISA-95; Add it on "Area") · Accept the comparison · Continue. Continue stays disabled
+   until Accept; the step summary reads "Upload a schema · compared with ISA-95, accepted".
+4. PLC over a secured connection: at In, Line 1 PLC is selected · col-e-01 (Kyubi at the plant) ·
+   OPC UA · Browse · Create · (Save the file) · Yes, trust it · Test → "waiting for the device owner"
+   (blue, not an error; on the form and on the Line 1 PLC card) · Test again → "reading".
+5. Tags: at Tag names (after In's suggestion), Confirm all the sure ones (20) → "20 confirmed" in one
+   action. Rename: ✎ on DB12.S102 · type "Capper C-102 · Speed" · Save (or click an offered name)
+   → "✎ changed". Also scripted: sort by any column, open a row (sources, live value, Ask someone →
+   "r33 said … because …"), tick-all + Confirm selected.
+Clicks from "New site" to "reading", every suggestion accepted: 11 with Ask, 12 with the form
+(typing the name is not a click).
+Text scan of 49 states of every step (both flows, every adapter form, each schema and standard):
+no percentage, no file path, no JSON content, no digest. Two exceptions, see questions 1–2.
+v2 vs v3: diff is CSS for new class names, the setup functions, and one shared helper (below);
+85 other screens and states (every page and tab for Sites A–E, Add a source, Add a destination)
+render byte-identical in v2 and v3.
+Outside setup, needed for setup: `AD()` also looks up two push adapters (Telegraf, HTTP push) kept in
+a setup-only list `PUSH_IN`, so In, Settings and Home show nothing new.
+Choices made: pairing the plant computer (v2's cards, unchanged) sits at the top of In, since only
+six steps are listed; "kind of site" is gone from Name. Out cards show where a destination is, not its
+address (the lake's address was a path); the "Receives topics …" line is gone from setup's Out.
+Known gap: after Sign and apply, Home's tag counts come from v2's apply (96 filler tags etc.), not
+the 28 tags shown in setup.
+Questions:
+1. Step 3b asks for the device's fingerprint, the Don't forbids a hash. Shown only there, in four
+   groups ("4F2A 9C71 0BE3 58D6"). Keep, or show it another way?
+2. Adapter names "HTTP JSON" and "MQTT JSON" appear on the In and Out cards (same names as Settings).
+   Rename them everywhere, or leave?
+3. Home for an empty site still lists v2's five steps ("Site, Schema, Ingress adapters, Names and
+   model, Egress adapters"). Update it to the six when Home is redesigned?
+4. Telegraf and HTTP push exist in setup only. Add them to Settings → Adapters and In?
+5. Out has no database adapter yet, so the "host, database, table, login" form has nothing to attach
+   to. Add one (e.g. PostgreSQL, WANT 2a3a7) in a later pass?
+6. Pairing at the top of In: fine, or its own step?
 
 ## Review
