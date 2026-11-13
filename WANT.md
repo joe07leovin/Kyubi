@@ -472,6 +472,11 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
     IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider
   - In, data: MQTT · Sparkplug B · Kafka · NATS · AMQP · SQL polling · REST poll · CSV files · Telegraf (Influx line protocol) ·
     AVEVA PI · SAP · IBM Maximo
+  - In, business and engineering (added 2026-11-13: common across industry and needed so
+    context spans systems; each a profile over a generic reader, 2a3a6a, never its own code;
+    built after the first pilot unless a pilot plant runs one): Infor (M3, LN, CloudSuite,
+    EAM) · Oracle NetSuite · Autodesk (Vault, Construction Cloud, Fusion: drawings, parts
+    lists and documents as context)
   - Out: SQL Server · PostgreSQL / TimescaleDB · MySQL · InfluxDB · Snowflake · Databricks ·
     AWS IoT · Azure IoT Hub · Google Pub/Sub · S3 · Kinesis · Azure Event Hubs · Azure Data Lake ·
     REST / webhook · MongoDB · CSV file · OPC UA server · BigQuery · AVEVA PI · OpenTelemetry ·
