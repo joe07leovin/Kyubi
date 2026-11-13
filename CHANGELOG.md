@@ -4,6 +4,10 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided: nothing is changed directly on a live line. A change is tried on a copy, rehearsed
+  against real history, promoted with a signature, and can be undone in one step; head office
+  can send the same bundle to many sites. Git sits underneath for teams that want it.
+  (WANT 2a3a4c)
 - The dictionary is now data: plain sentences in packs say what each kind of machine has, and a
   setpoint is told apart from a reading only when the name says so; otherwise it stays
   "unsure". (019)

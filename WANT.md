@@ -247,6 +247,23 @@ reading the value back.
     People make remaps, confirmations and dictionary sentences the way they make rules: by
     saying a sentence to Ask (item 6), which only drafts the proposal; Kyubi checks and
     rehearses it, people sign it. Nobody edits a pack or a mapping file by hand
+2a3a4c. Try, promote, undo, many sites (decided 2026-11-13: "we need devops more than ever",
+    for customers): nothing is changed directly on a live line. (1) One signed bundle holds
+    everything that defines how a site behaves: the context edition, adapter settings (secrets
+    stay references, never in the bundle) and, once they exist, rules (2b); the bundle has one
+    hash and `status` shows which bundle a site runs. (2) A change is made on a trial copy,
+    rehearsed against that site's sealed history (what would have changed: names, rule
+    results, records sent), then promoted with a signature (2c); the promotion is sealed in
+    the log. (3) Undo is one step back to the previous bundle, also signed and sealed; data
+    already sealed is never rewritten. (4) Many sites: a bundle is offered to chosen sites over
+    the outbound-only link (5); each site accepts or refuses with its reason, and one list
+    shows which site runs which bundle. A site may keep signed local additions on top; a
+    bundle that contradicts them is refused, naming both. (5) Git underneath, never in the
+    user's face (ADR 0040): people say a sentence and approve; Kyubi keeps the history. A team
+    that uses Git can connect a repository: bundles are written to it, and a change arriving
+    from it enters as a proposal with the same rehearsal and signature, never as a live edit.
+    No YAML, pipeline or script is asked of the user. Built after 2a3a4 for context and
+    settings; rules join with 2b
 2a3a5. Context: pilot loop with our OT engineers (runs alongside on their calendar and blocks
     nothing; decided 2026-11-12), each running one site (simulator or test rig,
     generator tag lists, their own naming habits). Their confirm/correct/reject decisions are
