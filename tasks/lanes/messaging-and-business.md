@@ -110,6 +110,22 @@ eMaint can now be built (`native-emaint`), from the reviewer's notes below; read
   calls; 403 is a permission refusal. Treat all three as visible failures naming the reference.
 - Writes exist (`/record`, `/records`, `/closeWorkOrder` and others): not used, not built.
 Mark it "not proven on a real system".
+SAP, checked by the reviewer on 2026-11-13 against SAP Help Portal (S/4HANA Cloud 2608 and
+S/4HANA 2025 FPS02; pages under help.sap.com/docs/SAP_S4HANA_CLOUD, "Read Equipment", "Read
+Maintenance Order Header", "Maintenance Order (Version 2)"). Add these as citations beside the
+package ones:
+- Confirmed: the equipment service path, entity set, both keys and all 12 mapped properties;
+  the maintenance order path, entity set and key; 12 of 13 order properties; the cost item
+  request with P_GLAccountHierarchy and /Set; both are OData V2.
+- Fix: the maintenance order service the adapter calls is deprecated (cloud 2308, on-premise
+  2023; SAP may switch it off about a year after). Its successor is still OData V2, at
+  `/sap/opu/odata/sap/API_MAINTENANCEORDER;v=2`, with the same entities and header properties.
+  Make the service path setup data, default to version 2, keep the old path as a stated
+  choice for older systems, and say in the README and tutorial which one a site needs.
+  The plan path rule that forbids `;` or `=` must not block it (if it does, record the gap).
+- `SystemStatusText` is missing from the old service's documentation sample but present in
+  version 2 and in SAP's own client; keep it, and note that in citations.
+- Not verified: the free sandbox (it answers 401 without a key). Owner to decide on a key.
 Result goes under "Batch 3 Result" as item 6.
 
 ## Batch 3 Result
