@@ -20,10 +20,10 @@ async def handle(reader, writer, store, version, limit):
     if method != 'POST' or url.path != '/api/v2/write' or headers.get('authorization') != 'Token '+os.environ.get('KYUBI_FIXTURE_TOKEN', 'fixture-secret'):
         await HTTP['reply'](writer, 401)
         return
-    if parse_qs(url.query) != dict(org=['kyubi'], bucket=['evidence'], precision=['ns']):
+    if parse_qs(url.query) != dict(org=['kyubi'], bucket=['evidence'], precision=['ms']):
         await HTTP['reply'](writer, 400)
         return
-    match = re.fullmatch(rb'kyubi_evidence,log=([a-f0-9]+),position=([0-9]+) evidence="([a-f0-9]+)" 0\n', body)
+    match = re.fullmatch(rb'kyubi_evidence,log=([a-f0-9]+),position=([0-9]+) evidence="([a-f0-9]+)" -?[0-9]+\nkyubi_readings,log=[a-f0-9]+,position=[0-9]+ .+ -?[0-9]+\n', body)
     if not match:
         await HTTP['reply'](writer, 400)
         return
