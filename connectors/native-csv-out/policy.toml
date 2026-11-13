@@ -1,0 +1,4 @@
+namespace = "csv"
+runtime_threads = 2
+# Longest row read back when resuming; larger than any row a batch can write.
+max_row_bytes = 12000000

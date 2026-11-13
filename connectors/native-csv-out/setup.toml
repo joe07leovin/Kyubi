@@ -1,0 +1,18 @@
+# Settings of the CSV file destination: one append-only file per log in one folder.
+id = "native-csv-out"
+label = "CSV file"
+description = "Appends one row per sealed record; a row counts as sent only after it is flushed to disk"
+actions = []
+[[fields]]
+id = "directory"
+label = "Folder"
+help = "Absolute path of an existing folder on the package host"
+required = true
+max_bytes = 4096
+[[fields]]
+id = "prefix"
+label = "File name prefix"
+help = "Letters, digits, dot, dash or underscore; the file is <prefix><log>.csv"
+required = true
+max_bytes = 64
+default = "kyubi-"

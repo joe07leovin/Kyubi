@@ -1,0 +1,4 @@
+# A local file has no far-side version; only the written representation is declared.
+[[serves]]
+level = "rfc4180"
+shape = "kyubi-envelope-base64-v1"

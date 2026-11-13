@@ -1,0 +1,14 @@
+# The far side is a local folder: the simulator is an independent reader that
+# follows the CSV files and writes one receipt per complete row. No Docker case.
+[[case]]
+id = "csv-out"
+artifact = "{root}/target/debug/native-csv-out{suffix}"
+manifest_command = ["{root}/target/debug/native-csv-out{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+feed = "connectors/template-source/smoke.toml"
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-csv-out"]]
+simulator_command = ["{root}/target/debug/native-csv-out{suffix}", "--simulate", "{work}/csv-out", "{receipts}"]
+ready_line = "READY (?P<folder>[^\\r\\n]+)"
+settings = { directory = "{folder}" }
+consumed_kinds = ["reading", "gap", "other"]
+
+failure_checks = [{ id = "missing-folder", settings = { directory = "{work}/missing-folder" }, expect = "does not exist" }]
