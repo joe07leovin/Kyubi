@@ -252,6 +252,19 @@ reading the value back.
     with addresses only reaches a stated share right from its files alone. First formats: Omron
     symbol export, PLCopen XML, Rockwell L5X; Siemens tag-table export next (licence and layout
     of each checked in the task brief)
+2a3a3c2. Confirm by pattern, and Siemens names (decided 2026-11-13 from our OT engineer: "I
+    would try to find a pattern first; the first set could take hours, the second set
+    minutes"; and Modbus and Siemens S7 give only numbers, so "first I would look to the PLC
+    program"). (1) When a person has confirmed the tags of one machine, Kyubi states the
+    pattern it sees (which part of an address or name means which machine, measure and sort)
+    and how many unconfirmed tags it fits, on this source, other sources and other sites. A
+    person looks at the tags it would name and confirms the pattern once; each tag it names
+    records that pattern as its reason. A pattern is a proposal, kept as data with who and
+    why, never applied silently, and a tag that fits two patterns is shown with both. (2) A
+    reader package for what a Siemens engineer can export without special tools (PLC tag
+    tables, data-block sources), on the existing names contract, because S7 is the most
+    common controller and carries no names. Formats and licence confirmed from Siemens' public
+    documentation in the brief; proven on a real export from a plant
 2a3a3d. Sealed-through acknowledgement for sources (decided 2026-11-13; built right after
     2a3a3c): the host tells every source package the position through which its records are
     sealed in the log. A source that takes from a queue, table or file (Kafka, NATS, RabbitMQ,

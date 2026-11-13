@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Decided, from our OT engineer's answers: tags are confirmed by pattern (one machine, then
+  the rest), and a reader for Siemens project exports moves up. (WANT 2a3a3c2)
 - Decided: context goes to the customer's database as tables (assets, parts, points) next,
   right after sealed-through; a flat readings table alone wastes the ontology. (024)
 - BACnet, DNP3, Mitsubishi MC and MTConnect can be read (simulators only); SNMP sent back.

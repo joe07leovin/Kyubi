@@ -103,4 +103,21 @@ says so. Fixes, on `design/ui-onboarding`, changing only the In step of `kyubi-u
    easy to miss and silently blocks Continue.
 6. Result: list the exact clicks again for the secured PLC, and say in one sentence what a
    person sees at each moment they might stop and wonder.
+Added 2026-11-13 night, from our OT engineer's answers (tag-names step only):
+7. The table opens on All, with the doubtful rows sorted to the top ("I would check all the
+   table"). The filter chips stay.
+8. "Why" leads with what the source itself says: the tag's own name where the protocol
+   carries one, then the PLC program's name and comment. The opened row shows the live value
+   beside the program block the tag is used in.
+9. Confirm by pattern. After the tags of one machine are confirmed, a panel above the table
+   says what pattern Kyubi sees and how many more tags it fits, for example
+   `DBnn.TTxxx → <machine> · temperature · reading · 62 tags`, one line per pattern, with
+   "Show me the tags" (filters the table to them) and "Apply the pattern". Tags that fit no
+   pattern are counted and stay in the table. Applying a pattern marks those rows confirmed
+   with the pattern as their reason, and each can still be changed.
+10. "Ask someone" offers four people: the machine builder, maintenance, engineering, the
+   operator; the answer is kept with who said it and one sentence of why.
+11. A source whose protocol carries no names (the mockup's Siemens and Modbus sources) says so
+   in one line above its table, with "point Kyubi at the PLC project" as the first thing to
+   try.
 
