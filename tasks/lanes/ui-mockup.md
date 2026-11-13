@@ -1,5 +1,5 @@
 # Side task — one coherent UI mockup
-Status: BRIEF
+Status: STOPPED (2026-11-13: replaced by tasks/lanes/ui-onboarding.md; the design now moves one screen at a time and the branch design/ui-mockup is not used)
 
 Branch: `design/ui-mockup`, made from origin/main. Design work only: one HTML file and one
 short map. No engine code, no WANT.md edits. The reviewer (architect window) reads every push.
