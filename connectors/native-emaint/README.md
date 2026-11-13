@@ -7,7 +7,7 @@ not be read from the build sandbox. Anything not in those notes is unmapped or
 not built, never guessed. No request has been sent to a real eMaint server.
 
 This folder is a **profile**: data only, over the generic package
-`native-rest-business` (see `connectors/native-rest-business/README.md`).
+`native-http-json` (see `connectors/native-http-json/README.md`).
 There is no eMaint crate.
 
 **It cannot collect yet.** eMaint reads with a POST query (`POST
@@ -96,7 +96,7 @@ decimal comma; unit `ADDDATE` with a zone name; id `WO` padded with a space.
 See the tutorial: `docs/tutorials/adapter-native-emaint.md`.
 
 ```
-native-rest-business --plan connectors/native-emaint/settings.json [offset]
-native-rest-business --simulate 127.0.0.1:PORT connectors/native-emaint record.json --login-require username env:U --login-require password env:P --login-require XT-UserAgent env:A
-native-rest-business --sendable connectors/native-emaint/settings.json
+native-http-json --plan connectors/native-emaint/settings.json [offset]
+native-http-json --simulate 127.0.0.1:PORT connectors/native-emaint record.json --login-require username env:U --login-require password env:P --login-require XT-UserAgent env:A
+native-http-json --sendable connectors/native-emaint/settings.json
 ```

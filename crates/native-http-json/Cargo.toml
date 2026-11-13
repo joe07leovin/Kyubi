@@ -1,5 +1,5 @@
 [package]
-name = "native-rest-business"
+name = "native-http-json"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

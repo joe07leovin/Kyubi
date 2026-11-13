@@ -8,7 +8,7 @@ company's server (the building), and work orders are asked for with a query.
 
 eMaint is a **profile**, not a program of its own: the folder
 `connectors/native-emaint` holds the login, the query, the paging, the field
-tables and the citations as data, and the generic `native-rest-business`
+tables and the citations as data, and the generic `native-http-json`
 package reads them.
 
 **Not proven on a real system.** It was built only from the reviewer's notes
@@ -44,24 +44,24 @@ python3 tools/build_setup.py -- python3 tools/smoke/run.py --no-build --case nat
 Expect, at both depths:
 
 ```text
-SKIP native-emaint/short: native-rest-business exited 1: This profile reads with a POST query. Its body is planned (see --plan), but the shared read transport (kyubi-ingest-json http_read) sends GET only and its read plan has no body, so nothing is sent. Gap reported to the main lane; no request was made
+SKIP native-emaint/short: native-http-json exited 1: This profile reads with a POST query. Its body is planned (see --plan), but the shared read transport (kyubi-ingest-json http_read) sends GET only and its read plan has no body, so nothing is sent. Gap reported to the main lane; no request was made
 ```
 
 The shared business suite does run for eMaint (login, query body, decode and
 mapping, through a test-only loopback client):
 
 ```sh
-cargo test -p native-rest-business --test conformance emaint
+cargo test -p native-http-json --test conformance emaint
 ```
 
 ```text
 test result: ok. 14 passed; 0 failed; ...
 ```
 
-See the query a page sends (on Windows `.\target\debug\native-rest-business.exe`):
+See the query a page sends (on Windows `.\target\debug\native-http-json.exe`):
 
 ```sh
-./target/debug/native-rest-business --plan connectors/native-emaint/settings.json
+./target/debug/native-http-json --plan connectors/native-emaint/settings.json
 ```
 
 ```text
@@ -79,14 +79,14 @@ $demo = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid().ToS
 $record = Join-Path $demo.FullName 'record.json'
 Copy-Item connectors/native-emaint/record.json $record
 $env:EMAINT_DEMO_USER = 'demo'; $env:EMAINT_DEMO_PASSWORD = 'demo-pass'; $env:EMAINT_DEMO_AGENT = 'kyubi-read-only'
-.\target\debug\native-rest-business.exe --simulate 127.0.0.1:18949 connectors/native-emaint $record --login-require username env:EMAINT_DEMO_USER --login-require password env:EMAINT_DEMO_PASSWORD --login-require XT-UserAgent env:EMAINT_DEMO_AGENT
+.\target\debug\native-http-json.exe --simulate 127.0.0.1:18949 connectors/native-emaint $record --login-require username env:EMAINT_DEMO_USER --login-require password env:EMAINT_DEMO_PASSWORD --login-require XT-UserAgent env:EMAINT_DEMO_AGENT
 ```
 
 Linux:
 
 ```sh
 demo=$(mktemp -d) && cp connectors/native-emaint/record.json "$demo/record.json"
-EMAINT_DEMO_USER=demo EMAINT_DEMO_PASSWORD=demo-pass EMAINT_DEMO_AGENT=kyubi-read-only ./target/debug/native-rest-business --simulate 127.0.0.1:18949 connectors/native-emaint "$demo/record.json" --login-require username env:EMAINT_DEMO_USER --login-require password env:EMAINT_DEMO_PASSWORD --login-require XT-UserAgent env:EMAINT_DEMO_AGENT
+EMAINT_DEMO_USER=demo EMAINT_DEMO_PASSWORD=demo-pass EMAINT_DEMO_AGENT=kyubi-read-only ./target/debug/native-http-json --simulate 127.0.0.1:18949 connectors/native-emaint "$demo/record.json" --login-require username env:EMAINT_DEMO_USER --login-require password env:EMAINT_DEMO_PASSWORD --login-require XT-UserAgent env:EMAINT_DEMO_AGENT
 ```
 
 It prints `READY http://127.0.0.1:18949/`. In a second window, log in

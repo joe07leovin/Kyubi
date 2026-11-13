@@ -8,7 +8,7 @@ to review. It never writes to Maximo.
 
 Maximo is a **profile**, not a program of its own: the folder
 `connectors/native-maximo` holds the request, paging, field table and
-citations as data, and the generic `native-rest-business` package reads them.
+citations as data, and the generic `native-http-json` package reads them.
 
 **Not proven on a real system.** This was built from IBM's public Maximo REST
 API Guide and tried only against the stand-in the generic package serves from
@@ -55,7 +55,7 @@ is asked for.
 To see the request without sending it:
 
 ```sh
-./target/debug/native-rest-business --plan connectors/native-maximo/settings.json 2
+./target/debug/native-http-json --plan connectors/native-maximo/settings.json 2
 ```
 
 ```text
@@ -72,12 +72,12 @@ $demo = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid().ToS
 $record = Join-Path $demo.FullName 'record.json'
 Copy-Item connectors/native-maximo/record.json $record
 $env:MAXIMO_DEMO_APIKEY = 'demo-key'
-.\target\debug\native-rest-business.exe --simulate 127.0.0.1:18946 connectors/native-maximo $record --require apikey env:MAXIMO_DEMO_APIKEY
+.\target\debug\native-http-json.exe --simulate 127.0.0.1:18946 connectors/native-maximo $record --require apikey env:MAXIMO_DEMO_APIKEY
 ```
 
 ```sh
 demo=$(mktemp -d) && cp connectors/native-maximo/record.json "$demo/record.json"
-MAXIMO_DEMO_APIKEY=demo-key ./target/debug/native-rest-business --simulate 127.0.0.1:18946 connectors/native-maximo "$demo/record.json" --require apikey env:MAXIMO_DEMO_APIKEY
+MAXIMO_DEMO_APIKEY=demo-key ./target/debug/native-http-json --simulate 127.0.0.1:18946 connectors/native-maximo "$demo/record.json" --require apikey env:MAXIMO_DEMO_APIKEY
 ```
 
 It prints `READY http://127.0.0.1:18946/maximo/`. In a second window:

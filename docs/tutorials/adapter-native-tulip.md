@@ -9,7 +9,7 @@ never writes to Tulip.
 
 Tulip is a **profile**, not a program of its own: the folder
 `connectors/native-tulip` holds the requests, paging, field tables and
-citations as data, and the generic `native-rest-business` package reads them.
+citations as data, and the generic `native-http-json` package reads them.
 
 **Not proven on a real system.** This was built from material Tulip publishes
 (its Power Platform connector and its MCP server) and tried only against the
@@ -64,12 +64,12 @@ $demo = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid().ToS
 $record = Join-Path $demo.FullName 'record.json'
 Copy-Item connectors/native-tulip/record.json $record
 $env:TULIP_DEMO_KEY = 'demo-key'; $env:TULIP_DEMO_SECRET = 'demo-secret'
-.\target\debug\native-rest-business.exe --simulate 127.0.0.1:18947 connectors/native-tulip $record --require-basic env:TULIP_DEMO_KEY env:TULIP_DEMO_SECRET
+.\target\debug\native-http-json.exe --simulate 127.0.0.1:18947 connectors/native-tulip $record --require-basic env:TULIP_DEMO_KEY env:TULIP_DEMO_SECRET
 ```
 
 ```sh
 demo=$(mktemp -d) && cp connectors/native-tulip/record.json "$demo/record.json"
-TULIP_DEMO_KEY=demo-key TULIP_DEMO_SECRET=demo-secret ./target/debug/native-rest-business --simulate 127.0.0.1:18947 connectors/native-tulip "$demo/record.json" --require-basic env:TULIP_DEMO_KEY env:TULIP_DEMO_SECRET
+TULIP_DEMO_KEY=demo-key TULIP_DEMO_SECRET=demo-secret ./target/debug/native-http-json --simulate 127.0.0.1:18947 connectors/native-tulip "$demo/record.json" --require-basic env:TULIP_DEMO_KEY env:TULIP_DEMO_SECRET
 ```
 
 It prints `READY http://127.0.0.1:18947/api/v3/`. In a second window:

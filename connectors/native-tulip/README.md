@@ -6,7 +6,7 @@ instance. There is no public Tulip container image, so there is no real-server
 smoke case.
 
 This folder is a **profile**: data only, over the generic package
-`native-rest-business` (see `connectors/native-rest-business/README.md`).
+`native-http-json` (see `connectors/native-http-json/README.md`).
 There is no Tulip crate; the requests, paging, field tables and citations
 below are all files in this folder.
 
@@ -143,7 +143,7 @@ documented fields:
 [`settings-tables.json`](settings-tables.json) (tables) are the simulator
 demos; [`real-settings.json`](real-settings.json) is the records read with
 HTTP Basic for a real instance. Every choice is a generic setting of
-`native-rest-business`:
+`native-http-json`:
 
 | Setting | Value here |
 |---|---|
@@ -206,6 +206,6 @@ or `native-tulip/tables`. Tulip's newer per-entity APIs
 See the tutorial: `docs/tutorials/adapter-native-tulip.md`.
 
 ```
-native-rest-business --simulate 127.0.0.1:PORT connectors/native-tulip record.json [--settings settings-tables.json] [--require-basic env:KEY env:SECRET]
-native-rest-business --collect installed-artifact endpoint connectors/native-tulip/real-settings.json connectors/native-tulip/mapping.json outbox.db env:INGRESS_TOKEN
+native-http-json --simulate 127.0.0.1:PORT connectors/native-tulip record.json [--settings settings-tables.json] [--require-basic env:KEY env:SECRET]
+native-http-json --collect installed-artifact endpoint connectors/native-tulip/real-settings.json connectors/native-tulip/mapping.json outbox.db env:INGRESS_TOKEN
 ```

@@ -6,7 +6,7 @@ Maximo or MAS Manage server. There is no public Maximo container image, so there
 is no real-server smoke case.
 
 This folder is a **profile**: data only, over the generic package
-`native-rest-business` (see `connectors/native-rest-business/README.md`).
+`native-http-json` (see `connectors/native-http-json/README.md`).
 There is no Maximo crate; the request, paging, field table and citations
 below are all files in this folder.
 
@@ -135,7 +135,7 @@ documented fields:
 [`settings.json`](settings.json) is the simulator demo;
 [`real-settings.json`](real-settings.json) is the same request with the API key
 header for a real server. Every choice is a generic setting of
-`native-rest-business`:
+`native-http-json`:
 
 | Setting | Value here |
 |---|---|
@@ -196,6 +196,6 @@ shape would be a new settings file beside this one.
 See the tutorial: `docs/tutorials/adapter-native-maximo.md`.
 
 ```
-native-rest-business --simulate 127.0.0.1:PORT connectors/native-maximo record.json [--require apikey env:KEY]
-native-rest-business --collect installed-artifact endpoint connectors/native-maximo/real-settings.json connectors/native-maximo/mapping.json outbox.db env:INGRESS_TOKEN
+native-http-json --simulate 127.0.0.1:PORT connectors/native-maximo record.json [--require apikey env:KEY]
+native-http-json --collect installed-artifact endpoint connectors/native-maximo/real-settings.json connectors/native-maximo/mapping.json outbox.db env:INGRESS_TOKEN
 ```

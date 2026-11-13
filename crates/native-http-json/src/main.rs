@@ -10,7 +10,7 @@ use kyubi_ingest_json::{
     plugin_host::{PluginHost, ProcessSpec},
     traversal::{RetainedPage, TraversalError, traverse},
 };
-use native_rest_business::{
+use native_http_json::{
     Method, Profile, RestSettings, host,
     simulator::{Simulator, simulate},
 };
@@ -33,7 +33,7 @@ fn read(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
 }
 
 fn secret(reference: &str) -> Result<String, String> {
-    let limit = native_rest_business::policy()?.http.response_header_bytes;
+    let limit = native_http_json::policy()?.http.response_header_bytes;
     kyubi_security::credentials::Resolver::environment()
         .resolve(reference, limit)
         .map(|s| s.expose().to_owned())
@@ -41,7 +41,7 @@ fn secret(reference: &str) -> Result<String, String> {
 }
 
 fn settings_file(path: &Path) -> Result<(Value, RestSettings), String> {
-    let limits = native_rest_business::policy()?;
+    let limits = native_http_json::policy()?;
     let value: Value = serde_json::from_slice(&read(path, limits.mapping.document_bytes.get())?)
         .map_err(|_| "Invalid settings")?;
     let parsed = RestSettings::parse(&value, &limits)?;
@@ -106,7 +106,7 @@ impl Explain {
 }
 
 fn collect(runtime: &tokio::runtime::Runtime, args: &[String]) -> Result<(), String> {
-    let limits = native_rest_business::policy()?;
+    let limits = native_http_json::policy()?;
     // Explicit executable is the reviewed installed artifact, not an adapter id.
     let plugin = PluginHost::new(
         ProcessSpec {
@@ -127,8 +127,8 @@ fn collect(runtime: &tokio::runtime::Runtime, args: &[String]) -> Result<(), Str
     let mapping_bytes = read(Path::new(&args[4]), limits.mapping.document_bytes.get())?;
     let mapping =
         JsonMapping::compile(&mapping_bytes, limits.mapping).map_err(|e| e.to_string())?;
-    let settings = native_rest_business::with_mapping(&operator, &mapping_bytes)?;
-    let binding = native_rest_business::binding(&settings)?;
+    let settings = native_http_json::with_mapping(&operator, &mapping_bytes)?;
+    let binding = native_http_json::binding(&settings)?;
     let session = host::connect(runtime, &parsed, &args[2], &limits, &mut |r| secret(r))?;
     let _guard = runtime.enter();
     let token = kyubi_security::credentials::Resolver::environment()
@@ -214,9 +214,9 @@ fn collect(runtime: &tokio::runtime::Runtime, args: &[String]) -> Result<(), Str
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let limits = native_rest_business::policy()?;
+    let limits = native_http_json::policy()?;
     if args.first().is_some_and(|s| s == "--package-manifest") && args.len() == 4 {
-        let manifest = native_rest_business::manifest(
+        let manifest = native_http_json::manifest(
             args[1].clone(),
             args[2].clone(),
             args[3].parse().map_err(|_| "Invalid artifact length")?,
@@ -230,21 +230,21 @@ fn run(args: &[String]) -> Result<(), String> {
             std::io::stdout().lock(),
             limits.process.request_bytes,
             limits.process.response_bytes,
-            native_rest_business::dispatch,
+            native_http_json::dispatch,
         )
         .map_err(|e| e.to_string());
     }
     if args.first().is_some_and(|s| s == "--plan") && matches!(args.len(), 2 | 3) {
         let (_, parsed) = settings_file(Path::new(&args[1]))?;
         let cursor = args.get(2).map(String::as_str);
-        let plan = native_rest_business::plan(&parsed, cursor)?;
+        let plan = native_http_json::plan(&parsed, cursor)?;
         let method = match parsed.method {
             Method::Get => "GET",
             Method::Post => "POST",
         };
         println!(
             "{}",
-            json!({"method":method,"login":parsed.login.as_ref().map(|l| &l.path),"path":plan["path"],"query":plan["query"],"body":native_rest_business::plan_body(&parsed, cursor)?})
+            json!({"method":method,"login":parsed.login.as_ref().map(|l| &l.path),"path":plan["path"],"query":plan["query"],"body":native_http_json::plan_body(&parsed, cursor)?})
         );
         return Ok(());
     }

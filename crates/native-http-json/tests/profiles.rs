@@ -5,11 +5,11 @@ mod common;
 use common::{Rig, read_json};
 use kyubi_core::business::Revision;
 use kyubi_ingest_json::traversal::TraversalError;
-use native_rest_business::{Profile, RestSettings, host, simulator};
+use native_http_json::{Profile, RestSettings, host, simulator};
 use serde_json::{Value, json};
 
 fn limits() -> Result<kyubi_ingest_json::business_reader::Limits, String> {
-    native_rest_business::policy()
+    native_http_json::policy()
 }
 
 /// The generic demo with another paging style; returns ids and page count.
@@ -104,15 +104,15 @@ fn settings_refuse_secrets_and_oversized_pages() -> Result<(), String> {
 #[test]
 fn native_revision_and_stated_position_checked() -> Result<(), String> {
     let limits = limits()?;
-    let mut settings = native_rest_business::with_mapping(
+    let mut settings = native_http_json::with_mapping(
         &read_json(&common::connectors().join("native-rest-business/settings.json"))?,
         b"{}",
     )?;
     settings["revision"] = json!("/meta/version");
     let parsed = RestSettings::parse(&settings, &limits)?;
-    let binding = || native_rest_business::binding(&settings);
+    let binding = || native_http_json::binding(&settings);
     let body = br#"{"items":[{"id":"EQ-001","meta":{"version":7}}],"page":1}"#;
-    let page = native_rest_business::decode(&parsed, binding()?, &limits, None, body)?;
+    let page = native_http_json::decode(&parsed, binding()?, &limits, None, body)?;
     let entry = page.submissions.first().ok_or("No record")?;
     if !matches!(&entry.identity.revision, Revision::Native(v) if v.as_str() == "7")
         || entry.payload != br#"{"id":"EQ-001","meta":{"version":7}}"#
@@ -125,7 +125,7 @@ fn native_revision_and_stated_position_checked() -> Result<(), String> {
         br#"{"items":[{"id":"EQ-001","meta":{"version":7}}]}"#,
         br#"{"items":[{"id":"EQ-001","meta":{"version":7}}],"page":4}"#,
     ] {
-        if native_rest_business::decode(&parsed, binding()?, &limits, None, bad).is_ok() {
+        if native_http_json::decode(&parsed, binding()?, &limits, None, bad).is_ok() {
             return Err("Missing revision or wrong position accepted".into());
         }
     }
@@ -134,7 +134,7 @@ fn native_revision_and_stated_position_checked() -> Result<(), String> {
 
 #[test]
 fn next_links_stay_on_origin_and_resource() -> Result<(), String> {
-    use native_rest_business::link_query;
+    use native_http_json::link_query;
     let path = ["api".to_owned(), "records".to_owned()];
     let origin = Some("https://erp.example:8443");
     for (link, origin) in [
@@ -155,7 +155,7 @@ fn next_links_stay_on_origin_and_resource() -> Result<(), String> {
             return Err(format!("Accepted {link}"));
         }
     }
-    let pairs = native_rest_business::parse_query("cursor=a%2Bb&q=x+y")?;
+    let pairs = native_http_json::parse_query("cursor=a%2Bb&q=x+y")?;
     if pairs != [("cursor".into(), "a+b".into()), ("q".into(), "x y".into())] {
         return Err("Query decoding wrong".into());
     }
@@ -174,7 +174,7 @@ fn maximo_follows_next_page_without_an_empty_request() -> Result<(), String> {
     let mut settings = rig.settings("real-settings.json", &mapping)?;
     settings["paging"]["size"] = json!(2);
     let parsed = RestSettings::parse(&settings, &limits()?)?;
-    let first = native_rest_business::plan(&parsed, None)?;
+    let first = native_http_json::plan(&parsed, None)?;
     let names: Vec<&str> = first["query"]
         .as_array()
         .ok_or("query")?
@@ -260,7 +260,7 @@ fn emaint_logs_in_and_posts_the_documented_body() -> Result<(), String> {
     let mapping = rig.mapping("mapping.json")?;
     let settings = rig.settings("settings.json", &mapping)?;
     let parsed = RestSettings::parse(&settings, &limits()?)?;
-    let body = native_rest_business::plan_body(&parsed, Some("100"))?.ok_or("No body")?;
+    let body = native_http_json::plan_body(&parsed, Some("100"))?.ok_or("No body")?;
     if body
         != json!({"table":"WORK","columns":"WO,WO_TYPE,DATE_WO,ADDDATE,TIME,ADDUSER,COMPID,BRIEF_DESC,WORK_DESC,WORKSTATUS,STATTYPE,ASSIGNID","sortBy":[{"field":"WO","dir":"asc"}],"offset":100,"count":100})
     {
@@ -280,7 +280,7 @@ fn emaint_logs_in_and_posts_the_documented_body() -> Result<(), String> {
     }
     // This build plans the POST but the shared transport cannot send it.
     let plan = kyubi_ingest_json::plugin::read::ReadPlan::decode(
-        native_rest_business::plan(&parsed, None)?,
+        native_http_json::plan(&parsed, None)?,
         limits()?.plan,
     )
     .map_err(|e| e.to_string())?;
@@ -316,7 +316,7 @@ fn emaint_refusals_are_visible_and_name_the_reference() -> Result<(), String> {
         &[("Authorization".into(), "Bearer stale".into())],
         "{}",
     ))?;
-    let message = host::refused(&parsed, status, native_rest_business::Stage::Read);
+    let message = host::refused(&parsed, status, native_http_json::Stage::Read);
     if status != 405
         || !message.contains("Authentication failure")
         || !String::from_utf8_lossy(&body).contains("Authentication failure")
@@ -324,9 +324,9 @@ fn emaint_refusals_are_visible_and_name_the_reference() -> Result<(), String> {
         return Err(format!("Data refusal: {status} {message}"));
     }
     // valid:false in an answer refuses the page with the far side's message.
-    let bound = native_rest_business::binding(&settings)?;
+    let bound = native_http_json::binding(&settings)?;
     let answer = br#"{"valid":false,"message":"No such table","data":{"WORK":[]}}"#;
-    match native_rest_business::decode(&parsed, bound, &limits()?, None, answer) {
+    match native_http_json::decode(&parsed, bound, &limits()?, None, answer) {
         Err(e) if e.contains("No such table") => Ok(()),
         other => Err(format!("valid:false accepted: {:?}", other.err())),
     }
@@ -361,9 +361,9 @@ fn login_server_must_be_https_and_allowed() -> Result<(), String> {
 
 #[test]
 fn installed_manifest_is_one_business_package_for_every_profile() -> Result<(), String> {
-    let manifest = native_rest_business::manifest("a".into(), "00".repeat(32), 1)?;
+    let manifest = native_http_json::manifest("a".into(), "00".repeat(32), 1)?;
     if manifest.resources != kyubi_core::adapter::ResourceKind::Business
-        || manifest.protocols != ["rest-json-records"]
+        || manifest.protocols != ["http-json-records"]
     {
         return Err("Manifest wrong".into());
     }
@@ -393,9 +393,8 @@ fn installed_manifest_is_one_business_package_for_every_profile() -> Result<(), 
             let mapping = std::fs::read(dir.join(&mapping)).map_err(|e| e.to_string())?;
             kyubi_ingest_json::mapping::JsonMapping::compile(&mapping, limits()?.mapping)
                 .map_err(|e| format!("{name}: {e}"))?;
-            let binding = native_rest_business::binding(&native_rest_business::with_mapping(
-                &value, &mapping,
-            )?)?;
+            let binding =
+                native_http_json::binding(&native_http_json::with_mapping(&value, &mapping)?)?;
             if !digests.insert(binding.config_digest.to_string()) {
                 return Err(format!("{name}/{settings} shares a profile digest"));
             }

@@ -1,4 +1,4 @@
-# Read business records from any JSON web API
+# Read the generic REST / JSON demo records
 
 Think of a librarian handed a catalogue in a language they do not know. You
 give them a card that says where the list of entries is on each page, which
@@ -7,17 +7,11 @@ on first. They copy every entry exactly, translate only the lines you gave them
 a dictionary for, and mark every other line "not translated" instead of
 guessing. They never write in the catalogue.
 
-`native-rest-business` is that librarian; the card is a **profile folder**.
-The package knows no vendor. IBM Maximo, Tulip and eMaint are each a folder of
-data (`connectors/native-maximo`, `connectors/native-tulip`,
-`connectors/native-emaint`) over this one package, and
-`connectors/native-rest-business` is its own small demo. What a profile can
-say is listed in `connectors/native-rest-business/README.md`: the list path,
-fixed query parameters or a POST query body, where the records are, the id,
-the paging style (none, next link, page number, offset, with or without a
-stated position or total), headers (plain, `env:` references, HTTP Basic), a
-login that returns a token and a server address, and the refusal codes the far
-side documents with what to tell you.
+This page is the card for the generic reader's own small demo, the profile
+folder `connectors/native-rest-business`: three equipment records served two
+per page. The librarian is the one generic package `native-http-json`; every
+choice a card can state is listed in `connectors/native-http-json/README.md`,
+and the reader itself is explained in `docs/tutorials/adapter-native-http-json.md`.
 
 ## Try it
 
@@ -56,8 +50,8 @@ Add unmapped field: EQ-001: snapshot inspected (delivery not yet confirmed)
 ...
 Proposal /field_from_source: Unmapped; raw field retained; mapping unchanged
 ...
-PASS native-rest-business/short
-PASS native-rest-business/deep
+PASS native-http-json/short
+PASS native-http-json/deep
 ```
 
 "3 in 3 pages" is two full pages and the empty page that ends the walk. The
@@ -67,14 +61,14 @@ same rehearsal for each vendor profile is `--case native-maximo`,
 To see the request a profile sends without sending it:
 
 ```sh
-./target/debug/native-rest-business --plan connectors/native-rest-business/settings.json 2
+./target/debug/native-http-json --plan connectors/native-rest-business/settings.json 2
 ```
 
 ```text
 {"body":null,"login":null,"method":"GET","path":["records"],"query":[{"name":"page","value":"2"},{"name":"size","value":"2"}]}
 ```
 
-(On Windows: `.\target\debug\native-rest-business.exe --plan ...`.)
+(On Windows: `.\target\debug\native-http-json.exe --plan ...`.)
 
 To look at the simulator yourself, copy the editable record and start it with
 the profile folder on an unused port. PowerShell:
@@ -83,14 +77,14 @@ the profile folder on an unused port. PowerShell:
 $demo = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
 $record = Join-Path $demo.FullName 'record.json'
 Copy-Item connectors/native-rest-business/record.json $record
-.\target\debug\native-rest-business.exe --simulate 127.0.0.1:18948 connectors/native-rest-business $record
+.\target\debug\native-http-json.exe --simulate 127.0.0.1:18948 connectors/native-rest-business $record
 ```
 
 Linux:
 
 ```sh
 demo=$(mktemp -d) && cp connectors/native-rest-business/record.json "$demo/record.json"
-./target/debug/native-rest-business --simulate 127.0.0.1:18948 connectors/native-rest-business "$demo/record.json"
+./target/debug/native-http-json --simulate 127.0.0.1:18948 connectors/native-rest-business "$demo/record.json"
 ```
 
 It prints `READY http://127.0.0.1:18948/`. In a second window

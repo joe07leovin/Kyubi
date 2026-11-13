@@ -57,7 +57,7 @@ impl Fixture for Suite {
         &self.mapping
     }
     fn limits(&self) -> Result<kyubi_ingest_json::business_reader::Limits, String> {
-        native_rest_business::policy()
+        native_http_json::policy()
     }
     fn observe(&mut self, case: Option<Case>, other: bool) -> Result<Observation, String> {
         let rig = &self.rig;

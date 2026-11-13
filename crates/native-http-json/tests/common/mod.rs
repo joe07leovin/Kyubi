@@ -10,7 +10,7 @@ use kyubi_ingest_json::{
     plugin_host::{PluginHost, ProcessSpec},
     traversal::{RetainedPage, TraversalError, TraversalReport, traverse},
 };
-use native_rest_business::{Method, Profile, RestSettings, host, simulator};
+use native_http_json::{Method, Profile, RestSettings, host, simulator};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -100,14 +100,14 @@ impl Rig {
         records: Option<&[Value]>,
         secured: bool,
     ) -> Result<Self, String> {
-        let limits = native_rest_business::policy()?;
+        let limits = native_http_json::policy()?;
         let dir = connectors().join(name);
         let profile = Profile::load(&dir)?;
         let root = tempfile::tempdir().map_err(|e| e.to_string())?;
         let installed = kyubi_config::packages::qualification::install_native(
             root.path(),
-            Path::new(env!("CARGO_BIN_EXE_native-rest-business")),
-            native_rest_business::manifest,
+            Path::new(env!("CARGO_BIN_EXE_native-http-json")),
+            native_http_json::manifest,
         )?;
         if installed.package.manifest.resources != kyubi_core::adapter::ResourceKind::Business {
             return Err("Wrong installed resource".into());
@@ -185,7 +185,7 @@ impl Rig {
 
     /// Settings file of this profile with the mapping digest the host adds.
     pub fn settings(&self, file: &str, mapping: &[u8]) -> Result<Value, String> {
-        native_rest_business::with_mapping(&read_json(&self.dir.join(file))?, mapping)
+        native_http_json::with_mapping(&read_json(&self.dir.join(file))?, mapping)
     }
 
     pub fn mapping(&self, file: &str) -> Result<Vec<u8>, String> {
@@ -196,7 +196,7 @@ impl Rig {
     /// shared transport cannot send yet, go through a test-only loopback
     /// client after the same login.
     pub fn body(&self, settings: &Value, cursor: Option<&str>) -> Result<Vec<u8>, String> {
-        let limits = native_rest_business::policy()?;
+        let limits = native_http_json::policy()?;
         let parsed = RestSettings::parse(settings, &limits)?;
         let session = host::connect(&self.runtime, &parsed, &self.endpoint, &limits, &mut |r| {
             resolve(r)
@@ -211,7 +211,7 @@ impl Rig {
             if parsed.method == Method::Get {
                 return host::fetch(&session, &parsed, &plan).await;
             }
-            let body = native_rest_business::plan_body(&parsed, cursor)?.ok_or("No body")?;
+            let body = native_http_json::plan_body(&parsed, cursor)?.ok_or("No body")?;
             let mut headers = host::headers(&parsed.headers, &mut |r| resolve(r))?;
             headers.push((
                 "Authorization".into(),
@@ -223,7 +223,7 @@ impl Rig {
                 return Err(host::refused(
                     &parsed,
                     status,
-                    native_rest_business::Stage::Read,
+                    native_http_json::Stage::Read,
                 ));
             }
             Ok(answer)
@@ -236,8 +236,8 @@ impl Rig {
         settings: &Value,
         cursor: Option<&str>,
     ) -> Result<(Vec<u8>, DecodedPage), String> {
-        let limits = native_rest_business::policy()?;
-        let binding = native_rest_business::binding(settings)?;
+        let limits = native_http_json::policy()?;
+        let binding = native_http_json::binding(settings)?;
         let body = self.body(settings, cursor)?;
         let text = std::str::from_utf8(&body).map_err(|e| e.to_string())?;
         let page = self.runtime.block_on(async {
@@ -261,7 +261,7 @@ impl Rig {
         mapping: &[u8],
         limits: &Limits,
     ) -> Result<(Result<TraversalReport, TraversalError>, Vec<String>), String> {
-        let binding = native_rest_business::binding(settings)?;
+        let binding = native_http_json::binding(settings)?;
         let mapping = JsonMapping::compile(mapping, limits.mapping).map_err(|e| e.to_string())?;
         let mut outbox = Outbox::open(
             &self

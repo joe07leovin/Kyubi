@@ -25,7 +25,7 @@ use std::{collections::BTreeMap, num::NonZeroUsize};
 /// Explicit source and runtime budgets of the generic package.
 pub fn policy() -> Result<Limits, String> {
     toml::from_str(include_str!(
-        "../../../connectors/native-rest-business/policy.toml"
+        "../../../connectors/native-http-json/policy.toml"
     ))
     .map_err(|e| e.to_string())
 }
@@ -283,7 +283,7 @@ pub enum Method {
     Post,
 }
 
-/// Profile settings; see connectors/native-rest-business/README.md.
+/// Profile settings; see connectors/native-http-json/README.md.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RestSettings {
@@ -476,7 +476,7 @@ fn expand(
 /// mapping handed to `--collect`, covered by the profile digest.
 pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManifest, String> {
     let setup: SetupAdapter = toml::from_str(include_str!(
-        "../../../connectors/native-rest-business/setup.toml"
+        "../../../connectors/native-http-json/setup.toml"
     ))
     .map_err(|e| e.to_string())?;
     let mut manifest = AdapterManifest::native(
@@ -491,7 +491,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         ResourceKind::Business,
     )?;
     manifest.capabilities = vec![ReadCapability::BusinessPages];
-    manifest.protocols = vec!["rest-json-records".into()];
+    manifest.protocols = vec!["http-json-records".into()];
     Ok(manifest)
 }
 
@@ -844,7 +844,7 @@ pub struct Entity {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
-    /// Always `native-rest-business`.
+    /// Always `native-http-json`.
     pub package: String,
     /// Profile folder name.
     pub name: String,
@@ -881,7 +881,7 @@ impl Profile {
             .map_err(|e| format!("{}: {e}", dir.display()))?;
         let profile: Self = serde_json::from_str(&text)
             .map_err(|e| format!("{}/profile.json: {e}", dir.display()))?;
-        if profile.package != "native-rest-business" {
+        if profile.package != "native-http-json" {
             return Err("Profile is for another package".into());
         }
         Ok(profile)
@@ -901,7 +901,7 @@ pub fn dispatch(operation: Operation, params: Value) -> Result<Value, ProtocolEr
     let invalid = |_| ProtocolError::Document;
     match operation {
         Operation::Describe => Ok(
-            json!({"plugin_id":"native-rest-business","plugin_version":env!("CARGO_PKG_VERSION"),"capabilities":["plan_read","decode_page"]}),
+            json!({"plugin_id":"native-http-json","plugin_version":env!("CARGO_PKG_VERSION"),"capabilities":["plan_read","decode_page"]}),
         ),
         Operation::PlanRead => {
             let limits = policy().map_err(invalid)?;

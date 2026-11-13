@@ -139,6 +139,29 @@ State "not proven on a real system" in the adapter's README and tutorial.
    KYUBI_OPENMAINT_ENDPOINT); it still skips without that variable.
    One installed generic package serves all its profiles; the profile (settings + mapping) is
    chosen at collection and bound into each record's profile digest.
+7. Coupling audit (2026-11-13, items 1-4 of messaging-and-business.md "Coupling audit"):
+   - Item 3, one HTTP JSON reader across both lanes. Agreed name: `native-http-json`
+     (crates/native-http-json; connectors/native-http-json holds only the package's policy,
+     setup form and reference README; connectors/native-rest-business is now only the demo
+     profile). The manifest model gives one package exactly one `contract` and one
+     `resources` kind, so one installed package cannot be both this business-v1 reader and a
+     source-v4 signals source. The one reader is therefore the crate's library
+     `native_http_json` (settings model with `{var}` templates, request plan, paging, records
+     pointer, header references, Basic, login step, refusals, next-link checks), installed here
+     as the business package and used as a library by the signals package. What the other lane
+     (`adapters/sql-rest-csv-in`, `native-rest-in`) must change: (1) add
+     `native-http-json = { path = "../native-http-json" }` to crates/native-rest-in/Cargo.toml;
+     (2) replace its own `endpoint`/`resource`/`token` request building with a settings
+     document of this reader's shape (`list_path`, `query`, `headers` with `reference`,
+     `paging: none`, optional `login`), parsed by `native_http_json::RestSettings::parse` and
+     planned by `native_http_json::plan(&settings, None)`; (3) open the transport with
+     `native_http_json::host::connect` (passing a `business_reader::Limits` built from its
+     policy; only `http` and `plan` are used) and a resolver over its `CredentialValues`, and
+     fetch with `host::fetch` (refusal messages and `accept` checks come with it); (4) keep only
+     what is signals-specific in its crate: the pointer-to-channel selection, timestamp,
+     source-v4 backend, rating and credential declaration; (5) its README says it is the
+     signals entry point of the HTTP JSON reader, and a vendor polled for signals is a
+     settings file, not code. Nothing in this branch edits that lane.
 Gaps for the main lane (shared code not edited):
 (g) The shared read transport is GET-only and a read plan has no body: eMaint's POST query cannot
 be sent (main-lane decision). (a) Business manifests cannot declare credentials (`validate_credentials` allows Signals and Sink

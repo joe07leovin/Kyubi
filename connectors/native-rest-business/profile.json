@@ -1,5 +1,5 @@
 {
- "package": "native-rest-business",
+ "package": "native-http-json",
  "name": "native-rest-business",
  "settings": "settings.json",
  "mapping": "mapping.json",
