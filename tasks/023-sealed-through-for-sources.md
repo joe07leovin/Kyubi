@@ -1,4 +1,4 @@
-# 022 — Sources are told "sealed up to here"
+# 023 — Sources are told "sealed up to here"
 Status: BRIEF
 
 ## Brief
@@ -36,7 +36,7 @@ Check (rules.md env vars; no Docker needed):
   existing source package passing the unchanged older cases
 - `cargo test -p kyubi-core --test adapter_agnostic` passes; smoke `template-source` PASS at both
   depths in both modes
-- Tutorial (rules.md 12): docs/tutorials/022-sealed-through.md — fill the queue, stop Kyubi
+- Tutorial (rules.md 12): docs/tutorials/023-sealed-through.md — fill the queue, stop Kyubi
   hard part-way, start it again, count: none missing, none twice
 - Result lists every file changed outside kyubi-core, the host and the template, one reason each
 

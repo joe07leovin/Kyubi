@@ -1,0 +1,52 @@
+# 022 — Names a customer can change leave the code
+Status: BRIEF
+
+## Brief
+Goal: WANT 2a3a6c, whole item. An audit on 2026-11-13 found names and one vendor still fixed in
+shared code on main. After this task a site changes any of them as data, and a guard test keeps
+it so. Shipped defaults reproduce today's behaviour exactly.
+Change:
+1. Profiles are data at run time, not only at build time. Today every package compiles its
+   setup, profile, column and delivery files in (`include_str!`, 36 places), so changing a
+   profile means rebuilding the package. Keep the compiled-in file as the default; let a site
+   supply a replacement through the existing review-and-install path (shown, digest pinned,
+   refused with its cause when malformed). One mechanism in the shared package code, used by
+   every package; no per-package copy.
+2. The MQTT and Sparkplug faces: topic roots (`kokonoe`, `kokonoe-meta`), the reserved segment
+   names (`_unmapped`, `state`, `_recovery`, `_meta`, `_status`) and the payload key names
+   (`schemaVersion`, `value`, `quality`, `sourceTime`, `recordRef` ...) come from a layout
+   file selected in setup. The mapping rows a destination receives are used, not dropped.
+3. openMAINT leaves kyubi-bin and kyubi-tui: the business preview's entry point
+   (`business_preview.rs`) and the "Work orders" label keyed on a CMDBuild entity string
+   (`inspect.rs` in both crates) come from what the installed business package declares.
+4. One table of quality words, injected, used by the payload, the log view and the Parquet
+   export (three copies today). Parquet export column names and the command and result topic
+   templates are layout / setup data.
+5. The mapping file's column names (kyubi-context `mapping_schema.rs`) come from the schema
+   pack; the level name "site" is not written in shared code (rules.md 10).
+6. Fixed numbers that are choices, not protocol facts, move to settings or policy: the limit
+   of two publication faces, the evidence cap and shrinkage defaults.
+7. The guard: extend `adapter_agnostic` (and the existing literal inventory tool) so it covers
+   every shared crate including kyubi-bin and kyubi-tui and fails on a vendor or product name,
+   and on a layout name from the lists above, outside package folders and tests.
+Reuse (rules.md 11, 13): pack_files.rs, the setup and review code, the version labels, the
+literal inventory tool. No second loader or review flow.
+Don't: the write gateway's OPC UA wiring (WANT item 4); the database column layout (built in
+the adapter lane, batch 5); adapters on `adapters/...` branches; the Python openMAINT connector
+itself (item 3); new features.
+Check (rules.md env vars; no Docker needed):
+- `python tools/build_setup.py -- cargo fmt --check`; clippy -D warnings on the workspace
+- `cargo test` for every touched crate; with shipped defaults every existing golden, topic and
+  payload is byte-identical; a renamed topic root, a renamed payload key and a replaced reader
+  profile each take effect with no rebuild; a malformed one is refused with its cause
+- `cargo test -p kyubi-core --test adapter_agnostic` passes and fails when a vendor name is
+  added to kyubi-bin (show the failing output once in Result)
+- smoke cases for MQTT JSON, Sparkplug and one names reader PASS unchanged
+- Tutorial (rules.md 12): docs/tutorials/022-your-own-names.md — rename the topic root and one
+  payload key, see them on the broker; replace a reader profile, see it used; break one, see
+  the refusal
+- Result lists every name found fixed in code that was NOT moved, with its reason
+
+## Result
+
+## Review

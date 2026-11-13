@@ -164,6 +164,16 @@ reading the value back.
     kept so the replacement profile carries on from there. Moving a site to the new profile
     is a bundle change (2a3a4c): rehearsed against that site, promoted, undone in one step.
     Profile updates reach sites the same way
+2a3a6c. Names a customer can change leave the code (decided 2026-11-13 after an audit; built
+    next, before 2a3a3d): on main, MQTT / Sparkplug topic roots and payload key names, Parquet
+    export columns, command topics, quality words (three copies) and the mapping file's column
+    names are fixed in Rust; openMAINT is named in the CLI and the terminal screens; every
+    package compiles its profiles in, so a profile cannot change without a rebuild. All of
+    these become data with shipped defaults equal to today's; a site's replacement goes
+    through review and is digest pinned; the adapter-agnostic guard covers every shared crate
+    and fails on a vendor name or a fixed layout name. The adapter lanes carry the same audit
+    (database columns and table names, SQL in column names, message header and field names,
+    one HTTP JSON reader, openMAINT and OData as profiles)
 2a3a6b. Business starter template (decided 2026-11-13; built next after the dictionary task,
     ahead of 2a3a3c, because the business adapter batch waits on it): a third template beside
     source and sink for systems that hold records, not signals (CMMS, ERP). The core gains only

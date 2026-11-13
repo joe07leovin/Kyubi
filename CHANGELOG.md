@@ -4,6 +4,10 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-13
+- Audit: names a customer may want to change were still fixed in code in several places (topic
+  names, payload keys, column names, one vendor in the screens; profiles need a rebuild to
+  change). Moving them to data is the next main task; the adapter branches have the same fix
+  lists and merge only after. (WANT 2a3a6c)
 - Decided: table and column names in a destination are a layout the site can replace, not
   fixed in code. The database destinations get this in the next database batch.
 - Merged: database destinations. PostgreSQL, MySQL, SQL Server, InfluxDB and a webhook now
