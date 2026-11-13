@@ -2,8 +2,10 @@
 //! simulator core speaks the connection frames; this file adds queues that a
 //! counter fills, passive queue.declare, basic.qos prefetch, basic.consume with
 //! explicit acknowledgements, redelivery (flagged) of whatever a closed
-//! connection left unacknowledged, broker-side basic.cancel when a queue is
-//! deleted, and a check that a client only acknowledges tags it was given.
+//! connection left unacknowledged, header tables passed through exactly as
+//! published (a shovel's extra headers included), broker-side basic.cancel
+//! when a queue is deleted, and a check that a client only acknowledges tags it
+//! was given.
 use crate::amqp::{self, Close, Method, Properties, Wire};
 use async_trait::async_trait;
 use kyubi_amqp_common::simulator::{Broker, Server, require_loopback, serve};
@@ -23,6 +25,9 @@ pub struct Message {
     pub id: Option<String>,
     /// timestamp property, seconds.
     pub timestamp: Option<u64>,
+    /// Exact header field table (without its length prefix), as a shovel or any
+    /// other publisher left it; sent as is.
+    pub headers: Option<Vec<u8>>,
     /// Delivered before and not acknowledged.
     pub redelivered: bool,
 }
@@ -118,6 +123,7 @@ impl Simulator {
                     body: value.to_string().into_bytes(),
                     id: Some(format!("{queue}:{value}")),
                     timestamp: Some(now_seconds()),
+                    headers: None,
                     redelivered: false,
                 },
             );
@@ -372,6 +378,7 @@ impl Broker for Consumer {
                     &Properties {
                         content_type: Some("text/plain".into()),
                         headers: None,
+                        raw_headers: message.headers.clone(),
                         delivery_mode: Some(2),
                         message_id: message.id.clone(),
                         timestamp: message.timestamp,

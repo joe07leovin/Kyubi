@@ -31,3 +31,27 @@ ready_line = "READY"
 cleanup_commands = [["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
 settings = { endpoint = "127.0.0.1:{port}", virtual_host = "/", authentication = "anonymous" }
 channels = [{ protocol = { namespace = "rabbitmq-queue" }, address = "readings", encoding = "utf8" }]
+
+# Through a shovel: the independent publisher fills a queue on the plant broker, a dynamic shovel
+# (Shovel plugin on the plant, ack-mode on-confirm, forward and timestamp headers on) moves it to
+# the "readings" queue on the hub broker, which the package reads in record payload mode. Every
+# start of the helper (smoke_shovel.py, shared with RabbitMQ out) cuts the shovel link once while
+# messages flow, so the hub may hold repeats that are new deliveries, not flagged redelivered: each
+# reading carries queue and message_id, so a repeat is recognisable (byte-identical unless the
+# shovel stamped another x-shovelled-timestamp second). May repeat after a crash, never skips.
+[[case]]
+id = "rabbitmq-in-shovel"
+policy = { interval_ms = 50 }
+artifact = "{root}/target/debug/native-rabbitmq-in{suffix}"
+manifest_command = ["{root}/target/debug/native-rabbitmq-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+requires_commands = ["docker"]
+image_files = ["connectors/native-rabbitmq/smoke-shovel.toml"]
+skip_environment = { "KYUBI_SKIP_DOCKER_TESTS" = "1" }
+prerequisite_commands = [["docker", "info", "--format", "{{.ServerVersion}}"]]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-rabbitmq-in"], ["cargo", "build", "--locked", "-p", "native-rabbitmq-in", "--example", "rabbitmq_in_smoke_publisher"]]
+prepare_commands = [["{python}", "{root}/connectors/native-rabbitmq/smoke_shovel.py", "--prepare"]]
+simulator_command = ["{python}", "{root}/connectors/native-rabbitmq/smoke_shovel.py", "in", "{owner}", "{port}", "{work}"]
+ready_line = "READY"
+cleanup_commands = [["{python}", "{root}/connectors/native-rabbitmq/smoke_shovel.py", "--cleanup", "{owner}"], ["{python}", "{root}/tools/smoke/cleanup_container.py", "{owner}"]]
+settings = { endpoint = "127.0.0.1:{port}", virtual_host = "/", authentication = "anonymous", payload = "record" }
+channels = [{ protocol = { namespace = "rabbitmq-queue" }, address = "readings", encoding = "json" }]

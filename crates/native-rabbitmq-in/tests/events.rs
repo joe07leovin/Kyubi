@@ -1,7 +1,8 @@
 //! Package-level behaviour against the loopback broker: acknowledgement only on
 //! the next read, redelivery after a reconnect flagged and never acknowledged
 //! with an old tag, exact bytes with the message time, encoding fallback,
-//! broker cancel, refusals and login.
+//! broker cancel, refusals and login, and shovelled messages: extra and unknown
+//! headers, and a repeat delivered as a new message.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use kyubi_core::{
     GapCause,
@@ -25,12 +26,16 @@ fn ctx() -> RequestContext {
     }
 }
 fn draft(endpoint: &str, authentication: &str) -> SetupDraft {
+    payload_draft(endpoint, authentication, "value")
+}
+fn payload_draft(endpoint: &str, authentication: &str, payload: &str) -> SetupDraft {
     let mut values: std::collections::BTreeMap<String, String> = [
         ("endpoint".to_owned(), endpoint.to_owned()),
         ("virtual_host".to_owned(), "/".to_owned()),
         ("authentication".to_owned(), authentication.to_owned()),
         ("username".to_owned(), String::new()),
         ("password".to_owned(), String::new()),
+        ("payload".to_owned(), payload.to_owned()),
     ]
     .into();
     if authentication == "password" {
@@ -70,16 +75,25 @@ fn message(body: &[u8], timestamp: Option<u64>) -> Message {
         body: body.to_vec(),
         id: None,
         timestamp,
+        headers: None,
         redelivered: false,
     }
 }
 async fn open(native: &mut Native, endpoint: &str, channels: &[(&str, &str)]) -> SourceResult {
+    open_with(native, endpoint, "value", channels).await
+}
+async fn open_with(
+    native: &mut Native,
+    endpoint: &str,
+    payload: &str,
+    channels: &[(&str, &str)],
+) -> SourceResult {
     native
         .handle(
             SourceOperation::Open {
                 connection: "rabbitmq-in".into(),
                 purpose: SourcePurpose::Collect,
-                settings: draft(endpoint, "anonymous"),
+                settings: payload_draft(endpoint, "anonymous", payload),
                 channels: channels
                     .iter()
                     .map(|(q, e)| channel(q, e).unwrap())
@@ -442,5 +456,166 @@ async fn password_login_and_announced_version() {
             reason: SourceFailure::Configuration
         }
     ));
+    server.abort();
+}
+
+/// The headers RabbitMQ's Shovel adds (forward and timestamp headers on) to a
+/// message that already carried one of its own, as exact table bytes.
+fn shovel_headers(shovelled_at: i64) -> Vec<u8> {
+    use native_rabbitmq_in::amqp::{Value, encode_table};
+    let text = |s: &str| Value::LongStr(s.as_bytes().to_vec());
+    encode_table(&vec![
+        (
+            "x-shovelled".into(),
+            Value::Array(vec![Value::Table(vec![
+                ("shovelled-by".into(), text("rabbit@plant")),
+                ("shovel-type".into(), text("dynamic")),
+                ("shovel-name".into(), text("to-hub")),
+                ("shovel-vhost".into(), text("/")),
+                ("src-uri".into(), text("amqp://")),
+                ("dest-uri".into(), text("amqp://hub")),
+            ])]),
+        ),
+        ("x-shovelled-timestamp".into(), Value::I64(shovelled_at)),
+        ("kyubi-log".into(), text("plant-log")),
+    ])
+    .unwrap()
+}
+/// A table that ends with a field type outside AMQP 0-9-1 and RabbitMQ's errata.
+fn odd_headers() -> Vec<u8> {
+    let mut odd = shovel_headers(7);
+    odd.extend_from_slice(&[1, b'z', b'Z', 0, 0]);
+    odd
+}
+fn record(payload: &[u8]) -> serde_json::Value {
+    serde_json::from_slice(payload).unwrap()
+}
+fn decoded(field: &serde_json::Value) -> Vec<u8> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD
+        .decode(field.as_str().unwrap())
+        .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn shovelled_messages_keep_their_headers_and_a_repeat_is_recognisable() {
+    let (sim, endpoint, server) = broker(&["hub"], &fixture_version()).await;
+    let mut native = Native::default();
+    // Record mode needs json channels: a text channel is refused.
+    assert!(matches!(
+        open_with(&mut native, &endpoint, "record", &[("hub", "utf8")]).await,
+        SourceResult::Failed {
+            reason: SourceFailure::Configuration
+        }
+    ));
+    assert!(matches!(
+        open_with(&mut native, &endpoint, "record", &[("hub", "json")]).await,
+        SourceResult::Opened { .. }
+    ));
+    let shovelled = |id: &str, body: &[u8], headers: Vec<u8>| Message {
+        body: body.to_vec(),
+        id: Some(id.into()),
+        timestamp: Some(1_700_000_000),
+        headers: Some(headers),
+        redelivered: false,
+    };
+    // The shovel's link broke before the hub's confirm reached it: the same message
+    // arrives again as a new delivery, not flagged redelivered, with the same headers.
+    sim.publish("hub", shovelled("plant-log:1", b"one", shovel_headers(5)));
+    sim.publish("hub", shovelled("plant-log:1", b"one", shovel_headers(5)));
+    // A later copy stamped in another second differs only in that header.
+    sim.publish("hub", shovelled("plant-log:1", b"one", shovel_headers(6)));
+    // A header of an unknown type never breaks the delivery.
+    sim.publish("hub", shovelled("plant-log:2", b"two", odd_headers()));
+    let got = events(&mut native, 4).await;
+    assert!(
+        got.iter().all(|e| matches!(e, WireEvent::Reading { .. })),
+        "no loss, no gap: {got:?}"
+    );
+    let readings: Vec<_> = got.iter().map(reading).collect();
+    assert_eq!(readings.len(), 4, "never skip: {got:?}");
+    assert!(
+        readings
+            .iter()
+            .all(|r| (r.0, r.1, r.3, r.4) == ("hub", "json", Some(1_700_000_000_000), None))
+    );
+    // The repeat is byte-identical to the first copy.
+    assert_eq!(readings[0].2, readings[1].2);
+    let first = record(readings[0].2);
+    assert_eq!(
+        std::str::from_utf8(readings[0].2).unwrap(),
+        format!(
+            r#"{{"queue":"hub","message_id":"plant-log:1","timestamp":1700000000,"headers":"{}","body":"b25l"}}"#,
+            first["headers"].as_str().unwrap()
+        ),
+        "fixed field order"
+    );
+    assert_eq!(decoded(&first["headers"]), shovel_headers(5));
+    assert_eq!(decoded(&first["body"]), b"one");
+    // The restamped copy: same queue and message-id, so still recognisable.
+    let third = record(readings[2].2);
+    assert_ne!(readings[0].2, readings[2].2);
+    assert_eq!(
+        (&third["queue"], &third["message_id"], &third["body"]),
+        (&first["queue"], &first["message_id"], &first["body"])
+    );
+    let fourth = record(readings[3].2);
+    assert_eq!(fourth["message_id"], "plant-log:2");
+    assert_eq!(decoded(&fourth["headers"]), odd_headers());
+
+    // Cut before the acknowledgement: the broker's own redelivery carries the same
+    // record bytes, flagged with the redelivered status.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let acked = sim.stats().acked as usize;
+    assert!(acked < 4, "the last batch is never acknowledged early");
+    sim.disconnect_all();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let mut again = Vec::new();
+    for _ in 0..40 {
+        again.extend(read(&mut native).await.0);
+        if again
+            .iter()
+            .filter(|e| matches!(e, WireEvent::Reading { .. }))
+            .count()
+            >= 4 - acked
+        {
+            break;
+        }
+    }
+    let repeated: Vec<_> = again
+        .iter()
+        .filter(|e| matches!(e, WireEvent::Reading { .. }))
+        .map(reading)
+        .collect();
+    assert_eq!(repeated.len(), 4 - acked, "{again:?}");
+    for (repeat, original) in repeated.iter().zip(&readings[acked..]) {
+        assert_eq!(repeat.2, original.2, "same bytes");
+        assert_eq!(repeat.4, Some(REDELIVERED));
+    }
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unknown_header_type_keeps_the_body_in_value_mode() {
+    let (sim, endpoint, server) = broker(&["hub"], &fixture_version()).await;
+    let mut native = Native::default();
+    open(&mut native, &endpoint, &[("hub", "utf8")]).await;
+    sim.publish(
+        "hub",
+        Message {
+            headers: Some(odd_headers()),
+            ..message(b"42", Some(3))
+        },
+    );
+    sim.publish("hub", message(b"43", None));
+    let got = events(&mut native, 2).await;
+    let readings: Vec<_> = got.iter().map(reading).collect();
+    assert_eq!(
+        readings,
+        vec![
+            ("hub", "utf8", &b"42"[..], Some(3000), None),
+            ("hub", "utf8", &b"43"[..], None, None),
+        ]
+    );
     server.abort();
 }

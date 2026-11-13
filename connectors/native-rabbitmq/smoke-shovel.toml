@@ -1,0 +1,32 @@
+# Two disposable RabbitMQ brokers joined by a dynamic shovel (smoke_shovel.py), shared by the
+# RabbitMQ out and RabbitMQ in shovel cases. The plant broker runs the Shovel plugin.
+image = "rabbitmq:4.1.0"
+# The RabbitMQ family's disposable smoke configuration (guest over PLAIN, ANONYMOUS mapped to guest,
+# guest allowed from other hosts so the shovel can log in at the hub).
+config = "smoke-rabbitmq.conf"
+# Per broker.
+memory = "1g"
+cpus = "1"
+deadline_seconds = 90
+command_seconds = 90
+poll_seconds = 0.5
+probe_seconds = 10
+internal_port = 5672
+# The guest account the shovel and the independent consumer or publisher use.
+user = "guest"
+password = "guest"
+shovel = "kyubi-smoke-shovel"
+# The shovel's hub connection: a cut link is noticed by missed heartbeats.
+heartbeat_seconds = 2
+connection_timeout_ms = 2000
+reconnect_delay_seconds = 1
+# A cut lasts until the shovel has given up its link, then this much longer.
+cut_hold_seconds = 3
+# Out case: the link is cut once this many records were counted at the hub.
+cut_after_receipts = 3
+# Out case: one queue name at both ends (the package routes to it, the consumer reads it).
+out_queue = "evidence"
+# In case: the publisher fills the plant queue, the shovel moves it to the hub queue.
+in_source_queue = "plant-readings"
+in_queue = "readings"
+publish_period_ms = 5

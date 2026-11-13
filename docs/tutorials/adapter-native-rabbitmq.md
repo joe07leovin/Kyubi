@@ -67,6 +67,38 @@ Expect `PASS native-rabbitmq-broker/short` and `PASS native-rabbitmq-broker/deep
 That case also checks two failures on purpose: a missing exchange and a wrong
 password.
 
+## Through a shovel
+
+Many plants publish to a broker on site and let RabbitMQ's Shovel plugin carry the
+messages on to a central broker, like a courier between the plant's depot and head
+office. Kyubi then sends to the plant broker as usual; nothing changes in its
+settings. A record counts as sent when the plant broker signs for it; from there the
+shovel is responsible. Use `ack-mode` `on-confirm` on the shovel (the default) so it
+only lets go of a message once the central broker has signed for it.
+
+At the central broker each message keeps its body, its `kyubi-log` and `kyubi-key`
+headers and its message id, and may gain the shovel's own headers (`x-shovelled`,
+`x-shovelled-timestamp`). When the shovel's link breaks just after it handed a
+message over, the shovel hands it over again: the central queue can hold the same
+record twice. The copies have the same message id and the same body bytes, so
+readers skip a message id they already have, exactly as after a Kyubi restart.
+
+The check with two real brokers and a shovel between them, whose link is cut once
+while records flow (needs Docker):
+
+```sh
+python3 tools/build_setup.py --docker -- python3 tools/smoke/run.py --no-build --case native-rabbitmq-shovel
+```
+
+```powershell
+& $python tools/build_setup.py --docker -- python tools/smoke/run.py --no-build --case native-rabbitmq-shovel
+```
+
+An independent consumer at the central broker counts every record; the run checks
+that each one arrived, in order, and that any repeat has identical bytes. Expect
+`PASS native-rabbitmq-shovel/short` and `PASS native-rabbitmq-shovel/deep`. Each cut
+is described in `shovel-evidence.json` in the run's evidence folder.
+
 ## When something goes wrong
 
 The destination's diagnostic in `status` names the cause:

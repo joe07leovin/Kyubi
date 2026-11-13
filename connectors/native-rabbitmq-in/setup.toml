@@ -42,3 +42,13 @@ required = false
 max_bytes = 4096
 [fields.kind]
 type = "reference"
+[[fields]]
+id = "payload"
+label = "Reading payload"
+help = "value: the exact message body only; message-id and headers are not kept. record: one JSON object per message (queue, message_id, timestamp, headers, body; headers and body in base64), channels use encoding json; a repeat, also one a shovel delivers again, is recognisable by queue and message_id"
+required = true
+max_bytes = 16
+default = "value"
+[fields.kind]
+type = "choice"
+options = [{value="value",label="Message body only"},{value="record",label="Record with message-id and headers"}]

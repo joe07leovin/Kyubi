@@ -9,11 +9,19 @@
 //! and hands it out again flagged as redelivered: the source may repeat after
 //! a crash or reconnect, it never skips. The broker holds the read position,
 //! so no local position file is kept.
+//!
+//! A repeat can also arrive as a new delivery that is not flagged: a RabbitMQ
+//! Shovel publishes a message again after a broken link when the confirm of
+//! the first copy was lost. In `record` payload mode every reading carries the
+//! queue, the message-id and the exact header table, so such a repeat is
+//! recognisable by queue and message-id (and byte-identical unless a hop
+//! stamped a new header value, such as the shovel's `x-shovelled-timestamp`).
 use crate::{
     Policy,
     amqp::{self, Frame, Method, Properties},
 };
 use async_trait::async_trait;
+use base64::Engine as _;
 use kyubi_amqp_common::client::{self, CHANNEL, Failure, Kind, Login};
 use kyubi_core::{
     GapCause, QualityClass,
@@ -38,11 +46,21 @@ const ENCODINGS: [&str; 3] = ["bytes", "utf8", "json"];
 /// Client capabilities: the broker tells this consumer when its queue is deleted.
 const CAPABILITIES: [&str; 2] = ["consumer_cancel_notify", "authentication_failure_close"];
 
+/// What one reading carries.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Payload {
+    /// The exact message body only (no identity, no headers).
+    Value,
+    /// One JSON object per message: queue, message-id, timestamp, headers, body.
+    Record,
+}
+
 /// Validated connection settings.
 struct Settings {
     endpoint: String,
     virtual_host: String,
     login: Login,
+    payload: Payload,
 }
 fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
     crate::declaration()
@@ -62,22 +80,61 @@ fn settings(draft: &SetupDraft) -> Result<Settings, SourceFailure> {
         value("password"),
     )
     .map_err(refuse)?;
+    let payload = match value("payload") {
+        "value" => Payload::Value,
+        "record" => Payload::Record,
+        _ => return Err(SourceFailure::Configuration),
+    };
     Ok(Settings {
         endpoint: value("endpoint").into(),
         virtual_host: value("virtual_host").into(),
         login,
+        payload,
     })
+}
+/// One message as a reading in `record` payload mode. The field order is fixed
+/// and nothing delivery-specific (tag, redelivered flag) is in it, so the same
+/// message delivered again gives the same bytes; the redelivered flag is the
+/// reading's status instead.
+#[derive(serde::Serialize)]
+struct RecordJson<'a> {
+    queue: &'a str,
+    message_id: Option<&'a str>,
+    timestamp: Option<u64>,
+    /// The exact header field table, base64; never interpreted, so a header of
+    /// any type is carried.
+    headers: Option<String>,
+    body: String,
+}
+fn record_json(queue: &str, properties: &Properties, body: &[u8]) -> Option<Vec<u8>> {
+    let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+    serde_json::to_vec(&RecordJson {
+        queue,
+        message_id: properties.message_id.as_deref(),
+        timestamp: properties.timestamp,
+        headers: properties.raw_headers.as_deref().map(encode),
+        body: encode(body),
+    })
+    .ok()
 }
 /// A queue name RabbitMQ accepts: 1 to 255 bytes of text.
 fn queue_name(queue: &str) -> bool {
     !queue.is_empty() && client::check_name("Queue", queue).is_ok()
 }
-fn admit_channels(policy: &Policy, channels: &[WireChannel]) -> Result<(), SourceFailure> {
+fn admit_channels(
+    policy: &Policy,
+    payload: Payload,
+    channels: &[WireChannel],
+) -> Result<(), SourceFailure> {
     let mut seen = BTreeSet::new();
     for c in channels {
+        let encoding = match payload {
+            Payload::Record => c.encoding == "json",
+            Payload::Value => ENCODINGS.contains(&c.encoding.as_str()),
+        };
         if c.protocol.namespace != policy.namespace
             || !queue_name(&c.address)
-            || !ENCODINGS.contains(&c.encoding.as_str())
+            || !encoding
             || !c.settings.is_empty()
             || !seen.insert(c.address.as_str())
         {
@@ -169,7 +226,8 @@ impl Active {
             self.finished = true;
         }
     }
-    /// The declared encoding when the body fits it, else bytes; never coerced.
+    /// The declared encoding when the payload fits it, else bytes; never coerced.
+    /// In `record` mode the payload is the message's JSON object.
     fn reading(
         &mut self,
         index: usize,
@@ -178,15 +236,19 @@ impl Active {
         redelivered: bool,
         tag: Tag,
     ) {
-        if body.len() > self.policy.max_value_bytes.get() {
+        let payload = match self.settings.payload {
+            Payload::Value => Some(body),
+            Payload::Record => record_json(&self.channels[index].address, &properties, &body),
+        };
+        let Some(payload) = payload.filter(|p| p.len() <= self.policy.max_value_bytes.get()) else {
             let gap = self.gap(index, GapCause::EncodeFailure);
             self.push(gap, Some(tag));
             return;
-        }
+        };
         let selected = self.channels[index].clone();
         let fits = match selected.encoding.as_str() {
-            "utf8" => std::str::from_utf8(&body).is_ok(),
-            "json" => serde_json::from_slice::<serde::de::IgnoredAny>(&body).is_ok(),
+            "utf8" => std::str::from_utf8(&payload).is_ok(),
+            "json" => serde_json::from_slice::<serde::de::IgnoredAny>(&payload).is_ok(),
             _ => true,
         };
         let mut channel = selected.clone();
@@ -203,7 +265,7 @@ impl Active {
                 selected,
                 sample: WireSample {
                     channel,
-                    payload: body,
+                    payload,
                     source_time_ms,
                     quality: Some(QualityClass::Good.code()),
                     status: redelivered.then_some(REDELIVERED),
@@ -516,6 +578,12 @@ impl Native {
                 }
                 // Shape only: references are resolved by the host for Open, not here.
                 let parsed = settings(&draft)?;
+                let payload = match parsed.payload {
+                    Payload::Value => "Message body only; message-id and headers are not kept",
+                    Payload::Record => {
+                        "Record object: queue, message-id, timestamp, headers, body (base64)"
+                    }
+                };
                 Ok(SourceResult::Validated {
                     report: SetupReport {
                         summary: "Settings accepted; not activated".into(),
@@ -523,6 +591,7 @@ impl Native {
                             ("Broker".into(), parsed.endpoint),
                             ("Virtual host".into(), parsed.virtual_host),
                             ("Security".into(), "Plaintext: no TLS".into()),
+                            ("Payload".into(), payload.into()),
                             (
                                 "Acknowledgement".into(),
                                 "After the host asks for the next read; may repeat after a crash, never skips".into(),
@@ -543,7 +612,7 @@ impl Native {
                 }
                 let policy = policy()?;
                 let parsed = settings(&draft)?;
-                admit_channels(&policy, &channels)?;
+                admit_channels(&policy, parsed.payload, &channels)?;
                 if !self.credentials.keys().map(String::as_str).eq(parsed
                     .login
                     .fields()

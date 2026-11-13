@@ -8,5 +8,9 @@ when the host asks for the next read, that is after the previous read's messages
 handed over. Whatever is unacknowledged when the package, the connection or the host
 stops goes back to the queue and is delivered again, marked with status `1`
 (redelivered). The broker keeps the read position, so the package keeps no position file.
-A message's own identity (its `message-id`) is not carried into the reading: the source
-contract has no field for it.
+With the default payload `value` a message's own identity (its `message-id`) is not
+carried into the reading: the source contract has no field for it. With payload `record`
+each reading is one JSON object (queue, message_id, timestamp, exact header table and body
+in base64, fixed order), so a repeat is recognisable by queue and message_id, also one a
+RabbitMQ Shovel publishes again after its link broke (a new delivery, not flagged
+redelivered; byte-identical unless the shovel stamped another `x-shovelled-timestamp`).

@@ -16,7 +16,19 @@ read: `bytes`, `utf8` or `json`. What is kept:
 - status `1` on a message the broker delivers a second time (redelivered): it may
   repeat a reading Kyubi already has.
 
-Message headers and the message id are **not** kept. Connections are plaintext only
+The setting **Reading payload** chooses what a reading holds. `value` (the default)
+keeps only the message body as described above; message headers and the message id
+are **not** kept. `record` keeps one JSON object per message, always with the fields
+in this order:
+
+```json
+{"queue":"readings","message_id":"plant:42","timestamp":1700000000,"headers":"...","body":"NDI="}
+```
+
+`headers` is the message's header table exactly as the broker sent it, and `body` the
+exact body, both in base64; a missing message id, time or header table is `null`.
+Channels then use encoding `json`. With `record`, a message that arrives again has the
+same queue and `message_id`, so a repeat is recognisable. Connections are plaintext only
 (no TLS); use it on an isolated network. Login is a username and password given as
 references (for example `env:RABBITMQ_USER`), or anonymous where the broker allows it.
 The broker must announce release 3.8.0 or newer.
@@ -65,6 +77,38 @@ python3 tools/build_setup.py --docker -- python3 tools/smoke/run.py --no-build -
 
 Expect `PASS rabbitmq-in-broker/short` and `PASS rabbitmq-in-broker/deep`.
 
+## Through a shovel
+
+Many plants move messages from a local broker to a central one with RabbitMQ's
+Shovel plugin, like a courier who carries parcels from the plant's depot to the
+head office. Point Kyubi at the queue the shovel fills and choose **Reading payload**
+`record`. Two things differ from reading at the source:
+
+- The shovel adds its own headers, such as `x-shovelled` (where the message came
+  from) and `x-shovelled-timestamp` (when it was moved). They are kept inside
+  `headers`, untouched; a header of any type, even one Kyubi does not know, never
+  stops reading.
+- When the shovel's link breaks just after it handed a message over, the shovel
+  hands it over again. The second copy arrives as a new message without status `1`.
+  It has the same queue and `message_id` as the first, so you can recognise it. Its
+  bytes are the same too, unless the shovel stamped it in a different second:
+  `x-shovelled-timestamp` then differs. Nothing is skipped.
+
+Give every message a message id at the publisher (Kyubi's own RabbitMQ destination
+does), so repeats stay recognisable. The check with two real brokers and a shovel
+between them, whose link is cut once while messages flow (needs Docker):
+
+```text
+python3 tools/build_setup.py --docker -- python3 tools/smoke/run.py --no-build --case rabbitmq-in-shovel
+```
+
+```powershell
+& $python tools/build_setup.py --docker -- python tools/smoke/run.py --no-build --case rabbitmq-in-shovel
+```
+
+Expect `PASS rabbitmq-in-shovel/short` and `PASS rabbitmq-in-shovel/deep`. Each cut is
+described in `shovel-evidence.json` in the run's evidence folder.
+
 ## When something goes wrong
 
 - A queue that does not exist is refused when the connection opens, with
@@ -80,5 +124,8 @@ Expect `PASS rabbitmq-in-broker/short` and `PASS rabbitmq-in-broker/deep`.
   (status `1`).
 - If someone deletes a queue while it is read, RabbitMQ cancels the reader: a gap is
   recorded and the source stops with `source configuration error` until it is fixed.
-- A gap with cause `encode failure` means a message body larger than 64 KiB.
+- A gap with cause `encode failure` means a message body larger than 64 KiB (with
+  `record`, a JSON object larger than 64 KiB).
+- With `record`, a channel whose encoding is not `json` is refused with
+  `source configuration error`.
 - `FAIL ...; evidence ...` from the smoke run names the retained logs to inspect.

@@ -2719,6 +2719,7 @@ name = "native-rabbitmq-in"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "kyubi-amqp-common",
  "kyubi-config",
  "kyubi-core",

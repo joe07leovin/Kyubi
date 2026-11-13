@@ -141,6 +141,7 @@ async fn rabbitmq_source_passes_shared_suite_and_refuses_old_broker_and_missing_
             body: b"x".to_vec(),
             id: None,
             timestamp: None,
+            headers: None,
             redelivered: false,
         }
     ));

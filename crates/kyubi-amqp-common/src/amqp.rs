@@ -354,11 +354,14 @@ impl<'a> Reader<'a> {
             return Err("AMQP field table nests too deeply".into());
         }
         let len = self.u32()? as usize;
-        let mut inner = Reader::new(self.take(len)?);
+        Reader::new(self.take(len)?).fields(depth)
+    }
+    /// Every remaining byte as the fields of one table.
+    fn fields(&mut self, depth: usize) -> Result<Table, String> {
         let mut table = Vec::new();
-        while inner.at < inner.bytes.len() {
-            let name = inner.short()?;
-            let value = inner.value(depth)?;
+        while self.at < self.bytes.len() {
+            let name = self.short()?;
+            let value = self.value(depth)?;
             table.push((name, value));
         }
         Ok(table)
@@ -888,13 +891,29 @@ impl Method {
     }
 }
 
+/// Decode the content of a field table (the bytes after its length prefix).
+pub fn decode_table(content: &[u8]) -> Result<Table, String> {
+    Reader::new(content).fields(0)
+}
+/// Encode a field table without its length prefix, as `raw_headers` holds it.
+pub fn encode_table(table: &Table) -> Result<Vec<u8>, String> {
+    let mut w = Writer::default();
+    w.table(table)?;
+    Ok(w.0.split_off(4))
+}
+
 /// The basic properties this package writes or reads; others are skipped.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Properties {
     /// MIME content type.
     pub content_type: Option<String>,
-    /// Application headers.
+    /// Application headers, decoded. On a received message this is None when the
+    /// header table holds a field type this codec does not know (`raw_headers`
+    /// still carries it): an unknown header never breaks a delivery.
     pub headers: Option<Table>,
+    /// The exact header field table as received (without its length prefix).
+    /// When set for sending it is written as is, in place of `headers`.
+    pub raw_headers: Option<Vec<u8>>,
     /// 1 transient, 2 persistent.
     pub delivery_mode: Option<u8>,
     /// Application message id.
@@ -911,7 +930,10 @@ pub fn encode_header(body_size: u64, properties: &Properties) -> Result<Vec<u8>,
         flags |= 1 << 15;
         tail.short(value)?;
     }
-    if let Some(value) = &properties.headers {
+    if let Some(raw) = &properties.raw_headers {
+        flags |= 1 << 13;
+        tail.long(raw)?;
+    } else if let Some(value) = &properties.headers {
         flags |= 1 << 13;
         tail.table(value)?;
     }
@@ -952,7 +974,13 @@ pub fn decode_header(payload: &[u8]) -> Result<(u64, Properties), String> {
         }
         match bit {
             15 => properties.content_type = Some(r.short()?),
-            13 => properties.headers = Some(r.table()?),
+            13 => {
+                // The table is length-delimited, so a field type this codec does
+                // not know only leaves `headers` undecoded; the rest still reads.
+                let raw = r.long()?;
+                properties.headers = decode_table(&raw).ok();
+                properties.raw_headers = Some(raw);
+            }
             12 => properties.delivery_mode = Some(r.u8()?),
             11 => {
                 r.u8()?;
@@ -1293,15 +1321,23 @@ mod tests {
 
     #[test]
     fn header_skips_properties_it_does_not_keep() {
+        let headers: Table = vec![("kyubi-log".into(), Value::LongStr(b"l".to_vec()))];
         let properties = Properties {
             content_type: Some("application/octet-stream".into()),
-            headers: Some(vec![("kyubi-log".into(), Value::LongStr(b"l".to_vec()))]),
+            headers: Some(headers.clone()),
+            raw_headers: None,
             delivery_mode: Some(2),
             message_id: Some("l:1".into()),
             timestamp: None,
         };
         let encoded = encode_header(42, &properties).unwrap();
-        assert_eq!(decode_header(&encoded).unwrap(), (42, properties.clone()));
+        let received = Properties {
+            raw_headers: Some(encode_table(&headers).unwrap()),
+            ..properties.clone()
+        };
+        assert_eq!(decode_header(&encoded).unwrap(), (42, received.clone()));
+        // A received header table is sent on exactly as it came.
+        assert_eq!(encode_header(42, &received).unwrap(), encoded);
         // Add priority (bit 11) and timestamp (bit 6) as a broker might.
         let mut w = Writer::default();
         w.u16(60).u16(0).u64(1).u16((1 << 11) | (1 << 7) | (1 << 6));
@@ -1309,6 +1345,58 @@ mod tests {
         let (_, read) = decode_header(&w.0).unwrap();
         assert_eq!(read.message_id.as_deref(), Some("id"));
         assert_eq!(read.timestamp, Some(9));
+    }
+
+    #[test]
+    fn shovel_headers_decode_and_an_unknown_header_type_never_breaks_a_delivery() {
+        // What RabbitMQ's Shovel adds with forward and timestamp headers on: an
+        // array of tables of long strings, and a signed 64-bit time.
+        let shovelled: Table = vec![
+            (
+                "x-shovelled".into(),
+                Value::Array(vec![Value::Table(vec![
+                    (
+                        "shovelled-by".into(),
+                        Value::LongStr(b"rabbit@plant".to_vec()),
+                    ),
+                    ("shovel-type".into(), Value::LongStr(b"dynamic".to_vec())),
+                    ("shovel-name".into(), Value::LongStr(b"to-hub".to_vec())),
+                    ("shovel-vhost".into(), Value::LongStr(b"/".to_vec())),
+                    ("src-uri".into(), Value::LongStr(b"amqp://".to_vec())),
+                    ("dest-uri".into(), Value::LongStr(b"amqp://hub".to_vec())),
+                ])]),
+            ),
+            ("x-shovelled-timestamp".into(), Value::I64(1_700_000_000)),
+        ];
+        let properties = Properties {
+            headers: Some(shovelled.clone()),
+            message_id: Some("log:7".into()),
+            timestamp: Some(9),
+            ..Properties::default()
+        };
+        let (_, read) = decode_header(&encode_header(3, &properties).unwrap()).unwrap();
+        assert_eq!(read.headers, Some(shovelled));
+        assert_eq!(read.message_id.as_deref(), Some("log:7"));
+
+        // A field type outside AMQP 0-9-1 and RabbitMQ's errata ('Z'): the header
+        // table stays undecoded but exact, and the properties after it still read.
+        let mut raw = encode_table(&vec![("a".into(), Value::U8(1))]).unwrap();
+        raw.extend_from_slice(&[1, b'z', b'Z', 0, 1, 2]);
+        let odd = Properties {
+            raw_headers: Some(raw.clone()),
+            message_id: Some("log:8".into()),
+            timestamp: Some(10),
+            ..Properties::default()
+        };
+        let encoded = encode_header(0, &odd).unwrap();
+        let (_, read) = decode_header(&encoded).unwrap();
+        assert_eq!(read.headers, None);
+        assert_eq!(read.raw_headers, Some(raw));
+        assert_eq!(
+            (read.message_id.as_deref(), read.timestamp),
+            (Some("log:8"), Some(10))
+        );
+        assert_eq!(encode_header(0, &read).unwrap(), encoded);
     }
 
     #[test]

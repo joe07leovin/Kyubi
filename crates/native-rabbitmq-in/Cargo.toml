@@ -17,6 +17,8 @@ kyubi-amqp-common = { path = "../kyubi-amqp-common" }
 async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Already in the lockfile (MIT/Apache-2.0): the record payload carries bytes as base64.
+base64 = "0.22"
 toml.workspace = true
 tokio = { workspace = true, features = ["net", "io-util", "io-std", "time", "sync", "macros", "rt-multi-thread"] }
 [dev-dependencies]

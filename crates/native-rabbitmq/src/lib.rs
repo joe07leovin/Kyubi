@@ -290,6 +290,7 @@ async fn publish(
                 ),
                 ("kyubi-key".into(), Value::LongStr(key.into_bytes())),
             ]),
+            raw_headers: None,
             delivery_mode: Some(2),
             message_id: Some(format!("{log_text}:{}", envelope.id().get())),
             timestamp: None,

@@ -70,6 +70,7 @@ async fn main() -> Result<(), String> {
             &Properties {
                 content_type: Some("text/plain".into()),
                 headers: None,
+                raw_headers: None,
                 delivery_mode: Some(2),
                 message_id: Some(format!("{queue}:{seconds}:{value}")),
                 timestamp: Some(seconds),
