@@ -1,0 +1,12 @@
+# may repeat after a crash, never skips
+# Contract gap: no "sealed through" acknowledgement; HTTP success follows the next Read, not a queue receipt.
+[[case]]
+id = "native-http-in"
+policy = { interval_ms = 100 }
+artifact = "{root}/target/debug/native-http-in{suffix}"
+manifest_command = ["{root}/target/debug/native-http-in{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-http-in"]]
+simulator_command = ["{python}", "{root}/connectors/native-http-in/simulate.py", "{port}"]
+ready_line = 'READY (?P<endpoint>[^\r\n]+)'
+settings = { listen = "{endpoint}", token = "", unauthenticated_loopback = "true" }
+channels = [{ protocol = { namespace = "http-json" }, address = 'temperature', encoding = "json" }]

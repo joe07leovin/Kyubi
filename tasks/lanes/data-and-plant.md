@@ -145,7 +145,7 @@ yet: how much of each protocol is implemented against what the README claims; no
 five has met real equipment.
 
 ## Batch 4 — pushed in over HTTP (owner 2026-11-13)
-Status: BRIEF
+Status: BUILT
 Branch: `adapters/telegraf-in`, made from origin/main (needs nothing from batches 1-3). Lane
 rules as before; both are copies of `template-source` and pass the shared source suite unchanged.
 
@@ -170,6 +170,10 @@ One shared listener crate for both, no copies. Smoke cases need no hand-set vari
 Shared listener: `crates/kyubi-push-source`; protocol parsing stays in each concrete package.
 
 ## Batch 4 Result
-1.
-2.
+1. Telegraf in — BUILT: native-telegraf-in accepts plain/gzip Influx line protocol on /write and /api/v2/write. The full measurement/sorted tags/field form each configured point; typed values, complete source nanoseconds, precision, routing labels and original line remain in readings. Numbered causes refuse bad lines/fields while valid siblings remain queued; unselected points are explicitly refused. Token references use source-v4 private credentials. Loopback smoke plus pinned telegraf:1.32.3-alpine real outputs.influxdb_v2 gzip case; its byte-transparent owned bridge reaches a loopback-only listener without host networking. Real Telegraf native probe PASS. README cites public Influx/Telegraf docs; tutorial shows one output block and direct Telegraf MQTT consumption of existing Kyubi output. Contract gap (rule 4): no "sealed through" acknowledgement. HTTP success follows the next valid host Read after the entire offered request, never mere queueing or Close/EOF; may repeat after a crash, never skips under the agreed retaining-sender/next-Read policy. No claim of durable sealing or exactly-once delivery.
+2. HTTP push in — BUILT: native-http-in accepts JSON objects/arrays on /push, with setup-owned name/value/time/quality JSON pointers and declared point names. Original records/unknown fields, exact large numbers, source clock/quality and stable retry identity are retained. Plain/gzip admission, token references, fixed numbered partial refusals and bounded pending handoff are shared once in kyubi-push-source; parser logic stays in each package. Loopback smoke and native HTTP/authentication/replay/drain probe PASS. README/tutorial included. Contract gap (rule 4): source-v4 has no "sealed through" acknowledgement; success uses the next-Read interim policy. May repeat after a crash, never skips when the sender retains/retries unconfirmed input; Close/EOF never confirms it. No engine edits.
+Validation: scoped preflight fmt --check and all-target clippy -D warnings PASS. Ten tests PASS (eight format/mapping checks plus two actual native-process HTTP probes). Probes cover authentication, both write paths, gzip/plain limits, malformed siblings, Close and invalid-Read fail-closed behavior, exact crash replay, and StopIntake drain. Both installed package preflights resolve/open/Browse successfully through the existing installed factory. Existing install_native/qualify_cases exercise is reused unchanged; no alternative factory, WAL exercise or storage override. Python syntax and all three smoke/image declarations validate. One commit per adapter; branch created directly from origin/main at 59a29d3. No merge, registration edits or production engine changes.
 Could not run here:
+- Both enabled installed_shared_source_contract tests fail at the unchanged reference WAL guard in kyubi-source-process/src/conformance/installed.rs:91, Open(UnsafeStorage { filesystem: "overlay", ... }), after their positive installed preflight. Their durable rate/outage/reopen qualification cannot execute here; tests remain enabled.
+- native-http-in normal CLI smoke at short and deep paths fails at the same overlay guard while opening mapping-history, before collection. Full Telegraf CLI smoke (including the real agent case) was not repeated on this unsupported storage; the separate real native Telegraf probe above passes and is not claimed as durable host smoke.
+- Windows/laptop execution still needs the reviewer. No guard was weakened and no PASS is claimed for blocked WAL tests.

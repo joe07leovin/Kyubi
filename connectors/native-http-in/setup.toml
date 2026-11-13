@@ -1,0 +1,72 @@
+id = "native-http-in"
+label = "HTTP JSON push"
+description = "Read-only HTTP ingress with bounded admission and next-Read handoff"
+actions = []
+
+[[fields]]
+id = "listen"
+label = "Listen address"
+help = "Numeric IP:port; HTTP behind a trusted TLS proxy outside loopback"
+required = true
+max_bytes = 8192
+default = "127.0.0.1:8097"
+
+[[fields]]
+id = "token"
+label = "Token reference"
+help = "env:NAME resolved by the host; clear only for explicit unauthenticated loopback mode"
+required = false
+max_bytes = 8192
+default = "env:KYUBI_PUSH_TOKEN"
+[fields.kind]
+type = "reference"
+
+[[fields]]
+id = "unauthenticated_loopback"
+label = "Explicit local fixture without authentication"
+help = "Only permitted for a loopback bind; production uses the token reference"
+required = true
+max_bytes = 8192
+default = "false"
+[fields.kind]
+type = "boolean"
+
+[[fields]]
+id = "points"
+label = "Selected point names"
+help = "JSON array of accepted names; an unselected point is explicitly refused"
+required = true
+max_bytes = 8192
+default = "[\"temperature\"]"
+
+[[fields]]
+id = "name_pointer"
+label = "Name pointer"
+help = "RFC 6901 JSON pointer into each posted record"
+required = true
+max_bytes = 8192
+default = "/name"
+
+[[fields]]
+id = "value_pointer"
+label = "Value pointer"
+help = "RFC 6901 JSON pointer; every JSON value type is retained"
+required = false
+max_bytes = 8192
+default = "/value"
+
+[[fields]]
+id = "time_pointer"
+label = "Source time pointer"
+help = "Optional integer Unix milliseconds; empty disables time extraction"
+required = false
+max_bytes = 8192
+default = "/time_ms"
+
+[[fields]]
+id = "quality_pointer"
+label = "Quality pointer"
+help = "Optional quality code 1 good, 2 uncertain, 3 bad; empty disables quality extraction"
+required = false
+max_bytes = 8192
+default = "/quality"
