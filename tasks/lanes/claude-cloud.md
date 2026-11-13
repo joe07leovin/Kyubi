@@ -60,6 +60,20 @@ acknowledge or commit; QoS 1/2 MQTT and committed Kafka offsets need one. (b) A 
 disconnected gap (Sparkplug node death) is widened by the host to every channel of the source.
 (c) A source refusal is a fixed code: the operator cannot be told which topic is missing.
 (d) A source package is not told the host's payload limit (Kafka copies the 65536 default).
+Review fixes (after the 2026-11-13 review):
+1. MQTT in rate: a read now also takes the messages already arrived (up to its capacity), so the
+   rate no longer depends on one pipe round trip per message; declared 60 values/s, loopback
+   measures ~200 (Sparkplug in shares the code: ~300 for 100 declared).
+2. RabbitMQ real broker: the fixture mounted the repository's config file, which a Windows
+   checkout can turn into CRLF; RabbitMQ refuses that and the container stopped. It now mounts an
+   LF-only copy from the run folder, and prints the broker log and fails at once if the broker
+   stops by itself. Not re-run here (no Docker); ANONYMOUS still unconfirmed on a real 4.x broker.
+3. Kafka in: keeps a read position per topic partition (shared crate kyubi-source-position),
+   saved only when the next Read arrives, replayed after a restart: may repeat after a crash,
+   never skips; out-of-range offsets are overflow gaps; `start` = earliest (default) / latest
+   without a stored position; `payload` = record (default: JSON with topic, partition, offset,
+   time, key, value, headers) or value. Tests 12, loopback smoke PASS short/deep; Redpanda case
+   not re-run here. Positions are not tied to a cluster identity.
 Could not run here: every Docker smoke case (no Docker in this sandbox). The smoke runs needed
 `USER` set (sandbox has none). `--build-only` across the whole repo fails here on kyubi-kafka's
 rdkafka build (missing curl headers), unrelated to this batch; each case was built with `--case`.
