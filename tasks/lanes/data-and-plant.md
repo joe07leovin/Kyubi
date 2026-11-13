@@ -172,3 +172,33 @@ One shared listener crate for both, no copies. Smoke cases need no hand-set vari
 1.
 2.
 Could not run here:
+
+## Batch 5 — open-source databases out, as profiles (owner 2026-11-13: open source first, generic first)
+Status: BRIEF
+Branch: `adapters/open-databases-out`, made from `adapters/databases-out` (it needs that
+branch's shared SQL sink and readable rows). Rule 13 is the point of this batch: each of these
+is a profile, a `connectors/<name>` folder of data over the existing generic sink, with no
+new crate. If one cannot be said as data, add the missing choice to the generic sink once and
+say what it was in Result; do not fork it.
+
+| # | Destination | Folder name | Proof available |
+|---|---|---|---|
+| 1 | TimescaleDB (PostgreSQL profile; readable rows in a hypertable) | `native-timescaledb` | official image, exact tag |
+| 2 | MariaDB (MySQL profile) | `native-mariadb` | official image, exact tag |
+| 3 | QuestDB (PostgreSQL wire profile) | `native-questdb` | official image, exact tag |
+| 4 | ClickHouse (HTTP interface) | `native-clickhouse` | official image, exact tag |
+
+Each keeps the sealed evidence and the readable rows exactly as batch 1 does, each row pointing
+back at its evidence; the same record twice gives one row (say how each engine guarantees it,
+and if one cannot, say so plainly and mark that destination "may repeat"). Confirm each
+engine's dialect points from its public documentation and cite them in the profile. Check
+each licence allows our use as a destination we connect to (we ship no part of it) and note
+it in the README. Tutorial per destination ends with one plain query for one point over a time
+range returning rows. Smoke cases need no hand-set variables.
+
+## Batch 5 Result
+1.
+2.
+3.
+4.
+Could not run here:
