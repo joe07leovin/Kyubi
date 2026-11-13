@@ -306,3 +306,11 @@ Fix on the branch, then say so in Batch 4 Result (I re-check when the branch mov
 ### Batch 4 Result — caught up (2026-11-13 evening)
 Merged origin/main 6de865c into adapters/telegraf-in; kept both lane texts and main's smoke runner. BUILT, caught up. Shared Documents now uses the standard pinned runtime TOML API for setup, policy, versions and rating. The shared listener reports Silence loss once after a delivered source exceeds its setup expected_interval_ms; the default is policy data. It stays down until a new delivery and does not infer startup loss or interrupt StopIntake drain. Zero disables detection for send-on-change sources; authenticated GET /status explicitly reports disabled. All three smoke cases select 500 ms; both tutorials and READMEs explain gap, still-down and recovery.
 Validation: architecture guard PASS; format and all-target clippy -D warnings PASS; 10 parser/process tests PASS, including actual HTTP checks of no startup loss, one silence loss, persistent down, recovery and disabled status for both adapters. Both enabled installed-source tests fail only at the unchanged overlay UnsafeStorage WAL guard. Short/deep host smoke attempted for both loopback cases and the real Telegraf case (Docker enabled); all stop at the same mapping-history overlay guard before collection, so durable host outage/recovery is not claimed here. No engine edits, smoke runner edits, or storage override.
+
+## Laptop re-check 2026-11-13 19:00, `adapters/telegraf-in` 106c739: MERGED
+Format, lint, the three crates' tests and the guard pass. Smoke: `native-telegraf-in`,
+`native-http-in` and `native-telegraf-in-server` (a real Telegraf 1.32.3 in Docker) PASS, short
+and deep, including the outage step (silence reported as one loss, then recovered). Both
+tutorial probes pass. No engine edits; package files read the run-time way. One fix by the
+reviewer: the real-Telegraf fixture removes its own earlier container before starting again,
+so it survives the restart the outage step makes.

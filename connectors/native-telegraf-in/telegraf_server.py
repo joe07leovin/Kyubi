@@ -51,6 +51,8 @@ token = "${{KYUBI_FIXTURE_TOKEN}}"
 content_encoding = "gzip"
 timeout = "12s"
 ''');config.chmod(0o644)
+        # A restart after an outage reuses the owner name; remove only this owner's earlier container.
+        subprocess.run(['docker','rm','-f',owner],capture_output=True,timeout=SPEC['command_seconds'])
         command(['docker','run','--pull','never','-d','--name',owner,'--label','kyubi.smoke='+owner,'-v',str(directory)+':/fixture:ro','--entrypoint','sh',SPEC['image'],'-c','while true; do sleep 1; done'])
         # Alpine ships BusyBox nc. One bidirectional connection remains open for
         # the real output's keep-alive requests, so responses retain their timing.
