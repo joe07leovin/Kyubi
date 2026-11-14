@@ -35,8 +35,6 @@ const ADAPTERS: &[&str] = &[
     "kyubi-wal",
     "kyubi-parquet",
     "kyubi-connectors",
-    "kyubi-checks",
-    "kyubi-api",
     "kyubi-ingest-json",
     "kyubi-source-process",
     "kyubi-mapping-csv",

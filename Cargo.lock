@@ -1978,13 +1978,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kyubi-api"
-version = "0.1.0"
-dependencies = [
- "kyubi-core",
-]
-
-[[package]]
 name = "kyubi-bin"
 version = "0.1.0"
 dependencies = [
@@ -1995,8 +1988,6 @@ dependencies = [
  "crossterm 0.28.1",
  "futures-core",
  "indicatif",
- "kyubi-api",
- "kyubi-checks",
  "kyubi-config",
  "kyubi-context",
  "kyubi-core",
@@ -2023,13 +2014,6 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "kyubi-checks"
-version = "0.1.0"
-dependencies = [
- "kyubi-core",
 ]
 
 [[package]]

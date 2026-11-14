@@ -33,13 +33,11 @@ kyubi-ingest-json = { path = "crates/kyubi-ingest-json" }
 kyubi-wal = { path = "crates/kyubi-wal" }
 kyubi-parquet = { path = "crates/kyubi-parquet" }
 kyubi-connectors = { path = "crates/kyubi-connectors" }
-kyubi-checks = { path = "crates/kyubi-checks" }
 kyubi-mapping-csv = { path = "crates/kyubi-mapping-csv" }
 kyubi-mapping-xlsx = { path = "crates/kyubi-mapping-xlsx" }
 # Mapping workbook (.xlsx): calamine reads, rust_xlsxwriter writes (ADR 0009, step 5c).
 calamine = { version = "0.37", default-features = false }
 rust_xlsxwriter = "0.102"
-kyubi-api = { path = "crates/kyubi-api" }
 kyubi-mqtt = { path = "crates/kyubi-mqtt" }
 kyubi-tui = { path = "crates/kyubi-tui" }
 # Terminal UI for mapping review (ADR 0019 step 2).
