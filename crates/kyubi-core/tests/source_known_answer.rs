@@ -96,3 +96,26 @@ fn origin_epoch_history_and_gap_encodings_match_independent_python() {
         assert_eq!(Envelope::decode(&bytes).unwrap(), envelope);
     }
 }
+
+#[test]
+fn a_retryable_failed_record_roundtrips_without_closing_its_source_epoch() {
+    let log = LogId::raw(f::log().edge);
+    let mut chain = Chain::new(log);
+    let record = Record::SourceLifecycle(SourceLifecycle {
+        by: ActorId::new("host").unwrap(),
+        device: DeviceId::new("device").unwrap(),
+        origin: Hash32::from_bytes([1; 32]),
+        selected: Hash32::from_bytes([2; 32]),
+        history: SourceHistory::Legacy,
+        at: TimestampMs::new(100),
+        transition: SourceTransition::ReadFailed {
+            next_try: TimestampMs::new(200),
+        },
+    });
+    let envelope = chain.append(record).unwrap();
+    assert_eq!(Envelope::decode(&envelope.to_bytes()).unwrap(), envelope);
+    let Record::SourceLifecycle(event) = envelope.record() else {
+        panic!("wrong record")
+    };
+    assert!(event.to_string().contains("Failed"));
+}

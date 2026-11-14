@@ -13,6 +13,9 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SourcePolicy {
+    /// Physical device address for host-wide pacing; independent of connection ID.
+    /// Required for live collection. Ports and URI paths do not split a network device.
+    pub device_address: Option<String>,
     /// Host-owned historical recovery budgets, captured with this connection.
     pub recovery: RecoveryReadPolicy,
     /// Delay after a completed read, ms.
@@ -66,7 +69,7 @@ impl SourcePolicy {
             ]
             .iter()
             .any(|n| n.get() > admission.max_timer_ms.get())
-            || self.interval_ms.get() > admission.max_input_poll_ms.get()
+            || self.interval_ms.get() > admission.max_timer_ms.get()
             || self.io_buffer_bytes > self.response_bytes
             || self.payload_bytes > self.response_bytes
             || self.recovery.max_values_per_chunk < self.values

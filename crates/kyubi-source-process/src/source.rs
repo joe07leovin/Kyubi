@@ -29,6 +29,8 @@ pub struct Polling {
 
 /// Existing Source port implemented by a reviewed read-only installed process.
 pub struct ProcessSource {
+    retry: super::retry::Retry,
+    initial_failure: Option<(super::retry::Class, String)>,
     position: Arc<Mutex<Option<kyubi_core::source_position::SourcePosition>>>,
     awaiting: Option<String>,
     host: Host,
@@ -69,6 +71,7 @@ pub(crate) fn failure(error: Error) -> SourceError {
         Error::Rejected(SourceFailure::IdentityExpired) => {
             SourceError::ClientCertificateExpired(Box::new(error))
         }
+        Error::Io | Error::Timeout => SourceError::ProcessCrashed(Box::new(error)),
         Error::Configuration
         | Error::Position(_)
         | Error::Launch
@@ -133,6 +136,8 @@ impl ProcessSource {
             return Err(failure(Error::Configuration));
         }
         Ok(Self {
+            retry: Default::default(),
+            initial_failure: None,
             position: Arc::new(Mutex::new(None)),
             awaiting: None,
             host,
@@ -152,6 +157,13 @@ impl ProcessSource {
         })
     }
 
+    fn retryable(&self, error: SourceError) -> SourceError {
+        if self.host.controls.is_some() && !self.retry.stopped() && error.is_terminal() {
+            SourceError::MalformedData(Box::new(error))
+        } else {
+            error
+        }
+    }
     /// Capture the last WAL-verified token; no separate persisted bookmark.
     pub fn with_position(
         mut self,
@@ -369,6 +381,12 @@ impl Running<'_> {
         Ok(())
     }
     fn accept(&mut self, batch: super::Batch) -> Result<(), SourceError> {
+        if batch.issue.is_none() && batch.link == kyubi_core::operations::LinkState::Up {
+            self.source.retry.recovered();
+            if let Some(observer) = &self.source.observer {
+                observer.retry(None, None);
+            }
+        }
         let pending_before = self.pending.len();
         let position = batch.position.clone();
         self.source.link(batch.link);
@@ -518,22 +536,85 @@ impl Running<'_> {
         self.fail(error, true);
     }
     fn fail(&mut self, error: SourceError, report_loss: bool) {
-        self.source.link(if error.is_terminal() {
-            kyubi_core::operations::LinkState::Failed
-        } else {
-            kyubi_core::operations::LinkState::Down
-        });
+        let error = self.source.retryable(error);
+        self.source.link(
+            if error.is_terminal() || matches!(error, SourceError::MalformedData(_)) {
+                kyubi_core::operations::LinkState::Failed
+            } else {
+                kyubi_core::operations::LinkState::Down
+            },
+        );
         self.source.session = None;
         if report_loss && let Err(clock) = self.gaps() {
             self.pending.push_back(Err(clock));
             self.stopping = true;
         }
         self.stopping |= error.is_terminal();
+        let class = super::retry::Class::of(&error);
+        let cause = diagnostic(&error);
         self.pending.push_back(Err(error));
-        match later(self.source.polling.reconnect_ms) {
-            Ok(next) => self.next = next,
-            Err(error) => {
-                self.pending.push_back(Err(error));
+        self.schedule(class, &cause);
+    }
+    fn schedule(&mut self, class: super::retry::Class, cause: &str) {
+        let mut wait = self.source.polling.reconnect_ms.get();
+        if let Some(policy) = self.source.host.controls {
+            match self.source.retry.plan(
+                class,
+                &RetryClock(self.source.mono),
+                policy,
+                self.source.polling.reconnect_ms,
+            ) {
+                Some(plan) => {
+                    wait = plan.wait;
+                    self.next = self.source.mono + plan.deadline;
+                    let next_try = wall()
+                        .ok()
+                        .and_then(|at| {
+                            i64::try_from(wait)
+                                .ok()
+                                .and_then(|ms| at.get().checked_add(ms))
+                        })
+                        .map(TimestampMs::new);
+                    if let Some(observer) = &self.source.observer {
+                        observer.retry(Some(cause), next_try);
+                    }
+                    if plan.record_failed
+                        && let Some(next_try) = next_try
+                        && let Err(error) = self.lifecycle(
+                            kyubi_core::source_lifecycle::SourceTransition::ReadFailed { next_try },
+                        )
+                    {
+                        self.pending.push_back(Err(error));
+                        self.stopping = true;
+                    }
+                }
+                None => {
+                    self.stopping = true;
+                    if class == super::retry::Class::Crash {
+                        let message = format!(
+                            "Source crash restart limit ({} per hour) reached; source stopped",
+                            policy.restart_limit_per_hour
+                        );
+                        if let Some(observer) = &self.source.observer {
+                            observer.retry(Some(&message), None);
+                        }
+                        self.pending
+                            .push_back(Err(SourceError::Configuration(message.into())));
+                    } else if let Some(observer) = &self.source.observer {
+                        observer.retry(Some(cause), None);
+                    }
+                }
+            }
+        }
+        if self.source.host.controls.is_some() {
+            return;
+        }
+        match Instant::now().checked_add(Duration::from_millis(wait)) {
+            Some(next) => self.next = next,
+            None => {
+                self.pending.push_back(Err(SourceError::Configuration(
+                    "source pacing is out of range".into(),
+                )));
                 self.stopping = true;
             }
         }
@@ -552,6 +633,19 @@ impl Source for ProcessSource {
         })
     }
     async fn connect(&mut self) -> Result<(), SourceError> {
+        if let Some(policy) = self.host.controls
+            && !self.retry.before_connect(&RetryClock(self.mono))
+        {
+            let message = format!(
+                "Source crash restart limit ({} per hour) reached; source stopped",
+                policy.restart_limit_per_hour
+            );
+            self.link(kyubi_core::operations::LinkState::Failed);
+            if let Some(observer) = &self.observer {
+                observer.retry(Some(&message), None);
+            }
+            return Err(SourceError::Configuration(message.into()));
+        }
         self.link(kyubi_core::operations::LinkState::Connecting);
         self.session = None;
         let connected = async {
@@ -576,6 +670,7 @@ impl Source for ProcessSource {
         .await;
         match connected {
             Ok(session) => {
+                self.initial_failure = None;
                 let link = session.link();
                 if let Some(observer) = &self.observer {
                     observer.versions(session.peer_versions());
@@ -585,6 +680,8 @@ impl Source for ProcessSource {
                 Ok(())
             }
             Err(error) => {
+                let error = self.retryable(error);
+                self.initial_failure = Some((super::retry::Class::of(&error), diagnostic(&error)));
                 self.link(if error.is_terminal() {
                     kyubi_core::operations::LinkState::Failed
                 } else {
@@ -627,6 +724,11 @@ impl Source for ProcessSource {
         if disconnected && let Err(error) = state.gaps() {
             state.pending.push_back(Err(error));
             state.stopping = true;
+        }
+        if state.source.host.controls.is_some()
+            && let Some((class, cause)) = state.source.initial_failure.take()
+        {
+            state.schedule(class, &cause);
         }
         let events: BoxStream<'_, Result<SourceEvent, SourceError>> = Box::pin(
             futures_util::stream::unfold(state, |mut state| async move {
@@ -816,4 +918,20 @@ impl kyubi_core::source_position::SealObserver for PositionReceipt {
             .map_err(|_| failure(Error::Configuration))? = Some(position);
         Ok(())
     }
+}
+
+struct RetryClock(Instant);
+impl kyubi_core::retry::Clock for RetryClock {
+    fn now(&self) -> Duration {
+        self.0.elapsed()
+    }
+}
+fn diagnostic(error: &SourceError) -> String {
+    let mut parts = vec![error.to_string()];
+    let mut cause = std::error::Error::source(error);
+    while let Some(error) = cause {
+        parts.push(error.to_string());
+        cause = error.source();
+    }
+    parts.join(": ")
 }

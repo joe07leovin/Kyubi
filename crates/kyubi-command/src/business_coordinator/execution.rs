@@ -33,6 +33,24 @@ impl Ledger {
             .ok_or(CoordinatorError::UnknownRequest)?;
         let target = entry.request.target().clone();
         match audit.event() {
+            Event::ManualCheckRequired { previous } => {
+                if previous != &entry.latest
+                    || self.active.get(&target) != Some(id)
+                    || !matches!(
+                        entry.state,
+                        CommandState::Executing
+                            | CommandState::AwaitingReadback
+                            | CommandState::Uncertain
+                    )
+                    || entry.started_at.is_none_or(|at| audit.at() < at)
+                {
+                    return Err(CoordinatorError::InvalidHistory(
+                        "invalid uncertain business target release",
+                    ));
+                }
+                entry.state = CommandState::Uncertain;
+                self.active.remove(&target);
+            }
             Event::Intent { approval, baseline } => {
                 if entry.state != CommandState::Approved
                     || approval != &entry.latest
@@ -241,7 +259,8 @@ impl<L: LogStore> BusinessCoordinator<L> {
         if !matches!(
             entry.state,
             CommandState::AwaitingReadback | CommandState::Uncertain
-        ) || age < 0
+        ) || self.journal.state.active.get(target) != Some(id)
+            || age < 0
             || age > i128::from(max_age_ms.get())
             || observation.record.log != baseline.record.log
             || observation.record.seq <= baseline.record.seq
@@ -270,6 +289,39 @@ impl<L: LogStore> BusinessCoordinator<L> {
             .commit(Record::BusinessExecution(audit))
             .await?;
         Ok(Some(self.receipt(id, false)?))
+    }
+    /// Seal one manual-check record before releasing an expired uncertain/readback claim.
+    pub async fn release_uncertain(
+        &mut self,
+        now: TimestampMs,
+        timeout: std::num::NonZeroU64,
+        by: ActorId,
+    ) -> Result<Vec<Receipt>, CoordinatorError> {
+        self.journal.ensure_running()?;
+        let due: Vec<_> = self
+            .journal
+            .state
+            .active
+            .values()
+            .filter_map(|id| {
+                let e = self.journal.state.entries.get(id)?;
+                crate::ledger::claim_expired(e.state, e.started_at, now, timeout)
+                    .then(|| (id.clone(), e.root.clone(), e.latest.clone()))
+            })
+            .collect();
+        let mut receipts = Vec::new();
+        for (id, root, previous) in due {
+            self.journal
+                .commit(Record::BusinessExecution(Audit::new(
+                    root,
+                    by.clone(),
+                    now,
+                    Event::ManualCheckRequired { previous },
+                )?))
+                .await?;
+            receipts.push(self.receipt(&id, false)?);
+        }
+        Ok(receipts)
     }
     /// Outstanding resource claims, including uncertain attempts after restart.
     pub fn active(&self) -> Vec<(CommandId, CommandState, TimestampMs)> {

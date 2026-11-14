@@ -33,7 +33,6 @@ use opcua::types::{
     Variant,
 };
 
-use super::backoff::Backoff;
 use super::certificate::{self, ClientCertificate};
 use super::config::{EndpointUrl, Identity, OpcUaDevice, Policy, PolicyChoice, Security};
 use super::history::{self, HistoryError, HistoryTransport, RawHistory, RawHistoryQuery};
@@ -41,6 +40,7 @@ use super::insecure::{self, Insecure};
 use super::node::Namespaces;
 use super::transport::{self, EachAddress};
 use crate::clock::{Clock as _, SystemClock};
+use kyubi_core::retry::Backoff;
 
 /// A subscription on the server, as the server numbered it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -371,7 +371,11 @@ impl ReadOnlySession {
             client
                 .session_builder()
                 .with_connector(EachAddress {
-                    backoff: Arc::new(Mutex::new(Backoff::new(&device.reconnect))),
+                    backoff: Arc::new(Mutex::new(Backoff::doubling(
+                        device.reconnect.initial,
+                        device.reconnect.max,
+                        device.reconnect.jitter,
+                    ))),
                     timeout: device.timeouts.connect,
                 })
                 .connect_to_endpoint_directly(endpoint)?

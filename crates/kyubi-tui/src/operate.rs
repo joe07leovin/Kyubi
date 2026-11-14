@@ -780,6 +780,13 @@ impl OperateApp {
                     }
                 }
             } else if let Some(d) = s.sources.get(self.source) {
+                if let Some(cause) = &d.diagnostic {
+                    lines.push(cause.clone());
+                    lines.push(d.next_try.map_or_else(
+                        || "Stopped; no retry scheduled".into(),
+                        |at| format!("Next try: {}", at.get()),
+                    ));
+                }
                 lines.extend([
                     "SOURCE SESSION".into(),
                     d.device.to_string(),

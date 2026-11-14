@@ -129,3 +129,9 @@ pub mod adapter_versions;
 pub mod presentation;
 
 pub mod business_presentation;
+
+/// Host pacing and failure controls, independent of installed protocols.
+pub mod fault_control;
+
+/// Shared clock-injected retry scheduling and bounded admission.
+pub mod retry;

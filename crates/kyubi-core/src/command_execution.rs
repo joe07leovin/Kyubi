@@ -20,6 +20,13 @@ pub enum ExecutionResult {
 /// Execution events, all linked to existing command/review state.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExecutionEvent {
+    /// The uncertainty timeout expired. The target is free, but this command stays uncertain.
+    ManualCheckRequired {
+        /// Command that must never be dispatched again.
+        id: CommandId,
+        /// Its latest durable outcome/intent.
+        previous: RecordRef,
+    },
     /// Durable target claim and execution intent, before touching a driver.
     Attempt {
         /// Command identity.
@@ -92,6 +99,9 @@ impl CommandExecutionRecord {
                     && approval.log.edge == baseline.record.log.edge
                     && baseline.at <= at
             }
+            ExecutionEvent::ManualCheckRequired { previous, .. } => {
+                previous.log.kind == LogKind::Write
+            }
             ExecutionEvent::Result { previous, note, .. } => {
                 previous.log.kind == LogKind::Write && text_valid(note)
             }
@@ -127,6 +137,10 @@ impl CommandExecutionRecord {
     pub(crate) fn encode(&self, e: &mut Encoder) {
         e.text(self.by.as_str()).i64(self.at.get());
         match &self.event {
+            ExecutionEvent::ManualCheckRequired { id, previous } => {
+                e.u8(5).text(id.as_str());
+                previous.encode(e);
+            }
             ExecutionEvent::Attempt {
                 id,
                 approval,
@@ -182,6 +196,10 @@ impl CommandExecutionRecord {
         let by = ActorId::new(d.text()?)?;
         let at = TimestampMs::new(d.i64()?);
         let event = match d.u8()? {
+            5 => ExecutionEvent::ManualCheckRequired {
+                id: CommandId::new(d.text()?)?,
+                previous: RecordRef::decode(d)?,
+            },
             1 => ExecutionEvent::Attempt {
                 id: CommandId::new(d.text()?)?,
                 approval: RecordRef::decode(d)?,
@@ -250,6 +268,13 @@ fn decode_observation(d: &mut Decoder<'_>) -> Result<CommandObservation, DecodeE
 }
 impl std::fmt::Display for CommandExecutionRecord {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let ExecutionEvent::ManualCheckRequired { id, .. } = &self.event {
+            return write!(
+                f,
+                "command {}: uncertain; target released; a person must check the machine; command will not be resent",
+                id.as_str()
+            );
+        }
         write!(f, "command execution by {}: {:?}", self.by, self.event)
     }
 }

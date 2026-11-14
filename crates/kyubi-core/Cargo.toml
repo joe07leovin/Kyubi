@@ -11,6 +11,7 @@ publish.workspace = true
 test-support = ["dep:proptest"]
 
 [dependencies]
+url.workspace = true
 serde.workspace = true
 zeroize.workspace = true
 async-trait.workspace = true

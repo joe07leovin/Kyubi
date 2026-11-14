@@ -26,6 +26,8 @@ pub fn snapshot() -> Snapshot {
         raw_head: Some(SeqId::new(1250).unwrap()),
         sources: vec![
             SourceStatus {
+                diagnostic: None,
+                next_try: None,
                 sealed_through: None,
                 peer_versions: Vec::new(),
                 down_since: None,
@@ -40,6 +42,8 @@ pub fn snapshot() -> Snapshot {
                 last_received: Some(at),
             },
             SourceStatus {
+                diagnostic: None,
+                next_try: None,
                 sealed_through: None,
                 peer_versions: Vec::new(),
                 down_since: None,
@@ -54,6 +58,8 @@ pub fn snapshot() -> Snapshot {
                 last_received: Some(TimestampMs::new(1000)),
             },
             SourceStatus {
+                diagnostic: None,
+                next_try: None,
                 sealed_through: None,
                 peer_versions: Vec::new(),
                 down_since: None,

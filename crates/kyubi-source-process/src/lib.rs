@@ -150,6 +150,8 @@ pub enum Error {
 
 /// Reviewed launch factory. It does not register packages, resolve credentials or own WAL.
 pub struct Host {
+    controls: Option<kyubi_core::fault_control::FaultControls>,
+    read_gate: Option<Arc<pacing::Lease>>,
     spec: ProcessSpec,
     package: InstalledAdapter,
     limits: Limits,
@@ -194,6 +196,8 @@ impl Host {
             return Err(Error::Configuration);
         }
         Ok(Self {
+            controls: None,
+            read_gate: None,
             spec,
             package,
             limits,
@@ -228,6 +232,7 @@ impl Host {
             .take()
             .ok_or(Error::Io)?;
         let mut session = Session {
+            read_gate: self.read_gate.clone(),
             offered_position: None,
             resume: None,
             peers: Vec::new(),
@@ -319,6 +324,7 @@ pub struct Batch {
 
 /// One explicit read-only lifecycle. Dropping/cancelling an exchange kills and reaps its child.
 pub struct Session {
+    read_gate: Option<Arc<pacing::Lease>>,
     offered_position: Option<String>,
     resume: Option<String>,
     peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
@@ -348,6 +354,13 @@ impl Session {
         wire.source_channel(device).map_err(|_| Error::Protocol)
     }
     async fn exchange(&mut self, operation: SourceOperation) -> Result<SourceResult, Error> {
+        if matches!(
+            &operation,
+            SourceOperation::Read { .. } | SourceOperation::History { .. }
+        ) && let Some(gate) = &self.read_gate
+        {
+            gate.wait().await?;
+        }
         self.counter = self.counter.checked_add(1).ok_or(Error::Protocol)?;
         let wire_version = if self.package.manifest.contract == "source-v4" {
             CREDENTIAL_SOURCE_VERSION
@@ -1057,3 +1070,7 @@ mod tests {
         assert!(payload_shape(PayloadEncoding::Bytes, &[255]));
     }
 }
+
+mod pacing;
+
+mod retry;

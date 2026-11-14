@@ -25,6 +25,7 @@ pub(crate) enum FeedOutcome {
 }
 #[derive(Debug)]
 pub(crate) struct DeviceState {
+    pub retry: std::sync::Mutex<(Option<String>, Option<kyubi_core::TimestampMs>)>,
     pub id: DeviceId,
     pub metrics: crate::ops_metrics::LinkMetrics,
     pub epoch: std::sync::atomic::AtomicU64,
@@ -43,6 +44,7 @@ pub(crate) struct DeviceState {
 impl DeviceState {
     pub fn new(id: DeviceId) -> Self {
         Self {
+            retry: Default::default(),
             id,
             metrics: Default::default(),
             epoch: Default::default(),
@@ -482,7 +484,7 @@ async fn previous_source(
             }
             if let Record::SourceLifecycle(event) = row.record()
                 && &event.device == device
-                && !matches!(event.transition,SourceTransition::StillDown{..}|SourceTransition::Recovered{..})
+                && !matches!(event.transition,SourceTransition::ReadFailed{..}|SourceTransition::StillDown{..}|SourceTransition::Recovered{..})
             {
                 found = Some((
                     RecordRef {
@@ -496,7 +498,7 @@ async fn previous_source(
         if let Some((at, event)) = found {
             match &event.transition {
                 SourceTransition::Opened => return Ok(Some((at, event))),
-                SourceTransition::StillDown{..}|SourceTransition::Recovered{..} => {},
+                SourceTransition::ReadFailed{..}|SourceTransition::StillDown{..}|SourceTransition::Recovered{..} => {},
                 SourceTransition::Closed(opened) | SourceTransition::Failed(opened) => {
                     ensure!(&opened.log == reader.log(), "foreign source epoch");
                     let mut rows = reader.replay(opened.seq);
@@ -524,6 +526,10 @@ async fn previous_source(
 }
 
 impl kyubi_core::operations::LinkObserver for DeviceState {
+    fn retry(&self, cause: Option<&str>, next_try: Option<kyubi_core::TimestampMs>) {
+        if let Ok(mut state) = self.retry.lock() { *state = (cause.map(str::to_owned), next_try); }
+    }
+
     fn versions(&self, versions: &[kyubi_core::adapter_versions::PeerVersion]) { kyubi_core::operations::LinkObserver::versions(&self.metrics, versions); }
     fn outage_since(&self, since:Option<kyubi_core::TimestampMs>) { self.down_since.store(since.map_or(i64::MIN,kyubi_core::TimestampMs::get),Ordering::Release); }
     fn link(&self, state: kyubi_core::operations::LinkState) {

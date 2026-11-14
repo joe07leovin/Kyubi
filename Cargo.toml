@@ -10,6 +10,7 @@ publish = false
 
 # Third-party dependencies are added here in the step that first uses them.
 [workspace.dependencies]
+url = "2.5"
 kyubi-names = { path = "crates/kyubi-names" }
 quick-xml = "0.42"
 comfy-table = { version = "8", features = ["custom_styling"] }

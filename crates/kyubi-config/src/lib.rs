@@ -108,6 +108,16 @@ struct V6Policy {
     supervision: SupervisionPolicy,
     inspection: InspectionPolicy,
 }
+fn bootstrap_fault_controls() -> Result<kyubi_core::fault_control::FaultControls, ConfigurationError>
+{
+    #[derive(serde::Deserialize)]
+    struct Host {
+        fault_controls: kyubi_core::fault_control::FaultControls,
+    }
+    let host: Host = toml::from_str(include_str!("../../../config/host-defaults.toml"))
+        .map_err(|_| ConfigurationError::Invalid)?;
+    Ok(host.fault_controls)
+}
 fn legacy_packages(admission: AdmissionPolicy) -> Result<PackagesPolicy, ConfigurationError> {
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -136,6 +146,7 @@ fn legacy_packages(admission: AdmissionPolicy) -> Result<PackagesPolicy, Configu
 }
 fn extend_v6(old: V6Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
     let policy = ConfigurationPolicy {
+        fault_controls: bootstrap_fault_controls()?,
         runtime: old.runtime,
         ui: old.ui,
         security: old.security,
@@ -168,6 +179,7 @@ fn legacy_inspection() -> Result<InspectionPolicy, ConfigurationError> {
 }
 fn extend_v5(old: V5Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
     let policy = ConfigurationPolicy {
+        fault_controls: bootstrap_fault_controls()?,
         runtime: old.runtime,
         ui: old.ui,
         security: old.security,
@@ -201,6 +213,7 @@ fn legacy_supervision() -> Result<SupervisionPolicy, ConfigurationError> {
 }
 fn extend_v4(old: V4Policy) -> Result<ConfigurationPolicy, ConfigurationError> {
     let policy = ConfigurationPolicy {
+        fault_controls: bootstrap_fault_controls()?,
         runtime: old.runtime,
         ui: old.ui,
         security: old.security,
@@ -225,6 +238,7 @@ fn extend_host(old: V3Policy) -> Result<ConfigurationPolicy, ConfigurationError>
     let frozen: FrozenHost = toml::from_str(include_str!("../../../config/runtime-v3-host.toml"))
         .map_err(|_| ConfigurationError::Invalid)?;
     let policy = ConfigurationPolicy {
+        fault_controls: bootstrap_fault_controls()?,
         runtime: old.runtime,
         ui: old.ui,
         security: old.security,
@@ -431,6 +445,7 @@ pub fn runtime_digest(policy: &ConfigurationPolicy) -> Result<Hash32, Configurat
         policy.planning,
         policy.collector,
         policy.supervision,
+        policy.fault_controls,
         policy.storage,
         policy.ingress,
         policy.publishing,
@@ -700,6 +715,7 @@ mod compatibility_tests {
         let policy = super::bootstrap_policy().unwrap();
         let mut old = serde_json::to_value(policy).unwrap();
         old.as_object_mut().unwrap().remove("packages");
+        old.as_object_mut().unwrap().remove("fault_controls");
         let bytes = serde_json::to_vec(&old).unwrap();
         let decoded = super::decode_legacy_policy(&bytes, 6).unwrap();
         assert_eq!(
@@ -708,6 +724,7 @@ mod compatibility_tests {
         );
         let mut retained = serde_json::to_value(decoded).unwrap();
         retained.as_object_mut().unwrap().remove("packages");
+        retained.as_object_mut().unwrap().remove("fault_controls");
         assert_eq!(retained, old);
         let mut invalid = old;
         invalid
@@ -721,6 +738,7 @@ mod compatibility_tests {
         let policy = super::bootstrap_policy().unwrap();
         let mut old = serde_json::to_value(policy).unwrap();
         old.as_object_mut().unwrap().remove("packages");
+        old.as_object_mut().unwrap().remove("fault_controls");
         old["admission"]["max_database_bytes"] = serde_json::json!(134217728);
         let decoded = super::decode_legacy_policy(&serde_json::to_vec(&old).unwrap(), 6).unwrap();
         assert_eq!(decoded.admission.max_database_bytes.get(), 134217728);
@@ -729,6 +747,7 @@ mod compatibility_tests {
         decoded.validate().unwrap();
         let mut retained = serde_json::to_value(decoded).unwrap();
         retained.as_object_mut().unwrap().remove("packages");
+        retained.as_object_mut().unwrap().remove("fault_controls");
         assert_eq!(retained, old);
     }
     use super::*;
@@ -810,6 +829,7 @@ mod compatibility_tests {
             "supervision",
             "inspection",
             "packages",
+            "fault_controls",
         ] {
             body.as_object_mut().unwrap().remove(key);
         }
@@ -880,6 +900,7 @@ mod compatibility_tests {
             "supervision",
             "inspection",
             "packages",
+            "fault_controls",
         ] {
             interpreted.as_object_mut().unwrap().remove(key);
         }
@@ -944,6 +965,7 @@ mod compatibility_tests {
             "supervision",
             "inspection",
             "packages",
+            "fault_controls",
         ] {
             interpreted.as_object_mut().unwrap().remove(key);
         }
@@ -990,6 +1012,7 @@ mod compatibility_tests {
         let mut old = serde_json::to_value(policy).unwrap();
         old.as_object_mut().unwrap().remove("inspection");
         old.as_object_mut().unwrap().remove("packages");
+        old.as_object_mut().unwrap().remove("fault_controls");
         let original = serde_json::to_vec(&old).unwrap();
         let old_hash = digest(None, &first.by, first.at, &original);
         db.db

@@ -55,7 +55,8 @@ impl Observations {
             if let Record::SourceLifecycle(event) = row.record()
                 && !matches!(
                     event.transition,
-                    kyubi_core::source_lifecycle::SourceTransition::StillDown { .. }
+                    kyubi_core::source_lifecycle::SourceTransition::ReadFailed { .. }
+                        | kyubi_core::source_lifecycle::SourceTransition::StillDown { .. }
                         | kyubi_core::source_lifecycle::SourceTransition::Recovered { .. }
                 )
             {
@@ -72,8 +73,9 @@ impl Observations {
                         })
                     });
                     match &event.transition {
-                        SourceTransition::StillDown { .. } | SourceTransition::Recovered { .. } => {
-                        }
+                        SourceTransition::ReadFailed { .. }
+                        | SourceTransition::StillDown { .. }
+                        | SourceTransition::Recovered { .. } => {}
                         SourceTransition::Opened => {
                             self.epochs.remove(&event.device);
                             if config.points.iter().any(|p| {

@@ -24,7 +24,7 @@ use std::time::{Duration, SystemTime};
 use kyubi_connectors::Clock as _;
 use kyubi_connectors::SystemClock;
 use kyubi_connectors::opcua::{OpcUaDevice, create_client_certificate};
-use kyubi_core::{ChannelId, EdgeId, GapCause, PayloadEncoding, Source, TimestampMs};
+use kyubi_core::{ChannelId, EdgeId, GapCause, PayloadEncoding, TimestampMs};
 use opcua::crypto::{CertificateStore, PrivateKey, X509};
 use opcua::types::{
     AttributeId, DataValue, MessageSecurityMode, ReadValueId, TimestampsToReturn, Variant,
