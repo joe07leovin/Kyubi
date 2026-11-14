@@ -26,6 +26,9 @@ One commit per finding; no other audit work is included.
   Current eMaint tutorial already expects real PASS (POST reads landed on main),
   so the obsolete SKIP example cited by the audit is no longer present.
 
+- Finding 14: Linux CI now runs the three Python smoke/cleanup/build-setup suites.
+  Workflow execution itself remains a GitHub CI check, not a local claim.
+
 ## Validation and unavailable checks
 
 Final scoped check results will be recorded here before completion.
