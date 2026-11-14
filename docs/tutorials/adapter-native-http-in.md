@@ -56,7 +56,7 @@ $headers = @{ Authorization = "Bearer $env:KYUBI_PUSH_TOKEN" }
 (Invoke-WebRequest -Uri http://127.0.0.1:8097/push -Method Post -ContentType application/json -Headers $headers -Body $body).StatusCode
 ```
 
-Expect `204` after the host's following Read. A root JSON array submits multiple
+Expect `204` once the readings are sealed in the log. A root JSON array submits multiple
 records. The reading includes the selected value, original source time/quality,
 unknown fields, exact record text and a stable retry identity. Pointers use RFC
 6901 (`~0` for `~`, `~1` for `/`). Empty time/quality pointers disable extraction;
@@ -73,10 +73,10 @@ exact input. With no active collector, posting cannot return a successful queue
 receipt. For another machine, use a trusted TLS reverse proxy for this HTTP
 listener and preserve its authentication header.
 
-**May repeat after a crash, never skips** under the agreed next-Read policy.
-The sender retains/retries unconfirmed records. Close and EOF do not confirm an
-offered batch. The source contract has no "sealed through" acknowledgement, so
-next-Read handoff cannot prove WAL sealing or exactly-once delivery. Supported
+**May repeat after a crash, never skips.** `204` is sent only after the readings
+are sealed in the log. The sender retains/retries unconfirmed records. Close and
+EOF do not confirm an offered batch. A crash between the seal and the reply makes
+the sender repeat records already sealed, so this is not exactly once. Supported
 WAL storage is still required; its guard remains unchanged. Limits and full
 format details are in the [connector README](../../connectors/native-http-in/README.md).
 

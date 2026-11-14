@@ -89,6 +89,6 @@ pub async fn fixture(
         .await
         .expect("installed package must resolve, open and Browse");
     let mut cases = kyubi_source_process::conformance::case_document();
-    cases["cases"] = serde_json::json!([{"state":installation.state,"edge":"push-source-fixture","definition":definition,"history":null}]);
+    cases["cases"] = serde_json::json!([{"state":installation.state,"edge":"push-source-fixture","definition":definition,"replay":definition,"history":null}]);
     kyubi_source_process::conformance::qualify_cases(&serde_json::to_vec(&cases).unwrap()).await;
 }
