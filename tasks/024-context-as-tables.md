@@ -1,5 +1,5 @@
 # 024 — Context arrives in the database as tables
-Status: BUILT
+Status: REDO
 
 First: start this only when 023 (sealed-through) is BUILT, committed and pushed. 023 need not
 be reviewed yet; if its review comes back REDO, finish that before continuing here.
@@ -60,3 +60,31 @@ Fixes found by the gates: prerequisite source recovery pushed as 0d88a84; webhoo
 Limits: Windows native client verified; other native OS/hardware and production endpoints not exercised. Build-cache trim warns that fresh/third-party artifacts exceed its budget; protected artifacts and user state were preserved.
 
 ## Review
+Verdict: REDO (2026-11-14). Do task 025 first, then this.
+What holds: fmt, clippy and every test pass in the reviewer's baseline; names of tables and
+columns are layout data. The reviewer has not yet followed the tutorial on a real server.
+What must change (owner: "we must be able to add and remove tables as required"; the fault is
+in the Brief, which named three tables as a fixed list):
+1. The engine knows three ideas and no names: a thing of some type, a relation of some type
+   between two things, an attribute on either. Remove the fixed `Entity` enum and the fixed
+   Asset / Part / Point structs from shared code. Which thing types, relation types and
+   attributes exist is declared in data, by the schema and dictionary packs through
+   ContextResolver. The shipped packs declare today's three, and every golden, table and
+   payload stays byte-identical.
+2. A table (or document, measurement, context message) is declared in the layout as a
+   selection: things of one type, or relations of one type, with which attributes become
+   which columns and which columns are its keys. Adding a table, removing one, or adding a
+   column is a data change with no engine edit and no rebuild.
+3. Keys are what make joins work, so the engine guarantees them: one thing has one id
+   everywhere it appears, a relation row carries the ids of both ends, and a layout that
+   leaves a table with no path to the things it refers to is refused with the cause.
+4. Removing a table from a layout stops delivery to it and never drops or alters anything
+   at the destination. A table added later is filled from the confirmed context history the
+   log already holds, each row with the time it held from.
+5. Proof with data only, in the shared sink suite and the tutorial: a test pack adds a fourth
+   thing type with a relation to assets and one extra attribute on assets; a layout adds its
+   table and the column; the join from readings through points and assets to the new table
+   returns the expected rows on the PostgreSQL simulator and the real server; then the table
+   is removed and the destination's data is still there. (Real maintenance records join the
+   same way once signed cross-references exist, WANT item 3; do not build those here.)
+6. The same declared shape drives the webhook, InfluxDB and the broker context messages.
