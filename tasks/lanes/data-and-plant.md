@@ -541,3 +541,26 @@ shared fixture relay now owns the source's UDP endpoint; restart retires only it
 labelled old container. Source loss and same-address native recovery are proved,
 not a sealed gap. Full shared host qualification still requires the main-runner
 handoff and trusted disk; Windows and real equipment are not claimed.
+
+### Real MTConnect agent laptop re-check follow-up — 2026-11-14
+Restored native-mtconnect-server beside main's unchanged loopback case. Fixed the
+fixture, not the adapter or smoke runner: the published TCP listener is owned by
+the Python fixture, so the runner's SIGKILL/Windows job close makes it unreachable
+at once even when Docker survives. A shared test-only TCP/UDP relay serves the
+agent and snmpd; startup retires only the prior container whose ownership label
+matches. No reliance on signal handlers/finally after a hard kill.
+New restart_probe reuses main's actual Owned process-tree stop, readiness helper
+and existing native exchange. Pinned official agent PASS: native reading, kill,
+explicit native loss, restart with same owner/address, reopened native source
+reads again. Pinned snmpd PASSes the same check; independent existing real native
+read/Browse/version probes PASS for both. No device write or engine edit.
+Rust: 7 codec/fact tests and 2 native wire probes PASS; both installed-source tests
+reach the unchanged WAL open and fail only on overlay. Scoped Clippy -D warnings,
+fmt, Python syntax and architecture guard PASS. Full normal real-agent host smoke
+was attempted; its final result is recorded below. Windows execution, sealed host
+outage/recovery and real equipment remain laptop qualification, not native-probe
+claims. Main's tools/smoke/run.py remains byte-for-byte unchanged.
+Normal real-agent host smoke: short and deep both stop while sealing mapping-history
+with UnsafeStorage(overlay), before collection or the outage. Retained evidence:
+/tmp/kyubi-smoke-hkiu6u7w and /tmp/kyubi-smoke-h8d6oxpm. Native loss/restart passes
+above do not replace this remaining trusted-disk check.

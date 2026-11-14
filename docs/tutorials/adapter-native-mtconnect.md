@@ -26,3 +26,17 @@ Assets, commands, authentication configuration, streaming multipart responses, D
 The second smoke case uses the digest-pinned official MTConnect agent with an owned SHDR producer. See the connector README and smoke.toml for the declared limits and host smoke cases.
 
 Runtime configuration uses the standard reviewed package data path. To replace setup, policy, versions, rating or a protocol fact table, inventory its exact bytes and SHA-256 in `adapter.toml`, map the logical filename under `[data]`, and review/install the updated package. The host pins those reviewed bytes; the adapter uses the compiled default only when no replacement is selected. Invalid or changed replacements fail closed. Fact tables such as `devices.toml`, `objects.toml` and `protocol.toml` use this same path; no executable-relative or arbitrary-path loader is involved.
+
+To check that stopping the real agent fixture actually breaks the source endpoint
+and that the same-address restart works:
+
+```powershell
+& $python crates/kyubi-plant-source/tests/restart_probe.py connectors/native-mtconnect/smoke.toml --case native-mtconnect-server
+```
+
+Expect `real native read, fixture-tree kill causes loss, same-owner/address
+restart recovers`. The source-facing listener belongs to the killed fixture,
+while a labelled survivor container is retired on the next start. This catches
+the earlier case where the agent kept answering throughout the outage. On trusted
+local disk, the restored `native-mtconnect-server` smoke declaration additionally
+checks the host's sealed gaps/recovery on short and deep paths.
