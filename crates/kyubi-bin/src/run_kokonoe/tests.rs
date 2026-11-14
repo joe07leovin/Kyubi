@@ -17,8 +17,9 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
     let script = include_str!("../../../../testdata/sink_fixture.py").replace(
         "        through=int.from_bytes",
         &format!(
-            "        with open(os.path.join(os.environ[{:?}], 'delivered.txt'), 'a') as receipts:\n            receipts.write(''.join(str(int.from_bytes(bytes(e[:8]), 'big'))+'\\n' for e in op['envelopes']))\n        through=int.from_bytes",
+            "        with open(os.path.join(os.environ[{:?}], 'delivered.txt'), 'a') as receipts:\n            receipts.write(''.join(str(int.from_bytes(bytes(e[:8]), 'big'))+'\\n' for e in op['envelopes']))\n        with open(os.path.join(os.environ[{0:?}], 'collector.txt'), 'w') as collector:\n            collector.write(os.environ[{1:?}])\n        through=int.from_bytes",
             kyubi_core::adapter_source::DATA_DIRECTORY_ENV,
+            kyubi_core::adapter_source::COLLECTOR_ID_ENV,
         ),
     ).replace(
         "elif name=='maintain': result={'result':'maintained'}",
@@ -226,6 +227,12 @@ async fn upgrade(root: &Path) {
         &old_receipt,
     )
     .await;
+    // The destination names the collector chosen at start (here not the file's `[edge] id`).
+    assert_ne!(sample_log().edge.as_str(), "upgrade-fixture");
+    assert_eq!(
+        std::fs::read_to_string(old_receipt.with_file_name("collector.txt")).unwrap(),
+        sample_log().edge.as_str()
+    );
     wal.append(sample_records(5..7)).await.unwrap();
     let upgraded = install(root, "2.0.0");
     assert_ne!(upgraded.digest, first.digest);
