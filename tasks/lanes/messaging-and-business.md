@@ -503,3 +503,12 @@ list) and `installed_packages_..._leaf_infrastructure` (`native-telegraf-in` dep
 `kyubi-push-source`).
 Not run in the cloud: Docker cases (none of the business profiles has one) and no real eMaint
 server (the profile is still not proven on a real system).
+
+## Laptop re-check 2026-11-14 05:00, `main-work/read-with-body` ac53d8b: MERGED
+A read may carry a body when the profile declares it; a plan that states another method or a
+body without that declaration is refused, and the transport keeps its guards (fixed origin,
+no redirect, no retry, bounded sizes). Format, lint, tests and the guard pass. Smoke PASS,
+short and deep: `native-emaint` (it SKIPped before), openMAINT, Tulip, Maximo, SAP orders, the
+generic REST profile and the business template.
+To watch: `native-rest-business/short` failed once with "plugin process timed out" and passed
+on two re-runs straight after; a timeout that is too tight for this laptop under load.

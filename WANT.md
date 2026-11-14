@@ -114,8 +114,8 @@ reading the value back.
   answer JSON over HTTP, with openMAINT, Tulip, SAP (equipment, orders, costs), IBM Maximo and
   a plain REST profile as folders of data, each passing the shared business suite against a
   simulator built from public documentation; a SAP version its vendor is retiring is shown as
-  such. Read-only. Not proven on a real system. eMaint is described but cannot read yet (it
-  needs a read that carries a body in the shared transport)
+  such. Read-only. Not proven on a real system. eMaint reads too, through a read that
+  carries its query in the body, which a profile must declare
 - Database layouts as data, and two more databases (merged 2026-11-13): the readable row's
   table and column names are a layout file a site can replace (its own names, fewer columns,
   a timestamp column), refused with its cause when it drops the evidence reference; the same

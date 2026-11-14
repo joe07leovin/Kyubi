@@ -4,6 +4,8 @@ Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
 ## 2026-11-14
+- eMaint can now be read: a profile may declare a read that carries its query in the body.
+  (tasks/lanes/messaging-and-business.md)
 - Sources that take from a queue are told how far the log is sealed, so a crash loses nothing
   and repeats nothing. (023)
 
