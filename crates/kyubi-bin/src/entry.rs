@@ -227,6 +227,9 @@ fn run() -> anyhow::Result<()> {
     if let Some(dir) = &cli.state {
         state::set_override(dir.clone());
     }
+    if !matches!(cli.command, Some(Command::State(StateCommand::Migrate))) {
+        state::refuse_old_layout(&cli.config)?;
+    }
     let credentials: std::sync::Arc<dyn kyubi_core::credentials::CredentialProvider> =
         std::sync::Arc::new(kyubi_security::credentials::Resolver::environment());
     match &cli.command {
