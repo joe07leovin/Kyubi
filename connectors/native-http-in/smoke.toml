@@ -1,5 +1,5 @@
 # may repeat after a crash, never skips
-# Contract gap: no "sealed through" acknowledgement; HTTP success follows the next Read, not a queue receipt.
+# HTTP success is sent only after Kyubi reports the readings sealed.
 [[case]]
 id = "native-http-in"
 policy = { interval_ms = 100 }
@@ -9,4 +9,5 @@ build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "nativ
 simulator_command = ["{python}", "{root}/connectors/native-http-in/simulate.py", "{port}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
 settings = { expected_interval_ms = "500", listen = "{endpoint}", token = "", unauthenticated_loopback = "true" }
+replay_settings = {}
 channels = [{ protocol = { namespace = "http-json" }, address = 'temperature', encoding = "json" }]

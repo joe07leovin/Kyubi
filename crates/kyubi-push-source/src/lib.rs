@@ -52,7 +52,7 @@ pub struct Policy {
     pub channels: NonZeroUsize,
     /// Whole HTTP body admission deadline in milliseconds.
     pub body_timeout_ms: NonZeroU64,
-    /// Maximum wait for the next-Read host handoff.
+    /// Maximum wait for the host's sealed-through receipt.
     pub ack_timeout_ms: NonZeroU64,
     /// Maximum listener shutdown wait in milliseconds.
     pub close_timeout_ms: NonZeroU64,
@@ -100,9 +100,23 @@ impl Documents {
         }
         Ok(setup)
     }
-    /// Decode the declared compatibility labels.
+    /// Decode the declared compatibility labels. Every push source declares the
+    /// sealed-through receipt: an HTTP success is a delivery receipt to the sender.
     pub fn compatibility(&self) -> Result<Compatibility, String> {
-        kyubi_source_process::data::toml("versions.toml", self.versions)
+        let mut compatibility: Compatibility =
+            kyubi_source_process::data::toml("versions.toml", self.versions)?;
+        if !compatibility
+            .speaks
+            .iter()
+            .any(|r| r.label == POSITION_LABEL)
+        {
+            compatibility.speaks.push(VersionRule {
+                label: POSITION_LABEL.into(),
+                accepted: vec![POSITION_VERSION.into()],
+                ..Default::default()
+            });
+        }
+        Ok(compatibility)
     }
     /// Declare only setup reference fields for transient resolution.
     pub fn credentials(&self) -> Result<Vec<CredentialDeclaration>, String> {
@@ -172,6 +186,7 @@ impl Documents {
         m.format_version = CREDENTIAL_PACKAGE_VERSION;
         m.credentials = self.credentials()?;
         m.capabilities = capabilities();
+        m.position_bytes = NonZeroUsize::new(TOKEN_BYTES);
         m.protocols = vec![self.policy()?.namespace];
         m.compatibility = self.compatibility()?;
         m.performance = Some(kyubi_source_process::data::toml(
@@ -206,8 +221,11 @@ fn capabilities() -> Vec<ReadCapability> {
         ReadCapability::Subscribe,
         ReadCapability::Browse,
         ReadCapability::Setup,
+        ReadCapability::SealedThrough,
     ]
 }
+/// A batch token is a decimal counter; it never needs more bytes than this.
+const TOKEN_BYTES: usize = u64::MAX.ilog10() as usize + 1;
 /// Map parser/setup failures to a fixed non-secret source failure.
 pub fn config<E>(_: E) -> SourceFailure {
     SourceFailure::Configuration
@@ -291,9 +309,14 @@ struct Queue {
     last_delivery: Option<Instant>,
     silence_reported: bool,
     accepting: bool,
+    /// Token of the offered batch the host has not yet reported sealed.
+    offered_token: Option<u64>,
+    /// Last token handed out, continuing from the sealed one the host resumes with.
+    last_token: u64,
 }
 impl Queue {
-    fn next_read(&mut self) {
+    /// The host sealed the offered batch: its senders may now be told it was delivered.
+    fn sealed(&mut self) {
         for entry in self.offered.drain(..) {
             self.bytes = self.bytes.saturating_sub(entry.bytes);
             if let Ok(mut ticket) = entry.ticket.lock() {
@@ -524,7 +547,7 @@ async fn receive<C: Codec>(
         }
     }
     // A successful response cannot be a queue receipt or a Read offer. It waits
-    // for the host's following Read. Close/EOF cancels, it never confirms.
+    // for the host's sealed-through receipt. Close/EOF cancels, it never confirms.
     if count > 0
         && !matches!(
             tokio::time::timeout(Duration::from_millis(app.policy.ack_timeout_ms.get()), rx).await,
@@ -624,11 +647,17 @@ impl<C: Codec> Native<C> {
                 settings,
                 channels,
                 purpose,
+                resume,
                 ..
             } => {
                 if self.settings.is_some() {
                     return Err(SourceFailure::Configuration);
                 }
+                let last_token = resume
+                    .map(|token| token.parse::<u64>())
+                    .transpose()
+                    .map_err(config)?
+                    .unwrap_or(0);
                 let bind = docs.validate(&settings)?;
                 let declared = C::points(&settings)?;
                 if declared.len() > p.channels.get()
@@ -658,6 +687,7 @@ impl<C: Codec> Native<C> {
                         .map_err(|_| SourceFailure::Unreachable)?;
                     self.queue = Arc::new(Mutex::new(Queue {
                         accepting: true,
+                        last_token,
                         ..Default::default()
                     }));
                     let app = Arc::new(App::<C> {
@@ -746,7 +776,10 @@ impl<C: Codec> Native<C> {
                     return Err(SourceFailure::Disconnected);
                 }
                 let mut queue = self.queue.lock().map_err(config)?;
-                queue.next_read();
+                if queue.offered_token.is_some() {
+                    // The host reports a seal before the next Read; never confirm without one.
+                    return Err(SourceFailure::Configuration);
+                }
                 let interval = self
                     .settings
                     .as_ref()
@@ -797,16 +830,41 @@ impl<C: Codec> Native<C> {
                         queue.silence_reported = false;
                     }
                 }
-                Ok(SourceResult::Events {
+                let batch = SourceResult::Events {
                     link: if queue.silence_reported {
                         LinkState::Down
                     } else {
                         LinkState::Up
                     },
+                    finished: self.stopped
+                        && events.is_empty()
+                        && queue.pending.is_empty()
+                        && queue.offered.is_empty(),
                     events,
-                    finished: self.stopped && queue.pending.is_empty() && queue.offered.is_empty(),
                     issue: None,
+                };
+                if matches!(&batch, SourceResult::Events { events, .. } if events.is_empty()) {
+                    return Ok(batch);
+                }
+                let token = queue
+                    .last_token
+                    .checked_add(1)
+                    .ok_or(SourceFailure::Budget)?;
+                queue.last_token = token;
+                queue.offered_token = Some(token);
+                Ok(SourceResult::Positioned {
+                    batch: Box::new(batch),
+                    token: token.to_string(),
                 })
+            }
+            SourceOperation::SealedThrough { token } => {
+                let mut queue = self.queue.lock().map_err(config)?;
+                if queue.offered_token.map(|t| t.to_string()).as_ref() != Some(&token) {
+                    return Err(SourceFailure::Configuration);
+                }
+                queue.offered_token = None;
+                queue.sealed();
+                Ok(SourceResult::SealedThrough {})
             }
             SourceOperation::StopIntake {} => {
                 self.stopped = true;

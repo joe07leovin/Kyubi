@@ -914,6 +914,7 @@ fn scan(
         let mut last_id = None;
         let mut frames_in_segment: u64 = 0;
         loop {
+            let mut cut = None;
             let frame = match cursor.next_frame() {
                 Ok(None) => break,
                 Ok(Some((at, frame))) => {
@@ -975,7 +976,7 @@ fn scan(
                 Ok(FrameRead::Incomplete { .. }) => None,
                 Err(e @ FormatError::Envelope(_)) => Some(e),
                 Err(e) if is_last => {
-                    let _ = e;
+                    cut = Some(e);
                     None
                 }
                 Err(e) => Some(e),
@@ -1010,10 +1011,22 @@ fn scan(
                     max,
                 })));
             }
+            let tail = cursor.read_range(offset, bytes as usize).map_err(io)?;
+            if let Some(at) = next_id.and_then(|expected| later_whole_frame(&tail, expected)) {
+                // Later batches were synced after this frame: damage, not a torn write.
+                return Err(corrupt(
+                    offset,
+                    CorruptionKind::Frame(cut.unwrap_or(FormatError::Truncated {
+                        what: "frame",
+                        needed: crate::frame::FRAME_HEADER_LEN,
+                        available: at,
+                    })),
+                ));
+            }
             torn = Some(Torn {
                 segment_index,
                 offset,
-                bytes: cursor.read_range(offset, bytes as usize).map_err(io)?,
+                bytes: tail,
             });
             break;
         }
@@ -1036,6 +1049,20 @@ fn scan(
         torn,
         acked_hash,
     })
+}
+
+/// Where in `tail` (past its first byte) a whole frame starts that holds a record after
+/// `expected`. A torn write leaves no such frame behind the bad one; finding one means the
+/// bad frame was damaged after later records were sealed.
+fn later_whole_frame(tail: &[u8], expected: SeqId) -> Option<usize> {
+    (1..tail.len())
+        .filter(|&at| tail[at..].starts_with(&crate::frame::FRAME_MAGIC))
+        .find(|&at| {
+            matches!(
+                crate::frame::read_frame(&tail[at..]),
+                Ok(FrameRead::Complete { envelope, .. }) if envelope.id() > expected
+            )
+        })
 }
 
 /// Copies a torn tail to quarantine, syncs it, then truncates the segment.

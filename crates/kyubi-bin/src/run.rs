@@ -121,13 +121,13 @@ pub(crate) fn prepare_setup(
         Some(kokonoe) => {
             let configured = crate::workspace::sources(&channels);
             Some(
-                crate::run_kokonoe::Pinned::capture_startup(
+                crate::run_kokonoe::Pinned::capture(
                     kokonoe,
                     &channels,
                     &configured,
                     &edge,
                     config,
-                )
+                )?
                 .with_credentials(credentials.clone())?
                 .with_policy(settings.publishing)
                 .observed(reload.metrics.clone())

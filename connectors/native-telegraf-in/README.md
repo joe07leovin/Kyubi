@@ -56,9 +56,9 @@ and retry the exact input. Unconfirmed data remains queued while the listener
 lives. After its crash the sender retries; SHA-256 identities derived from the
 original line, full point and precision make repeats byte-identical and
 recognisable. No deduplication of distinct legitimate observations is invented.
-The sender must retain/retry unconfirmed data. Contract gap: the source contract
-has no "sealed through" acknowledgement. The agreed next-Read handoff cannot
-prove WAL sealing or exactly-once delivery; no engine/storage guard is changed.
+The sender must retain/retry unconfirmed data. HTTP success is sent only after the
+host reports the records sealed in the log; a crash between the seal and the reply
+makes the sender repeat them: may repeat, never exactly once.
 
 smoke.toml has a loopback producer and a second case using pinned
 `telegraf:1.32.3-alpine`, its real `outputs.influxdb_v2` gzip writer and a static

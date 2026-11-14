@@ -62,6 +62,12 @@ impl Documents {
     pub fn compatibility(&self) -> Result<Compatibility, String> {
         document("versions.toml", self.versions).map_err(|_| "Invalid version declaration".into())
     }
+    /// A package whose versions declare the source-position label confirms to its device
+    /// only what the host reports sealed (see [`Driver::sealed`]).
+    pub fn positioned(&self) -> bool {
+        self.compatibility()
+            .is_ok_and(|c| c.speaks.iter().any(|r| r.label == POSITION_LABEL))
+    }
     /// Only implemented source capabilities.
     pub fn capabilities(&self) -> Vec<ReadCapability> {
         let mut caps = vec![
@@ -71,6 +77,9 @@ impl Documents {
         ];
         if self.events {
             caps.push(ReadCapability::Subscribe);
+        }
+        if self.positioned() {
+            caps.push(ReadCapability::SealedThrough);
         }
         caps
     }
@@ -147,6 +156,9 @@ impl Documents {
         m.compatibility = self.compatibility()?;
         m.protocols = vec![self.policy()?.namespace];
         m.capabilities = self.capabilities();
+        if self.positioned() {
+            m.position_bytes = NonZeroUsize::new(TOKEN_BYTES);
+        }
         m.performance = Some(document("rating.toml", self.rating).map_err(|_| "Invalid rating")?);
         if let EntryPoint::Native { arguments, .. } = &mut m.entry {
             *arguments = [
@@ -163,6 +175,8 @@ impl Documents {
         Ok(m)
     }
 }
+/// A batch token is a decimal counter; it never needs more bytes than this.
+const TOKEN_BYTES: usize = u64::MAX.ilog10() as usize + 1;
 /// Redacted configuration failure.
 pub fn config<T>(_: T) -> SourceFailure {
     SourceFailure::Configuration
@@ -217,6 +231,12 @@ pub trait Driver: Send + Sized + 'static {
     ) -> Result<(Self, Vec<PeerVersion>), SourceFailure>;
     /// Poll a bounded set. Leave unreturned observations pending, never truncate.
     async fn poll(&mut self, selected: &[WireChannel]) -> Result<Vec<WireEvent>, SourceFailure>;
+    /// Everything the last poll returned is sealed in the log, or there was nothing to seal.
+    /// Send the device's delivery receipt here, never earlier. Called only for packages whose
+    /// versions declare the source-position label; the default sends nothing.
+    async fn sealed(&mut self) -> Result<(), SourceFailure> {
+        Ok(())
+    }
     /// Device discovery; default is explicitly declared points, not invented device inventory.
     async fn browse(&mut self, settings: &SetupDraft) -> Result<Vec<WireChannel>, SourceFailure> {
         Self::channels(settings)
@@ -232,6 +252,10 @@ pub struct Native<D> {
     peers: Vec<PeerVersion>,
     credentials: CredentialValues,
     stopped: bool,
+    /// Token of the offered batch the host has not yet reported sealed.
+    offered: Option<u64>,
+    /// Last token handed out, continuing from the sealed one the host resumes with.
+    last_token: u64,
 }
 impl<D> Default for Native<D> {
     fn default() -> Self {
@@ -244,10 +268,24 @@ impl<D> Default for Native<D> {
             peers: vec![],
             credentials: CredentialValues::new(),
             stopped: false,
+            offered: None,
+            last_token: 0,
         }
     }
 }
 impl<D: Driver> Native<D> {
+    /// Tell the driver the last poll is wholly sealed, under the package deadline.
+    async fn sealed(&mut self, p: &Policy) -> Result<(), SourceFailure> {
+        tokio::time::timeout(
+            Duration::from_millis(p.timeout_ms.get()),
+            self.driver
+                .as_mut()
+                .ok_or(SourceFailure::Disconnected)?
+                .sealed(),
+        )
+        .await
+        .map_err(|_| SourceFailure::Disconnected)?
+    }
     async fn dispatch(
         &mut self,
         op: SourceOperation,
@@ -275,11 +313,23 @@ impl<D: Driver> Native<D> {
                 })
             }
             SourceOperation::Open {
-                settings, channels, ..
+                settings,
+                channels,
+                resume,
+                ..
             } => {
                 self.driver = None;
                 self.pending.clear();
                 self.catalog = None;
+                self.offered = None;
+                if resume.is_some() && !docs.positioned() {
+                    return Err(SourceFailure::Configuration);
+                }
+                self.last_token = resume
+                    .map(|token| token.parse::<u64>())
+                    .transpose()
+                    .map_err(config)?
+                    .unwrap_or(0);
                 let declared = D::channels(&settings)?;
                 if channels.len() > p.channels.get()
                     || channels
@@ -373,6 +423,10 @@ impl<D: Driver> Native<D> {
                 if self.driver.is_none() {
                     return Err(SourceFailure::Disconnected);
                 }
+                if self.offered.is_some() {
+                    // The host reports a seal before the next Read; never confirm without one.
+                    return Err(SourceFailure::Configuration);
+                }
                 if self.pending.is_empty() && !self.stopped && !self.selected.is_empty() {
                     let events = tokio::time::timeout(
                         Duration::from_millis(p.timeout_ms.get()),
@@ -388,7 +442,7 @@ impl<D: Driver> Native<D> {
                     }
                     self.pending = events.into();
                 }
-                if docs.events {
+                let batch = if docs.events {
                     let mut budget = EventsBudget::new(c)?;
                     let mut events = vec![];
                     while let Some(event) = self.pending.front() {
@@ -405,12 +459,12 @@ impl<D: Driver> Native<D> {
                             events.push(event);
                         }
                     }
-                    Ok(SourceResult::Events {
+                    SourceResult::Events {
                         link: LinkState::Up,
                         events,
                         finished: self.stopped && self.pending.is_empty(),
                         issue: None,
-                    })
+                    }
                 } else {
                     let mut budget = ReplyBudget::new(c, SourceResult::Read { samples: vec![] })?;
                     let mut samples = vec![];
@@ -431,8 +485,45 @@ impl<D: Driver> Native<D> {
                             samples.push(sample);
                         }
                     }
-                    Ok(SourceResult::Read { samples })
+                    SourceResult::Read { samples }
+                };
+                if !docs.positioned() {
+                    return Ok(batch);
                 }
+                let empty = match &batch {
+                    SourceResult::Events { events, .. } => events.is_empty(),
+                    SourceResult::Read { samples } => samples.is_empty(),
+                    _ => false,
+                };
+                if empty {
+                    if self.pending.is_empty() {
+                        // Nothing of the last poll awaits a seal.
+                        self.sealed(&p).await?;
+                    }
+                    return Ok(batch);
+                }
+                let token = self
+                    .last_token
+                    .checked_add(1)
+                    .ok_or(SourceFailure::Budget)?;
+                self.last_token = token;
+                self.offered = Some(token);
+                Ok(SourceResult::Positioned {
+                    batch: Box::new(batch),
+                    token: token.to_string(),
+                })
+            }
+            SourceOperation::SealedThrough { token } => {
+                if !docs.positioned()
+                    || self.offered.map(|t| t.to_string()).as_ref() != Some(&token)
+                {
+                    return Err(SourceFailure::Configuration);
+                }
+                self.offered = None;
+                if self.pending.is_empty() {
+                    self.sealed(&p).await?;
+                }
+                Ok(SourceResult::SealedThrough {})
             }
             SourceOperation::StopIntake {} => {
                 self.stopped = true;
@@ -440,6 +531,7 @@ impl<D: Driver> Native<D> {
             }
             SourceOperation::Close {} => {
                 self.driver = None;
+                self.offered = None;
                 self.pending.clear();
                 self.credentials.clear();
                 Ok(SourceResult::Closed {})

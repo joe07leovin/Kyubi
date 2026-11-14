@@ -380,13 +380,13 @@ impl Watch {
                     .as_ref()
                     .map(|w| {
                         Ok::<_, anyhow::Error>(
-                            crate::run_kokonoe::Pinned::capture_startup(
+                            crate::run_kokonoe::Pinned::capture(
                                 w,
                                 &channels,
                                 &configured,
                                 &edge,
                                 config,
-                            )
+                            )?
                             .with_credentials(credentials.clone())?
                             .with_policy(publishing),
                         )

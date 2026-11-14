@@ -105,10 +105,9 @@ capacity or host handoff was not confirmed. Retain and retry unconfirmed input.
 Keep exact request bytes for recognisable repeats. A supported source timestamp
 and value type remain in each reading, including full nanoseconds in the payload.
 
-**May repeat after a crash, never skips** under the agreed next-Read policy.
-HTTP success waits for the following host Read after the entire offered batch.
-The source contract has no "sealed through" acknowledgement, so this does not
-prove WAL sealing or exactly-once delivery. A WAL storage refusal must be fixed
+**May repeat after a crash, never skips.** HTTP success waits until every
+reading of the request is sealed in the log. A crash between the seal and the
+reply makes the sender repeat them, so this is not exactly once. A WAL storage refusal must be fixed
 by using supported storage; no guard is bypassed.
 
 After the first delivered batch, silence longer than `expected_interval_ms` reports one loss. The host shows a gap per selected point, still down while quiet, and recovered on the next delivery. The default comes from `policy.toml`. Send-on-change sources can set `expected_interval_ms = "0"`; authenticated `GET /status` then reports `silence_detection: disabled`. No loss is inferred before the first delivery.

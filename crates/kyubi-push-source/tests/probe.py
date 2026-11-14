@@ -16,7 +16,7 @@ DEFAULTS=tomllib.loads((ROOT/'config/source-process-defaults.toml').read_text())
 class Source:
     def __init__(self,binary,settings,channels,credentials):
         self.child=subprocess.Popen([str(binary),'--request-bytes',str(DEFAULTS['request_bytes']),'--reply-bytes',str(DEFAULTS['response_bytes']),'--json-depth',str(DEFAULTS['json_depth'])],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-        self.serial=0
+        self.serial=0;self.offer=None
         try:
             self.call(dict(kind='describe'))
             self.opened=self.call(dict(kind='open',connection='push-fixture',purpose='collect',settings=settings,channels=channels,credentials=credentials))
@@ -55,10 +55,20 @@ def probe(name,binary=None):
         except OSError:return 0,b''
         finally:connection.close()
     def open_source():return Source(binary,settings,channels,dict(token='fixture-token'))
+    def read(limit=1):
+        response=source.call(dict(kind='read',limit=limit))
+        if response['kind']=='positioned':
+            assert source.offer is None,'a batch was offered while another awaits its seal'
+            source.offer=response['token'];response=response['batch']
+        return response
+    def seal():
+        token,source.offer=source.offer,None
+        assert source.call(dict(kind='sealed_through',token=token))['kind']=='sealed_through'
     def take(count):
         accepted=[];until=time.monotonic()+policy['body_timeout_ms']/1000
         while len(accepted)<count:
-            response=source.call(dict(kind='read',limit=1));assert response['kind']=='events',str(response)
+            if source.offer is not None:seal()
+            response=read();assert response['kind']=='events',str(response)
             accepted += [e['sample'] for e in response['events'] if e['kind']=='reading']
             assert time.monotonic()<until,'HTTP observations did not enter the bounded source queue'
             if not response['events']:time.sleep(policy['poll_ms']/1000)
@@ -76,19 +86,24 @@ def probe(name,binary=None):
             pending=pool.submit(post,gzip.compress(fixture['valid_batch'].encode()),encoding='gzip')
             repeated=take(1);assert repeated==first,'protocol refusal changed retry bytes'
             first=repeated
-            second=take(fixture['accepted']-1);assert not pending.done(),'the last offer still needs the following Read'
-            source.call(dict(kind='read',limit=1));assert pending.result()[0]==204
+            second=take(fixture['accepted']-1);assert not pending.done(),'the last offer still needs its sealed-through receipt'
+            seal();assert pending.result()[0]==204
             assert all(s['source_time_ms'] is not None for s in first+second)
             for sample in first+second:assert json.loads(bytes(sample['payload']))['identity']
+            # A following Read is not a receipt: it is refused, and the sender is never told 2xx.
+            pending=pool.submit(post,fixture['valid_batch'].encode());take(1)
+            assert read()['kind']=='failed','a Read before the sealed-through receipt must be refused'
+            assert not 200<=pending.result()[0]<300,'HTTP success was sent before Kyubi reported the readings sealed'
+            source.stop();source=open_source()
             # A malformed sibling is refused by cause; its valid sibling is taken first.
             pending=pool.submit(post,fixture['partial_batch'].encode())
             take(fixture['partial_accepted']);assert not pending.done()
-            source.call(dict(kind='read',limit=1));status,body=pending.result();assert status==400 and json.loads(body)['errors']
+            seal();status,body=pending.result();assert status==400 and json.loads(body)['errors']
             assert post(b'x'*(policy['body_bytes']+1))[0]==413
             assert post(gzip.compress(b'x'*(policy['decoded_bytes']+1)),encoding='gzip')[0]==413
             if fixture.get('alternate_path'):
                 pending=pool.submit(post,fixture['valid_batch'].encode(),path=fixture['alternate_path'])
-                take(fixture['accepted']);source.call(dict(kind='read',limit=1));assert pending.result()[0]==204
+                take(fixture['accepted']);seal();assert pending.result()[0]==204
             assert post(b'not gzip',encoding='gzip')[0]==400
             # Close with an offered batch is cancellation, never confirmation.
             pending=pool.submit(post,fixture['valid_batch'].encode());take(1)
@@ -103,7 +118,7 @@ def probe(name,binary=None):
             take(fixture['accepted']-1)
             assert source.call(dict(kind='stop_intake'))['kind']=='intake_stopped'
             assert post(fixture['valid_batch'].encode())[0]==503
-            drained=source.call(dict(kind='read',limit=1));assert drained['finished']
+            seal();drained=read();assert drained['finished']
             assert pending.result()[0]==204
             # Close is cancellation, never a delivery acknowledgement.
             assert source.call(dict(kind='close'))['kind']=='closed'
@@ -111,15 +126,15 @@ def probe(name,binary=None):
             settings['values']['expected_interval_ms']='100'
             source=open_source()
             time.sleep(.15)
-            assert not source.call(dict(kind='read',limit=1))['events'], 'silence before first delivery is not loss'
+            assert not read()['events'], 'silence before first delivery is not loss'
             pending=pool.submit(post,fixture['valid_batch'].encode())
-            take(fixture['accepted']);source.call(dict(kind='read',limit=1));assert pending.result()[0]==204
+            take(fixture['accepted']);seal();assert pending.result()[0]==204
             time.sleep(.15)
-            lost=source.call(dict(kind='read',limit=1))
+            lost=read()
             assert [e['kind'] for e in lost['events']]==['loss'] and lost['link']=='down', lost
-            assert not source.call(dict(kind='read',limit=1))['events'], 'silence must report once'
+            seal();assert not read()['events'], 'silence must report once'
             pending=pool.submit(post,fixture['valid_batch'].encode())
-            take(fixture['accepted']);recovered=source.call(dict(kind='read',limit=1));assert pending.result()[0]==204
+            take(fixture['accepted']);seal();recovered=read();assert pending.result()[0]==204
             assert recovered['link']=='up', recovered
             source.stop()
             settings['values']['expected_interval_ms']='0'
@@ -130,11 +145,11 @@ def probe(name,binary=None):
             assert response.status==200 and json.loads(response.read())['silence_detection']=='disabled'
             connection.close()
             pending=pool.submit(post,fixture['valid_batch'].encode())
-            take(fixture['accepted']);source.call(dict(kind='read',limit=1));assert pending.result()[0]==204
+            take(fixture['accepted']);seal();assert pending.result()[0]==204
             time.sleep(.15)
-            assert not source.call(dict(kind='read',limit=1))['events']
+            assert not read()['events']
             assert source.call(dict(kind='close'))['kind']=='closed'
-            print('PASS: bounded/authenticated HTTP, partial refusal, next-Read confirmation, exact crash replay and drain')
+            print('PASS: bounded/authenticated HTTP, partial refusal, sealed-through confirmation, exact crash replay and drain')
         finally:
             if source is not None:source.stop()
 

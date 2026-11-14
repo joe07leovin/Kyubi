@@ -21,7 +21,7 @@ An unexpected response, missing loss report or wrong point set fails the command
 
 Native 48-bit timestamps, flags and raw value bytes survive. Online/restart/communication-lost/forced flags determine quality; untimed values have no fabricated clock. Application receipt confirmation is deferred to the next Read after the buffered batch drains, never Close. It is not an alarm acknowledgement.
 
-Crash policy: may repeat after a crash, never skips. Event identity includes point index, native time, flags and value bytes; unchanged events replay identically. There is no persisted local cursor; the outstation must retain unconfirmed events. The source contract has no "sealed through" acknowledgement: next-Read confirmation cannot prove durable sealing, so exactly-once and a host-independent never-skip guarantee remain a contract gap. Do not use this as proof of durable event consumption.
+Crash policy: may repeat after a crash, never skips. Event identity includes point index, native time, flags and value bytes; unchanged events replay identically. There is no persisted local cursor; the outstation must retain unconfirmed events. A crash after the seal but before the confirmation makes the outstation repeat events already sealed: may repeat, never exactly once.
 
 Unsolicited operation, application fragmentation, relative-time/CTO objects, packed binary static values, controls, writes and alarm acknowledgement are not implemented. Supported objects: g1v2; g2v1/2; g20v1/2; g22v1/2/5/6; g30v1/2/5/6; g32v1–8.
 

@@ -17,8 +17,9 @@ fn install(root: &Path, version: &str) -> InstalledConnection {
     let script = include_str!("../../../../testdata/sink_fixture.py").replace(
         "        through=int.from_bytes",
         &format!(
-            "        with open(os.path.join(os.environ[{:?}], 'delivered.txt'), 'a') as receipts:\n            receipts.write(''.join(str(int.from_bytes(bytes(e[:8]), 'big'))+'\\n' for e in op['envelopes']))\n        through=int.from_bytes",
+            "        with open(os.path.join(os.environ[{:?}], 'delivered.txt'), 'a') as receipts:\n            receipts.write(''.join(str(int.from_bytes(bytes(e[:8]), 'big'))+'\\n' for e in op['envelopes']))\n        with open(os.path.join(os.environ[{0:?}], 'collector.txt'), 'w') as collector:\n            collector.write(os.environ[{1:?}])\n        through=int.from_bytes",
             kyubi_core::adapter_source::DATA_DIRECTORY_ENV,
+            kyubi_core::adapter_source::COLLECTOR_ID_ENV,
         ),
     ).replace(
         "elif name=='maintain': result={'result':'maintained'}",
@@ -124,13 +125,14 @@ fn prepare(
         .unwrap()
         .join("delivered.txt");
     let metrics = Arc::new(crate::ops_metrics::Metrics::default());
-    let prepared = Pinned::capture_startup(
+    let prepared = Pinned::capture(
         &vec![destination],
         &channels,
         &[],
         &sample_log().edge,
         &path,
     )
+    .unwrap()
     .with_positions(root.join("delivery"))
     .with_credentials(Arc::new(
         kyubi_security::credentials::Resolver::environment(),
@@ -225,6 +227,12 @@ async fn upgrade(root: &Path) {
         &old_receipt,
     )
     .await;
+    // The destination names the collector chosen at start (here not the file's `[edge] id`).
+    assert_ne!(sample_log().edge.as_str(), "upgrade-fixture");
+    assert_eq!(
+        std::fs::read_to_string(old_receipt.with_file_name("collector.txt")).unwrap(),
+        sample_log().edge.as_str()
+    );
     wal.append(sample_records(5..7)).await.unwrap();
     let upgraded = install(root, "2.0.0");
     assert_ne!(upgraded.digest, first.digest);
@@ -278,4 +286,27 @@ async fn destination_starts_and_resumes_beyond_windows_legacy_path_limit() {
     }
     std::fs::create_dir_all(&root).unwrap();
     upgrade(&root).await;
+}
+
+#[test]
+fn delivery_start_up_refuses_a_stored_mapping_it_cannot_read() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("channels.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "[edge]\nid='upgrade-fixture'\nstate_dir={:?}\n",
+            root.path().join("state")
+        ),
+    )
+    .unwrap();
+    let channels = Channels::load(&path).unwrap();
+    let capture = || Pinned::capture(&vec![], &channels, &[], &sample_log().edge, &path);
+    // No stored mapping at all still starts, with none.
+    assert!(capture().unwrap().mappings.is_empty());
+    let store = crate::state::store(&path);
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(&store, "not a mapping\n\u{0}\u{1}").unwrap();
+    let err = capture().err().expect("an unreadable mapping must stop start-up");
+    assert!(format!("{err:#}").contains("cannot be read"), "{err:#}");
 }
