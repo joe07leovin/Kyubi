@@ -18,6 +18,11 @@ Change:
       `Configuration(Protocol)` and `shared_qualification_requires_a_real_process_outage_and_
       sealed_recovery` with "Discovery did not close cleanly" when the machine is busy
       (30 of 30 pass alone).
+      The same symptom in `kyubi-bin` (seen 2026-11-14, twice, under load; 14 of 14 pass
+      alone three times): `workspace::ui::package_setup_tests::package_settings_pending_
+      draft_is_preserved_...` and `workspace::ui::package_tests::package_workspace_browse_
+      uses_entry_host_...` fail with "source process protocol mismatch; session closed".
+      A slow start of the fixture source is being read as a wrong protocol.
    b. "plugin process timed out": native-http-json tests/profiles.rs
       `every_sap_part_reads_its_records_exactly_through_next_links`, and once the smoke case
       `native-rest-business/short`.

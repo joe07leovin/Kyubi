@@ -103,7 +103,8 @@ reading the value back.
   sends (Influx line protocol, plain or gzip, on both write paths; proven against a real
   Telegraf in Docker) and for systems that can only post JSON (field names by setup data). A
   sender that goes quiet is logged as one outage; an unparseable line is refused with its
-  cause and the rest kept; may repeat after a crash, never skips (until 2a3a3d)
+  cause and the rest kept; the sender is answered "received" only after the readings are
+  sealed (2026-11-14), so a crash loses nothing the sender believes delivered
 - Sources are told "sealed up to here": a source that takes from a queue, table or file
   attaches its own position to a batch; Kyubi seals the readings and that position together
   and only then tells the source, which confirms to the far side no further; after a restart
