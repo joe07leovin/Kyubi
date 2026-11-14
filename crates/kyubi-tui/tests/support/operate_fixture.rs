@@ -26,6 +26,7 @@ pub fn snapshot() -> Snapshot {
         raw_head: Some(SeqId::new(1250).unwrap()),
         sources: vec![
             SourceStatus {
+                sealed_through: None,
                 peer_versions: Vec::new(),
                 down_since: None,
                 device: DeviceId::new("batch-plc").unwrap(),
@@ -39,6 +40,7 @@ pub fn snapshot() -> Snapshot {
                 last_received: Some(at),
             },
             SourceStatus {
+                sealed_through: None,
                 peer_versions: Vec::new(),
                 down_since: None,
                 device: DeviceId::new("idle-plc").unwrap(),
@@ -52,6 +54,7 @@ pub fn snapshot() -> Snapshot {
                 last_received: Some(TimestampMs::new(1000)),
             },
             SourceStatus {
+                sealed_through: None,
                 peer_versions: Vec::new(),
                 down_since: None,
                 device: DeviceId::new("offline-plc").unwrap(),

@@ -35,9 +35,14 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// Data in: receives readings from one device or broker over one protocol.
 ///
 /// A source emits lossless neutral readings and gaps. It has no way to
-/// acknowledge sealed storage or write to a device. Discovery is a separate port.
+/// write to a device. Replayable batches have a separate durable-receipt port;
+/// discovery is a separate port.
 #[async_trait]
 pub trait Source: Send {
+    /// Optional durable receipt port, captured before borrowing the event stream.
+    fn seal_observer(&self) -> Option<std::sync::Arc<dyn crate::source_position::SealObserver>> {
+        None
+    }
     /// Opens the session with the device or broker.
     async fn connect(&mut self) -> Result<(), SourceError>;
 
@@ -61,6 +66,9 @@ pub trait Source: Send {
 
 #[async_trait]
 impl<T: Source + ?Sized> Source for Box<T> {
+    fn seal_observer(&self) -> Option<std::sync::Arc<dyn crate::source_position::SealObserver>> {
+        (**self).seal_observer()
+    }
     async fn connect(&mut self) -> Result<(), SourceError> {
         (**self).connect().await
     }

@@ -47,3 +47,23 @@ pub fn manifest(
     manifest.credentials = credentials;
     Ok(manifest)
 }
+
+/// Declare support only when the backend implements the neutral sealed context record.
+pub fn enable_context(manifest: &mut AdapterManifest) -> Result<(), String> {
+    manifest
+        .sink
+        .as_mut()
+        .ok_or("Missing sink declaration")?
+        .capabilities
+        .insert(kyubi_core::adapter_sink::Capability::Context);
+    manifest
+        .compatibility
+        .speaks
+        .push(kyubi_core::adapter_versions::VersionRule {
+            label: kyubi_core::context_rows::LABEL.into(),
+            accepted: vec![kyubi_core::context_rows::VERSION.into()],
+            minimum: None,
+            maximum: None,
+        });
+    Ok(())
+}

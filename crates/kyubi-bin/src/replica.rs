@@ -170,13 +170,13 @@ pub(crate) fn run_command(
         .clone()
         .context("No enabled installed destinations configured")?;
     let positions = positions(config, directory)?;
-    let pinned = crate::run_kokonoe::Pinned::capture_startup(
+    let pinned = crate::run_kokonoe::Pinned::capture(
         &face_config,
         &channels,
         &crate::workspace::sources(&channels),
         &edge,
         config,
-    )
+    )?
     .with_credentials(credentials)?
     .with_policy(policy.publishing)
     .with_positions(positions.clone());

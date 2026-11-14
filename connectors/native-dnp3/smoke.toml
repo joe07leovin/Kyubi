@@ -1,5 +1,5 @@
 # may repeat after a crash, never skips
-# Contract gap: no "sealed through" acknowledgement; next-Read receipt confirmation is not durable sealing.
+# The outstation is confirmed only after Kyubi reports the events sealed.
 [[case]]
 probe_clock = true
 probe_fault = "overflow"
@@ -12,4 +12,5 @@ build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "nativ
 simulator_command = ["{python}", "{root}/connectors/native-dnp3/simulate.py", "{port}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
 settings = {"endpoint" = "{endpoint}"}
+replay_settings = {}
 channels = [{ protocol = { namespace = "dnp3" }, address = "analog:0", encoding = "json" }]

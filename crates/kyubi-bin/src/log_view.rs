@@ -418,15 +418,7 @@ pub(crate) fn mappings_at(
     channels: &Channels,
     configured: &[SourceChannel],
 ) -> anyhow::Result<Vec<kyubi_context::ChannelMapping>> {
-    let Ok(bytes) = std::fs::read(file) else {
-        return Ok(Vec::new());
-    };
-    let rows: Vec<RawMappingRow> =
-        kyubi_mapping_csv::read_mapping_with(&channels.context.mapping_schema()?, &bytes)
-            .with_context(|| format!("the stored mapping {} cannot be read", file.display()))?
-            .into_iter()
-            .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
-            .collect();
+    let rows=confirmed_rows(file,channels)?;
     if rows.is_empty() {
         return Ok(Vec::new());
     }
@@ -448,6 +440,17 @@ pub(crate) fn mappings_at(
                     .any(|c| c.device == m.device && c.address == m.address)
         })
         .collect())
+}
+
+pub(crate) fn confirmed_rows(file:&Path,channels:&Channels)->anyhow::Result<Vec<RawMappingRow>> {
+    let bytes=match std::fs::read(file) {Ok(bytes)=>bytes,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(Vec::new()),Err(e)=>return Err(e.into())};
+    let rows: Vec<RawMappingRow> =
+        kyubi_mapping_csv::read_mapping_with(&channels.context.mapping_schema()?, &bytes)
+            .with_context(|| format!("the stored mapping {} cannot be read", file.display()))?
+            .into_iter()
+            .filter(|r| MappingStatus::parse(&r.status) == Some(MappingStatus::Confirmed))
+            .collect();
+    Ok(rows)
 }
 
 /// One record as shown.
@@ -491,6 +494,7 @@ impl Line {
     fn of(envelope: &Envelope, names: &Names, policy: InspectionPolicy) -> Self {
         let id = envelope.id();
         match envelope.record() {
+            Record::ContextSnapshot(s)=>Self {id,time:Some(kyubi_core::TimestampMs::new(s.valid_from)),what:What::Other(format!("Context {}: {} assets, {} points",s.version,s.assets.len(),s.points.len()))},
             Record::RawPayload(reading) => {
                 let (name, mapped_unit) = names.name_of(&reading.channel);
                 Self {
@@ -566,6 +570,9 @@ impl Line {
                     value.identity.revision,
                     value.payload.len()
                 )),
+            },
+            Record::SourcePosition(event) => Self {
+                id, time:Some(event.at), what:What::Other(format!("source {} sealed through at {}",event.device,event.at.get())),
             },
             Record::SourceLifecycle(event) => Self {
                 id,

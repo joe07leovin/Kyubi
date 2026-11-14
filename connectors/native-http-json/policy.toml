@@ -10,6 +10,8 @@ response_bytes = 1048576
 response_header_bytes = 8192
 request_target_bytes = 4096
 max_in_flight = 1
+# Largest body of a query-in-body read (a profile with method post).
+request_body_bytes = 65536
 [plan]
 path_segments = 8
 query_parameters = 8

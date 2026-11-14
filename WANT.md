@@ -103,13 +103,20 @@ reading the value back.
   sends (Influx line protocol, plain or gzip, on both write paths; proven against a real
   Telegraf in Docker) and for systems that can only post JSON (field names by setup data). A
   sender that goes quiet is logged as one outage; an unparseable line is refused with its
-  cause and the rest kept; may repeat after a crash, never skips (until 2a3a3d)
+  cause and the rest kept; the sender is answered "received" only after the readings are
+  sealed (2026-11-14), so a crash loses nothing the sender believes delivered
+- Sources are told "sealed up to here": a source that takes from a queue, table or file
+  attaches its own position to a batch; Kyubi seals the readings and that position together
+  and only then tells the source, which confirms to the far side no further; after a restart
+  the position comes from the log itself, with no second bookmark. Proven with a loopback
+  queue through a cut and a hard stop: nothing missing, nothing twice. A source that does
+  not declare it runs as before. The queue, table and file adapters do not use it yet
 - Business systems as profiles (merged 2026-11-13): one generic reader for systems that
   answer JSON over HTTP, with openMAINT, Tulip, SAP (equipment, orders, costs), IBM Maximo and
   a plain REST profile as folders of data, each passing the shared business suite against a
   simulator built from public documentation; a SAP version its vendor is retiring is shown as
-  such. Read-only. Not proven on a real system. eMaint is described but cannot read yet (it
-  needs a read that carries a body in the shared transport)
+  such. Read-only. Not proven on a real system. eMaint reads too, through a read that
+  carries its query in the body, which a profile must declare
 - Database layouts as data, and two more databases (merged 2026-11-13): the readable row's
   table and column names are a layout file a site can replace (its own names, fewer columns,
   a timestamp column), refused with its cause when it drops the evidence reference; the same
@@ -252,6 +259,19 @@ reading the value back.
     with addresses only reaches a stated share right from its files alone. First formats: Omron
     symbol export, PLCopen XML, Rockwell L5X; Siemens tag-table export next (licence and layout
     of each checked in the task brief)
+2a3a3c2. Confirm by pattern, and Siemens names (decided 2026-11-13 from our OT engineer: "I
+    would try to find a pattern first; the first set could take hours, the second set
+    minutes"; and Modbus and Siemens S7 give only numbers, so "first I would look to the PLC
+    program"). (1) When a person has confirmed the tags of one machine, Kyubi states the
+    pattern it sees (which part of an address or name means which machine, measure and sort)
+    and how many unconfirmed tags it fits, on this source, other sources and other sites. A
+    person looks at the tags it would name and confirms the pattern once; each tag it names
+    records that pattern as its reason. A pattern is a proposal, kept as data with who and
+    why, never applied silently, and a tag that fits two patterns is shown with both. (2) A
+    reader package for what a Siemens engineer can export without special tools (PLC tag
+    tables, data-block sources), on the existing names contract, because S7 is the most
+    common controller and carries no names. Formats and licence confirmed from Siemens' public
+    documentation in the brief; proven on a real export from a plant
 2a3a3d. Sealed-through acknowledgement for sources (decided 2026-11-13; built right after
     2a3a3c): the host tells every source package the position through which its records are
     sealed in the log. A source that takes from a queue, table or file (Kafka, NATS, RabbitMQ,
@@ -305,7 +325,9 @@ reading the value back.
     packs) so the expert only confirms, rejects or corrects; every correction, limit and rule
     carries one plain sentence of why, with who and when, and is never deleted, only superseded.
     No separate knowledge base to fill in
-2a3a4a. Context delivered alongside the data (decided 2026-11-13: "what is the use of building
+2a3a4a. Context delivered alongside the data (moved up 2026-11-13: built right after 2a3a3d
+    and before 2a3a4; rows carry the approved mapping's version until editions exist)
+    (decided 2026-11-13: "what is the use of building
     an ontology if you can't use it"): every way out that can hold tables or documents also
     receives the confirmed context, not only the readings. One neutral, declared shape for all
     of them: assets (each with its kind), parts (which asset belongs to which), points (which

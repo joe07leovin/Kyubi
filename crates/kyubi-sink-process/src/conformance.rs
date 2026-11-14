@@ -385,3 +385,31 @@ pub fn assert_private(directory: &Path) {
         }
     }
 }
+
+/// Shared confirmed/unsure/remap/restart/replay scenario. Callers independently
+/// inspect destination-owned rows after this acknowledged installed delivery.
+pub async fn context_contract(
+    factory: &dyn DeliveryFactory,
+    policy: &DeliveryPolicy,
+) -> Vec<Envelope> {
+    let log = kyubi_core::LogId::raw(kyubi_core::EdgeId::new("context-contract").unwrap());
+    let mut chain = kyubi_core::Chain::new(log.clone());
+    let rows: Vec<_> = kyubi_core::testing::context::evidence()
+        .into_iter()
+        .map(|e| chain.append(e.record().clone()).unwrap())
+        .collect();
+    for _ in 0..2 {
+        let mut session = factory.open(&log).await.unwrap();
+        for chunk in rows.chunks(policy.batch_records.get()) {
+            assert_eq!(
+                session
+                    .deliver(chunk.iter().map(Envelope::to_bytes).collect())
+                    .await
+                    .unwrap(),
+                chunk.last().unwrap().id()
+            );
+        }
+        session.close().await.unwrap();
+    }
+    rows
+}

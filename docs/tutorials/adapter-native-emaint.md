@@ -16,10 +16,9 @@ on the vendor's public reference "eMaint X4 API v2" (<https://api.x4.emaint.com/
 anything not in those notes is unmapped or not built. Details are in
 `connectors/native-emaint/README.md` and `citations.json`.
 
-**It cannot collect yet.** eMaint asks for records with a POST query. The
-generic package plans it and the stand-in answers it, but Kyubi's shared read
-transport sends GET only, so collection stops before any request and says so.
-That gap is with the main lane. Everything below still works.
+eMaint asks for records with a query sent in the request body (a POST that
+only reads). The profile declares that, and Kyubi sends exactly that body with
+the same rules as any other read: one fixed address, no redirect, no retry.
 
 ## Try it
 
@@ -41,14 +40,15 @@ python3 tools/build_setup.py -- python3 tools/smoke/run.py --build-only --case n
 python3 tools/build_setup.py -- python3 tools/smoke/run.py --no-build --case native-emaint
 ```
 
-Expect, at both depths:
+It ends with:
 
 ```text
-SKIP native-emaint/short: native-http-json exited 1: This profile reads with a POST query. Its body is planned (see --plan), but the shared read transport (kyubi-ingest-json http_read) sends GET only and its read plan has no body, so nothing is sent. Gap reported to the main lane; no request was made
+PASS native-emaint/short
+PASS native-emaint/deep
 ```
 
-The shared business suite does run for eMaint (login, query body, decode and
-mapping, through a test-only loopback client):
+The shared business suite for eMaint alone (login, query body, decode and
+mapping):
 
 ```sh
 KYUBI_HTTP_JSON_SUITE=native-emaint:0 cargo test -p native-http-json --test conformance -- --skip every_profile_passes_the_shared_suite
@@ -145,6 +145,10 @@ eMaint administrator gives you in the settings, and list your server's
   only, because the notes give no types or meanings. A field not in the
   profile shows as `Unmapped`; an id sent as a number would show as a `Type`
   proposal. Records are always kept raw.
+- A query body larger than the package policy allows
+  (`http.request_body_bytes` in `connectors/native-http-json/policy.toml`) is
+  refused before any request: `The POST query body is N bytes, over the policy
+  limit of M bytes`.
 - These are whole snapshots sorted on the id; no change history, no
   deletions. The sort direction value `asc` is not in the notes: check it
   against the reference before trusting the order.

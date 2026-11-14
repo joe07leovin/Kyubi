@@ -7,13 +7,34 @@ import runpy
 import tempfile
 import tomllib
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = runpy.run_path(str(Path(__file__).with_name("run.py")))
 
 
 class Contract(unittest.TestCase):
+    def test_main_distinguishes_pass_skip_and_failure(self):
+        for outcomes, expected in (([None, None], 0),
+                                   ([RUN["Skip"]("missing tool"), None], 2),
+                                   ([RuntimeError("broken fixture"), None], 1),
+                                   ([RUN["Skip"]("missing tool"), RuntimeError("broken fixture")], 1)):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                connector = root / "connectors" / "fixture"
+                connector.mkdir(parents=True)
+                (connector / "smoke.toml").write_text('[[case]]\nid = "fixture"\n')
+                evidence = Mock(path=root, owner="fixture-owner")
+                storage = dict(expire=Mock(), Evidence=Mock(return_value=evidence))
+                execute = Mock(side_effect=outcomes)
+                with patch.dict(RUN["main"].__globals__, ROOT=root, STORAGE=storage,
+                                trim_build=Mock(), build_contract=Mock(),
+                                validate_images=Mock(), execute=execute), \
+                     patch("sys.argv", ["run.py", "--no-build"]), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(RUN["main"](), expected)
+                self.assertEqual(execute.call_count, 2)
+
     def test_declared_contract_target_and_build_deduplication(self):
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "contract"
@@ -87,6 +108,23 @@ class Contract(unittest.TestCase):
         self.assertEqual(RUN["fresh_counts"](old + opened, 1), {})
         fresh = [{"kind":"reading", "record":3, "name":"new-label"}]
         self.assertEqual(RUN["fresh_counts"](old + opened + fresh, 1), {"new-label":1})
+
+    def test_delivery_waits_for_a_fixed_fresh_snapshot_while_the_live_head_advances(self):
+        capture = RUN["snapshot_target"]
+        fence = None
+        ready = []
+        for head in (2, 3, 4):
+            current = [{"record": n} for n in range(1, head + 1)]
+            fence = capture(fence, current, 1)
+            remote = set(range(1, head))  # Independent observer is always one poll behind.
+            target = {row["record"] for row in fence[1]}
+            ready.append(target.issubset(remote))
+        self.assertEqual(ready, [False, True, True])
+        self.assertEqual(target, {1, 2})
+        self.assertFalse(target.issubset({2, 3, 4}))  # A lost target record still fails.
+        restarted = capture(fence, [{"record": 5}, {"record": 6}], 5)
+        self.assertEqual(restarted, (5, [{"record": 5}, {"record": 6}]))
+        self.assertEqual(capture(None, [{"record": 7}], 5), (5, [{"record": 7}]))
 
     def test_only_declared_identical_refreshes_can_repeat(self):
         rows = [{"kind":"reading", "record":1}, {"kind":"reading", "record":2}]

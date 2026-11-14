@@ -38,7 +38,10 @@ async def handle(reader, writer, store, version, limit):
     if int(position) != value['sequence']:
         raise ValueError('key mismatch')
     await store.commit({(log, int(position)): value['evidence']})
+    fresh=(log,int(position)) not in store.readings
     prior=store.readings.setdefault((log,int(position)), value)
+    if fresh:
+        with store.path.with_suffix('.documents.jsonl').open('a',encoding='utf-8') as out:out.write(json.dumps(value)+'\n')
     if prior != value: raise ValueError('readable replay differs')
     await HTTP['reply'](writer, 204)
 

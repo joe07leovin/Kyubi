@@ -516,6 +516,7 @@ fn preview_with_policy(
     let mut fields = Vec::new();
     let mut structured = Vec::new();
     match row.record() {
+        Record::ContextSnapshot(s)=>{e.at=Some(kyubi_core::TimestampMs::new(s.valid_from));e.summary=format!("Context {} · {} assets · {} points",s.version,s.assets.len(),s.points.len());fields.push(("Context version",s.version.clone()));}
         Record::RawPayload(r) => {
             e.at = Some(r.t_wall);
             e.device = Some(r.channel.device.to_string());
@@ -665,6 +666,11 @@ fn preview_with_policy(
                         .collect(),
                 ),
             ]);
+        }
+        Record::SourcePosition(r) => {
+            e.at=Some(r.at);e.device=Some(r.device.to_string());
+            e.summary="Source sealed through".into();
+            fields.extend([("Connection",r.device.to_string()),("Origin",r.origin.to_string()),("Recorded at",r.at.get().to_string())]);
         }
         Record::SourceLifecycle(r) => {
             e.at = Some(r.at);

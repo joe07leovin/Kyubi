@@ -295,7 +295,7 @@ async fn probe(
                 if launch.connection.enabled {
                     let id=launch.connection.id.clone();
                     let root=std::path::absolute(crate::state::dir(config).join(crate::run_kokonoe::DIR))?;
-                    let (host,_)=crate::run_kokonoe::host(config,launch,credentials,&root,vec![],admission.clone())?;
+                    let (host,_)=crate::run_kokonoe::host(&edge,launch,credentials,&root,vec![],admission.clone())?;
                     host.validate().await?;
                     println!("Destination {id}: settings valid, not connected; no records delivered or progress changed.");
                 }
@@ -315,8 +315,21 @@ async fn probe(
                     let mut unseen = definition.connection.channels.iter().map(|wire| wire.source_channel(&device).map(|channel| channel.id()))
                         .collect::<std::result::Result<BTreeSet<_>, _>>()?;
                     let observed = Arc::new(crate::ops_metrics::LinkMetrics::default());
+                    let origin=kyubi_integration::sources::origin(&definition.connection,definition.runtime_profile.as_ref()).map_err(anyhow::Error::msg)?;
+                    let log=kyubi_core::LogId::raw(edge.clone());
+                    let directory=crate::channels::Channels::load(config)?.log_dir();
+                    let position=if directory.join(kyubi_wal::names::MANIFEST_FILE).try_exists()? {
+                        let reader=crate::log_view::open_with_policy(&directory,policy.storage)?;
+                        ensure!(kyubi_core::LogReplay::log(&reader)==&log,"Connection test found a foreign source log");
+                        kyubi_core::source_position::last_sealed(&reader,&device,origin).await?
+                    } else {None};
                     let context = SourceContext {
-        lifecycle: None,
+                        position,
+                        lifecycle: Some(kyubi_core::source_lifecycle::SourceLifecycle {
+                            by:kyubi_core::ActorId::new("connection-test")?,device:device.clone(),origin,selected:origin,
+                            history:kyubi_core::source_lifecycle::SourceHistory::Legacy,at:crate::log_view::now(),
+                            transition:kyubi_core::source_lifecycle::SourceTransition::Opened,
+                        }),
                         run: kyubi_core::RunId::new(0), last_seen: BTreeMap::new(), observer: observed.clone(),
                         log: kyubi_core::LogId::raw(edge.clone()), alarms: alarms.clone(),
                     };
@@ -328,10 +341,16 @@ async fn probe(
                         && error.is_terminal() { return Err(error.into()); }
                     let (stop, stopped) = tokio::sync::oneshot::channel();
                     let mut events = source.run(Box::pin(async move { let _ = stopped.await; }));
+                    let mut replayable=false;
                     while !unseen.is_empty() {
                         let item = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await.context("Source ended before all selected channels were read")?;
                         match item {
                             Ok(SourceEvent::Reading(reading)) => { unseen.remove(&reading.channel.id()); },
+                            Ok(SourceEvent::Batch {events,..}) => {
+                                for event in events {if let SourceEvent::Reading(reading)=event {unseen.remove(&reading.channel.id());}}
+                                replayable=true;
+                                break;
+                            },
                             Ok(_) => {},
                             Err(error) if error.is_terminal() => return Err(error.into()),
                             Err(_) => {}, // Existing source supervision keeps transient attempts bounded by this test's deadline.
@@ -339,11 +358,16 @@ async fn probe(
                     }
                     ensure!(observed.snapshot().link.is_some_and(|link| link.state == LinkState::Up),
                         "Readings arrived but the source did not attest a live device session; nothing activated");
-                    Ok::<_, anyhow::Error>((stop, events))
+                    Ok::<_, anyhow::Error>((stop, events, replayable))
                     };
-                    let (stop, mut events) = tokio::time::timeout(
+                    let (stop, mut events, replayable) = tokio::time::timeout(
                         Duration::from_millis(policy.runtime.handover_timeout_ms.get()), readiness,
                     ).await.context("Source test exceeded readiness deadline; previous revision retained")??;
+                    if replayable {
+                        drop(stop);drop(events);drop(source);
+                        println!("Tested source {}: replayable batch received; disconnected without acknowledging new items. Full selected-channel readiness is checked during collection. Nothing collected or activated.",definition.connection.id);
+                        return Ok::<_,anyhow::Error>(());
+                    }
                     let _ = stop.send(());
                     tokio::time::timeout(Duration::from_millis(policy.runtime.handover_timeout_ms.get()), async {
                         while let Some(item) = std::future::poll_fn(|cx| events.as_mut().poll_next(cx)).await { item?; }

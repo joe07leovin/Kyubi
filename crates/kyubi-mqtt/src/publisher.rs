@@ -273,6 +273,7 @@ pub struct KokonoePublisher<T, E> {
     view_built: bool,
     birth_pending: bool,
     status: Option<String>,
+    context_messages: Vec<(String, Vec<u8>)>,
 }
 
 impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
@@ -329,11 +330,43 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
             view_built: false,
             birth_pending: true,
             status: None,
+            context_messages: vec![],
         })
     }
 
     /// Publishes `_status` to `topic` (`kokonoe-meta/<edge>/_status`): online,
     /// retained, at each birth, and registers offline as the transport's
+    /// Replace the retained context birth set, rebuilt from sealed cache evidence.
+    pub fn set_context(&mut self, messages: Vec<(String, Vec<u8>)>) {
+        self.context_messages = messages;
+    }
+    /// Confirm every context message before the enclosing sealed position is admitted.
+    pub async fn publish_context(
+        &mut self,
+        messages: Vec<(String, Vec<u8>)>,
+        retain: bool,
+    ) -> bool {
+        if retain {
+            self.context_messages = messages.clone();
+        }
+        publish_bounded(
+            &mut self.transport,
+            messages
+                .iter()
+                .cloned()
+                .map(|(topic, payload)| (topic, payload, retain)),
+            &self.config,
+            self.config.ack_timeout,
+            self.idle_ack,
+            0,
+            |token| {
+                if let Some(seq) = self.tokens.remove(&token) {
+                    self.tracker.ack(seq);
+                }
+            },
+        )
+        .await
+    }
     /// Capture host acknowledgement polling without changing transport protocol policy.
     pub fn with_idle_ack(mut self, interval: std::num::NonZeroU64) -> Self {
         self.idle_ack = Duration::from_millis(interval.get());
@@ -495,6 +528,7 @@ impl<T: KokonoeTransport, E: KokonoeEncoder> KokonoePublisher<T, E> {
             .view
             .entries()
             .map(|(topic, entry)| (topic.to_owned(), entry.payload().to_vec()))
+            .chain(self.context_messages.iter().cloned())
             .chain(
                 self.status
                     .iter()

@@ -22,6 +22,8 @@ const NAMES: &str = "kyubi-names";
 const BENCH: &str = "kyubi-context-bench";
 const SINK: &str = "kyubi-sink-process";
 const SINK_DATA: &str = "kyubi-sql-sink";
+const PLANT_SOURCE: &str = "kyubi-plant-source";
+const PUSH_SOURCE: &str = "kyubi-push-source";
 const COMMAND: &str = "kyubi-command";
 const NEW: [&str; 4] = [
     "kyubi-opcua-common",
@@ -182,6 +184,8 @@ fn workspace_has_the_expected_crates() {
             &BENCH,
             &SINK,
             &SINK_DATA,
+            &PLANT_SOURCE,
+            &PUSH_SOURCE,
         ])
         .chain(NEW.iter())
         .map(|s| s.to_string())
@@ -310,9 +314,23 @@ fn installed_packages_are_discovered_and_depend_only_on_ports_and_leaf_infrastru
             "kyubi-source-process",
             SINK,
             SINK_DATA,
+            PLANT_SOURCE,
+            PUSH_SOURCE,
         ]
         .map(str::to_owned),
     );
+    let family_ports = BTreeSet::from([
+        CORE.to_owned(),
+        PROCESS.to_owned(),
+        "kyubi-source-process".to_owned(),
+    ]);
+    for family in [PLANT_SOURCE, PUSH_SOURCE] {
+        let dependencies = normal_workspace_deps(workspace[family], &workspace);
+        assert!(
+            dependencies.is_subset(&family_ports),
+            "Source family {family} crosses its ports: {dependencies:?}"
+        );
+    }
     let infrastructure = allowed.clone();
     for (name, package) in &workspace {
         if installed_package(package) && !package.targets.iter().any(|target| target.is_bin()) {

@@ -464,6 +464,15 @@ impl SparkplugFace {
         self.layout = layout;
         self
     }
+    fn identify(&self, metric: &mut Metric, channel: ChannelId) {
+        if let Some(key) = self.layout.point_identity_key()
+            && !metric.properties.iter().any(|p| p.key == key)
+        {
+            metric
+                .properties
+                .push(prop(key, PropertyValue::String(Some(channel.to_string()))));
+        }
+    }
     /// The map.
     pub fn map(&self) -> &SparkplugMap {
         &self.map
@@ -526,6 +535,7 @@ impl SparkplugFace {
             metric.name = Some(def.name.clone());
             metric.alias = Some(def.alias);
             metric.is_historical = false;
+            self.identify(&mut metric, channel);
             devices.entry(def.device.clone()).or_default().push(metric);
         }
         for (device, metrics) in devices {
@@ -576,7 +586,7 @@ impl SparkplugFace {
             log: self.log.clone(),
             seq,
         };
-        let (channel, metric, received) = match envelope.record() {
+        let (channel, mut metric, received) = match envelope.record() {
             Record::RawPayload(r) => {
                 let def = self.map.metric(&r.channel.id())?;
                 (
@@ -607,6 +617,7 @@ impl SparkplugFace {
             }
             _ => return None,
         };
+        self.identify(&mut metric, channel);
         let latest = Latest::of(envelope.record())?;
         let late = matches!(
             latest,

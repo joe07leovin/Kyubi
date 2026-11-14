@@ -26,6 +26,7 @@ pub(crate) struct Pinned {
     channels: Channels,
     path: PathBuf,
     configured: Vec<SourceChannel>,
+    edge: EdgeId,
     mappings: Vec<ChannelMapping>,
     positions: Option<PathBuf>,
     credentials: Option<Arc<dyn CredentialProvider>>,
@@ -33,30 +34,11 @@ pub(crate) struct Pinned {
     policy: kyubi_core::configuration::PublishingPolicy,
 }
 impl Pinned {
-    pub fn capture_startup(
-        config: &KokonoeConfig,
-        channels: &Channels,
-        configured: &[SourceChannel],
-        edge: &EdgeId,
-        path: &Path,
-    ) -> Self {
-        Self::capture(config, channels, configured, edge, path).unwrap_or_else(|_| Self {
-            destinations: config.clone(),
-            channels: channels.clone(),
-            path: path.into(),
-            configured: configured.to_vec(),
-            mappings: vec![],
-            positions: None,
-            credentials: None,
-            metrics: None,
-            policy: Default::default(),
-        })
-    }
     pub fn capture(
         config: &KokonoeConfig,
         channels: &Channels,
         configured: &[SourceChannel],
-        _edge: &EdgeId,
+        edge: &EdgeId,
         path: &Path,
     ) -> Result<Self> {
         let mappings = crate::mapping_bundle::current(&crate::state::store(path))
@@ -66,6 +48,7 @@ impl Pinned {
             channels: channels.clone(),
             path: path.into(),
             configured: configured.to_vec(),
+            edge: edge.clone(),
             mappings,
             positions: None,
             credentials: None,
@@ -132,7 +115,7 @@ impl Pinned {
                 kyubi_sink_process::FilePositions::new(root.join("positions")),
             );
             let (host, policy) = host(
-                &self.path,
+                &self.edge,
                 launch,
                 provider,
                 &root,
@@ -212,7 +195,7 @@ fn namespace(launch: &kyubi_config::installed_sources::Launch) -> Result<String>
 }
 /// Resolve one pinned package. Same composition is used by review/test and running delivery.
 pub(crate) fn host(
-    config: &Path,
+    edge: &EdgeId,
     launch: kyubi_config::installed_sources::Launch,
     provider: &dyn CredentialProvider,
     root: &Path,
@@ -269,10 +252,7 @@ pub(crate) fn host(
     );
     environment.insert(
         kyubi_core::adapter_source::COLLECTOR_ID_ENV.into(),
-        crate::workspace::load(config)?
-            .edge_id(None)?
-            .to_string()
-            .into(),
+        edge.as_str().into(),
     );
     let host = kyubi_sink_process::Host::new(
         kyubi_sink_process::Configuration {

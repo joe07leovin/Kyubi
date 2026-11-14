@@ -187,11 +187,6 @@ impl Peer {
     async fn query(&mut self, integrity: bool) -> Result<(u16, Vec<codec::Value>), SourceFailure> {
         let timeout = std::time::Duration::from_millis(policy().map_err(config)?.timeout_ms.get());
         tokio::time::timeout(timeout, async {
-            // Application confirmation is a protocol delivery receipt, never an alarm acknowledgement.
-            // It is delayed until the next driver poll after the previous source reply drained.
-            if let Some(seq) = self.confirm.take() {
-                self.send(&[0xc0 | seq, 0]).await?;
-            }
             let seq = self.app;
             self.app = (self.app + 1) & 15;
             let mut request = vec![0xc0 | seq, 1];
@@ -213,9 +208,10 @@ impl Peer {
         selected: &[WireChannel],
     ) -> Result<Vec<WireEvent>, SourceFailure> {
         let mut events = vec![];
+        // IIN2.3: the outstation's event buffer overflowed, so it discarded values itself.
         if iin & 0x0800 != 0 {
             events.push(WireEvent::Loss {
-                cause: GapCause::Disconnected.code(),
+                cause: GapCause::Overflow.code(),
             });
         }
         for row in values {
@@ -306,6 +302,14 @@ impl Driver for Peer {
             self.confirm = None;
         }
         result
+    }
+    async fn sealed(&mut self) -> Result<(), SourceFailure> {
+        // Application confirmation is a protocol delivery receipt, never an alarm acknowledgement.
+        // It is sent only once the host reports every event of the response sealed.
+        if let Some(seq) = self.confirm.take() {
+            self.send(&[0xc0 | seq, 0]).await?;
+        }
+        Ok(())
     }
     async fn browse(&mut self, _: &SetupDraft) -> Result<Vec<WireChannel>, SourceFailure> {
         self.catalog

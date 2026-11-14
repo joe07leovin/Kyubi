@@ -106,9 +106,10 @@ changes: the shared suite and the citation test find the folder by its
 - A next link to another origin or another resource, and a login that answers
   a server address that is not HTTPS or not in the profile's `servers` list,
   are refused before any further call.
-- A profile that reads with a POST query (eMaint) stops before any request:
-  the body is planned (`--plan` shows it) but the shared transport sends GET
-  only. That gap is with the main lane.
+- A profile that reads with a POST query (eMaint) sends the body `--plan`
+  shows. A body larger than the package policy allows
+  (`http.request_body_bytes`) is refused before any request, naming the size
+  and the limit.
 - Field changes on the far side never change the mapping: each shows as a
   proposal and the raw record is kept. Edit the mapping after review; the
   changed mapping is a new profile digest.

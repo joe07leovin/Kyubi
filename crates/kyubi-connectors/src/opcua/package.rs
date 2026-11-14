@@ -55,6 +55,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid package inventory".into());
     }
     Ok(AdapterManifest {
+        position_bytes: None,
         business: None,
         data: Default::default(),
         implementation_version: None,
@@ -289,6 +290,7 @@ impl Native {
                 credentials: self.manifest.credentials.clone(),
             }),
             SourceOperation::Open {
+                resume: _,
                 connection,
                 purpose,
                 settings,
@@ -542,6 +544,7 @@ impl Native {
                         .map_err(security_failure)?,
                 })
             }
+            SourceOperation::SealedThrough { .. } => Err(SourceFailure::Unsupported),
             SourceOperation::Close {} => {
                 if matches!(self.active.as_ref(), Some(Active::Live(live)) if !live.drained()) {
                     return Err(SourceFailure::Configuration);

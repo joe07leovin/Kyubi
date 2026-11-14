@@ -138,11 +138,11 @@ async fn fake_source_drains_what_it_received_on_shutdown_then_ends() {
 #[test]
 fn source_events_become_their_records() {
     assert_eq!(
-        Record::from(SourceEvent::Reading(reading(1))),
+        SourceEvent::Reading(reading(1)).into_records().remove(0),
         Record::RawPayload(reading(1))
     );
     assert_eq!(
-        Record::from(SourceEvent::Gap(gap())),
+        SourceEvent::Gap(gap()).into_records().remove(0),
         Record::DataGap(gap())
     );
 }

@@ -27,6 +27,11 @@ pub struct Topics {
 pub struct Layout {
     /// Topic names, not transport semantics.
     pub topics: Topics,
+    /// Optional neutral context document spelling for installed publishers.
+    pub context: Option<kyubi_sink_process::context_publication::Layout>,
+    /// Installed context capability adds a join identity; standalone legacy encoders keep their bytes.
+    #[serde(skip)]
+    pub context_identity: bool,
     /// Logical field slot to emitted JSON key.
     pub keys: BTreeMap<String, String>,
     /// Shared quality table; absent keeps the centrally owned shipped table.
@@ -39,17 +44,28 @@ impl Default for Layout {
             clippy::expect_used,
             reason = "shipped layout validated by package tests"
         )]
-        toml::from_str(include_str!("../../../connectors/native-mqtt/layout.toml"))
+        toml::from_str(include_str!("../../../config/publication-layout.toml"))
             .expect("valid shipped publication layout")
     }
 }
 impl Layout {
+    pub(crate) fn point_identity_key(&self) -> Option<&str> {
+        if self.context_identity {
+            self.context
+                .as_ref()?
+                .keys
+                .get("point_identity")
+                .map(String::as_str)
+        } else {
+            None
+        }
+    }
     /// Resolve a pinned selected document without trusting arbitrary paths.
     pub fn load(key: &str) -> Result<Self, String> {
         let mut layout: Self = kyubi_sink_process::data::toml(
             key,
             if key == "layout.toml" {
-                include_str!("../../../connectors/native-mqtt/layout.toml")
+                include_str!("../../../config/publication-layout.toml")
             } else {
                 ""
             },
@@ -64,6 +80,19 @@ impl Layout {
     /// Require all declared roles and reject duplicate, empty or malformed names.
     pub fn validate(&self) -> Result<(), String> {
         self.quality.validate()?;
+        if let Some(context) = &self.context {
+            crate::TopicRoot::new(&context.root).map_err(|e| e.to_string())?;
+            context.validate().map_err(|e| e.to_string())?;
+            if self
+                .keys
+                .values()
+                .any(|key| Some(key) == context.keys.get("point_identity"))
+            {
+                return Err(
+                    "Context point identity must not shadow an existing value field".into(),
+                );
+            }
+        }
         let defaults = Self::default();
         if self.keys.keys().ne(defaults.keys.keys())
             || self

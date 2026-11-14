@@ -111,3 +111,14 @@ async fn source_profile_shared_contract() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() {
+    let fixture = Installed::new_context(
+        Path::new(env!("CARGO_BIN_EXE_native-mysql")),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../connectors/native-mysql/simulate.py"),
+        &native_mysql::DOCUMENTS,
+        native_mysql::manifest,
+    );
+    kyubi_sql_sink::qualification::context(fixture).await;
+}

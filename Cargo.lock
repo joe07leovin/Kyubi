@@ -4930,6 +4930,7 @@ dependencies = [
  "kyubi-core",
  "kyubi-process",
  "kyubi-source-process",
+ "kyubi-wal",
  "serde",
  "serde_json",
  "tempfile",

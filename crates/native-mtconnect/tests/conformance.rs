@@ -31,3 +31,21 @@ async fn installed_shared_source_contract() {
     )
     .await;
 }
+
+#[test]
+fn full_page_with_sequence_hole_moves_position() {
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/full_page.py");
+    let output = std::process::Command::new(
+        std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap_or_else(|| "python3".into()),
+    )
+    .arg(script)
+    .arg(env!("CARGO_BIN_EXE_native-mtconnect"))
+    .arg(kyubi_process::data::ENV)
+    .output()
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

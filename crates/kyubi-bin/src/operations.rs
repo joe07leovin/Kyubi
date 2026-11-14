@@ -102,7 +102,7 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "values_rate":rate_json(s.values_rate),"payload_rate":rate_json(s.payload_rate),
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
-    "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
+    "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
     "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
 }
 fn number(v: &Value, k: &str) -> Result<u64> {
@@ -110,14 +110,14 @@ fn number(v: &Value, k: &str) -> Result<u64> {
         .ok_or_else(|| anyhow!("invalid status field {k}"))
 }
 fn opt_number(v: &Value, k: &str) -> Result<Option<u64>> {
-    if v.get(k) == Some(&Value::Null) {
+    if v.get(k).is_none_or(Value::is_null) {
         Ok(None)
     } else {
         number(v, k).map(Some)
     }
 }
 fn opt_time(v: &Value, k: &str) -> Result<Option<TimestampMs>> {
-    if v.get(k) == Some(&Value::Null) {
+    if v.get(k).is_none_or(Value::is_null) {
         Ok(None)
     } else {
         v[k].as_i64()
@@ -232,7 +232,8 @@ fn decode(v: &Value) -> Result<Snapshot> {
             .iter()
             .map(|d| {
                 Ok(SourceStatus {
-                    peer_versions: peers(d)?,
+                    sealed_through: opt_time(d,"sealed_through_ms")?,
+peer_versions: peers(d)?,
                     device: DeviceId::new(text(d, "device")?)?,
                     down_since:opt_time(d,"down_since_ms")?,
                     epoch: opt_number(d, "epoch")?.map(kyubi_core::RunId::new),
@@ -357,7 +358,8 @@ impl Inputs {
                 let at = s.last_received.load(Ordering::Acquire);
                 let metrics = s.metrics.snapshot();
                 SourceStatus {
-                    peer_versions: metrics.peer_versions,
+                    sealed_through: {let at=s.sealed_through.load(Ordering::Acquire);(at!=i64::MIN).then(||TimestampMs::new(at))},
+peer_versions: metrics.peer_versions,
                     device: s.id.clone(),
                     down_since:{let at=s.down_since.load(Ordering::Acquire);(at!=i64::MIN).then(||TimestampMs::new(at))},
                     epoch: {
@@ -627,6 +629,7 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
     }
     for s in &snapshot.sources {
         print_peers(&s.device.to_string(), &s.peer_versions);
+        if let Some(at)=s.sealed_through { println!("  {}: sealed through at {}",s.device,at.get()); }
         println!(
             "  {}: {} | {} source-delivered values | {} payload bytes{}",
             s.device,

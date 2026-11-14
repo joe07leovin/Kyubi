@@ -28,10 +28,17 @@ async def handle(reader, writer, store, version, limit):
     tags=[c.get('influx_name',c['name']) for c in layout['column'] if c.get('tag')]
     spec=layout['influx']
     pattern=re.escape(spec['evidence_measurement'])+','+re.escape(tags[0])+r'=([a-f0-9]+),'+re.escape(tags[1])+r'=([0-9]+) '+re.escape(spec['evidence_field'])+r'="([a-f0-9]+)" -?[0-9]+\n'+re.escape(spec['measurement'])+r',.+ -?[0-9]+\n'
-    match=re.fullmatch(pattern,body.decode())
+    match=re.match(pattern,body.decode())
     if not match:
         await HTTP['reply'](writer, 400)
         return
+    extra=body.decode()[match.end():]
+    permitted={t['document'] for t in layout.get('context',[])}
+    if any(line.split(',',1)[0] not in permitted for line in extra.splitlines()):raise ValueError('unknown context measurement')
+    if extra:
+        with store.path.with_suffix('.context-lines.jsonl').open('a',encoding='utf-8') as out:
+            import json
+            for line in extra.splitlines():out.write(json.dumps(line)+'\n')
     log, position, evidence = match.groups()
     await store.commit({(log, int(position)): evidence})
     await HTTP['reply'](writer, 204)

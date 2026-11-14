@@ -1,6 +1,6 @@
 id = "native-telegraf-in"
 label = "Telegraf line protocol"
-description = "Read-only HTTP ingress with bounded admission and next-Read handoff"
+description = "Read-only HTTP ingress with bounded admission and sealed-through handoff"
 actions = []
 
 [[fields]]

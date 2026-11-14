@@ -28,6 +28,15 @@ impl Cluster {
         let thread = std::thread::spawn(move || {
             let cluster = rdkafka::mocking::MockCluster::new(1).unwrap();
             cluster.create_topic("evidence", 1, 1).unwrap();
+            cluster
+                .create_topic(
+                    &kyubi_sink_process::context_publication::Layout::load("layout.toml")
+                        .unwrap()
+                        .stream,
+                    1,
+                    1,
+                )
+                .unwrap();
             ready.send(cluster.bootstrap_servers()).unwrap();
             while let Ok(command) = commands.recv() {
                 match command {
@@ -144,4 +153,73 @@ impl Fixture for Installed {
 #[tokio::test]
 async fn installed_kafka_delivery_contract() {
     conformance::contract(Installed::new(), Installed::new(), Installed::new()).await;
+}
+
+#[tokio::test]
+async fn keyed_context_uses_the_same_confirmed_delivery_and_replay_contract() {
+    let installed = Installed::new();
+    conformance::context_contract(installed.as_ref(), &installed.policy()).await;
+    use rdkafka::{
+        ClientConfig, Message, Offset, TopicPartitionList,
+        consumer::{BaseConsumer, Consumer},
+    };
+    let layout = kyubi_sink_process::context_publication::Layout::load("layout.toml").unwrap();
+    let consumer: BaseConsumer = ClientConfig::new()
+        .set("bootstrap.servers", &installed.cluster.brokers)
+        .set("group.id", "context-readback")
+        .set("enable.auto.commit", "false")
+        .create()
+        .unwrap();
+    let mut partitions = TopicPartitionList::new();
+    partitions
+        .add_partition_offset(&layout.stream, 0, Offset::Beginning)
+        .unwrap();
+    partitions
+        .add_partition_offset("evidence", 0, Offset::Beginning)
+        .unwrap();
+    consumer.assign(&partitions).unwrap();
+    let mut contexts = std::collections::BTreeSet::new();
+    let mut readings = std::collections::BTreeSet::new();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while contexts.len() < 4 || readings.len() < 3 {
+        assert!(
+            std::time::Instant::now() < until,
+            "independent Kafka readback did not see context and sealed readings"
+        );
+        if let Some(message) = consumer.poll(std::time::Duration::from_millis(50)) {
+            let message = message.unwrap();
+            if message.topic() == layout.stream {
+                let value: serde_json::Value =
+                    serde_json::from_slice(message.payload().unwrap()).unwrap();
+                let key = std::str::from_utf8(message.key().unwrap()).unwrap();
+                assert!(
+                    key.ends_with(
+                        value[&layout.keys["asset"]][&layout.keys["id"]]
+                            .as_str()
+                            .unwrap()
+                    )
+                );
+                contexts.insert((
+                    key.to_owned(),
+                    value[&layout.keys["version"]].as_str().unwrap().to_owned(),
+                ));
+            } else {
+                let envelope = kyubi_core::Envelope::decode(message.payload().unwrap()).unwrap();
+                assert!(matches!(
+                    envelope.record(),
+                    kyubi_core::Record::RawPayload(_)
+                ));
+                readings.insert(envelope.id().get());
+            }
+        }
+    }
+    assert_eq!(
+        contexts
+            .iter()
+            .map(|(key, _)| key)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        2
+    );
+    assert_eq!(readings, [2, 3, 5].into_iter().collect());
 }

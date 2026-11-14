@@ -17,7 +17,7 @@ use native_http_json::{
 use serde_json::{Value, json};
 use std::{cell::RefCell, path::Path};
 
-const USAGE: &str = "Use --simulate host:port profile-folder record.json [--settings file] [--also records.json] [--require header env:NAME] [--require-basic env:USER env:PASSWORD] [--login-require header env:NAME]; --plan settings.json [--mapping mapping.json] [cursor]; --sendable settings.json; --preview installed-artifact endpoint settings.json mapping.json; --collect installed-artifact endpoint settings.json mapping.json outbox.db env:NAME; or --package-manifest artifact hash bytes";
+const USAGE: &str = "Use --simulate host:port profile-folder record.json [--settings file] [--also records.json] [--require header env:NAME] [--require-basic env:USER env:PASSWORD] [--login-require header env:NAME]; --plan settings.json [--mapping mapping.json] [cursor]; --preview installed-artifact endpoint settings.json mapping.json; --collect installed-artifact endpoint settings.json mapping.json outbox.db env:NAME; or --package-manifest artifact hash bytes";
 
 fn secret(reference: &str) -> Result<String, String> {
     let limit = native_http_json::policy()?.http.response_header_bytes;
@@ -143,9 +143,6 @@ impl Source {
         // vendor service that is being retired); the text is profile data.
         if let Some(status) = &parsed.status {
             println!("Profile: {} ({status})", parsed.profile);
-        }
-        if parsed.method == Method::Post {
-            return Err(host::POST_GAP.into());
         }
         let mapping_bytes = read(Path::new(mapping), limits.mapping.document_bytes.get())?;
         let compiled =
@@ -334,14 +331,6 @@ fn run(args: &[String]) -> Result<(), String> {
             "{}",
             json!({"method":method,"login":parsed.login.as_ref().map(|l| &l.path),"path":plan["path"],"query":plan["query"],"body":native_http_json::plan_body(&parsed, cursor)?})
         );
-        return Ok(());
-    }
-    if args.first().is_some_and(|s| s == "--sendable") && args.len() == 2 {
-        let (_, parsed) = settings_file(Path::new(&args[1]))?;
-        if parsed.method == Method::Post {
-            return Err(host::POST_GAP.into());
-        }
-        println!("Sendable with the shared GET transport");
         return Ok(());
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()

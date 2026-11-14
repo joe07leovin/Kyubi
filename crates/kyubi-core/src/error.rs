@@ -6,6 +6,9 @@ use crate::log::LogId;
 /// A value rejected when constructing a domain newtype.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ValueError {
+    /// Confirmed context has malformed references, intervals or representation.
+    #[error("invalid confirmed context snapshot")]
+    InvalidContextSnapshot,
     /// Source declaration uses an unknown representation or malformed namespace.
     #[error("invalid installed source declaration")]
     InvalidAdapterSource,

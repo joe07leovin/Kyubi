@@ -48,7 +48,7 @@ pub fn manifest(
     hash: String,
     bytes: u64,
 ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
-    kyubi_sink_process::package::manifest(
+    let mut manifest = kyubi_sink_process::package::manifest(
         kyubi_sink_process::package::NativeArtifact {
             file: kyubi_core::adapter::PackageFile {
                 path: artifact,
@@ -67,7 +67,9 @@ pub fn manifest(
         credentials()?,
         vec!["kafka".into()],
         compatibility()?,
-    )
+    )?;
+    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    Ok(manifest)
 }
 /// Callback diagnostics are not logged. Typed failures cross only the redacted reply.
 #[derive(Clone, Default)]
@@ -98,6 +100,7 @@ pub struct Producer {
     topic: String,
     log: Option<LogId>,
     policy: DeliveryPolicy,
+    context_layout: Option<kyubi_sink_process::context_publication::Layout>,
 }
 impl Producer {
     /// Capture the same budgets emitted in the package manifest.
@@ -107,6 +110,7 @@ impl Producer {
             topic: String::new(),
             log: None,
             policy,
+            context_layout: None,
         }
     }
     fn config(
@@ -158,6 +162,9 @@ impl Producer {
 }
 #[async_trait]
 impl Backend for Producer {
+    fn context_capable(&self) -> bool {
+        true
+    }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         compatibility().map(|v| v.unannounced()).unwrap_or_default()
     }
@@ -220,6 +227,9 @@ impl Backend for Producer {
         })
         .await
         .map_err(|error| Error::Detail(error.to_string()))??;
+        self.context_layout = Some(kyubi_sink_process::context_publication::Layout::load(
+            "layout.toml",
+        )?);
         self.log = Some(log);
         Ok(())
     }
@@ -231,25 +241,33 @@ impl Backend for Producer {
         // Enqueue in source order, then retire confirmations in that same order.
         // Delivery futures own their native message; awaiting one does not stall
         // the other messages already admitted into this bounded window.
-        let records = envelopes.into_iter().map(|envelope| {
-            let key = match envelope.record() {
-                Record::RawPayload(value) => value.channel.id().to_string(),
-                Record::DataGap(gap) => gap.channel.to_string(),
-                _ => log.to_string(),
-            };
-            (key, envelope.to_bytes())
-        });
-        deliver_window(records, &self.policy, |(key, bytes)| {
+        let mut records = Vec::new();
+        for envelope in envelopes {
+            if matches!(envelope.record(), Record::ContextSnapshot(_)) {
+                let layout = self.context_layout.as_ref().ok_or(Error::Protocol)?;
+                records.extend(
+                    layout
+                        .messages(log, &envelope)?
+                        .into_iter()
+                        .map(|(key, _, body)| (layout.stream.clone(), key, body)),
+                );
+            } else {
+                let key = match envelope.record() {
+                    Record::RawPayload(value) => value.channel.id().to_string(),
+                    Record::DataGap(gap) => gap.channel.to_string(),
+                    _ => log.to_string(),
+                };
+                records.push((self.topic.clone(), key, envelope.to_bytes()));
+            }
+        }
+        deliver_window(records, &self.policy, |(topic, key, bytes)| {
             producer
-                .send_result(
-                    FutureRecord::to(&self.topic)
-                        .key(key)
-                        .payload(bytes)
-                        .headers(OwnedHeaders::new().insert(Header {
-                            key: "kyubi-log",
-                            value: Some(log_identity.as_str()),
-                        })),
-                )
+                .send_result(FutureRecord::to(topic).key(key).payload(bytes).headers(
+                    OwnedHeaders::new().insert(Header {
+                        key: "kyubi-log",
+                        value: Some(log_identity.as_str()),
+                    }),
+                ))
                 .map(|delivery| async move {
                     delivery
                         .await
@@ -344,14 +362,32 @@ fn validate_settings(settings: &SetupDraft) -> Result<(), Error> {
     }) {
         return Err(Error::Protocol);
     }
-    let topic = value("topic");
-    if topic.is_empty()
-        || !topic
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-        || matches!(topic, "." | "..")
-    {
-        return Err(Error::Protocol);
+    let layout = kyubi_sink_process::context_publication::Layout::load("layout.toml")?;
+    let descriptor = declaration().map_err(Error::Detail)?;
+    let limit = descriptor
+        .fields
+        .iter()
+        .find(|f| f.id == "topic")
+        .ok_or(Error::Protocol)?
+        .max_bytes
+        .get();
+    for topic in [value("topic"), layout.stream.as_str()] {
+        if topic.len() > limit {
+            return Err(Error::Protocol);
+        }
+        if topic.is_empty()
+            || !topic
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            || matches!(topic, "." | "..")
+        {
+            return Err(Error::Protocol);
+        }
+    }
+    if layout.stream == value("topic") {
+        return Err(Error::Detail(
+            "Context stream must be separate from the sealed evidence topic".into(),
+        ));
     }
 
     if !value("ca_file").is_empty() && !std::path::Path::new(value("ca_file")).is_absolute() {

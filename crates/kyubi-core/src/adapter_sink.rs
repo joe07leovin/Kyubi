@@ -21,6 +21,8 @@ pub enum Capability {
     Validate,
     /// Ordered sealed evidence delivery and explicit destination confirmation.
     Deliver,
+    /// Neutral temporal context carried in the same sealed stream.
+    Context,
 }
 /// Manifest-owned delivery declaration, independent of source capabilities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,10 +36,9 @@ pub struct Declaration {
 impl Declaration {
     /// Refuse an incomplete or unsupported mandatory contract.
     pub fn validate(&self) -> Result<(), &'static str> {
-        if self.capabilities
-            != [Capability::Validate, Capability::Deliver]
-                .into_iter()
-                .collect()
+        if ![Capability::Validate, Capability::Deliver]
+            .iter()
+            .all(|c| self.capabilities.contains(c))
         {
             return Err("incomplete delivery capability declaration");
         }

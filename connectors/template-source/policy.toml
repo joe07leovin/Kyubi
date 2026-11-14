@@ -6,3 +6,5 @@ timeout_ms = 5000
 poll_ms = 100
 fixture_version = "1.0"
 unsupported_version = "0.1"
+position_bytes = 128
+queue_records = 10000

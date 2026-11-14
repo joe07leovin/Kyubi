@@ -52,3 +52,14 @@ async fn http_failure_and_redirect_never_confirm() {
         let _ = session.close().await;
     }
 }
+
+#[tokio::test]
+async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() {
+    let fixture = Installed::new_context(
+        Path::new(env!("CARGO_BIN_EXE_native-influxdb")),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../connectors/native-influxdb/simulate.py"),
+        &native_influxdb::DOCUMENTS,
+        native_influxdb::manifest,
+    );
+    kyubi_sql_sink::qualification::context(fixture).await;
+}

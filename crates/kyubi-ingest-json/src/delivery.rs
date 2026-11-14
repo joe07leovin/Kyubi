@@ -60,6 +60,7 @@ impl IngressSender {
                 ],
                 allow_loopback_http: true,
                 trust: TrustRoots::System,
+                read_body: None,
             },
             limits,
         )
@@ -71,10 +72,7 @@ impl IngressSender {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             transport,
-            plan: ReadPlan {
-                path,
-                query: Vec::new(),
-            },
+            plan: ReadPlan::get(path, Vec::new()),
             receipt_bytes: limits.response_bytes,
         })
     }

@@ -176,3 +176,26 @@ async fn unregistered_installed_package_delivery_contract() {
     first.host.validate().await.unwrap();
     conformance::contract(first, Installed::new(), Installed::new()).await;
 }
+
+#[tokio::test]
+async fn legacy_package_skips_only_context_and_preserves_the_host_position() {
+    let fixture = Installed::new();
+    let log = kyubi_core::testing::sample_log();
+    let evidence = kyubi_core::testing::context::evidence();
+    let mut session = fixture.host.open(&log).await.unwrap();
+    for chunk in evidence.chunks(fixture.policy.batch_records.get()) {
+        let through = session
+            .deliver(chunk.iter().map(kyubi_core::Envelope::to_bytes).collect())
+            .await
+            .unwrap();
+        assert_eq!(through, chunk.last().unwrap().id());
+    }
+    session.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn shared_context_scenario_leaves_an_undeclared_destination_alone() {
+    let fixture = Installed::new();
+    let evidence = conformance::context_contract(fixture.as_ref(), &fixture.policy).await;
+    assert_eq!(evidence.len(), 5);
+}

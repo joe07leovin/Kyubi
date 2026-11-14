@@ -13,6 +13,8 @@ pub struct Readable {
     pub device: Option<String>,
     /// Native point address.
     pub point: Option<String>,
+    /// Stable channel identity for context joins across source devices.
+    pub point_id: Option<String>,
     /// Payload encoding; interpretation is never guessed.
     pub value_type: Option<String>,
     /// Signed integer value.
@@ -39,6 +41,7 @@ impl Readable {
             observed_time_ms: None,
             device: None,
             point: None,
+            point_id: None,
             value_type: None,
             value_i64: None,
             value_u64: None,
@@ -53,6 +56,7 @@ impl Readable {
             r.observed_time_ms = Some(v.t_wall.get());
             r.device = Some(v.channel.device.to_string());
             r.point = Some(v.channel.address.to_string());
+            r.point_id = Some(v.channel.id().to_string());
             r.value_type = Some(v.channel.encoding.name().into());
             r.quality = v.source_quality.map(|q| q.class.code());
             r.native_status = v.source_quality.and_then(|q| q.native);

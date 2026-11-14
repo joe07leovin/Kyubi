@@ -67,6 +67,7 @@ async fn open(d: SetupDraft, purpose: SourcePurpose) -> (tempfile::TempDir, pack
     let reply = native
         .handle(
             SourceOperation::Open {
+                resume: None,
                 connection: "test".into(),
                 purpose,
                 settings: d,
@@ -380,6 +381,7 @@ async fn every_selected_channel_gap_drains_before_redundant_link_starts() {
         native
             .handle(
                 SourceOperation::Open {
+                    resume: None,
                     connection: "test".into(),
                     purpose: SourcePurpose::Collect,
                     settings: draft(&format!("{address},{}", live.address)),

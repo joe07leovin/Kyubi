@@ -54,6 +54,8 @@ pub mod configuration;
 pub mod connection_setup;
 pub mod context;
 pub mod context_audit;
+/// Confirmed temporal context evidence and projections.
+pub mod context_rows;
 pub mod discovery;
 mod encoding;
 pub mod envelope;
@@ -111,6 +113,8 @@ pub use time::{MonoNs, RunId, TimestampMs};
 pub mod runtime_config;
 
 pub mod source_lifecycle;
+/// Source replay boundaries and durable receipt port.
+pub mod source_position;
 
 pub mod operations;
 

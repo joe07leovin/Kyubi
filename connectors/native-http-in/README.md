@@ -3,7 +3,7 @@
 An installed, read-only source accepting JSON POSTs on `/push`. Setup declares a
 numeric `listen` address, a host-resolved `env:NAME` token reference, selected point
 names and RFC 6901 JSON pointers for `name`, `value`, `time` and `quality`. The
-listener, authentication, bounded gzip/plain body admission, queue and next-Read
+listener, authentication, bounded gzip/plain body admission, queue and sealed-through
 handoff are shared with the Telegraf source in `kyubi-push-source`; JSON pointer
 mapping stays in this package.
 
@@ -38,14 +38,13 @@ retry with the same bytes. Valid siblings of a partly refused request are handed
 to the host before the HTTP 400 with numbered errors. Nothing accepted is removed
 because an HTTP client cancels or a response frame cannot fit it.
 
-Delivery policy: **may repeat after a crash, never skips**. HTTP 204 waits for the
-host's next valid Read after the request's entire offered batch. It never means
-only "queued". StopIntake rejects new input and drains; Close/EOF cancels pending
-HTTP confirmation. The sender retains/retries unconfirmed records. SHA-256 of the
+Delivery policy: **may repeat after a crash, never skips**. HTTP 204 waits until
+the host reports every offered batch holding the request's records sealed in the
+log ("sealed through"). It never means only "queued" or "read". StopIntake
+rejects new input and drains; Close/EOF cancels pending HTTP confirmation. The sender retains/retries unconfirmed records. SHA-256 of the
 exact record supplies stable retry identity, and original bytes/time/quality are
-unchanged on repeat. Contract gap: the source contract has no "sealed through"
-acknowledgement. Next-Read handoff is the agreed interim policy, not proof of WAL
-sealing or exactly-once delivery. No engine or WAL guard changes are included.
+unchanged on repeat. A crash after the seal but before the 204 makes the sender
+repeat records already sealed: may repeat, never exactly once.
 
 The loopback smoke case needs no hand exports. Its fixture explicitly selects
 loopback-only unauthenticated operation; the independent native probe also
