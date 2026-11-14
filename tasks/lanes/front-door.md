@@ -53,3 +53,14 @@ the two crates. Say exactly which tests you could not run and why.
 ## Result
 (builder: commit per part; per "What breaks" line, what happens and the test that proves it;
 "assumed" is not accepted.)
+
+### Part 1 — contract
+Built the six capability traits plus separate engine-owned audit/progress ports.
+Look reuses Snapshot and Alarm; log replies preserve canonical envelope bytes.
+All calls carry Caller; every mutation has review/apply, and apply must atomically
+revalidate caller/group/version/expiry and existing approvals. Act accepts the
+existing validated CommandRequest and exposes no driver; review is not approval.
+Long reviews and applies return engine-owned handles. Errors are fixed enums.
+Three contract tests and the compile-fail capability-segregation test pass. The
+transport-independent conformance helpers are public for the later real-engine lane.
+No engine, host, log or existing caller was changed. No unrun part-1 checks.

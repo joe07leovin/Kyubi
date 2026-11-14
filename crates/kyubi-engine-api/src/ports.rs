@@ -1,0 +1,84 @@
+//! Capability segregation: possession of Look grants no mutation method.
+use crate::*;
+use async_trait::async_trait;
+use kyubi_core::command::CommandRequest;
+
+/// Observational engine access. It must not start workers, append records, resolve
+/// credentials, alter cursors or cancel jobs. Apply the supplied response budget.
+///
+/// ```compile_fail
+/// fn read_only(port: &dyn kyubi_engine_api::Look) {
+///     // This capability has no mutation method.
+///     port.apply();
+/// }
+/// ```
+#[async_trait]
+pub trait Look: Send + Sync {
+    /// Observe an existing engine view with the caller's identity.
+    async fn look(
+        &self,
+        caller: &Caller,
+        query: LookQuery,
+        budget: ReadBudget,
+    ) -> Result<LookReply, Error>;
+}
+macro_rules! change_port {
+    ($name:ident,$request:ty,$doc:literal $(,$view:ty)?) => {
+        #[doc=$doc]
+        #[async_trait]
+        pub trait $name: Send + Sync {
+            $(
+                /// Inspect only this group's public, credential-redacted resources.
+                async fn inspect(&self,caller:&Caller,resource:$view,budget:ReadBudget)->Result<Page<Artifact>,Error>;
+            )?
+
+            /// Review exact intent; engine owns caller/group binding, digest and expiry.
+            async fn review(&self, caller: &Caller, change: $request) -> Result<ReviewResult, Error>;
+            /// Atomically revalidate and consume the review and required approvals.
+            /// Unknown/foreign/expired digests must be refused without a change.
+            /// Work and its progress are owned by the engine before returning a handle.
+            async fn apply(&self, caller: &Caller, reviewed: Apply) -> Result<JobHandle, Error>;
+        }
+    };
+}
+change_port!(
+    Run,
+    RunChange,
+    "Runtime lifecycle changes, separate from every other group."
+);
+change_port!(
+    SetUp,
+    SetupChange,
+    "Connection, installation, settings and certificate proposals.",
+    SetupResource
+);
+change_port!(
+    Context,
+    ContextChange,
+    "Names, mapping and model proposals; no embedded vocabulary.",
+    ContextResource
+);
+change_port!(
+    Act,
+    CommandRequest,
+    "Commands only through the existing command coordinator/gateway. Review is NOT approval. Apply MUST verify the existing signed policy or independent signers, current state, expiry, limits and readback rules; uncertain commands are never resent. No native driver is exposed."
+);
+change_port!(
+    MoveData,
+    MoveChange,
+    "Reviewed export/import/verify jobs; existing logs stay engine-owned."
+);
+/// Shared progress belongs to the engine, not an HTTP connection/session.
+#[async_trait]
+pub trait Jobs: Send + Sync {
+    /// Enforce caller ownership; foreign handles return NotFound.
+    async fn progress(&self, caller: &Caller, job: &JobHandle) -> Result<Progress, Error>;
+}
+/// Immediate, bounded handoff to the engine's audit owner. No disk I/O or waiting
+/// may happen in this call. Refuse with AuditUnavailable if it cannot be accepted;
+/// the door then fails closed. Engine change implementations must seal accepted
+/// change audit/intent before acting. The engine never waits for the door.
+pub trait AuditSink: Send + Sync {
+    /// Hand off one token/body-free audit entry, without a door buffer.
+    fn record(&self, event: Audit) -> Result<(), Error>;
+}
