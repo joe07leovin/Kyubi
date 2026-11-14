@@ -94,9 +94,17 @@ Walk-throughs (scripted with Playwright on file://; 0 console errors, 0 page err
 3. Uploaded schema: at Schema, Upload a schema (card) · Upload a file · (optional: ISA-88, ISA-5.1,
    back to ISA-95; Add it on "Area") · Accept the comparison · Continue. Continue stays disabled
    until Accept; the step summary reads "Upload a schema · compared with ISA-95, accepted".
-4. PLC over a secured connection: at In, Line 1 PLC is selected · col-e-01 (Kyubi at the plant) ·
-   OPC UA · Browse · Create · (Save the file) · Yes, trust it · Test → "waiting for the device owner"
-   (blue, not an error; on the form and on the Line 1 PLC card) · Test again → "reading".
+4. PLC over a secured connection (REDO fix 6). At In, with Line 1 PLC selected:
+   col-e-01 · OPC UA · Create · (Save the file) · Yes, trust it · Test ·
+   The owner has accepted it, test again · Browse (optional) · Continue.
+   What a person sees at each moment they might stop and wonder:
+   - Arriving at In: step 1 "Kyubi at the plant" is marked; beside Continue, "Next: pick the plant computer Kyubi runs on".
+   - After col-e-01: step 1 ticks, step 2 "Sources" is marked; "Next: pick the adapter that reads Line 1 PLC".
+   - After OPC UA: the form opens with a Address and port ticked (filled from the device) and b "Kyubi's identity" marked; "Next: create Kyubi's identity for this source".
+   - After Create: b ticks and the page scrolls to c "The device's identity", marked, with the fingerprint and "Does this match …?"; "Next: say whether the fingerprint matches".
+   - After Yes, trust it: c ticks, d "Test" is marked; "Next: test Line 1 PLC".
+   - After Test: d shows "waiting for the device owner" (blue), the owner's three steps, and its own button "The owner has accepted it, test again"; "Next: Line 1 PLC's owner accepts Kyubi's identity, then test again".
+   - After the owner's button: d ticks with "reading · 15 points"; e "Choose points" is marked with Browse; Continue is enabled and no "Next:" line shows.
 5. Tags: at Tag names (after In's suggestion), Confirm all the sure ones (20) → "20 confirmed" in one
    action. Rename: ✎ on DB12.S102 · type "Capper C-102 · Speed" · Save (or click an offered name)
    → "✎ changed". Also scripted: sort by any column, open a row (sources, live value, Ask someone →
@@ -127,4 +135,65 @@ Questions:
    to. Add one (e.g. PostgreSQL, WANT 2a3a7) in a later pass?
 6. Pairing at the top of In: fine, or its own step?
 
+REDO fixes (Review below), only the In and Tag names steps of `kyubi-ui-v3.html` changed:
+1. In order: address and port, Kyubi's identity, the device's identity, Test, then Browse and choose points
+   (Test no longer needs Browse; until Browse, everything is read). 2. A "Next: …" line beside Continue, Next,
+   Test and Sign on every setup step whenever it is disabled. 3. Each source form is lettered small steps:
+   done ✓, current marked, later quiet; after Create the page lands on c, the device's identity (the brief's
+   b: the address became step a). 4. Waiting shows the owner's steps and a separate "The owner has accepted it,
+   test again". 5. In opens with step 1 "Kyubi at the plant"; sources are step 2 and stay quiet until it is picked.
+7. Tag names opens on All, doubtful rows on top; chips stay. 8. Why leads with what the source says: "tag name"
+   for OPC UA, else "program" and its comment; an opened row shows the live value beside "Used in the program"
+   (block, network and the program line). 9. When every tag of one machine is confirmed, "Patterns Kyubi sees"
+   lists `DBnn.GCxxx → <machine> · Good count · reading · N more tags`, with Show me the tags (filters) and Apply
+   the pattern (rows show "✓ by pattern", Why shows the pattern, undo stays); tags fitting none are counted.
+   10. Ask someone offers The machine builder, Maintenance, Engineering, The operator, then the answer and one
+   sentence of why. 11. Each S7 or Modbus source gets one line above the table: it carries no tag names; first
+   thing to try: point Kyubi at the PLC project.
+Checked with Playwright on file://, 0 console errors: both flows to "reading", the secured PLC above, a new
+Modbus source by the form, tags (Maintenance answer, 20 sure confirmed, a pattern shown and applied), Sign.
+Other pages and the Add a source / Add a destination forms render the same as v2. Clicks from New site to
+"reading" with every suggestion accepted: still 11 with Ask, 12 with the form.
+Choices: the mockup has two PLCs, so a pattern fits one more tag, not 62. Patterns key on the letters of the
+address and the kind (S is both Speed and State). Question: should a pattern also be offered for the doubtful
+rows it resolves (it is today), or only for rows Kyubi was sure of?
+
 ## Review
+Verdict: REDO, first look by the owner and the reviewer, 2026-11-13 (v3 at c1b28ea)
+Owner: on the In step, after picking an adapter and pressing Create, nothing moves on.
+Cause, read from the file: Create works, but Test stays disabled until Browse has been
+pressed further up, and Continue stays disabled until one source reads. Nothing on screen
+says so. Fixes, on `design/ui-onboarding`, changing only the In step of `kyubi-ui-v3.html`:
+1. Order follows what really happens. Address and port, then the secured connection (Kyubi's
+   identity, the device's identity), then Test, and only after it reads: Browse and choose
+   points. A person cannot list the points of a device that has not let them in yet.
+2. Never a dead button without its reason. Whenever Test, Continue or Next is disabled, one
+   plain line beside it says the single next thing needed, for example "Next: enter the
+   address" or "Next: say whether the fingerprint matches". Same rule on every setup step.
+3. One visible "you are here" inside the form: the current small step is marked, done ones
+   show a tick, later ones are quiet. After Create the eye must land on step b.
+4. Waiting is not a second press of the same button. After the first Test the form shows
+   "waiting for the device owner" with what the owner has to do, and a separate "The owner
+   has accepted it, test again".
+5. Picking the plant computer is the first thing on the step and reads as a step; today it is
+   easy to miss and silently blocks Continue.
+6. Result: list the exact clicks again for the secured PLC, and say in one sentence what a
+   person sees at each moment they might stop and wonder.
+Added 2026-11-13 night, from our OT engineer's answers (tag-names step only):
+7. The table opens on All, with the doubtful rows sorted to the top ("I would check all the
+   table"). The filter chips stay.
+8. "Why" leads with what the source itself says: the tag's own name where the protocol
+   carries one, then the PLC program's name and comment. The opened row shows the live value
+   beside the program block the tag is used in.
+9. Confirm by pattern. After the tags of one machine are confirmed, a panel above the table
+   says what pattern Kyubi sees and how many more tags it fits, for example
+   `DBnn.TTxxx → <machine> · temperature · reading · 62 tags`, one line per pattern, with
+   "Show me the tags" (filters the table to them) and "Apply the pattern". Tags that fit no
+   pattern are counted and stay in the table. Applying a pattern marks those rows confirmed
+   with the pattern as their reason, and each can still be changed.
+10. "Ask someone" offers four people: the machine builder, maintenance, engineering, the
+   operator; the answer is kept with who said it and one sentence of why.
+11. A source whose protocol carries no names (the mockup's Siemens and Modbus sources) says so
+   in one line above its table, with "point Kyubi at the PLC project" as the first thing to
+   try.
+

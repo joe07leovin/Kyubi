@@ -582,6 +582,11 @@ tr.sub>td{background:var(--panel);padding:8px 16px}
 .pts3 label .mute{margin-left:auto}
 .cs3{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line2)}
 .cs3:last-child{border-bottom:0} .cs3.off{opacity:.5}
+.cs3.cur{background:var(--blue-bg);border-radius:8px;padding:10px 8px;margin:0 -8px} .ins3>.cs3.cur{background:none;padding:10px 0;margin:0}
+.own3{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px}
+.nn3{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.pat3{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.liv3{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start} .blk3{font-size:12px;white-space:pre-wrap;word-break:break-all;color:var(--ink)}
 .fp3{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:13px;letter-spacing:.04em}
 .pair3{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .t3 tr.r3{cursor:pointer} .t3 tr.r3:hover>td,.t3 tr.r3.on>td{background:var(--panel)}
@@ -1322,7 +1327,7 @@ function pSetup(){
         <span style="flex:1;min-width:0"><b style="font-weight:500">${SECTNAME[k]}</b><div class="mute small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${done?secSummary(k):SECTSUB[k]}</div></span>
         ${done?`<button class="btn2 sm">Change</button>`:""}</div>
       ${active?`<div class="secb">${askBar(k)}${secBody(k)}
-        <div class="row"><span class="sp"></span>${i<secs.length-1?`<button class="btn" id="secNext" ${secDone(k)?"":"disabled"} onclick="W.i++;render()">Next: ${SECTNAME[secs[i+1]]}</button>`:`<span class="mute small" style="margin-right:8px">${allDone?"Signing starts reading and sending. Nothing writes to a PLC.":"Finish the steps above to sign."}</span><button class="btn dark" id="signGo" ${allDone?"":"disabled"} onclick="${W.mode==="site"?"signStart3()":"applyWizard()"}">${ic("lock",14)} Sign and apply</button>`}</div></div>`:""}</div>`;}).join("");
+        <div class="row"><span class="sp"></span>${i<secs.length-1?`${W.mode==="site"?why3(k,"secWhy"):""}<button class="btn" id="secNext" ${W.mode==="site"?`data-go="${k}"`:""} ${secDone(k)?"":"disabled"} onclick="W.i++;render()">Next: ${SECTNAME[secs[i+1]]}</button>`:`<span class="mute small" style="margin-right:8px">${allDone?"Signing starts reading and sending. Nothing writes to a PLC.":W.mode==="site"?signNext3():"Finish the steps above to sign."}</span><button class="btn dark" id="signGo" ${allDone?"":"disabled"} onclick="${W.mode==="site"?"signStart3()":"applyWizard()"}">${ic("lock",14)} Sign and apply</button>`}</div></div>`:""}</div>`;}).join("");
   const signRow = W.i>=secs.length||allDone&&W.i===secs.length-1 ? "" : "";
   return topBar()+head(title,`${W.i>=secs.length?"Everything is chosen.":`Step ${Math.min(W.i+1,secs.length)} of ${secs.length}`} You choose at every step${W.ask?"; Ask marks a suggestion":""}. Nothing connects until you sign.`,toggle)+
     `<div class="col" style="gap:10px">${blocks}</div>
@@ -1484,7 +1489,7 @@ function pOnboard(){
     h+=`<div class="am ${cur?"":"old"}" ${cur?'id="cur"':""}><span class="av">${ic("spark",14)}</span><div class="tx">${chatAsk(k)}${cur?`<div class="col" style="gap:10px;margin-top:12px">${chatUI(k)}</div>`:""}</div></div>`;
     W.log.filter(m=>m.k===k).forEach(m=>{ h+= m.who==="you"?`<div class="ym">${esc(m.t)}</div>`:`<div class="am ${cur?"":"old"}"><span class="av">${ic("spark",14)}</span><div class="tx">${m.t}</div></div>`; });
     if(i<W.ci&&k!=="review") h+=`<div class="ym">${chatYou(k)} <a onclick="W.ci=${i};render()">Change</a></div>`;
-    if(cur&&k!=="review") h+=`<div class="am"><span class="av" style="visibility:hidden"></span><div class="tx"><button class="btn" id="chatGo" ${chatDone(k)?"":"disabled"} onclick="chatNext()">Continue</button></div></div>`;
+    if(cur&&k!=="review") h+=`<div class="am"><span class="av" style="visibility:hidden"></span><div class="tx"><div class="row"><button class="btn" id="chatGo" data-go="${k}" ${chatDone(k)?"":"disabled"} onclick="chatNext()">Continue</button>${why3(k,"chatWhy")}</div></div></div>`;
   });
   if(W.done) h+=`<div class="am" id="cur"><span class="av">${ic("spark",14)}</span><div class="tx">All signed. ${W.doneHtml.replace(/<h2>.*?<\/h2>/,"")}<p class="mute small" style="margin-top:8px">From here, ask me on any tag, machine or destination; I suggest, you choose and sign.</p></div></div>`;
   const k=CHAT[W.ci];
@@ -2439,7 +2444,7 @@ const WHY3={
 /* ---------- 1 · Name ---------- */
 function name3UI(flow){
   const id=flow==="chat"?"siteNameIn":"siteNameF", go=flow==="chat"?"chatGo":"secNext";
-  return `<div class="row"><input type="text" id="${id}" value="${esc(W.c.siteName)}" placeholder="Site name, e.g. Cork packaging" style="flex:1 1 240px;max-width:420px" oninput="W.c.siteName=this.value;const n=document.getElementById('${go}');if(n)n.disabled=!chatDone('name')" onkeydown="if(event.key==='Enter'&&chatDone('name')){const n=document.getElementById('${go}');if(n)n.click()}"></div>`;
+  return `<div class="row"><input type="text" id="${id}" value="${esc(W.c.siteName)}" placeholder="Site name, e.g. Cork packaging" style="flex:1 1 240px;max-width:420px" oninput="W.c.siteName=this.value;nx3()" onkeydown="if(event.key==='Enter'&&chatDone('name')){const n=document.getElementById('${go}');if(n)n.click()}"></div>`;
 }
 
 /* ---------- 2 · Schema: structure in place; an upload is compared with a standard ---------- */
@@ -2512,7 +2517,6 @@ function pickIn3(key,ad){
   if(d) c.src[key]={inc:false,ad:null,tested:false};
   c.inf[key]=Object.assign(blankIn3(d,ad),{name:old.name}); render();
 }
-function inSet3(key,k,v){ W.c.inf[key][k]=v; }
 function allRows3(d){
   if(d._rows3) return d._rows3;
   const R=[];
@@ -2522,20 +2526,24 @@ function allRows3(d){
       const asset=`${T[0]}-${n}01`;
       TYPES[T].m.forEach((m,i)=>{ const key=`${d.id}:${col}:${i}`, ab=m[0].split(" ").map(w=>w[0]).join("").toUpperCase(), dz=DOUBT3[key];
         const pf=`${T}_${m[0].split(" ").filter(w=>w!=="setpoint").map(w=>w[0].toUpperCase()+w.slice(1)).join("")}_${/setpoint/i.test(m[0])?"Set":"Act"}`;
-        const name=dz?dz[1]:`${T} ${asset} · ${m[0]}`;
-        R.push({key,grp:`${T} ${asset}`,tag:`DB${10+ci*2}.${ab}${n}0${i+1}`,val:sampleVal(m,i),name,kind:/setpoint/i.test(m[0])?"setpoint":m[1]==="state"?"state":"reading",
+        const name=dz?dz[1]:`${T} ${asset} · ${m[0]}`, tag=`DB${10+ci*2}.${ab}${n}0${i+1}`;
+        const prog=(dz&&(dz[0].match(/project file: "([^"]+)"/)||[])[1])||pf, cm=dz&&dz[3]||"";
+        R.push({key,grp:`${T} ${asset}`,tag,val:sampleVal(m,i),name,kind:/setpoint/i.test(m[0])?"setpoint":m[1]==="state"?"state":"reading",
+          src:d.id,pf:prog,cm,rest:dz?dz[0].replace(/^project file: "[^"]+" · /,""):(i%2?"same as Site A":"same as Site A Line 2"),
+          blk:`FB${20+ci} "${T}_Control" · network ${i+1}`,line:`"${prog}" := ${tag};${cm?` // ${cm}`:""}`,
           why:dz?dz[0]:(i%2?"same as Site A":`project file: "${pf}" · same as Site A Line 2`),doubt:!!dz,
           alts:(dz?[dz[2]]:[]).concat(TYPES[T].m.filter(x=>x!==m).slice(0,2).map(x=>`${T} ${asset} · ${x[0]}`)),
           said:[["Project file · "+d.name+" program",`"${pf}"${dz&&dz[3]?` · comment “${dz[3]}”`:""}`],["Site A Line 2 · signed by r31",`same program; there it is ${T} ${T[0]}-201 · ${m[0]}`],["What Kyubi saw",`now ${sampleVal(m,i)} · changes every few seconds`]].concat(dz?[["Unsure",dz[0].split("· unsure: ")[1]||dz[0]]]:[])}); });
       ci++; });
-    if(d.id==="p1") R.push({key:"p1:u1",grp:"Not recognised",tag:"DB30.TT1",val:"212.4",name:"",kind:"reading",why:"no file mentions it · slow, between 180 and 230",doubt:false,alts:["Induction sealer IS-101 · Head temperature"],said:[["Project file · Line 1 PLC program","no comment on DB30"],["What Kyubi saw","between 180 and 230, changes slowly"]]},
-      {key:"p1:u2",grp:"Not recognised",tag:"DB30.ALM",val:"Off",name:"",kind:"alarm",why:"no file mentions it · on and off a few times a shift",doubt:false,alts:["Induction sealer IS-101 · Foil alarm"],said:[["Project file · Line 1 PLC program","no comment on DB30"],["What Kyubi saw","on and off a few times a shift"]]});
+    if(d.id==="p1") R.push({key:"p1:u1",src:d.id,grp:"Not recognised",tag:"DB30.TT1",val:"212.4",name:"",kind:"reading",why:"no file mentions it · slow, between 180 and 230",doubt:false,alts:["Induction sealer IS-101 · Head temperature"],said:[["Project file · Line 1 PLC program","no comment on DB30"],["What Kyubi saw","between 180 and 230, changes slowly"]]},
+      {key:"p1:u2",src:d.id,grp:"Not recognised",tag:"DB30.ALM",val:"Off",name:"",kind:"alarm",why:"no file mentions it · on and off a few times a shift",doubt:false,alts:["Induction sealer IS-101 · Foil alarm"],said:[["Project file · Line 1 PLC program","no comment on DB30"],["What Kyubi saw","on and off a few times a shift"]]});
   } else {
     const k=KIND3(d.ad3);
-    if(k==="plc") ["DB1.W0","DB1.W2","DB2.X0","DB2.X1"].forEach((t,i)=>R.push({key:`${d.id}:${i}`,grp:"Data blocks",tag:t,val:i<2?`${(12.5+i*3).toFixed(1)}`:"On",name:"",kind:i<2?"reading":"state",why:"no project file for this PLC yet",doubt:false,alts:[],said:[["Project file","none found yet"],["What Kyubi saw",i<2?"changes every second":"switches now and then"]]}));
-    if(k==="push") [["energy_kwh","Energy","1,204.6 kWh",0],["air_flow","Compressed air flow","38.2 m³/h",1],["room_t","","21.4 °C",2]].forEach(([t,nm,v,i])=>R.push({key:`${d.id}:${i}`,grp:"Series",tag:t,val:v,name:nm?`${d.name} · ${nm}`:"",kind:"reading",
+    if(k==="plc") ["DB1.W0","DB1.W2","DB2.X0","DB2.X1"].forEach((t,i)=>R.push({key:`${d.id}:${i}`,src:d.id,grp:"Data blocks",tag:t,
+      pf:["Motor_Speed","Motor_Current","Motor_Run","Motor_Fault"][i],cm:["speed act.","current","running","fault"][i],rest:"",blk:`OB1 "Main" · network ${i+1}`,line:`"${["Motor_Speed","Motor_Current","Motor_Run","Motor_Fault"][i]}" := ${t};`,val:i<2?`${(12.5+i*3).toFixed(1)}`:"On",name:"",kind:i<2?"reading":"state",why:"no project file for this PLC yet",doubt:false,alts:[],said:[["Project file","none found yet"],["What Kyubi saw",i<2?"changes every second":"switches now and then"]]}));
+    if(k==="push") [["energy_kwh","Energy","1,204.6 kWh",0],["air_flow","Compressed air flow","38.2 m³/h",1],["room_t","","21.4 °C",2]].forEach(([t,nm,v,i])=>R.push({key:`${d.id}:${i}`,src:d.id,grp:"Series",tag:t,val:v,name:nm?`${d.name} · ${nm}`:"",kind:"reading",
       why:i===0?"series name and unit say energy":i===1?"unit says flow · unsure: which compressor":"no series description",doubt:i===1,alts:[],said:[["What the sender says",`series ${t}`],["What Kyubi saw",`now ${v}`]]}));
-    if(k==="biz") ((PROF3[d.ad3]||PROF3.http)[1]).forEach((rec,i)=>R.push({key:`${d.id}:${i}`,grp:"Records",tag:rec.toLowerCase(),val:`${140-i*37} records`,name:`${d.name} · ${rec}`,kind:"reading",why:`from its profile: ${(PROF3[d.ad3]||PROF3.http)[0]}`,doubt:false,alts:[],said:[["Profile",(PROF3[d.ad3]||PROF3.http)[0]]]}));
+    if(k==="biz") ((PROF3[d.ad3]||PROF3.http)[1]).forEach((rec,i)=>R.push({key:`${d.id}:${i}`,src:d.id,grp:"Records",tag:rec.toLowerCase(),val:`${140-i*37} records`,name:`${d.name} · ${rec}`,kind:"reading",why:`from its profile: ${(PROF3[d.ad3]||PROF3.http)[0]}`,doubt:false,alts:[],said:[["Profile",(PROF3[d.ad3]||PROF3.http)[0]]]}));
   }
   d._rows3=R; return R;
 }
@@ -2549,26 +2557,71 @@ const DOUBT3={
 };
 function tagRows3(d){ const f=(W.c.inf||{})[d.id]||{}, off=f.off||{}; return allRows3(d).filter(r=>!off[r.grp]); }
 function groups3(d){ const g={}; allRows3(d).forEach(r=>{ g[r.grp]=(g[r.grp]||0)+1; }); return Object.entries(g); }
+/* What Test needs: the address (or token, or endpoint and login) and, when secured, both identities.
+   Browsing comes after a test reads: a device lists its points only once it has let Kyubi in. */
 function ready3(key){
   const f=W.c.inf[key]; if(!f) return false; const k=KIND3(f.ad);
   if(key==="new"&&!(f.name||"").trim()) return false;
-  if(k==="plc") return !!(f.addr.trim()&&f.port.trim()&&(key==="new"||(f.browsed&&groups3(disc().find(d=>d.id===key)).some(([g])=>!f.off[g]))));
+  if(k==="plc") return !!(f.addr.trim()&&f.port.trim());
   if(k==="push") return !!f.token.trim();
   return !!(f.ep.trim()&&f.login.trim());
 }
+/* The single next thing before Test can run; "" when it can. */
+function testNext3(key){
+  const f=(W.c.inf||{})[key]; if(!f||!f.ad) return "pick the adapter that reads it";
+  const k=KIND3(f.ad);
+  if(key==="new"&&!(f.name||"").trim()) return "name the source";
+  if(k==="plc"){ if(!f.addr.trim()) return "enter the address"; if(!f.port.trim()) return "enter the port"; }
+  if(k==="push"&&!f.token.trim()) return "say where the token is kept";
+  if(k==="biz"){ if(!f.ep.trim()) return "enter the endpoint address"; if(!f.login.trim()) return "say where the login is kept"; }
+  if(SECURE3(f.ad)){ const ce=f.cert;
+    if(!ce.made) return "create Kyubi's identity for this source";
+    if(ce.trust==="no") return "get the device's identity again from its owner";
+    if(ce.trust!=="yes") return "say whether the fingerprint matches"; }
+  return "";
+}
+function testable3(key){ return ready3(key)&&!testNext3(key); }
+/* The single next thing before a setup step can go on; "" when it can. */
+function stepNext3(k){
+  const c=W.c;
+  if(k==="name") return c.siteName.trim()?"":"type the site's name";
+  if(k==="schema") return !c.schema?"pick a schema":c.schema==="file"&&!c.schemaOk?"accept the comparison with the standard":"";
+  if(k==="in"){
+    if(!c.rt) return "pick the plant computer Kyubi runs on";
+    if(included().length) return "";
+    const key=c.dsel==="new"?"new":c.dsel, d=disc().find(x=>x.id===key), f=(c.inf||{})[key], nm=d?d.name:((f&&f.name||"").trim()||"the new source");
+    if(!f||!f.ad) return key==="new"&&!(f&&(f.name||"").trim())?"name the new source and pick its adapter":`pick the adapter that reads ${nm}`;
+    if(f.test==="waiting") return `${nm}'s owner accepts Kyubi's identity, then test again`;
+    return testNext3(key)||`test ${nm}`;
+  }
+  return "";
+}
+function signNext3(){ const k=CHAT.slice(0,-1).find(x=>stepNext3(x)); return k?`Next: ${CHATNAME[k]}, ${stepNext3(k)}`:""; }
+const why3 = (k,id) => { const t=W.mode==="site"?stepNext3(k):""; return `<span class="mute small" data-nx="${k}" id="${id}">${t?"Next: "+t:""}</span>`; };
+/* Refresh buttons and "Next:" lines while typing, without a re-render. */
+function nx3(){
+  document.querySelectorAll("[data-nx]").forEach(e=>{ const t=stepNext3(e.dataset.nx); e.textContent=t?"Next: "+t:""; });
+  document.querySelectorAll("[data-go]").forEach(b=>{ b.disabled=!!stepNext3(b.dataset.go); });
+}
+function inSet3(key,k,v){
+  const before=testNext3(key); W.c.inf[key][k]=v;
+  if(testNext3(key)!==before){ const id=`f3_${key}_${k}`; render(); const e=document.getElementById(id); if(e){ e.focus(); const n=e.value.length; e.setSelectionRange(n,n); } }
+  else nx3();
+}
+/* Bring the form's current small step into view: after Create the eye lands on the device's identity. */
+function jump3(key){ setTimeout(()=>{ const e=document.querySelector(`#frm3_${key} .cs3.cur`); if(e) e.scrollIntoView({block:"center",behavior:"smooth"}); },0); }
 function test3(key){
-  const c=W.c, f=c.inf[key]; if(!ready3(key)) return;
-  if(SECURE3(f.ad)&&!(f.cert.made&&f.cert.trust==="yes")) return;
+  const c=W.c, f=c.inf[key]; if(!testable3(key)) return;
   let d=disc().find(x=>x.id===key);
   if(SECURE3(f.ad)&&!f.tries){ f.tries=1; f.test="waiting";
-    if(W.log) W.log.push({k:"in",who:"ask",t:`${d?d.name:esc(f.name)} answered, but its owner has not accepted Kyubi's identity yet. That is a normal wait, not an error.`}); render(); return; }
+    if(W.log) W.log.push({k:"in",who:"ask",t:`${d?d.name:esc(f.name)} answered, but its owner has not accepted Kyubi's identity yet. That is a normal wait, not an error.`}); render(); jump3(key); return; }
   if(key==="new"){ const ad=f.ad, T=SYS_TYPES.find(t=>t.id===typeForAd(ad,f.name))||SYS_TYPES[4], id="m"+(NEXTID++);
     d={id,name:f.name.trim(),addr:KIND3(ad)==="biz"?f.ep.trim():KIND3(ad)==="push"?"pushes to Kyubi":f.addr.trim(),seen:"Added by r31",options:[ad],suggest:null,why:"",cells:{...T.cells},unnamed:T.unnamed,proposed:T.proposed,ic:AD(ad).ic,manual:true,ad3:ad};
     disc().push(d); c.inf[id]=f; delete c.inf.new; c.dsel=id; key=id; }
   const a=AD(f.ad); if(a.status!=="Installed"){ a.status="Installed"; HISTORY.unshift(["Now","r31","Installed",`Adapter package ${a.name} ${a.ver} (digest checked, code trusted)`,"All"]); }
   c.src[key]={inc:true,ad:f.ad,tested:true}; f.test="reading"; f.tries=(f.tries||0)+1;
   if(W.log) W.log.push({k:"in",who:"ask",t:`${d.name} is <b>reading</b> through ${a.name}: ${tagRows3(d).length} ${KIND3(f.ad)==="biz"?"kinds of records":"points"}, nothing written.`});
-  render();
+  render(); jump3(key);
 }
 function useIn3(){
   const c=W.c, rt=freeRt()[0]; c.inf=c.inf||{}; if(!c.rt&&rt) c.rt=rt.id; c.rtOpen=false;
@@ -2577,12 +2630,17 @@ function useIn3(){
   if(W.log) W.log.push({k:"in",who:"ask",t:`Done: Kyubi on <b>${c.rt}</b> is reading ${included().map(d=>d.name).join(" and ")} through my suggested adapters. Nothing was written.`});
   render();
 }
+/* One small step of a form: done ones show a tick, the current one is marked, later ones are quiet. */
+function sstep3(mark,title,state,body,quiet){
+  return `<div class="cs3 ${state==="later"?"off":""} ${state==="now"?"cur":""}"><span class="sn ${state==="done"?"done":state==="now"?"now":""}">${state==="done"?"✓":mark}</span><div class="col" style="gap:4px"><b style="font-weight:500">${title}</b>${state==="later"?`<span class="mute small">${quiet||""}</span>`:body}</div></div>`;
+}
+function steps3(list){ let seen=false; return list.map((s,i)=>{ const st=s.done&&!seen?"done":seen?"later":"now"; if(st!=="done") seen=true; return sstep3("abcdefg"[i],s.t,st,s.b,s.q); }).join(""); }
 function pair3(){
   const c=W.c, ask=ASK();
   if(c.rt&&!c.rtOpen){ const r=RUNTIMES.find(x=>x.id===c.rt);
-    return `<div class="row pair3"><span class="mute">${ic("runtime",16)}</span><span class="lbl">Kyubi at the plant</span><b style="font-weight:500">${c.rt==="install"?"Another plant computer":c.rt}</b><span class="mute small">${r?`${r.os} · ${r.ip||""}`:"waiting to pair"}</span><span class="sp"></span><a class="small" onclick="W.c.rtOpen=true;render()">Change</a></div>
+    return `<div class="row pair3"><span class="mute">${ic("runtime",16)}</span><b style="font-weight:500">${c.rt==="install"?"Another plant computer":c.rt}</b><span class="mute small">${r?`${r.os} · ${r.ip||""}`:"waiting to pair"}</span><span class="sp"></span><a class="small" onclick="W.c.rtOpen=true;render()">Change</a></div>
       ${c.rt==="install"?`<pre class="mono">kyubi install --site ${W.site} --pair-code 7Q4-KX2</pre><p class="mute small">Run this on the plant computer. It appears here when it's online.</p>`:""}`; }
-  return `<span class="lbl">Kyubi at the plant</span><p class="mute small">Kyubi runs on a computer on the plant network, next to the PLCs.</p>
+  return `<p class="mute small">Kyubi runs on a computer on the plant network, next to the PLCs. Pick it first: it is the one that reads the sources below.</p>
     <div class="mcg">${freeRt().map(r=>mc(c.rt===r.id,`W.c.rt='${r.id}';W.c.rtOpen=false;render()`,r.id,`${r.os} · ${r.ip||""} · online, not in a site yet`,"runtime",ask)).join("")}${mc(c.rt==="install",`W.c.rt='install';W.c.rtOpen=false;render()`,"Another plant computer","Install Kyubi there; it appears here when online","plus",false)}</div>`;
 }
 function srcCard3(d){
@@ -2595,73 +2653,99 @@ function libCard3(a,o){
   return `<button class="lib ${o.sel?"on":""} ${o.dim?"dim":""}" ${o.dim?`disabled title="Cannot read this device"`:`onclick="${o.on}"`}><span class="lic">${ic(LIBIC[a.id]||a.ic,20)}</span>
     <span class="lb"><b>${a.name}</b><span class="ld">${a.for}</span><span class="lm">${st}</span></span>${o.fit?`<span class="lbs"><span class="sg">✦ best fit</span></span>`:""}</button>`;
 }
-const fld3 = (key,k,label,v,ph,cls) => `<label class="fd3 ${cls||""}"><span class="lbl">${label}</span><input type="text" id="f3_${key}_${k}" value="${esc(v||"")}" placeholder="${ph||""}" oninput="inSet3('${key}','${k}',this.value);const t=document.getElementById('t3_${key}');if(t)t.disabled=!testable3('${key}')"></label>`;
-function testable3(key){ const f=W.c.inf[key]; return ready3(key)&&(!SECURE3(f.ad)||(f.cert.made&&f.cert.trust==="yes")); }
+const fld3 = (key,k,label,v,ph,cls) => `<label class="fd3 ${cls||""}"><span class="lbl">${label}</span><input type="text" id="f3_${key}_${k}" value="${esc(v||"")}" placeholder="${ph||""}" oninput="inSet3('${key}','${k}',this.value)"></label>`;
 function inForm3(key,d){
-  const c=W.c, f=c.inf[key], a=AD(f.ad), k=KIND3(f.ad), nm=d?d.name:(esc(f.name)||"this source");
+  const c=W.c, f=c.inf[key], a=AD(f.ad), k=KIND3(f.ad), nm=d?d.name:(esc(f.name)||"this source"), ce=f.cert, S=[];
   const more=MORE3[k==="plc"?f.ad:k]||[];
-  let h=`<div class="frm3"><div class="row"><span class="mute">${ic(LIBIC[a.id]||a.ic,16)}</span><b style="font-weight:500">${a.name}</b><span class="mute small">${a.for}</span></div>`;
-  if(k==="plc"){
-    h+=`<div class="fg3">${fld3(key,"addr","Address",f.addr,"e.g. 10.30.2.5")}${fld3(key,"port","Port",f.port,"",'sm')}</div>`;
-  }
-  if(k==="push"){
-    const rt=RUNTIMES.find(r=>r.id===c.rt)||freeRt()[0];
-    h+=`<div class="col" style="gap:4px"><span class="lbl">Kyubi listens on</span><span>${rt&&rt.ip?rt.ip:"the plant computer"} · port ${f.ad==="telegraf"?"8186":"8080"}</span><span class="mute small">Point ${f.ad==="telegraf"?"the Telegraf agents":"the sending system"} at this address.</span></div>
+  const moreH=`<div><a class="small" onclick="W.c.inf['${key}'].more=!W.c.inf['${key}'].more;render()">${f.more?"Less":"More"}</a>${f.more?`<div class="fg3" style="margin-top:8px">${more.map(([l,v])=>`<label class="fd3 sm"><span class="lbl">${l}</span><input type="text" value="${v}"></label>`).join("")}</div>`:""}</div>`;
+  const named=key!=="new"||!!(f.name||"").trim();
+  if(k==="plc") S.push({t:"Address and port",done:named&&!!(f.addr.trim()&&f.port.trim()),b:`<div class="fg3">${fld3(key,"addr","Address",f.addr,"e.g. 10.30.2.5")}${fld3(key,"port","Port",f.port,"",'sm')}</div>${moreH}`});
+  if(k==="push"){ const rt=RUNTIMES.find(r=>r.id===c.rt)||freeRt()[0];
+    S.push({t:"Where Kyubi listens, and the token",done:named&&!!f.token.trim(),b:`<span class="small">${rt&&rt.ip?rt.ip:"the plant computer"} · port ${f.ad==="telegraf"?"8186":"8080"}</span><span class="mute small">Point ${f.ad==="telegraf"?"the Telegraf agents":"the sending system"} at this address.</span>
       <div class="fg3">${fld3(key,"token","Token kept in",f.token,"e.g. plant vault, entry telegraf-line-1")}</div>
       <div class="col" style="gap:6px"><span class="lbl">Series to keep</span><div class="chips">${[["energy","Energy meters"],["air","Compressed air"],["room","Room climate"]].map(([s,t])=>`<button class="chip ${f.series[s]===false?"":"on"}" onclick="W.c.inf['${key}'].series['${s}']=W.c.inf['${key}'].series['${s}']===false;render()">${t}</button>`).join("")}</div></div>
-      <div class="row"><span class="lbl">Expect data</span>${["every 10 s","every minute","every 5 minutes"].map(e=>`<button class="seg ${f.every===e?"on":""}" onclick="W.c.inf['${key}'].every='${e}';render()">${e}</button>`).join("")}</div>`;
-  }
-  if(k==="biz"){
-    const pr=PROF3[f.ad]||PROF3.http;
-    h+=`<div class="fg3">${fld3(key,"ep","Endpoint address",f.ep,"e.g. https://cmms-host/api")}${fld3(key,"login","Login kept in",f.login,"e.g. company vault, entry cmms-reader")}</div>
-      <div class="col" style="gap:4px"><span class="lbl">Records, from its profile</span><span>${pr[1].join(" · ")}</span><span class="mute small">Profile ${pr[0]}. Kyubi reads these; you change them under In, not here.</span></div>`;
-  }
-  h+=`<div><a class="small" onclick="W.c.inf['${key}'].more=!W.c.inf['${key}'].more;render()">${f.more?"Less":"More"}</a>${f.more?`<div class="fg3" style="margin-top:8px">${more.map(([l,v])=>`<label class="fd3 sm"><span class="lbl">${l}</span><input type="text" value="${v}"></label>`).join("")}</div>`:""}</div>`;
-  if(k==="plc"&&d){
-    h+=f.browsed?`<div class="col" style="gap:4px"><span class="lbl">Points to read</span><div class="pts3">${groups3(d).map(([g,n])=>`<label><input type="checkbox" ${f.off[g]?"":"checked"} onchange="W.c.inf['${key}'].off['${g}']=!this.checked;render()"><span>${g}</span><span class="mute small">${n} point${n===1?"":"s"}</span></label>`).join("")}</div></div>`
-      :`<div class="row"><button class="btn2 sm" ${f.addr&&f.port?"":"disabled"} onclick="W.c.inf['${key}'].browsed=true;render()">Browse</button><span class="mute small">Lists the points on ${nm} so you choose what to read. Reads only.</span></div>`;
-  }
-  const status=f.test==="reading"?`<span class="pill ok">reading</span><span class="mute small">${d?tagRows3(d).length:0} ${k==="biz"?"kinds of records":"points"} · nothing written</span>`
-    :f.test==="waiting"?`<span class="pill blue">waiting for the device owner</span><span class="mute small">${nm} has not accepted Kyubi's identity yet. This is not an error; test again once the owner has accepted it.</span>`:"";
-  const testBtn=`<button class="btn sm" id="t3_${key}" ${testable3(key)?"":"disabled"} onclick="test3('${key}')">${f.test==="waiting"?"Test again":"Test"}</button>`;
+      <div class="row"><span class="lbl">Expect data</span>${["every 10 s","every minute","every 5 minutes"].map(e=>`<button class="seg ${f.every===e?"on":""}" onclick="W.c.inf['${key}'].every='${e}';render()">${e}</button>`).join("")}</div>${moreH}`}); }
+  if(k==="biz"){ const pr=PROF3[f.ad]||PROF3.http;
+    S.push({t:"Endpoint and login",done:named&&!!(f.ep.trim()&&f.login.trim()),b:`<div class="fg3">${fld3(key,"ep","Endpoint address",f.ep,"e.g. https://cmms-host/api")}${fld3(key,"login","Login kept in",f.login,"e.g. company vault, entry cmms-reader")}</div>
+      <div class="col" style="gap:4px"><span class="lbl">Records, from its profile</span><span>${pr[1].join(" · ")}</span><span class="mute small">Profile ${pr[0]}. Kyubi reads these; you change them under In, not here.</span></div>${moreH}`}); }
   if(SECURE3(f.ad)){
-    const ce=f.cert;
-    h+=`<div class="col" style="gap:0"><span class="lbl">Secured connection</span>
-      <div class="cs3"><span class="sn ${ce.made?"done":"now"}">${ce.made?"✓":"a"}</span><div class="col" style="gap:4px"><b style="font-weight:500">Kyubi's identity for this source</b>
-        ${ce.made?`<span class="small">Give this file to whoever runs the device; they must accept it there.</span><div class="row"><button class="btn2 sm" onclick="W.c.inf['${key}'].cert.saved=true;render()">${ce.saved?"Saved":"Save the file"}</button></div>`:`<div class="row"><button class="btn2 sm" onclick="W.c.inf['${key}'].cert.made=true;render()">Create</button></div>`}</div></div>
-      <div class="cs3 ${ce.made?"":"off"}"><span class="sn ${ce.trust==="yes"?"done":ce.made?"now":""}">${ce.trust==="yes"?"✓":"b"}</span><div class="col" style="gap:4px"><b style="font-weight:500">The device's identity</b>
-        ${ce.made?`<span class="small">${nm} shows this fingerprint: <span class="fp3">${FP3}</span></span>
-          ${ce.trust==="yes"?`<span class="small okt">Trusted</span>`:ce.trust==="no"?`<span class="small">Not trusted, so Kyubi will not connect. Ask the device owner for its identity again.</span><div class="row"><button class="btn2 sm" onclick="W.c.inf['${key}'].cert.trust=null;render()">Check again</button></div>`
-          :`<span class="small">Does this match what the device owner gave you?</span><div class="row"><button class="btn2 sm" onclick="W.c.inf['${key}'].cert.trust='yes';render()">Yes, trust it</button><button class="btn2 sm" onclick="W.c.inf['${key}'].cert.trust='no';render()">No</button></div>`}`:`<span class="mute small">After step a.</span>`}</div></div>
-      <div class="cs3 ${ce.trust==="yes"?"":"off"}"><span class="sn ${f.test==="reading"?"done":ce.trust==="yes"?"now":""}">${f.test==="reading"?"✓":"c"}</span><div class="col" style="gap:4px"><b style="font-weight:500">Test</b><span class="mute small">Reads a sample. Never writes.</span>
-        <div class="row">${f.test==="reading"?"":testBtn}${status}</div></div></div></div>`;
-  } else {
-    h+=`<div class="row">${f.test==="reading"?"":testBtn}${status}${f.test==="reading"?"":`<span class="mute small">Reads a sample. Never writes.</span>`}</div>`;
+    S.push({t:"Kyubi's identity for this source",done:!!ce.made,q:"After the address.",
+      b:ce.made?`<span class="small">Give this file to whoever runs the device; they must accept it there.</span><div class="row"><button class="btn2 sm" onclick="W.c.inf['${key}'].cert.saved=true;render()">${ce.saved?"Saved":"Save the file"}</button></div>`
+        :`<span class="small">Give this file to whoever runs the device; they must accept it there.</span><div class="row"><button class="btn sm" onclick="W.c.inf['${key}'].cert.made=true;render();jump3('${key}')">Create</button></div>`});
+    S.push({t:"The device's identity",done:ce.trust==="yes",q:"After Kyubi's identity is created.",
+      b:`<span class="small">${nm} shows this fingerprint: <span class="fp3">${FP3}</span></span>
+        ${ce.trust==="yes"?`<span class="small okt">Trusted</span>`:ce.trust==="no"?`<span class="small">Not trusted, so Kyubi will not connect. Ask the device owner for its identity again.</span><div class="row"><button class="btn2 sm" onclick="W.c.inf['${key}'].cert.trust=null;render()">Check again</button></div>`
+        :`<span class="small">Does this match what the device owner gave you?</span><div class="row"><button class="btn sm" onclick="W.c.inf['${key}'].cert.trust='yes';render();jump3('${key}')">Yes, trust it</button><button class="btn2 sm" onclick="W.c.inf['${key}'].cert.trust='no';render()">No</button></div>`}`});
   }
-  return h+`</div>`;
+  const owner=`<ol class="small own3"><li>Take the file you saved in step b, Kyubi's identity for this source.</li><li>On ${nm}, open the list of certificates it has not trusted yet and find “Kyubi · Site ${W.site}”.</li><li>Move it to trusted. Nothing else on the device changes.</li></ol>`;
+  S.push({t:"Test",done:f.test==="reading",q:SECURE3(f.ad)?"After both identities.":"After the fields above.",
+    b:f.test==="reading"?`<div class="row"><span class="pill ok">reading</span><span class="mute small">${d?tagRows3(d).length:0} ${k==="biz"?"kinds of records":"points"} · nothing written</span></div>`
+      :f.test==="waiting"?`<div class="row"><span class="pill blue">waiting for the device owner</span></div><span class="small">${nm} answered, but has not accepted Kyubi's identity yet. This is a normal wait, not an error. What its owner does:</span>${owner}
+        <div class="row"><button class="btn sm" id="t3_${key}" onclick="test3('${key}')">The owner has accepted it, test again</button></div>`
+      :`<span class="mute small">Reads a sample. Never writes.</span><div class="row"><button class="btn sm" id="t3_${key}" ${testable3(key)?"":"disabled"} onclick="test3('${key}')">Test</button><span class="mute small">${testable3(key)?"":"Next: "+testNext3(key)}</span></div>`});
+  if(k==="plc"&&d) S.push({t:"Choose points",done:!!f.browsed,q:"After the test reads: a device lists its points only once it has let Kyubi in.",
+    b:f.browsed?`<div class="pts3">${groups3(d).map(([g,n])=>`<label><input type="checkbox" ${f.off[g]?"":"checked"} onchange="W.c.inf['${key}'].off['${g}']=!this.checked;render()"><span>${g}</span><span class="mute small">${n} point${n===1?"":"s"}</span></label>`).join("")}</div>`
+      :`<div class="row"><button class="btn2 sm" onclick="W.c.inf['${key}'].browsed=true;render()">Browse</button><span class="mute small">Lists the points on ${nm} so you choose what to read. Everything is read until you choose.</span></div>`});
+  return `<div class="frm3" id="frm3_${key}"><div class="row"><span class="mute">${ic(LIBIC[a.id]||a.ic,16)}</span><b style="font-weight:500">${a.name}</b><span class="mute small">${a.for}</span></div>${steps3(S)}</div>`;
 }
 function in3UI(){
   const c=W.c, all=disc(); c.inf=c.inf||{};
   if(c.dsel===undefined||(c.dsel!=="new"&&!all.find(d=>d.id===c.dsel))){ const f=all.find(d=>!(c.src[d.id]||{}).tested); c.dsel=f?f.id:"new"; }
   const isNew=c.dsel==="new", d=all.find(x=>x.id===c.dsel), key=isNew?"new":d.id, f=c.inf[key]||{}, ask=ASK();
-  const head=isNew?`<div class="row"><span class="lbl">New source</span><input id="f3_new_name" type="text" placeholder="Name, e.g. Site historian" value="${esc(f.name||"")}" oninput="W.c.inf.new=Object.assign(W.c.inf.new||{},{name:this.value});const t=document.getElementById('t3_new');if(t)t.disabled=!testable3('new')" style="flex:1 1 200px;max-width:360px"><span class="mute small">then pick the adapter that reads it</span></div>`
+  const head=isNew?`<div class="row"><span class="lbl">New source</span><input id="f3_new_name" type="text" placeholder="Name, e.g. Site historian" value="${esc(f.name||"")}" oninput="W.c.inf.new=Object.assign(W.c.inf.new||{},{name:this.value});if(W.c.inf.new.ad)inSet3('new','name',this.value);else nx3()" style="flex:1 1 200px;max-width:360px"><span class="mute small">then pick the adapter that reads it</span></div>`
     :`<div class="row"><span class="lbl">Read ${d.name} with</span>${ask&&d.why?`<span class="mute small">✦ ${d.why}</span>`:""}</div>`;
-  const lib=INGRESS.concat(PUSH_IN).map(a=>libCard3(a,{sel:f.ad===a.id,dim:d&&!d.manual&&!d.options.includes(a.id),fit:ask&&d&&d.suggest===a.id,on:`pickIn3('${key}','${a.id}')`})).join("")
+  const lib=INGRESS.concat(PUSH_IN).map(a=>libCard3(a,{sel:f.ad===a.id,dim:d&&!d.manual&&!d.options.includes(a.id),fit:ask&&d&&d.suggest===a.id,on:`pickIn3('${key}','${a.id}');jump3('${key}')`})).join("")
     +`<button class="lib dash" onclick="S.setTab='adapters';go('settings')"><span class="lic">${ic("plus",18)}</span><span class="lb"><b>More adapters</b><span class="ld">Browse and install packages</span></span></button>`;
-  return pair3()+`<span class="lbl">Sources</span><div class="libg">${all.map(srcCard3).join("")}<button class="lib dev dash ${isNew?"on":""}" onclick="W.c.dsel='new';render()"><span class="lic">${ic("plus",18)}</span><span class="lb"><b>New source</b><span class="ld">Historian, CMMS, ERP, another PLC, pushed data</span></span></button></div>
-    <div class="libbox">${head}<div class="libg">${lib}</div>${f.ad?inForm3(key,d):""}</div>`;
+  const reading=included().length;
+  return `<div class="col ins3">`+sstep3(1,"Kyubi at the plant",c.rt&&!c.rtOpen?"done":"now",pair3())
+    +sstep3(2,"Sources, and the adapter for each",reading?"done":c.rt&&!c.rtOpen?"now":"later",`<div class="libg">${all.map(srcCard3).join("")}<button class="lib dev dash ${isNew?"on":""}" onclick="W.c.dsel='new';render()"><span class="lic">${ic("plus",18)}</span><span class="lb"><b>New source</b><span class="ld">Historian, CMMS, ERP, another PLC, pushed data</span></span></button></div>
+    <div class="libbox">${head}<div class="libg">${lib}</div>${f.ad?inForm3(key,d):""}</div>`,"After the plant computer: Kyubi there is what reads them.")+`</div>`;
 }
 
-/* ---------- 4 · Tag names: one table, doubtful first ---------- */
+/* ---------- 4 · Tag names: one table, opening on All with the doubtful rows on top ---------- */
 const tst3 = r => (W.c.tags||{})[r.key]||{};
+const NONAME3 = a => ["s7","modbus"].includes(a);   // protocols that carry addresses only, no tag names
+const adOf3 = d => (W.c.src[d.id]||{}).ad||d.ad3||d.suggest;
+/* "Why" leads with what the source itself says: the tag's own name where the protocol carries one,
+   then the PLC program's name and comment. Then the rest of Kyubi's reasons. */
+function whyOf3(r){
+  const s=tst3(r); if(s.by) return `pattern ${txt3(s.by)}`;
+  const d=disc().find(x=>x.id===r.src), ad=d?adOf3(d):null, proj=d&&(!d.manual||d.proj3);
+  if(!r.pf) return r.why;
+  const lead=KIND3(ad)==="plc"&&!NONAME3(ad)?[`tag name: "${r.pf}"`].concat(r.cm?[`program comment “${r.cm}”`]:[])
+    :proj?[`program: "${r.pf}"`].concat(r.cm?[`comment “${r.cm}”`]:[]):["no name on the wire · no PLC project yet"];
+  return lead.concat(r.rest?[r.rest]:[]).join(" · ");
+}
 function tagSet3(key,o){ W.c.tags=W.c.tags||{}; W.c.tags[key]=Object.assign({},W.c.tags[key],o); render(); }
 function confirmSure3(){ W.c.tags=W.c.tags||{}; let n=0; included().flatMap(tagRows3).forEach(r=>{ if(r.name&&!r.doubt&&!tst3(r).st){ W.c.tags[r.key]={st:"ok"}; n++; } }); W.c.lastOk3=n; render(); }
 function confirmSel3(){ const s=W.c.tsel||{}; W.c.tags=W.c.tags||{}; let n=0; included().flatMap(tagRows3).forEach(r=>{ if(s[r.key]&&r.name&&!tst3(r).st){ W.c.tags[r.key]={st:"ok"}; n++; } }); W.c.tsel={}; W.c.lastOk3=n; render(); }
 function rename3(key){ const el=document.getElementById("rn3_"+key.replace(/\W/g,"_")); const v=(el&&el.value||"").trim(); if(!v) return; W.c.tedit=null; tagSet3(key,{st:"edit",name:v}); }
+const WHO3 = ["The machine builder","Maintenance","Engineering","The operator"];
 function askSomeone3(key){ const g=id=>((document.getElementById(id+key.replace(/\W/g,"_"))||{}).value||"").trim();
-  const who=g("aw3_"), ans=g("aa3_"), why=g("ay3_"); if(!who||!ans) return;
+  const who=(W.c.askw3||{})[key], ans=g("aa3_"), why=g("ay3_"); if(!who||!ans) return;
   W.c.asked3=W.c.asked3||{}; (W.c.asked3[key]=W.c.asked3[key]||[]).push({who,ans,why});
   tagSet3(key,{st:"edit",name:ans}); }
+/* Patterns: once every tag of one machine is confirmed, the address shape of each of its tags,
+   with the measure and kind it was given, may name the same shape on other machines. */
+const txt3 = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const code3 = t => (String(t).match(/^DB\d+\.([A-Z]+)\d+$/)||[])[1];
+function patterns3(all){
+  const T=W.c.tags||{}, st=r=>(T[r.key]||{}).st, nm=r=>(T[r.key]||{}).name!==undefined?T[r.key].name:r.name, by={};
+  all.forEach(r=>(by[r.grp]=by[r.grp]||[]).push(r));
+  const P={}, clash={};
+  Object.entries(by).filter(([,rs])=>rs.every(r=>st(r)&&nm(r))&&rs.some(r=>code3(r.tag))).forEach(([g,rs])=>rs.forEach(r=>{
+    const cd=code3(r.tag); if(!cd) return; const id=`${cd}:${r.kind}`, measure=String(nm(r)).split(" · ").slice(1).join(" · ");
+    if(!measure) return;
+    if(P[id]&&P[id].measure!==measure) clash[id]=true; else if(!P[id]) P[id]={id,code:cd,kind:r.kind,measure,from:g}; }));
+  return Object.values(P).filter(p=>!clash[p.id]).map(p=>Object.assign(p,{text:`DBnn.${p.code}xxx → <machine> · ${p.measure} · ${p.kind}`,
+    fits:all.filter(r=>!st(r)&&code3(r.tag)===p.code&&r.kind===p.kind)})).filter(p=>p.fits.length);
+}
+function applyPat3(id){
+  const p=patterns3(included().flatMap(tagRows3)).find(x=>x.id===id); if(!p) return;
+  W.c.tags=W.c.tags||{}; p.fits.forEach(r=>{ W.c.tags[r.key]={st:"ok",name:`${r.grp} · ${p.measure}`,by:`${p.text}, from ${p.from}`}; });
+  W.c.lastOk3=p.fits.length; W.c.tpat3=null; render();
+}
+function proj3(id){ const d=disc().find(x=>x.id===id); if(d){ d.proj3=true; render(); } }
 function tagSummary3(){
   const all=included().flatMap(tagRows3), T=W.c.tags||{}, st=r=>(T[r.key]||{}).st;
   const ok=all.filter(r=>st(r)==="ok").length, ed=all.filter(r=>st(r)==="edit").length, wait=all.filter(r=>r.name&&!st(r)).length, none=all.filter(r=>!r.name&&!st(r)).length;
@@ -2673,33 +2757,41 @@ function tags3UI(){
   if(!inc.length) return `<p class="mute">Nothing is reading yet. Connect a source in In first.</p>`;
   const all=inc.flatMap(tagRows3), sel=c.tsel=c.tsel||{}, st=r=>tst3(r).st;
   const G={check:all.filter(r=>r.name&&r.doubt&&!st(r)),sure:all.filter(r=>r.name&&!r.doubt),none:all.filter(r=>!r.name),all};
-  const f=c.tf3||"check", so=c.tsort||{}, nm=r=>tst3(r).name!==undefined?tst3(r).name:r.name;
-  const val={tag:r=>r.tag,val:r=>r.val,name:r=>nm(r)||"~",kind:r=>r.kind,why:r=>r.why};
-  const shown=G[f].slice(); if(so.k) shown.sort((a,b)=>String(val[so.k](a)).localeCompare(String(val[so.k](b)),undefined,{numeric:true})*so.dir);
+  const pats=patterns3(all), pat=pats.find(p=>p.id===c.tpat3);
+  const f=c.tf3||"all", so=c.tsort||{}, nm=r=>tst3(r).name!==undefined?tst3(r).name:r.name;
+  const val={tag:r=>r.tag,val:r=>r.val,name:r=>nm(r)||"~",kind:r=>r.kind,why:r=>whyOf3(r)};
+  const shown=(pat?pat.fits:G[f]).slice();
+  if(so.k) shown.sort((a,b)=>String(val[so.k](a)).localeCompare(String(val[so.k](b)),undefined,{numeric:true})*so.dir);
+  else { const dz=r=>r.name&&r.doubt&&!st(r)?0:1; shown.sort((a,b)=>dz(a)-dz(b)); }
   const th=(k,l)=>`<th class="s3" onclick="sortKey3('${k}')">${l}<span class="ar">${so.k===k?(so.dir===1?"▲":"▼"):"↕"}</span></th>`;
   const allSel=shown.length&&shown.every(r=>sel[r.key]);
   const body=shown.map(r=>{ const s=tst3(r), n=nm(r), kid=r.key.replace(/\W/g,"_"), open=c.topen===r.key, ed=c.tedit===r.key;
-    const act=s.st?`<span class="tst ${s.st}">${s.st==="ok"?"✓ confirmed":"✎ changed"}</span> <a class="tiny" onclick="tagSet3('${r.key}',{st:null,name:undefined})">undo</a>`
+    const act=s.st?`<span class="tst ${s.st}">${s.st==="ok"?(s.by?"✓ by pattern":"✓ confirmed"):"✎ changed"}</span> <a class="tiny" onclick="tagSet3('${r.key}',{st:null,name:undefined,by:undefined})">undo</a>`
       :`<button class="ib ok" title="Confirm" ${n?"":"disabled"} onclick="tagSet3('${r.key}',{st:'ok'})">${ic("check",15)}</button><button class="ib" title="Change the name" onclick="W.c.tedit=W.c.tedit==='${r.key}'?null:'${r.key}';render()">${ic("pen",14)}</button>`;
-    const asked=(c.asked3||{})[r.key]||[];
+    const asked=(c.asked3||{})[r.key]||[], who=(c.askw3||{})[r.key];
     return `<tr class="r3 ${open?"on":""}" onclick="W.c.topen=W.c.topen==='${r.key}'?null:'${r.key}';render()">
       <td onclick="event.stopPropagation()"><input type="checkbox" aria-label="Select ${r.tag}" ${sel[r.key]?"checked":""} onchange="W.c.tsel['${r.key}']=this.checked;render()"></td>
-      <td class="mono">${r.tag}</td><td class="mute nw">${r.val}</td><td>${n||`<span class="mute">no suggestion</span>`}</td><td><span class="srt ${r.kind}">${r.kind}</span></td><td class="why3">${r.why}</td>
+      <td class="mono">${r.tag}</td><td class="mute nw">${r.val}</td><td>${n||`<span class="mute">no suggestion</span>`}</td><td><span class="srt ${r.kind}">${r.kind}</span></td><td class="why3">${whyOf3(r)}</td>
       <td class="r nw" onclick="event.stopPropagation()">${act}</td></tr>
       ${ed?`<tr class="sub"><td colspan="7"><div class="row"><span class="lbl">Name it</span><input type="text" id="rn3_${kid}" value="${esc(n||"")}" style="flex:1 1 260px;max-width:420px" onkeydown="if(event.key==='Enter')rename3('${r.key}')"><button class="btn sm" onclick="rename3('${r.key}')">Save</button></div>
         ${r.alts.length?`<div class="alts" style="margin-top:6px"><span class="mute small">or</span>${r.alts.map(a=>`<a onclick="W.c.tedit=null;tagSet3('${r.key}',{st:'edit',name:${JSON.stringify(a).replace(/"/g,"&quot;")}})">${a}</a>`).join("")}</div>`:""}</td></tr>`:""}
       ${open?`<tr class="sub"><td colspan="7"><div class="det3">
         <div class="col" style="gap:6px"><span class="lbl">What the files said</span><div class="said3">${r.said.map(([src,t])=>`<div>${t}<span>${src}</span></div>`).join("")}</div></div>
-        <div class="col" style="gap:4px"><span class="lbl">${r.tag} now</span>${bigVal3(r)}<span class="mute small">Live. Change something at the machine and watch it move.</span></div>
+        <div class="col" style="gap:6px"><div class="liv3"><div class="col" style="gap:4px"><span class="lbl">${r.tag} now</span>${bigVal3(r)}<span class="mute small">Live. Change something at the machine and watch it move.</span></div>
+          ${r.blk?`<div class="col" style="gap:4px"><span class="lbl">Used in the program</span><span class="small">${r.blk}</span><code class="mono blk3">${r.line}</code></div>`:""}</div></div>
         <div class="col" style="gap:6px"><span class="lbl">Ask someone</span>
-          ${asked.map(q=>`<div class="small"><b style="font-weight:500">${esc(q.who)}</b> said “${esc(q.ans)}”${q.why?` because “${esc(q.why)}”`:""}</div>`).join("")}
-          <input type="text" id="aw3_${kid}" placeholder="Who, e.g. r33 or the line operator">
-          <input type="text" id="aa3_${kid}" placeholder="Their answer: the name">
-          <input type="text" id="ay3_${kid}" placeholder="Why they say so">
-          <div class="row"><button class="btn2 sm" onclick="askSomeone3('${r.key}')">Record the answer</button></div></div>
+          ${asked.map(q=>`<div class="small"><b style="font-weight:500">${txt3(q.who)}</b> said “${txt3(q.ans)}”${q.why?` because “${txt3(q.why)}”`:""}</div>`).join("")}
+          <div class="chips">${WHO3.map(w=>`<button class="chip ${who===w?"on":""}" onclick="W.c.askw3=W.c.askw3||{};W.c.askw3['${r.key}']='${w}';render()">${w}</button>`).join("")}</div>
+          <input type="text" id="aa3_${kid}" placeholder="${who?`What ${who.replace(/^The /,"the ")} says the name is`:"Pick who you asked, then their answer: the name"}">
+          <input type="text" id="ay3_${kid}" placeholder="One sentence: why they say so">
+          <div class="row"><button class="btn2 sm" ${who?"":"disabled"} onclick="askSomeone3('${r.key}')">Record the answer</button>${who?"":`<span class="mute small">Next: pick who you asked</span>`}</div></div>
       </div></td></tr>`:""}`; }).join("")||`<tr><td colspan="7" class="mute">Nothing here.${f==="check"?" Every name Kyubi was unsure of is confirmed or changed.":""}</td></tr>`;
   const sureLeft=G.sure.filter(r=>!st(r)).length, nSel=all.filter(r=>sel[r.key]&&r.name&&!st(r)).length;
-  return `<div class="chips">${[["check","To check"],["sure","Sure"],["none","No suggestion"],["all","All"]].map(([k,l])=>`<button class="chip ${f===k?"on":""}" onclick="W.c.tf3='${k}';render()">${l} <span class="${f===k?"":"mute"} tiny">${G[k].length}</span></button>`).join("")}</div>
+  const nameless=inc.filter(d=>KIND3(adOf3(d))==="plc"&&NONAME3(adOf3(d))).map(d=>`<div class="nn3 small"><b style="font-weight:500">${d.name}</b> · ${AD(adOf3(d)).name} carries no tag names, only addresses. First thing to try: <a onclick="proj3('${d.id}')">point Kyubi at the PLC project</a>${d.proj3?" (done: Why uses its own program)":!d.manual?" (for now Why uses Site A Line 2's, the same program)":""}.</div>`).join("");
+  const fitsAny=new Set(pats.flatMap(p=>p.fits.map(r=>r.key)));
+  const patBox=pats.length?`<div class="pat3"><span class="lbl">Patterns Kyubi sees</span>${pats.map(p=>`<div class="row"><span class="mono small">${txt3(p.text)}</span><span class="small">· <b style="font-weight:500">${p.fits.length} more tag${p.fits.length===1?"":"s"}</b></span><span class="mute tiny">from ${p.from}</span><span class="sp"></span><a class="small" onclick="W.c.tpat3=W.c.tpat3==='${p.id}'?null:'${p.id}';render()">${c.tpat3===p.id?"Show every tag":"Show me the tags"}</a><button class="btn2 sm" onclick="applyPat3('${p.id}')">Apply the pattern</button></div>`).join("")}
+    <span class="mute small">${all.filter(r=>!st(r)&&!fitsAny.has(r.key)).length} other tags fit no pattern; they stay in the table.</span></div>`:"";
+  return `${nameless}${patBox}<div class="chips">${[["check","To check"],["sure","Sure"],["none","No suggestion"],["all","All"]].map(([k,l])=>`<button class="chip ${!pat&&f===k?"on":""}" onclick="W.c.tf3='${k}';W.c.tpat3=null;render()">${l} <span class="${!pat&&f===k?"":"mute"} tiny">${G[k].length}</span></button>`).join("")}${pat?`<button class="chip on" onclick="W.c.tpat3=null;render()">Fits ${txt3(pat.text.split(" →")[0])} ✕</button>`:""}</div>
     <div class="tagbox"><div class="scroll"><table class="tbl t3"><thead><tr><th><input type="checkbox" aria-label="Select all shown" ${allSel?"checked":""} onchange="const v=this.checked;${JSON.stringify(shown.map(r=>r.key)).replace(/"/g,"'")}.forEach(k=>W.c.tsel[k]=v);render()"></th>${th("tag","Tag")}${th("val","Now reads")}${th("name","Kyubi thinks")}${th("kind","Kind")}${th("why","Why")}<th></th></tr></thead><tbody>${body}</tbody></table></div>
     <div class="tgf"><span class="small">${tagSummary3()}${c.lastOk3?` · <span class="okt">${c.lastOk3} just confirmed</span>`:""}</span><span class="sp"></span><button class="btn2 sm" ${nSel?"":"disabled"} onclick="confirmSel3()">Confirm selected${nSel?` (${nSel})`:""}</button><button class="btn2 sm" ${sureLeft?"":"disabled"} onclick="confirmSure3()">Confirm all the sure ones${sureLeft?` (${sureLeft})`:""}</button></div></div>
     <p class="mute small">Confirmed and changed names apply when you start; the rest wait in Approvals. Tags with no suggestion never block setup; they are still read and kept.</p>`;
@@ -2774,7 +2866,7 @@ function check3UI(withButtons){
     .concat([["Tag names",tagSummary3(),false]])
     .concat(dests().filter(d=>c.dst[d.id]&&c.dst[d.id].inc&&c.dst[d.id].place).map(d=>[`Out · ${d.name}`,`${AD(c.dst[d.id].ad).name} · ${c.dst[d.id].place==="Edge"?"at the plant":"in the cloud"}`,c.dst[d.id].ad===d.suggest&&c.dst[d.id].place===d.place]));
   return `<div class="card"><table class="tbl">${R.map(r=>`<tr><td class="mute">${r[0]}</td><td style="white-space:normal">${r[1]}</td><td class="r">${r[2]?`<span style="color:var(--ai)">${ic("spark",13)}</span>`:""}</td></tr>`).join("")}</table></div>
-    ${withButtons?`<div class="row"><button class="btn dark" ${CHAT.slice(0,-1).every(chatDone)?"":"disabled"} onclick="signStart3()">${ic("lock",14)} Sign and apply</button><button class="btn2" onclick="W.ci=0;render()">Change something</button></div>`:""}`;
+    ${withButtons?`<div class="row"><button class="btn dark" ${CHAT.slice(0,-1).every(chatDone)?"":"disabled"} onclick="signStart3()">${ic("lock",14)} Sign and apply</button>${CHAT.slice(0,-1).every(chatDone)?"":`<span class="mute small">${signNext3()}</span>`}<button class="btn2" onclick="W.ci=0;render()">Change something</button></div>`:""}`;
 }
 
 /* =====================================================================
