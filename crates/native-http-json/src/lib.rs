@@ -679,8 +679,19 @@ impl RestSettings {
                 settings.text(text)?;
             }
         }
-        if let Some(body) = &settings.body {
-            settings.fill(body)?;
+        if let Some(body) = plan_body(&settings, None)? {
+            // The body is bounded by the package policy (data), checked here
+            // so the cause is named; the shared transport checks it again.
+            let size = body.to_string().len();
+            match limits.http.request_body_bytes {
+                Some(budget) if size <= budget.get() => {}
+                budget => {
+                    return Err(format!(
+                        "The POST query body is {size} bytes, over the policy limit of {} bytes (http.request_body_bytes); nothing is sent",
+                        budget.map_or(0, |b| b.get())
+                    ));
+                }
+            }
         }
         Ok(settings)
     }
@@ -985,7 +996,7 @@ fn place(paging: &Paging) -> Place {
 }
 
 /// Relative plan for one page; `cursor` is the token this package returned.
-/// The plan carries the path and query only; a POST body is [`plan_body`].
+/// A POST query also carries its method and the exact body ([`plan_body`]).
 pub fn plan(settings: &RestSettings, cursor: Option<&str>) -> Result<Value, String> {
     let query = match (&settings.paging, cursor) {
         // The link's query is the server's complete continuation.
@@ -1011,10 +1022,15 @@ pub fn plan(settings: &RestSettings, cursor: Option<&str>) -> Result<Value, Stri
             query
         }
     };
-    Ok(json!({
+    let mut plan = json!({
         "path": settings.list_path()?,
         "query": query.into_iter().map(|(name, value)| json!({"name":name,"value":value})).collect::<Vec<_>>(),
-    }))
+    });
+    if let Some(body) = plan_body(settings, cursor)? {
+        plan["method"] = json!("post");
+        plan["body"] = json!(body.to_string());
+    }
+    Ok(plan)
 }
 
 /// JSON body of a POST query for `cursor`: the template with variables

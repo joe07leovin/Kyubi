@@ -10,7 +10,7 @@ use kyubi_ingest_json::{
     plugin_host::{PluginHost, ProcessSpec},
     traversal::{RetainedPage, TraversalError, TraversalReport, traverse},
 };
-use native_http_json::{Method, Profile, RestSettings, host, simulator};
+use native_http_json::{Profile, RestSettings, host, simulator};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -218,9 +218,7 @@ impl Rig {
         std::fs::read(self.dir.join(file)).map_err(|e| e.to_string())
     }
 
-    /// Raw body of one page, through the host path. POST queries, which the
-    /// shared transport cannot send yet, go through a test-only loopback
-    /// client after the same login.
+    /// Raw body of one page, through the host path (GET or POST query).
     pub fn body(&self, settings: &Value, cursor: Option<&str>) -> Result<Vec<u8>, String> {
         let limits = native_http_json::policy()?;
         let parsed = RestSettings::parse(settings, &limits)?;
@@ -234,25 +232,7 @@ impl Rig {
                 .plan_read("plan", &request, limits.plan)
                 .await
                 .map_err(|e| e.to_string())?;
-            if parsed.method == Method::Get {
-                return host::fetch(&session, &parsed, &plan).await;
-            }
-            let body = native_http_json::plan_body(&parsed, cursor)?.ok_or("No body")?;
-            let mut headers = host::headers(&parsed.headers, &mut |r| resolve(r))?;
-            headers.push((
-                "Authorization".into(),
-                format!("Bearer {}", simulator::TOKEN),
-            ));
-            let path = parsed.list_path()?.join("/");
-            let (status, answer) = post(&session.base, &path, &headers, &body.to_string()).await?;
-            if status != 200 {
-                return Err(host::refused(
-                    &parsed,
-                    status,
-                    native_http_json::Stage::Read,
-                ));
-            }
-            Ok(answer)
+            host::fetch(&session, &parsed, &plan).await
         })
     }
 
@@ -326,7 +306,7 @@ impl Rig {
     }
 }
 
-/// Test-only loopback POST (the shared transport sends GET only).
+/// Test-only raw loopback POST, to probe the simulator's own refusals.
 pub async fn post(
     base: &str,
     path: &str,

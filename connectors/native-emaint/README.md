@@ -10,13 +10,12 @@ This folder is a **profile**: data only, over the generic package
 `native-http-json` (see `connectors/native-http-json/README.md`).
 There is no eMaint crate.
 
-**It cannot collect yet.** eMaint reads with a POST query (`POST
-/getAnyData`). The generic package plans the body and the simulator answers
-it, but the shared read transport sends GET only, so the installed package
-stops before any request with that reason, and the smoke case `native-emaint`
-SKIPs with it. The shared business suite still runs eMaint's login, body,
-decode and mapping through a test-only loopback client. The gap is with the
-main lane (a shared POST read with the same fixed-origin rules).
+eMaint reads with a POST query (`POST /getAnyData`): the profile declares
+`method` `post` and the body template, and the installed package sends that
+body through the shared read transport with the same rules as a GET (fixed
+origin, no redirect, no proxy, no retry, bounded sizes). The body is bounded
+by the package policy (`http.request_body_bytes`); a larger one is refused
+before any request, naming the limit.
 
 ## The requests, from the notes
 
@@ -89,7 +88,6 @@ decimal comma; unit `ADDDATE` with a zone name; id `WO` padded with a space.
 ## Not built
 
 - Writes (`/record`, `/records`, `/closeWorkOrder` and others): not used.
-- Sending the POST query (above).
 
 ## Run it
 

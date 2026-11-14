@@ -12,12 +12,12 @@ own. This folder holds only the package's own files: `policy.toml` (budgets),
 | `connectors/native-rest-business` | the package's own loopback demo (`EQ-001`...) | loopback only |
 | `connectors/native-maximo` | IBM Maximo assets (`MXAPIASSET`, lean JSON) | simulator from public documentation; not proven on a real system |
 | `connectors/native-tulip` | Tulip Table records and table definitions | simulator from Tulip-published material; not proven on a real system |
-| `connectors/native-emaint` | eMaint X4 work orders and assets | built from the reviewer's notes; reads with a POST query, which cannot be sent yet (see "Not built"); not proven on a real system |
+| `connectors/native-emaint` | eMaint X4 work orders and assets | built from the reviewer's notes; reads with a POST query; not proven on a real system |
 | `connectors/native-openmaint` | openMAINT / CMDBuild REST v3 cards and workflow instances | records equal to the earlier Python runner's frozen fixtures; a real-server case for the laptop |
 | `connectors/native-sap` | SAP equipment, maintenance orders (version 2 and the retiring service) and order cost items, over OData V2 | simulator from public documentation; not proven on a real system |
 
-It sends no write, ever: GET list requests (and, once the shared transport has
-one, a POST *query*). Records are snapshots, not complete change history.
+It sends no write, ever: GET list requests, or a POST *query* where the
+profile declares one (`method` `post`; the body asks, nothing is changed). Records are snapshots, not complete change history.
 
 ## A profile folder
 
@@ -154,12 +154,5 @@ only and changes nothing.
 
 ## Not built
 
-- **Sending a POST query.** The body is planned and tested, the simulator
-  answers it, and the shared suite runs a POST profile through a test-only
-  loopback client. The installed package refuses to send one (`--sendable`
-  says so): the shared read transport (`kyubi-ingest-json` `http_read`) sends
-  GET only, its POST is internal to ingress delivery, and a read plan
-  (`ReadPlan`) has no body. Needs a shared POST read with the same fixed-origin
-  rules; reported to the main lane.
 - Composite identities (one pointer only), path segments holding `/` or `%`.
 - No writes of any kind; no change history; no deletion detection.

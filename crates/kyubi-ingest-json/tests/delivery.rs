@@ -46,6 +46,7 @@ fn limits() -> HttpReadLimits {
         response_header_bytes: NonZeroUsize::new(4096).unwrap(),
         request_target_bytes: NonZeroUsize::new(1024).unwrap(),
         max_in_flight: NonZeroUsize::new(1).unwrap(),
+        request_body_bytes: None,
     }
 }
 fn pending(body: Vec<u8>) -> PendingSubmission {

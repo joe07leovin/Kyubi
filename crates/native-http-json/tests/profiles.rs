@@ -278,15 +278,38 @@ fn emaint_logs_in_and_posts_the_documented_body() -> Result<(), String> {
     if !session.base.ends_with("/api/v2/") {
         return Err(format!("Data base {}", session.base));
     }
-    // This build plans the POST but the shared transport cannot send it.
+    // The POST query goes through the shared transport with its body.
     let plan = kyubi_ingest_json::plugin::read::ReadPlan::decode(
         native_http_json::plan(&parsed, None)?,
         limits()?.plan,
     )
     .map_err(|e| e.to_string())?;
-    match rig.runtime.block_on(host::fetch(&session, &parsed, &plan)) {
-        Err(e) if e == host::POST_GAP => Ok(()),
-        _ => Err("POST was not refused with the stated gap".into()),
+    let answer = rig
+        .runtime
+        .block_on(host::fetch(&session, &parsed, &plan))?;
+    let answer: Value = serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
+    if answer["data"]["WORK"].as_array().is_none_or(Vec::is_empty) {
+        return Err(format!("POST read answered {answer}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_post_body_over_the_policy_limit_is_refused_with_its_cause() -> Result<(), String> {
+    let dir = common::connectors().join("native-emaint");
+    let settings = read_json(&dir.join("settings.json"))?;
+    let mut tight = limits()?;
+    tight.http.request_body_bytes = std::num::NonZeroUsize::new(16);
+    match RestSettings::parse(&settings, &tight) {
+        Err(e)
+            if e.contains("over the policy limit of 16 bytes")
+                && e.contains("request_body_bytes") => {}
+        other => return Err(format!("Oversized body accepted: {:?}", other.err())),
+    }
+    tight.http.request_body_bytes = None;
+    match RestSettings::parse(&settings, &tight) {
+        Err(e) if e.contains("over the policy limit of 0 bytes") => Ok(()),
+        other => Err(format!("Body without a budget accepted: {:?}", other.err())),
     }
 }
 
