@@ -129,7 +129,7 @@ pub async fn exercise_replay(
         let _ = stopped.await;
     }));
     let second = next_batch(&mut events).await?;
-    let through = boundary(&second)?;
+    let mut through = boundary(&second)?;
     require(
         through.token != sealed.token,
         "A sealed batch was offered again after restart",
@@ -141,7 +141,7 @@ pub async fn exercise_replay(
         )?;
     }
     let records = second.into_records();
-    let expected = expected
+    let mut expected = expected
         + records
             .iter()
             .filter(|r| matches!(r, Record::RawPayload(_)))
@@ -150,7 +150,25 @@ pub async fn exercise_replay(
     receipt.sealed(through.clone()).map_err(|e| e.to_string())?;
     let _ = stop.send(());
     while let Some(event) = events.next().await {
-        event.map_err(|e| e.to_string())?;
+        let event = event.map_err(|e| format!("Replay drain failed: {e:?}"))?;
+        let position = match &event {
+            SourceEvent::Batch { position, .. } => Some(position.clone()),
+            _ => None,
+        };
+        let records = event.into_records();
+        expected += records
+            .iter()
+            .filter(|record| matches!(record, Record::RawPayload(_)))
+            .count();
+        if !records.is_empty() {
+            store.append(records).await.map_err(|e| e.to_string())?;
+        }
+        if let Some(position) = position {
+            receipt
+                .sealed(position.clone())
+                .map_err(|e| e.to_string())?;
+            through = position;
+        }
     }
     drop(events);
     drop(source);

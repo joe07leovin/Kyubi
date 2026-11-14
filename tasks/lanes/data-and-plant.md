@@ -594,3 +594,12 @@ or qualification assertion was changed. Native Windows/PowerShell and real SQL
 Server container checks were not run here; passing engine replay probes use the
 owned independent protocol fixtures. Nothing claims a real-server baseline from
 those fixtures.
+
+Shared replay follow-up: backported the messaging lane's drain correction. Every
+prefetched positioned batch is appended to the supplied log store before receiving
+its receipt; shutdown no longer discards those events. Shared reply budgets and the
+polling envelope reserve JSON escaping of opaque tokens (with a regression test).
+The fixture composer also supplies a unique simulator owner. The four focused
+SQL/CSV shared replay cases and polling/CSV library tests were rerun with these
+changes; scoped Clippy and formatting pass. The storage/real-server/Windows limits
+above still apply; this does not supply WAL filesystem durability proof.

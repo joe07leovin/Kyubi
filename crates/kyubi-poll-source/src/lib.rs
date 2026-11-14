@@ -471,7 +471,7 @@ impl<S: PollSource> Polling<S> {
                     c,
                     SourceResult::Positioned {
                         batch: Box::new(SourceResult::Read { samples: vec![] }),
-                        token: "x".repeat(maximum),
+                        token: "\\".repeat(maximum),
                     },
                 )?;
                 let mut samples = vec![];

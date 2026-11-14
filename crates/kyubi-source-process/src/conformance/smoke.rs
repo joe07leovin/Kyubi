@@ -80,6 +80,13 @@ async fn run_smoke(
         ),
         ("suffix", if cfg!(windows) { ".exe" } else { "" }.into()),
     ]);
+    vars.insert(
+        "owner",
+        format!(
+            "source-smoke-{}",
+            work.path().file_name().unwrap().to_string_lossy()
+        ),
+    );
     let argv: Vec<_> = case["simulator_command"]
         .as_array()
         .unwrap()
