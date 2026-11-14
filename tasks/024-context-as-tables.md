@@ -88,3 +88,16 @@ in the Brief, which named three tables as a fixed list):
    is removed and the destination's data is still there. (Real maintenance records join the
    same way once signed cross-references exist, WANT item 3; do not build those here.)
 6. The same declared shape drives the webhook, InfluxDB and the broker context messages.
+7. Kafka on a real broker (found 2026-11-14 12:00, baseline of main at 9e6fd79): the smoke
+   case `kafka` fails "deadline elapsed", short and deep. The broker has every record
+   (receipts.jsonl: 2,856 lines from the independent consumer) but observe-0.json shows
+   `"delivery_head": 43` against `"head": 2857`: the acknowledged position does not follow
+   what the broker confirmed. This task changed Kafka delivery last and ran only a mock
+   broker. Find the cause, fix it with a test that fails first, and give Kafka (and the two
+   MQTT formats) a loopback smoke case so they are tested without Docker. A cloud window may
+   take this item on branch `main-work/kafka-position`; if that branch exists, merge it
+   instead of doing it twice. Evidence on the laptop: kyubi-smoke-7dset_09.
+Baseline of main with real servers in Docker, one case at a time, 2026-11-14: PASS short and
+deep for mqtt-json, mqtt-sparkplug, mqtt-own-names, PostgreSQL, TimescaleDB, MySQL, MariaDB,
+SQL Server, InfluxDB and Telegraf; FAIL for kafka (item 7). No container or volume left behind.
+
