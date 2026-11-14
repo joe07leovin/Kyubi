@@ -94,22 +94,47 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
             assert browse['kind'] == 'browsed' and browse['channels']
             observed = []
             loss_observed = False
+            audit = control.with_suffix('.confirm.jsonl')
+            auditing = case.get('probe_receipt_audit', False) and simulator is not None and 'docker' not in case.get('requires_commands',[])
+            def confirmed():
+                return len(audit.read_text().splitlines()) if audit.exists() else 0
+            offer = None
             for turn in range(4):
+                if offer is not None:
+                    assert source.call(dict(kind='sealed_through',token=offer))['kind'] == 'sealed_through'
+                    offer = None
                 result = source.call(dict(kind='read',limit=100))
+                if result['kind'] == 'positioned':
+                    offer, result = result['token'], result['batch']
                 assert result['kind'] in ('read','events'), 'poll was not successful: '+result.get('reason','')
                 samples = result.get('samples',[]) + [event['sample'] for event in result.get('events',[]) if event['kind']=='reading']
                 observed.extend(samples)
-                if case.get('probe_receipt_audit', False) and simulator is not None and 'docker' not in case.get('requires_commands',[]):
-                    audit = control.with_suffix('.confirm.jsonl')
-                    count = len(audit.read_text().splitlines()) if audit.exists() else 0
-                    assert count == max(0, turn-1), 'peer confirmed ahead of the following Read'
+                if auditing:
+                    # The reply to this poll proves the peer handled any earlier confirm.
+                    assert offer is not None, 'a peer with delivery receipts must take the sealed-through receipt'
+                    assert confirmed() == max(0, turn-1), 'peer confirmed a response that was not reported sealed'
                 assert all(sample['payload'] for sample in samples)
+            if auditing:
+                # A Read is not a receipt: with the last batch unsealed it is refused, never confirmed.
+                before = confirmed()
+                assert source.call(dict(kind='read',limit=100))['kind'] == 'failed', 'a Read before the sealed-through receipt must be refused'
+                source.stop()
+                assert confirmed() == before, 'peer confirmed a response that was not reported sealed'
+                source = Source(binary,manifest,dict(adapter=manifest['id'],values=values),case['channels'],secrets)
+                # The first Read after Open returns what Open already polled; take it first.
+                result = source.call(dict(kind='read',limit=100))
+                assert result['kind'] == 'positioned', 'poll was not successful: '+result.get('reason','')
+                offer = result['token']
             assert {sample['channel']['address'] for sample in observed} == {c['address'] for c in case['channels']}
             if case.get('probe_clock', False):
                 assert any(sample['source_time_ms'] is not None for sample in observed), 'event clock must come from the peer'
             if simulator is not None and 'docker' not in case.get('requires_commands',[]):
+                if offer is not None:
+                    assert source.call(dict(kind='sealed_through',token=offer))['kind'] == 'sealed_through'
                 control.write_text(case['probe_fault'])
                 result = source.call(dict(kind='read',limit=100))
+                if result['kind'] == 'positioned':
+                    result = result['batch']
                 loss_observed = result['kind']=='failed' or any(e['kind']=='loss' for e in result.get('events',[]))
                 assert loss_observed, 'a bad poll or sequence/overflow loss must not look successful'
             print('PASS: real protocol reads, Browse, peer evidence, original clocks/flags and explicit loss')

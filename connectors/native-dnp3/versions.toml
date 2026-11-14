@@ -1,3 +1,7 @@
 [[speaks]]
 label = "DNP3 peer release"
 accepted = ["unannounced"]
+
+[[speaks]]
+label = "source-position"
+accepted = ["1"]
