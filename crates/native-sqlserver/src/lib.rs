@@ -58,6 +58,10 @@ impl Sqlserver {
             credential(c, "username")?,
             credential(c, "password")?,
         ));
+        // Anything but the two declared choices is refused, never read as "no TLS".
+        if !matches!(s.values["tls"].as_str(), "required" | "disabled") {
+            return Err(Error::Protocol);
+        }
         config.encryption(if s.values["tls"] == "required" {
             tiberius::EncryptionLevel::Required
         } else {

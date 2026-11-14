@@ -62,6 +62,10 @@ impl Postgres {
         config.connect_timeout(std::time::Duration::from_millis(
             DOCUMENTS.delivery().map_err(failure)?.ack_timeout_ms.get(),
         ));
+        // Anything but the two declared choices is refused, never read as "no TLS".
+        if !matches!(s.values["tls"].as_str(), "required" | "disabled") {
+            return Err(Error::Protocol);
+        }
         let (client, task) = if s.values["tls"] == "required" {
             config.ssl_mode(tokio_postgres::config::SslMode::Require);
             let tls = native_tls::TlsConnector::new().map_err(failure)?;

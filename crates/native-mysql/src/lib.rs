@@ -53,8 +53,11 @@ impl Mysql {
             .db_name(Some(&s.values["database"]))
             .user(Some(credential(c, "username")?))
             .pass(Some(credential(c, "password")?));
-        if s.values["tls"] == "required" {
-            opts = opts.ssl_opts(Some(mysql_async::SslOpts::default()));
+        // Anything but the two declared choices is refused, never read as "no TLS".
+        match s.values["tls"].as_str() {
+            "required" => opts = opts.ssl_opts(Some(mysql_async::SslOpts::default())),
+            "disabled" => {}
+            _ => return Err(Error::Protocol),
         }
         let mut connection = mysql_async::Conn::new(opts).await.map_err(failure)?;
         let version: Option<String> = connection

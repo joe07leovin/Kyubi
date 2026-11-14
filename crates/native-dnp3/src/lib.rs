@@ -213,9 +213,10 @@ impl Peer {
         selected: &[WireChannel],
     ) -> Result<Vec<WireEvent>, SourceFailure> {
         let mut events = vec![];
+        // IIN2.3: the outstation's event buffer overflowed, so it discarded values itself.
         if iin & 0x0800 != 0 {
             events.push(WireEvent::Loss {
-                cause: GapCause::Disconnected.code(),
+                cause: GapCause::Overflow.code(),
             });
         }
         for row in values {
