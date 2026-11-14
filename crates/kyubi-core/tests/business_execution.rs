@@ -123,3 +123,24 @@ fn foreign_and_future_evidence_cannot_form_execution_records() {
         );
     }
 }
+
+#[test]
+fn manual_business_check_roundtrips_and_preserves_the_uncertainty_message() {
+    let audit = BusinessExecutionRecord::new(
+        reference(LogKind::Write, 1),
+        ActorId::new("host").unwrap(),
+        TimestampMs::new(200),
+        BusinessExecutionEvent::ManualCheckRequired {
+            previous: reference(LogKind::Write, 4),
+        },
+    )
+    .unwrap();
+    assert!(
+        audit
+            .to_string()
+            .contains("a person must check the machine")
+    );
+    let mut chain = Chain::new(reference(LogKind::Write, 1).log);
+    let envelope = chain.append(Record::BusinessExecution(audit)).unwrap();
+    assert_eq!(Envelope::decode(&envelope.to_bytes()).unwrap(), envelope);
+}

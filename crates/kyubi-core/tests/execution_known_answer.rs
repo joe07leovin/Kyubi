@@ -105,3 +105,24 @@ fn execution_bytes_and_hashes_match_independent_python() {
         assert_eq!(Envelope::decode(&bytes).unwrap(), envelope);
     }
 }
+
+#[test]
+fn manual_check_record_roundtrips_and_says_the_machine_needs_a_person() {
+    let audit = Audit::new(
+        ActorId::new("host").unwrap(),
+        TimestampMs::new(f::ISSUED + 100),
+        Event::ManualCheckRequired {
+            id: f::request("one").id().clone(),
+            previous: f::at(4),
+        },
+    )
+    .unwrap();
+    assert!(
+        audit
+            .to_string()
+            .contains("a person must check the machine")
+    );
+    let mut chain = Chain::new(f::log());
+    let envelope = chain.append(Record::CommandExecution(audit)).unwrap();
+    assert_eq!(Envelope::decode(&envelope.to_bytes()).unwrap(), envelope);
+}

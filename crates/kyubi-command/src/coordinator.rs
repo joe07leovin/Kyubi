@@ -233,7 +233,8 @@ impl<L: LogStore> CommandCoordinator<L> {
         if !matches!(
             entry.state,
             CommandState::AwaitingReadback | CommandState::Uncertain
-        ) || age < 0
+        ) || self.journal.state.active.get(&entry.request.target().id()) != Some(id)
+            || age < 0
             || age > i128::from(max_age_ms)
             || observation.quality != Some(kyubi_core::QualityClass::Good)
             || observation.channel != entry.request.target().id()
@@ -277,6 +278,41 @@ impl<L: LogStore> CommandCoordinator<L> {
     /// Returns original immutable intent for runtime guard revalidation.
     pub fn request(&self, id: &CommandId) -> Option<&CommandRequest> {
         self.journal.state.entries.get(id).map(|e| &e.request)
+    }
+    /// Release timed-out uncertain/readback claims only after sealing one manual-check record.
+    /// The retained command identity and Uncertain state still forbid redispatch.
+    pub async fn release_uncertain(
+        &mut self,
+        now: TimestampMs,
+        timeout: std::num::NonZeroU64,
+        by: ActorId,
+    ) -> Result<Vec<Receipt>, CoordinatorError> {
+        self.ensure_running()?;
+        let due: Vec<_> = self
+            .journal
+            .state
+            .active
+            .values()
+            .filter_map(|id| {
+                let e = self.journal.state.entries.get(id)?;
+                crate::ledger::claim_expired(e.state, e.started_at, now, timeout)
+                    .then(|| (id.clone(), e.latest.clone()))
+            })
+            .collect();
+        let mut receipts = Vec::new();
+        for (id, previous) in due {
+            self.execution(
+                by.clone(),
+                now,
+                ExecutionEvent::ManualCheckRequired {
+                    id: id.clone(),
+                    previous,
+                },
+            )
+            .await?;
+            receipts.push(self.receipt(&id, false)?);
+        }
+        Ok(receipts)
     }
     /// Outstanding claims, including uncertain claims reconstructed on restart.
     pub fn active(&self) -> Vec<(CommandId, CommandState, TimestampMs)> {

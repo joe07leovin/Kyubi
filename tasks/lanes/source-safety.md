@@ -1,5 +1,5 @@
 # Sources and writes that cannot hurt a machine or get stuck
-Status: BRIEF
+Status: BUILT
 
 Branch: main-work/source-safety, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/source-safety.md and build it.`
@@ -111,3 +111,51 @@ after its scheduled wait, rather than when its preceding fault was detected. An
 injected-clock regression distinguishes an hour since the fault from an hour since
 the actual restart. Three source retry unit tests and all six real-process host
 cases pass after this correction; the stopped state remains latched.
+
+### Part 3 result
+`fault_controls.uncertain_release_ms` is captured at gateway startup. Both command
+coordinators share one expiry predicate, anchored to the sealed execution intent.
+Uncertain AND awaiting-readback claims expire. The existing journal seals one
+`ManualCheckRequired` record before releasing the target; the identity and outcome
+stay Uncertain forever unless confirmed before release, and the old command cannot
+be dispatched again. Late results/readback cannot reclaim or confirm a released
+claim. Append failure leaves the claim held and stops further mutation. The gateway
+checks expiry independently of receiving new readback; CLI inspection links and
+shows the manual-check record. No write driver or destination host was changed.
+
+| What breaks | Observed result and proof |
+|---|---|
+| 50 connections, one device | Six-case shared-host process run includes `host_controls_fifty_process_connections_share_one_device_budget`; exact paused-clock gate test checks 49 intervals for 50 aliases. |
+| Down for 100 tries | `host_controls_hundred_transient_failures_keep_one_outage_and_recover_all_readings` passes: 100 fixture failures, one gap, exact recovered bytes. Injected clock checks every growing wait through its ceiling. Historical recovery code is unchanged; full WAL recovery qualification remains blocked below. |
+| Rubbish/wrong protocol once | `host_controls_malformed_data_seals_one_failed_record_and_retries_later` drives both real child modes and passes: one Failed record, long wait, healthy reading, cause/next-try status and recovery. Feeder test proves the failure is sealed before another poll. |
+| Crash at every start | `host_controls_crash_loop_stops_at_the_hourly_restart_limit` passes (initial child + two restarts, then one terminal result). `source_failure_is_sealed_before_retry_and_crash_limit_raises_one_alarm` proves the feeder raises exactly one alarm. Clock tests cover the hour boundary and charge at reconnect start. |
+| Hostile intervals / address spellings | `host_controls_hostile_intervals_are_refused_without_rewriting`, floor-refusal and core canonical-address tests pass; zero, negative, 1 ms and excessive intervals are refused. Equivalent URI/host/IP spellings share a gate. |
+| No write answer/readback | Native expiry, awaiting-readback, orphan replay, duplicate/late outcome, late confirmation and failed-append cases pass. Business expiry/readback tests pass too. Reopening the logical ledger mid-claim preserves the deadline and never yields another operation for the old ID. The new actual kill/restart and real-WAL reopen cases are present but storage-blocked; those durability claims are NOT proven here. |
+| A month running | Shared window test exercises 31 simulated days and retains at most its limit; stopped restart state latches. Existing ledger capacity tests pass without evicting old identities. Repeated expiry produces no second manual-check record. |
+
+Final part-3 checks: native execution 10 pass (includes the child entry point),
+4 storage-blocked; business coordinator 16 pass; other command suites: business 4,
+concurrency 5, coordinator 7 pass. Core execution codec tests 5 pass, including both
+new manual-check variants and unchanged independent old vectors. Gateway 12 pass,
+5 storage-blocked; CLI inspection 3 pass, 7 storage-blocked. Adapter-agnostic guard
+passes. All-target Clippy passes for command, core, source-process, gateway and bin;
+part 2 also checked connectors and TUI. The exact build_setup formatting command
+passes. Both tutorial commands were followed with the configured Python runtime.
+Latest full source attempt: 12 library + 35 session pass, 2 storage-blocked.
+
+Could not complete these tests: all stop at the actual WAL's `UnsafeStorage` refusal
+of this cloud's overlay filesystem, before their durability/readback assertion:
+
+- source-process library: `outage::tests::thousand_channels_repeated_loss_has_bounded_evidence_and_individual_recovery`.
+- source-process session: `shared_qualification_requires_a_real_process_outage_and_sealed_recovery`.
+- command execution: `in_flight_claim_survives_real_wal_restart_and_never_reexecutes`, `orphan_confirmation_remains_replayable_after_a_second_wal_restart`, `timed_release_survives_real_wal_restart_without_redispatch`, and `kill_and_restart_mid_write_does_not_resend_and_releases_only_after_timeout` (the owned child reports `WAL_REFUSED ... overlay`; on trusted storage it kills after a sealed intent or accepted outcome, then checks expiry, no redispatch, and reopening after release).
+- gateway: `observation::tests::readback_is_bound_to_the_configured_endpoint_and_open_epoch_across_restart`, `exact_durable_source_is_required_instead_of_a_caller_supplied_payload`, `damage_after_open_is_not_accepted_as_normal_source_evidence`, `supervised_timeout_is_sealed_and_retains_ownership_after_wal_reopen`, `describe_pins_a_verified_workspace_and_exposes_its_captured_driver_policy`.
+- bin inspection: `business_index_skips_a_scanned_telemetry_prefix_and_extends_after_append`, `concurrent_writer_pages_preview_bounds_filters_and_foreign_links`, `corruption_is_reported_without_repair_or_byte_mutation`, `generic_business_fields_and_two_source_fixture`, `inspection_policy_controls_warm_business_index_pages`, `inspection_policy_reaches_real_reader_and_preview_without_changing_refs`, `large_logs_keep_only_a_page_and_filtered_scan_advances`.
+
+The existing ignored source conformance entry, Docker/real-device runs and Windows
+were not run. No storage guard or qualification assertion was weakened, and no
+unsafe override was used. Passing logical/fault-injection checks are not claimed as
+proof of real filesystem crash durability.
+
+Part commits: `4adafd2` (reading rate), `30936ab` (shared retry and source recovery),
+and the final branch commit (uncertain target release). No commits were pushed to main.

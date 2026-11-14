@@ -33,3 +33,21 @@ trying again. `kyubi status` and source details show the cause and next try. A
 crashing process gets at most `restart_limit_per_hour` restarts in a rolling hour;
 then it stops and raises one alarm. The same simulator command also exercises a
 one-off malformed reply, a one-off wrong reply, 100 outages and a crash loop.
+
+An unanswered write does not keep the target busy forever. `uncertain_release_ms`
+sets its deadline from the sealed execution intent, including after a restart.
+On expiry the ledger still says **uncertain**, the target becomes free for another
+separately approved command, and one record says a person must check the machine.
+Repeating the old command ID never sends it again; a late reply does not extend
+its claim or turn it into a successful command.
+
+Try the logical ledger/restart case without a device:
+
+```sh
+python tools/build_setup.py -- cargo test -p kyubi-command --test execution uncertain_timeout_releases_once_but_retains_identity_across_replay
+```
+
+Expect one passing test: the claim stays held before its deadline, is released
+once at the deadline, and the old command cannot dispatch again after replay.
+The additional real-WAL and process-kill checks require trusted local/block storage;
+the cloud overlay is deliberately refused.
