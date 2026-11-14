@@ -314,7 +314,7 @@ def qualify_sources(plan, variables, cli, fixture_environment):
     path = Path(variables["work"]) / "qualification.json"
     path.write_text(json.dumps(cases), encoding="utf-8")
     environment = dict(fixture_environment, KYUBI_SOURCE_CONFORMANCE_CASES=str(path), KYUBI_TEST_PLUGIN_PYTHON=sys.executable)
-    result = subprocess.run([str(CONTRACT), "--nocapture"], cwd=ROOT, env=environment,
+    result = subprocess.run([str(CONTRACT), "--include-ignored", "--nocapture"], cwd=ROOT, env=environment,
                             capture_output=True, timeout=POLICY["command_seconds"])
     log = Path(variables["work"]) / "qualification.log"
     log.write_bytes(result.stdout + result.stderr)
@@ -807,6 +807,7 @@ def main():
         print("Built declared smoke artifacts", flush=True)
         return 0
     failures = 0
+    skips = 0
     for case in cases:
         build_contract(case)
     found = False
@@ -825,6 +826,7 @@ def main():
                 evidence.finish(True)
                 print(f"PASS {case['id']}/{shape}", flush=True)
             except Skip as error:
+                skips += 1
                 reason = " ".join(str(error).splitlines())
                 evidence.finish(True)
                 print(f"SKIP {case['id']}/{shape}: {reason}", flush=True)
@@ -836,7 +838,7 @@ def main():
                 evidence.finish(False)
     if not found:
         parser.error("no matching declared cases")
-    return int(failures != 0)
+    return 1 if failures else (2 if skips else 0)
 
 
 if __name__ == "__main__":

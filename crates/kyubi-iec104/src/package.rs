@@ -248,8 +248,14 @@ impl Active {
                     }
                 }
             }
-            // Setup excludes unsupported types; they have no selected channel.
-            // source-v3 has no nonfatal diagnostic: do not report a false failure.
+            Asdu::Unknown { casdu, ioas }
+                if casdu == self.settings.casdu
+                    && ioas
+                        .iter()
+                        .any(|ioa| self.point_index.contains_key(&format!("{casdu}/{ioa}"))) =>
+            {
+                self.gaps(GapCause::EncodeFailure);
+            }
             _ => {}
         }
     }
@@ -401,7 +407,7 @@ impl Active {
                             );
                         }
                     }
-                    Packet::Asdu(Asdu::Unknown) => {}
+                    Packet::Asdu(Asdu::Unknown { .. }) => {}
                     Packet::Idle | Packet::Stopped => return Err(SourceFailure::Unreachable),
                     _ => {}
                 }

@@ -28,6 +28,7 @@ pub enum Mode {
     DropFirst,
     Silent,
     Unknown,
+    UnknownUnselected,
     UnknownReconnect,
     Causes,
     Fragmented,
@@ -111,7 +112,10 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     }
     let mut seq = 0;
     let mut receive = 1;
-    if matches!(mode, Mode::Unknown | Mode::UnknownReconnect) {
+    if matches!(
+        mode,
+        Mode::Unknown | Mode::UnknownReconnect | Mode::UnknownUnselected
+    ) {
         // End-of-initialisation and normalised-without-quality are not selectable.
         information(
             &mut stream,
@@ -149,12 +153,30 @@ pub async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     if !matches!(mode, Mode::NoGi) {
         information(&mut stream, &mut seq, receive, &gi(10), false).await?;
     }
-    if matches!(mode, Mode::Unknown | Mode::UnknownReconnect) {
+    if matches!(
+        mode,
+        Mode::Unknown | Mode::UnknownReconnect | Mode::UnknownUnselected
+    ) {
         information(
             &mut stream,
             &mut seq,
             receive,
-            &[200, 1, 3, 0, 1, 0, 1, 0, 0, 42],
+            &[
+                200,
+                1,
+                3,
+                0,
+                1,
+                0,
+                if matches!(mode, Mode::UnknownUnselected) {
+                    2
+                } else {
+                    1
+                },
+                0,
+                0,
+                42,
+            ],
             false,
         )
         .await?;
