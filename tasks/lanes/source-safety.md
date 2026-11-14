@@ -75,3 +75,39 @@ reconnect and cancellation; hostile intervals cover zero/negative/1 ms/overflow.
 Configuration library: 30 passed; core address test passed. Tutorial:
 `docs/tutorials/source-safety.md`. Full WAL checks still require trusted storage;
 this environment's overlay is refused, with no unsafe override. No Windows run.
+
+### Part 2 result
+Promoted the existing transport Backoff and Jitter into protocol-neutral
+`kyubi_core::retry`; OPC UA now uses that exact shared implementation. Scheduling
+takes an injected monotonic Clock and policy numbers. No destination host was edited.
+The source host uses it for growing waits, capped at `max_fault_wait_ms`; successful
+Open alone does not reset the wait. The bounded rolling-hour restart budget is not
+reset by recovery. At exhaustion the source stops with one terminal error, handled
+by the existing single-alarm feeder path.
+Malformed data and wrong-protocol/configuration failures during a running source
+now emit one retryable `ReadFailed` lifecycle record per fault episode, then retry
+after `malformed_retry_ms`. This record does not falsely close the ownership epoch.
+The feeder waits for its sealing receipt before polling the source again. Status
+cache, CLI and source details show the fixed cause and next try; recovery clears it.
+Load-time invalid settings still fail at load. Sealing/foreign-ownership failures
+are not converted into retries.
+Proof: six shared-host real-process tests pass, covering the fifty-connection
+budget, hostile settings, malformed-then-good AND wrong-protocol-then-good,
+100 far-side failures with one gap and all resumed payload bytes, and a child
+which crashes every time (initial child + exactly two allowed restarts, then stop).
+Injected-clock tests prove 100 waits grow to the ceiling, the rolling-hour boundary
+and recovery behavior. The shared window holds at most its configured count during
+31 simulated days. Feeder test proves sealing blocks further polling and its
+crash-limit terminal route raises exactly one alarm. Status cache roundtrip passes.
+Core: 138 library, 2 source encoding, 1 adapter-agnostic guard pass. Connectors:
+116 library tests pass, retaining the promoted jitter tests in core. TUI: 10 library
+and 5 operate tests pass. All-target Clippy and formatting pass for touched crates.
+Full source suite was attempted: 11 library and 35 session cases pass; the outage
+library test and WAL-backed installed qualification both fail solely because the
+real storage guard refuses overlay (`UnsafeStorage`). Existing ignored conformance
+entry was not run. Docker and Windows were not run; no durability override used.
+Hourly-accounting follow-up: restart slots are charged when reconnect begins,
+after its scheduled wait, rather than when its preceding fault was detected. An
+injected-clock regression distinguishes an hour since the fault from an hour since
+the actual restart. Three source retry unit tests and all six real-process host
+cases pass after this correction; the stopped state remains latched.

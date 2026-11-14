@@ -26,3 +26,10 @@ The floor and fifty-connection cases pass. Fifty independent processes targeting
 one address share the interval. The hostile-input case rejects zero, negative,
 1 ms and excessive intervals. Below-floor configuration reports the source ID,
 the requested interval and the host minimum; it is never silently clamped.
+
+After a fault, reconnect waits grow to `max_fault_wait_ms`. A malformed or wrong
+protocol reply seals one Failed observation and waits `malformed_retry_ms` before
+trying again. `kyubi status` and source details show the cause and next try. A
+crashing process gets at most `restart_limit_per_hour` restarts in a rolling hour;
+then it stops and raises one alarm. The same simulator command also exercises a
+one-off malformed reply, a one-off wrong reply, 100 outages and a crash loop.

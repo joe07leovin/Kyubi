@@ -20,6 +20,8 @@ pub enum LinkState {
 pub trait LinkObserver: Send + Sync + std::fmt::Debug {
     /// Actual peer evidence from an admitted session; no inferred releases.
     fn versions(&self, _versions: &[crate::adapter_versions::PeerVersion]) {}
+    /// Current fixed failure cause and local wall time of the next attempt.
+    fn retry(&self, _cause: Option<&str>, _next_try: Option<TimestampMs>) {}
     /// Record an actual session event, independently of value changes.
     fn link(&self, state: LinkState);
     /// Original host-observed outage time; cleared on a new reading.
@@ -85,6 +87,10 @@ impl Rate {
 /// Cumulative source-delivered observations for one currently owned worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceStatus {
+    /// Fixed host failure cause; never child output or settings.
+    pub diagnostic: Option<String>,
+    /// Scheduled retry time; None if stopped or healthy.
+    pub next_try: Option<TimestampMs>,
     /// Time of the last durably sealed replay boundary.
     pub sealed_through: Option<TimestampMs>,
     /// Actual current peer versions, separate from historical sealed data.

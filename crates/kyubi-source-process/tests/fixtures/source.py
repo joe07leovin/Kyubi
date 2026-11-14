@@ -28,6 +28,7 @@ for line in sys.stdin:
     request = json.loads(line)
     operation = request["operation"]
     kind = operation["kind"]
+    bad_protocol = False
     if "KYUBI_TEST_SECRET" in os.environ:
         raise RuntimeError("ambient environment was inherited")
     if kind == "describe":
@@ -142,6 +143,28 @@ for line in sys.stdin:
         if mode == "capabilities-events-position":
             offered = "drain" if stopped else "first"
             result = {"kind":"positioned", "batch":result, "token":offered}
+    elif kind == "read" and mode in ("malformed-once", "wrong-protocol-once", "down-hundred", "crash-always"):
+        if mode == "crash-always":
+            sys.exit(0)
+        marker = os.environ["KYUBI_TEST_DISCONNECT_MARKER"]
+        if mode == "down-hundred":
+            tries = int(open(marker, encoding="utf-8").read()) if os.path.exists(marker) else 0
+            if tries < 100:
+                with open(marker, "w", encoding="utf-8") as output:
+                    output.write(str(tries + 1))
+                result = {"kind":"failed", "reason":"unreachable"}
+            else:
+                result = {"kind":"read", "samples":[{"channel":channels[0], "payload":[255]*8}]}
+        elif not os.path.exists(marker):
+            with open(marker, "x", encoding="utf-8") as output:
+                output.write("malformed once")
+            if mode == "wrong-protocol-once":
+                bad_protocol = True
+                result = {"kind":"read", "samples":[{"channel":channels[0], "payload":[255]*8}]}
+            else:
+                result = {"kind":"failed", "reason":"malformed_document"}
+        else:
+            result = {"kind":"read", "samples":[{"channel":channels[0], "payload":[255]*8}]}
     elif kind == "read":
         if mode == "disconnect-once":
             marker = os.environ["KYUBI_TEST_DISCONNECT_MARKER"]
@@ -173,7 +196,7 @@ for line in sys.stdin:
     else:
         raise RuntimeError("unexpected operation")
     reply = {"version": 3, "request_id": request["request_id"], "result": result}
-    if mode == "correlation" and kind == "read":
+    if (mode == "correlation" and kind == "read") or bad_protocol:
         reply["request_id"] += 1
     if mode == "version" and kind == "read":
         reply["version"] = 2

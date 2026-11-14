@@ -1599,3 +1599,200 @@ fn host_controls_hostile_intervals_are_refused_without_rewriting() {
         assert!(refused);
     }
 }
+
+#[derive(Debug, Default)]
+struct RetryStatus(std::sync::Mutex<Vec<(Option<String>, Option<kyubi_core::TimestampMs>)>>);
+impl kyubi_core::operations::LinkObserver for RetryStatus {
+    fn link(&self, _: kyubi_core::operations::LinkState) {}
+    fn retry(&self, cause: Option<&str>, next: Option<kyubi_core::TimestampMs>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((cause.map(str::to_owned), next));
+    }
+}
+#[tokio::test]
+async fn host_controls_malformed_data_seals_one_failed_record_and_retries_later() {
+    terminal_fault_recovers("malformed-once").await;
+    terminal_fault_recovers("wrong-protocol-once").await;
+}
+async fn terminal_fault_recovers(mode: &'static str) {
+    use futures_util::StreamExt;
+    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory, source_lifecycle::*};
+    let dir = tempfile::tempdir().unwrap();
+    let factory = controlled_factory(
+        mode,
+        BTreeMap::from([(
+            "KYUBI_TEST_DISCONNECT_MARKER".into(),
+            dir.path().join("marker").into_os_string(),
+        )]),
+        fast_controls(),
+    );
+    let mut definition = capability_definition();
+    definition.connection.policy.interval_ms = control_ms(10);
+    let status = Arc::new(RetryStatus::default());
+    let mut context = source_context();
+    context.observer = status.clone();
+    context.lifecycle = Some(SourceLifecycle {
+        by: kyubi_core::ActorId::new("test").unwrap(),
+        device: DeviceId::new(&definition.connection.id).unwrap(),
+        origin: kyubi_core::Hash32::from_bytes([1; 32]),
+        selected: kyubi_core::Hash32::from_bytes([2; 32]),
+        history: SourceHistory::Legacy,
+        at: kyubi_core::TimestampMs::new(0),
+        transition: SourceTransition::Opened,
+    });
+    let log = context.log.clone();
+    let mut store = kyubi_core::testing::InMemoryLogStore::new(log);
+    let mut source = factory.source(&definition, context).unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let mut failures = 0;
+    let mut failed_at = None;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match events.next().await.unwrap() {
+                Err(e) => {
+                    assert!(matches!(e, kyubi_core::SourceError::MalformedData(_)));
+                    failed_at = Some(tokio::time::Instant::now());
+                }
+                Ok(SourceEvent::Lifecycle(event))
+                    if matches!(event.transition, SourceTransition::ReadFailed { .. }) =>
+                {
+                    failures += 1;
+                    kyubi_core::LogStore::append(
+                        &mut store,
+                        vec![kyubi_core::Record::SourceLifecycle(event)],
+                    )
+                    .await
+                    .unwrap();
+                }
+                Ok(SourceEvent::Reading(_)) => {
+                    assert!(failed_at.unwrap().elapsed() >= Duration::from_millis(120));
+                    break;
+                }
+                Ok(_) => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(failures, 1);
+    let samples = status.0.lock().unwrap().clone();
+    assert!(samples.iter().any(|(cause, next)| {
+        cause
+            .as_ref()
+            .is_some_and(|s| s.contains("MalformedDocument") || s.contains("protocol mismatch"))
+            && next.is_some()
+    }));
+    assert_eq!(samples.last().unwrap(), &(None, None));
+    let _ = stop.send(());
+    while let Some(event) = events.next().await {
+        event.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn host_controls_crash_loop_stops_at_the_hourly_restart_limit() {
+    use futures_util::StreamExt;
+    use kyubi_core::adapter_capabilities::SourceFactory;
+    let factory = controlled_factory("crash-always", BTreeMap::new(), fast_controls());
+    let mut definition = capability_definition();
+    definition.connection.policy.interval_ms = control_ms(10);
+    let status = Arc::new(RetryStatus::default());
+    let mut context = source_context();
+    context.observer = status.clone();
+    let mut source = factory.source(&definition, context).unwrap();
+    source.connect().await.unwrap();
+    let mut events = source.run(Box::pin(std::future::pending()));
+    let mut crashes = 0;
+    let mut stopped = 0;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(event) = events.next().await {
+            match event {
+                Err(kyubi_core::SourceError::ProcessCrashed(_)) => crashes += 1,
+                Err(error) => {
+                    assert!(error.is_terminal());
+                    assert!(
+                        std::error::Error::source(&error)
+                            .unwrap()
+                            .to_string()
+                            .contains("2 per hour")
+                    );
+                    stopped += 1;
+                }
+                Ok(_) => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(crashes, 3); // Initial child and exactly two allowed restarts.
+    assert_eq!(stopped, 1);
+    let samples = status.0.lock().unwrap();
+    assert!(
+        samples
+            .last()
+            .unwrap()
+            .0
+            .as_ref()
+            .unwrap()
+            .contains("source stopped")
+    );
+    assert!(samples.last().unwrap().1.is_none());
+}
+
+#[tokio::test]
+async fn host_controls_hundred_transient_failures_keep_one_outage_and_recover_all_readings() {
+    use futures_util::StreamExt;
+    use kyubi_core::{SourceEvent, adapter_capabilities::SourceFactory};
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("attempts");
+    let controls = kyubi_core::fault_control::FaultControls {
+        min_read_interval_ms: control_ms(1),
+        max_fault_wait_ms: control_ms(4),
+        ..fast_controls()
+    };
+    let factory = controlled_factory(
+        "down-hundred",
+        BTreeMap::from([(
+            "KYUBI_TEST_DISCONNECT_MARKER".into(),
+            marker.clone().into_os_string(),
+        )]),
+        controls,
+    );
+    let mut definition = capability_definition();
+    definition.connection.policy.interval_ms = control_ms(1);
+    definition.connection.policy.outage_heartbeat_ms = control_ms(60000);
+    let mut source = factory.source(&definition, source_context()).unwrap();
+    source.connect().await.unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let mut events = source.run(Box::pin(async {
+        let _ = stopped.await;
+    }));
+    let mut gaps = 0;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            match events.next().await.unwrap() {
+                Ok(SourceEvent::Gap(_)) => gaps += 1,
+                Ok(SourceEvent::Reading(r)) => {
+                    assert_eq!(r.payload.as_bytes(), &[255; 8]);
+                    break;
+                }
+                Err(e) => assert!(!e.is_terminal()),
+                Ok(_) => {}
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(gaps, 1);
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "100");
+    let _ = stop.send(());
+    while let Some(e) = events.next().await {
+        e.unwrap();
+    }
+}

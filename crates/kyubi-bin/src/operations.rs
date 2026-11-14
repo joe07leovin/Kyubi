@@ -102,7 +102,7 @@ pub(crate) fn encode(s: &Snapshot) -> Value {
     "values_rate":rate_json(s.values_rate),"payload_rate":rate_json(s.payload_rate),
     "append_us":s.append.map(micros),"worst_append_us":s.worst_append.map(micros),"append_failures":s.append_failures,
     "storage":s.storage,"raw_head":s.raw_head.map(SeqId::get),"decision":decision_json(&s.decision),
-    "sources":s.sources.iter().map(|d|json!({"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
+    "sources":s.sources.iter().map(|d|json!({"diagnostic": d.diagnostic,"next_try_ms":d.next_try.map(TimestampMs::get),"device":d.device.as_str(),"peer_versions":d.peer_versions,"down_since_ms":d.down_since.map(TimestampMs::get),"sealed_through_ms":d.sealed_through.map(TimestampMs::get),"epoch":d.epoch.map(|e|e.get()),"link":link_json(d.link),"received_values":d.received_values,"payload_bytes":d.payload_bytes,"last_received_ms":d.last_received.map(TimestampMs::get)})).collect::<Vec<_>>(),
     "faces":s.faces.iter().map(|f|json!({"name":f.name,"peer_versions":f.peer_versions,"broker":f.broker,"link":link_json(f.link),"acknowledged":f.acknowledged.map(SeqId::get),"backlog_records":f.backlog_records,"puback_us":f.puback.map(micros),"puback_at_ms":f.puback_at.map(TimestampMs::get),"diagnostic":f.diagnostic})).collect::<Vec<_>>()})
 }
 fn number(v: &Value, k: &str) -> Result<u64> {
@@ -232,6 +232,8 @@ fn decode(v: &Value) -> Result<Snapshot> {
             .iter()
             .map(|d| {
                 Ok(SourceStatus {
+                    diagnostic: if d["diagnostic"].is_null() { None } else { Some(text(d, "diagnostic")?.to_owned()) },
+                    next_try: opt_time(d,"next_try_ms")?,
                     sealed_through: opt_time(d,"sealed_through_ms")?,
 peer_versions: peers(d)?,
                     device: DeviceId::new(text(d, "device")?)?,
@@ -357,7 +359,10 @@ impl Inputs {
             .map(|s| {
                 let at = s.last_received.load(Ordering::Acquire);
                 let metrics = s.metrics.snapshot();
+                let retry = s.retry.lock().map(|v| v.clone()).unwrap_or_default();
                 SourceStatus {
+                    diagnostic: retry.0,
+                    next_try: retry.1,
                     sealed_through: {let at=s.sealed_through.load(Ordering::Acquire);(at!=i64::MIN).then(||TimestampMs::new(at))},
 peer_versions: metrics.peer_versions,
                     device: s.id.clone(),
@@ -629,6 +634,9 @@ pub(crate) fn status(config: &Path, json_output: bool) -> Result<()> {
     }
     for s in &snapshot.sources {
         print_peers(&s.device.to_string(), &s.peer_versions);
+        if let Some(cause) = &s.diagnostic {
+            println!("  {}: {}{}", s.device, cause, s.next_try.map_or_else(|| "; stopped".into(), |at| format!("; next try {}", at.get())));
+        }
         if let Some(at)=s.sealed_through { println!("  {}: sealed through at {}",s.device,at.get()); }
         println!(
             "  {}: {} | {} source-delivered values | {} payload bytes{}",
@@ -694,6 +702,23 @@ mod tests {
                 .to_string()
                 .contains(&format!("configured {} byte limit", backend.max_bytes))
         );
+    }
+    #[test]
+    fn source_retry_cause_and_next_try_survive_the_status_cache() {
+        let snapshot = Snapshot {
+            storage: None, version: 1, instance: SeqId::FIRST, at: TimestampMs::new(10), phase: Phase::Running,
+            sealed_values: 0, sealed_payload_bytes: 0, sealed_gaps: 0, values_rate: None, payload_rate: None,
+            append: None, worst_append: None, append_failures: 0, raw_head: None, faces: vec![], decision: None,
+            sources: vec![SourceStatus { diagnostic: Some("Source returned malformed data".into()), next_try: Some(TimestampMs::new(120)),
+                sealed_through: None, peer_versions: vec![], down_since: Some(TimestampMs::new(10)), device: DeviceId::new("device").unwrap(), epoch: None,
+                link: None, received_values: 0, payload_bytes: 0, last_received: None }],
+        };
+        assert_eq!(decode(&encode(&snapshot)).unwrap(), snapshot);
+        let mut legacy = encode(&snapshot);
+        legacy["sources"][0].as_object_mut().unwrap().remove("diagnostic");
+        legacy["sources"][0].as_object_mut().unwrap().remove("next_try_ms");
+        let decoded = decode(&legacy).unwrap();
+        assert!(decoded.sources[0].diagnostic.is_none());assert!(decoded.sources[0].next_try.is_none());
     }
     fn fixture() -> (
         tempfile::TempDir,

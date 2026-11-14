@@ -214,6 +214,12 @@ pub type AdapterError = Box<dyn std::error::Error + Send + Sync + 'static>;
 /// Failure of a [`Source`](crate::ports::Source).
 #[derive(Debug, thiserror::Error)]
 pub enum SourceError {
+    /// Far-side data was malformed; retry on the host's long wait.
+    #[error("malformed source data")]
+    MalformedData(#[source] AdapterError),
+    /// The owned child exited or its pipe closed; restart admission is bounded.
+    #[error("source process crashed")]
+    ProcessCrashed(#[source] AdapterError),
     /// Credential-redacted, single-line compatibility refusal from a reviewed host.
     /// Terminal: a retry cannot change the package's supported version range.
     #[error("{0}")]

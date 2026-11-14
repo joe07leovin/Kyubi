@@ -703,6 +703,12 @@ async fn feed<S: Source + 'static>(
                     if let Err(error)=receipt.sealed(position) {return terminal(&state,&log,alarms.as_ref(),error);}
                     continue;
                 }
+                if matches!(&event, SourceEvent::Lifecycle(e) if matches!(e.transition, kyubi_core::source_lifecycle::SourceTransition::ReadFailed {..})) {
+                    if let Err(error) = crate::run_reload::seal_source_batch(&batches, event.into_records()).await {
+                        return terminal(&state, &log, alarms.as_ref(), kyubi_core::SourceError::Configuration(format!("Source failure record was not sealed: {error}").into()));
+                    }
+                    continue;
+                }
                 if let SourceEvent::Reading(reading) = &event {
                     state.received.fetch_add(1, Ordering::Relaxed);
                     state
@@ -1701,6 +1707,22 @@ mod tests {
         assert!(matches!(outcome, FeedOutcome::Terminal(_)));
         assert_eq!(state.word(), "failed");
         assert_eq!(logged.try_recv().unwrap(), Record::DataGap(gap));
+    }
+    #[tokio::test]
+    async fn source_failure_is_sealed_before_retry_and_crash_limit_raises_one_alarm() {
+        use kyubi_core::{ActorId, Hash32, RecordRef};
+        use kyubi_core::source_lifecycle::*;
+        let event = SourceLifecycle {by:ActorId::new("test").unwrap(),device:DeviceId::new("fixture").unwrap(),origin:Hash32::from_bytes([1;32]),selected:Hash32::from_bytes([2;32]),history:SourceHistory::Legacy,at:TimestampMs::new(0),transition:SourceTransition::ReadFailed{next_try:TimestampMs::new(100)}};
+        let source=FakeSource::new(vec![],vec![FakeEvent::Lifecycle(event),FakeEvent::FailTerminal("Source crash restart limit (2 per hour) reached; source stopped".into())]);
+        let alarms=kyubi_core::testing::RecordingAlarms::new();
+        let (audit,mut requests)=mpsc::channel(1);
+        let task=tokio::spawn(feed(source,device_state("fixture"),mpsc::channel(1).0,audit,CancellationToken::new(),raw_log(),Arc::new(alarms.clone())));
+        let request=requests.recv().await.unwrap();
+        assert!(matches!(&request.events[0],Record::SourceLifecycle(e) if matches!(e.transition,SourceTransition::ReadFailed{..})));
+        assert!(!task.is_finished());assert!(alarms.alarms().is_empty());
+        request.sealed.send(RecordRef{log:raw_log(),seq:SeqId::FIRST}).unwrap();
+        assert!(matches!(task.await.unwrap(),FeedOutcome::Terminal(_)));
+        assert_eq!(alarms.alarms().len(),1);
     }
 }
 

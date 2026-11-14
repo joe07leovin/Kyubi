@@ -392,25 +392,8 @@ pub struct Reconnect {
     pub jitter: Jitter,
 }
 
-/// A share of a delay, 0 to 100 percent, added at random so that clients
-/// that lost the same server do not all retry at the same moment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Jitter(u8);
-
-impl Jitter {
-    /// No jitter.
-    pub const NONE: Self = Self(0);
-
-    /// `percent` of a delay; `None` above 100.
-    pub fn percent(percent: u8) -> Option<Self> {
-        (percent <= 100).then_some(Self(percent))
-    }
-
-    /// The share as a fraction, 0.0 to 1.0.
-    pub fn fraction(self) -> f64 {
-        f64::from(self.0) / 100.0
-    }
-}
+/// Shared retry jitter, preserving the existing transport configuration API.
+pub use kyubi_core::retry::Jitter;
 
 /// How long each step of a session's life may take before it is an error
 /// instead of a wait.
