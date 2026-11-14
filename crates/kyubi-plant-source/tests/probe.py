@@ -112,7 +112,8 @@ def probe(case_file, binary=None, endpoint=None, case_index=0):
                 result = source.call(dict(kind='read',limit=100))
                 loss_observed = result['kind']=='failed' or any(e['kind']=='loss' for e in result.get('events',[]))
                 assert loss_observed, 'a bad poll or sequence/overflow loss must not look successful'
-            print('PASS: real protocol reads, Browse, peer evidence, original clocks/flags and explicit loss')
+            print('PASS: real protocol reads, Browse, peer evidence, original clocks/flags'
+                  + (' and explicit loss' if loss_observed else ''))
         finally:
             if source is not None:
                 source.stop()

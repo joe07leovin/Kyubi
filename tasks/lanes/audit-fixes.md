@@ -18,6 +18,9 @@ One commit per finding; no other audit work is included.
   existing qualification drivers include ignored tests, and explicit execution
   without its fixture file now fails instead of passing without work.
 
+- Finding 15: plant probe claims explicit loss only after its fault check actually
+  observed loss; external endpoint/container reads no longer claim that proof.
+
 ## Validation and unavailable checks
 
 Final scoped check results will be recorded here before completion.
