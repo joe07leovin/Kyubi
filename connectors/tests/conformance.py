@@ -158,7 +158,7 @@ bytes=''' + str(len(raw)) + "\n"
                     from mixed_reload import exercise
                     exercise(root, fixture, args.console_runner, env, cases["cases"][1]["definition"], cases["cases"][2]["definition"], mixed_policy, request_timeout_ms, cases["deadline_ms"])
                 else:
-                    result = subprocess.run([str(args.test), "--nocapture"], env=env, capture_output=True, timeout=180)
+                    result = subprocess.run([str(args.test), "--include-ignored", "--nocapture"], env=env, capture_output=True, timeout=180)
                     (fixture / "conformance.log").write_bytes(result.stdout + result.stderr)
                     print((result.stdout + result.stderr).decode(errors="replace"))
                     assert result.returncode == 0, "See disposable conformance.log"

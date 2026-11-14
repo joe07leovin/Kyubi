@@ -14,6 +14,10 @@ One commit per finding; no other audit work is included.
 - Finding 12: OPC PLC skips only for `KYUBI_SKIP_DOCKER_TESTS=1`; `0` enables it,
   matching smoke and build_setup semantics.
 
+- Finding 8: source qualification is explicitly ignored in plain cargo runs; both
+  existing qualification drivers include ignored tests, and explicit execution
+  without its fixture file now fails instead of passing without work.
+
 ## Validation and unavailable checks
 
 Final scoped check results will be recorded here before completion.
