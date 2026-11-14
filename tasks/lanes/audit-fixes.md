@@ -110,3 +110,17 @@ Could not complete; these are not counted as passes:
   itself still requires CI.
 
 Tutorial: nothing new to try; these repairs correct existing behavior and proof.
+
+## Laptop re-check 2026-11-14 11:40, `main-work/audit-fixes` db8857b: MERGED without the IEC 104 fix
+Merged, after fmt, workspace clippy -D warnings, the touched crates' tests, the smoke
+runner's own tests (14) and smoke cases (MTConnect, template-source, eMaint, IEC 104): the
+MTConnect full-page test (finding 1; main already had the fix, the test is new), findings 6,
+8, 10, 11, 12, 13, 14 and 15.
+Left out: a47c1e2 (finding 3, IEC 104 loss for an undecoded selected object). With it,
+`kyubi-iec104 --test conformance iec104_package_passes_unchanged_shared_suite` fails every
+run: "Reference source reported a collection failure: source configuration error". Without
+it the suite and the smoke case pass. Find why the shared suite's ordinary traffic now
+counts as a loss on a selected point (the simulator may send a type the package does not
+decode for an address that is selected, or the address is read wrongly from an unknown
+type), fix it, and show that test passing. Finding 3 stays open until then.
+

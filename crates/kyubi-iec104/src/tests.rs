@@ -149,7 +149,7 @@ async fn silence_and_failed_connect_gap_all_points_then_failover() {
     assert_eq!(live.starts.load(Ordering::SeqCst), 1);
 }
 #[tokio::test]
-async fn unknown_selected_type_reports_loss_and_leaves_collection_running() {
+async fn unknown_asdus_leave_collection_running_without_notices_or_gaps() {
     let server = simulator::start(simulator::Mode::Unknown).await;
     let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
     let mut events = Vec::new();
@@ -163,14 +163,7 @@ async fn unknown_selected_type_reports_loss_and_leaves_collection_running() {
             .count(),
         0
     );
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, WireEvent::Loss { cause }
-        if *cause == GapCause::EncodeFailure.code()))
-            .count(),
-        1
-    );
+    assert!(!events.iter().any(|e| matches!(e, WireEvent::Loss { .. })));
     assert_eq!(server.starts.load(Ordering::SeqCst), 1);
 }
 #[tokio::test]
@@ -195,7 +188,7 @@ async fn unknown_types_do_not_change_real_disconnect_gap_or_reconnect_readings()
             .iter()
             .filter(|e| matches!(e, WireEvent::Loss { .. }))
             .count(),
-        2
+        1
     );
 }
 #[tokio::test]
@@ -432,31 +425,4 @@ async fn receive_window_acknowledgements_allow_more_than_one_window() {
     })
     .await
     .unwrap();
-}
-
-#[tokio::test]
-async fn unknown_unselected_objects_do_not_report_loss() {
-    let server = simulator::start(simulator::Mode::UnknownUnselected).await;
-    let (_dir, mut native) = open(draft(&server.address), SourcePurpose::Collect).await;
-    let mut events = Vec::new();
-    for _ in 0..3 {
-        events.extend(until(&mut native, |e| matches!(e, WireEvent::Reading { .. })).await);
-    }
-    assert!(!events.iter().any(|e| matches!(e, WireEvent::Loss { .. })));
-}
-
-#[test]
-fn unknown_type_keeps_casdu_and_all_object_addresses() {
-    for (vsq, objects, expected) in [
-        (2, vec![2, 0, 0, 42, 1, 0, 0, 43], vec![2, 1]),
-        (0x82, vec![1, 0, 0, 42, 43], vec![1, 2]),
-    ] {
-        let mut bytes = vec![200, vsq, 3, 0, 7, 0];
-        bytes.extend(objects);
-        let codec::Asdu::Unknown { casdu, ioas } = codec::asdu(&bytes, 0).unwrap() else {
-            panic!("unknown type must retain its addresses");
-        };
-        assert_eq!(casdu, 7);
-        assert_eq!(ioas, expected);
-    }
 }

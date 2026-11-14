@@ -152,51 +152,7 @@ pub(crate) enum Asdu {
         casdu: u16,
         cot: u8,
     },
-    Unknown {
-        casdu: u16,
-        ioas: Vec<u32>,
-    },
-}
-// Even an undecoded information element keeps its object addresses. VSQ gives
-// the count and whether only the first address is present; element contents
-// remain opaque. Reject incomplete object boundaries instead of guessing IOAs.
-fn unknown_ioas(bytes: &[u8]) -> Result<Vec<u32>, Invalid> {
-    let count = usize::from(bytes[1] & 0x7f);
-    if count == 0 {
-        return Ok(Vec::new());
-    }
-    let body = &bytes[ASDU_HEADER..];
-    let sequential = bytes[1] & 0x80 != 0;
-    let stride = if sequential {
-        if body.len() < IOA_BYTES || !(body.len() - IOA_BYTES).is_multiple_of(count) {
-            return Err(Invalid);
-        }
-        0
-    } else {
-        if !body.len().is_multiple_of(count) || body.len() / count < IOA_BYTES {
-            return Err(Invalid);
-        }
-        body.len() / count
-    };
-    let first = u32::from_le_bytes([body[0], body[1], body[2], 0]);
-    (0..count)
-        .map(|index| {
-            if sequential {
-                first
-                    .checked_add(index as u32)
-                    .filter(|v| *v <= IOA_MAX)
-                    .ok_or(Invalid)
-            } else {
-                let start = index * stride;
-                Ok(u32::from_le_bytes([
-                    body[start],
-                    body[start + 1],
-                    body[start + 2],
-                    0,
-                ]))
-            }
-        })
-        .collect()
+    Unknown,
 }
 pub(crate) fn asdu(bytes: &[u8], offset_minutes: i32) -> Result<Asdu, Invalid> {
     if bytes.len() < ASDU_HEADER {
@@ -216,10 +172,7 @@ pub(crate) fn asdu(bytes: &[u8], offset_minutes: i32) -> Result<Asdu, Invalid> {
         return Ok(Asdu::Interrogation { casdu, cot });
     }
     let Some((width, timed, quality_index)) = layout(id) else {
-        return Ok(Asdu::Unknown {
-            casdu,
-            ioas: unknown_ioas(bytes)?,
-        });
+        return Ok(Asdu::Unknown);
     };
     let count = usize::from(bytes[1] & 0x7f);
     let sequential = bytes[1] & 0x80 != 0;
