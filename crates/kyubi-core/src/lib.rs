@@ -111,6 +111,8 @@ pub use time::{MonoNs, RunId, TimestampMs};
 pub mod runtime_config;
 
 pub mod source_lifecycle;
+/// Source replay boundaries and durable receipt port.
+pub mod source_position;
 
 pub mod operations;
 

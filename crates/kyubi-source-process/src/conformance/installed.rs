@@ -32,6 +32,8 @@ struct Cases {
 #[serde(deny_unknown_fields)]
 struct Case {
     #[serde(default)]
+    replay: Option<SourceDefinition>,
+    #[serde(default)]
     candidate: Option<PathBuf>,
     #[serde(default)]
     fixture_credentials: BTreeMap<String, String>,
@@ -94,22 +96,7 @@ pub async fn qualify_cases(bytes: &[u8]) {
         let outcome = conformance::exercise(
             &factory,
             &case.definition,
-            kyubi_core::adapter_capabilities::SourceContext {
-                lifecycle: Some(kyubi_core::source_lifecycle::SourceLifecycle {
-                    by: kyubi_core::ActorId::new("qualification").unwrap(),
-                    device: kyubi_core::DeviceId::new(&case.definition.connection.id).unwrap(),
-                    origin: kyubi_core::Hash32::from_bytes([1; 32]),
-                    selected: kyubi_core::Hash32::from_bytes([2; 32]),
-                    history: kyubi_core::source_lifecycle::SourceHistory::Legacy,
-                    at: TimestampMs::new(0),
-                    transition: kyubi_core::source_lifecycle::SourceTransition::Opened,
-                }),
-                run: RunId::new(7),
-                last_seen: BTreeMap::new(),
-                observer: Arc::new(Links),
-                log,
-                alarms,
-            },
+            reference_context(&case.definition, log),
             &mut writer,
             conformance::Policy {
                 outage: conformance::OutageFixture {
@@ -160,6 +147,41 @@ pub async fn qualify_cases(bytes: &[u8]) {
                 );
             }
         };
+        let host = factory
+            .host(
+                &case.definition.instance(),
+                Some(&case.definition.connection.settings),
+                crate::InvocationPurpose::Collect,
+            )
+            .unwrap();
+        if host.package.manifest.position_bytes.is_some() {
+            let replay = case
+                .replay
+                .as_ref()
+                .expect("A sealed-through package must supply its replayable fixture definition");
+            assert_eq!(
+                replay.connection.id, case.definition.connection.id,
+                "Replay fixture must retain connection ownership"
+            );
+            assert_eq!(
+                replay.connection.adapter,
+                case.definition.connection.adapter
+            );
+            assert_eq!(replay.connection.digest, case.definition.connection.digest);
+            let context = reference_context(replay, writer.log().clone());
+            tokio::time::timeout(
+                Duration::from_millis(cases.deadline_ms.get()),
+                conformance::exercise_replay(&factory, replay, context, &mut writer, None),
+            )
+            .await
+            .expect("Replay qualification timed out")
+            .expect("Replay qualification failed");
+        } else {
+            assert!(
+                case.replay.is_none(),
+                "Replay fixture supplied for an undeclared capability"
+            );
+        }
         let head = writer.head();
         writer.close().await.unwrap();
         // Reopen from files through the independent reader: no source session,
@@ -290,4 +312,29 @@ pub(super) fn factory_with_credentials(
         prepare()
             .map_err(|_| SourceError::Configuration("Reference package preparation failed".into()))
     })
+}
+
+/// Common host provenance for disposable source qualification.
+pub fn reference_context(
+    definition: &kyubi_core::adapter_capabilities::SourceDefinition,
+    log: LogId,
+) -> kyubi_core::adapter_capabilities::SourceContext {
+    let alarms = Arc::new(Alarms);
+    kyubi_core::adapter_capabilities::SourceContext {
+        position: None,
+        lifecycle: Some(kyubi_core::source_lifecycle::SourceLifecycle {
+            by: kyubi_core::ActorId::new("qualification").unwrap(),
+            device: kyubi_core::DeviceId::new(&definition.connection.id).unwrap(),
+            origin: kyubi_core::Hash32::from_bytes([1; 32]),
+            selected: kyubi_core::Hash32::from_bytes([2; 32]),
+            history: kyubi_core::source_lifecycle::SourceHistory::Legacy,
+            at: TimestampMs::new(0),
+            transition: kyubi_core::source_lifecycle::SourceTransition::Opened,
+        }),
+        run: RunId::new(7),
+        last_seen: BTreeMap::new(),
+        observer: Arc::new(Links),
+        log,
+        alarms,
+    }
 }

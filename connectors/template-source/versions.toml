@@ -2,3 +2,7 @@
 [[speaks]]
 label = "Loopback fixture"
 accepted = ["1.0"]
+
+[[speaks]]
+label = "source-position"
+accepted = ["1"]

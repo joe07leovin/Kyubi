@@ -151,7 +151,18 @@ pub async fn qualify_smoke(
             .await
             .expect("installed fixture must resolve, open and browse before WAL qualification");
     }
+    let replay = case.get("replay_settings").map(|settings| {
+        let mut replay = definition.clone();
+        for (key, value) in settings.as_table().unwrap() {
+            replay
+                .connection
+                .settings
+                .values
+                .insert(key.clone(), expand(value.as_str().unwrap(), &vars));
+        }
+        replay
+    });
     let mut cases = super::case_document();
-    cases["cases"] = serde_json::json!([{"state":installed.state,"edge":"source-smoke-fixture","definition":definition,"history":null,"fixture_credentials":credentials}]);
+    cases["cases"] = serde_json::json!([{"state":installed.state,"edge":"source-smoke-fixture","definition":definition,"replay":replay,"history":null,"fixture_credentials":credentials}]);
     super::qualify_cases(&serde_json::to_vec(&cases).unwrap()).await;
 }

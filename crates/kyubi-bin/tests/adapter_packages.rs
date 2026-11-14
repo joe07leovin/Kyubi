@@ -14,6 +14,7 @@ fn candidate(root: &Path, id: &str) -> std::path::PathBuf {
     let bytes = b"Inert fixture, never executable";
     fs::write(source.join("bridge.jar"), bytes).unwrap();
     let manifest = AdapterManifest {
+        position_bytes: None,
         business: None,
         data: Default::default(),
         implementation_version: None,

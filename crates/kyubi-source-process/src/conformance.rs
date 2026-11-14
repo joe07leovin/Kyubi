@@ -10,7 +10,7 @@ pub use smoke::qualify_smoke;
 mod installed;
 use crate::{Factory, InvocationPurpose};
 use futures_util::StreamExt;
-pub use installed::{case_document, installed_factory, qualify_cases};
+pub use installed::{case_document, installed_factory, qualify_cases, reference_context};
 use kyubi_core::{
     LogStore, Record, SeqId, SourceEvent, TimeSpan,
     adapter::ReadCapability,
@@ -21,6 +21,8 @@ use kyubi_core::{
 };
 use std::{collections::BTreeSet, num::NonZeroUsize, time::Duration};
 use tokio::time::Instant;
+mod replay;
+pub use replay::{ReplayProbe, exercise_replay};
 mod outage;
 pub use outage::OutageFixture;
 
@@ -202,6 +204,7 @@ pub async fn exercise(
     policy: Policy,
 ) -> Result<Report, String> {
     let outage_context = SourceContext {
+        position: None,
         lifecycle: context.lifecycle.clone(),
         run: context.run,
         last_seen: context.last_seen.clone(),
@@ -279,6 +282,16 @@ pub async fn exercise(
         let collection = async {
             let factory = factory.clone();
             let captured = definition.clone();
+            let mut context = context;
+            if let Some(lifecycle) = &context.lifecycle {
+                context.position = kyubi_core::source_position::last_sealed(
+                    store,
+                    &lifecycle.device,
+                    lifecycle.origin,
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            }
             let expected_run = context.run;
             let mut source = tokio::task::spawn_blocking(move || {
                 SourceFactory::source(&factory, &captured, context)
@@ -290,6 +303,7 @@ pub async fn exercise(
                 .connect()
                 .await
                 .map_err(|_| "Reference source could not connect")?;
+            let receipt = source.seal_observer();
             let (stop, stopped) = tokio::sync::oneshot::channel();
             let mut events = source.run(Box::pin(async {
                 let _ = stopped.await;
@@ -341,39 +355,75 @@ pub async fn exercise(
                 let event = item.map_err(|error| {
                     format!("Reference source reported a collection failure: {error}")
                 })?;
-                if let SourceEvent::Reading(reading) = &event {
-                    if reading.run != expected_run
-                        || reading.channel.device.as_str() != definition.connection.id
-                    {
-                        return Err("Reference source lost host provenance".into());
-                    }
-                    seen.insert(reading.channel.id());
-                    if !ready && expected.is_subset(&seen) {
-                        ready = true;
-                        until = Instant::now()
-                            .checked_add(warmup)
-                            .ok_or("Reference warmup is out of range")?;
+                let position = match &event {
+                    SourceEvent::Batch { position, .. } => Some(position.clone()),
+                    _ => None,
+                };
+                if position.is_some() {
+                    let count = flush(store, &mut pending).await?;
+                    if measured {
+                        sealed_values += count;
                     }
                 }
-                pending.push(Record::from(event));
-                if pending.len() >= policy.batch.get() {
+                let offered = match &event {
+                    SourceEvent::Batch { events, .. } => events.as_slice(),
+                    _ => std::slice::from_ref(&event),
+                };
+                for event in offered {
+                    if let SourceEvent::Reading(reading) = event {
+                        if reading.run != expected_run
+                            || reading.channel.device.as_str() != definition.connection.id
+                        {
+                            return Err("Reference source lost host provenance".into());
+                        }
+                        seen.insert(reading.channel.id());
+                        if !ready && expected.is_subset(&seen) {
+                            ready = true;
+                            until = Instant::now()
+                                .checked_add(warmup)
+                                .ok_or("Reference warmup is out of range")?;
+                        }
+                    }
+                }
+                pending.extend(event.into_records());
+                if pending.len() >= policy.batch.get() || position.is_some() {
                     let count = flush(store, &mut pending).await?;
                     if measured {
                         sealed_values = sealed_values
                             .checked_add(count)
                             .ok_or("Sealed value count overflow")?;
                     }
+                    if let Some(position) = position {
+                        receipt
+                            .as_ref()
+                            .ok_or("Missing source receipt port")?
+                            .sealed(position)
+                            .map_err(|e| e.to_string())?;
+                    }
                 }
             }
             let _ = stop.send(());
             while let Some(event) = events.next().await {
-                pending.push(Record::from(
-                    event.map_err(|_| "Reference source did not drain cleanly")?,
-                ));
-                if pending.len() >= policy.batch.get() {
+                let event = event.map_err(|_| "Reference source did not drain cleanly")?;
+                let position = match &event {
+                    SourceEvent::Batch { position, .. } => Some(position.clone()),
+                    _ => None,
+                };
+                if position.is_some() {
+                    sealed_values += flush(store, &mut pending).await?;
+                }
+                pending.extend(event.into_records());
+                if pending.len() >= policy.batch.get() || position.is_some() {
                     sealed_values = sealed_values
                         .checked_add(flush(store, &mut pending).await?)
                         .ok_or("Sealed value count overflow")?;
+                    if let Some(position) = position {
+                        receipt
+                            .as_ref()
+                            .ok_or("Missing source receipt port")?
+                            .sealed(position)
+                            .map_err(|e| e.to_string())?;
+                    }
                 }
             }
             sealed_values = sealed_values

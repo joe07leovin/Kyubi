@@ -31,6 +31,7 @@ pub(crate) struct DeviceState {
     pub received: std::sync::atomic::AtomicU64,
     pub payload_bytes: std::sync::atomic::AtomicU64,
     pub last_received: std::sync::atomic::AtomicI64,
+    pub sealed_through: std::sync::atomic::AtomicI64,
     pub down_since: std::sync::atomic::AtomicI64,
     link: AtomicU8,
     history_link: tokio::sync::watch::Sender<kyubi_core::operations::LinkState>,
@@ -48,6 +49,7 @@ impl DeviceState {
             received: Default::default(),
             payload_bytes: Default::default(),
             last_received: std::sync::atomic::AtomicI64::new(i64::MIN),
+            sealed_through: std::sync::atomic::AtomicI64::new(i64::MIN),
             down_since: std::sync::atomic::AtomicI64::new(i64::MIN),
             link: AtomicU8::new(0),
             history_link: tokio::sync::watch::channel(
@@ -608,7 +610,7 @@ mod tests {
             let mut failed = Some(failed);
             let mut seq = 0;
             while let Some(request) = requests.recv().await {
-                if matches!(&request.event,Record::SourceLifecycle(event) if matches!(event.transition,SourceTransition::Failed(_)))
+                if matches!(&request.events[0],Record::SourceLifecycle(event) if matches!(event.transition,SourceTransition::Failed(_)))
                 {
                     let _ = failed.take().unwrap().send(());
                 }
@@ -683,7 +685,7 @@ mod tests {
         let saved = tokio::spawn(async move {
             let mut count = 0;
             while let Some(request) = pending.recv().await {
-                let rows = wal.append(vec![request.event]).await.unwrap();
+                let rows = wal.append(request.events).await.unwrap();
                 count += rows.len();
                 let _ = request.sealed.send(RecordRef {
                     log: log.clone(),

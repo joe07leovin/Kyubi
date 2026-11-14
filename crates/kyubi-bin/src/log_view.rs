@@ -567,6 +567,9 @@ impl Line {
                     value.payload.len()
                 )),
             },
+            Record::SourcePosition(event) => Self {
+                id, time:Some(event.at), what:What::Other(format!("source {} sealed through at {}",event.device,event.at.get())),
+            },
             Record::SourceLifecycle(event) => Self {
                 id,
                 time: Some(event.at),

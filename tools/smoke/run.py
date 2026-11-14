@@ -303,6 +303,12 @@ def qualify_sources(plan, variables, cli, fixture_environment):
     cases["cases"] = [{"state": str(variables["state"]), "edge": config["edge"]["id"],
         "definition": {"connection": source, "runtime_profile": profiles.get(source.get("runtime")), "security": security},
         "history": None, "candidate": str(Path(variables["work"]) / (source["id"] + "-package"))} for source in document["source"] if source["id"] in selected]
+    for entry in cases["cases"]:
+        fixture = next(item for item in plan if item["id"] == entry["definition"]["connection"]["id"])
+        if "replay_settings" in fixture:
+            replay = json.loads(json.dumps(entry["definition"]))
+            replay["connection"]["settings"]["values"].update(expand(fixture["replay_settings"], variables))
+            entry["replay"] = replay
     if not cases["cases"]:
         raise RuntimeError("No source was selected for the shared outage contract")
     path = Path(variables["work"]) / "qualification.json"
@@ -437,6 +443,10 @@ def execute(case, shape, variables):
             exercise_business(case, variables, cli, owned, environment)
             return
         qualify_sources(plan, variables, cli, environment)
+        for index, (item, scope, simulator) in enumerate(simulations):
+            if item.get("reset_after_qualification"):
+                simulator.stop()
+                simulations[index] = (item, scope, start_simulator(item, scope, owned, suffix="fresh-after-qualification"))
         minimum = case.get("minimum_values", POLICY["minimum_values"])
         first = None
         for turn in range(2):
@@ -498,6 +508,14 @@ def execute(case, shape, variables):
                 if "feed" in case:
                     evidence=check_delivery(case, current, receipt_events(variables))
                     (Path(variables["work"])/"delivery-evidence.json").write_text(json.dumps(evidence),encoding="utf-8")
+        if sequence := case.get("expect_sequence"):
+            values = [row["value"] for row in rows(cli) if row["kind"] == "reading" and row["name"].startswith(case["id"] + "/")]
+            expected = [sequence["first"] + index * sequence["step"] for index in range(len(values))]
+            if not values or values != expected:
+                raise RuntimeError("Replay sequence has missing or repeated readings")
+            evidence = dict(count=len(values), first=values[0], last=values[-1], missing=0, repeated=0)
+            (Path(variables["work"])/"replay-evidence.json").write_text(json.dumps(evidence), encoding="utf-8")
+            print(f"Replay proof: {len(values)} readings, none missing, none twice", flush=True)
         check_failures(case, variables, cli, owned, environment)
     finally:
         errors = []

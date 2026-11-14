@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 pub(crate) struct AuditRequest {
-    pub event: Record,
+    pub events: Vec<Record>,
     pub sealed: oneshot::Sender<RecordRef>,
 }
 /// Seal an internal runtime/source decision, with an acknowledgement from the sole writer.
@@ -24,7 +24,7 @@ pub(crate) async fn seal_record(
 ) -> Result<RecordRef> {
     validate_record(&event)?;
     let (sealed, ack) = oneshot::channel();
-    let request = AuditRequest { event, sealed };
+    let request = AuditRequest { events: vec![event], sealed };
     if let Some(stop) = stop {
         tokio::select! {biased;()=stop.cancelled()=>return Err(anyhow!("run is stopping")),sent=sender.send(request)=>sent.map_err(|_|anyhow!("raw writer stopped"))?}
     } else {
@@ -42,6 +42,21 @@ pub(crate) fn validate_record(event: &Record) -> Result<()> {
         Record::SourceLifecycle(event) => event.validate()?,
         _ => return Err(anyhow!("invalid runtime control record")),
     };
+    Ok(())
+}
+/// Reuse the sole writer and its durable receipt for an atomic source batch.
+pub(crate) async fn seal_source_batch(sender: &mpsc::Sender<AuditRequest>, events: Vec<Record>) -> Result<RecordRef> {
+    validate_batch(&events)?;
+    let (sealed,ack)=oneshot::channel();
+    sender.send(AuditRequest {events,sealed}).await.map_err(|_|anyhow!("raw writer stopped"))?;
+    ack.await.map_err(|_|anyhow!("source batch was not sealed"))
+}
+pub(crate) fn validate_batch(events:&[Record])->Result<()> {
+    if let [event]=events && !matches!(event,Record::SourcePosition(_)) { return validate_record(event); }
+    let Some(Record::SourcePosition(position))=events.last() else { return Err(anyhow!("source batch has no position")); };
+    position.validate()?;
+    anyhow::ensure!(!events[..events.len()-1].is_empty(), "empty source position batch");
+    anyhow::ensure!(events[..events.len()-1].iter().all(|r|matches!(r,Record::RawPayload(_)|Record::DataGap(_)|Record::SourceLifecycle(_))), "invalid source batch record");
     Ok(())
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1112,7 +1127,7 @@ log_dir={:?}
         let request = rx.recv().await.unwrap();
         cancel.cancel();
         assert!(!task.is_finished());
-        let envelopes = writer.append(vec![request.event.clone()]).await.unwrap();
+        let envelopes = writer.append(request.events.clone()).await.unwrap();
         let reference = RecordRef {
             log: writer.log().clone(),
             seq: envelopes[0].id(),
@@ -1124,7 +1139,7 @@ log_dir={:?}
         let rows = reader
             .rows_since_blocking(None, Limit::new(10).unwrap())
             .unwrap();
-        assert_eq!(rows[0].record(), &request.event);
+        assert_eq!(rows[0].record(), &request.events[0]);
         assert!(kyubi_core::verify(reader.log(), rows).unwrap().is_some());
     }
 }

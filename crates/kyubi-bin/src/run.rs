@@ -423,6 +423,7 @@ async fn pipeline(
         reader: runtime_reader.clone(),
         recent: recent.clone(),
         raw: to_log.downgrade(),
+        source_batches: runtime_audit.downgrade(),
         backfill: to_backfill.downgrade(),
         sink: sink.clone(),
         stats: stats.clone(),
@@ -551,6 +552,7 @@ pub(crate) struct SourceFactory {
     reader: kyubi_wal::WalReader,
     recent: Arc<Recent>,
     raw: mpsc::WeakSender<Record>,
+    source_batches: mpsc::WeakSender<crate::run_reload::AuditRequest>,
     backfill: mpsc::WeakSender<BackfillOutput>,
     sink: Arc<dyn AlarmSink>,
     stats: Arc<RunStats>,
@@ -597,7 +599,12 @@ impl SourceFactory {
                 // files. Keep that preparation off live Tokio worker threads;
                 // creating a Source does not start a process or device intake.
                 let packages=context.packages.clone();
+                let position=match kyubi_core::source_position::last_sealed(&context.reader,&observed.id,origin).await {
+                    Ok(position)=>position,Err(_)=>{observed.fail();return FeedOutcome::Terminal("Source replay position could not be verified".into());}
+                };
+                if let Some(position)=&position {observed.sealed_through.store(position.at.get(),Ordering::Release);}
                 let source_context=kyubi_core::adapter_capabilities::SourceContext {
+                    position,
                     lifecycle:Some(kyubi_core::source_lifecycle::SourceLifecycle {
                         by, device:observed.id.clone(),origin,selected,
                         history:floor.map(|seq|kyubi_core::source_lifecycle::SourceHistory::Since(kyubi_core::RecordRef {log:LogId::raw(context.edge.clone()),seq})).unwrap_or(kyubi_core::source_lifecycle::SourceHistory::Legacy),
@@ -625,7 +632,8 @@ impl SourceFactory {
                         pause_poll:Duration::from_millis(policy.pause_poll_ms.get()),emitted_key_capacity:policy.emitted_key_capacity,
                     },plan_capacity:context.planning.max_chunks,retry_limit:policy.retry_limit,
                 },stop.clone()));
-                let outcome=feed(source,observed,live,stop.clone(),LogId::raw(context.edge),context.sink).await;
+                let Some(batches)=context.source_batches.upgrade() else{return FeedOutcome::Done;};
+                let outcome=feed(source,observed,live,batches,stop.clone(),LogId::raw(context.edge),context.sink).await;
                 stop.cancel();
                 let _=backfill.await;
                 outcome
@@ -639,6 +647,7 @@ async fn feed<S: Source + 'static>(
     mut source: S,
     state: Arc<DeviceState>,
     to_log: mpsc::Sender<Record>,
+    batches: mpsc::Sender<crate::run_reload::AuditRequest>,
     stop: CancellationToken,
     log: LogId,
     alarms: Arc<dyn AlarmSink>,
@@ -666,10 +675,33 @@ async fn feed<S: Source + 'static>(
     } else {
         Box::pin(stop.cancelled_owned())
     };
+    let receipt=source.seal_observer();
     let mut events = source.run(shutdown);
     while let Some(item) = poll_fn(|cx| Pin::new(&mut events).poll_next(cx)).await {
         match item {
             Ok(mut event) => {
+                if let SourceEvent::Batch {position,..}=&event {
+                    let position=position.clone();
+                    let Some(receipt)=&receipt else {state.fail();return FeedOutcome::Terminal("Source batch has no receipt port".into());};
+                    if let SourceEvent::Batch {events,..}=&event {
+                        for item in events {
+                            if let SourceEvent::Reading(reading)=item {
+                                state.received.fetch_add(1, Ordering::Relaxed);
+                                state.payload_bytes.fetch_add(reading.payload.as_bytes().len() as u64,Ordering::Relaxed);
+                                state.last_received.store(reading.t_wall.get(),Ordering::Release);
+                                state.note(1,Some(reading.channel.id()));
+                            }
+                        }
+                    }
+                    if let Err(error)=crate::run_reload::seal_source_batch(&batches,event.into_records()).await {
+                        state.fail();
+                        return FeedOutcome::Terminal(format!("Source batch was not sealed: {error}"));
+                    }
+
+                    state.sealed_through.store(position.at.get(), Ordering::Release);
+                    if let Err(error)=receipt.sealed(position) {return terminal(&state,&log,alarms.as_ref(),error);}
+                    continue;
+                }
                 if let SourceEvent::Reading(reading) = &event {
                     state.received.fetch_add(1, Ordering::Relaxed);
                     state
@@ -698,7 +730,8 @@ async fn feed<S: Source + 'static>(
                 } else {
                     None
                 };
-                if to_log.send(Record::from(event)).await.is_err() {
+                let Ok(record)=Record::try_from(event) else {state.fail();return FeedOutcome::Terminal("Source batch lost its atomic boundary".into());};
+                if to_log.send(record).await.is_err() {
                     break;
                 }
                 state.note(hint, channel);
@@ -796,8 +829,9 @@ async fn seal(
                     }
                     let pending=batcher.take();
                     if !pending.is_empty() && let Err(e)=append(&mut wal,pending,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
-                    if let Err(e)=crate::run_reload::validate_record(&request.event) {stop.cancel();return Err(e);}
-                    if let Err(e)=append(&mut wal,vec![request.event],&recent,&counters,&stop).await {stop.cancel();return Err(e);}
+                    if let Err(e)=crate::run_reload::validate_batch(&request.events) {stop.cancel();return Err(e);}
+                    if request.events.len()>policy.max_records || request.events.iter().map(kyubi_wal::batcher::framed_len).try_fold(0usize,|sum,n|sum.checked_add(n)).is_none_or(|n|n>policy.max_bytes) {stop.cancel();return Err(anyhow!("Atomic source batch exceeds configured WAL batch budget; no position acknowledged"));}
+                    if let Err(e)=append(&mut wal,request.events,&recent,&counters,&stop).await {stop.cancel();return Err(e);}
                     let head=wal.head().ok_or_else(||anyhow!("runtime audit append has no head"))?;
                     let _=request.sealed.send(kyubi_core::RecordRef{log:wal.log().clone(),seq:head.id()});
                 } else {runtime_open=false;}
@@ -1504,6 +1538,7 @@ mod tests {
             source,
             state.clone(),
             to_log,
+            mpsc::channel(1).0,
             CancellationToken::new(),
             raw_log(),
             Arc::new(alarms.clone()),
@@ -1546,6 +1581,7 @@ mod tests {
             source,
             device_state("plc"),
             to_log,
+            mpsc::channel(1).0,
             CancellationToken::new(),
             raw_log(),
             quiet(),
@@ -1571,6 +1607,7 @@ mod tests {
             source,
             device_state("plc"),
             to_log,
+            mpsc::channel(1).0,
             CancellationToken::new(),
             raw_log(),
             quiet(),
@@ -1601,6 +1638,7 @@ mod tests {
             source,
             device_state("plc"),
             to_log,
+            mpsc::channel(1).0,
             stop.clone(),
             raw_log(),
             quiet(),
@@ -1653,6 +1691,7 @@ mod tests {
             .failing_connect_terminal("fixture refusal"),
             state.clone(),
             to_log,
+            mpsc::channel(1).0,
             CancellationToken::new(),
             LogId::raw(EdgeId::new("fixture").unwrap()),
             Arc::new(kyubi_core::testing::RecordingAlarms::default()),

@@ -29,6 +29,8 @@ pub struct Polling {
 
 /// Existing Source port implemented by a reviewed read-only installed process.
 pub struct ProcessSource {
+    position: Arc<Mutex<Option<kyubi_core::source_position::SourcePosition>>>,
+    awaiting: Option<String>,
     host: Host,
     device: DeviceId,
     settings: SetupDraft,
@@ -68,6 +70,7 @@ pub(crate) fn failure(error: Error) -> SourceError {
             SourceError::ClientCertificateExpired(Box::new(error))
         }
         Error::Configuration
+        | Error::Position(_)
         | Error::Launch
         | Error::Protocol
         | Error::Budget
@@ -130,6 +133,8 @@ impl ProcessSource {
             return Err(failure(Error::Configuration));
         }
         Ok(Self {
+            position: Arc::new(Mutex::new(None)),
+            awaiting: None,
             host,
             device,
             settings,
@@ -147,6 +152,29 @@ impl ProcessSource {
         })
     }
 
+    /// Capture the last WAL-verified token; no separate persisted bookmark.
+    pub fn with_position(
+        mut self,
+        position: Option<kyubi_core::source_position::SourcePosition>,
+    ) -> Result<Self, SourceError> {
+        if let Some(value) = &position {
+            if value.device != self.device {
+                return Err(failure(Error::Configuration));
+            }
+            kyubi_core::source_position::validate_token(
+                &value.token,
+                self.host
+                    .package
+                    .manifest
+                    .position_bytes
+                    .ok_or_else(|| failure(Error::Configuration))?
+                    .get(),
+            )
+            .map_err(|e| SourceError::Configuration(e.into()))?;
+        }
+        self.position = Arc::new(Mutex::new(position));
+        Ok(self)
+    }
     /// Resume only exact selected channels from the caller's verified source-origin boundary.
     pub fn with_last_seen(
         mut self,
@@ -341,6 +369,8 @@ impl Running<'_> {
         Ok(())
     }
     fn accept(&mut self, batch: super::Batch) -> Result<(), SourceError> {
+        let pending_before = self.pending.len();
+        let position = batch.position.clone();
         self.source.link(batch.link);
         let at = wall()?;
         let nanos = u64::try_from(self.source.mono.elapsed().as_nanos())
@@ -448,6 +478,32 @@ impl Running<'_> {
                 }
             }
         }
+        if let Some(token) = position {
+            let events = self
+                .pending
+                .split_off(pending_before)
+                .into_iter()
+                .collect::<Result<Vec<_>, _>>()?;
+            let origin = self
+                .source
+                .lifecycle
+                .as_ref()
+                .ok_or_else(|| {
+                    SourceError::Configuration(
+                        "Replayable sources require host ownership provenance".into(),
+                    )
+                })?
+                .origin;
+            let position = kyubi_core::source_position::SourcePosition {
+                device: self.source.device.clone(),
+                origin,
+                token: token.clone(),
+                at,
+            };
+            self.source.awaiting = Some(token);
+            self.pending
+                .push_back(Ok(SourceEvent::Batch { events, position }));
+        }
         if batch.finished && (!self.stopping || batch.issue.is_some()) {
             self.fail(
                 failure(Error::Rejected(
@@ -486,11 +542,27 @@ impl Running<'_> {
 
 #[async_trait]
 impl Source for ProcessSource {
+    fn seal_observer(&self) -> Option<Arc<dyn kyubi_core::source_position::SealObserver>> {
+        self.host.package.manifest.position_bytes.map(|_| {
+            Arc::new(PositionReceipt {
+                position: self.position.clone(),
+                device: self.device.clone(),
+                origin: self.lifecycle.as_ref().map(|e| e.origin),
+            }) as Arc<dyn kyubi_core::source_position::SealObserver>
+        })
+    }
     async fn connect(&mut self) -> Result<(), SourceError> {
         self.link(kyubi_core::operations::LinkState::Connecting);
         self.session = None;
         let connected = async {
             let mut session = self.host.start().await.map_err(failure)?;
+            let resume = self
+                .position
+                .lock()
+                .map_err(|_| failure(Error::Configuration))?
+                .as_ref()
+                .map(|p| p.token.clone());
+            session.resume_from(resume).map_err(failure)?;
             session
                 .open(
                     self.device.clone(),
@@ -561,6 +633,24 @@ impl Source for ProcessSource {
                 loop {
                     if let Some(event) = state.pending.pop_front() {
                         return Some((event, state));
+                    }
+                    if let Some(expected) = state.source.awaiting.take() {
+                        let sealed = state.source.position.lock().ok().and_then(|p| p.clone());
+                        if sealed.as_ref().is_none_or(|p| p.token != expected) {
+                            state.finished = true;
+                            return Some((
+                                Err(SourceError::Configuration(
+                                    "Source batch has no durable sealing receipt".into(),
+                                )),
+                                state,
+                            ));
+                        }
+                        if let Some(session) = state.source.session.as_mut()
+                            && let Err(error) = session.sealed_through(expected).await
+                        {
+                            state.failed(failure(error));
+                            continue;
+                        }
                     }
                     if state.finished {
                         return None;
@@ -704,5 +794,26 @@ impl Source for ProcessSource {
                 }
             },
         ))
+    }
+}
+
+struct PositionReceipt {
+    position: Arc<Mutex<Option<kyubi_core::source_position::SourcePosition>>>,
+    device: DeviceId,
+    origin: Option<kyubi_core::Hash32>,
+}
+impl kyubi_core::source_position::SealObserver for PositionReceipt {
+    fn sealed(
+        &self,
+        position: kyubi_core::source_position::SourcePosition,
+    ) -> Result<(), SourceError> {
+        if position.device != self.device || self.origin != Some(position.origin) {
+            return Err(failure(Error::Configuration));
+        }
+        *self
+            .position
+            .lock()
+            .map_err(|_| failure(Error::Configuration))? = Some(position);
+        Ok(())
     }
 }

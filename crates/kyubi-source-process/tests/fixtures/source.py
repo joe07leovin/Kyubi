@@ -12,6 +12,7 @@ channels = []
 stopped = False
 loss_reads = 0
 purpose = "collect"
+offered = None
 
 
 def preparation_digest():
@@ -33,6 +34,15 @@ for line in sys.stdin:
         result = {"kind": "described", "id": "source-fixture", "version": "1.0.0",
                   "capabilities": ((["read", "browse", "history", "setup"] + (["subscribe"] if mode.startswith("capabilities-events") else [])) if mode.startswith("capabilities") else ["read", "browse"]),
                   "protocols": [{"namespace": "fixture"}]}
+        if mode.startswith("position-") or mode == "capabilities-events-position":
+            result["capabilities"].append("sealed_through")
+    elif kind == "peer_versions":
+        result = {"kind":"peer_versions", "versions":[{"label":"source-position", "version":"1"}]}
+    elif kind == "sealed_through":
+        if offered != operation["token"]:
+            raise RuntimeError("unoffered position")
+        offered = None
+        result = {"kind":"sealed_through"}
     elif kind == "open":
         channels = operation["channels"]
         purpose = operation.get("purpose", "collect")
@@ -129,6 +139,9 @@ for line in sys.stdin:
         if mode == "capabilities-events-invalid-gap":
             events[0]["cause"] = 255
         result = {"kind": "events", "events": events, "link": "up", "finished": stopped}
+        if mode == "capabilities-events-position":
+            offered = "drain" if stopped else "first"
+            result = {"kind":"positioned", "batch":result, "token":offered}
     elif kind == "read":
         if mode == "disconnect-once":
             marker = os.environ["KYUBI_TEST_DISCONNECT_MARKER"]
@@ -148,6 +161,8 @@ for line in sys.stdin:
             payload = [1, 2, 3]
         result = {"kind": "read", "samples": [{"channel": channel, "payload": payload,
                   "source_time_ms": 123, "quality": 1, "status": 0}]}
+        if mode.startswith("position-"):
+            result = {"kind":"positioned", "batch":result, "token": {"position-empty": "", "position-control": "bad\n", "position-oversized": "012345678"}[mode]}
         if mode == "repeat":
             result["samples"].append({"channel": channel, "payload": [0] * 8,
                                       "source_time_ms": 124, "quality": 1, "status": 0})

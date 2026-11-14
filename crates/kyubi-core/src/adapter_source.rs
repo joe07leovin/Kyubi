@@ -7,6 +7,10 @@ use sha2::{Digest, Sha256};
 
 /// Immutable source-exchange representation version, independent of package versions.
 pub const SOURCE_VERSION: u32 = 3;
+/// Immutable replay capability version label in the existing compatibility exchange.
+pub const POSITION_LABEL: &str = "source-position";
+/// Current interpretation of the opaque batch receipt lifecycle.
+pub const POSITION_VERSION: &str = "1";
 /// Credential-aware source exchange, with transient private values only in Open.
 pub const CREDENTIAL_SOURCE_VERSION: u32 = 4;
 /// Trusted, non-secret process context supplied by composition, never device input.
@@ -132,6 +136,9 @@ pub enum SourceOperation {
     Open {
         /// Stable host-owned source identity, independent of package settings.
         connection: String,
+        /// Last sealed position for this ownership; absent for ordinary sources.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        resume: Option<String>,
         /// Explicit session purpose; optional for existing current-value packages.
         #[serde(default)]
         purpose: SourcePurpose,
@@ -154,6 +161,11 @@ pub enum SourceOperation {
     },
     /// Stop new intake, then continue Read until all admitted events are drained.
     StopIntake {},
+    /// Receipt of an atomic durable batch, before another read or shutdown.
+    SealedThrough {
+        /// Exact token the source attached to that batch.
+        token: String,
+    },
     /// Independent, read-only historical traversal of one selected channel.
     History {
         /// Exact channel/span/cursor captured by the recovery consumer.
@@ -294,6 +306,15 @@ pub struct SourceReply {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SourceResult {
+    /// Replayable samples and their one atomic sealed boundary.
+    Positioned {
+        /// One ordinary Read or ordered Events result; no nested position or other operation.
+        batch: Box<SourceResult>,
+        /// Opaque position; no host interpretation.
+        token: String,
+    },
+    /// Far-side confirmation of the supplied durable token completed.
+    SealedThrough {},
     /// Neutral version observations, including explicit unannounced values.
     PeerVersions {
         /// One observation per declared label.

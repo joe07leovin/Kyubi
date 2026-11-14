@@ -55,6 +55,8 @@ pub enum RecordType {
     BusinessActionAudit = 14,
     /// Business resource claims, native outcomes and independent confirmation.
     BusinessExecution = 15,
+    /// Durable source replay boundary, sealed with its batch.
+    SourcePosition = 16,
 }
 
 impl RecordType {
@@ -81,6 +83,7 @@ impl RecordType {
             13 => Some(Self::BusinessObservation),
             14 => Some(Self::BusinessActionAudit),
             15 => Some(Self::BusinessExecution),
+            16 => Some(Self::SourcePosition),
             _ => None,
         }
     }
@@ -157,6 +160,8 @@ impl TombstoneReason {
 /// while a data gap states that *no valid data exists* for a span of time.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Record {
+    /// Host-bound replay boundary.
+    SourcePosition(crate::source_position::SourcePosition),
     /// A reading exactly as received.
     RawPayload(RawReading),
     /// No valid data exists for a channel over a span of time.
@@ -223,6 +228,7 @@ impl Record {
     /// Returns the kind of this record.
     pub fn kind(&self) -> RecordType {
         match self {
+            Record::SourcePosition(_) => RecordType::SourcePosition,
             Record::RawPayload(_) => RecordType::RawPayload,
             Record::DataGap(_) => RecordType::DataGap,
             Record::CheckResult { .. } => RecordType::CheckResult,
@@ -246,6 +252,7 @@ impl Record {
     pub(crate) fn encode(&self, enc: &mut Encoder) {
         enc.u8(self.kind().code());
         match self {
+            Record::SourcePosition(value) => value.encode(enc),
             Record::RawPayload(reading) => reading.encode(enc),
             Record::DataGap(gap) => gap.encode(enc),
             Record::CheckResult {
@@ -287,6 +294,9 @@ impl Record {
             ),
             RecordType::BusinessObservation => {
                 Record::BusinessObservation(crate::business::BusinessObservation::decode(dec)?)
+            }
+            RecordType::SourcePosition => {
+                Record::SourcePosition(crate::source_position::SourcePosition::decode(dec)?)
             }
             RecordType::RawPayload => Record::RawPayload(RawReading::decode(dec)?),
             RecordType::DataGap => Record::DataGap(DataGap::decode(dec)?),
@@ -351,9 +361,10 @@ mod tests {
                 RecordType::BusinessObservation,
                 RecordType::BusinessActionAudit,
                 RecordType::BusinessExecution,
+                RecordType::SourcePosition,
             ]
             .map(RecordType::code),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         );
         assert_eq!(
             [CheckOutcome::Pass, CheckOutcome::Flagged].map(CheckOutcome::code),

@@ -29,6 +29,8 @@ pub enum ReadCapability {
     History,
     /// Business-page read plans and decoding through the existing business contract.
     BusinessPages,
+    /// Host confirms only durably sealed batches.
+    SealedThrough,
 }
 
 /// Resource capability determines which installed contract applies.
@@ -123,6 +125,9 @@ impl SourceRating {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AdapterManifest {
+    /// Maximum UTF-8 bytes in an opaque replay position, required with sealed-through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_bytes: Option<NonZeroUsize>,
     /// Adapter-authored business presentation and optional reviewed CLI entry points.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub business: Option<crate::business_presentation::Declaration>,
@@ -247,6 +252,7 @@ impl AdapterManifest {
             return Err("Invalid native package inventory".into());
         }
         Ok(Self {
+            position_bytes: None,
             business: None,
             data: Default::default(),
             implementation_version: None,
@@ -295,6 +301,7 @@ impl AdapterManifest {
     /// Validate before showing Connect or admitting files; no code is launched.
     pub fn validate(&self, limits: PackageLimits) -> Result<(), String> {
         self.compatibility.validate()?;
+        self.validate_position()?;
         if let Some(business) = &self.business {
             business.validate()?;
         }
@@ -505,4 +512,33 @@ pub trait PackageRepository: Send {
     fn review(&self, source: &str) -> Result<PackageReview, String>;
     /// Revalidate and publish the exact explicitly trusted candidate.
     fn install(&mut self, source: &str, review: &str) -> Result<InstalledAdapter, String>;
+}
+
+impl AdapterManifest {
+    /// Replay is explicitly versioned; it never silently downgrades to unacknowledged reads.
+    pub fn validate_position(&self) -> Result<(), String> {
+        if self.capabilities.contains(&ReadCapability::SealedThrough)
+            != self.position_bytes.is_some()
+            || (self.position_bytes.is_some() && self.resources != ResourceKind::Signals)
+        {
+            return Err(
+                "Sealed-through requires a signal source and a declared position byte budget"
+                    .into(),
+            );
+        }
+        if self.position_bytes.is_some()
+            && !self.compatibility.speaks.iter().any(|rule| {
+                rule.label == crate::adapter_source::POSITION_LABEL
+                    && rule
+                        .accepted
+                        .iter()
+                        .any(|version| version == crate::adapter_source::POSITION_VERSION)
+            })
+        {
+            return Err(
+                "Sealed-through requires the supported source-position version declaration".into(),
+            );
+        }
+        Ok(())
+    }
 }

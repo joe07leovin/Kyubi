@@ -71,6 +71,13 @@ pub(super) async fn exercise(
                 .map_err(|_| "Invalid outage channel")
         })
         .collect::<Result<BTreeSet<_>, _>>()?;
+    let mut context = context;
+    if let Some(lifecycle) = &context.lifecycle {
+        context.position =
+            kyubi_core::source_position::last_sealed(store, &lifecycle.device, lifecycle.origin)
+                .await
+                .map_err(|e| e.to_string())?;
+    }
     let captured = definition.clone();
     let mut source =
         tokio::task::spawn_blocking(move || SourceFactory::source(&faulted, &captured, context))
@@ -82,6 +89,7 @@ pub(super) async fn exercise(
         .await
         .map_err(|_| "Outage source did not connect")?;
     let (stop, stopped) = tokio::sync::oneshot::channel();
+    let receipt = source.seal_observer();
     let mut events = source.run(Box::pin(async {
         let _ = stopped.await;
     }));
@@ -110,10 +118,12 @@ pub(super) async fn exercise(
                 Err(error) if !error.is_terminal() => continue,
                 Err(_) => return Err("Terminal failure during outage qualification".to_string()),
             };
-            let record = Record::from(event);
-            // Inspect receipts, not an unsealed source event.
-            let receipts = store.append(vec![record]).await.map_err(|_| "Outage append failed")?;
-            if receipts.len() != 1 { return Err("Outage durable receipt is incomplete".into()); }
+            let position=match &event {SourceEvent::Batch {position,..}=>Some(position.clone()),_=>None};
+            let records=event.into_records();let expected_receipts=records.len();
+            // Inspect durable receipts, not unsealed source events.
+            let receipts = store.append(records).await.map_err(|_| "Outage append failed")?;
+            if receipts.len() != expected_receipts { return Err("Outage durable receipt is incomplete".into()); }
+            if let Some(position)=position {receipt.as_ref().ok_or("Missing source receipt port")?.sealed(position).map_err(|e|e.to_string())?;}
             for sealed in receipts {
                 match sealed.record() {
                     Record::RawPayload(reading) if reading.source_quality.as_ref().is_none_or(|q| q.class == QualityClass::Good) => {
@@ -168,10 +178,21 @@ pub(super) async fn exercise(
     while let Some(event) = events.next().await {
         match event {
             Ok(event) => {
+                let position = match &event {
+                    SourceEvent::Batch { position, .. } => Some(position.clone()),
+                    _ => None,
+                };
                 store
-                    .append(vec![Record::from(event)])
+                    .append(event.into_records())
                     .await
                     .map_err(|_| "Outage drain append failed")?;
+                if let Some(position) = position {
+                    receipt
+                        .as_ref()
+                        .ok_or("Missing source receipt port")?
+                        .sealed(position)
+                        .map_err(|e| e.to_string())?;
+                }
             }
             Err(error) if !error.is_terminal() => {}
             Err(_) => return Err("Outage source did not drain".into()),

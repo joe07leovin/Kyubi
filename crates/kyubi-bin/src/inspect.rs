@@ -666,6 +666,11 @@ fn preview_with_policy(
                 ),
             ]);
         }
+        Record::SourcePosition(r) => {
+            e.at=Some(r.at);e.device=Some(r.device.to_string());
+            e.summary="Source sealed through".into();
+            fields.extend([("Connection",r.device.to_string()),("Origin",r.origin.to_string()),("Recorded at",r.at.get().to_string())]);
+        }
         Record::SourceLifecycle(r) => {
             e.at = Some(r.at);
             e.device = Some(r.device.to_string());

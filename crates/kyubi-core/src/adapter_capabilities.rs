@@ -62,6 +62,8 @@ impl SourceDefinition {
 
 /// Runtime evidence captured by the engine before opening one owned live session.
 pub struct SourceContext {
+    /// Last verified sealed position for this ownership, never a separate bookmark.
+    pub position: Option<crate::source_position::SourcePosition>,
     /// Host-captured lifecycle provenance; absent for non-worker reference runs.
     pub lifecycle: Option<crate::source_lifecycle::SourceLifecycle>,
     /// This engine's run identity.
