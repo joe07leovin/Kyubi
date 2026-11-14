@@ -193,3 +193,119 @@ async fn kill_before_seal_and_restart_after_seal_never_skip_or_repeat() {
     wal.close().await.unwrap();
     server.abort();
 }
+
+// A real socket is lost while a Read or a durable confirmation is in flight.
+// Use the shared outage/WAL contract, rather than weakening the destination smoke.
+#[tokio::test(flavor = "multi_thread")]
+async fn socket_loss_during_read_recovers_through_the_shared_source_contract() {
+    transport_loss(false).await;
+}
+#[tokio::test(flavor = "multi_thread")]
+async fn socket_loss_during_sealed_receipt_recovers_through_the_shared_source_contract() {
+    transport_loss(true).await;
+}
+async fn transport_loss(replay: bool) {
+    use futures_util::{SinkExt, StreamExt};
+    use kyubi_core::{EdgeId, LogId};
+    use std::time::Duration;
+    use tokio_util::codec::{Framed, LinesCodec};
+    let Fixture {
+        _directory,
+        installation,
+        mut definition,
+        server,
+    } = fixture().await;
+    let policy = kyubi_config::bootstrap_policy().unwrap();
+    let cases = conformance::case_document();
+    let storage = tempfile::tempdir().unwrap();
+    let marker = storage.path().join("far-side-loss");
+    let endpoint = definition.connection.settings.values["endpoint"].clone();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    definition.connection.settings.values.insert(
+        "endpoint".into(),
+        listener.local_addr().unwrap().to_string(),
+    );
+    definition
+        .connection
+        .settings
+        .values
+        .insert("replay".into(), replay.to_string());
+    definition.connection.policy.outage_heartbeat_ms =
+        std::num::NonZeroU64::new(cases["outage_heartbeat_ms"].as_u64().unwrap()).unwrap();
+    let fault = marker.clone();
+    let transport = tokio::spawn(async move {
+        let mut children = tokio::task::JoinSet::new();
+        loop {
+            let (client, _) = listener.accept().await.unwrap();
+            let endpoint = endpoint.clone();
+            let fault = fault.clone();
+            children.spawn(async move {
+                let bound = template_source::policy().unwrap().frame_bytes.get();
+                let remote = tokio::net::TcpStream::connect(endpoint).await.unwrap();
+                let mut remote = Framed::new(remote, LinesCodec::new_with_max_length(bound));
+                let mut client = Framed::new(client, LinesCodec::new_with_max_length(bound));
+                let Some(Ok(hello)) = remote.next().await else {
+                    return;
+                };
+                if client.send(hello).await.is_err() {
+                    return;
+                }
+                while let Some(Ok(request)) = client.next().await {
+                    if fault.exists()
+                        && (request == "read"
+                            || request == "take"
+                            || request.starts_with("sealed:"))
+                    {
+                        return;
+                    }
+                    if remote.send(request).await.is_err() {
+                        return;
+                    }
+                    let Some(Ok(reply)) = remote.next().await else {
+                        return;
+                    };
+                    if client.send(reply).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            while children.try_join_next().is_some() {}
+        }
+    });
+    let log = LogId::raw(EdgeId::new("transport-loss").unwrap());
+    let context = conformance::reference_context(&definition, log.clone());
+    let config = kyubi_wal::WalConfig::builder(
+        storage.path(),
+        log,
+        kyubi_wal::LogMode::Sealing,
+        context.alarms.clone(),
+    )
+    .policy(policy.storage)
+    .build()
+    .unwrap();
+    let mut wal = kyubi_wal::WalWriter::<kyubi_wal::Sealing>::open(config)
+        .await
+        .unwrap();
+    let factory = conformance::installed_factory(
+        installation.state,
+        EdgeId::new("transport-loss").unwrap(),
+        policy,
+    );
+    let fixture = conformance::OutageFixture {
+        program: std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap().into(),
+        proxy: std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../kyubi-source-process/tests/fixtures/outage_proxy.py"),
+        marker,
+        duration: Duration::from_millis(cases["outage_ms"].as_u64().unwrap()),
+        poll: Duration::from_millis(cases["outage_poll_ms"].as_u64().unwrap()),
+    };
+    let result = tokio::time::timeout(
+        Duration::from_millis(cases["deadline_ms"].as_u64().unwrap()),
+        conformance::exercise_transport_outage(&factory, &definition, context, &mut wal, &fixture),
+    )
+    .await;
+    transport.abort();
+    server.abort();
+    assert_eq!(result.unwrap().unwrap().0, 1);
+    wal.close().await.unwrap();
+}

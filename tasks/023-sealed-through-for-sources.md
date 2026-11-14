@@ -1,5 +1,5 @@
 # 023 — Sources are told "sealed up to here"
-Status: DONE
+Status: BUILT
 
 First: 022 (names leave the code) is built and reviewed before this task starts. Do not start
 this while 022 is not DONE.
@@ -44,11 +44,11 @@ Check (rules.md env vars; no Docker needed):
 - Result lists every file changed outside kyubi-core, the host and the template, one reason each
 
 ## Result
-Commit: task-023-sealed-through (this commit).
-Changed: optional versioned, bounded replay tokens; one atomic readings/position append and durable receipt; WAL-only ownership-bound resume; confirmation before further reads/stop/close; status/read times; setup probes inspect without acknowledging new queue items.
-Checks: fmt PASS; workspace Clippy all-targets -D warnings PASS; core/bin, touched crates and existing source/reader consumer suites PASS; architecture 15/15 after correcting the merged plant/push family inventory and retaining inward-dependency assertions.
-Proof: kill-before-seal redelivery, sealed-before-receipt restart without duplicate sealing, independent far-side confirmation, subscription final-drain ordering, oversized/malformed refusal, terminal normal-source refusal and failed-append/foreign-ownership isolation PASS; capability-declaring packages now require a replay fixture in shared qualification.
-Smoke/tutorial: template-source, template-source-queue and existing PLC4X/Modbus PASS short/deep; queue proof 46/41 readings, none missing/twice. docs/tutorials/023-sealed-through.md followed through the actual setup/apply/collector/restart path; counts vary with timing.
+Commit: task-023-transport-recovery (follow-up; original implementation 15cad0c).
+Changed: follow-up keeps socket reset/EOF during reads and durable confirmations recoverable; frame overflow and malformed UTF-8 stay terminal. Original: optional versioned, bounded replay tokens; one atomic readings/position append and durable receipt; WAL-only ownership-bound resume; confirmation before further reads/stop/close; status/read times; setup probes inspect without acknowledging new queue items.
+Checks: follow-up fmt PASS; source-process/template-source and native SQL client Clippy all-targets -D warnings PASS; source-process/template-source lib+tests PASS; reset/oversize/malformed classification and shared adapter guard PASS. Original implementation gates recorded in 15cad0c.
+Proof: shared outage/WAL suite now also drives real far-side socket loss during Read and SealedThrough, with bounded gaps, heartbeats, recovery and durable receipts; both regressions PASS. Original: kill-before-seal redelivery, sealed-before-receipt restart without duplicate sealing, independent far-side confirmation, subscription final-drain ordering, oversized/malformed refusal, terminal normal-source refusal and failed-append/foreign-ownership isolation PASS; capability-declaring packages now require a replay fixture in shared qualification.
+Smoke/tutorial: follow-up native-postgres loopback PASS short/deep, through both source feeds, cuts and restart. Original: template-source, template-source-queue and existing PLC4X/Modbus PASS short/deep; queue proof 46/41 readings, none missing/twice. docs/tutorials/023-sealed-through.md followed through the actual setup/apply/collector/restart path; counts vary with timing.
 Outside: Cargo.lock — template's direct WAL test dependency; crates/kyubi-config/src/packages.rs — absent optional capability in the existing manifest fixture.
 Outside: crates/kyubi-fins/src/package.rs, crates/kyubi-iec104/src/package.rs — explicitly absent replay declaration; crates/kyubi-fins/src/tests.rs, crates/kyubi-iec104/src/tests.rs — absent resume in existing Open fixtures, preserving their wire bytes.
 Outside: crates/kyubi-connectors/src/opcua/package.rs — absent declaration and explicit Unsupported receipt operation; crates/kyubi-connectors/tests/architecture.rs — merged family inventory/dependency guards, not a protocol change.

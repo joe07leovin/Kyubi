@@ -10,7 +10,7 @@ use tokio::{
     net::{TcpListener, TcpStream},
     time::{Duration, timeout},
 };
-use tokio_util::codec::{Framed, LinesCodec};
+use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
 
 /// Replace these fixture settings in the adjacent connectors policy, not in code.
 #[derive(serde::Deserialize)]
@@ -190,7 +190,7 @@ impl Native {
                 .await
                 .map_err(|_| SourceFailure::Unreachable)?
                 .ok_or(SourceFailure::Disconnected)?
-                .map_err(|_| SourceFailure::Budget)?;
+                .map_err(line_failure)?;
                 self.peers =
                     serde_json::from_str(&hello).map_err(|_| SourceFailure::Configuration)?;
                 self.replay = settings.values.get("replay").is_some_and(|v| v == "true");
@@ -234,7 +234,7 @@ impl Native {
                         .next()
                         .await
                         .ok_or(SourceFailure::Disconnected)?
-                        .map_err(|_| SourceFailure::Budget)?;
+                        .map_err(line_failure)?;
                     serde_json::from_str::<Vec<u8>>(&line).map_err(|_| SourceFailure::Configuration)
                 })
                 .await
@@ -309,6 +309,16 @@ impl Backend for Native {
         Ok(())
     }
 }
+// A broken transport is recoverable; only an actually oversized frame exhausts the budget.
+fn line_failure(error: LinesCodecError) -> SourceFailure {
+    match error {
+        LinesCodecError::MaxLineLengthExceeded => SourceFailure::Budget,
+        LinesCodecError::Io(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            SourceFailure::MalformedDocument
+        }
+        LinesCodecError::Io(_) => SourceFailure::Disconnected,
+    }
+}
 async fn queue_exchange(
     stream: &mut Framed<TcpStream, LinesCodec>,
     request: String,
@@ -321,7 +331,9 @@ async fn queue_exchange(
             .map_err(|_| SourceFailure::Disconnected)?;
         match stream.next().await {
             Some(Ok(reply)) if reply == "ok" => Ok(()),
-            _ => Err(SourceFailure::Configuration),
+            Some(Ok(_)) => Err(SourceFailure::Configuration),
+            Some(Err(error)) => Err(line_failure(error)),
+            None => Err(SourceFailure::Disconnected),
         }
     })
     .await
@@ -456,4 +468,28 @@ pub async fn run(args: &[String]) -> Result<(), String> {
     )
     .await
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod transport_errors {
+    use super::*;
+    #[test]
+    fn reset_is_retryable_and_an_oversized_frame_remains_a_budget_failure() {
+        assert_eq!(
+            line_failure(LinesCodecError::Io(std::io::Error::from(
+                std::io::ErrorKind::ConnectionReset
+            ))),
+            SourceFailure::Disconnected
+        );
+        assert_eq!(
+            line_failure(LinesCodecError::Io(std::io::Error::from(
+                std::io::ErrorKind::InvalidData
+            ))),
+            SourceFailure::MalformedDocument
+        );
+        assert_eq!(
+            line_failure(LinesCodecError::MaxLineLengthExceeded),
+            SourceFailure::Budget
+        );
+    }
 }

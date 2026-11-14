@@ -30,14 +30,6 @@ pub(super) async fn exercise(
     store: &mut dyn LogStore,
     fixture: &OutageFixture,
 ) -> Result<(usize, usize), String> {
-    if context.lifecycle.is_none()
-        || fixture.marker.exists()
-        || fixture.poll.is_zero()
-        || fixture.duration.as_millis()
-            < u128::from(definition.connection.policy.outage_heartbeat_ms.get())
-    {
-        return Err("Outage qualification needs lifecycle evidence, a new marker and a full heartbeat interval".into());
-    }
     let base = factory.clone();
     let program = fixture.program.clone();
     let proxy = fixture.proxy.clone();
@@ -58,6 +50,27 @@ pub(super) async fn exercise(
         host.spec.arguments = arguments;
         Ok(host)
     });
+    exercise_transport_outage(&faulted, definition, context, store, fixture).await
+}
+/// Run the same gap, heartbeat, recovery and durable-receipt checks against a
+/// fixture-controlled far-side transport. The caller owns the transport fault;
+/// the marker and timing have the same meaning as the process-loss fixture.
+pub async fn exercise_transport_outage(
+    factory: &Factory,
+    definition: &SourceDefinition,
+    context: SourceContext,
+    store: &mut dyn LogStore,
+    fixture: &OutageFixture,
+) -> Result<(usize, usize), String> {
+    if context.lifecycle.is_none()
+        || fixture.marker.exists()
+        || fixture.poll.is_zero()
+        || fixture.duration.as_millis()
+            < u128::from(definition.connection.policy.outage_heartbeat_ms.get())
+    {
+        return Err("Outage qualification needs lifecycle evidence, a new marker and a full heartbeat interval".into());
+    }
+    let faulted = factory.clone();
     let device = kyubi_core::DeviceId::new(&definition.connection.id)
         .map_err(|_| "Invalid outage device")?;
     let expected = definition

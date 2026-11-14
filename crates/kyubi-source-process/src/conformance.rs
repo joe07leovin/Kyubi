@@ -24,7 +24,7 @@ use tokio::time::Instant;
 mod replay;
 pub use replay::{ReplayProbe, exercise_replay};
 mod outage;
-pub use outage::OutageFixture;
+pub use outage::{OutageFixture, exercise_transport_outage};
 
 /// Fixture-owned admission for the shared suite. There are no implicit timers,
 /// page limits or throughput targets in this module.
