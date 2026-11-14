@@ -33,6 +33,11 @@ One commit per finding; no other audit work is included.
   independent scripts; the three existing business fixtures are unchanged, and
   the full canonical/WAL/command/source output is frozen in `kat-v1.txt`.
 
+- Finding 11: replaced dead filters with current owner restart, ingress review,
+  common form, publishing tuning and supervision tests. Each uses `cargo_exact`: it
+  requires the exact name in libtest listing before execution, because `--exact`
+  alone also returns success for zero tests. Existing broader checks are retained.
+
 ## Validation and unavailable checks
 
 Final scoped check results will be recorded here before completion.
