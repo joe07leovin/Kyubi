@@ -1,5 +1,6 @@
 //! Reviewed data profiles over existing sink transports. No vendor registry or engine code.
 use super::{Connect, Database, Documents, Error, Row, failure};
+use crate::values::{Binder, Param};
 use async_trait::async_trait;
 use kyubi_core::{
     adapter::{AdapterManifest, EntryPoint, PackageFile},
@@ -65,6 +66,8 @@ pub struct SqlPlan {
     /// Anything else is "try again". Each profile names the public page its codes come from.
     #[serde(default)]
     pub refused_codes: Vec<String>,
+    /// How values reach the database: bound parameters, or one declared escaping function.
+    pub values: crate::values::ValuePlan,
 }
 impl SqlPlan {
     /// Whether the far side's coded answer means the row is never accepted.
@@ -72,12 +75,14 @@ impl SqlPlan {
         let Error::Answered { code, .. } = error else {
             return false;
         };
-        self.refused_codes
-            .iter()
-            .any(|known| match known.strip_suffix('*') {
-                Some(prefix) => code.starts_with(prefix),
-                None => code == known,
-            })
+        code == crate::values::UNWRITABLE
+            || self
+                .refused_codes
+                .iter()
+                .any(|known| match known.strip_suffix('*') {
+                    Some(prefix) => code.starts_with(prefix),
+                    None => code == known,
+                })
     }
 }
 /// A SQL-over-HTTP transport choice, independent of any server identity.
@@ -119,6 +124,7 @@ impl SqlPlan {
         {
             return Err(Error::Protocol);
         }
+        self.values.validate(&self.prepare)?;
         if let Some(pattern) = &self.version_pattern {
             regex::Regex::new(pattern).map_err(failure)?;
         }
@@ -149,6 +155,15 @@ impl SqlPlan {
 }
 /// Fill only placeholders in the original template, never re-interpret inserted data.
 pub fn render(template: &str, bindings: &BTreeMap<String, String>) -> Result<String, Error> {
+    render_with(template, |key| {
+        bindings.get(key).cloned().ok_or(Error::Protocol)
+    })
+}
+/// Fill each placeholder from `fill`, in template order.
+pub fn render_with(
+    template: &str,
+    mut fill: impl FnMut(&str) -> Result<String, Error>,
+) -> Result<String, Error> {
     let mut chars = template.chars().peekable();
     let mut out = String::new();
     while let Some(c) = chars.next() {
@@ -174,7 +189,7 @@ pub fn render(template: &str, bindings: &BTreeMap<String, String>) -> Result<Str
                 if !closed {
                     return Err(Error::Protocol);
                 }
-                out.push_str(bindings.get(&key).ok_or(Error::Protocol)?);
+                out.push_str(&fill(&key)?);
             }
             '}' => {
                 if chars.next() != Some('}') {
@@ -187,7 +202,32 @@ pub fn render(template: &str, bindings: &BTreeMap<String, String>) -> Result<Str
     }
     Ok(out)
 }
-/// Render a complete projection using only identifiers selected by the layout data.
+/// One row's scalar values by placeholder name. They are values, never identifiers.
+pub fn row_values(row: &Row) -> Result<BTreeMap<String, crate::values::Param>, Error> {
+    use crate::values::Param;
+    let mut fields = BTreeMap::from([
+        ("log".into(), Param::Text(row.log.clone())),
+        ("position".into(), Param::Text(row.position.clone())),
+        ("evidence".into(), Param::Text(row.evidence.clone())),
+    ]);
+    let time = row
+        .readable
+        .source_time_ms
+        .or(row.readable.observed_time_ms)
+        .unwrap_or(0);
+    fields.insert("partition_ms".into(), Param::Integer(time));
+    if let Some(time) = time.checked_mul(1000) {
+        fields.insert("partition_us".into(), Param::Integer(time));
+    }
+    let sequence = row.position.parse::<u64>().map_err(failure)?;
+    fields.insert(
+        "sequence_key".into(),
+        Param::Integer(i64::from_be_bytes(sequence.to_be_bytes())),
+    );
+    Ok(fields)
+}
+/// Identifiers and one row's scalar values as text, for transports whose parameters are
+/// not SQL (for example HTTP query parameters). SQL statements use [`Planned`] instead.
 pub fn row_bindings(
     row: &Row,
     table: &str,
@@ -195,26 +235,9 @@ pub fn row_bindings(
     layout: &crate::layout::Layout,
 ) -> Result<BTreeMap<String, String>, Error> {
     let mut fields = layout_bindings(layout, table, plan)?;
-    fields.extend(BTreeMap::from([
-        ("log".into(), row.log.clone()),
-        ("position".into(), row.position.clone()),
-        ("evidence".into(), row.evidence.clone()),
-        ("values".into(), layout.sql_values(row, plan)?),
-    ]));
-    let time = row
-        .readable
-        .source_time_ms
-        .or(row.readable.observed_time_ms)
-        .unwrap_or(0);
-    fields.insert("partition_ms".into(), time.to_string());
-    if let Some(time) = time.checked_mul(1000) {
-        fields.insert("partition_us".into(), time.to_string());
+    for (key, value) in row_values(row)? {
+        fields.insert(key, value.text().unwrap_or_default());
     }
-    let sequence = row.position.parse::<u64>().map_err(failure)?;
-    fields.insert(
-        "sequence_key".into(),
-        i64::from_be_bytes(sequence.to_be_bytes()).to_string(),
-    );
     Ok(fields)
 }
 fn layout_bindings(
@@ -266,6 +289,11 @@ impl<D: Database> Planned<D> {
     /// Capture the table binding and immutable data plan.
     pub fn new(driver: D, plan: SqlPlan, settings: &SetupDraft) -> Result<Self, Error> {
         plan.validate()?;
+        if plan.values.bound() && !driver.binds() {
+            return Err(Error::Detail(
+                "SQL profile binds values but this transport cannot; declare escaped values".into(),
+            ));
+        }
         Ok(Self {
             layout: crate::layout::Layout::selected(settings)?,
             driver,
@@ -275,6 +303,29 @@ impl<D: Database> Planned<D> {
     }
     fn base(&self) -> Result<BTreeMap<String, String>, Error> {
         layout_bindings(&self.layout, &self.table, &self.plan)
+    }
+    /// Render one row statement: identifiers from layout data, every value through the
+    /// profile's value plan (a placeholder, or the dialect's escaping function).
+    fn bind(&self, template: &str, row: &Row) -> Result<(String, Vec<Param>), Error> {
+        let identifiers = self.base()?;
+        let values = row_values(row)?;
+        let mut binder = Binder::new(&self.plan);
+        let sql = render_with(template, |key| {
+            if let Some(identifier) = identifiers.get(key) {
+                return Ok(identifier.clone());
+            }
+            if key == "values" {
+                return self
+                    .layout
+                    .sql_params(row, &self.plan)?
+                    .into_iter()
+                    .map(|value| binder.value(value))
+                    .collect::<Result<Vec<_>, Error>>()
+                    .map(|v| v.join(","));
+            }
+            binder.value(values.get(key).cloned().ok_or(Error::Protocol)?)
+        })?;
+        Ok((sql, binder.params))
     }
 }
 #[async_trait]
@@ -295,9 +346,11 @@ impl<D: Database> Database for Planned<D> {
         Ok(())
     }
     async fn put(&mut self, row: &Row) -> Result<(), Error> {
-        let bindings = row_bindings(row, &self.table, &self.plan, &self.layout)?;
         if let Some(query) = &self.plan.verify_before
-            && let Some(existing) = self.driver.scalar(&render(query, &bindings)?).await?
+            && let Some(existing) = {
+                let (sql, params) = self.bind(query, row)?;
+                self.driver.query(&sql, &params).await?
+            }
         {
             if existing != row.evidence {
                 return Err(Error::Protocol);
@@ -306,20 +359,25 @@ impl<D: Database> Database for Planned<D> {
                 return Ok(());
             }
         }
-        for sql in crate::context_layout::statements(&self.layout, &self.table, &self.plan, row)? {
-            self.driver.statement(&sql).await?;
+        for (sql, params) in
+            crate::context_layout::statements(&self.layout, &self.table, &self.plan, row)?
+        {
+            self.driver.execute(&sql, &params).await?;
         }
-        for sql in &self.plan.put {
-            self.driver
-                .statement_row(&render(sql, &bindings)?, row)
-                .await?;
+        for template in &self.plan.put {
+            let (sql, params) = self.bind(template, row)?;
+            if params.is_empty() {
+                self.driver.statement_row(&sql, row).await?;
+            } else {
+                self.driver.execute(&sql, &params).await?;
+            }
         }
         if let Some(query) = &self.plan.verify_after {
-            let query = render(query, &bindings)?;
+            let (query, params) = self.bind(query, row)?;
             let deadline = tokio::time::Instant::now()
                 + std::time::Duration::from_millis(self.plan.verify_wait_ms);
             loop {
-                match self.driver.scalar(&query).await? {
+                match self.driver.query(&query, &params).await? {
                     Some(value) if value == row.evidence => break,
                     Some(_) => return Err(Error::Protocol),
                     None if tokio::time::Instant::now() < deadline => {
@@ -732,6 +790,9 @@ true_literal = "true"
 false_literal = "false"
 replay = "may-repeat"
 text_types = ["signed", "unsigned", "boolean"]
+[values]
+mode = "escaped"
+escape = "double-quote"
 [types]
 identity_log="TEXT"
 position="TEXT"
@@ -796,6 +857,9 @@ put=["INSERT {values}"]
 true_literal="true"
 false_literal="false"
 replay="may-repeat"
+[sql.values]
+mode="bound"
+placeholder="$"
 "#;
         std::fs::write(&path, text).unwrap();
         let profile = Profile::load(&base, &path, NonZeroUsize::new(text.len()).unwrap()).unwrap();
@@ -871,6 +935,18 @@ replay="may-repeat"
         row.readable.value_i64 = Some(i64::MIN);
         row.readable.value_bool = Some(false);
         row.readable.value_text = Some("{table}'\\n".into());
+        let layout = crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap();
+        let values = |row: &Row| {
+            let plan = plan();
+            let mut binder = Binder::new(&plan);
+            layout
+                .sql_params(row, &plan)
+                .unwrap()
+                .into_iter()
+                .map(|v| binder.value(v).unwrap())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
         let fields = row_bindings(
             &row,
             "evidence",
@@ -878,9 +954,10 @@ replay="may-repeat"
             &crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
         )
         .unwrap();
-        assert!(fields["values"].contains("'18446744073709551615'"));
-        assert!(fields["values"].contains("'-9223372036854775808'"));
-        assert!(fields["values"].contains("'false'"));
+        assert!(values(&row).contains("'18446744073709551615'"));
+        assert!(values(&row).contains("'-9223372036854775808'"));
+        assert!(values(&row).contains("'false'"));
+        assert!(values(&row).contains("'{table}''\\n'"));
         assert_eq!(fields["sequence_key"], "-1");
         row.readable.value_bool = None;
         row.readable.source_time_ms = Some(i64::MAX);
@@ -891,7 +968,7 @@ replay="may-repeat"
             &crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
         )
         .unwrap();
-        assert!(fields["values"].contains("NULL"));
+        assert!(values(&row).contains("NULL"));
         assert_eq!(fields["partition_ms"], i64::MAX.to_string());
         assert!(!fields.contains_key("partition_us"));
         let json: serde_json::Value = serde_json::from_slice(
@@ -918,5 +995,34 @@ replay="may-repeat"
         assert!(!plan.refuses(&Error::Io));
         plan.refused_codes.clear();
         assert!(!plan.refuses(&crate::answered("22021", "anything")));
+    }
+    #[test]
+    fn escaping_profile_lacking_what_it_needs_is_refused_at_load() {
+        let mut plan: SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-mysql/sql.toml")).unwrap();
+        plan.validate().unwrap();
+        plan.values = crate::values::ValuePlan::Escaped {
+            escape: "double-quote".into(),
+            requires: vec!["NO_BACKSLASH_ESCAPES".into()],
+        };
+        plan.validate().unwrap();
+        plan.prepare
+            .retain(|sql| !sql.contains("NO_BACKSLASH_ESCAPES"));
+        let error = plan.validate().unwrap_err().to_string();
+        assert!(error.contains("NO_BACKSLASH_ESCAPES"), "{error}");
+        plan.values = crate::values::ValuePlan::Escaped {
+            escape: "made-up".into(),
+            requires: vec![],
+        };
+        assert!(plan.validate().is_err());
+        plan.values = crate::values::ValuePlan::Bound {
+            placeholder: ":name".into(),
+        };
+        assert!(plan.validate().is_err());
+        // A profile without any value plan does not load at all.
+        let text = include_str!("../../../connectors/native-mysql/sql.toml");
+        let without = &text[..text.find("[values]").unwrap()];
+        let types = &text[text.find("[types]").unwrap()..];
+        assert!(toml::from_str::<SqlPlan>(&format!("{without}{types}")).is_err());
     }
 }

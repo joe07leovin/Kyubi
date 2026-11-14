@@ -59,6 +59,28 @@ pub enum MappingCsvError {
     Csv(#[from] csv::Error),
 }
 
+/// First characters a spreadsheet runs as a formula when it opens a CSV cell.
+const FORMULA: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
+/// Keep a cell text in a spreadsheet: a value a spreadsheet would run as a formula (tag names
+/// come from devices and files nobody here wrote) gets a leading `'`. A plain number is never a
+/// formula and stays as it is. A value that already starts with `'` gets one more, so
+/// [`unguard`] gives back exactly what was written.
+pub fn guard(cell: &str) -> std::borrow::Cow<'_, str> {
+    let formula = cell.starts_with(FORMULA) && cell.trim().parse::<f64>().is_err();
+    if formula || cell.starts_with('\'') {
+        format!("'{cell}").into()
+    } else {
+        cell.into()
+    }
+}
+/// The value [`guard`] was given.
+pub fn unguard(cell: &str) -> &str {
+    match cell.strip_prefix('\'') {
+        Some(rest) if rest.starts_with(FORMULA) || rest.starts_with('\'') => rest,
+        _ => cell,
+    }
+}
+
 /// Reads a mapping file against the current schema: see [`read_mapping_with`].
 pub fn read_mapping(
     schema: &MappingSchema,
@@ -101,7 +123,12 @@ pub fn read_mapping_with(
         .flexible(true)
         .from_reader(body.as_bytes());
     let mut records = reader.records();
-    let header = records.next().ok_or(MappingCsvError::Empty)??;
+    let header: csv::StringRecord = records
+        .next()
+        .ok_or(MappingCsvError::Empty)??
+        .iter()
+        .map(|cell| unguard(cell.trim()))
+        .collect();
     let layout = Layout::of(schema, &header)?;
     let decimal_comma = delimiter != b',';
     let mut rows = Vec::new();
@@ -119,7 +146,7 @@ pub fn read_mapping_with(
             let Some(at) = at else { continue };
             let value = record
                 .get(*at)
-                .map_or_else(String::new, |c| c.trim().to_owned());
+                .map_or_else(String::new, |c| unguard(c.trim()).to_owned());
             let value = if decimal_comma && *kind == ColumnType::Number {
                 with_decimal_point(value)
             } else {
@@ -130,7 +157,7 @@ pub fn read_mapping_with(
         for (header, at) in &layout.extra {
             let value = record
                 .get(*at)
-                .map_or_else(String::new, |c| c.trim().to_owned());
+                .map_or_else(String::new, |c| unguard(c.trim()).to_owned());
             row.set_extra(header, value);
         }
         rows.push(row);
@@ -187,7 +214,8 @@ pub fn write_mapping_with_metadata(
         columns
             .iter()
             .copied()
-            .chain(extras.iter().map(String::as_str)),
+            .chain(extras.iter().map(String::as_str))
+            .map(|cell| guard(cell).into_owned()),
     )?;
     for row in rows {
         writer.write_record(
@@ -195,7 +223,7 @@ pub fn write_mapping_with_metadata(
                 .iter()
                 .copied()
                 .chain(extras.iter().map(String::as_str))
-                .map(|name| schema.cell(row, name)),
+                .map(|name| guard(schema.cell(row, name)).into_owned()),
         )?;
     }
     writer
@@ -381,12 +409,15 @@ pub fn write_site_rules(rules: &[StoredRule]) -> Result<Vec<u8>, MappingCsvError
         .from_writer(BOM.to_vec());
     writer.write_record(RULES_HEADER)?;
     for stored in rules {
-        writer.write_record([
-            stored.rule.contains.as_str(),
-            stored.rule.means.kind(),
-            stored.rule.means.value(),
-            stored.status.as_str(),
-        ])?;
+        writer.write_record(
+            [
+                stored.rule.contains.as_str(),
+                stored.rule.means.kind(),
+                stored.rule.means.value(),
+                stored.status.as_str(),
+            ]
+            .map(|cell| guard(cell).into_owned()),
+        )?;
     }
     writer
         .into_inner()
@@ -408,7 +439,7 @@ pub fn read_site_rules(
     let mut rules = Vec::new();
     for record in reader.records() {
         let record = record?;
-        let cell = |at: usize| record.get(at).unwrap_or_default().trim();
+        let cell = |at: usize| unguard(record.get(at).unwrap_or_default().trim());
         let (Some(means), Some(status)) = (
             RuleMeans::from_kind(cell(1), cell(2), schema),
             MappingStatus::parse(cell(3)),
@@ -460,6 +491,47 @@ mod tests {
             ),
             Err(MappingCsvError::BadRule(_))
         ));
+    }
+
+    #[test]
+    fn cells_a_spreadsheet_would_run_are_kept_as_text_and_read_back_exactly() {
+        let hostile = [
+            "=cmd|' /C calc'!A0",
+            "+SUM(A1)",
+            "-2+3",
+            "@SUM(1)",
+            "\tx",
+            "'=already",
+            "'plain",
+        ];
+        let rows: Vec<_> = hostile.iter().map(|tag| row("plc1", tag)).collect();
+        let bytes = write_mapping(&schema_fixture::schema(), &rows).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        for line in text.lines().skip(2) {
+            let address = line.split(',').nth(1).unwrap().trim_start_matches('"');
+            assert!(address.starts_with('\''), "{line}");
+        }
+        let back = read_mapping(&schema_fixture::schema(), &bytes).unwrap();
+        assert_eq!(
+            back.iter().map(|r| r.address.as_str()).collect::<Vec<_>>(),
+            hostile
+        );
+        // A plain number is not a formula and is written unchanged.
+        assert_eq!(guard("-10.5"), "-10.5");
+        assert_eq!(guard("tank"), "tank");
+        let rules = vec![StoredRule {
+            rule: SiteRule {
+                contains: "=HYPERLINK(\"http://x\")".into(),
+                means: RuleMeans::new("uom", "eng. units", "@bad".into()),
+            },
+            status: MappingStatus::Suggested,
+        }];
+        let bytes = write_site_rules(&rules).unwrap();
+        assert!(String::from_utf8_lossy(&bytes).contains("'=HYPERLINK"));
+        assert_eq!(
+            read_site_rules(&schema_fixture::schema(), &bytes).unwrap(),
+            rules
+        );
     }
 
     fn row(device: &str, address: &str) -> RawMappingRow {

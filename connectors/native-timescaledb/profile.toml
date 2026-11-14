@@ -24,18 +24,23 @@ version_query = "SELECT extversion FROM pg_extension WHERE extname='timescaledb'
 version_pattern = "([0-9]+(?:\\.[0-9]+)+)"
 context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definitions}, PRIMARY KEY({context_keys}))"
 prepare = ["SET standard_conforming_strings=on", "SET synchronous_commit=on", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, partition_time_ms BIGINT NOT NULL, PRIMARY KEY(partition_time_ms,{keys}))", "SELECT create_hypertable('{readings}','partition_time_ms',chunk_time_interval=>86400000,if_not_exists=>true)"]
-put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ('{log}','{position}','{evidence}') ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns},partition_time_ms) VALUES ({values},{partition_ms}) ON CONFLICT (partition_time_ms,{keys}) DO NOTHING"]
+put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ({log},{position},{evidence}) ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns},partition_time_ms) VALUES ({values},{partition_ms}) ON CONFLICT (partition_time_ms,{keys}) DO NOTHING"]
 true_literal = "true"
 false_literal = "false"
 replay = "exact"
 # Never accepted (data exception, not-null, check): https://www.postgresql.org/docs/16/errcodes-appendix.html
 refused_codes = ["22*", "23502", "23514"]
-verify_before = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}' LIMIT 1"
-verify_after = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}' LIMIT 1"
+verify_before = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position} LIMIT 1"
+verify_after = "SELECT evidence FROM {table} WHERE log_id={log} AND position={position} LIMIT 1"
 begin = "BEGIN"
 commit = "COMMIT"
 rollback = "ROLLBACK"
 text_types = ["identity_log", "position"]
+
+# Values travel as bound parameters, never inside statement text.
+[sql.values]
+mode = "bound"
+placeholder = "$"
 
 [sql.types]
 identity_log = "VARCHAR(128) NOT NULL"

@@ -60,6 +60,8 @@ def main():
             await HTTP['reply'](writer,400)
     else:
         codec=runpy.run_path(str(ROOT/'connectors'/profile['base']/'simulate.py'))
+        # The base codec binds values with its own copy of the shared helpers; share the trace switch.
+        codec['COMMON']['bind'].__globals__['TRACE']=COMMON['bind'].__globals__['TRACE']
         handle=codec['handle']
     asyncio.run(COMMON['serve'](handle,folder/'fixture'))
 

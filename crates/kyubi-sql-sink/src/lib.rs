@@ -8,6 +8,8 @@ use kyubi_core::{Envelope, LogId, SeqId};
 use kyubi_sink_process::Error;
 pub use readable::Readable;
 pub mod profile;
+pub mod values;
+pub use values::Param;
 
 /// Exact evidence under a stable log/position key. A conflicting value must fail.
 pub struct Row {
@@ -72,6 +74,26 @@ pub trait Database: Send {
     /// Read one scalar from a profile-owned query over this existing session.
     async fn scalar(&mut self, _sql: &str) -> Result<Option<String>, Error> {
         Err(Error::Protocol)
+    }
+    /// Whether this driver sends values as bound parameters.
+    fn binds(&self) -> bool {
+        false
+    }
+    /// A statement whose values travel as parameters, never inside its text.
+    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+        if params.is_empty() {
+            self.statement(sql).await
+        } else {
+            Err(Error::Protocol)
+        }
+    }
+    /// One scalar from a query whose values travel as parameters.
+    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+        if params.is_empty() {
+            self.scalar(sql).await
+        } else {
+            Err(Error::Protocol)
+        }
     }
     /// A row-bearing statement; HTTP transports can send the row separately.
     async fn statement_row(&mut self, sql: &str, _row: &Row) -> Result<(), Error> {
@@ -338,6 +360,9 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
         settings: kyubi_core::connection_setup::SetupDraft,
     ) -> Result<(), Error> {
         self.documents.validate(&settings)?;
+        if let Some(plan) = &self.profile {
+            plan.validate()?;
+        }
         table(settings.values.get("table").ok_or(Error::Protocol)?)?;
         let layout = layout::Layout::selected(&settings)?;
         layout.table(settings.values.get("table").ok_or(Error::Protocol)?)?;
@@ -412,7 +437,8 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             envelopes,
         )
         .await;
-        if result.is_err() {
+        // A refused row leaves the session usable; anything else is discarded.
+        if result.is_err() && !matches!(result, Err(Error::Refused { .. })) {
             self.database = None;
         }
         result
@@ -715,6 +741,7 @@ pub mod qualification {
                 }
                 "replay" => tokio::spawn(replay(fixture())).await,
                 "blocked" => tokio::spawn(blocked(fixture())).await,
+                "hostile" => tokio::spawn(hostile(fixture())).await,
                 _ => panic!("Unknown qualification check"),
             };
             if let Err(error) = outcome {
@@ -755,6 +782,135 @@ pub mod qualification {
         }
         fn directory(&self) -> &Path {
             self.directory.path()
+        }
+    }
+    /// Values an attacker or a careless device could send, as text readings.
+    pub fn hostile_values() -> Vec<String> {
+        vec![
+            "'".into(),
+            "\\".into(),
+            ";--".into(),
+            "a\0b".into(),
+            "x".repeat(1 << 20),
+            "line\nbreak".into(),
+            "=cmd|' /C calc'!A0".into(),
+            "'); DROP TABLE kyubi_evidence;--".into(),
+        ]
+    }
+    /// Hostile values reach the database as values: each is stored exactly as sent or set
+    /// aside as never accepted, and no statement text ever holds one. Run unchanged against
+    /// the loopback simulator of each SQL profile, which records what arrived as statement
+    /// text and what arrived as values.
+    pub async fn hostile(fixture: Arc<Installed>) {
+        use kyubi_core::{LogStore, adapter_sink::SetAsideStore};
+        let directory = fixture.directory.path().to_owned();
+        std::fs::write(directory.join("trace.on"), "").unwrap();
+        let values = hostile_values();
+        let log = LogId::raw(kyubi_core::EdgeId::new("hostile-values").unwrap());
+        let mut source = kyubi_core::testing::InMemoryLogStore::new(log.clone());
+        let records = values
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                kyubi_core::Record::RawPayload(kyubi_core::RawReading {
+                    channel: kyubi_core::SourceChannel {
+                        device: kyubi_core::DeviceId::new("device").unwrap(),
+                        adapter: "fixture".into(),
+                        address: kyubi_core::ChannelAddress::new("hostile").unwrap(),
+                        encoding: kyubi_core::PayloadEncoding::Utf8,
+                    },
+                    payload: kyubi_core::Payload::from(text.as_bytes().to_vec()),
+                    t_wall: kyubi_core::TimestampMs::new(1_700_000_000_000 + index as i64),
+                    t_origin: None,
+                    t_mono: kyubi_core::MonoNs::new(index as u64),
+                    run: kyubi_core::RunId::new(1),
+                    source_quality: None,
+                    source_id: None,
+                    late: None,
+                })
+            })
+            .collect();
+        let sealed = source.append(records).await.unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let store = Arc::new(kyubi_sink_process::FilePositions::new(state.path().into()));
+        let before = fixture.confirmed().len();
+        let mut sink = kyubi_sink_process::ProcessSink::new(
+            "hostile".into(),
+            fixture.policy(),
+            fixture.clone(),
+            store.clone(),
+        )
+        .unwrap()
+        .setting_aside(
+            store.clone(),
+            kyubi_core::adapter_sink::SetAsidePolicy {
+                refusals_in_row: 100.try_into().unwrap(),
+                store_bytes: (64 << 20).try_into().unwrap(),
+            },
+        );
+        let mut session = fixture.open(&log).await.unwrap();
+        while sink.turn(&mut source, &mut *session).await.unwrap() {}
+        session.close().await.unwrap();
+        assert_eq!(
+            kyubi_core::Sink::position(&sink),
+            sealed.last().map(Envelope::id)
+        );
+        let confirmed: Vec<_> = fixture.confirmed()[before..].to_vec();
+        let aside: Vec<_> = store
+            .list("hostile", &log)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.seq)
+            .collect();
+        let trace: Vec<serde_json::Value> = std::fs::read_to_string(directory.join("trace.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        std::fs::remove_file(directory.join("trace.on")).unwrap();
+        for entry in &trace {
+            let sql = entry["sql"].as_str().unwrap();
+            for marker in ["'", "\\", ";--", "\0", "line\n", "=cmd", "DROP", "xxxxxxxx"] {
+                assert!(
+                    !sql.contains(marker),
+                    "statement text holds a value: {sql:.200}"
+                );
+            }
+        }
+        let receipts: std::collections::BTreeMap<u64, String> = fixture
+            .rows()
+            .into_iter()
+            .filter(|row| row["log"] == log.genesis().to_string())
+            .map(|row| {
+                (
+                    row["sequence"].as_u64().unwrap(),
+                    row["evidence"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        for (value, envelope) in values.iter().zip(&sealed) {
+            let seq = envelope.id();
+            if aside.contains(&seq) {
+                assert!(!confirmed.contains(&seq), "set aside and stored: {seq}");
+                continue;
+            }
+            assert!(
+                confirmed.contains(&seq),
+                "neither stored nor set aside: {seq}"
+            );
+            assert_eq!(
+                receipts.get(&seq.get()),
+                Some(&hex(&envelope.to_bytes())),
+                "sealed evidence stored exactly"
+            );
+            assert!(
+                trace.iter().any(|entry| entry["params"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|p| p.as_str() == Some(value.as_str()))),
+                "value {seq} did not arrive exactly as a value"
+            );
         }
     }
     /// Keep an unavailable remote from confirming or storing any batch.

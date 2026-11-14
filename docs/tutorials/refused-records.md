@@ -110,6 +110,35 @@ my-database: delivery continues
 
 A running Kyubi notices within one retry interval and continues from where it stopped.
 
+## Values can never change a database statement
+
+Like a form where you write in the boxes but can never rewrite the printed questions: every
+value (a tag name, a text reading, a quality word) goes to PostgreSQL, TimescaleDB, MySQL,
+MariaDB and SQL Server as a bound parameter, separate from the statement. A value like
+`'); DROP TABLE kyubi_evidence;--` is stored as those exact characters, or refused and set
+aside; it is never run. Each profile says this in its `[values]` table (`mode = "bound"`).
+Only a profile whose transport cannot bind may declare `mode = "escaped"` with one escaping
+function, and it must name what the database needs for that to be safe (for example
+`requires = ["NO_BACKSLASH_ESCAPES"]`); a profile that lacks it is refused when it loads.
+
+Try it against each database's loopback simulator:
+
+```powershell
+& $python tools/build_setup.py -- cargo test -p native-postgres --test conformance hostile
+& $python tools/build_setup.py -- cargo test -p native-mysql --test conformance hostile
+& $python tools/build_setup.py -- cargo test -p native-sqlserver --test conformance hostile
+```
+
+Expect `test result: ok` each time (two tests for PostgreSQL and MySQL, which also run the
+TimescaleDB and MariaDB profiles; one for SQL Server). The simulator records statement text
+and values apart; the check sends `'`, `\`, `;--`, a NUL, 1 MB of text, a newline,
+`=cmd|...` and a DROP TABLE attempt, and fails if any statement text holds one of them.
+
+Mapping and naming-rule CSV exports guard cells a spreadsheet would run as a formula (a
+tag starting with `=`, `+`, `-`, `@`): the cell is written with a leading `'`, so Excel
+shows text, and importing the file gives back the exact tag. A plain number such as `-10.5`
+is written unchanged.
+
 ## When it goes wrong
 
 - `kyubi kokonoe resend` prints `N still refused (cause)` and `still stopped; fix the cause
@@ -117,5 +146,7 @@ A running Kyubi notices within one retry interval and continues from where it st
 - `No enabled destination named ...`: use the name `status` shows.
 - The resend fails with the destination's connection cause: the far side is down; nothing
   was removed from the tray. Try again when it is reachable.
+- `SQL profile escapes values but no prepare statement sets ...`: a site profile chose
+  escaping without the session setting it needs; add it to `prepare`, or use `mode = "bound"`.
 - `set-aside settings are invalid` when Kyubi starts: the site's `set-aside.toml` has a
   zero, a typo or an unknown key; the message names the line.

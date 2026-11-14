@@ -61,3 +61,8 @@ async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() 
     );
     kyubi_sql_sink::qualification::context(fixture).await;
 }
+
+#[tokio::test]
+async fn hostile_values_are_stored_exactly_or_refused_never_run() {
+    kyubi_sql_sink::qualification::hostile(fixture(None)).await;
+}

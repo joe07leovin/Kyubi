@@ -397,29 +397,21 @@ impl Layout {
         }
         Ok(Value::Object(out))
     }
-    pub fn sql_values(&self, row: &Row, plan: &crate::profile::SqlPlan) -> Result<String, Error> {
+    /// Each column's value for one row, typed for a placeholder or escaping function.
+    pub fn sql_params(
+        &self,
+        row: &Row,
+        plan: &crate::profile::SqlPlan,
+    ) -> Result<Vec<crate::values::Param>, Error> {
         self.column
             .iter()
             .map(|c| {
-                let v = self.value(c, row)?;
-                let quote = |s: &str| format!("{}'{}'", plan.string_prefix, s.replace('\'', "''"));
-                Ok(match v {
-                    Value::Null => "NULL".into(),
-                    Value::String(s) => quote(&s),
-                    _ if plan.text_types.contains(self.type_key(c)) => quote(&v.to_string()),
-                    Value::Bool(v) => {
-                        if v {
-                            plan.true_literal.clone()
-                        } else {
-                            plan.false_literal.clone()
-                        }
-                    }
-                    Value::Number(n) => n.to_string(),
-                    _ => return Err(invalid("unsupported scalar")),
-                })
+                crate::values::Param::from_value(
+                    self.value(c, row)?,
+                    plan.text_types.contains(self.type_key(c)),
+                )
             })
-            .collect::<Result<Vec<_>, Error>>()
-            .map(|v| v.join(","))
+            .collect()
     }
     pub fn validate_influx(&self) -> Result<(), Error> {
         if !self.column.iter().any(|c| {
@@ -576,8 +568,13 @@ mod tests {
         assert!(new["readable"].get("value_i64").is_none());
         let plan: crate::profile::SqlPlan =
             toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
-        let sql = b.sql_values(&r, &plan).unwrap();
-        assert!(sql.ends_with(",'temperature','2023-11-14 22:13:20.001',21"));
+        use crate::values::Param;
+        let params = b.sql_params(&r, &plan).unwrap();
+        assert!(params.ends_with(&[
+            Param::Text("temperature".into()),
+            Param::Text("2023-11-14 22:13:20.001".into()),
+            Param::Integer(21)
+        ]));
         assert_eq!(b.table("evidence").unwrap(), "site_samples");
         assert!(
             b.definitions(&plan.types)
@@ -613,13 +610,34 @@ mod tests {
             "../../../connectors/native-sqlserver/sql.toml"
         ))
         .unwrap();
-        let sql = l.sql_values(&r, &plan).unwrap();
-        assert!(sql.contains("-9223372036854775808"));
-        assert!(sql.contains("18446744073709551615"));
-        assert!(sql.contains("N'水''{columns}\\'"));
+        use crate::values::{Binder, Param, ValuePlan};
+        let params = l.sql_params(&r, &plan).unwrap();
+        assert!(params.contains(&Param::Integer(i64::MIN)));
+        assert!(params.contains(&Param::Unsigned(u64::MAX)));
+        assert!(params.contains(&Param::Text("水'{columns}\\".into())));
+        // Bound: the statement holds placeholders only, the value travels exactly.
+        let mut binder = Binder::new(&plan);
+        let text = binder.value(Param::Text("水'{columns}\\".into())).unwrap();
+        assert_eq!(text, "@P1");
+        assert_eq!(binder.params, [Param::Text("水'{columns}\\".into())]);
+        // Escaped, where a profile cannot bind: the dialect's one function.
+        plan.values = ValuePlan::Escaped {
+            escape: "double-quote".into(),
+            requires: vec![],
+        };
+        let mut binder = Binder::new(&plan);
+        assert_eq!(
+            binder.value(Param::Text("水'{columns}\\".into())).unwrap(),
+            "N'水''{columns}\\'"
+        );
+        assert!(binder.value(Param::Text("a\0b".into())).is_err());
         plan.text_types
             .extend(["signed".into(), "unsigned".into(), "boolean".into()]);
-        assert!(l.sql_values(&r, &plan).unwrap().contains("N'false'"));
+        assert!(
+            l.sql_params(&r, &plan)
+                .unwrap()
+                .contains(&Param::Text("false".into()))
+        );
         r.readable.source_time_ms = None;
         let obj = l.object(&r, "", true).unwrap();
         assert!(obj["readable"]["source_time_ms"].is_null());

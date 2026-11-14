@@ -76,7 +76,7 @@ impl HttpDatabase {
         }
         String::from_utf8(output).map_err(failure)
     }
-    async fn execute(&self, sql: &str, row: Option<&Row>) -> Result<(), Error> {
+    async fn send(&self, sql: &str, row: Option<&Row>) -> Result<(), Error> {
         let body = self.request(sql, row).await?;
         if !self.http.success_bodies.iter().any(|b| b == body.trim()) {
             return Err(Error::Protocol);
@@ -116,7 +116,7 @@ impl HttpDatabase {
 #[async_trait]
 impl Database for HttpDatabase {
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
-        self.execute(sql, None).await
+        self.send(sql, None).await
     }
     async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
         let text = self.request(sql, None).await?;
@@ -130,7 +130,7 @@ impl Database for HttpDatabase {
         Ok(Some(text.into()))
     }
     async fn statement_row(&mut self, sql: &str, row: &Row) -> Result<(), Error> {
-        self.execute(sql, Some(row)).await
+        self.send(sql, Some(row)).await
     }
     async fn prepare(&mut self) -> Result<(), Error> {
         Err(Error::Protocol)
@@ -178,6 +178,9 @@ put=["INSERT {values}"]
 true_literal="true"
 false_literal="false"
 replay="may-repeat"
+[values]
+mode="escaped"
+escape="double-quote"
 [http]
 authentication="basic"
 parameters={}
@@ -222,7 +225,7 @@ row_format="json-lines"
         };
         assert!(
             connection
-                .execute("CREATE TABLE evidence", None)
+                .send("CREATE TABLE evidence", None)
                 .await
                 .is_err()
         );

@@ -11,11 +11,32 @@ import tomllib
 
 
 READER = contextvars.ContextVar('reader')
+TRACE = []  # the fixture folder; tracing is on while it holds 'trace.on'
+PLACEHOLDER = {'$': r'\$(\d+)', '@P': r'@P(\d+)', '?': r'\?'}
+
+
+def literal(value):
+    """Simulator only: a received parameter as SQL text for the receipt store's parser."""
+    if value is None:
+        return 'NULL'
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def bind(query, params, style):
+    """Fill placeholders of the received template; record what arrived as text and as values."""
+    if TRACE and (TRACE[0] / 'trace.on').exists():
+        with open(TRACE[0] / 'trace.jsonl', 'a', encoding='utf-8') as trace:
+            trace.write(json.dumps(dict(sql=query, params=params)) + '\n')
+    order = iter(params)
+    def value(match):
+        return literal(next(order) if style == '?' else params[int(match.group(1))-1])
+    return re.sub(PLACEHOLDER[style], value, query)
 
 class Store:
     def __init__(self, receipts, control):
         self.path = Path(receipts)
         self.control = Path(control) if control else None
+        TRACE.append(self.path.parent)
         layout=tomllib.loads(Path(os.environ.get('KYUBI_FIXTURE_LAYOUT',Path(__file__).resolve().parents[1]/'layouts/default.toml')).read_text())
         self.readable_table=layout['table'].replace('{table}','kyubi_evidence').upper()
         self.projection=None
@@ -74,7 +95,7 @@ class Store:
             staged.clear()
             if self.projection:self.projection.rollback()
         elif upper.startswith(('INSERT', 'IF NOT EXISTS')) and re.search(r'INSERT INTO '+re.escape(self.readable_table)+r'\b', upper):
-            match = re.search(r"VALUES \((?:N)?'([0-9a-f]+)',(?:N)?'([0-9]+)',(.+)\)", text)
+            match = re.search(r"VALUES \((?:N)?'([0-9a-f]+)',(?:N)?'([0-9]+)',(.+)\)", text, re.S)
             if not match:
                 raise ValueError('unsupported readable insert')
             log, seq, values = match.groups()

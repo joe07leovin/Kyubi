@@ -1,5 +1,5 @@
 # Refused records and safe database values
-Status: BRIEF
+Status: BUILT
 
 Branch: main-work/refused-records, from origin/main. One commit per part. Never push to main.
 Prompt: `Read rules.md and tasks/lanes/refused-records.md and build it.`
@@ -69,4 +69,31 @@ sparkplug and the installed fixture; all pass here on Linux):
 - Not changed: the MQTT test fixture now gives each log its own state folder, as the host does.
   Sparkplug refuses to close a session that never published; the refusal scenarios ignore
   close results only where nothing reached the package.
+Part 2 (safe database values, CSV):
+- Every SQL profile has `[values]`: `bound` with its placeholder (`$`, `?`, `@P`), or, only for
+  a transport that cannot bind, `escaped` with one named function and `requires` words that a
+  `prepare` statement must contain; missing/unknown choice refused at load (`SqlPlan::validate`).
+  The generic `Planned` renders identifiers from layout data and every value (row keys, layout
+  columns, context rows, readbacks) through one `Binder`. PostgreSQL binds in the server's types
+  (binary NUMERIC for u64, TIMESTAMP); MySQL/MariaDB prepared statements and SQL Server RPC
+  send exact text the server converts. Shipped profiles: all five `bound`.
+- Loopback simulators now speak PostgreSQL extended query, MySQL prepared statements and TDS
+  parameter RPC; they record statement text and values apart while `trace.on` exists.
+- CSV: `kyubi-mapping-csv` `guard`/`unguard` on mapping and naming-rule export/import.
+What breaks, part 2:
+- hostile values: `qualification::hostile` (8 values incl. NUL, 1 MB, newline, `=cmd|`, DROP
+  TABLE) runs for postgres, mysql, sqlserver and, via `profiles(.., "hostile")`, TimescaleDB and
+  MariaDB: each stored exactly (sealed evidence equals receipt, value arrived as a parameter) or
+  set aside; no traced statement text holds a quote or any value. All pass.
+- escaping without NO_BACKSLASH_ESCAPES refused: profile test `escaping_profile_lacking_...`.
+- PostgreSQL binary encodings: native-postgres `bound_values_take_the_server_type_exactly`.
+- CSV: mapping-csv `cells_a_spreadsheet_would_run_are_kept_as_text_and_read_back_exactly`.
+Check (Linux, this container): cargo fmt --check pass; clippy -D warnings pass on kyubi-core,
+kyubi-sink-process, kyubi-sql-sink, kyubi-config, kyubi-bin, kyubi-mqtt, kyubi-mapping-csv,
+native-postgres/mysql/sqlserver/webhook; cargo test pass for those plus template-sink,
+native-influxdb, kyubi-kafka. Not run: Docker real-server tests (KYUBI_SKIP_DOCKER_TESTS=1; no
+Docker here), so bound parameters against real PostgreSQL/MySQL/MariaDB/SQL Server/TimescaleDB
+servers are unproven; smoke run (needs Docker for SQL cases); Windows. kyubi-bin
+`workspace_cli::ingress_component_file_uses_shared_review_reopen_and_stale_protection` fails
+here with and without this lane ("cannot tell who is importing": no user name in this container).
 Tutorial: docs/tutorials/refused-records.md.

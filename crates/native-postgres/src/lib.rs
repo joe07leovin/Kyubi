@@ -2,7 +2,7 @@
 use async_trait::async_trait;
 use kyubi_core::{connection_setup::SetupDraft, credentials::CredentialValues};
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, credential, failure};
+use kyubi_sql_sink::{Connect, Database, Param, credential, failure};
 /// Package documents, independent of the engine.
 pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
     sql: Some(include_str!("../../../connectors/native-postgres/sql.toml")),
@@ -126,8 +126,150 @@ fn answer(error: tokio_postgres::Error) -> Error {
         None => failure(error),
     }
 }
+/// One bound value, written in the binary form of the type the server asked for.
+/// The server, not the value, decides the type; a value that does not fit is refused.
+#[derive(Debug)]
+struct Bound<'a>(&'a Param);
+type Failure = Box<dyn std::error::Error + Sync + Send>;
+impl Bound<'_> {
+    fn integer(&self) -> Result<i64, Failure> {
+        Ok(match self.0 {
+            Param::Integer(i) => *i,
+            Param::Unsigned(u) => i64::try_from(*u)?,
+            Param::Bool(b) => i64::from(*b),
+            Param::Text(t) => t.parse()?,
+            Param::Float(_) | Param::Null => return Err("not an integer".into()),
+        })
+    }
+}
+/// PostgreSQL binary NUMERIC for an exact decimal integer (base-10000 digits).
+fn numeric(text: &str, out: &mut bytes::BytesMut) -> Result<(), Failure> {
+    use bytes::BufMut;
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("not an exact integer".into());
+    }
+    let digits = digits.trim_start_matches('0');
+    let padded = format!("{}{digits}", "0".repeat((4 - digits.len() % 4) % 4));
+    let mut groups: Vec<i16> = padded
+        .as_bytes()
+        .chunks(4)
+        .map(|c| std::str::from_utf8(c).map(str::parse::<i16>))
+        .collect::<Result<Result<_, _>, _>>()??;
+    let weight = i16::try_from(groups.len())? - 1;
+    while groups.last() == Some(&0) {
+        groups.pop();
+    }
+    out.put_i16(i16::try_from(groups.len())?);
+    out.put_i16(if groups.is_empty() { 0 } else { weight });
+    out.put_u16(if negative && !groups.is_empty() {
+        0x4000
+    } else {
+        0
+    });
+    out.put_u16(0);
+    for group in groups {
+        out.put_i16(group);
+    }
+    Ok(())
+}
+impl tokio_postgres::types::ToSql for Bound<'_> {
+    fn to_sql(
+        &self,
+        ty: &tokio_postgres::types::Type,
+        out: &mut bytes::BytesMut,
+    ) -> Result<tokio_postgres::types::IsNull, Failure> {
+        use bytes::BufMut;
+        use tokio_postgres::types::{IsNull, Type};
+        if *self.0 == Param::Null {
+            return Ok(IsNull::Yes);
+        }
+        match *ty {
+            Type::INT2 => out.put_i16(i16::try_from(self.integer()?)?),
+            Type::INT4 => out.put_i32(i32::try_from(self.integer()?)?),
+            Type::INT8 => out.put_i64(self.integer()?),
+            Type::FLOAT8 | Type::FLOAT4 => {
+                let value = match self.0 {
+                    Param::Float(f) => *f,
+                    Param::Text(t) => t.parse()?,
+                    #[allow(clippy::cast_precision_loss)]
+                    Param::Integer(i) => *i as f64,
+                    _ => return Err("not a number".into()),
+                };
+                if *ty == Type::FLOAT4 {
+                    #[allow(clippy::cast_possible_truncation)]
+                    out.put_f32(value as f32);
+                } else {
+                    out.put_f64(value);
+                }
+            }
+            Type::BOOL => out.put_u8(u8::from(match self.0 {
+                Param::Bool(b) => *b,
+                _ => self.integer()? != 0,
+            })),
+            Type::NUMERIC => numeric(&self.0.text().unwrap_or_default(), out)?,
+            Type::TIMESTAMP => {
+                let text = self.0.text().unwrap_or_default();
+                let at = chrono::NaiveDateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S%.f")?;
+                let epoch = chrono::NaiveDate::from_ymd_opt(2000, 1, 1)
+                    .and_then(|d| d.and_hms_opt(0, 0, 0))
+                    .ok_or("epoch")?;
+                out.put_i64(
+                    (at - epoch)
+                        .num_microseconds()
+                        .ok_or("timestamp out of range")?,
+                );
+            }
+            Type::TEXT | Type::VARCHAR | Type::BPCHAR | Type::NAME | Type::UNKNOWN => {
+                out.put_slice(self.0.text().unwrap_or_default().as_bytes());
+            }
+            _ => return Err(format!("unsupported column type {ty}").into()),
+        }
+        Ok(IsNull::No)
+    }
+    fn accepts(_: &tokio_postgres::types::Type) -> bool {
+        true
+    }
+    tokio_postgres::types::to_sql_checked!();
+}
 #[async_trait]
 impl Database for Postgres {
+    fn binds(&self) -> bool {
+        true
+    }
+    async fn execute(&mut self, sql: &str, params: &[Param]) -> Result<(), Error> {
+        let statement = self.client.prepare(sql).await.map_err(answer)?;
+        let values: Vec<Bound<'_>> = params.iter().map(Bound).collect();
+        let values: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = values
+            .iter()
+            .map(|v| v as &(dyn tokio_postgres::types::ToSql + Sync))
+            .collect();
+        self.client
+            .execute(&statement, &values)
+            .await
+            .map(|_| ())
+            .map_err(answer)
+    }
+    async fn query(&mut self, sql: &str, params: &[Param]) -> Result<Option<String>, Error> {
+        let statement = self.client.prepare(sql).await.map_err(answer)?;
+        let values: Vec<Bound<'_>> = params.iter().map(Bound).collect();
+        let values: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> = values
+            .iter()
+            .map(|v| v as &(dyn tokio_postgres::types::ToSql + Sync))
+            .collect();
+        let row = self
+            .client
+            .query_opt(&statement, &values)
+            .await
+            .map_err(answer)?;
+        row.map(|row| row.try_get::<_, Option<String>>(0))
+            .transpose()
+            .map(Option::flatten)
+            .map_err(answer)
+    }
     async fn statement(&mut self, sql: &str) -> Result<(), Error> {
         self.client.batch_execute(sql).await.map_err(answer)
     }
@@ -140,5 +282,53 @@ impl Database for Postgres {
                 None
             }
         }))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use tokio_postgres::types::{ToSql, Type};
+    fn bytes(param: Param, ty: Type) -> Vec<u8> {
+        let mut out = bytes::BytesMut::new();
+        Bound(&param).to_sql(&ty, &mut out).unwrap();
+        out.to_vec()
+    }
+    #[test]
+    fn bound_values_take_the_server_type_exactly() {
+        assert_eq!(
+            bytes(Param::Integer(-2), Type::INT8),
+            (-2_i64).to_be_bytes()
+        );
+        assert_eq!(bytes(Param::Bool(true), Type::INT4), 1_i32.to_be_bytes());
+        assert_eq!(bytes(Param::Text("x'\\;--".into()), Type::TEXT), b"x'\\;--");
+        // 18446744073709551615 = 1844 6744 0737 0955 1615, weight 4, five digits.
+        let max = bytes(Param::Unsigned(u64::MAX), Type::NUMERIC);
+        assert_eq!(&max[..8], &[0, 5, 0, 4, 0, 0, 0, 0]);
+        assert_eq!(&max[8..], &[7, 52, 26, 88, 2, 225, 3, 187, 6, 79]);
+        // 10000 = one digit 1 at weight 1.
+        assert_eq!(
+            bytes(Param::Unsigned(10_000), Type::NUMERIC),
+            [0, 1, 0, 1, 0, 0, 0, 0, 0, 1]
+        );
+        assert_eq!(bytes(Param::Unsigned(0), Type::NUMERIC), [0; 8]);
+        assert_eq!(
+            bytes(
+                Param::Text("2000-01-01 00:00:01.500".into()),
+                Type::TIMESTAMP
+            ),
+            1_500_000_i64.to_be_bytes()
+        );
+        let mut out = bytes::BytesMut::new();
+        assert!(
+            Bound(&Param::Unsigned(u64::MAX))
+                .to_sql(&Type::INT8, &mut out)
+                .is_err()
+        );
+        assert!(matches!(
+            Bound(&Param::Null).to_sql(&Type::INT8, &mut out).unwrap(),
+            tokio_postgres::types::IsNull::Yes
+        ));
     }
 }
