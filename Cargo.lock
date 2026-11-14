@@ -2403,9 +2403,14 @@ dependencies = [
  "async-trait",
  "bytes",
  "kyubi-core",
+ "kyubi-fs",
+ "kyubi-source-position",
  "kyubi-source-process",
  "rumqttc",
  "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
  "tokio",
 ]
 
@@ -3281,6 +3286,7 @@ dependencies = [
  "kyubi-source-process",
  "serde",
  "serde_json",
+ "sha2 0.11.0",
  "tempfile",
  "tokio",
  "toml",

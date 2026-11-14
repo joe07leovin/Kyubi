@@ -61,6 +61,7 @@ async fn refusal(
             &factory,
             &captured,
             SourceContext {
+                position: None,
                 lifecycle: None,
                 run: kyubi_core::RunId::new(1),
                 last_seen: Default::default(),
@@ -172,4 +173,16 @@ async fn rabbitmq_source_passes_shared_suite_and_refuses_old_broker_and_missing_
     );
     server.abort();
     counter.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sealed_through_shared_replay() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    conformance::qualify_replay_smoke(
+        std::path::Path::new(env!("CARGO_BIN_EXE_native-rabbitmq-in")),
+        native_rabbitmq_in::manifest,
+        &root.join("connectors/native-rabbitmq-in/smoke.toml"),
+        "rabbitmq-in",
+    )
+    .await;
 }

@@ -107,6 +107,7 @@ pub fn manifest(
     manifest.compatibility = protocol.compatibility();
     manifest.protocols = vec![protocol.policy().namespace.clone()];
     manifest.capabilities = protocol.capabilities();
+    manifest.position_bytes = protocol.replay_policy().map(|policy| policy.position_bytes);
     manifest.credentials = protocol.credentials();
     manifest.performance = Some(rating);
     if let EntryPoint::Native { arguments, .. } = &mut manifest.entry {
@@ -145,6 +146,10 @@ pub trait Decoder: Send {
 pub trait Protocol: Send + Sync {
     /// Installed implementation identity.
     fn id(&self) -> &str;
+    /// Optional durable pending-batch replay; live-only protocols keep None.
+    fn replay_policy(&self) -> Option<&crate::journal::ReplayPolicy> {
+        None
+    }
     /// Package policy.
     fn policy(&self) -> &Policy;
     /// Setup declaration validated before any session.
@@ -183,6 +188,8 @@ struct Active {
     issue: Option<SourceFailure>,
     discovery: Option<Vec<DiscoveredChannel>>,
     cursor: usize,
+    journal: Option<crate::journal::Journal>,
+    recovery_gap: bool,
 }
 
 /// Generic package backend over one `Protocol`.
@@ -222,6 +229,18 @@ impl<P: Protocol> Package<P> {
         let active = self.active.as_mut().ok_or(SourceFailure::Configuration)?;
         if limit == 0 || active.purpose != SourcePurpose::Collect {
             return Err(SourceFailure::Configuration);
+        }
+        if let Some(journal) = active.journal.as_mut() {
+            journal.ready()?;
+            if let Some(mut batch) = journal.cached()? {
+                // Replayed observations do not prove that the current network link is up.
+                if let SourceResult::Positioned { batch, .. } = &mut batch
+                    && let SourceResult::Events { link, .. } = batch.as_mut()
+                {
+                    *link = LinkState::Connecting;
+                }
+                return Ok(batch);
+            }
         }
         let pull = Duration::from_millis(policy.pull_ms.get());
         let retry = Duration::from_millis(policy.retry_ms.get());
@@ -280,7 +299,17 @@ impl<P: Protocol> Package<P> {
                 }
             }
         }
-        let mut budget = EventsBudget::new(ctx)?;
+        if active.recovery_gap && !active.pending.is_empty() {
+            active.pending.push_front(WireEvent::Loss {
+                cause: GapCause::Disconnected.code(),
+            });
+            active.recovery_gap = false;
+        }
+        let mut budget = if let Some(policy) = self.protocol.replay_policy() {
+            EventsBudget::positioned(ctx, policy.position_bytes.get())?
+        } else {
+            EventsBudget::new(ctx)?
+        };
         let mut events = Vec::new();
         while events.len() < limit {
             let Some(event) = active.pending.front() else {
@@ -297,7 +326,8 @@ impl<P: Protocol> Package<P> {
             }
         }
         let finished = active.finished && active.pending.is_empty();
-        Ok(SourceResult::Events {
+        let nonempty = !events.is_empty();
+        let batch = SourceResult::Events {
             events,
             link: if active.link.is_some() {
                 LinkState::Up
@@ -306,7 +336,12 @@ impl<P: Protocol> Package<P> {
             },
             finished,
             issue: if finished { active.issue } else { None },
-        })
+        };
+        if nonempty && let Some(journal) = active.journal.as_mut() {
+            journal.offer(batch)
+        } else {
+            Ok(batch)
+        }
     }
 
     async fn browse(
@@ -430,6 +465,8 @@ impl<P: Protocol> Package<P> {
                 })
             }
             SourceOperation::Open {
+                resume,
+                connection,
                 purpose,
                 settings,
                 channels,
@@ -448,6 +485,30 @@ impl<P: Protocol> Package<P> {
                 } else {
                     Vec::new()
                 };
+                let journal = if purpose == SourcePurpose::Collect
+                    && let Some(policy) = self.protocol.replay_policy()
+                {
+                    let root = std::env::var_os(DATA_DIRECTORY_ENV)
+                        .map(std::path::PathBuf::from)
+                        .ok_or(SourceFailure::Configuration)?;
+                    let key = serde_json::to_string(&(connection, &settings, &channels))
+                        .map_err(|_| SourceFailure::Configuration)?;
+                    Some(crate::journal::Journal::open(
+                        &root,
+                        key,
+                        resume.as_deref(),
+                        policy,
+                    )?)
+                } else {
+                    if resume.is_some() {
+                        return Err(SourceFailure::Configuration);
+                    }
+                    None
+                };
+                let recovery_gap = resume.is_some()
+                    || journal
+                        .as_ref()
+                        .is_some_and(|journal| journal.has_pending());
                 self.active = Some(Active {
                     settings,
                     channels,
@@ -462,10 +523,20 @@ impl<P: Protocol> Package<P> {
                     issue: None,
                     discovery: None,
                     cursor: 0,
+                    journal,
+                    recovery_gap,
                 });
                 Ok(SourceResult::Opened {
                     link: LinkState::Connecting,
                 })
+            }
+            SourceOperation::SealedThrough { token } => {
+                self.active
+                    .as_mut()
+                    .and_then(|active| active.journal.as_mut())
+                    .ok_or(SourceFailure::Configuration)?
+                    .sealed_through(&token)?;
+                Ok(SourceResult::SealedThrough {})
             }
             SourceOperation::Read { limit } => self.read(limit, ctx).await,
             SourceOperation::Browse { cursor, limit } => self.browse(cursor, limit, ctx).await,
@@ -490,7 +561,17 @@ impl<P: Protocol> Package<P> {
 impl<P: Protocol> Backend for Package<P> {
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         // MQTT 3.1.1 brokers announce no release; report that explicitly.
-        self.protocol.compatibility().unannounced()
+        self.protocol
+            .compatibility()
+            .unannounced()
+            .into_iter()
+            .map(|mut peer| {
+                if peer.label == POSITION_LABEL {
+                    peer.version = Some(POSITION_VERSION.into());
+                }
+                peer
+            })
+            .collect()
     }
     fn wire_version(&self) -> u32 {
         CREDENTIAL_SOURCE_VERSION

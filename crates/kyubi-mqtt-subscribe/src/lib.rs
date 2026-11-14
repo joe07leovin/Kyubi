@@ -1,8 +1,7 @@
-//! One read-only MQTT 3.1.1 subscription session for the subscribe-in packages.
-//! Subscriptions are QoS 0 and acknowledgements are manual and never sent: the
-//! source contract has no "sealed" confirmation, so nothing is acknowledged to
-//! the broker. A lost connection is returned once; reconnecting is the caller's
-//! explicit decision. The broker fixture and publisher are for tests and smoke.
+//! One read-only MQTT 3.1.1 subscription session for subscribe-in packages.
+//! QoS 0 and manual acknowledgements remain unchanged: no broker ACK is sent.
+//! A protocol may opt into durable pending-batch replay and sealed-through local
+//! progress; this protects admitted observations, not publications while offline.
 use rumqttc::{
     AsyncClient, ConnectReturnCode, ConnectionError, Event, EventLoop, MqttOptions, Packet,
     Publish, QoS, StateError, SubscribeFilter, SubscribeReasonCode,
@@ -11,6 +10,7 @@ use std::{collections::VecDeque, time::Duration};
 use tokio::time::{Instant, timeout_at};
 
 pub mod broker;
+pub mod journal;
 pub mod publisher;
 pub mod source;
 

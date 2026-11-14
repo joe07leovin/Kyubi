@@ -167,8 +167,9 @@ struct Active {
     /// Next stream sequence this session expects; `None` reads every stored message.
     next: Option<u64>,
     positions: Option<Positions>,
-    /// Highest stream sequence returned by the previous Read, stored on the next Read.
+    /// Highest stream sequence returned by the previous Read, stored on the sealed-through receipt.
     handed: Option<u64>,
+    offered: Option<String>,
     pending: VecDeque<(WireEvent, Option<u64>)>,
     last_seen: Vec<i64>,
     retry: Instant,
@@ -232,6 +233,10 @@ impl Active {
                 version: Some(greeting.info.version.clone()),
             })
             .collect();
+        peers.push(PeerVersion {
+            label: POSITION_LABEL.into(),
+            version: Some(POSITION_VERSION.into()),
+        });
         if compatibility.check_peer(peers).is_err() {
             return Ok(false);
         }
@@ -426,16 +431,8 @@ impl Active {
         if limit == 0 || self.purpose != SourcePurpose::Collect {
             return Err(SourceFailure::Configuration);
         }
-        // Asking for this read means the previous one was handed over: store it now.
-        if let Some(handed) = self.handed {
-            let positions = self
-                .positions
-                .as_ref()
-                .ok_or(SourceFailure::Configuration)?;
-            positions
-                .save(&position_key(&self.settings), &handed.to_string())
-                .map_err(|_| SourceFailure::Uncertain)?;
-            self.handed = None;
+        if self.offered.is_some() {
+            return Err(SourceFailure::Configuration);
         }
         if self.pending.is_empty() && !self.finished && !self.stopping {
             if self.link.is_none() {
@@ -477,7 +474,7 @@ impl Active {
                 }
             }
         }
-        let mut budget = EventsBudget::new(ctx)?;
+        let mut budget = EventsBudget::positioned(ctx, self.policy.position_bytes.get())?;
         let mut events = Vec::new();
         let mut handed = None;
         while events.len() < limit {
@@ -510,7 +507,7 @@ impl Active {
         }
         self.handed = handed;
         let finished = self.finished && self.pending.is_empty();
-        Ok(SourceResult::Events {
+        let batch = SourceResult::Events {
             events,
             link: if self.link.is_some() {
                 LinkState::Up
@@ -519,7 +516,17 @@ impl Active {
             },
             finished,
             issue: if finished { self.issue } else { None },
-        })
+        };
+        if let Some(sequence) = handed {
+            let token = sequence.to_string();
+            self.offered = Some(token.clone());
+            Ok(SourceResult::Positioned {
+                batch: Box::new(batch),
+                token,
+            })
+        } else {
+            Ok(batch)
+        }
     }
 
     async fn browse(
@@ -671,6 +678,7 @@ impl Native {
                 })
             }
             SourceOperation::Open {
+                resume,
                 purpose,
                 settings: draft,
                 channels,
@@ -687,13 +695,25 @@ impl Native {
                         self.data.as_deref().ok_or(SourceFailure::Configuration)?,
                         policy.position_bytes.get(),
                     );
-                    let stored = positions
-                        .load(&position_key(&parsed))
-                        .map_err(|_| SourceFailure::Uncertain)?
-                        .map(|text| text.parse::<u64>())
-                        .transpose()
-                        .map_err(|_| SourceFailure::Uncertain)?;
-                    (Some(positions), stored.map(|s| s.saturating_add(1)))
+                    let stored = resume
+                        .as_deref()
+                        .map(|token| {
+                            kyubi_core::source_position::validate_token(
+                                token,
+                                policy.position_bytes.get(),
+                            )
+                            .map_err(|_| SourceFailure::Configuration)?;
+                            token
+                                .parse::<u64>()
+                                .map_err(|_| SourceFailure::Configuration)
+                        })
+                        .transpose()?;
+                    (
+                        Some(positions),
+                        stored
+                            .map(|s| s.checked_add(1).ok_or(SourceFailure::Budget))
+                            .transpose()?,
+                    )
                 } else {
                     (None, None)
                 };
@@ -713,6 +733,7 @@ impl Native {
                     next,
                     positions,
                     handed: None,
+                    offered: None,
                     pending: VecDeque::new(),
                     retry: Instant::now(),
                     stopping: false,
@@ -740,6 +761,22 @@ impl Native {
                     .ok_or(SourceFailure::Configuration)?
                     .browse(cursor, limit, ctx)
                     .await
+            }
+            SourceOperation::SealedThrough { token } => {
+                let active = self.active.as_mut().ok_or(SourceFailure::Configuration)?;
+                if active.offered.as_ref() != Some(&token) {
+                    return Err(SourceFailure::Configuration);
+                }
+                let handed = active.handed.ok_or(SourceFailure::Configuration)?;
+                active
+                    .positions
+                    .as_ref()
+                    .ok_or(SourceFailure::Configuration)?
+                    .save(&position_key(&active.settings), &handed.to_string())
+                    .map_err(|_| SourceFailure::Uncertain)?;
+                active.handed = None;
+                active.offered = None;
+                Ok(SourceResult::SealedThrough {})
             }
             SourceOperation::Read { limit } => {
                 let active = self.active.as_mut().ok_or(SourceFailure::Configuration)?;

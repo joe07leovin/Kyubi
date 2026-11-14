@@ -101,3 +101,15 @@ async fn nats_in_passes_shared_suite_and_refuses_incompatible_server() {
     assert_eq!(refused.consumers(), 0);
     server.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sealed_through_shared_replay() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    conformance::qualify_replay_smoke(
+        std::path::Path::new(env!("CARGO_BIN_EXE_native-nats-in")),
+        native_nats_in::manifest,
+        &root.join("connectors/native-nats-in/smoke.toml"),
+        "nats-in",
+    )
+    .await;
+}

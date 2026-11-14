@@ -1,10 +1,10 @@
 //! Source-v4 dispatch: settings, queue admission, streaming reads with
-//! acknowledgement after hand-over, and setup.
+//! acknowledgement after durable sealing, and setup.
 //!
-//! Acknowledgement rule: the deliveries a `Read` returns are acknowledged
-//! (basic.ack, multiple) only when the host asks for the next `Read`, because
-//! only then were they handed to the host. Nothing is acknowledged earlier, and
-//! a delivery tag is only ever acknowledged on the connection that gave it.
+//! Acknowledgement rule: only the exact sealed-through receipt permits basic.ack.
+//! A synchronous AMQP barrier witnesses broker processing before the next boundary.
+//! Delivery tags never cross connections; verified WAL message identities reconcile
+//! already sealed redeliveries after a lost receipt.
 //! When a connection ends, the broker requeues every unacknowledged delivery
 //! and hands it out again flagged as redelivered: the source may repeat after
 //! a crash or reconnect, it never skips. The broker holds the read position,
@@ -32,6 +32,7 @@ use kyubi_core::{
     operations::LinkState,
 };
 use kyubi_source_process::server::{Backend, EventsBudget, RequestContext};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -162,6 +163,18 @@ fn refused(failure: &Failure) -> SourceFailure {
 }
 
 /// (connection generation, delivery tag)
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+struct Identity {
+    queue: String,
+    id: String,
+    content: String,
+}
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Checkpoint {
+    sequence: u64,
+    messages: BTreeSet<Identity>,
+}
 type Tag = (u64, u64);
 /// One event waiting for the host, with the delivery it answers for.
 struct Pending {
@@ -189,8 +202,12 @@ struct Active {
     version: Option<String>,
     retry: Instant,
     pending: VecDeque<Pending>,
-    /// Last delivery handed to the host by the previous Read; acknowledged on the next.
+    /// Last delivery handed to the host by the previous Read; acknowledged only after sealing.
     handed: Option<Tag>,
+    offered: Option<String>,
+    checkpoint: Checkpoint,
+    identities: BTreeMap<Tag, Identity>,
+    needs_barrier: bool,
     last_seen: Vec<i64>,
     stopping: bool,
     finished: bool,
@@ -300,6 +317,49 @@ impl Active {
                     .get(&tag)
                     .ok_or_else(|| format!("delivery for unknown consumer {tag}"))?;
                 let (properties, body) = content;
+                // After a terminal delivery fault, leave this and later tags at the broker.
+                // Otherwise a later multiple-ACK could accidentally cover the bad message.
+                if self.issue.is_some() {
+                    return Ok(None);
+                }
+                let Some(id) = properties.message_id.as_ref().filter(|id| !id.is_empty()) else {
+                    self.issue = Some(SourceFailure::Configuration);
+                    self.finished = true;
+                    self.stopping = true;
+                    self.push(
+                        WireEvent::Loss {
+                            cause: GapCause::EncodeFailure.code(),
+                        },
+                        None,
+                    );
+                    return Ok(None);
+                };
+                let identity = Identity {
+                    queue: self.channels[index].address.clone(),
+                    id: id.clone(),
+                    content: Sha256::digest(
+                        record_json(&self.channels[index].address, &properties, &body)
+                            .ok_or_else(|| "Cannot capture AMQP replay identity".to_owned())?,
+                    )
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect(),
+                };
+                if redelivered && self.checkpoint.messages.contains(&identity) {
+                    link.wire
+                        .send_method(
+                            CHANNEL,
+                            &Method::BasicAck {
+                                delivery_tag,
+                                multiple: false,
+                            },
+                        )
+                        .await?;
+                    self.needs_barrier = true;
+                    return Ok(None);
+                }
+                self.identities
+                    .insert((link.generation, delivery_tag), identity);
                 self.reading(
                     index,
                     properties,
@@ -444,6 +504,66 @@ impl Active {
             Err(_) => self.lost(),
         }
     }
+    async fn barrier(&mut self, link: &mut Link) -> Result<(), Failure> {
+        while self.needs_barrier {
+            self.needs_barrier = false;
+            link.wire
+                .send_method(
+                    CHANNEL,
+                    &Method::BasicQos {
+                        prefetch_count: self.policy.prefetch.get(),
+                    },
+                )
+                .await?;
+            loop {
+                let frame = timeout(self.timeout(), link.wire.next_significant())
+                    .await
+                    .map_err(|_| "AMQP receipt barrier timed out".to_owned())??;
+                match self.accept(link, frame).await? {
+                    Some(Method::BasicQosOk) => break,
+                    None => {}
+                    Some(_) => {
+                        return Err("Unexpected AMQP receipt barrier reply".to_owned().into());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    async fn sealed_through(&mut self, token: &str) -> Result<(), SourceFailure> {
+        if self.offered.as_deref() != Some(token) {
+            return Err(SourceFailure::Configuration);
+        }
+        let checkpoint: Checkpoint =
+            serde_json::from_str(token).map_err(|_| SourceFailure::Configuration)?;
+        let (generation, delivery_tag) = self.handed.ok_or(SourceFailure::Configuration)?;
+        let mut link = self
+            .link
+            .take()
+            .filter(|link| link.generation == generation)
+            .ok_or(SourceFailure::Unreachable)?;
+        self.checkpoint = checkpoint;
+        link.wire
+            .send_method(
+                CHANNEL,
+                &Method::BasicAck {
+                    delivery_tag,
+                    multiple: true,
+                },
+            )
+            .await
+            .map_err(|_| SourceFailure::Unreachable)?;
+        self.needs_barrier = true;
+        self.barrier(&mut link)
+            .await
+            .map_err(|_| SourceFailure::Unreachable)?;
+        self.link = Some(link);
+        self.identities
+            .retain(|(g, tag), _| *g != generation || *tag > delivery_tag);
+        self.handed = None;
+        self.offered = None;
+        Ok(())
+    }
     async fn read(
         &mut self,
         limit: usize,
@@ -452,23 +572,8 @@ impl Active {
         if limit == 0 {
             return Err(SourceFailure::Configuration);
         }
-        // The host asked again, so everything the previous Read returned was handed
-        // over: only now acknowledge it, on the connection that delivered it.
-        if let Some((generation, delivery_tag)) = self.handed.take()
-            && let Some(link) = self.link.as_mut().filter(|l| l.generation == generation)
-            && link
-                .wire
-                .send_method(
-                    CHANNEL,
-                    &Method::BasicAck {
-                        delivery_tag,
-                        multiple: true,
-                    },
-                )
-                .await
-                .is_err()
-        {
-            self.lost();
+        if self.offered.is_some() {
+            return Err(SourceFailure::Configuration);
         }
         if self.pending.is_empty() && !self.finished && !self.stopping {
             if self.link.is_none() {
@@ -499,15 +604,49 @@ impl Active {
         {
             self.lost();
         }
-        let mut budget = EventsBudget::new(ctx)?;
+        if self.needs_barrier {
+            let mut link = self.link.take().ok_or(SourceFailure::Unreachable)?;
+            self.barrier(&mut link)
+                .await
+                .map_err(|_| SourceFailure::Unreachable)?;
+            self.link = Some(link);
+        }
+        let mut budget = EventsBudget::positioned(ctx, self.policy.position_bytes.get())?;
         let mut events = Vec::new();
         let mut handed = None;
+        let mut checkpoint = Checkpoint {
+            sequence: self
+                .checkpoint
+                .sequence
+                .checked_add(1)
+                .ok_or(SourceFailure::Budget)?,
+            messages: BTreeSet::new(),
+        };
         while events.len() < limit {
             let Some(item) = self.pending.pop_front() else {
                 break;
             };
+            let mut candidate = checkpoint.clone();
+            if let Some(tag) = item.tag {
+                candidate.messages.insert(
+                    self.identities
+                        .get(&tag)
+                        .ok_or(SourceFailure::Configuration)?
+                        .clone(),
+                );
+            }
+            let token =
+                serde_json::to_string(&candidate).map_err(|_| SourceFailure::Configuration)?;
+            if token.len() > self.policy.position_bytes.get() {
+                self.pending.push_front(item);
+                if events.is_empty() {
+                    return Err(SourceFailure::Budget);
+                }
+                break;
+            }
             if budget.admit(&item.event) {
-                if let Some(tag) = item.tag.filter(|(g, _)| *g == self.generation) {
+                checkpoint = candidate;
+                if let Some(tag) = item.tag {
                     handed = Some(tag);
                 }
                 events.push(item.event);
@@ -535,7 +674,7 @@ impl Active {
         }
         self.handed = handed;
         let finished = self.finished && self.pending.is_empty();
-        Ok(SourceResult::Events {
+        let batch = SourceResult::Events {
             events,
             link: if self.link.is_some() {
                 LinkState::Up
@@ -544,7 +683,18 @@ impl Active {
             },
             finished,
             issue: if finished { self.issue } else { None },
-        })
+        };
+        if handed.is_some() {
+            let token =
+                serde_json::to_string(&checkpoint).map_err(|_| SourceFailure::Configuration)?;
+            self.offered = Some(token.clone());
+            Ok(SourceResult::Positioned {
+                batch: Box::new(batch),
+                token,
+            })
+        } else {
+            Ok(batch)
+        }
     }
 }
 
@@ -594,13 +744,14 @@ impl Native {
                             ("Payload".into(), payload.into()),
                             (
                                 "Acknowledgement".into(),
-                                "After the host asks for the next read; may repeat after a crash, never skips".into(),
+                                "After the host sends the matching sealed-through receipt; may repeat after a crash, never skips".into(),
                             ),
                         ],
                     },
                 })
             }
             SourceOperation::Open {
+                resume,
                 purpose,
                 settings: draft,
                 channels,
@@ -611,6 +762,16 @@ impl Native {
                     return Err(SourceFailure::Configuration);
                 }
                 let policy = policy()?;
+                let checkpoint = if let Some(token) = resume {
+                    kyubi_core::source_position::validate_token(
+                        &token,
+                        policy.position_bytes.get(),
+                    )
+                    .map_err(|_| SourceFailure::Configuration)?;
+                    serde_json::from_str(&token).map_err(|_| SourceFailure::Configuration)?
+                } else {
+                    Checkpoint::default()
+                };
                 let parsed = settings(&draft)?;
                 admit_channels(&policy, parsed.payload, &channels)?;
                 if !self.credentials.keys().map(String::as_str).eq(parsed
@@ -634,6 +795,10 @@ impl Native {
                     retry: Instant::now(),
                     pending: VecDeque::new(),
                     handed: None,
+                    offered: None,
+                    checkpoint,
+                    identities: BTreeMap::new(),
+                    needs_barrier: false,
                     stopping: false,
                     finished: false,
                     issue: None,
@@ -647,6 +812,14 @@ impl Native {
                     link: LinkState::Up,
                 })
             }
+            SourceOperation::SealedThrough { token } => {
+                self.active
+                    .as_mut()
+                    .ok_or(SourceFailure::Configuration)?
+                    .sealed_through(&token)
+                    .await?;
+                Ok(SourceResult::SealedThrough {})
+            }
             SourceOperation::Read { limit } => {
                 self.active
                     .as_mut()
@@ -657,7 +830,7 @@ impl Native {
             SourceOperation::StopIntake {} => {
                 let active = self.active.as_mut().ok_or(SourceFailure::Configuration)?;
                 // No new deliveries are taken; what already arrived drains through Read,
-                // still acknowledged one Read later. Whatever is left unacknowledged at
+                // acknowledged only on a matching sealed-through receipt. Whatever is left unacknowledged at
                 // Close goes back to the queue.
                 active.stopping = true;
                 active.finished = true;
@@ -686,7 +859,11 @@ impl Backend for Native {
                 .iter()
                 .map(|speaks| PeerVersion {
                     label: speaks.label.clone(),
-                    version: active.version.clone(),
+                    version: if speaks.label == POSITION_LABEL {
+                        Some(POSITION_VERSION.into())
+                    } else {
+                        active.version.clone()
+                    },
                 })
                 .collect(),
             None => compatibility.unannounced(),

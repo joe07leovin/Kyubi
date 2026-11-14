@@ -76,3 +76,14 @@ Expect `PASS mqtt-in-mosquitto/short` and `PASS mqtt-in-mosquitto/deep`.
   authentication error instead of retrying.
 - A topic with `+` or `#`, or another encoding, is refused when the connection
   is reviewed.
+
+## Restart around a sealing receipt
+
+Run `cargo test --locked -p native-mqtt-in --test conformance sealed_through_shared_replay -- --exact`
+with the explicit fixture Python environment set as above. It uses the actual
+installed package and the unchanged shared replay exercise. An unsealed pending
+batch repeats after the process is killed; a batch witnessed by WAL replay does
+not. Only the receipt advances the private confirmed sequence. QoS 0 still cannot
+recover publications while disconnected; that interval is reported as loss.
+The focused test isolates receipt ordering with an in-memory log; run the full
+shared suite on trusted local/block storage for WAL crash durability.

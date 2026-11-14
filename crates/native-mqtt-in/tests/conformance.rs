@@ -129,3 +129,15 @@ fn a_value_that_does_not_fit_its_encoding_is_kept_as_bytes() {
     assert_eq!(sample.channel.encoding, "json");
     assert_eq!(sample.status, None);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sealed_through_shared_replay() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    conformance::qualify_replay_smoke(
+        std::path::Path::new(env!("CARGO_BIN_EXE_native-mqtt-in")),
+        native_mqtt_in::manifest,
+        &root.join("connectors/native-mqtt-in/smoke.toml"),
+        "mqtt-in",
+    )
+    .await;
+}

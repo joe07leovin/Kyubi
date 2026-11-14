@@ -81,6 +81,7 @@ async fn kafka_source_passes_shared_suite_and_refuses_missing_topic() {
             &factory,
             &captured,
             SourceContext {
+                position: None,
                 lifecycle: None,
                 run: kyubi_core::RunId::new(1),
                 last_seen: Default::default(),
@@ -105,4 +106,16 @@ async fn kafka_source_passes_shared_suite_and_refuses_missing_topic() {
     assert!(simulator.append("missing-topic", Some(b"x")).is_none());
     server.abort();
     counter.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sealed_through_shared_replay() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    conformance::qualify_replay_smoke(
+        std::path::Path::new(env!("CARGO_BIN_EXE_native-kafka-in")),
+        native_kafka_in::manifest,
+        &root.join("connectors/native-kafka-in/smoke.toml"),
+        "kafka-in",
+    )
+    .await;
 }

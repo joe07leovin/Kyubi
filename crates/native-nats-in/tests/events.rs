@@ -47,13 +47,43 @@ async fn server(retained: usize) -> (Simulator, String) {
     });
     (simulator, endpoint)
 }
+async fn receive(native: &mut Native, limit: usize) -> (SourceResult, Option<String>) {
+    let result = native.handle(SourceOperation::Read { limit }, ctx()).await;
+    match result {
+        SourceResult::Positioned { batch, token } => (*batch, Some(token)),
+        other => (other, None),
+    }
+}
+async fn seal(native: &mut Native, token: String) {
+    assert!(matches!(
+        native
+            .handle(SourceOperation::SealedThrough { token }, ctx())
+            .await,
+        SourceResult::SealedThrough {}
+    ));
+}
+async fn receive_sealed(native: &mut Native, limit: usize) -> SourceResult {
+    let (batch, token) = receive(native, limit).await;
+    if let Some(token) = token {
+        seal(native, token).await;
+    }
+    batch
+}
 async fn open(native: &mut Native, endpoint: &str, stream: &str) -> SourceResult {
     open_with(native, draft(endpoint, stream)).await
 }
 async fn open_with(native: &mut Native, settings: SetupDraft) -> SourceResult {
+    open_resume(native, settings, None).await
+}
+async fn open_resume(
+    native: &mut Native,
+    settings: SetupDraft,
+    resume: Option<String>,
+) -> SourceResult {
     native
         .handle(
             SourceOperation::Open {
+                resume,
                 connection: "nats-in".into(),
                 purpose: SourcePurpose::Collect,
                 settings,
@@ -64,10 +94,7 @@ async fn open_with(native: &mut Native, settings: SetupDraft) -> SourceResult {
         .await
 }
 async fn read(native: &mut Native) -> (Vec<WireEvent>, LinkState) {
-    match native
-        .handle(SourceOperation::Read { limit: 100 }, ctx())
-        .await
-    {
+    match receive_sealed(native, 100).await {
         SourceResult::Events { events, link, .. } => (events, link),
         other => panic!("unexpected read result {other:?}"),
     }
@@ -163,7 +190,7 @@ async fn messages_are_kept_exactly_with_their_stored_time() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn position_moves_only_on_the_next_read_and_a_restart_replays_from_it() {
+async fn position_moves_only_on_a_sealed_receipt_and_wal_resume() {
     let (sim, endpoint) = server(1000).await;
     let data = tempfile::tempdir().unwrap();
     for value in ["1", "2", "3"] {
@@ -171,29 +198,58 @@ async fn position_moves_only_on_the_next_read_and_a_restart_replays_from_it() {
     }
     let mut native = Native::new(data.path().into());
     open(&mut native, &endpoint, "plant").await;
-    let first = payloads(&events(&mut native, 3).await);
+    let (first, token) = receive(&mut native, 100).await;
+    let SourceResult::Events { events: first, .. } = first else {
+        panic!()
+    };
+    let first = payloads(&first);
     assert_eq!(first.len(), 3);
-    assert_eq!(stored(data.path()), None, "not stored before the next read");
-    // The process ends before the host asked for the next read: everything repeats.
+    assert_eq!(stored(data.path()), None);
+    assert!(matches!(
+        native
+            .handle(SourceOperation::Read { limit: 1 }, ctx())
+            .await,
+        SourceResult::Failed { .. }
+    ));
+    assert!(matches!(
+        native
+            .handle(
+                SourceOperation::SealedThrough {
+                    token: "wrong".into()
+                },
+                ctx()
+            )
+            .await,
+        SourceResult::Failed { .. }
+    ));
+    assert_eq!(stored(data.path()), None);
     close(&mut native).await;
     let mut native = Native::new(data.path().into());
     open(&mut native, &endpoint, "plant").await;
-    assert_eq!(payloads(&events(&mut native, 3).await), first);
+    let (replayed, replayed_token) = receive(&mut native, 100).await;
+    let SourceResult::Events {
+        events: replayed, ..
+    } = replayed
+    else {
+        panic!()
+    };
+    assert_eq!(payloads(&replayed), first);
+    assert_eq!(token, replayed_token);
+    let token = token.unwrap();
+    seal(&mut native, token.clone()).await;
+    assert_eq!(stored(data.path()).as_deref(), Some("3"));
     sim.append(A, b"4");
     sim.append(B, b"5");
-    // This read hands the previous batch over: the position after "3" (sequence 3) is stored.
-    let second = payloads(&events(&mut native, 2).await);
-    assert_eq!(
-        second,
-        vec![(A.to_owned(), b"4".to_vec()), (B.to_owned(), b"5".to_vec())]
-    );
-    assert_eq!(stored(data.path()).as_deref(), Some("3"));
+    let (unsealed, _) = receive(&mut native, 100).await;
     close(&mut native).await;
-    // A restart replays from the stored position: "4" and "5" repeat, nothing is skipped.
     let mut native = Native::new(data.path().into());
-    open(&mut native, &endpoint, "plant").await;
-    assert_eq!(payloads(&events(&mut native, 2).await), second);
-    read(&mut native).await;
+    open_resume(&mut native, draft(&endpoint, "plant"), Some(token)).await;
+    let (replayed, token) = receive(&mut native, 100).await;
+    assert_eq!(
+        serde_json::to_value(unsealed).unwrap(),
+        serde_json::to_value(replayed).unwrap()
+    );
+    seal(&mut native, token.unwrap()).await;
     assert_eq!(stored(data.path()).as_deref(), Some("5"));
     close(&mut native).await;
     assert_eq!(sim.acknowledgements(), 0);
@@ -218,7 +274,7 @@ async fn messages_removed_before_they_were_read_are_overflow() {
     }
     assert_eq!(sim.bounds(), (8, 11));
     let mut native = Native::new(data.path().into());
-    open(&mut native, &endpoint, "plant").await;
+    open_resume(&mut native, draft(&endpoint, "plant"), Some("1".into())).await;
     let got = events(&mut native, 6).await;
     let gaps: Vec<_> = got
         .iter()
@@ -325,6 +381,7 @@ async fn settings_channels_and_missing_streams_are_refused() {
         let opened = native
             .handle(
                 SourceOperation::Open {
+                    resume: None,
                     connection: "nats-in".into(),
                     purpose: SourcePurpose::Collect,
                     settings: draft(&endpoint, "plant"),
@@ -430,6 +487,7 @@ async fn fixture_publisher_creates_its_stream_and_keeps_appending() {
     native
         .handle(
             SourceOperation::Open {
+                resume: None,
                 connection: "nats-in".into(),
                 purpose: SourcePurpose::Collect,
                 settings: draft(&endpoint, &policy.simulator_stream),
@@ -467,6 +525,7 @@ async fn discovery_lists_the_stream_subjects() {
     native
         .handle(
             SourceOperation::Open {
+                resume: None,
                 connection: "nats-in".into(),
                 purpose: SourcePurpose::Browse,
                 settings: draft(&endpoint, "plant"),
@@ -559,11 +618,12 @@ async fn a_stream_in_another_domain_is_read_through_its_prefix_only() {
         vec![(A.to_owned(), b"1".to_vec()), (B.to_owned(), b"2".to_vec())]
     );
     sim.append(A, b"3");
-    // The next read hands the first batch over; the position is kept per domain.
-    assert_eq!(
-        payloads(&events(&mut native, 1).await),
-        vec![(A.to_owned(), b"3".to_vec())]
-    );
+    // The earlier batch was explicitly sealed; leave sequence 3 unconfirmed.
+    let (last, _) = receive(&mut native, 100).await;
+    let SourceResult::Events { events: last, .. } = last else {
+        panic!()
+    };
+    assert_eq!(payloads(&last), vec![(A.to_owned(), b"3".to_vec())]);
     let positions = kyubi_source_position::Positions::new(data.path(), 64);
     assert_eq!(
         positions
@@ -580,7 +640,7 @@ async fn a_stream_in_another_domain_is_read_through_its_prefix_only() {
     close(&mut native).await;
     // A restart replays after the stored position: "3" repeats, nothing is skipped.
     let mut native = native_from(&data);
-    open_with(&mut native, in_domain("hub")).await;
+    open_resume(&mut native, in_domain("hub"), Some("2".into())).await;
     assert_eq!(
         payloads(&events(&mut native, 1).await),
         vec![(A.to_owned(), b"3".to_vec())]

@@ -38,15 +38,19 @@ Your prompt is: `Read tasks/lanes/README.md and tasks/lanes/<your lane>.md and b
    (that check is correct and must not be weakened); say exactly which tests could not run.
 10. Fill in the Result line per adapter, set the batch to BUILT, and stop.
 
-## Sources that consume (SQL, CSV, Kafka, NATS, RabbitMQ in) - decided 2026-11-13
-The source contract has no "sealed through" acknowledgement yet, so such a source cannot be
-exactly-once. Until the main lane adds one: never skip, repeating is allowed. Move the stored
-position only when the host asks for the next Read after a batch; after a restart replay from
-the stored position; give every row or message a stable identity (table and key, file and
-line, topic/partition/offset) so a repeat is byte-identical and recognisable; never
-acknowledge or commit to the far side ahead of that position. Say "may repeat after a crash,
-never skips" in the adapter's README, tutorial and smoke.toml. Record the gap in the Result
-line (lane rule 4). Do not edit the engine.
+## Sources that consume — task 023, sealed-through receipts (2026-11-14)
+Consuming sources advertise the versioned sealed-through capability and a bounded
+opaque token. Attach the exact position to the batch; never acknowledge a broker or
+save confirmed progress at the next Read. Only the matching sealed-through receipt
+permits confirmation. On Open, resume from the verified WAL token; a private cache
+cannot override absent or older WAL evidence. Close, EOF and an unmatched receipt
+must not advance anything. Keep stable row/message identity and original bytes.
+Exercise the shared replay cases: kill before seal, restart after seal without a
+receipt, then receipt and drain. Report any storage/platform checks that could not
+run; never weaken the WAL's trusted-storage guard to get a green result.
+A live-only transport may durably retain an unconfirmed batch for replay; that is
+pending observation data, not permission to advance the confirmed position. Its
+offline delivery limits and loss reports remain explicit.
 
 ## What happens next
 The reviewer checks the whole batch on the laptop: shared suite, smoke run with Docker, the

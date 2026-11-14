@@ -31,6 +31,27 @@ pub async fn qualify_smoke(
     smoke: &Path,
     case_id: &str,
 ) {
+    run_smoke(binary, manifest, smoke, case_id, false).await;
+}
+
+/// Run the unchanged replay exercise with real installed processes and an in-memory log.
+/// This isolates receipt ordering; it does not qualify filesystem durability.
+pub async fn qualify_replay_smoke(
+    binary: &Path,
+    manifest: impl Fn(String, String, u64) -> Result<AdapterManifest, String>,
+    smoke: &Path,
+    case_id: &str,
+) {
+    run_smoke(binary, manifest, smoke, case_id, true).await;
+}
+
+async fn run_smoke(
+    binary: &Path,
+    manifest: impl Fn(String, String, u64) -> Result<AdapterManifest, String>,
+    smoke: &Path,
+    case_id: &str,
+    replay_only: bool,
+) {
     // Keep ordinary paths: canonicalize() introduces Windows verbatim paths, where
     // forward slashes in Python command arguments stop being valid separators.
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -59,6 +80,13 @@ pub async fn qualify_smoke(
         ),
         ("suffix", if cfg!(windows) { ".exe" } else { "" }.into()),
     ]);
+    vars.insert(
+        "owner",
+        format!(
+            "source-smoke-{}",
+            work.path().file_name().unwrap().to_string_lossy()
+        ),
+    );
     let argv: Vec<_> = case["simulator_command"]
         .as_array()
         .unwrap()
@@ -162,6 +190,28 @@ pub async fn qualify_smoke(
         }
         replay
     });
+    if replay_only {
+        let edge = kyubi_core::EdgeId::new("source-smoke-fixture").unwrap();
+        let log = kyubi_core::LogId::raw(edge.clone());
+        let definition = replay.as_ref().unwrap_or(&definition);
+        let context = super::reference_context(definition, log.clone());
+        let factory = super::installed::factory_with_credentials(
+            installed.state.clone(),
+            edge,
+            kyubi_config::bootstrap_policy().unwrap(),
+            credentials,
+        );
+        let mut store = kyubi_core::testing::InMemoryLogStore::new(log);
+        let deadline = super::case_document()["deadline_ms"].as_u64().unwrap();
+        tokio::time::timeout(
+            std::time::Duration::from_millis(deadline),
+            super::exercise_replay(&factory, definition, context, &mut store, None),
+        )
+        .await
+        .expect("replay exercise deadline")
+        .expect("shared replay exercise");
+        return;
+    }
     let mut cases = super::case_document();
     cases["cases"] = serde_json::json!([{"state":installed.state,"edge":"source-smoke-fixture","definition":definition,"replay":replay,"history":null,"fixture_credentials":credentials}]);
     super::qualify_cases(&serde_json::to_vec(&cases).unwrap()).await;

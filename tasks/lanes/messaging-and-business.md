@@ -811,3 +811,44 @@ short and deep: `native-emaint` (it SKIPped before), openMAINT, Tulip, Maximo, S
 generic REST profile and the business template.
 To watch: `native-rest-business/short` failed once with "plugin process timed out" and passed
 on two re-runs straight after; a timeout that is too tight for this laptop under load.
+
+## Task 023 sealed-through follow-up (2026-11-14)
+
+Branch `adapters/messaging-and-files` merges origin/main at `573044d` (merge
+`23b77c4`). Kafka and NATS now offer bounded position tokens, block another Read
+while one is outstanding, and save their position only on the exact sealed-through
+receipt. Open restores the verified WAL token, never an ahead local cache. Wrong
+and duplicate receipts are refused. Kafka tokens include every partition.
+
+RabbitMQ ACKs only the returned delivery prefix, on its receipt and on the same
+connection generation. A synchronous broker barrier observes ACK processing before
+forgetting reconciliation evidence. Resume reconciles redeliveries using stable,
+nonempty producer message IDs and content fingerprints; changed content is preserved.
+Messages without that ID fail visibly without ACKing them or later deliveries.
+
+MQTT retains its QoS 0 subscription. A bounded, checksummed pending observation
+batch is durably staged before offering it; this is unconfirmed data, not confirmed
+progress. Only the receipt saves its confirmed sequence and clears the pending batch.
+The WAL token reconciles a lost receipt. Restart replay preserves admitted observations
+and reports the live-intake gap, without claiming the current link is healthy. This
+adds no persistent MQTT session or recovery of publications made while offline.
+
+The focused tests use the shared source replay exercise and actual installed source
+processes with an in-memory log store, checking death before sealing, death after
+sealing before receipt, resume, and subsequent drain. The drain now appends and seals
+every prefetched positioned batch before returning its receipt, rather than dropping
+pending events. This does not replace the full WAL-backed qualification. The shared
+reply budget also reserves JSON escaping of opaque tokens (regression covered).
+
+Checks: all four focused shared replays pass; Kafka 6, NATS 9 and RabbitMQ 8 event
+tests pass, including explicit receipt gates, resume and RabbitMQ missing-ID/no-ACK.
+MQTT pending journal tests pass (2). All-target Clippy passes for the four adapters,
+Sparkplug, source-process, source-position and mqtt-subscribe; formatting and the core
+adapter-agnostic guard pass. Shared source-process unit tests: 7 pass, one blocked below.
+
+Could not run to completion: full WAL-backed source qualification for all four adapters
+and Sparkplug, plus the shared outage unit test: the real WAL storage guard refuses
+this cloud's overlay filesystem (`UnsafeStorage`). No guard or durability override was
+used. Other MQTT conformance tests (3) and Sparkplug tests (6) pass. Real external
+brokers, Docker smoke cases (`KYUBI_SKIP_DOCKER_TESTS=1`) and Windows were not run.
+Loopback protocol fixtures and actual adapter processes were run.

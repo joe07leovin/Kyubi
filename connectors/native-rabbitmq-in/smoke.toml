@@ -1,6 +1,6 @@
 # Loopback queue broker first, then a real RabbitMQ broker in Docker with an independent publisher.
 # May repeat after a crash, never skips: a delivery is acknowledged to the broker only when the
-# host asks for the next read, so the outage step (the package or the broker connection is cut)
+# host sends the matching sealed-through receipt, so the outage step (the package or the broker connection is cut)
 # brings the unacknowledged deliveries back, flagged redelivered (status 1). The harness has no
 # duplicate policy for source cases (`duplicates` is read only for destination feeds), so a
 # repeated reading is simply sealed again with its own receive time.

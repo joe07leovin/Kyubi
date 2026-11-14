@@ -1,6 +1,7 @@
 //! Read-only MQTT 3.1.1 subscribe-in package. One channel is one exact topic;
 //! every message is kept with its exact bytes. Subscriptions are QoS 0, so
 //! nothing is ever acknowledged to the broker; a lost connection is loss.
+//! Admitted batches are journaled until a matching durable sealing receipt.
 use kyubi_core::{
     QualityClass,
     adapter::{AdapterManifest, PackageFile, ReadCapability},
@@ -77,6 +78,7 @@ pub fn channel(topic: &str, encoding: &str) -> Result<WireChannel, String> {
 /// The protocol description handed to the shared session.
 pub struct Mqtt {
     policy: Policy,
+    replay: kyubi_mqtt_subscribe::journal::ReplayPolicy,
     declaration: SetupAdapter,
     credentials: Vec<CredentialDeclaration>,
     compatibility: Compatibility,
@@ -86,6 +88,10 @@ impl Mqtt {
     pub fn load() -> Result<Self, String> {
         Ok(Self {
             policy: policy()?,
+            replay: kyubi_source_process::data::toml(
+                "replay.toml",
+                include_str!("../../../connectors/native-mqtt-in/replay.toml"),
+            )?,
             declaration: declaration()?,
             credentials: credentials()?,
             compatibility: compatibility()?,
@@ -130,6 +136,9 @@ impl Decoder for Topics {
 }
 
 impl Protocol for Mqtt {
+    fn replay_policy(&self) -> Option<&kyubi_mqtt_subscribe::journal::ReplayPolicy> {
+        Some(&self.replay)
+    }
     fn id(&self) -> &str {
         ID
     }
@@ -216,6 +225,7 @@ impl Protocol for Mqtt {
 fn capabilities() -> Vec<ReadCapability> {
     vec![
         ReadCapability::Read,
+        ReadCapability::SealedThrough,
         ReadCapability::Subscribe,
         ReadCapability::Browse,
         ReadCapability::Setup,

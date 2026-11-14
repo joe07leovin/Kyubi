@@ -21,6 +21,8 @@ pub use source::{Native, REDELIVERED};
 #[derive(Clone, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
+    /// Maximum opaque sealed replay checkpoint bytes.
+    pub position_bytes: std::num::NonZeroUsize,
     /// Package-owned channel namespace.
     pub namespace: String,
     /// Worker threads for the package process and the simulator.
@@ -98,6 +100,7 @@ pub fn credentials() -> Result<Vec<CredentialDeclaration>, String> {
 pub fn capabilities() -> Vec<ReadCapability> {
     vec![
         ReadCapability::Read,
+        ReadCapability::SealedThrough,
         ReadCapability::Subscribe,
         ReadCapability::Setup,
     ]
@@ -130,6 +133,7 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
     manifest.compatibility = compatibility()?;
     manifest.protocols = vec![policy()?.namespace];
     manifest.capabilities = capabilities();
+    manifest.position_bytes = Some(policy()?.position_bytes);
     manifest.credentials = credentials()?;
     manifest.performance = Some(
         kyubi_source_process::data::toml(

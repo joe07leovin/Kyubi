@@ -10,7 +10,7 @@ heartbeat_seconds = 30
 # How long close waits for the broker's close-ok.
 close_ms = 1000
 # Deliveries the broker may hand over before they are acknowledged (basic.qos).
-# Acknowledgement waits for the host's next read, so this bounds what may repeat.
+# Acknowledgement waits for the host's sealed-through receipt, so this bounds what may repeat.
 prefetch = 256
 # Longest wait inside one host read for the first delivery.
 pull_ms = 200
@@ -29,3 +29,5 @@ simulator_queues = ["counter"]
 simulator_period_ms = 10
 simulator_tick_ms = 5
 simulator_retained = 100000
+
+position_bytes = 32768

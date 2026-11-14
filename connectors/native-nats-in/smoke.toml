@@ -1,6 +1,6 @@
 # Loopback JetStream simulator first; the second case runs a real NATS server in Docker.
-# May repeat after a crash, never skips: the read position is stored only when the host asks
-# for the next read, and a restarted collector replays from it. Repeats are the same stream
+# May repeat after a crash, never skips: the read position is stored only when the host sends
+# the matching sealed-through receipt, and a restarted collector replays from it. Repeats are the same stream
 # messages (same subject, sequence, bytes and stored time). The harness checks repeats only
 # for destination cases; these keys document the declared policy for the reviewer.
 [[case]]

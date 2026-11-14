@@ -1,6 +1,6 @@
 //! Source-v3 dispatch: settings, channel admission, streaming reads, discovery and setup.
 //! Read positions are kept per topic partition in the package data directory and moved
-//! only when the host asks for the next read: it may repeat after a crash, never skips.
+//! only when the host sends the matching sealed-through receipt: it may repeat after a crash, never skips.
 use crate::{
     Policy,
     client::{Budgets, Cluster, Fault},
@@ -177,8 +177,9 @@ struct Active {
     payload: Payload,
     partitions: BTreeMap<Key, Partition>,
     positions: Option<Positions>,
-    /// Positions reached by the events of the last reply, stored at the next read.
+    /// Positions reached by the events of the last reply, stored on the sealed-through receipt.
     handed: BTreeMap<Key, i64>,
+    offered: Option<String>,
     /// Positions already stored.
     saved: BTreeMap<Key, i64>,
     refresh: Instant,
@@ -218,6 +219,7 @@ impl Active {
             partitions: BTreeMap::new(),
             positions,
             handed: BTreeMap::new(),
+            offered: None,
             saved: BTreeMap::new(),
             refresh: Instant::now(),
             retry: Instant::now(),
@@ -242,21 +244,9 @@ impl Active {
     }
     /// The stored next offset of a partition, if any. A damaged position is an error.
     fn stored(&self, key: Key) -> Result<Option<i64>, Fault> {
-        let Some(positions) = &self.positions else {
-            return Ok(None);
-        };
-        positions
-            .load(&position_key(&self.topics[key.0], key.1))
-            .map_err(|_| Fault::Position)?
-            .map(|text| {
-                text.parse::<i64>()
-                    .ok()
-                    .filter(|v| *v >= 0)
-                    .ok_or(Fault::Position)
-            })
-            .transpose()
+        Ok(self.saved.get(&key).copied())
     }
-    /// Store the positions the previous reply reached (the host asked for this read).
+    /// Store only the positions covered by the matching durable receipt.
     fn store_handed(&mut self) -> Result<(), SourceFailure> {
         for (key, next) in std::mem::take(&mut self.handed) {
             if self.saved.get(&key) == Some(&next) {
@@ -559,8 +549,9 @@ impl Active {
         if limit == 0 || self.purpose != SourcePurpose::Collect {
             return Err(SourceFailure::Configuration);
         }
-        // Asking for this read means the previous reply was handed over: store it now.
-        self.store_handed()?;
+        if self.offered.is_some() {
+            return Err(SourceFailure::Configuration);
+        }
         let waiting = !self.pending.iter().any(|q| q.event.is_some());
         if waiting && !self.finished && !self.stopping {
             if !self.connected {
@@ -582,7 +573,7 @@ impl Active {
                 }
             }
         }
-        let mut budget = EventsBudget::new(ctx)?;
+        let mut budget = EventsBudget::positioned(ctx, self.policy.position_bytes.get())?;
         let mut events = Vec::new();
         let mut handed = BTreeMap::new();
         while let Some(Queued { event, mark }) = self.pending.pop_front() {
@@ -623,7 +614,7 @@ impl Active {
             self.pending.push_front(Queued { event: gap, mark });
         }
         self.handed = handed;
-        Ok(SourceResult::Events {
+        let batch = SourceResult::Events {
             events,
             link: if self.connected {
                 LinkState::Up
@@ -632,7 +623,22 @@ impl Active {
             },
             finished: self.finished && self.pending.is_empty(),
             issue: None,
-        })
+        };
+        if self.handed.is_empty() {
+            Ok(batch)
+        } else {
+            let mut checkpoint = self.saved.clone();
+            checkpoint.extend(self.handed.clone());
+            let token = serde_json::to_string(&checkpoint.into_iter().collect::<Vec<_>>())
+                .map_err(|_| SourceFailure::Configuration)?;
+            kyubi_core::source_position::validate_token(&token, self.policy.position_bytes.get())
+                .map_err(|_| SourceFailure::Budget)?;
+            self.offered = Some(token.clone());
+            Ok(SourceResult::Positioned {
+                batch: Box::new(batch),
+                token,
+            })
+        }
     }
     async fn browse(
         &mut self,
@@ -826,6 +832,7 @@ impl Native {
                 })
             }
             SourceOperation::Open {
+                resume,
                 purpose,
                 settings: draft,
                 channels,
@@ -844,6 +851,24 @@ impl Native {
                     None
                 };
                 let mut active = Active::new(policy, parsed, purpose, channels, positions);
+                if let Some(token) = resume {
+                    kyubi_core::source_position::validate_token(
+                        &token,
+                        active.policy.position_bytes.get(),
+                    )
+                    .map_err(|_| SourceFailure::Configuration)?;
+                    let checkpoints: Vec<(Key, i64)> =
+                        serde_json::from_str(&token).map_err(|_| SourceFailure::Configuration)?;
+                    for (key, offset) in checkpoints {
+                        if key.0 >= active.topics.len()
+                            || key.1 < 0
+                            || offset < 0
+                            || active.saved.insert(key, offset).is_some()
+                        {
+                            return Err(SourceFailure::Configuration);
+                        }
+                    }
+                }
                 let link = if purpose == SourcePurpose::Collect {
                     if active.channels.is_empty() {
                         return Err(SourceFailure::Configuration);
@@ -862,6 +887,15 @@ impl Native {
                     .ok_or(SourceFailure::Configuration)?
                     .browse(cursor, limit, ctx)
                     .await
+            }
+            SourceOperation::SealedThrough { token } => {
+                let active = self.active.as_mut().ok_or(SourceFailure::Configuration)?;
+                if active.offered.as_ref() != Some(&token) {
+                    return Err(SourceFailure::Configuration);
+                }
+                active.store_handed()?;
+                active.offered = None;
+                Ok(SourceResult::SealedThrough {})
             }
             SourceOperation::Read { limit } => {
                 self.active
@@ -892,7 +926,17 @@ impl Native {
 impl Backend for Native {
     fn peer_versions(&self) -> Vec<PeerVersion> {
         crate::compatibility()
-            .map(|c| c.unannounced())
+            .map(|c| {
+                c.unannounced()
+                    .into_iter()
+                    .map(|mut peer| {
+                        if peer.label == POSITION_LABEL {
+                            peer.version = Some(POSITION_VERSION.into());
+                        }
+                        peer
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
     }
     async fn handle(&mut self, operation: SourceOperation, ctx: RequestContext) -> SourceResult {

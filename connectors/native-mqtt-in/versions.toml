@@ -2,3 +2,7 @@
 [[speaks]]
 label = "MQTT"
 accepted = ["3.1.1"]
+
+[[speaks]]
+label = "source-position"
+accepted = ["1"]

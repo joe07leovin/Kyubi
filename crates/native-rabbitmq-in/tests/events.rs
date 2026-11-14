@@ -73,11 +73,36 @@ fn fixture_version() -> String {
 fn message(body: &[u8], timestamp: Option<u64>) -> Message {
     Message {
         body: body.to_vec(),
-        id: None,
+        id: Some(format!("fixture-{}", {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        })),
         timestamp,
         headers: None,
         redelivered: false,
     }
+}
+async fn receive(native: &mut Native, limit: usize) -> (SourceResult, Option<String>) {
+    let result = native.handle(SourceOperation::Read { limit }, ctx()).await;
+    match result {
+        SourceResult::Positioned { batch, token } => (*batch, Some(token)),
+        other => (other, None),
+    }
+}
+async fn seal(native: &mut Native, token: String) {
+    assert!(matches!(
+        native
+            .handle(SourceOperation::SealedThrough { token }, ctx())
+            .await,
+        SourceResult::SealedThrough {}
+    ));
+}
+async fn receive_sealed(native: &mut Native, limit: usize) -> SourceResult {
+    let (batch, token) = receive(native, limit).await;
+    if let Some(token) = token {
+        seal(native, token).await;
+    }
+    batch
 }
 async fn open(native: &mut Native, endpoint: &str, channels: &[(&str, &str)]) -> SourceResult {
     open_with(native, endpoint, "value", channels).await
@@ -88,9 +113,19 @@ async fn open_with(
     payload: &str,
     channels: &[(&str, &str)],
 ) -> SourceResult {
+    open_resume(native, endpoint, payload, channels, None).await
+}
+async fn open_resume(
+    native: &mut Native,
+    endpoint: &str,
+    payload: &str,
+    channels: &[(&str, &str)],
+    resume: Option<String>,
+) -> SourceResult {
     native
         .handle(
             SourceOperation::Open {
+                resume,
                 connection: "rabbitmq-in".into(),
                 purpose: SourcePurpose::Collect,
                 settings: payload_draft(endpoint, "anonymous", payload),
@@ -104,10 +139,7 @@ async fn open_with(
         .await
 }
 async fn read(native: &mut Native) -> (Vec<WireEvent>, LinkState, bool, Option<SourceFailure>) {
-    match native
-        .handle(SourceOperation::Read { limit: 100 }, ctx())
-        .await
-    {
+    match receive_sealed(native, 100).await {
         SourceResult::Events {
             events,
             link,
@@ -153,135 +185,80 @@ async fn settled(simulator: &Simulator, done: impl Fn(&Stats) -> bool) -> Stats 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn deliveries_are_acknowledged_only_when_the_next_read_comes() {
+async fn deliveries_are_acknowledged_only_on_the_matching_sealed_receipt() {
     let (sim, endpoint, server) = broker(&["a"], &fixture_version()).await;
-    for (body, time) in [
-        (&b"1"[..], 1_700_000_000),
-        (b"2", 1_700_000_001),
-        (b"3", 1_700_000_002),
-    ] {
-        assert!(sim.publish("a", message(body, Some(time))));
+    for body in [&b"1"[..], b"2", b"3"] {
+        sim.publish("a", message(body, Some(1_700_000_000)));
     }
     let mut native = Native::default();
+    open(&mut native, &endpoint, &[("a", "utf8")]).await;
+    let (first, token) = receive(&mut native, 1).await;
+    let SourceResult::Events { events: first, .. } = first else {
+        panic!()
+    };
+    assert_eq!(first.len(), 1);
+    settled(&sim, |s| s.delivered == 3).await;
+    assert_eq!(sim.stats().acked, 0);
     assert!(matches!(
-        open(&mut native, &endpoint, &[("a", "utf8")]).await,
-        SourceResult::Opened {
-            link: LinkState::Up
-        }
+        native
+            .handle(SourceOperation::Read { limit: 1 }, ctx())
+            .await,
+        SourceResult::Failed { .. }
     ));
-    let first = events(&mut native, 1).await;
-    let handed = first.len();
-    assert!(handed >= 1);
-    assert_eq!(
-        reading(&first[0]),
-        ("a", "utf8", &b"1"[..], Some(1_700_000_000_000), None)
-    );
-    // Delivered and handed to the host, but no next read yet: nothing acknowledged.
-    let stats = settled(&sim, |s| s.delivered == 3).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let stats_later = sim.stats();
-    assert_eq!((stats.acked, stats_later.acked), (0, 0), "{stats_later:?}");
-    assert_eq!(stats_later.unacked, 3);
-
-    // The next read acknowledges exactly what the previous one returned.
-    let (second, ..) = read(&mut native).await;
-    let stats = settled(&sim, |s| s.acked as usize >= handed).await;
-    assert_eq!(stats.acked as usize, handed, "{stats:?}");
-    assert!(stats.violations.is_empty(), "{stats:?}");
-    let mut all = first;
-    all.extend(second);
-    all.extend(events(&mut native, 3 - all.len()).await);
-    let payloads: Vec<_> = all.iter().map(|e| reading(e).2.to_vec()).collect();
-    assert_eq!(payloads, vec![b"1".to_vec(), b"2".to_vec(), b"3".to_vec()]);
-    read(&mut native).await;
-    let stats = settled(&sim, |s| s.acked == 3).await;
-    assert_eq!((stats.acked, stats.unacked), (3, 0), "{stats:?}");
-    assert!(stats.violations.is_empty(), "{stats:?}");
-
-    // Stop intake: the drain finishes; nothing is invented.
     assert!(matches!(
-        native.handle(SourceOperation::StopIntake {}, ctx()).await,
-        SourceResult::IntakeStopped {}
+        native
+            .handle(
+                SourceOperation::SealedThrough {
+                    token: "wrong".into()
+                },
+                ctx()
+            )
+            .await,
+        SourceResult::Failed { .. }
     ));
-    let (_, _, finished, issue) = read(&mut native).await;
-    assert!(finished && issue.is_none());
+    assert_eq!(sim.stats().acked, 0);
+    let token = token.unwrap();
+    seal(&mut native, token.clone()).await;
+    assert_eq!(sim.stats().acked, 1);
     assert!(matches!(
-        native.handle(SourceOperation::Close {}, ctx()).await,
-        SourceResult::Closed {}
+        native
+            .handle(SourceOperation::SealedThrough { token }, ctx())
+            .await,
+        SourceResult::Failed { .. }
     ));
+    let rest = events(&mut native, 2).await;
+    assert_eq!(rest.len(), 2);
+    assert_eq!(settled(&sim, |s| s.acked == 3).await.acked, 3);
+    assert!(sim.stats().violations.is_empty());
     server.abort();
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn unacknowledged_deliveries_come_back_flagged_after_a_reconnect() {
+async fn unsealed_deliveries_replay_after_a_connection_loss_and_fresh_session() {
     let (sim, endpoint, server) = broker(&["a"], &fixture_version()).await;
     for body in [&b"r1"[..], b"r2", b"r3"] {
         sim.publish("a", message(body, None));
     }
     let mut native = Native::default();
     open(&mut native, &endpoint, &[("a", "bytes")]).await;
-    let mut before = Vec::new();
-    while before.len() < 3 {
-        before.extend(read(&mut native).await.0);
-    }
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let acked_before = sim.stats().acked;
-    assert!(
-        acked_before < 3,
-        "the last batch is never acknowledged early"
-    );
-
-    // The connection breaks with deliveries in hand; the loss is reported once
-    // and the broker hands the unacknowledged ones out again, flagged.
+    let (batch, _) = receive(&mut native, 100).await;
+    let SourceResult::Events { events: first, .. } = batch else {
+        panic!()
+    };
+    assert_eq!(first.len(), 3);
+    assert_eq!(sim.stats().acked, 0);
     sim.disconnect_all();
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    let mut after = Vec::new();
-    for _ in 0..40 {
-        after.extend(read(&mut native).await.0);
-        if after
-            .iter()
-            .filter(|e| matches!(e, WireEvent::Reading { .. }))
-            .count()
-            >= 3 - acked_before as usize
-        {
-            break;
-        }
+    native.handle(SourceOperation::Close {}, ctx()).await;
+    let mut native = Native::default();
+    open(&mut native, &endpoint, &[("a", "bytes")]).await;
+    let repeated = events(&mut native, 3).await;
+    assert_eq!(repeated.len(), 3);
+    for (first, again) in first.iter().zip(&repeated) {
+        assert_eq!(reading(first).2, reading(again).2);
+        assert_eq!(reading(again).4, Some(REDELIVERED));
     }
-    let losses = after
-        .iter()
-        .filter(
-            |e| matches!(e, WireEvent::Loss { cause } if *cause == GapCause::Disconnected.code()),
-        )
-        .count();
-    assert_eq!(losses, 1, "{after:?}");
-    assert!(matches!(after[0], WireEvent::Loss { .. }), "{after:?}");
-    let repeated: Vec<_> = after
-        .iter()
-        .filter(|e| matches!(e, WireEvent::Reading { .. }))
-        .map(|e| {
-            let (_, _, payload, _, status) = reading(e);
-            assert_eq!(status, Some(REDELIVERED));
-            payload.to_vec()
-        })
-        .collect();
-    let expected: Vec<Vec<u8>> = [&b"r1"[..], b"r2", b"r3"]
-        .iter()
-        .skip(acked_before as usize)
-        .map(|b| b.to_vec())
-        .collect();
-    assert_eq!(repeated, expected, "repeat allowed, never skip");
-
-    // A fresh message on the new connection is not flagged; acknowledgements on the
-    // new connection only ever name its own tags.
-    sim.publish("a", message(b"r4", None));
-    let fresh = events(&mut native, 1).await;
-    assert_eq!(reading(&fresh[0]).2, b"r4");
-    assert_eq!(reading(&fresh[0]).4, None);
-    read(&mut native).await;
-    let stats = settled(&sim, |s| s.unacked == 0).await;
-    assert!(stats.violations.is_empty(), "{stats:?}");
-    assert_eq!(stats.acked, 4, "{stats:?}");
-    assert!(stats.requeued >= 1, "{stats:?}");
+    assert_eq!(settled(&sim, |s| s.acked == 3).await.acked, 3);
+    assert!(sim.stats().violations.is_empty());
     server.abort();
 }
 
@@ -420,6 +397,7 @@ async fn password_login_and_announced_version() {
     let opened = native
         .handle(
             SourceOperation::Open {
+                resume: None,
                 connection: "rabbitmq-in".into(),
                 purpose: SourcePurpose::Collect,
                 settings: draft(&endpoint, "password"),
@@ -444,6 +422,7 @@ async fn password_login_and_announced_version() {
         native
             .handle(
                 SourceOperation::Open {
+                    resume: None,
                     connection: "rabbitmq-in".into(),
                     purpose: SourcePurpose::Collect,
                     settings: draft(&endpoint, "password"),
@@ -527,7 +506,10 @@ async fn shovelled_messages_keep_their_headers_and_a_repeat_is_recognisable() {
     sim.publish("hub", shovelled("plant-log:1", b"one", shovel_headers(6)));
     // A header of an unknown type never breaks the delivery.
     sim.publish("hub", shovelled("plant-log:2", b"two", odd_headers()));
-    let got = events(&mut native, 4).await;
+    let (batch, _) = receive(&mut native, 100).await;
+    let SourceResult::Events { events: got, .. } = batch else {
+        panic!()
+    };
     assert!(
         got.iter().all(|e| matches!(e, WireEvent::Reading { .. })),
         "no loss, no gap: {got:?}"
@@ -570,6 +552,9 @@ async fn shovelled_messages_keep_their_headers_and_a_repeat_is_recognisable() {
     assert!(acked < 4, "the last batch is never acknowledged early");
     sim.disconnect_all();
     tokio::time::sleep(Duration::from_millis(50)).await;
+    native.handle(SourceOperation::Close {}, ctx()).await;
+    let mut native = Native::default();
+    open_with(&mut native, &endpoint, "record", &[("hub", "json")]).await;
     let mut again = Vec::new();
     for _ in 0..40 {
         again.extend(read(&mut native).await.0);
@@ -617,5 +602,28 @@ async fn an_unknown_header_type_keeps_the_body_in_value_mode() {
             ("hub", "utf8", &b"43"[..], None, None),
         ]
     );
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_message_identity_is_visible_and_never_acknowledged() {
+    let (sim, endpoint, server) = broker(&["a"], &fixture_version()).await;
+    let mut value = message(b"no-identity", None);
+    value.id = None;
+    sim.publish("a", value);
+    sim.publish("a", message(b"must-remain-unacknowledged-too", None));
+    let mut native = Native::default();
+    open(&mut native, &endpoint, &[("a", "bytes")]).await;
+    let (batch, token) = receive(&mut native, 100).await;
+    assert!(token.is_none());
+    assert!(matches!(
+        batch,
+        SourceResult::Events {
+            finished: true,
+            issue: Some(SourceFailure::Configuration),
+            ..
+        }
+    ));
+    assert_eq!(sim.stats().acked, 0);
     server.abort();
 }

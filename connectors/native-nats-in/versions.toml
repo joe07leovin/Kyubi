@@ -3,3 +3,7 @@
 [[speaks]]
 label = "NATS server"
 minimum = "2.10.0"
+
+[[speaks]]
+label = "source-position"
+accepted = ["1"]

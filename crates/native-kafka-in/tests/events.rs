@@ -52,6 +52,28 @@ async fn broker(
     let server = tokio::spawn(async move { serving.serve(listener, 1 << 20).await });
     (simulator, endpoint, server)
 }
+async fn receive(native: &mut Native, limit: usize) -> (SourceResult, Option<String>) {
+    let result = native.handle(SourceOperation::Read { limit }, ctx()).await;
+    match result {
+        SourceResult::Positioned { batch, token } => (*batch, Some(token)),
+        other => (other, None),
+    }
+}
+async fn seal(native: &mut Native, token: String) {
+    assert!(matches!(
+        native
+            .handle(SourceOperation::SealedThrough { token }, ctx())
+            .await,
+        SourceResult::SealedThrough {}
+    ));
+}
+async fn receive_sealed(native: &mut Native, limit: usize) -> SourceResult {
+    let (batch, token) = receive(native, limit).await;
+    if let Some(token) = token {
+        seal(native, token).await;
+    }
+    batch
+}
 async fn open(native: &mut Native, endpoint: &str, channels: &[(&str, &str)]) -> SourceResult {
     open_with(native, draft(endpoint), channels).await
 }
@@ -60,9 +82,18 @@ async fn open_with(
     settings: SetupDraft,
     channels: &[(&str, &str)],
 ) -> SourceResult {
+    open_resume(native, settings, channels, None).await
+}
+async fn open_resume(
+    native: &mut Native,
+    settings: SetupDraft,
+    channels: &[(&str, &str)],
+    resume: Option<String>,
+) -> SourceResult {
     native
         .handle(
             SourceOperation::Open {
+                resume,
                 connection: "kafka-in".into(),
                 purpose: SourcePurpose::Collect,
                 settings,
@@ -80,10 +111,7 @@ async fn events(native: &mut Native, want: usize) -> (Vec<WireEvent>, LinkState)
     let mut out = Vec::new();
     let mut link = LinkState::Connecting;
     for _ in 0..40 {
-        match native
-            .handle(SourceOperation::Read { limit: 100 }, ctx())
-            .await
-        {
+        match receive_sealed(native, 100).await {
             SourceResult::Events {
                 events, link: l, ..
             } => {
@@ -299,6 +327,7 @@ async fn discovery_lists_topics_in_pages() {
         native
             .handle(
                 SourceOperation::Open {
+                    resume: None,
                     connection: "kafka-in".into(),
                     purpose: SourcePurpose::Browse,
                     settings: draft(&endpoint),
@@ -347,10 +376,7 @@ async fn discovery_lists_topics_in_pages() {
 
 /// One read; panics on anything but events.
 async fn read_once(native: &mut Native) -> Vec<WireEvent> {
-    match native
-        .handle(SourceOperation::Read { limit: 100 }, ctx())
-        .await
-    {
+    match receive_sealed(native, 100).await {
         SourceResult::Events { events, .. } => events,
         other => panic!("unexpected read result {other:?}"),
     }
@@ -424,57 +450,72 @@ async fn record_payload_keeps_key_headers_and_offset_exactly() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn restart_replays_from_the_position_stored_at_the_next_read() {
+async fn restart_replays_only_unsealed_offsets_from_wal_resume() {
     let (sim, endpoint, server) = broker(&["a"]).await;
     let data = tempfile::tempdir().unwrap();
-    let mut native = Native::new(data.path().to_owned());
-    assert!(matches!(
-        open(&mut native, &endpoint, &[("a", "json")]).await,
-        SourceResult::Opened { .. }
-    ));
+    let mut native = Native::new(data.path().into());
+    open(&mut native, &endpoint, &[("a", "json")]).await;
     sim.append("a", Some(b"r0"));
     sim.append("a", Some(b"r1"));
-    let (got, _) = events(&mut native, 2).await;
-    assert_eq!(offsets(&got), [0, 1]);
-    // This read stores offset 2: r0 and r1 were handed over.
+    let (first, token) = receive(&mut native, 100).await;
+    let SourceResult::Events { events: first, .. } = first else {
+        panic!()
+    };
+    assert_eq!(offsets(&first), [0, 1]);
+    assert!(matches!(
+        native
+            .handle(SourceOperation::Read { limit: 1 }, ctx())
+            .await,
+        SourceResult::Failed { .. }
+    ));
+    assert!(matches!(
+        native
+            .handle(
+                SourceOperation::SealedThrough {
+                    token: "wrong".into()
+                },
+                ctx()
+            )
+            .await,
+        SourceResult::Failed { .. }
+    ));
+    let token = token.unwrap();
+    seal(&mut native, token.clone()).await;
     sim.append("a", Some(b"r2"));
-    let (got, _) = events(&mut native, 1).await;
-    assert_eq!(offsets(&got), [2]);
-    let handed = record(&got[0]).1;
-    // Closed before another read: r2 was returned but its position is not stored.
+    let (unsealed, _) = receive(&mut native, 100).await;
+    let SourceResult::Events {
+        events: unsealed, ..
+    } = unsealed
+    else {
+        panic!()
+    };
     close(&mut native).await;
-
-    // Records produced while stopped are read after the restart; r2 repeats, exactly.
     sim.append("a", Some(b"r3"));
     sim.append("a", Some(b"r4"));
-    let mut restarted = Native::new(data.path().to_owned());
-    assert!(matches!(
-        open_with(
-            &mut restarted,
-            with(&endpoint, "latest", "record"),
-            &[("a", "json")]
-        )
-        .await,
-        SourceResult::Opened { .. }
-    ));
-    let (got, _) = events(&mut restarted, 3).await;
-    assert_eq!(
-        offsets(&got),
-        [2, 3, 4],
-        "a stored position wins over start"
-    );
-    assert_eq!(record(&got[0]).1, handed);
-    // Store offset 5, then a third session starts there with nothing repeated.
-    assert!(read_once(&mut restarted).await.is_empty());
-    close(&mut restarted).await;
+    let mut native = Native::new(data.path().into());
+    open_resume(
+        &mut native,
+        with(&endpoint, "latest", "record"),
+        &[("a", "json")],
+        Some(token),
+    )
+    .await;
+    let (batch, token) = receive(&mut native, 100).await;
+    let SourceResult::Events {
+        events: replayed, ..
+    } = batch
+    else {
+        panic!()
+    };
+    assert_eq!(offsets(&replayed), [2, 3, 4]);
+    assert_eq!(record(&replayed[0]).1, record(&unsealed[0]).1);
+    let token = token.unwrap();
+    seal(&mut native, token.clone()).await;
+    close(&mut native).await;
     sim.append("a", Some(b"r5"));
-    let mut third = Native::new(data.path().to_owned());
-    assert!(matches!(
-        open(&mut third, &endpoint, &[("a", "json")]).await,
-        SourceResult::Opened { .. }
-    ));
-    let (got, _) = events(&mut third, 1).await;
-    assert_eq!(offsets(&got), [5]);
+    let mut native = Native::new(data.path().into());
+    open_resume(&mut native, draft(&endpoint), &[("a", "json")], Some(token)).await;
+    assert_eq!(offsets(&events(&mut native, 1).await.0), [5]);
     server.abort();
 }
 
@@ -488,8 +529,13 @@ async fn records_deleted_below_the_stored_position_are_a_gap() {
         SourceResult::Opened { .. }
     ));
     sim.append("a", Some(b"r0"));
-    let (got, _) = events(&mut native, 1).await;
+    let (batch, token) = receive(&mut native, 100).await;
+    let SourceResult::Events { events: got, .. } = batch else {
+        panic!()
+    };
     assert_eq!(offsets(&got), [0]);
+    let token = token.unwrap();
+    seal(&mut native, token.clone()).await;
     assert!(read_once(&mut native).await.is_empty()); // stores offset 1
     close(&mut native).await;
 
@@ -500,7 +546,13 @@ async fn records_deleted_below_the_stored_position_are_a_gap() {
     sim.delete_before("a", kept);
     let mut restarted = Native::new(data.path().to_owned());
     assert!(matches!(
-        open(&mut restarted, &endpoint, &[("a", "json")]).await,
+        open_resume(
+            &mut restarted,
+            draft(&endpoint),
+            &[("a", "json")],
+            Some(token)
+        )
+        .await,
         SourceResult::Opened { .. }
     ));
     let (got, _) = events(&mut restarted, 2).await;

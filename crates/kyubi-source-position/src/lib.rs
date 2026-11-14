@@ -1,9 +1,7 @@
-//! Durable read position for a source that consumes (lane rule "sources that
-//! consume"). The source contract has no sealed-through acknowledgement, so a
-//! package moves its position only when the host asks for the next read after
-//! a batch, and replays from it after a restart: it may repeat after a crash,
-//! it never skips. Positions are opaque package text, bounded, written
-//! atomically (temporary file, flush, rename, directory flush).
+//! Bounded atomic source-private text storage. Confirmed cursors are saved only
+//! after a matching sealed-through receipt; Open resumes from verified WAL evidence.
+//! An adapter may separately retain an explicitly unconfirmed observation batch;
+//! writing that pending data never advances its confirmed cursor.
 use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},

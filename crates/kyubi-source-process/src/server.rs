@@ -110,6 +110,30 @@ impl EventsBudget {
             )?,
         })
     }
+    /// Reserve the replay wrapper and its package-declared token budget.
+    pub fn positioned(
+        context: RequestContext,
+        position_bytes: usize,
+    ) -> Result<Self, SourceFailure> {
+        let issue = SourceFailure::ALL
+            .iter()
+            .copied()
+            .max_by_key(|issue| serde_json::to_vec(issue).map_or(0, |bytes| bytes.len()));
+        Ok(Self {
+            budget: ReplyBudget::new(
+                context,
+                SourceResult::Positioned {
+                    batch: Box::new(SourceResult::Events {
+                        events: vec![],
+                        link: kyubi_core::operations::LinkState::Connecting,
+                        finished: false,
+                        issue,
+                    }),
+                    token: "\\".repeat(position_bytes),
+                },
+            )?,
+        })
+    }
     /// Reserve one ordered event; false leaves the event pending with the caller.
     pub fn admit(&mut self, event: &WireEvent) -> bool {
         self.budget.admit(event)
@@ -382,6 +406,36 @@ mod tests {
     use std::num::NonZeroUsize;
     use tokio::io::AsyncReadExt;
 
+    #[test]
+    fn positioned_budget_reserves_json_escaping_of_the_opaque_token() {
+        let ctx = RequestContext {
+            request_id: 1,
+            reply_bytes: NonZeroUsize::new(4096).unwrap(),
+        };
+        let mut budget = EventsBudget::positioned(ctx, 128).unwrap();
+        let event = WireEvent::Loss { cause: 1 };
+        let mut events = Vec::new();
+        while budget.admit(&event) {
+            events.push(event.clone());
+        }
+        for token in ["\\".repeat(128), "\"".repeat(128), "x".repeat(128)] {
+            let result = SourceResult::Positioned {
+                token,
+                batch: Box::new(SourceResult::Events {
+                    events: events.clone(),
+                    link: kyubi_core::operations::LinkState::Connecting,
+                    finished: true,
+                    issue: Some(SourceFailure::Configuration),
+                }),
+            };
+            let reply = SourceReply {
+                version: kyubi_core::adapter_source::CREDENTIAL_SOURCE_VERSION,
+                request_id: ctx.request_id,
+                result,
+            };
+            assert!(serde_json::to_vec(&reply).unwrap().len() <= ctx.reply_bytes.get());
+        }
+    }
     #[test]
     fn paired_discovery_arrays_include_metadata_and_fit_the_exact_frame_ceiling() {
         use kyubi_core::{

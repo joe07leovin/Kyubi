@@ -1,0 +1,4 @@
+# The confirmed cursor advances only on the sealed-through receipt.
+position_bytes = 32
+# One unconfirmed observation batch, not a committed cursor.
+pending_bytes = 262144
