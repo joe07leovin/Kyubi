@@ -60,3 +60,18 @@ of readings. A configuration below it is refused at load, not silently slowed.
 ## Result
 (builder: commit per part; per "What breaks" line, what happens and the test that proves it;
 "assumed" is not accepted.)
+
+### Part 1 result
+Implemented shared read-start admission by explicit `policy.device_address`, with
+canonical host/IP identity across connection IDs, ports and URI spellings. Active
+profiles share their slowest interval; cancelled waits create no burst. Missing
+physical identity and below-floor intervals fail before live-source launch. The
+old upper poll-interval bound no longer prevents a profile choosing a slower read.
+Host controls are captured settings, included in the runtime digest; only the read
+floor is active in this part (the remaining settings support the following parts).
+Proof: real-process shared-host cases cover fifty connections and unchanged rejected
+profiles; paused-clock gate tests cover fifty aliases, slower-profile removal,
+reconnect and cancellation; hostile intervals cover zero/negative/1 ms/overflow.
+Configuration library: 30 passed; core address test passed. Tutorial:
+`docs/tutorials/source-safety.md`. Full WAL checks still require trusted storage;
+this environment's overlay is refused, with no unsafe override. No Windows run.

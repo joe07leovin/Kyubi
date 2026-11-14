@@ -154,6 +154,7 @@ fn capability_definition() -> kyubi_core::adapter_capabilities::SourceDefinition
             settings: settings(),
             channels: vec![selected()],
             policy: SourcePolicy {
+                device_address: Some("fixture://local".into()),
                 recovery: kyubi_config::input::parse_toml::<SourcePolicy>(include_str!(
                     "../../../config/source-process-defaults.toml"
                 ))
@@ -1488,5 +1489,113 @@ async fn malformed_position_is_terminal_in_the_normal_source_path() {
             );
             break;
         }
+    }
+}
+
+fn controlled_factory(
+    mode: &'static str,
+    environment: BTreeMap<std::ffi::OsString, std::ffi::OsString>,
+    controls: kyubi_core::fault_control::FaultControls,
+) -> kyubi_source_process::Factory {
+    let pool = Arc::new(Admission::new(NonZeroUsize::new(2).unwrap()).unwrap());
+    kyubi_source_process::Factory::new(move |_, _, _| {
+        fixture_with_admission(mode, environment.clone(), pool.clone())
+            .map(|p| p.0)
+            .ok_or_else(|| kyubi_core::SourceError::Configuration("fixture unavailable".into()))
+    })
+    .with_fault_controls(controls)
+}
+fn fast_controls() -> kyubi_core::fault_control::FaultControls {
+    kyubi_core::fault_control::FaultControls {
+        min_read_interval_ms: control_ms(10),
+        max_fault_wait_ms: control_ms(40),
+        malformed_retry_ms: control_ms(120),
+        restart_limit_per_hour: std::num::NonZeroU32::new(2).unwrap(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn host_controls_refuse_a_profile_below_the_floor_without_clamping() {
+    use kyubi_core::adapter_capabilities::SourceFactory;
+    let factory = controlled_factory("repeat", BTreeMap::new(), fast_controls());
+    let mut definition = capability_definition();
+    assert_eq!(definition.connection.policy.interval_ms.get(), 1);
+    let error = match factory.source(&definition, source_context()) {
+        Ok(_) => panic!("below-floor profile accepted"),
+        Err(e) => e,
+    };
+    assert!(
+        format!("{error}: {}", std::error::Error::source(&error).unwrap())
+            .contains("below host minimum 10 ms")
+    );
+    assert_eq!(definition.connection.policy.interval_ms.get(), 1);
+    definition.connection.policy.interval_ms = control_ms(20);
+    assert!(factory.source(&definition, source_context()).is_ok());
+}
+
+fn control_ms(value: u64) -> NonZeroU64 {
+    NonZeroU64::new(value).unwrap()
+}
+
+#[tokio::test]
+async fn host_controls_fifty_process_connections_share_one_device_budget() {
+    use futures_util::StreamExt;
+    use kyubi_core::adapter_capabilities::SourceFactory;
+    let pool = Arc::new(Admission::new(NonZeroUsize::new(50).unwrap()).unwrap());
+    let factory = kyubi_source_process::Factory::new(move |_, _, _| {
+        fixture_with_admission("repeat", BTreeMap::new(), pool.clone())
+            .map(|p| p.0)
+            .ok_or_else(|| kyubi_core::SourceError::Configuration("fixture unavailable".into()))
+    })
+    .with_fault_controls(fast_controls());
+    let mut sources = Vec::new();
+    for n in 0..50 {
+        let mut definition = capability_definition();
+        definition.connection.id = format!("connection-{n}");
+        definition.connection.policy.interval_ms = control_ms(10);
+        definition.connection.policy.device_address = Some(
+            if n % 2 == 0 {
+                "tcp://PLC.Example.:502/path"
+            } else {
+                "plc.example:123"
+            }
+            .into(),
+        );
+        let mut source = factory.source(&definition, source_context()).unwrap();
+        source.connect().await.unwrap();
+        sources.push(source);
+    }
+    let start = tokio::time::Instant::now();
+    futures_util::future::join_all(sources.iter_mut().map(|source| async {
+        let mut events = source.run(Box::pin(std::future::pending()));
+        assert!(matches!(
+            events.next().await.unwrap().unwrap(),
+            kyubi_core::SourceEvent::Reading(_)
+        ));
+    }))
+    .await;
+    assert!(start.elapsed() >= Duration::from_millis(490));
+}
+
+#[test]
+fn host_controls_hostile_intervals_are_refused_without_rewriting() {
+    let baseline = capability_definition().connection.policy;
+    let host = kyubi_config::bootstrap_policy().unwrap();
+    for interval in [
+        serde_json::json!(0),
+        serde_json::json!(-1),
+        serde_json::json!(1),
+        serde_json::json!(u64::MAX),
+    ] {
+        let mut value = serde_json::to_value(&baseline).unwrap();
+        value["interval_ms"] = interval;
+        let refused = serde_json::from_value::<kyubi_core::installed_sources::SourcePolicy>(value)
+            .map(|p| {
+                p.validate(host.admission).is_err()
+                    || host.fault_controls.validate_source("hostile", &p).is_err()
+            })
+            .unwrap_or(true);
+        assert!(refused);
     }
 }

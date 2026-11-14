@@ -150,6 +150,7 @@ pub(crate) fn prepare_setup(
             crate::run_business::Profile::read(path, &settings, ingress, credentials.clone())
         })
         .transpose()?;
+    settings.fault_controls.validate_sources(&channels.installed).map_err(anyhow::Error::msg)?;
     let installed = kyubi_config::installed_sources::resolve_all(
         &crate::state::dir(config),
         &channels.installed,

@@ -87,6 +87,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (group, fields) in host {
         let name = match group.as_str() {
             "ui" => "UiPolicy".to_owned(),
+            "fault_controls" => "crate::fault_control::FaultControls".to_owned(),
             _ => format!("{}Policy", group[..1].to_uppercase() + &group[1..]),
         };
         generated.push_str(&format!(

@@ -328,6 +328,7 @@ fn parse_collection_document(
         channels.installed = installed.clone();
         channels.kokonoe = crate::kokonoe_config::destinations(installed);
         channels.installed_channels.clear();
+        policy.fault_controls.validate_sources(installed).map_err(anyhow::Error::msg)?;
         let catalog = collection.package_catalog(policy.admission.max_capacity)?;
         for source in &installed.connections {
             if !enabled_only {
@@ -601,6 +602,7 @@ fn admit_packages(config: &Path, active: &Channels, collection: &Collection) -> 
             kyubi_config::packages::DirectoryPackages::in_state(&state, policy.packages)
                 .map_err(anyhow::Error::msg)?;
         let packages = repository.installed().map_err(anyhow::Error::msg)?;
+        policy.fault_controls.validate_sources(&active.installed).map_err(anyhow::Error::msg)?;
         kyubi_integration::sources::validate(&active.installed, &packages, policy.admission)
             .map_err(anyhow::Error::msg)?;
         let catalog = collection.package_catalog(policy.admission.max_capacity)?;

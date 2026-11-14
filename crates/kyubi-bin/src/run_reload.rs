@@ -411,6 +411,7 @@ impl Watch {
             "edge, state, standards or backfill settings require restart"
         );
         let channels = crate::workspace::load(&self.config)?;
+        policy.fault_controls.validate_sources(&channels.installed).map_err(anyhow::Error::msg)?;
         let launches = kyubi_config::installed_sources::resolve_all(
             &self.state,
             &channels.installed,

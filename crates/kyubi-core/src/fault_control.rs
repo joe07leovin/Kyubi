@@ -1,0 +1,157 @@
+//! Host-owned limits. No protocol dispatch or connection-local identity here.
+use crate::{configuration::AdmissionPolicy, installed_sources::InstalledSources};
+use serde::{Deserialize, Serialize};
+use std::num::{NonZeroU32, NonZeroU64};
+
+/// Explicit startup policy; durations are milliseconds, counts are attempts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaultControls {
+    /// Smallest allowed interval between read starts for one device address.
+    pub min_read_interval_ms: NonZeroU64,
+    /// Maximum growing transient failure wait.
+    pub max_fault_wait_ms: NonZeroU64,
+    /// Multiplication of the wait after another consecutive fault.
+    pub backoff_multiplier: NonZeroU32,
+    /// Long wait before trying malformed far-side data again.
+    pub malformed_retry_ms: NonZeroU64,
+    /// Maximum child crash restarts in a rolling hour.
+    pub restart_limit_per_hour: NonZeroU32,
+    /// Time an uncertain target remains claimed before manual inspection is required.
+    pub uncertain_release_ms: NonZeroU64,
+}
+impl FaultControls {
+    /// Refuse impossible policies rather than rewriting operator choices.
+    pub fn validate(self, admission: AdmissionPolicy) -> Result<(), String> {
+        if [
+            self.min_read_interval_ms,
+            self.max_fault_wait_ms,
+            self.malformed_retry_ms,
+            self.uncertain_release_ms,
+        ]
+        .iter()
+        .any(|v| v.get() > admission.max_timer_ms.get())
+            || self.backoff_multiplier.get() < 2
+            || self.restart_limit_per_hour.get() as usize > admission.max_capacity.get()
+            || self.max_fault_wait_ms < self.min_read_interval_ms
+            || self.malformed_retry_ms < self.max_fault_wait_ms
+        {
+            return Err(
+                "Invalid host fault controls: durations, backoff or restart count exceed admission"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+    /// Check before launching any live connection, including replacement workers.
+    pub fn validate_sources(self, sources: &InstalledSources) -> Result<(), String> {
+        for c in &sources.connections {
+            if !c.enabled
+                || c.resource != crate::adapter::ResourceKind::Signals
+                || c.channels.is_empty()
+            {
+                continue;
+            }
+            self.validate_source(&c.id, &c.policy)?;
+        }
+        Ok(())
+    }
+    /// A profile may increase the interval but cannot lower the host floor.
+    pub fn validate_source(
+        self,
+        id: &str,
+        p: &crate::installed_sources::SourcePolicy,
+    ) -> Result<String, String> {
+        if p.interval_ms < self.min_read_interval_ms {
+            return Err(format!(
+                "Source {id}: read interval {} ms is below host minimum {} ms; choose a slower interval",
+                p.interval_ms, self.min_read_interval_ms
+            ));
+        }
+        if p.reconnect_ms > self.max_fault_wait_ms {
+            return Err(format!(
+                "Source {id}: reconnect wait exceeds host maximum fault wait"
+            ));
+        }
+        canonical_device_address(p.device_address.as_deref().ok_or_else(|| format!("Source {id}: policy.device_address is required to share the read budget across connections"))?)
+    }
+}
+
+/// Canonical physical address: URI host, IP literal or DNS name. A network port,
+/// scheme or resource path never creates a second budget for the same machine.
+/// DNS aliases require the same explicit address; no network lookup is performed.
+pub fn canonical_device_address(value: &str) -> Result<String, String> {
+    let invalid =
+        || "Invalid device address: use a host, IP literal or credential-free URI".to_owned();
+    let value = value.trim();
+    if value.is_empty() || value.chars().any(char::is_control) {
+        return Err(invalid());
+    }
+    if let Ok(ip) = value.parse::<std::net::IpAddr>() {
+        return Ok(ip_key(ip));
+    }
+    let uri = if value.contains("://") {
+        value.to_owned()
+    } else {
+        format!("device://{value}")
+    };
+    let url = url::Url::parse(&uri).map_err(|_| invalid())?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(invalid());
+    }
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => Ok(ip.to_string()),
+        Some(url::Host::Ipv6(ip)) => Ok(ip_key(ip.into())),
+        Some(url::Host::Domain(name)) => {
+            if let Ok(url::Host::Ipv4(ip)) = url::Host::parse(name) {
+                return Ok(ip.to_string());
+            }
+            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            if name.is_empty() {
+                Err(invalid())
+            } else {
+                Ok(name)
+            }
+        }
+        None => Err(invalid()),
+    }
+}
+fn ip_key(ip: std::net::IpAddr) -> String {
+    match ip {
+        std::net::IpAddr::V6(ip) => ip
+            .to_ipv4_mapped()
+            .map_or_else(|| ip.to_string(), |v| v.to_string()),
+        _ => ip.to_string(),
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn aliases_of_an_address_share_a_device_despite_ports_and_paths() {
+        for v in [
+            "PLC.Example.",
+            "tcp://plc.example:502/path",
+            "https://PLC.EXAMPLE:443/other",
+        ] {
+            assert_eq!(canonical_device_address(v).unwrap(), "plc.example");
+        }
+        for v in [
+            "127.0.0.1",
+            "tcp://127.0.0.1:502",
+            "tcp://127.1:80",
+            "127.000.000.001:502",
+            "[::ffff:127.0.0.1]:80",
+        ] {
+            assert_eq!(canonical_device_address(v).unwrap(), "127.0.0.1");
+        }
+        for v in ["::1", "[0:0:0:0:0:0:0:1]:502"] {
+            assert_eq!(canonical_device_address(v).unwrap(), "::1");
+        }
+        assert!(canonical_device_address("tcp://user:secret@host").is_err());
+    }
+}

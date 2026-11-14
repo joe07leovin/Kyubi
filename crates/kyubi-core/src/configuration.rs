@@ -298,6 +298,8 @@ pub type PackagesPolicy = crate::adapter::PackageLimits;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConfigurationPolicy {
+    /// Captured host read and failure controls.
+    pub fault_controls: crate::fault_control::FaultControls,
     /// Collector policies.
     pub runtime: RuntimePolicy,
     /// Terminal policies.
@@ -393,6 +395,9 @@ impl ConfigurationPolicy {
         {
             return Err(ConfigurationError::Invalid);
         }
+        self.fault_controls
+            .validate(self.admission)
+            .map_err(|_| ConfigurationError::Invalid)?;
         let max_input_poll_ms = self.admission.max_input_poll_ms.get();
         let max_capacity = self.admission.max_capacity.get();
         let max_timer_ms = self.admission.max_timer_ms.get();

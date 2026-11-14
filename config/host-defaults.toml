@@ -81,3 +81,12 @@ payload_hex_preview_bytes = 256
 scalar_decode_max_bytes = 1024
 opaque_hex_preview_bytes = 16
 read_name_width = 60
+
+# Per physical device, shared across source connections. Times are milliseconds.
+[fault_controls]
+min_read_interval_ms = 100
+max_fault_wait_ms = 60000
+backoff_multiplier = 2
+malformed_retry_ms = 300000
+restart_limit_per_hour = 10
+uncertain_release_ms = 60000
