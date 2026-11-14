@@ -1,0 +1,53 @@
+# Sources and writes that cannot hurt a machine or get stuck
+Status: BRIEF
+
+Branch: main-work/source-safety, from origin/main. One commit per part. Never push to main.
+Prompt: `Read rules.md and tasks/lanes/source-safety.md and build it.`
+
+## Brief
+Goal: Kyubi cannot be set to read a machine controller too often, a source that sent rubbish
+once is read again without a person, and a write with no clear answer does not hold its
+target forever (WANT 2a3c health, never-break list).
+Covers: the shared source host, source policy, the command coordinator. Does not cover: any
+protocol package's own code, destinations, the log.
+Build on: crates/kyubi-core/src/installed_sources.rs (SourcePolicy: interval_ms, reconnect_ms;
+admission.max_input_poll_ms is today an upper bound only), config/host-defaults.toml,
+crates/kyubi-source-process (error classes near source.rs:65-88, retry near :520-540),
+crates/kyubi-bin/src/run_sources.rs:386-411, the OPC UA backoff as the model for backoff,
+crates/kyubi-command (coordinator.rs, ledger.rs: the "uncertain" state).
+
+Change, part 1, reading rate:
+1. A lowest allowed read interval per device, a setting in host defaults that a package
+   profile may raise but never lower; a configuration below it is refused at load with a
+   plain cause. One budget per device address across all its connections, not per connection.
+Change, part 2, coming back:
+2. Reconnect waits grow (backoff with a ceiling, both settings) in the shared host, for every
+   package; the fixed interval goes.
+3. A terminal error (rubbish, wrong protocol) seals one Failed record, then the source is tried
+   again after a long wait (a setting) instead of never; `status` shows the cause and next try.
+   A limit on restarts per hour (a setting) turns a crash loop into one alarm.
+Change, part 3, writes:
+4. An uncertain or awaiting-readback command releases its target after a stated time (a
+   setting): the outcome stays "uncertain" in the ledger, is never resent, and one record
+   says a person must check the machine.
+
+What breaks (each needs a test through the shared source suite or the command tests):
+- load: 50 connections to one device address: total reads per second stay under the budget.
+- far side: down for 100 tries: waits grow to the ceiling, one outage record, no lost readings
+  after it returns (history backfill as today).
+- far side: rubbish once, then healthy: read again without a restart by hand.
+- far side: package crashes at every start: restarts stop at the limit, one alarm.
+- hostile: interval 0, 1 ms, a negative or huge number, a device address written two ways:
+  refused or counted as one device.
+- write: no answer ever arrives: target free after the timeout, command never sent twice,
+  also after a kill and restart in the middle.
+- a month of running: no counter, list or record here grows without a limit.
+Settings, not code: every interval, ceiling, limit and timeout named above.
+Don't: put protocol knowledge in shared code, resend a write, weaken an existing check.
+Check: python tools/build_setup.py -- cargo fmt --check; clippy -D warnings; cargo test for
+the crates touched, with KYUBI_TEST_PLUGIN_PYTHON set so process tests do not skip. Say
+exactly which tests you could not run and why.
+
+## Result
+(builder: commit per part; per "What breaks" line, what happens and the test that proves it;
+"assumed" is not accepted.)
