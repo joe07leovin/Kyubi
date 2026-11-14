@@ -1,0 +1,7 @@
+{"version":1,"fields":[
+ {"from":"/COMPID","to":"/COMPID","required":true,"kind":"string","pattern":"^\\S(.*\\S)?$"},
+ {"from":"/COMP_DESC","to":"/COMP_DESC","required":false,"kind":"any"},
+ {"from":"/BUILDING","to":"/BUILDING","required":false,"kind":"any"},
+ {"from":"/FLR_LEVEL","to":"/FLR_LEVEL","required":false,"kind":"any"},
+ {"from":"/ROOM_SPCE","to":"/ROOM_SPCE","required":false,"kind":"any"}
+]}

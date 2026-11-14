@@ -10,12 +10,12 @@ import sys
 import tomllib
 
 
-def probe(binary, endpoint, receipts, timeout=60, evidence_directory=None):
+def probe(binary, endpoint, receipts, timeout=60, evidence_directory=None, binary_arguments=(), settings_overrides=None):
     binary = Path(binary).resolve()
     if not binary.exists() and os.name == "nt":
         binary = binary.with_suffix(".exe")
     root = Path(__file__).resolve().parents[3]
-    data = tomllib.loads(subprocess.run([str(binary), '--package-manifest', binary.name, '0'*64, str(binary.stat().st_size)], capture_output=True, text=True, check=True).stdout)
+    data = tomllib.loads(subprocess.run([str(binary), *binary_arguments, '--package-manifest', binary.name, '0'*64, str(binary.stat().st_size)], capture_output=True, text=True, check=True).stdout)
     values = {field['id']: field.get('default', '') for field in data['setup']['fields']}
     if 'host' in values:
         host, port = endpoint.rsplit(':', 1)
@@ -23,6 +23,7 @@ def probe(binary, endpoint, receipts, timeout=60, evidence_directory=None):
     else:
         from urllib.parse import urlsplit
         values['endpoint'] = 'http://'+endpoint+urlsplit(values['endpoint']).path
+    values.update(settings_overrides or {})
     secrets = {}
     for field in data['credentials']:
         reference = values[field['field']]
@@ -35,7 +36,7 @@ def probe(binary, endpoint, receipts, timeout=60, evidence_directory=None):
     messages = [dict(op='open', log='pbg-salts-edge01/raw', settings=settings, mappings=[], credentials=secrets), dict(op='deliver', envelopes=[list(b) for b in evidence]), dict(op='close')]
     for _ in range(2):
         encoded = ''.join(json.dumps(dict(version=1, request_id=i, operation=message))+'\n' for i, message in enumerate(messages, 1))
-        response = subprocess.run([str(binary)], input=encoded, capture_output=True, text=True, timeout=timeout)
+        response = subprocess.run([str(binary),*binary_arguments], input=encoded, capture_output=True, text=True, timeout=timeout)
         replies = [json.loads(line)['outcome'] for line in response.stdout.splitlines()]
         if response.returncode or replies != [dict(result='opened'), dict(result='delivered', through=3), dict(result='closed')]:
             raise RuntimeError('destination refused open/delivery/close: '+repr(replies))

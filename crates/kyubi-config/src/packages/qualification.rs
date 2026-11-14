@@ -104,6 +104,22 @@ pub fn rejects_dropped_shape(fixture: &InstalledFixture) -> Result<(), String> {
         .ok_or("Missing fixture parent")?
         .join("dropped-shape");
     native_candidate(&candidate, &fixture.artifact, |_, _, _| Ok(manifest))?;
+    // The upgrade candidate carries the installed package's reviewed documents too;
+    // without them admission stops at a missing file before it reaches the shape check.
+    let mut installed = fixture.artifact.clone();
+    for _ in Path::new(fixture.package.manifest.entry.artifact()).components() {
+        installed.pop();
+    }
+    for file in &fixture.package.manifest.files {
+        let target = candidate.join(&file.path);
+        if !target.exists() {
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            std::fs::copy(installed.join(&file.path), &target)
+                .map_err(|error| error.to_string())?;
+        }
+    }
     match install_candidate(&fixture.state, &candidate) {
         Err(cause) if cause.contains("drops served") => Ok(()),
         Err(cause) => Err(format!("Wrong dropped-shape refusal: {cause}")),

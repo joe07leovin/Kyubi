@@ -11,7 +11,7 @@ In Windows PowerShell at the checkout, with Python 3.11+ at your installed path:
 $python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
 & $python tools/build_setup.py -- cargo build --locked -p native-http-json
 & $python tools/build_setup.py -- python crates/kyubi-poll-source/tests/probe.py connectors/native-rest-in/smoke.toml --case native-rest-in
-& $python tools/build_setup.py -- cargo test --locked -p native-http-json --test conformance a_new_signal_profile
+& $python tools/build_setup.py -- cargo test --locked -p native-http-json --test signals a_new_signal_profile
 ```
 
 Expect PASS from the process probe and an `ok` profile test. The local fixture returns
@@ -23,10 +23,9 @@ This folder is a profile of the generic HTTP JSON executable. Its setup, policy,
 versions, rating, credential purposes and headers are in `profile.toml`. Copy/edit
 that data file for another signal profile; a new crate is unnecessary. Headers can
 use a declared `credential:<field>` reference, Bearer prefix or Basic pair, through
-the same authorization and fixed-origin transport used by record profiles. The old
-executable is only a compatibility launcher.
+the same authorization and fixed-origin transport used by record profiles. The existing executable retains both record and signal capabilities.
 
-The profile packaging command is `native-http-json --profile <file> --package
+The profile packaging command is `native-http-json --signals --profile <file> --package
 <new-directory> <artifact-name> <sha256> <bytes>` using that executable's actual
 fingerprint and size. It captures both executable and exact profile bytes. The
 normal package review/install path verifies the inventory; runtime reads the captured
@@ -36,7 +35,6 @@ Configure endpoint/resource, selected `paths` as a JSON pointer array and option
 `timestamp`. Unknown pointers, wrong time types, invalid JSON, oversized bodies,
 HTTP errors, TLS failures and timeouts refuse the poll with their fixed cause; no
 unconfirmed result is accepted. Full installed host tests require trusted WAL storage.
-The common reader is `kyubi-http-json-reader`; the business lane can retain its own
-collection CLI and use the same library rather than another reader implementation.
+The common reader is main's `native-http-json`; its business collection CLI remains present and uses the same transport.
 
-Package setup, policy, versions, rating and profiles now use the standard reviewed runtime data API. Inventory each replacement file with its exact byte count and SHA-256, map its logical key (`setup.toml`, `policy.toml`, `versions.toml`, `rating.toml` or `profile.toml`) under `[data]` in `adapter.toml`, then review/install. Missing replacements use compiled defaults; malformed or changed reviewed bytes fail closed. `--profile PATH` is a metadata/package assembly input, not a second runtime loader. SQL captures that default in `--profile-data`; HTTP inventories `profile.toml` and uses the host-pinned document at runtime. CSV inputs remain watched source data, separate from package configuration. The SQL/CSV rule remains: may repeat after a crash, never skips; the source contract still has no sealed-through acknowledgement.
+Package setup, policy, versions, rating and profiles now use the standard reviewed runtime data API. Inventory each replacement file with its exact byte count and SHA-256, map its logical key (`setup.toml`, `policy.toml`, `versions.toml`, `rating.toml` or `profile.toml`) under `[data]` in `adapter.toml`, then review/install. Missing replacements use compiled defaults; malformed or changed reviewed bytes fail closed. `--signals --profile PATH` is a metadata/package assembly input, not a second runtime loader. SQL captures that default in `--profile-data`; HTTP inventories `profile.toml` and uses the host-pinned document at runtime. CSV inputs remain watched source data, separate from package configuration. The SQL/CSV rule remains: may repeat after a crash, never skips; the source contract still has no sealed-through acknowledgement.

@@ -1,0 +1,11 @@
+public_reference = "https://bacnet.org/"
+[object_type]
+analog_input=0
+analog_output=1
+analog_value=2
+binary_input=3
+binary_output=4
+binary_value=5
+multi_state_input=13
+multi_state_output=14
+multi_state_value=19

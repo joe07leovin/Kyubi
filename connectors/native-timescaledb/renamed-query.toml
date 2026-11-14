@@ -1,0 +1,4 @@
+readable_query = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'READABLE|'||sensor||'|i64be|'||CAST(reading AS TEXT) FROM site_samples WHERE sensor='temperature' AND at_utc BETWEEN '2023-11-14 22:13:20' AND '2023-11-14 22:13:21' ORDER BY at_utc"]
+readable_count = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'COUNT|'||CAST(count(*) AS TEXT) FROM site_samples"]
+feature_query = ["docker", "exec", "{owner}", "psql", "-U", "fixture", "-d", "kyubi", "-At", "-c", "SELECT 'HYPERTABLE|'||hypertable_name FROM timescaledb_information.hypertables WHERE hypertable_name='site_samples'"]
+feature_expect = "HYPERTABLE|site_samples"

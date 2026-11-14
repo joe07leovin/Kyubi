@@ -1,0 +1,16 @@
+{"version":1,"fields":[
+ {"from":"/__metadata","to":"/odata/metadata","required":false,"kind":"object"},
+ {"from":"/MaintenanceOrder","to":"/id","required":true,"kind":"string","pattern":"^.{1,12}$"},
+ {"from":"/MaintenanceOrderType","to":"/order_type","required":false,"kind":"string","pattern":"^.{1,4}$"},
+ {"from":"/MaintenanceOrderDesc","to":"/label","required":false,"kind":"string","pattern":"^.{1,40}$"},
+ {"from":"/Equipment","to":"/equipment","required":false,"kind":"string","pattern":"^.{1,18}$"},
+ {"from":"/FunctionalLocation","to":"/functional_location","required":false,"kind":"string","pattern":"^.{1,30}$"},
+ {"from":"/MaintenancePlant","to":"/maintenance_plant","required":false,"kind":"string","pattern":"^.{1,4}$"},
+ {"from":"/MaintPriority","to":"/priority","required":false,"kind":"string","pattern":"^.{1}$"},
+ {"from":"/MaintenanceActivityType","to":"/activity_type","required":false,"kind":"string","pattern":"^.{1,3}$"},
+ {"from":"/MaintOrdBasicStartDate","to":"/basic_start_date","required":false,"kind":"string","pattern":"^/Date\\(-?[0-9]+([+-][0-9]{4})?\\)/$"},
+ {"from":"/MaintOrdBasicEndDate","to":"/basic_end_date","required":false,"kind":"string","pattern":"^/Date\\(-?[0-9]+([+-][0-9]{4})?\\)/$"},
+ {"from":"/MaintenanceNotification","to":"/notification","required":false,"kind":"string","pattern":"^.{1,12}$"},
+ {"from":"/SystemStatusText","to":"/system_status_line","required":false,"kind":"string","pattern":"^.{1,40}$"},
+ {"from":"/LastChangeDateTime","to":"/last_change_utc","required":false,"kind":"string","pattern":"^/Date\\(-?[0-9]+([+-][0-9]{4})?\\)/$"}
+]}

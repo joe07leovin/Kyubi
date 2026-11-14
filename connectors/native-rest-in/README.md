@@ -31,13 +31,13 @@ owned loopback walkthrough and the unchanged installed source/WAL/outage suite.
 
 ## Generic profile
 
-This folder is data for `native-http-json`; the old `native-rest-in` executable is
-only a compatibility launcher. The single shared implementation is
-`kyubi-http-json-reader`, extracted from the business lane's existing reader.
-`profile.toml` declares metadata, bounds, credentials and headers. Another profile
-requires data only, with no engine edit. See the generic reader's README for exact
-packaging commands and captured profile inventory. The business lane should adopt
-this shared crate while retaining its collection CLI; no shared source lifecycle
-was consolidated across branches in this audit.
+This folder is data for main's existing `native-http-json` package. Its original
+business commands remain available. The `--signals` choice adds bounded current-value
+polling through the same HTTP transport, header resolver and JSON mapper.
+`profile.toml` declares metadata, bounds, credentials and headers; another signal
+profile requires data only. There is no compatibility launcher or second reader
+crate. See the generic reader's README for packaging and pinned profile inventory.
 
-Package setup, policy, versions, rating and profiles now use the standard reviewed runtime data API. Inventory each replacement file with its exact byte count and SHA-256, map its logical key (`setup.toml`, `policy.toml`, `versions.toml`, `rating.toml` or `profile.toml`) under `[data]` in `adapter.toml`, then review/install. Missing replacements use compiled defaults; malformed or changed reviewed bytes fail closed. `--profile PATH` is a metadata/package assembly input, not a second runtime loader. SQL captures that default in `--profile-data`; HTTP inventories `profile.toml` and uses the host-pinned document at runtime. CSV inputs remain watched source data, separate from package configuration. The SQL/CSV rule remains: may repeat after a crash, never skips; the source contract still has no sealed-through acknowledgement.
+Package setup, policy, versions, rating and profiles now use the standard reviewed runtime data API. Inventory each replacement file with its exact byte count and SHA-256, map its logical key (`setup.toml`, `policy.toml`, `versions.toml`, `rating.toml` or `profile.toml`) under `[data]` in `adapter.toml`, then review/install. Missing replacements use compiled defaults; malformed or changed reviewed bytes fail closed. `--signals --profile PATH` is a metadata/package assembly input, not a second runtime loader. SQL captures that default in `--profile-data`; HTTP inventories `profile.toml` and uses the host-pinned document at runtime. CSV inputs remain watched source data, separate from package configuration. The SQL/CSV rule remains: may repeat after a crash, never skips; the source contract still has no sealed-through acknowledgement.
+
+Caught up with main: this folder is data over the existing `native-http-json` package. `--signals` selects bounded current-value GET snapshots; the original business records commands and their tests are retained. Both capabilities use one header resolver, fixed-origin transport and JSON mapping implementation. There is no second reader crate or compatibility executable.

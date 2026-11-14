@@ -15,6 +15,8 @@ class Store:
     def __init__(self, receipts, control):
         self.path = Path(receipts)
         self.control = Path(control) if control else None
+        layout=tomllib.loads(Path(os.environ.get('KYUBI_FIXTURE_LAYOUT',Path(__file__).resolve().parents[1]/'layouts/default.toml')).read_text())
+        self.readable_table=layout['table'].replace('{table}','kyubi_evidence').upper()
         self.rows = {}
         self.readings = {}
         if self.path.exists():
@@ -60,14 +62,14 @@ class Store:
             staged.clear()
         elif 'ROLLBACK' in upper:
             staged.clear()
-        elif upper.startswith(('INSERT', 'IF NOT EXISTS')) and '_READINGS ' in upper:
-            match = re.search(r"VALUES \('([0-9a-f]+)','([0-9]+)',(.+)\)", text)
+        elif upper.startswith(('INSERT', 'IF NOT EXISTS')) and re.search(r'INSERT INTO '+re.escape(self.readable_table)+r'\b', upper):
+            match = re.search(r"VALUES \((?:N)?'([0-9a-f]+)',(?:N)?'([0-9]+)',(.+)\)", text)
             if not match:
                 raise ValueError('unsupported readable insert')
             log, seq, values = match.groups()
             self.readings.setdefault((log,int(seq)), values)
         elif upper.startswith(('INSERT', 'IF NOT EXISTS')):
-            match = re.search(r"VALUES \('([0-9a-f]+)','([0-9]+)','([0-9a-f]+)'\)", text)
+            match = re.search(r"VALUES \((?:N)?'([0-9a-f]+)',(?:N)?'([0-9]+)','([0-9a-f]+)'(?:,|\))", text)
             if not match:
                 raise ValueError('unsupported insert')
             log, seq, evidence = match.groups()

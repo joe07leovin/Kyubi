@@ -1,0 +1,169 @@
+public_reference = "https://www.dnp.org/Resources/Specifications"
+
+[[object]]
+group = 1
+variation = 2
+bytes = 1
+time = false
+coding = "flag_bool"
+kind = "binary"
+
+[[object]]
+group = 2
+variation = 1
+bytes = 1
+time = false
+coding = "flag_bool"
+kind = "binary"
+
+[[object]]
+group = 2
+variation = 2
+bytes = 7
+time = true
+coding = "flag_bool"
+kind = "binary"
+
+[[object]]
+group = 20
+variation = 1
+bytes = 5
+time = false
+coding = "unsigned"
+kind = "counter"
+
+[[object]]
+group = 20
+variation = 2
+bytes = 3
+time = false
+coding = "unsigned"
+kind = "counter"
+
+[[object]]
+group = 22
+variation = 1
+bytes = 5
+time = false
+coding = "unsigned"
+kind = "counter"
+
+[[object]]
+group = 22
+variation = 2
+bytes = 3
+time = false
+coding = "unsigned"
+kind = "counter"
+
+[[object]]
+group = 22
+variation = 5
+bytes = 11
+time = true
+coding = "unsigned"
+kind = "counter"
+
+[[object]]
+group = 22
+variation = 6
+bytes = 9
+time = true
+coding = "unsigned"
+kind = "counter"
+
+[[object]]
+group = 30
+variation = 1
+bytes = 5
+time = false
+coding = "signed"
+kind = "analog"
+
+[[object]]
+group = 30
+variation = 2
+bytes = 3
+time = false
+coding = "signed"
+kind = "analog"
+
+[[object]]
+group = 30
+variation = 5
+bytes = 5
+time = false
+coding = "float32"
+kind = "analog"
+
+[[object]]
+group = 30
+variation = 6
+bytes = 9
+time = false
+coding = "float64"
+kind = "analog"
+
+[[object]]
+group = 32
+variation = 1
+bytes = 5
+time = false
+coding = "signed"
+kind = "analog"
+
+[[object]]
+group = 32
+variation = 2
+bytes = 3
+time = false
+coding = "signed"
+kind = "analog"
+
+[[object]]
+group = 32
+variation = 3
+bytes = 11
+time = true
+coding = "signed"
+kind = "analog"
+
+[[object]]
+group = 32
+variation = 4
+bytes = 9
+time = true
+coding = "signed"
+kind = "analog"
+
+[[object]]
+group = 32
+variation = 5
+bytes = 5
+time = false
+coding = "float32"
+kind = "analog"
+
+[[object]]
+group = 32
+variation = 6
+bytes = 9
+time = false
+coding = "float64"
+kind = "analog"
+
+[[object]]
+group = 32
+variation = 7
+bytes = 11
+time = true
+coding = "float32"
+kind = "analog"
+
+[[object]]
+group = 32
+variation = 8
+bytes = 15
+time = true
+coding = "float64"
+kind = "analog"

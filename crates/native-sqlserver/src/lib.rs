@@ -2,10 +2,13 @@
 use async_trait::async_trait;
 use kyubi_core::{connection_setup::SetupDraft, credentials::CredentialValues};
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, Row, credential, failure};
+use kyubi_sql_sink::{Connect, Database, credential, failure};
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 /// Reviewed package metadata.
-pub static DOCUMENTS: kyubi_sql_sink::Documents = kyubi_sql_sink::Documents {
+pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
+    sql: Some(include_str!(
+        "../../../connectors/native-sqlserver/sql.toml"
+    )),
     setup: include_str!("../../../connectors/native-sqlserver/setup.toml"),
     delivery: include_str!("../../../connectors/native-sqlserver/delivery.toml"),
     versions: include_str!("../../../connectors/native-sqlserver/versions.toml"),
@@ -23,11 +26,30 @@ pub fn manifest(
 /// One authenticated TDS connection.
 pub struct Sqlserver {
     client: tiberius::Client<Compat<tokio::net::TcpStream>>,
-    table: String,
 }
 #[async_trait]
 impl Connect for Sqlserver {
     async fn connect(s: &SetupDraft, c: &CredentialValues) -> Result<(Self, String), Error> {
+        let plan: kyubi_sql_sink::profile::SqlPlan = DOCUMENTS
+            .sql_plan()
+            .map_err(failure)?
+            .ok_or(Error::Protocol)?;
+        Self::open_session(s, c, &plan.version_query).await
+    }
+    async fn connect_profile(
+        s: &SetupDraft,
+        c: &CredentialValues,
+        plan: &kyubi_sql_sink::profile::SqlPlan,
+    ) -> Result<(Self, String), Error> {
+        Self::open_session(s, c, &plan.version_query).await
+    }
+}
+impl Sqlserver {
+    async fn open_session(
+        s: &SetupDraft,
+        c: &CredentialValues,
+        query: &str,
+    ) -> Result<(Self, String), Error> {
         let mut config = tiberius::Config::new();
         config.host(&s.values["host"]);
         config.port(s.values["port"].parse().map_err(failure)?);
@@ -49,7 +71,7 @@ impl Connect for Sqlserver {
             .await
             .map_err(failure)?;
         let row = client
-            .simple_query("SELECT CAST(SERVERPROPERTY('ProductVersion') AS VARCHAR(128))")
+            .simple_query(query)
             .await
             .map_err(failure)?
             .into_row()
@@ -57,13 +79,7 @@ impl Connect for Sqlserver {
             .map_err(failure)?
             .ok_or(Error::Protocol)?;
         let version = row.get::<&str, _>(0).ok_or(Error::Protocol)?.to_owned();
-        Ok((
-            Self {
-                client,
-                table: kyubi_sql_sink::table(&s.values["table"])?.into(),
-            },
-            version,
-        ))
+        Ok((Self { client }, version))
     }
 }
 impl Sqlserver {
@@ -80,44 +96,19 @@ impl Sqlserver {
 }
 #[async_trait]
 impl Database for Sqlserver {
-    async fn prepare(&mut self) -> Result<(), Error> {
-        self.execute(format!("IF OBJECT_ID(N'{}', N'U') IS NULL CREATE TABLE {} (log_id VARCHAR(128) COLLATE Latin1_General_100_BIN2 NOT NULL, position VARCHAR(20) COLLATE Latin1_General_100_BIN2 NOT NULL, evidence VARCHAR(MAX) COLLATE Latin1_General_100_BIN2 NOT NULL, PRIMARY KEY(log_id,position))",self.table,self.table)).await?;
-        let table = format!("{}_readings", self.table);
-        kyubi_sql_sink::table(&table)?;
-        self.execute(format!("IF OBJECT_ID(N'{}', N'U') IS NULL CREATE TABLE {} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, kind INT NOT NULL, source_time_ms BIGINT NULL, observed_time_ms BIGINT NULL, device NVARCHAR(256) NULL, point NVARCHAR(MAX) NULL, value_type VARCHAR(64) NULL, value_i64 BIGINT NULL, value_u64 DECIMAL(20,0) NULL, value_f64 FLOAT NULL, value_bool INT NULL, value_text NVARCHAR(MAX) NULL, quality INT NULL, native_status BIGINT NULL, PRIMARY KEY(log_id,position))",table,table)).await
+    async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+        self.execute(sql.into()).await
     }
-    async fn begin(&mut self) -> Result<(), Error> {
-        self.execute("SET XACT_ABORT ON; BEGIN TRANSACTION".into())
-            .await
-    }
-    async fn put(&mut self, r: &Row) -> Result<(), Error> {
-        self.execute(format!("IF NOT EXISTS (SELECT 1 FROM {} WITH (UPDLOCK,HOLDLOCK) WHERE log_id='{}' AND position='{}') INSERT INTO {} (log_id,position,evidence) VALUES ('{}','{}','{}')",self.table,r.log,r.position,self.table,r.log,r.position,r.evidence)).await?;
+    async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
         let row = self
             .client
-            .simple_query(format!(
-                "SELECT evidence FROM {} WHERE log_id='{}' AND position='{}'",
-                self.table, r.log, r.position
-            ))
+            .simple_query(sql)
             .await
             .map_err(failure)?
             .into_row()
             .await
-            .map_err(failure)?
-            .ok_or(Error::Protocol)?;
-        if row.get::<&str, _>(0) != Some(r.evidence.as_str()) {
-            return Err(Error::Protocol);
-        }
-        let table = format!("{}_readings", self.table);
-        self.execute(format!("IF NOT EXISTS (SELECT 1 FROM {} WITH (UPDLOCK,HOLDLOCK) WHERE log_id='{}' AND position='{}') INSERT INTO {} (log_id,position,{}) VALUES ('{}','{}',{})",table,r.log,r.position,table,kyubi_sql_sink::readable::COLUMNS,r.log,r.position,r.readable.sql_values_prefixed("N"))).await?;
-        Ok(())
-    }
-    async fn commit(&mut self) -> Result<(), Error> {
-        self.execute("COMMIT TRANSACTION".into()).await
-    }
-    async fn rollback(&mut self) {
-        let _ = self
-            .execute("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION".into())
-            .await;
+            .map_err(failure)?;
+        Ok(row.and_then(|r| r.get::<&str, _>(0).map(str::to_owned)))
     }
 }
 

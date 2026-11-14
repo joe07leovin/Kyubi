@@ -1,0 +1,17 @@
+{"version":1,"fields":[
+ {"from":"/__metadata","to":"/odata/metadata","required":false,"kind":"object"},
+ {"from":"/Equipment","to":"/id","required":true,"kind":"string","pattern":"^.{1,18}$"},
+ {"from":"/ValidityEndDate","to":"/valid_to","required":true,"kind":"string","pattern":"^/Date\\(-?[0-9]+([+-][0-9]{4})?\\)/$"},
+ {"from":"/EquipmentName","to":"/label","required":true,"kind":"string","pattern":"^.{1,40}$"},
+ {"from":"/EquipmentCategory","to":"/category","required":false,"kind":"string","pattern":"^.{1}$"},
+ {"from":"/TechnicalObjectType","to":"/technical_object_type","required":false,"kind":"string","pattern":"^.{1,10}$"},
+ {"from":"/MaintenancePlant","to":"/maintenance_plant","required":false,"kind":"string","pattern":"^.{1,4}$"},
+ {"from":"/FunctionalLocationLabelName","to":"/functional_location","required":false,"kind":"string","pattern":"^.{1,40}$"},
+ {"from":"/SuperordinateEquipment","to":"/parent_equipment","required":false,"kind":"string","pattern":"^.{1,18}$"},
+ {"from":"/Material","to":"/material","required":false,"kind":"string","pattern":"^.{1,18}$"},
+ {"from":"/SerialNumber","to":"/serial_number","required":false,"kind":"string","pattern":"^.{1,18}$"},
+ {"from":"/AssetManufacturerName","to":"/manufacturer","required":false,"kind":"string","pattern":"^.{1,30}$"},
+ {"from":"/GrossWeight","to":"/weight/value","required":false,"kind":"string","pattern":"^-?[0-9]+([.][0-9]+)?$"},
+ {"from":"/GrossWeightUnit","to":"/weight/unit","required":false,"kind":"string","pattern":"^.{1,3}$"},
+ {"from":"/LastChangeDateTime","to":"/last_change_utc","required":false,"kind":"string","pattern":"^/Date\\(-?[0-9]+([+-][0-9]{4})?\\)/$"}
+]}

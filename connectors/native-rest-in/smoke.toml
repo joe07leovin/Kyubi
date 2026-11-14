@@ -2,9 +2,9 @@
 id = "native-rest-in"
 policy = { interval_ms = 100 }
 artifact = "{root}/target/debug/native-http-json{suffix}"
-manifest_command = ["{root}/target/debug/native-http-json{suffix}", "--package-manifest", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
+package_command = ["{root}/target/debug/native-http-json{suffix}", "--signals", "--profile", "{root}/connectors/native-rest-in/profile.toml", "--package", "{package}", "{artifact_name}", "{artifact_hash}", "{artifact_bytes}"]
 build_commands = [["cargo", "build", "--locked", "-p", "kyubi-bin", "-p", "native-http-json"]]
-simulator_command = ["{root}/target/debug/native-http-json{suffix}", "--simulate", "127.0.0.1:{port}"]
+simulator_command = ["{root}/target/debug/native-http-json{suffix}", "--signals", "--simulate", "127.0.0.1:{port}"]
 ready_line = 'READY (?P<endpoint>[^\r\n]+)'
 settings = {"endpoint" = "http://{endpoint}/", "resource" = "snapshot", "paths" = "[\"/value\"]", "timestamp" = "/time_ms", "allow_loopback_http" = "true"}
 channels = [{ protocol = { namespace = "rest-json" }, address = "/value", encoding = "json" }]

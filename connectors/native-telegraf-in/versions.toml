@@ -1,0 +1,2 @@
+# HTTP producers do not negotiate or announce a release. No release is guessed from User-Agent.
+speaks = []

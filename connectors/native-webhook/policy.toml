@@ -4,3 +4,4 @@ frame_bytes = 8388608
 timeout_ms = 5000
 fixture_version = "1"
 unsupported_version = "0.1"
+profile_bytes = 65536

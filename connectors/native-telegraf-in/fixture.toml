@@ -1,0 +1,13 @@
+path = "/api/v2/write?org=fixture&bucket=fixture&precision=ns"
+content_type = "text/plain"
+producer_body = "cpu,host=fixture temperature={number}i {time_ns}"
+valid_batch = "cpu,host=fixture temperature=21i 1700000000001000000\ncpu,host=fixture temperature=22i 1700000000002000000\n"
+partial_batch = "cpu,host=fixture temperature=23i 1700000000003000000\nbroken input\n"
+accepted = 2
+partial_accepted = 1
+time_base_ms = 1700000000000
+producer_timeout_ms = 12000
+producer_interval_ms = 100
+response_bytes = 65536
+auth_scheme = "Token"
+alternate_path = "/write?db=fixture&rp=autogen&consistency=any&precision=ns"

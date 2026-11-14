@@ -1,5 +1,6 @@
 """Exercise actual source binaries through the existing private protocol and owned simulators."""
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -26,7 +27,8 @@ class Session:
         self.id = 0
         self.version = 4 if manifest['contract'] == 'source-v4' else 3
         environment = dict(fixture_environment, KYUBI_ADAPTER_DATA_DIRECTORY=str(directory))
-        self.child = subprocess.Popen([str(binary), '--request-bytes', str(POLICY['request_bytes']), '--reply-bytes', str(POLICY['response_bytes']), '--json-depth', str(POLICY['json_depth'])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
+        arguments=expand(manifest['entry']['arguments'],dict(request_bytes=str(POLICY['request_bytes']),response_bytes=str(POLICY['response_bytes']),json_depth=str(POLICY['json_depth'])))
+        self.child = subprocess.Popen([str(binary), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
         self.exchange(dict(kind='describe'))
         private = {}
         if self.version == 4:
@@ -95,7 +97,21 @@ def run(case_file, case_id=None, binary=None, endpoint=None):
             if 'port' in case.get('settings', {}):
                 variables['port'] = endpoint.rsplit(':', 1)[1]
             binary = Path(binary or expand(case['artifact'], variables)).resolve()
-            manifest = tomllib.loads(subprocess.run([str(binary), '--package-manifest', binary.name, '0'*64, str(binary.stat().st_size)], capture_output=True, text=True, check=True).stdout)
+            artifact=binary.read_bytes()
+            variables.update(artifact_name=binary.name,artifact_hash=hashlib.sha256(artifact).hexdigest(),artifact_bytes=str(len(artifact)),package=str(work/'package'))
+            if 'package_command' in case:
+                subprocess.run(expand(case['package_command'],variables),check=True,env=fixture_environment)
+                package=Path(variables['package'])
+                manifest=tomllib.loads((package/'adapter.toml').read_text())
+                binary=package/binary.name
+                pins={}
+                for key,path in manifest.get('data',{}).items():
+                    source=package/path;data=source.read_bytes()
+                    pins[key]=dict(path=str(source),sha256=hashlib.sha256(data).hexdigest(),bytes=len(data))
+                fixture_environment['KYUBI_PACKAGE_DATA_V1']=json.dumps(pins)
+            else:
+                invocation=expand(case.get('manifest_command',[str(binary),'--package-manifest',binary.name,variables['artifact_hash'],variables['artifact_bytes']]),variables)
+                manifest=tomllib.loads(subprocess.run(invocation,capture_output=True,text=True,check=True,env=fixture_environment).stdout)
             values = {f['id']: f.get('default', '') for f in manifest['setup']['fields']}
             values.update(expand(case['settings'], variables))
             settings = dict(adapter=manifest['setup']['id'], values=values)

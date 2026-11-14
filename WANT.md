@@ -99,6 +99,28 @@ reading the value back.
   or altered one is refused with its cause. No vendor is named in the CLI or terminal screens
   (a business package declares its own labels and entry points); the guard covers every shared
   crate and fails on a vendor or layout name. A replacement's hash is still written by hand
+- Pushed in over HTTP (merged 2026-11-13): Kyubi listens for what an existing Telegraf already
+  sends (Influx line protocol, plain or gzip, on both write paths; proven against a real
+  Telegraf in Docker) and for systems that can only post JSON (field names by setup data). A
+  sender that goes quiet is logged as one outage; an unparseable line is refused with its
+  cause and the rest kept; may repeat after a crash, never skips (until 2a3a3d)
+- Business systems as profiles (merged 2026-11-13): one generic reader for systems that
+  answer JSON over HTTP, with openMAINT, Tulip, SAP (equipment, orders, costs), IBM Maximo and
+  a plain REST profile as folders of data, each passing the shared business suite against a
+  simulator built from public documentation; a SAP version its vendor is retiring is shown as
+  such. Read-only. Not proven on a real system. eMaint is described but cannot read yet (it
+  needs a read that carries a body in the shared transport)
+- Database layouts as data, and two more databases (merged 2026-11-13): the readable row's
+  table and column names are a layout file a site can replace (its own names, fewer columns,
+  a timestamp column), refused with its cause when it drops the evidence reference; the same
+  file names the webhook's JSON fields and InfluxDB's fields and tags. TimescaleDB and
+  MariaDB are profiles (data only) over the PostgreSQL and MySQL destinations, each proven
+  against its real server in Docker. QuestDB and ClickHouse are built but fail against their
+  real servers and are not on main yet
+- Four more plant protocols in (merged 2026-11-13): BACnet/IP, DNP3, Mitsubishi MC and
+  MTConnect as installed read-only packages, device families and protocol facts as data,
+  each passing the shared suite and the smoke run against its in-repo simulator. Not proven
+  on real devices. SNMP is built but not on main yet
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
@@ -396,6 +418,17 @@ reading the value back.
     `kyubi status` shows per adapter its channels with last value, quality, time and rate, and
     per destination the acknowledged position, records still to send and last ack time; one
     metrics endpoint (Prometheus/OpenTelemetry) exports the same numbers. Read-only
+2a3c2. Certificates a person can follow (decided 2026-11-13; today a certificate can be
+    created, reviewed and trusted for OPC UA, and brokers take a CA file, but nothing warns
+    before one runs out). (1) Expiry is health: `status` shows for every source and
+    destination which certificates it uses and until when, and warns a stated number of days
+    ahead (policy, not a literal); an expired one stops that source with a plain cause and its
+    outage is logged like any other. (2) Waiting is a state, not an error: when the far
+    side's owner has not yet accepted Kyubi's certificate, `status` says so. (3) Renewal:
+    replace before expiry through the existing review, keep the old one until the new one is
+    accepted, undo in one step. (4) The same steps for business systems over HTTPS, declared
+    by the package (no protocol in shared code). Private keys are never shown or exported.
+    Connecting a company's own certificate authority comes later
 2a4. Ship the basics (see "Ships with" below): every row there installed by default and passing
     the shared conformance suite
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
@@ -466,7 +499,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
   EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
 - In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT · ERPNext · Odoo (item 3)
-- Out: MQTT JSON ✅ · Sparkplug B ✅ · PostgreSQL ✅ · MySQL ✅ · SQL Server ✅ · InfluxDB ✅ · webhook ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
+- Out: MQTT JSON ✅ · Sparkplug B ✅ · PostgreSQL ✅ · TimescaleDB ✅ · MySQL ✅ · MariaDB ✅ · SQL Server ✅ · InfluxDB ✅ · webhook ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
 - Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
   - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·
     IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider

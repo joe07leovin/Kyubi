@@ -1,10 +1,11 @@
-//! PostgreSQL sealed-row destination. TimescaleDB uses the same ordinary-table shape.
+//! PostgreSQL sealed-row destination with a data-defined SQL profile port.
 use async_trait::async_trait;
 use kyubi_core::{connection_setup::SetupDraft, credentials::CredentialValues};
 use kyubi_sink_process::Error;
-use kyubi_sql_sink::{Connect, Database, Row, credential, failure};
+use kyubi_sql_sink::{Connect, Database, credential, failure};
 /// Package documents, independent of the engine.
-pub static DOCUMENTS: kyubi_sql_sink::Documents = kyubi_sql_sink::Documents {
+pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
+    sql: Some(include_str!("../../../connectors/native-postgres/sql.toml")),
     setup: include_str!("../../../connectors/native-postgres/setup.toml"),
     delivery: include_str!("../../../connectors/native-postgres/delivery.toml"),
     versions: include_str!("../../../connectors/native-postgres/versions.toml"),
@@ -23,7 +24,6 @@ pub fn manifest(
 pub struct Postgres {
     client: tokio_postgres::Client,
     task: tokio::task::JoinHandle<()>,
-    table: String,
 }
 impl Drop for Postgres {
     fn drop(&mut self) {
@@ -32,21 +32,37 @@ impl Drop for Postgres {
 }
 #[async_trait]
 impl Connect for Postgres {
-    async fn connect(
-        settings: &SetupDraft,
-        credentials: &CredentialValues,
+    async fn connect(s: &SetupDraft, c: &CredentialValues) -> Result<(Self, String), Error> {
+        Self::open_session(s, c, None).await
+    }
+    async fn connect_profile(
+        s: &SetupDraft,
+        c: &CredentialValues,
+        plan: &kyubi_sql_sink::profile::SqlPlan,
+    ) -> Result<(Self, String), Error> {
+        if plan.http.is_some() {
+            return Err(Error::Protocol);
+        }
+        Self::open_session(s, c, Some(&plan.version_query)).await
+    }
+}
+impl Postgres {
+    async fn open_session(
+        s: &SetupDraft,
+        c: &CredentialValues,
+        query: Option<&str>,
     ) -> Result<(Self, String), Error> {
         let mut config = tokio_postgres::Config::new();
         config
-            .host(&settings.values["host"])
-            .port(settings.values["port"].parse().map_err(failure)?)
-            .dbname(&settings.values["database"])
-            .user(credential(credentials, "username")?)
-            .password(credential(credentials, "password")?);
+            .host(&s.values["host"])
+            .port(s.values["port"].parse().map_err(failure)?)
+            .dbname(&s.values["database"])
+            .user(credential(c, "username")?)
+            .password(credential(c, "password")?);
         config.connect_timeout(std::time::Duration::from_millis(
             DOCUMENTS.delivery().map_err(failure)?.ack_timeout_ms.get(),
         ));
-        let (client, task) = if settings.values["tls"] == "required" {
+        let (client, task) = if s.values["tls"] == "required" {
             config.ssl_mode(tokio_postgres::config::SslMode::Require);
             let tls = native_tls::TlsConnector::new().map_err(failure)?;
             let (client, connection) = config
@@ -73,7 +89,7 @@ impl Connect for Postgres {
             )
         };
         let row = client
-            .simple_query("SHOW server_version")
+            .simple_query(query.unwrap_or("SHOW server_version"))
             .await
             .map_err(failure)?;
         let version = row
@@ -86,60 +102,33 @@ impl Connect for Postgres {
                 }
             })
             .ok_or(Error::Protocol)?
-            .split_whitespace()
-            .next()
-            .ok_or(Error::Protocol)?
             .to_owned();
-        Ok((
-            Self {
-                client,
-                task,
-                table: kyubi_sql_sink::table(&settings.values["table"])?.into(),
-            },
-            version,
-        ))
+        let version = if query.is_some() {
+            version
+        } else {
+            version
+                .split_whitespace()
+                .next()
+                .ok_or(Error::Protocol)?
+                .to_owned()
+        };
+        Ok((Self { client, task }, version))
     }
 }
 #[async_trait]
 impl Database for Postgres {
-    async fn prepare(&mut self) -> Result<(), Error> {
-        self.client.batch_execute(&format!("CREATE TABLE IF NOT EXISTS {} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))",self.table)).await.map_err(failure)?;
-        let table = format!("{}_readings", self.table);
-        kyubi_sql_sink::table(&table)?;
-        self.client.batch_execute(&format!("CREATE TABLE IF NOT EXISTS {} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, kind INT NOT NULL, source_time_ms BIGINT NULL, observed_time_ms BIGINT NULL, device VARCHAR(256) NULL, point VARCHAR(4096) NULL, value_type VARCHAR(64) NULL, value_i64 BIGINT NULL, value_u64 DECIMAL(20,0) NULL, value_f64 DOUBLE PRECISION NULL, value_bool INT NULL, value_text TEXT NULL, quality INT NULL, native_status BIGINT NULL, PRIMARY KEY(log_id,position))",table)).await.map_err(failure)
+    async fn statement(&mut self, sql: &str) -> Result<(), Error> {
+        self.client.batch_execute(sql).await.map_err(failure)
     }
-    async fn begin(&mut self) -> Result<(), Error> {
-        self.client.batch_execute("BEGIN").await.map_err(failure)
-    }
-    async fn put(&mut self, r: &Row) -> Result<(), Error> {
-        self.client.batch_execute(&format!("INSERT INTO {} (log_id,position,evidence) VALUES ('{}','{}','{}') ON CONFLICT (log_id,position) DO NOTHING",self.table,r.log,r.position,r.evidence)).await.map_err(failure)?;
-        let rows = self
-            .client
-            .simple_query(&format!(
-                "SELECT evidence FROM {} WHERE log_id='{}' AND position='{}'",
-                self.table, r.log, r.position
-            ))
-            .await
-            .map_err(failure)?;
-        let found = rows.iter().find_map(|r| {
+    async fn scalar(&mut self, sql: &str) -> Result<Option<String>, Error> {
+        let rows = self.client.simple_query(sql).await.map_err(failure)?;
+        Ok(rows.iter().find_map(|r| {
             if let tokio_postgres::SimpleQueryMessage::Row(r) = r {
-                r.get(0)
+                r.get(0).map(str::to_owned)
             } else {
                 None
             }
-        });
-        if found != Some(r.evidence.as_str()) {
-            return Err(Error::Protocol);
-        }
-        let table = format!("{}_readings", self.table);
-        self.client.batch_execute(&format!("INSERT INTO {} (log_id,position,{}) VALUES ('{}','{}',{}) ON CONFLICT (log_id,position) DO NOTHING",table,kyubi_sql_sink::readable::COLUMNS,r.log,r.position,r.readable.sql_values())).await.map_err(failure)?;
-        Ok(())
-    }
-    async fn commit(&mut self) -> Result<(), Error> {
-        self.client.batch_execute("COMMIT").await.map_err(failure)
-    }
-    async fn rollback(&mut self) {
-        let _ = self.client.batch_execute("ROLLBACK").await;
+        }))
     }
 }
 

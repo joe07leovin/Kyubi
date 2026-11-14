@@ -1,0 +1,6 @@
+{"version":1,"fields":[
+ {"from":"/id","to":"/id","required":true,"kind":"string"},
+ {"from":"/label","to":"/label","required":false,"kind":"string"},
+ {"from":"/description","to":"/description","required":false,"kind":"string"},
+ {"from":"/columns","to":"/columns","required":false,"kind":"array"}
+]}
