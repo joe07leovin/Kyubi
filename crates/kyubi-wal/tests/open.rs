@@ -412,6 +412,32 @@ fn a_cut_anywhere_in_the_last_batch_keeps_exactly_the_whole_frames() {
 }
 
 #[test]
+fn damage_followed_by_later_whole_frames_in_the_last_segment_is_not_a_torn_tail() {
+    let e = env();
+    e.build(&[3]);
+    let mut damaged = frames(&e.envelopes[3..4]);
+    let last = damaged.len() - 1;
+    damaged[last] ^= 1;
+    append_raw(&e.segment(1), &damaged);
+    // Two later batches, whole and chained, sealed after the damaged frame.
+    append_raw(&e.segment(1), &frames(&e.envelopes[4..5]));
+    append_raw(&e.segment(1), &frames(&e.envelopes[5..6]));
+    let err = open(e.config()).err().unwrap();
+    assert!(
+        matches!(
+            corruption(&err),
+            CorruptionKind::Frame(FormatError::CrcMismatch { .. })
+        ),
+        "{err:?}"
+    );
+    assert_one_critical_corruption(&e);
+    assert!(
+        e.modifying_ops().is_empty(),
+        "nothing is quarantined or cut"
+    );
+}
+
+#[test]
 fn damage_in_an_earlier_segment_is_fatal() {
     // A torn-looking end of a sealed segment.
     let e = env();

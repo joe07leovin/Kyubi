@@ -17,6 +17,9 @@ struct Native {
 }
 #[async_trait]
 impl Backend for Native {
+    fn context_capable(&self) -> bool {
+        self.package.as_ref().is_some_and(Backend::context_capable)
+    }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         self.package
             .as_ref()
@@ -204,5 +207,47 @@ mod tests {
             assert_eq!(native.peer_versions(), expected);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod context_capability_tests {
+    use super::*;
+    #[test]
+    fn executable_forwards_its_open_packages_declared_context_capability() {
+        for format in [Format::Json, Format::Sparkplug] {
+            let directory = tempfile::tempdir().unwrap();
+            let mut native = Native {
+                format,
+                package: None,
+                directory: directory.path().into(),
+            };
+            assert!(!native.context_capable());
+            native.package = Some(Package::new(
+                format,
+                package::policy().unwrap(),
+                native.directory.clone(),
+                None,
+            ));
+            assert!(native.context_capable());
+            let manifest =
+                package::manifest(format, "fixture.exe".into(), "0".repeat(64), 1).unwrap();
+            assert!(
+                manifest
+                    .sink
+                    .unwrap()
+                    .capabilities
+                    .contains(&kyubi_core::adapter_sink::Capability::Context)
+            );
+            let mut peers = native.peer_versions();
+            if native.context_capable() {
+                peers.push(kyubi_core::adapter_versions::PeerVersion {
+                    label: kyubi_core::context_rows::LABEL.into(),
+                    version: Some(kyubi_core::context_rows::VERSION.into()),
+                });
+            }
+            manifest.compatibility.check_peer(&peers).unwrap();
+        }
     }
 }

@@ -1,0 +1,168 @@
+{
+ "note": "Every request and mapped field of the Maximo profile, from IBM's public Maximo REST API Guide IBM Maximo REST API Guide, https://ibm-maximo-dev.github.io/maximo-restapi-documentation/ (read from its published gh-pages branch, commit e6ddeac5, page footer 'Last updated August 7, 2026'). ibm.com/docs was refused by the build sandbox network, so nothing here comes from it. Not proven on a real system.",
+ "sources": {
+  "overview": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/overview/overview/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "selecting": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/query/selecting/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "filtering": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/query/filtering/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "sort_and_paging": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/query/sort_and_paging/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "auth": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/authentication/auth/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "apikey": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/authentication/apikey/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "create_and_update": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/crud/create_and_update/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "sync": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/crud/sync/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "export": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/file/export/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "attachment": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/attachment/attachment/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  },
+  "savedquery": {
+   "url": "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/query/savedquery/",
+   "used_for": "Page of the IBM Maximo REST API Guide (gh-pages commit e6ddeac5, page footer 'Last updated August 7, 2026')."
+  }
+ },
+ "requests": {
+  "settings.json": {
+   "sources": [
+    "selecting",
+    "overview",
+    "sort_and_paging"
+   ],
+   "documented": "GET {context}/oslc/os/mxapiasset (the MXAPIASSET object structure, a collection URI) with lean=1 (JSON with no namespaces), oslc.select (attributes to fetch; href, _rowstamp and status_description come along), oslc.orderBy (+/- prefixed attributes; 'there is no default sort order', so paging needs one) and oslc.pageSize (records per page). Records under member; responseInfo.pagenum is the current page; responseInfo.nextPage is present only when another page exists, and its link carries pageno=N."
+  },
+  "real-settings.json": {
+   "sources": [
+    "selecting",
+    "apikey",
+    "auth",
+    "filtering"
+   ],
+   "documented": "As settings.json, plus the apikey request header (recommended over the query parameter 'for security reasons'; the key acts as its Maximo user). MAS Manage supports API keys and SAML only. A /api route maps to the same servlet for API-key calls when the app server protects /oslc; oslc.where is an optional filter."
+  }
+ },
+ "mappings": {
+  "mapping.json": {
+   "/href": {
+    "sources": [
+     "selecting",
+     "create_and_update",
+     "apikey"
+    ],
+    "documented": "Each member has an href that links to that record's details; the URI points to a member asset in the collection. Without x-public-uri the links use the /oslc context.",
+    "format": "Absolute URL ending /oslc/os/mxapiasset/{rest id}, as in every example; the rest id is opaque (generated from primary-key values, not the record's unique id)."
+   },
+   "/_rowstamp": {
+    "sources": [
+     "selecting"
+    ],
+    "documented": "Present for every object in the object structure; used for handling dirty updates.",
+    "format": "JSON string of digits in every example (\"36654\"); the guide does not state a format."
+   },
+   "/assetnum": {
+    "sources": [
+     "selecting",
+     "sync"
+    ],
+    "documented": "MXAPIASSET attribute selected in the guide's examples; with siteid it is posted to identify a record by primary keys (Sync). Its business meaning is not defined in prose, so it is mapped under /key only.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/siteid": {
+    "sources": [
+     "sync",
+     "export"
+    ],
+    "documented": "MXAPIASSET attribute; posted with assetnum to identify a record by primary keys (Sync); selected in the export example.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/description": {
+    "sources": [
+     "selecting"
+    ],
+    "documented": "MXAPIASSET attribute selected in the guide's oslc.select example. Meaning beyond its name is not defined; kept under its own name.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/location": {
+    "sources": [
+     "selecting"
+    ],
+    "documented": "Asset attribute named location (distinct from the 1:1 relation of the same name). If the location relation is also selected the attribute is renamed $alias_this_attr$location; this package does not select the relation.",
+    "format": "Not documented; no pattern applied."
+   },
+   "/status": {
+    "sources": [
+     "selecting"
+    ],
+    "documented": "Domain-bound asset attribute; values shown are external values such as \"NOT READY\".",
+    "format": "Not documented; no pattern applied."
+   },
+   "/status_description": {
+    "sources": [
+     "selecting"
+    ],
+    "documented": "Added by the server with status: the synonymdomain description of the status value in the user's profile language.",
+    "format": "Language dependent; no pattern applied."
+   },
+   "/changedate": {
+    "sources": [
+     "attachment",
+     "savedquery",
+     "filtering"
+    ],
+    "documented": "Returned by GET of an MXAPIASSET record; used as the timeline attribute of an MXAPIASSET query template. The guide does not define what change it records; kept under its own name.",
+    "format": "ISO date with UTC offset, e.g. 1999-03-31T16:53:00-05:00; the query language uses ISO dates."
+   }
+  }
+ },
+ "left_unmapped": {
+  "mapping.json": [
+   {
+    "from": "/*_collectionref",
+    "why": "Documented as links to child collections of the object structure, but which children appear depends on the object structure's configuration; kept raw and shown as unmapped.",
+    "urls": [
+     "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/query/selecting/"
+    ]
+   },
+   {
+    "from": "/_imagelibref",
+    "why": "Documented as the image document URI when an image is associated; not record data.",
+    "urls": [
+     "https://ibm-maximo-dev.github.io/maximo-restapi-documentation/query/selecting/"
+    ]
+   },
+   {
+    "from": "any other field",
+    "why": "Not requested by oslc.select; if a server sends it, it is kept raw and shown as unmapped. Never guessed.",
+    "urls": []
+   }
+  ]
+ },
+ "not_built": {
+  "work_orders": "MXAPIWODETAIL is named in the guide, but no response example of that collection is given, so no fields could be cited.",
+  "stable_paging": "stablepaging=1 expires pages and cannot resume after a restart, so it is not used."
+ }
+}

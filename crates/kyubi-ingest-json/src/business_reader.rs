@@ -66,7 +66,7 @@ pub fn collect(
                     .await
                     .map_err(|_| TraversalError::Source)?;
                 let response = transport
-                    .get(&plan)
+                    .read(&plan)
                     .await
                     .map_err(|_| TraversalError::Source)?;
                 response

@@ -59,6 +59,23 @@ fn fixture_with_admission(
     })).unwrap();
     package.manifest.performance =
         Some(serde_json::from_str(include_str!("../../../testdata/source-rating.json")).unwrap());
+    if mode.starts_with("position-") || mode == "capabilities-events-position" {
+        package
+            .manifest
+            .capabilities
+            .push(kyubi_core::adapter::ReadCapability::SealedThrough);
+        package.manifest.position_bytes = NonZeroUsize::new(8);
+        package
+            .manifest
+            .compatibility
+            .speaks
+            .push(kyubi_core::adapter_versions::VersionRule {
+                label: kyubi_core::adapter_source::POSITION_LABEL.into(),
+                accepted: vec![kyubi_core::adapter_source::POSITION_VERSION.into()],
+                minimum: None,
+                maximum: None,
+            });
+    }
     if mode.starts_with("capabilities-events") {
         package
             .manifest
@@ -190,6 +207,7 @@ fn source_context() -> kyubi_core::adapter_capabilities::SourceContext {
         fn link(&self, _: kyubi_core::operations::LinkState) {}
     }
     kyubi_core::adapter_capabilities::SourceContext {
+        position: None,
         lifecycle: None,
         run: kyubi_core::RunId::new(7),
         last_seen: BTreeMap::new(),
@@ -593,6 +611,7 @@ async fn capability_history_stall_does_not_serialize_the_live_session() {
         &factory,
         &definition,
         SourceContext {
+            position: None,
             lifecycle: None,
             run: RunId::new(7),
             last_seen: BTreeMap::new(),
@@ -1376,4 +1395,98 @@ async fn partial_recovery_restores_status_and_the_next_outage_keeps_the_missing_
     while events.next().await.is_some() {}
     drop(events);
     reaped(&pool).await;
+}
+
+#[tokio::test]
+async fn oversized_position_is_refused_with_its_cause() {
+    let (host, _pool) = fixture("position-oversized").expect("supported Python must be configured");
+    let mut session = host.start().await.unwrap();
+    session
+        .open(
+            DeviceId::new("fixture").unwrap(),
+            settings(),
+            vec![selected()],
+        )
+        .await
+        .unwrap();
+    let error = session.read_events().await.err().unwrap().to_string();
+    assert!(error.contains("exceeds declared byte budget"), "{error}");
+}
+#[tokio::test]
+async fn malformed_position_is_refused_with_its_cause() {
+    for mode in ["position-empty", "position-control"] {
+        let (host, _pool) = fixture(mode).expect("supported Python must be configured");
+        let mut session = host.start().await.unwrap();
+        session
+            .open(
+                DeviceId::new("fixture").unwrap(),
+                settings(),
+                vec![selected()],
+            )
+            .await
+            .unwrap();
+        let error = session.read_events().await.err().unwrap().to_string();
+        assert!(
+            error.contains("empty") || error.contains("control characters"),
+            "{error}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn positioned_subscription_confirms_before_stop_and_after_final_drain_before_close() {
+    let (host, _pool) =
+        fixture("capabilities-events-position").expect("supported Python must be configured");
+    let mut session = host.start().await.unwrap();
+    session
+        .open(
+            DeviceId::new("fixture").unwrap(),
+            settings(),
+            vec![selected()],
+        )
+        .await
+        .unwrap();
+    let batch = session.read_events().await.unwrap();
+    let token = batch.position.unwrap();
+    assert!(session.stop_intake().await.is_err());
+    assert!(session.read_events().await.is_err());
+    session.sealed_through(token.clone()).await.unwrap();
+    assert!(session.sealed_through(token).await.is_err());
+    session.stop_intake().await.unwrap();
+    let batch = session.read_events().await.unwrap();
+    assert!(batch.finished);
+    assert!(session.close().await.is_err());
+    session
+        .sealed_through(batch.position.unwrap())
+        .await
+        .unwrap();
+    session.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn malformed_position_is_terminal_in_the_normal_source_path() {
+    use futures_util::StreamExt;
+    use kyubi_core::adapter_capabilities::SourceFactory;
+    let factory =
+        capability_factory("position-empty").expect("supported Python must be configured");
+    let definition = capability_definition();
+    let mut source = factory.source(&definition, source_context()).unwrap();
+    source.connect().await.unwrap();
+    let mut events = source.run(Box::pin(std::future::pending()));
+    loop {
+        if let Err(error) = events.next().await.unwrap() {
+            assert!(
+                error.is_terminal(),
+                "Malformed tokens must need correction, not reconnect: {error}"
+            );
+            assert!(
+                std::error::Error::source(&error)
+                    .unwrap()
+                    .to_string()
+                    .contains("empty"),
+                "{error}"
+            );
+            break;
+        }
+    }
 }

@@ -1,4 +1,6 @@
 //! Serial HTTP POST destination; receivers must durably deduplicate Idempotency-Key.
+/// SQL-over-HTTP row format available to data profiles.
+pub mod http_sql;
 use async_trait::async_trait;
 use kyubi_core::{
     Envelope, LogId, SeqId, adapter_sink::MappingRow, connection_setup::SetupDraft,
@@ -7,7 +9,8 @@ use kyubi_core::{
 use kyubi_sink_process::{Error, server::Backend};
 use kyubi_sql_sink::{credential, failure};
 /// Reviewed package documents.
-pub static DOCUMENTS: kyubi_sql_sink::Documents = kyubi_sql_sink::Documents {
+pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
+    sql: None,
     setup: include_str!("../../../connectors/native-webhook/setup.toml"),
     delivery: include_str!("../../../connectors/native-webhook/delivery.toml"),
     versions: include_str!("../../../connectors/native-webhook/versions.toml"),
@@ -20,7 +23,9 @@ pub fn manifest(
     hash: String,
     bytes: u64,
 ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
-    DOCUMENTS.manifest(path, hash, bytes)
+    let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
+    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    Ok(manifest)
 }
 /// Shared HTTP family mechanics, also used by other HTTP destinations.
 pub use kyubi_http_sink::{client, confirmed, endpoint};
@@ -31,9 +36,13 @@ pub struct Native {
     url: Option<reqwest::Url>,
     log: Option<LogId>,
     credentials: CredentialValues,
+    layout: Option<kyubi_sql_sink::layout::Layout>,
 }
 #[async_trait]
 impl Backend for Native {
+    fn context_capable(&self) -> bool {
+        true
+    }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         DOCUMENTS
             .compatibility()
@@ -43,6 +52,7 @@ impl Backend for Native {
     async fn validate(&mut self, s: SetupDraft) -> Result<(), Error> {
         DOCUMENTS.validate(&s)?;
         endpoint(&s.values["endpoint"])?;
+        kyubi_sql_sink::layout::Layout::selected(&s)?;
         Ok(())
     }
     async fn open(
@@ -53,6 +63,7 @@ impl Backend for Native {
         credentials: CredentialValues,
     ) -> Result<(), Error> {
         self.validate(s.clone()).await?;
+        self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
         credential(&credentials, "token")?;
         self.url = Some(endpoint(&s.values["endpoint"])?);
         self.client = Some(client(&DOCUMENTS.delivery().map_err(failure)?)?);
@@ -65,7 +76,13 @@ impl Backend for Native {
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         for envelope in envelopes {
             let key = format!("{}:{}", log.genesis(), envelope.id().get());
-            let body = serde_json::json!({"log":log.to_string(),"sequence":envelope.id().get(),"log_id":log.genesis().to_string(),"position":envelope.id().get().to_string(),"readable":kyubi_sql_sink::Readable::from_envelope(&envelope),"evidence":kyubi_sql_sink::hex(&envelope.to_bytes())});
+            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope);
+            let body = self.layout.as_ref().ok_or(Error::Protocol)?.object(
+                &row,
+                &log.to_string(),
+                true,
+            )?;
+
             confirmed(
                 self.client
                     .as_ref()

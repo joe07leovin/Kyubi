@@ -310,10 +310,20 @@ fn value_json(
         }
         _ => "null".to_owned(),
     };
+    let point = layout
+        .point_identity_key()
+        .map(|key| {
+            format!(
+                ",{}:{}",
+                quote(key),
+                quote(&reading.channel.id().to_string())
+            )
+        })
+        .unwrap_or_default();
     format!(
         "{{{key_schema_version}:{SCHEMA_VERSION},{key_value}:{value}{encoding},{key_quality}:{quality},\
          {key_status}:{status},{key_source_time}:{time},{key_source_time_present}:{present},\
-         {identity},{key_source}:{source},{key_gap}:null,{key_recovery}:{recovery}}}",
+         {identity},{key_source}:{source},{key_gap}:null,{key_recovery}:{recovery}{point}}}",
         value = decoded.json,
         quality = quote(layout.quality.word(quality)),
         time = iso8601(time).map_or_else(|| "null".to_owned(), |t| quote(&t)),

@@ -1,0 +1,31 @@
+version_query = "SELECT CAST(SERVERPROPERTY('ProductVersion') AS VARCHAR(128))"
+context_prepare = "IF OBJECT_ID(N'{context_table}', N'U') IS NULL CREATE TABLE {context_table} ({context_definitions}, PRIMARY KEY({context_keys}))"
+prepare = ["IF OBJECT_ID(N'{table}', N'U') IS NULL CREATE TABLE {table} (log_id VARCHAR(128) COLLATE Latin1_General_100_BIN2 NOT NULL, position VARCHAR(20) COLLATE Latin1_General_100_BIN2 NOT NULL, evidence VARCHAR(MAX) COLLATE Latin1_General_100_BIN2 NOT NULL, PRIMARY KEY(log_id,position))", "IF OBJECT_ID(N'{readings}', N'U') IS NULL CREATE TABLE {readings} ({definitions}, PRIMARY KEY({keys}))"]
+put = ["IF NOT EXISTS (SELECT 1 FROM {table} WITH (UPDLOCK,HOLDLOCK) WHERE log_id='{log}' AND position='{position}') INSERT INTO {table} (log_id,position,evidence) VALUES ('{log}','{position}','{evidence}')", "IF NOT EXISTS (SELECT 1 FROM {readings} WITH (UPDLOCK,HOLDLOCK) WHERE {identity_log}='{log}' AND {identity_position}='{position}') INSERT INTO {readings} ({columns}) VALUES ({values})"]
+begin = "SET XACT_ABORT ON; BEGIN TRANSACTION"
+commit = "COMMIT TRANSACTION"
+rollback = "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION"
+verify_before = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}'"
+verify_after = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}'"
+true_literal = "1"
+false_literal = "0"
+replay = "exact"
+text_types = ["identity_log", "position"]
+string_prefix = "N"
+
+[types]
+identity_log = "VARCHAR(128) NOT NULL"
+position = "VARCHAR(20) NOT NULL"
+record_kind = "INT NOT NULL"
+code = "INT"
+clock = "BIGINT"
+short_text = "NVARCHAR(256)"
+address = "NVARCHAR(MAX)"
+encoding = "VARCHAR(64)"
+signed = "BIGINT"
+unsigned = "DECIMAL(20,0)"
+float = "FLOAT"
+boolean = "INT"
+text = "NVARCHAR(MAX)"
+status = "BIGINT"
+timestamp = "DATETIME2(3)"

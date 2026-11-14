@@ -1,0 +1,715 @@
+//! Bounded, reviewed layouts map neutral record fields to destination-owned names.
+#![allow(missing_docs)]
+use crate::{Error, Row};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Field {
+    RecordKind,
+    SourceTime,
+    ObservedTime,
+    Device,
+    Point,
+    PointIdentity,
+    Encoding,
+    SignedValue,
+    UnsignedValue,
+    FloatingValue,
+    BooleanValue,
+    TextValue,
+    Value,
+    Quality,
+    NativeStatus,
+    EvidenceLog,
+    EvidencePosition,
+    Evidence,
+    LogName,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Type {
+    Signed,
+    Unsigned,
+    Float,
+    Boolean,
+    Text,
+    Timestamp,
+}
+impl Type {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Signed => "signed",
+            Self::Unsigned => "unsigned",
+            Self::Float => "float",
+            Self::Boolean => "boolean",
+            Self::Text => "text",
+            Self::Timestamp => "timestamp",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unit {
+    Seconds,
+    Milliseconds,
+    Microseconds,
+    Nanoseconds,
+}
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Column {
+    pub name: String,
+    pub field: Field,
+    #[serde(rename = "type")]
+    pub data_type: Type,
+    pub sql_type: Option<String>,
+    pub unit: Option<Unit>,
+    #[serde(default)]
+    pub json_scope: String,
+    #[serde(default)]
+    pub json_text: bool,
+    pub influx_name: Option<String>,
+    #[serde(default)]
+    pub tag: bool,
+    pub point: Option<String>,
+}
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Influx {
+    pub measurement: String,
+    pub evidence_measurement: String,
+    pub evidence_field: String,
+    pub time: Field,
+    pub fallback_time: Field,
+}
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Layout {
+    pub table: String,
+    pub column: Vec<Column>,
+    #[serde(default)]
+    pub json_metadata: BTreeMap<String, Field>,
+    pub influx: Influx,
+    #[serde(default)]
+    pub context: Vec<crate::context_layout::Table>,
+}
+fn invalid(message: impl Into<String>) -> Error {
+    Error::Detail(format!("Layout: {}", message.into()))
+}
+impl Layout {
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let layout: Self = toml::from_str(text).map_err(|e| invalid(e.to_string()))?;
+        if !layout.json_metadata.values().any(|f| *f == Field::Evidence) {
+            return Err(invalid("JSON output must retain sealed evidence metadata"));
+        }
+        let mut names = BTreeSet::new();
+        let mut json_names = BTreeSet::new();
+        let mut influx_names = BTreeSet::new();
+        for c in &layout.column {
+            crate::table(&c.name)
+                .map_err(|_| invalid(format!("invalid column identifier {}", c.name)))?;
+            if !names.insert(&c.name) {
+                return Err(invalid(format!("duplicate column {}", c.name)));
+            }
+            if !json_names.insert((&c.json_scope, &c.name)) {
+                return Err(invalid("duplicate JSON field"));
+            }
+            if c.json_scope.is_empty()
+                && layout
+                    .column
+                    .iter()
+                    .any(|other| !other.json_scope.is_empty() && other.json_scope == c.name)
+            {
+                return Err(invalid("JSON column shadows a scope"));
+            }
+            if let Some(alias) = &c.influx_name {
+                crate::table(alias).map_err(|_| invalid("invalid Influx name"))?;
+            }
+            if !influx_names.insert(c.influx_name.as_ref().unwrap_or(&c.name)) {
+                return Err(invalid("duplicate Influx name"));
+            }
+            if !c.json_scope.is_empty() && layout.json_metadata.contains_key(&c.json_scope) {
+                return Err(invalid("JSON metadata shadows a column scope"));
+            }
+            if c.json_scope.is_empty() && layout.json_metadata.contains_key(&c.name) {
+                return Err(invalid("JSON metadata shadows a column"));
+            }
+            if c.unit.is_some() != matches!(c.field, Field::SourceTime | Field::ObservedTime) {
+                return Err(invalid(format!(
+                    "{} needs a time unit only for a clock field",
+                    c.name
+                )));
+            }
+            if c.data_type == Type::Timestamp && c.unit != Some(Unit::Milliseconds) {
+                return Err(invalid("timestamp requires the neutral milliseconds unit"));
+            }
+            let compatible = match c.field {
+                Field::SourceTime | Field::ObservedTime => {
+                    matches!(c.data_type, Type::Signed | Type::Timestamp)
+                }
+                Field::RecordKind | Field::Quality | Field::NativeStatus | Field::SignedValue => {
+                    c.data_type == Type::Signed
+                }
+                Field::EvidencePosition | Field::UnsignedValue => c.data_type == Type::Unsigned,
+                Field::FloatingValue => c.data_type == Type::Float,
+                Field::BooleanValue => c.data_type == Type::Boolean,
+                Field::Value => true,
+                _ => c.data_type == Type::Text,
+            };
+            if !compatible {
+                return Err(invalid(format!("{} has incompatible field/type", c.name)));
+            }
+        }
+        for field in [Field::EvidenceLog, Field::EvidencePosition] {
+            if layout
+                .column
+                .iter()
+                .filter(|c| c.field == field && c.point.is_none())
+                .count()
+                != 1
+                || layout.column.iter().filter(|c| c.field == field).count() != 1
+            {
+                return Err(invalid(
+                    "requires exactly one unconditional evidence log and position column",
+                ));
+            }
+        }
+        if !matches!(layout.influx.time, Field::SourceTime | Field::ObservedTime)
+            || !matches!(
+                layout.influx.fallback_time,
+                Field::SourceTime | Field::ObservedTime
+            )
+        {
+            return Err(invalid("Influx timestamp must select recorded clocks"));
+        }
+        for name in [
+            &layout.influx.measurement,
+            &layout.influx.evidence_measurement,
+            &layout.influx.evidence_field,
+        ] {
+            crate::table(name).map_err(|_| invalid("invalid Influx identifier"))?;
+        }
+        crate::context_layout::validate(&layout)?;
+        Ok(layout)
+    }
+    pub fn selected(settings: &kyubi_core::connection_setup::SetupDraft) -> Result<Self, Error> {
+        let policy: toml::Value = kyubi_sink_process::data::toml(
+            "layout-policy.toml",
+            include_str!("../layouts/policy.toml"),
+        )
+        .map_err(crate::failure)?;
+        let selection = settings
+            .values
+            .get("layout")
+            .ok_or_else(|| invalid("selection is missing"))?;
+        let default = if Some(selection.as_str()) == policy["shipped"].as_str() {
+            include_str!("../layouts/default.toml")
+        } else if Some(selection.as_str()) == policy["context"].as_str() {
+            include_str!("../layouts/context.toml")
+        } else {
+            ""
+        };
+        // A non-default selection is a logical reviewed package data key, never an unreviewed path.
+        let key = if default.is_empty() {
+            selection.as_str()
+        } else {
+            "layout.toml"
+        };
+        let layout: toml::Value = kyubi_sink_process::data::toml(key, default).map_err(invalid)?;
+        let text = toml::to_string(&layout).map_err(|e| invalid(e.to_string()))?;
+        if text.len()
+            > policy["bytes"]
+                .as_integer()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or_else(|| invalid("invalid byte budget"))?
+        {
+            return Err(invalid("selected layout exceeds byte budget"));
+        }
+        Self::parse(&text)
+    }
+    pub fn table(&self, evidence_table: &str) -> Result<String, Error> {
+        let name = self.table.replace("{table}", crate::table(evidence_table)?);
+        crate::table(&name).map_err(|_| invalid("invalid readable table"))?;
+        Ok(name)
+    }
+    pub fn names(&self) -> String {
+        self.column
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+    pub fn key(&self, field: Field) -> Result<&str, Error> {
+        self.column
+            .iter()
+            .find(|c| c.field == field)
+            .map(|c| c.name.as_str())
+            .ok_or_else(|| invalid("missing evidence reference"))
+    }
+    pub fn type_key<'a>(&self, c: &'a Column) -> &'a str {
+        c.sql_type.as_deref().unwrap_or(c.data_type.key())
+    }
+    pub fn definitions(&self, types: &BTreeMap<String, String>) -> Result<String, Error> {
+        self.column
+            .iter()
+            .map(|c| {
+                Ok(format!(
+                    "{} {}",
+                    c.name,
+                    types.get(self.type_key(c)).ok_or_else(|| invalid(format!(
+                        "unsupported SQL type {}",
+                        self.type_key(c)
+                    )))?
+                ))
+            })
+            .collect::<Result<Vec<_>, Error>>()
+            .map(|s| s.join(","))
+    }
+    pub fn field(row: &Row, field: Field, log_name: &str) -> Value {
+        let r = &row.readable;
+        match field {
+            Field::RecordKind => serde_json::json!(r.kind),
+            Field::SourceTime => serde_json::json!(r.source_time_ms),
+            Field::ObservedTime => serde_json::json!(r.observed_time_ms),
+            Field::Device => serde_json::json!(r.device),
+            Field::Point => serde_json::json!(r.point),
+            Field::PointIdentity => serde_json::json!(r.point_id),
+            Field::Encoding => serde_json::json!(r.value_type),
+            Field::SignedValue => serde_json::json!(r.value_i64),
+            Field::UnsignedValue => serde_json::json!(r.value_u64),
+            Field::FloatingValue => serde_json::json!(r.value_f64),
+            Field::BooleanValue => serde_json::json!(r.value_bool),
+            Field::TextValue => serde_json::json!(r.value_text),
+            Field::Value => [
+                serde_json::json!(r.value_i64),
+                serde_json::json!(r.value_u64),
+                serde_json::json!(r.value_f64),
+                serde_json::json!(r.value_bool),
+                serde_json::json!(r.value_text),
+            ]
+            .into_iter()
+            .find(|v| !v.is_null())
+            .unwrap_or(Value::Null),
+            Field::Quality => serde_json::json!(r.quality),
+            Field::NativeStatus => serde_json::json!(r.native_status),
+            Field::EvidenceLog => serde_json::json!(row.log),
+            Field::EvidencePosition => row
+                .position
+                .parse::<u64>()
+                .map_or(Value::Null, |n| serde_json::json!(n)),
+            Field::Evidence => serde_json::json!(row.evidence),
+            Field::LogName => serde_json::json!(if log_name.is_empty() {
+                &row.log_name
+            } else {
+                log_name
+            }),
+        }
+    }
+    pub fn value(&self, c: &Column, row: &Row) -> Result<Value, Error> {
+        if c.point
+            .as_ref()
+            .is_some_and(|point| row.readable.point.as_ref() != Some(point))
+        {
+            return Ok(Value::Null);
+        }
+        let mut v = Self::field(row, c.field, "");
+        if v.is_null() {
+            return Ok(v);
+        }
+        if let Some(unit) = c.unit {
+            let ms = v
+                .as_i64()
+                .ok_or_else(|| invalid("clock is not signed milliseconds"))?;
+            if c.data_type == Type::Timestamp {
+                let t = chrono::DateTime::from_timestamp_millis(ms)
+                    .ok_or_else(|| invalid("timestamp out of range"))?;
+                return Ok(serde_json::json!(
+                    t.format("%Y-%m-%d %H:%M:%S%.3f").to_string()
+                ));
+            }
+            let n = match unit {
+                Unit::Seconds => {
+                    if ms % 1000 != 0 {
+                        return Err(invalid("seconds would discard clock precision"));
+                    }
+                    ms / 1000
+                }
+                Unit::Milliseconds => ms,
+                Unit::Microseconds => ms
+                    .checked_mul(1000)
+                    .ok_or_else(|| invalid("microseconds overflow"))?,
+                Unit::Nanoseconds => ms
+                    .checked_mul(1_000_000)
+                    .ok_or_else(|| invalid("nanoseconds overflow"))?,
+            };
+            v = serde_json::json!(n);
+        }
+        let valid = match c.data_type {
+            Type::Signed => v.as_i64().is_some(),
+            Type::Unsigned => v.as_u64().is_some(),
+            Type::Float => v.is_f64(),
+            Type::Boolean => v.is_boolean(),
+            Type::Text | Type::Timestamp => v.is_string(),
+        };
+        if !valid {
+            return Err(invalid(format!(
+                "{} cannot represent this record's value",
+                c.name
+            )));
+        }
+        Ok(v)
+    }
+    pub fn object(&self, row: &Row, log_name: &str, nested: bool) -> Result<Value, Error> {
+        let mut out = serde_json::Map::new();
+        if nested {
+            for (name, field) in &self.json_metadata {
+                out.insert(name.clone(), Self::field(row, *field, log_name));
+            }
+        }
+        for c in &self.column {
+            let mut v = self.value(c, row)?;
+            if nested && c.json_text && !v.is_null() {
+                v = Value::String(match v {
+                    Value::String(s) => s,
+                    _ => v.to_string(),
+                });
+            }
+            if nested && !c.json_scope.is_empty() {
+                let scope = out
+                    .entry(c.json_scope.clone())
+                    .or_insert_with(|| Value::Object(Default::default()));
+                scope
+                    .as_object_mut()
+                    .ok_or_else(|| invalid("JSON scope collision"))?
+                    .insert(c.name.clone(), v);
+            } else {
+                out.insert(c.name.clone(), v);
+            }
+        }
+        if let Some(snapshot) = &row.context {
+            out.extend(crate::context_layout::documents(
+                &self.context,
+                &row.log,
+                snapshot,
+            )?);
+        }
+        Ok(Value::Object(out))
+    }
+    pub fn sql_values(&self, row: &Row, plan: &crate::profile::SqlPlan) -> Result<String, Error> {
+        self.column
+            .iter()
+            .map(|c| {
+                let v = self.value(c, row)?;
+                let quote = |s: &str| format!("{}'{}'", plan.string_prefix, s.replace('\'', "''"));
+                Ok(match v {
+                    Value::Null => "NULL".into(),
+                    Value::String(s) => quote(&s),
+                    _ if plan.text_types.contains(self.type_key(c)) => quote(&v.to_string()),
+                    Value::Bool(v) => {
+                        if v {
+                            plan.true_literal.clone()
+                        } else {
+                            plan.false_literal.clone()
+                        }
+                    }
+                    Value::Number(n) => n.to_string(),
+                    _ => return Err(invalid("unsupported scalar")),
+                })
+            })
+            .collect::<Result<Vec<_>, Error>>()
+            .map(|v| v.join(","))
+    }
+    pub fn validate_influx(&self) -> Result<(), Error> {
+        if !self.column.iter().any(|c| {
+            !c.tag
+                && c.point.is_none()
+                && matches!(
+                    c.field,
+                    Field::RecordKind
+                        | Field::Evidence
+                        | Field::EvidenceLog
+                        | Field::EvidencePosition
+                        | Field::LogName
+                )
+        }) {
+            return Err(invalid(
+                "Influx needs an unconditional non-null field, including for gap records",
+            ));
+        }
+        for f in [Field::EvidenceLog, Field::EvidencePosition] {
+            if !self.column.iter().any(|c| c.field == f && c.tag) {
+                return Err(invalid("Influx evidence reference must be tags"));
+            }
+        }
+        if !self.column.iter().any(|c| !c.tag) {
+            return Err(invalid("Influx needs a readable field"));
+        }
+        Ok(())
+    }
+    pub fn influx_lines(&self, row: &Row) -> Result<String, Error> {
+        self.validate_influx()?;
+        fn escape(s: &str) -> String {
+            s.replace('\\', "\\\\")
+                .replace(',', "\\,")
+                .replace(' ', "\\ ")
+                .replace('=', "\\=")
+        }
+        let mut tags = Vec::new();
+        let mut fields = Vec::new();
+        for c in &self.column {
+            let v = self.value(c, row)?;
+            if v.is_null() {
+                continue;
+            }
+            let name = escape(c.influx_name.as_ref().unwrap_or(&c.name));
+            if c.tag {
+                let value = match v {
+                    Value::String(s) => s,
+                    _ => v.to_string(),
+                };
+                if value.contains(['\r', '\n']) {
+                    return Err(invalid("line protocol tags cannot represent line breaks"));
+                }
+                tags.push(format!("{name}={}", escape(&value)));
+                continue;
+            }
+            let encoded = match v {
+                Value::String(s) => serde_json::to_string(&s).map_err(crate::failure)?,
+                Value::Bool(b) => b.to_string(),
+                Value::Number(n) => match c.data_type {
+                    Type::Unsigned => format!("{n}u"),
+                    Type::Float => {
+                        format!("{:e}", n.as_f64().ok_or_else(|| invalid("invalid float"))?)
+                    }
+                    _ => format!("{n}i"),
+                },
+                _ => return Err(invalid("invalid line scalar")),
+            };
+            fields.push(format!("{name}={encoded}"));
+        }
+        if tags.is_empty() || fields.is_empty() {
+            return Err(invalid("Influx needs identity tags and at least one field"));
+        }
+        let timestamp = Self::field(row, self.influx.time, "")
+            .as_i64()
+            .or_else(|| Self::field(row, self.influx.fallback_time, "").as_i64())
+            .unwrap_or(0);
+        let tags = tags.join(",");
+        let mut lines = format!(
+            "{},{tags} {}={} {timestamp}\n{},{tags} {} {timestamp}\n",
+            self.influx.evidence_measurement,
+            self.influx.evidence_field,
+            serde_json::to_string(&row.evidence).map_err(crate::failure)?,
+            self.influx.measurement,
+            fields.join(",")
+        );
+        if let Some(snapshot) = &row.context {
+            lines.push_str(&crate::context_layout::influx(
+                &self.context,
+                &row.log,
+                snapshot,
+            )?);
+        }
+        Ok(lines)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    const SHIPPED: &str = include_str!("../layouts/default.toml");
+    const RENAMED: &str = include_str!("../layouts/renamed.toml");
+    fn row() -> Row {
+        let log = kyubi_core::testing::sample_log();
+        let e = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+        let mut readable = crate::Readable::from_envelope(&e);
+        readable.source_time_ms = Some(1_700_000_000_001);
+        readable.observed_time_ms = Some(1_700_000_000_009);
+        readable.point = Some("temperature".into());
+        readable.value_i64 = Some(21);
+        readable.value_u64 = None;
+        readable.value_f64 = None;
+        readable.value_bool = None;
+        readable.value_text = None;
+        Row {
+            context: None,
+            log_name: log.to_string(),
+            log: log.genesis().to_string(),
+            position: "1".into(),
+            evidence: "abcd".into(),
+            readable,
+        }
+    }
+    #[test]
+    fn shipped_names_and_webhook_shape_match_the_existing_schema() {
+        let l = Layout::parse(SHIPPED).unwrap();
+        let r = row();
+        assert_eq!(
+            l.names(),
+            "log_id,position,kind,source_time_ms,observed_time_ms,device,point,value_type,value_i64,value_u64,value_f64,value_bool,value_text,quality,native_status"
+        );
+        let j = l.object(&r, "fixture/raw", true).unwrap();
+        assert_eq!(j["log"], "fixture/raw");
+        assert_eq!(j["sequence"], 1);
+        assert_eq!(j["log_id"], r.log);
+        assert_eq!(j["position"], "1");
+        assert_eq!(j["evidence"], "abcd");
+        assert_eq!(j["readable"]["source_time_ms"], 1_700_000_000_001_i64);
+        assert_eq!(j["readable"]["value_i64"], 21);
+        assert!(j["readable"]["value_bool"].is_null());
+    }
+    #[test]
+    fn renamed_reduced_projection_keeps_the_same_values_and_references() {
+        let a = Layout::parse(SHIPPED).unwrap();
+        let b = Layout::parse(RENAMED).unwrap();
+        let r = row();
+        let old = a.object(&r, "fixture/raw", true).unwrap();
+        let new = b.object(&r, "fixture/raw", true).unwrap();
+        assert_eq!(old["readable"]["point"], new["readable"]["sensor"]);
+        assert_eq!(old["readable"]["value_i64"], new["readable"]["reading"]);
+        assert_eq!(old["log_id"], new["journal"]);
+        assert_eq!(old["position"], new["ordinal"]);
+        assert_eq!(new["readable"]["at_utc"], "2023-11-14 22:13:20.001");
+        assert!(new["readable"].get("value_i64").is_none());
+        let plan: crate::profile::SqlPlan =
+            toml::from_str(include_str!("../../../connectors/native-postgres/sql.toml")).unwrap();
+        let sql = b.sql_values(&r, &plan).unwrap();
+        assert!(sql.ends_with(",'temperature','2023-11-14 22:13:20.001',21"));
+        assert_eq!(b.table("evidence").unwrap(), "site_samples");
+        assert!(
+            b.definitions(&plan.types)
+                .unwrap()
+                .contains("at_utc TIMESTAMP(3)")
+        );
+    }
+    #[test]
+    fn missing_references_duplicate_names_and_unknown_fields_have_causes() {
+        for text in [
+            SHIPPED.replace("field = \"evidence_log\"", "field = \"device\""),
+            SHIPPED.replace(
+                "field = \"evidence_position\"",
+                "field = \"unsigned_value\"",
+            ),
+            SHIPPED.replace("name = \"point\"", "name = \"device\""),
+            SHIPPED.replace("field = \"point\"", "field = \"invented_asset\""),
+            SHIPPED.replace("name = \"point\"", "name = \"x;DROP_TABLE\""),
+        ] {
+            let error = Layout::parse(&text).err().unwrap().to_string();
+            assert!(error.contains("Layout:"), "{error}");
+        }
+    }
+    #[test]
+    fn typed_values_preserve_ranges_nulls_unicode_and_quote_payloads() {
+        let l = Layout::parse(SHIPPED).unwrap();
+        let mut r = row();
+        r.readable.value_i64 = Some(i64::MIN);
+        r.readable.value_u64 = Some(u64::MAX);
+        r.readable.value_bool = Some(false);
+        r.readable.value_text = Some("水'{columns}\\".into());
+        let mut plan: crate::profile::SqlPlan = toml::from_str(include_str!(
+            "../../../connectors/native-sqlserver/sql.toml"
+        ))
+        .unwrap();
+        let sql = l.sql_values(&r, &plan).unwrap();
+        assert!(sql.contains("-9223372036854775808"));
+        assert!(sql.contains("18446744073709551615"));
+        assert!(sql.contains("N'水''{columns}\\'"));
+        plan.text_types
+            .extend(["signed".into(), "unsigned".into(), "boolean".into()]);
+        assert!(l.sql_values(&r, &plan).unwrap().contains("N'false'"));
+        r.readable.source_time_ms = None;
+        let obj = l.object(&r, "", true).unwrap();
+        assert!(obj["readable"]["source_time_ms"].is_null());
+        assert_eq!(obj["readable"]["value_u64"].as_u64(), Some(u64::MAX));
+    }
+    #[test]
+    fn time_units_never_truncate_or_overflow() {
+        let mut l = Layout::parse(SHIPPED).unwrap();
+        let r = row();
+        let c = l
+            .column
+            .iter_mut()
+            .find(|c| c.field == Field::SourceTime)
+            .unwrap();
+        c.unit = Some(Unit::Seconds);
+        assert!(
+            l.object(&r, "", true)
+                .unwrap_err()
+                .to_string()
+                .contains("precision")
+        );
+        let c = l
+            .column
+            .iter_mut()
+            .find(|c| c.field == Field::SourceTime)
+            .unwrap();
+        c.unit = Some(Unit::Nanoseconds);
+        let mut r = r;
+        r.readable.source_time_ms = Some(i64::MAX);
+        assert!(
+            l.object(&r, "", true)
+                .unwrap_err()
+                .to_string()
+                .contains("overflow")
+        );
+    }
+    #[test]
+    fn same_layout_renames_influx_fields_and_identity_tags() {
+        let r = row();
+        let a = Layout::parse(SHIPPED).unwrap().influx_lines(&r).unwrap();
+        let b = Layout::parse(RENAMED).unwrap().influx_lines(&r).unwrap();
+        assert!(a.contains("kyubi_readings,log="));
+        assert!(a.contains("point=\"temperature\""));
+        assert!(a.contains("value_i64=21i"));
+        assert!(b.contains("site_samples,journal="));
+        assert!(b.contains(",ordinal=1 "));
+        assert!(b.contains("sensor=\"temperature\""));
+        assert!(b.contains("reading=21i"));
+        assert!(b.contains("at_utc=\"2023-11-14 22:13:20.001\""));
+    }
+    #[test]
+    fn renamed_influx_keeps_nonreading_records_and_refuses_a_layout_that_cannot() {
+        let l = Layout::parse(RENAMED).unwrap();
+        let mut r = row();
+        r.readable.kind = 2;
+        r.readable.point = None;
+        r.readable.source_time_ms = None;
+        r.readable.observed_time_ms = None;
+        r.readable.value_i64 = None;
+        let lines = l.influx_lines(&r).unwrap();
+        assert!(lines.contains("event=2i 0\n"));
+        assert!(lines.contains("\"abcd\" 0\n"));
+        let mut invalid = l;
+        invalid.column.retain(|c| c.field != Field::RecordKind);
+        assert!(
+            invalid
+                .validate_influx()
+                .unwrap_err()
+                .to_string()
+                .contains("non-null")
+        );
+    }
+    #[test]
+    fn a_site_scalar_type_never_rounds_integers_to_float() {
+        let mut l = Layout::parse(RENAMED).unwrap();
+        let mut r = row();
+        r.readable.value_i64 = Some(i64::MAX);
+        l.column
+            .iter_mut()
+            .find(|c| c.field == Field::Value)
+            .unwrap()
+            .data_type = Type::Float;
+        assert!(
+            l.object(&r, "", true)
+                .unwrap_err()
+                .to_string()
+                .contains("cannot represent")
+        );
+        r.readable.value_i64 = None;
+        r.readable.value_f64 = Some(1.25);
+        assert_eq!(l.object(&r, "", true).unwrap()["readable"]["reading"], 1.25);
+    }
+}

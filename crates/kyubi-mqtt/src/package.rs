@@ -109,6 +109,7 @@ pub fn manifest(
             .into(),
         ]);
     }
+    kyubi_sink_process::package::enable_context(&mut manifest)?;
     Ok(manifest)
 }
 enum Publisher<T: KokonoeTransport> {
@@ -144,6 +145,9 @@ pub struct Package<T: KokonoeTransport> {
     cache: Option<crate::cache::Cache>,
     cache_records: usize,
     cache_bytes: u64,
+    context_layout: Option<kyubi_sink_process::context_publication::Layout>,
+    context_channels: BTreeSet<String>,
+    owned_topics: BTreeSet<String>,
 }
 impl<T: KokonoeTransport> Package<T> {
     /// Capture package-owned storage and optionally an injected test transport.
@@ -163,14 +167,102 @@ impl<T: KokonoeTransport> Package<T> {
             cache: None,
             cache_records: 0,
             cache_bytes: 0,
+            context_layout: None,
+            context_channels: BTreeSet::new(),
+            owned_topics: BTreeSet::new(),
         }
+    }
+    fn context_messages(
+        &self,
+        log: &LogId,
+        envelope: &Envelope,
+    ) -> Result<Vec<(String, Vec<u8>)>, Error> {
+        if self.context_layout.is_none() {
+            return Ok(vec![]);
+        }
+        use kyubi_core::context_rows::Entity;
+        let Record::ContextSnapshot(snapshot) = envelope.record() else {
+            return Ok(vec![]);
+        };
+        let mut selected = snapshot.clone();
+        let rows = snapshot.rows();
+        let mut assets: BTreeSet<String> = rows
+            .iter()
+            .chain(snapshot.closed.iter())
+            .filter(|r| r.entity == Entity::Point && self.context_channels.contains(&r.id))
+            .filter_map(|r| r.fields.get("asset").cloned().flatten())
+            .collect();
+        let edges: Vec<_> = rows
+            .iter()
+            .chain(snapshot.closed.iter())
+            .filter(|r| r.entity == Entity::Part)
+            .filter_map(|r| {
+                Some((
+                    r.fields.get("parent")?.as_ref()?,
+                    r.fields.get("child")?.as_ref()?,
+                ))
+            })
+            .collect();
+        loop {
+            let before = assets.len();
+            for (parent, child) in &edges {
+                if assets.contains(*child) {
+                    assets.insert((*parent).clone());
+                }
+            }
+            if before == assets.len() {
+                break;
+            }
+        }
+        let admitted = |row: &kyubi_core::context_rows::Projection| match row.entity {
+            Entity::Asset => assets.contains(&row.id),
+            Entity::Point => self.context_channels.contains(&row.id),
+            Entity::Part => ["parent", "child"].iter().all(|role| {
+                row.fields
+                    .get(*role)
+                    .and_then(Option::as_ref)
+                    .is_some_and(|id| assets.contains(id))
+            }),
+        };
+        selected.assets.retain(|a| assets.contains(&a.id));
+        selected
+            .parts
+            .retain(|p| assets.contains(&p.parent) && assets.contains(&p.child));
+        selected
+            .points
+            .retain(|p| self.context_channels.contains(&p.id));
+        selected.current = rows.into_iter().filter(&admitted).collect();
+        selected.closed.retain(admitted);
+        self.context_layout
+            .as_ref()
+            .ok_or(Error::Protocol)?
+            .render(log, envelope.id(), &selected)
+            .map(|messages| {
+                messages
+                    .into_iter()
+                    .map(|(_, topic, body)| (topic, body))
+                    .collect()
+            })
+    }
+    fn persist_topics(&self) -> Result<(), Error> {
+        let bytes = kyubi_process::encode_bounded(
+            &self.owned_topics,
+            usize::try_from(self.cache_bytes).map_err(|_| Error::Protocol)?,
+        )
+        .map_err(|_| Error::Protocol)?;
+        atomic(&self.directory.join("published-topics.json"), &bytes)
     }
     fn compact(&mut self, through: SeqId) -> Result<(), Error> {
         let evidence = self.evidence.as_mut().ok_or(Error::Protocol)?;
         let mut latest: BTreeMap<ChannelId, (SeqId, Latest)> = BTreeMap::new();
         let mut gaps = BTreeSet::new();
+        let mut context = None;
         for (seq, envelope) in &evidence.entries {
             let channel = match envelope.record() {
+                Record::ContextSnapshot(_) => {
+                    context = Some(*seq);
+                    None
+                }
                 Record::RawPayload(value) => Some(value.channel.id()),
                 Record::DataGap(gap) => {
                     gaps.insert(*seq);
@@ -195,7 +287,12 @@ impl<T: KokonoeTransport> Package<T> {
                 latest.insert(channel, (*seq, candidate));
             }
         }
-        let kept: BTreeSet<_> = latest.values().map(|(seq, _)| *seq).chain(gaps).collect();
+        let kept: BTreeSet<_> = latest
+            .values()
+            .map(|(seq, _)| *seq)
+            .chain(gaps)
+            .chain(context)
+            .collect();
         let removed: Vec<_> = evidence
             .entries
             .keys()
@@ -265,6 +362,9 @@ fn topic_maps(
 
 #[async_trait]
 impl<T: KokonoeTransport> Backend for Package<T> {
+    fn context_capable(&self) -> bool {
+        true
+    }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         // A successful CONNACK confirms the requested MQTT level, not the broker's release.
         compatibility(self.format)
@@ -322,7 +422,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             entries,
         });
         let selection = crate::selection::Selection::parse(&settings)?;
-        let layout = crate::layout::Layout::load(
+        let mut layout = crate::layout::Layout::load(
             settings
                 .values
                 .get("layout")
@@ -330,12 +430,58 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 .unwrap_or("layout.toml"),
         )
         .map_err(Error::Detail)?;
+        layout.context_identity = layout.context.is_some();
+        self.context_layout = layout.context.clone();
         let (topics, points) = topic_maps(
             &mappings,
             &selection,
             matches!(self.format, Format::Sparkplug),
             layout.clone(),
         )?;
+        self.context_channels = mappings
+            .iter()
+            .filter_map(|m| {
+                m.channel_id()
+                    .ok()
+                    .filter(|id| topics.point(id).is_some())
+                    .map(|id| id.to_string())
+            })
+            .collect();
+        let cached_context = self
+            .evidence
+            .as_ref()
+            .and_then(|e| {
+                e.entries
+                    .values()
+                    .rev()
+                    .find(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+            })
+            .map(|e| self.context_messages(&log, e))
+            .transpose()?
+            .unwrap_or_default();
+        self.owned_topics = if matches!(self.format, Format::Json) {
+            topics
+                .owned_topics()
+                .into_iter()
+                .map(|t| t.as_str().to_owned())
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
+        self.owned_topics
+            .extend(cached_context.iter().map(|(topic, _)| topic.clone()));
+        let previous_path = self.directory.join("published-topics.json");
+        let previous: Vec<String> = match std::fs::File::open(&previous_path) {
+            Ok(file) => {
+                serde_json::from_reader(file.take(self.cache_bytes)).map_err(|_| Error::Protocol)?
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+            Err(e) => return Err(Error::io(&previous_path, e)),
+        };
+        let clears: Vec<_> = previous
+            .into_iter()
+            .filter(|topic| !self.owned_topics.contains(topic))
+            .collect();
         let transport = self.transport.take().ok_or(Error::Protocol)?;
         let config = PublisherConfig {
             window: self.policy.in_flight.get(),
@@ -345,22 +491,6 @@ impl<T: KokonoeTransport> Backend for Package<T> {
         let position = PositionFile::new(self.directory.join("confirmed.position"));
         self.publisher = Some(match self.format {
             Format::Json => {
-                let owned: Vec<_> = topics
-                    .owned_topics()
-                    .into_iter()
-                    .map(|topic| topic.as_str().to_owned())
-                    .collect();
-                let previous_path = self.directory.join("published-topics.json");
-                let previous: Vec<String> = match std::fs::File::open(&previous_path) {
-                    Ok(file) => serde_json::from_reader(file.take(self.cache_bytes))
-                        .map_err(|_| Error::Protocol)?,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
-                    Err(error) => return Err(Error::io(&previous_path, error)),
-                };
-                let clears: Vec<_> = previous
-                    .into_iter()
-                    .filter(|topic| !owned.contains(topic))
-                    .collect();
                 let status = topics.tree().status(&log.edge).as_str().to_owned();
                 let mut publisher = KokonoePublisher::open(
                     transport,
@@ -379,13 +509,6 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                 if !publisher.clear(&clears, config.ack_timeout).await {
                     return Err(Error::Destination);
                 }
-                let bytes = kyubi_process::encode_bounded(
-                    &owned,
-                    usize::try_from(self.cache_bytes).map_err(|_| Error::Protocol)?,
-                )
-                .map_err(|_| Error::Protocol)?;
-                // Clear receipts are durable before accepting the new owned topic set.
-                atomic(&previous_path, &bytes)?;
                 Publisher::Json(Box::new(publisher))
             }
             Format::Sparkplug => {
@@ -405,7 +528,7 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     transport,
                     SparkplugFace::new(log.clone(), map, None).with_layout(layout),
                     position,
-                    log,
+                    log.clone(),
                     config,
                 )
                 .map_err(|_| Error::Protocol)?;
@@ -414,9 +537,21 @@ impl<T: KokonoeTransport> Backend for Package<T> {
                     .connect()
                     .await
                     .map_err(|error| Error::Detail(error.to_string()))?;
+                if !clears.is_empty()
+                    && !publisher
+                        .publish_context(clears.iter().map(|t| (t.clone(), vec![])).collect(), true)
+                        .await
+                {
+                    return Err(Error::Destination);
+                }
                 Publisher::Sparkplug(Box::new(publisher))
             }
         });
+        match self.publisher.as_mut().ok_or(Error::Protocol)? {
+            Publisher::Json(p) => p.set_context(cached_context),
+            Publisher::Sparkplug(p) => p.set_context(cached_context),
+        }
+        self.persist_topics()?;
         Ok(())
     }
     async fn deliver(&mut self, envelopes: Vec<Envelope>) -> Result<SeqId, Error> {
@@ -425,6 +560,44 @@ impl<T: KokonoeTransport> Backend for Package<T> {
             .as_mut()
             .ok_or(Error::Protocol)?
             .stage(&envelopes)?;
+        let latest_context = self
+            .evidence
+            .as_ref()
+            .into_iter()
+            .flat_map(|e| e.entries.values())
+            .chain(envelopes.iter())
+            .filter(|e| matches!(e.record(), Record::ContextSnapshot(_)))
+            .map(Envelope::id)
+            .max();
+        let mut topics_changed = false;
+        for envelope in &envelopes {
+            if matches!(envelope.record(), Record::ContextSnapshot(_)) {
+                let log = &self.evidence.as_ref().ok_or(Error::Protocol)?.log;
+                let messages = self.context_messages(log, envelope)?;
+                if Some(envelope.id()) == latest_context {
+                    let before = self.owned_topics.len();
+                    self.owned_topics
+                        .extend(messages.iter().map(|(topic, _)| topic.clone()));
+                    topics_changed |= before != self.owned_topics.len();
+                }
+                let confirmed = match self.publisher.as_mut().ok_or(Error::Protocol)? {
+                    Publisher::Json(p) => {
+                        p.publish_context(messages, Some(envelope.id()) == latest_context)
+                            .await
+                    }
+                    Publisher::Sparkplug(p) => {
+                        p.publish_context(messages, Some(envelope.id()) == latest_context)
+                            .await
+                    }
+                };
+                if !confirmed {
+                    return Err(Error::Destination);
+                }
+            }
+        }
+        if topics_changed {
+            self.persist_topics()?;
+        }
         let evidence = self.evidence.as_mut().ok_or(Error::Protocol)?;
         for envelope in envelopes {
             evidence.entries.insert(envelope.id(), envelope);

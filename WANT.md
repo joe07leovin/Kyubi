@@ -99,6 +99,35 @@ reading the value back.
   or altered one is refused with its cause. No vendor is named in the CLI or terminal screens
   (a business package declares its own labels and entry points); the guard covers every shared
   crate and fails on a vendor or layout name. A replacement's hash is still written by hand
+- Pushed in over HTTP (merged 2026-11-13): Kyubi listens for what an existing Telegraf already
+  sends (Influx line protocol, plain or gzip, on both write paths; proven against a real
+  Telegraf in Docker) and for systems that can only post JSON (field names by setup data). A
+  sender that goes quiet is logged as one outage; an unparseable line is refused with its
+  cause and the rest kept; the sender is answered "received" only after the readings are
+  sealed (2026-11-14), so a crash loses nothing the sender believes delivered
+- Sources are told "sealed up to here": a source that takes from a queue, table or file
+  attaches its own position to a batch; Kyubi seals the readings and that position together
+  and only then tells the source, which confirms to the far side no further; after a restart
+  the position comes from the log itself, with no second bookmark. Proven with a loopback
+  queue through a cut and a hard stop: nothing missing, nothing twice. A source that does
+  not declare it runs as before. The queue, table and file adapters do not use it yet
+- Business systems as profiles (merged 2026-11-13): one generic reader for systems that
+  answer JSON over HTTP, with openMAINT, Tulip, SAP (equipment, orders, costs), IBM Maximo and
+  a plain REST profile as folders of data, each passing the shared business suite against a
+  simulator built from public documentation; a SAP version its vendor is retiring is shown as
+  such. Read-only. Not proven on a real system. eMaint reads too, through a read that
+  carries its query in the body, which a profile must declare
+- Database layouts as data, and two more databases (merged 2026-11-13): the readable row's
+  table and column names are a layout file a site can replace (its own names, fewer columns,
+  a timestamp column), refused with its cause when it drops the evidence reference; the same
+  file names the webhook's JSON fields and InfluxDB's fields and tags. TimescaleDB and
+  MariaDB are profiles (data only) over the PostgreSQL and MySQL destinations, each proven
+  against its real server in Docker. QuestDB and ClickHouse are built but fail against their
+  real servers and are not on main yet
+- Four more plant protocols in (merged 2026-11-13): BACnet/IP, DNP3, Mitsubishi MC and
+  MTConnect as installed read-only packages, device families and protocol facts as data,
+  each passing the shared suite and the smoke run against its in-repo simulator. Not proven
+  on real devices. SNMP is built but not on main yet
 
 ## Next, in order
 1. Shared core knows no adapter (guard test); weft renamed to Kokonoe
@@ -230,6 +259,19 @@ reading the value back.
     with addresses only reaches a stated share right from its files alone. First formats: Omron
     symbol export, PLCopen XML, Rockwell L5X; Siemens tag-table export next (licence and layout
     of each checked in the task brief)
+2a3a3c2. Confirm by pattern, and Siemens names (decided 2026-11-13 from our OT engineer: "I
+    would try to find a pattern first; the first set could take hours, the second set
+    minutes"; and Modbus and Siemens S7 give only numbers, so "first I would look to the PLC
+    program"). (1) When a person has confirmed the tags of one machine, Kyubi states the
+    pattern it sees (which part of an address or name means which machine, measure and sort)
+    and how many unconfirmed tags it fits, on this source, other sources and other sites. A
+    person looks at the tags it would name and confirms the pattern once; each tag it names
+    records that pattern as its reason. A pattern is a proposal, kept as data with who and
+    why, never applied silently, and a tag that fits two patterns is shown with both. (2) A
+    reader package for what a Siemens engineer can export without special tools (PLC tag
+    tables, data-block sources), on the existing names contract, because S7 is the most
+    common controller and carries no names. Formats and licence confirmed from Siemens' public
+    documentation in the brief; proven on a real export from a plant
 2a3a3d. Sealed-through acknowledgement for sources (decided 2026-11-13; built right after
     2a3a3c): the host tells every source package the position through which its records are
     sealed in the log. A source that takes from a queue, table or file (Kafka, NATS, RabbitMQ,
@@ -283,7 +325,9 @@ reading the value back.
     packs) so the expert only confirms, rejects or corrects; every correction, limit and rule
     carries one plain sentence of why, with who and when, and is never deleted, only superseded.
     No separate knowledge base to fill in
-2a3a4a. Context delivered alongside the data (decided 2026-11-13: "what is the use of building
+2a3a4a. Context delivered alongside the data (moved up 2026-11-13: built right after 2a3a3d
+    and before 2a3a4; rows carry the approved mapping's version until editions exist)
+    (decided 2026-11-13: "what is the use of building
     an ontology if you can't use it"): every way out that can hold tables or documents also
     receives the confirmed context, not only the readings. One neutral, declared shape for all
     of them: assets (each with its kind), parts (which asset belongs to which), points (which
@@ -396,6 +440,17 @@ reading the value back.
     `kyubi status` shows per adapter its channels with last value, quality, time and rate, and
     per destination the acknowledged position, records still to send and last ack time; one
     metrics endpoint (Prometheus/OpenTelemetry) exports the same numbers. Read-only
+2a3c2. Certificates a person can follow (decided 2026-11-13; today a certificate can be
+    created, reviewed and trusted for OPC UA, and brokers take a CA file, but nothing warns
+    before one runs out). (1) Expiry is health: `status` shows for every source and
+    destination which certificates it uses and until when, and warns a stated number of days
+    ahead (policy, not a literal); an expired one stops that source with a plain cause and its
+    outage is logged like any other. (2) Waiting is a state, not an error: when the far
+    side's owner has not yet accepted Kyubi's certificate, `status` says so. (3) Renewal:
+    replace before expiry through the existing review, keep the old one until the new one is
+    accepted, undo in one step. (4) The same steps for business systems over HTTPS, declared
+    by the package (no protocol in shared code). Private keys are never shown or exported.
+    Connecting a company's own certificate authority comes later
 2a4. Ship the basics (see "Ships with" below): every row there installed by default and passing
     the shared conformance suite
 2b. Rules engine: one engine (new crate) reads sealed values through the 1c port, runs signed
@@ -466,7 +521,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
   EtherNet/IP / Allen-Bradley (PLC4X driver) · MQTT / Sparkplug B subscribe (devices that
   already publish) · IEC 60870-5-104 (2a) · Omron FINS (2a2)
 - In, business: generic REST/JSON · Tulip · SAP · eMaint / openMAINT · ERPNext · Odoo (item 3)
-- Out: MQTT JSON ✅ · Sparkplug B ✅ · PostgreSQL ✅ · MySQL ✅ · SQL Server ✅ · InfluxDB ✅ · webhook ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
+- Out: MQTT JSON ✅ · Sparkplug B ✅ · PostgreSQL ✅ · TimescaleDB ✅ · MySQL ✅ · MariaDB ✅ · SQL Server ✅ · InfluxDB ✅ · webhook ✅ · Kafka (2a3) · NATS JetStream · RabbitMQ (2a3b) · S3 / data lake as Parquet (5)
 - Target, 25-30 each way, built by demand in batches of five (2a3a6; survey 2026-11-12):
   - In, plant: Siemens S7 · EtherNet/IP / Logix · Beckhoff ADS · Mitsubishi MC · BACnet · DNP3 ·
     IEC 61850 · KNX · SNMP · OPC Classic · MTConnect · FANUC · SECS/GEM · GE · Schneider
@@ -474,7 +529,7 @@ UI: the design is my mockup (docs/designs/kyubi-ui.html). Build UI only in item 
     AVEVA PI · SAP · IBM Maximo
   - In, business and engineering (added 2026-11-13: common across industry and needed so
     context spans systems; each a profile over a generic reader, 2a3a6a, never its own code;
-    built after the first pilot unless a pilot plant runs one): Infor (M3, LN, CloudSuite,
+    built once the open adapter branches are merged; owner 2026-11-13): Infor (M3, LN, CloudSuite,
     EAM) · Oracle NetSuite · Autodesk (Vault, Construction Cloud, Fusion: drawings, parts
     lists and documents as context)
   - Out: SQL Server · PostgreSQL / TimescaleDB · MySQL · InfluxDB · Snowflake · Databricks ·

@@ -303,12 +303,18 @@ def qualify_sources(plan, variables, cli, fixture_environment):
     cases["cases"] = [{"state": str(variables["state"]), "edge": config["edge"]["id"],
         "definition": {"connection": source, "runtime_profile": profiles.get(source.get("runtime")), "security": security},
         "history": None, "candidate": str(Path(variables["work"]) / (source["id"] + "-package"))} for source in document["source"] if source["id"] in selected]
+    for entry in cases["cases"]:
+        fixture = next(item for item in plan if item["id"] == entry["definition"]["connection"]["id"])
+        if "replay_settings" in fixture:
+            replay = json.loads(json.dumps(entry["definition"]))
+            replay["connection"]["settings"]["values"].update(expand(fixture["replay_settings"], variables))
+            entry["replay"] = replay
     if not cases["cases"]:
         raise RuntimeError("No source was selected for the shared outage contract")
     path = Path(variables["work"]) / "qualification.json"
     path.write_text(json.dumps(cases), encoding="utf-8")
     environment = dict(fixture_environment, KYUBI_SOURCE_CONFORMANCE_CASES=str(path), KYUBI_TEST_PLUGIN_PYTHON=sys.executable)
-    result = subprocess.run([str(CONTRACT), "--nocapture"], cwd=ROOT, env=environment,
+    result = subprocess.run([str(CONTRACT), "--include-ignored", "--nocapture"], cwd=ROOT, env=environment,
                             capture_output=True, timeout=POLICY["command_seconds"])
     log = Path(variables["work"]) / "qualification.log"
     log.write_bytes(result.stdout + result.stderr)
@@ -353,6 +359,13 @@ def receipts(variables):
 
 def fresh_counts(current, checkpoint):
     return Counter(row["name"] for row in current if row["kind"] == "reading" and row["record"] > checkpoint)
+
+
+def snapshot_target(previous, current, worker_floor):
+    """Wait for one immutable observation, not a live head ahead of the receipt poller."""
+    if previous is None or previous[0] != worker_floor:
+        return worker_floor, current
+    return previous
 
 
 def reading_floor(snapshot, checkpoint, selected):
@@ -437,6 +450,10 @@ def execute(case, shape, variables):
             exercise_business(case, variables, cli, owned, environment)
             return
         qualify_sources(plan, variables, cli, environment)
+        for index, (item, scope, simulator) in enumerate(simulations):
+            if item.get("reset_after_qualification"):
+                simulator.stop()
+                simulations[index] = (item, scope, start_simulator(item, scope, owned, suffix="fresh-after-qualification"))
         minimum = case.get("minimum_values", POLICY["minimum_values"])
         first = None
         for turn in range(2):
@@ -446,7 +463,9 @@ def execute(case, shape, variables):
             # Do not open the configuration DB while the collector is bootstrapping it.
             wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
             checkpoint = max((row["record"] for row in (first or [])), default=0)
+            fence = None
             def observed():
+                nonlocal fence
                 snapshot = json.loads(cli("status", "--json"))
                 if any((source.get("link") or {}).get("state") == "failed" for source in snapshot.get("sources", [])):
                     raise AssertionError(f"source failed; see {collector.path}")
@@ -459,9 +478,12 @@ def execute(case, shape, variables):
                 expected = sum(len(item.get("channels", [])) for item in plan)
                 (Path(variables["work"]) / f"observe-{turn}.json").write_text(json.dumps(dict(
                     checkpoint=checkpoint, worker_floor=floor, head=max((row["record"] for row in current), default=0),
-                    counts=counts, minimum=minimum, expected=expected)), encoding="utf-8")
+                    counts=counts, minimum=minimum, expected=expected,
+                    delivery_head=max((r["record"] for r in fence[1]), default=0) if fence else None)), encoding="utf-8")
                 if len(counts) != expected or any(counts[key] < minimum for key in counts):
                     return False
+                fence = snapshot_target(fence, current, floor)
+                current = fence[1]
                 if "feed" in case:
                     relevant = {row["record"] for row in current
                                 if row["kind"] in case["consumed_kinds"]}
@@ -481,6 +503,7 @@ def execute(case, shape, variables):
                             raise AssertionError(f"peer version label missing from operator output: {label}")
             if turn == 0:
                 exercise_outages(simulations, cli, owned, collector)
+                fence = None
                 current = wait(observed, [collector])
             collector.stop()
             cli("verify")
@@ -498,6 +521,14 @@ def execute(case, shape, variables):
                 if "feed" in case:
                     evidence=check_delivery(case, current, receipt_events(variables))
                     (Path(variables["work"])/"delivery-evidence.json").write_text(json.dumps(evidence),encoding="utf-8")
+        if sequence := case.get("expect_sequence"):
+            values = [row["value"] for row in rows(cli) if row["kind"] == "reading" and row["name"].startswith(case["id"] + "/")]
+            expected = [sequence["first"] + index * sequence["step"] for index in range(len(values))]
+            if not values or values != expected:
+                raise RuntimeError("Replay sequence has missing or repeated readings")
+            evidence = dict(count=len(values), first=values[0], last=values[-1], missing=0, repeated=0)
+            (Path(variables["work"])/"replay-evidence.json").write_text(json.dumps(evidence), encoding="utf-8")
+            print(f"Replay proof: {len(values)} readings, none missing, none twice", flush=True)
         check_failures(case, variables, cli, owned, environment)
     finally:
         errors = []
@@ -776,6 +807,7 @@ def main():
         print("Built declared smoke artifacts", flush=True)
         return 0
     failures = 0
+    skips = 0
     for case in cases:
         build_contract(case)
     found = False
@@ -794,6 +826,7 @@ def main():
                 evidence.finish(True)
                 print(f"PASS {case['id']}/{shape}", flush=True)
             except Skip as error:
+                skips += 1
                 reason = " ".join(str(error).splitlines())
                 evidence.finish(True)
                 print(f"SKIP {case['id']}/{shape}: {reason}", flush=True)
@@ -805,7 +838,7 @@ def main():
                 evidence.finish(False)
     if not found:
         parser.error("no matching declared cases")
-    return int(failures != 0)
+    return 1 if failures else (2 if skips else 0)
 
 
 if __name__ == "__main__":

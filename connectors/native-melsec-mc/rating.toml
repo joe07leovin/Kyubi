@@ -1,0 +1,4 @@
+values_per_second = 1
+warmup_ms = 100
+measurement_ms = 1000
+conditions = "Loopback protocol simulator, 100 ms host poll, local block WAL; not a production throughput claim"

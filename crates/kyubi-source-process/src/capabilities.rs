@@ -148,6 +148,7 @@ impl SourceFactory for Factory {
             )?
             .with_lifecycle(context.lifecycle)
             .with_last_seen(context.last_seen)?
+            .with_position(context.position)?
             .with_link_observer(context.observer)
             .with_alarms(context.log, context.alarms),
         ))

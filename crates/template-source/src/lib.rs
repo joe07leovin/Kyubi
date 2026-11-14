@@ -10,11 +10,15 @@ use tokio::{
     net::{TcpListener, TcpStream},
     time::{Duration, timeout},
 };
-use tokio_util::codec::{Framed, LinesCodec};
+use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
 
 /// Replace these fixture settings in the adjacent connectors policy, not in code.
 #[derive(serde::Deserialize)]
 pub struct Policy {
+    /// Maximum replay token text bytes.
+    pub position_bytes: std::num::NonZeroUsize,
+    /// Number of items in the disposable replay fixture.
+    pub queue_records: std::num::NonZeroU64,
     /// Simulator/server worker threads, from fixture policy.
     pub runtime_threads: std::num::NonZeroUsize,
     /// Package-owned address namespace.
@@ -85,6 +89,8 @@ pub fn manifest(path: String, sha256: String, bytes: u64) -> Result<AdapterManif
         ReadCapability::Browse,
         ReadCapability::Setup,
     ];
+    manifest.position_bytes = Some(policy()?.position_bytes);
+    manifest.capabilities.push(ReadCapability::SealedThrough);
     manifest.performance = Some(
         kyubi_source_process::data::toml(
             "rating.toml",
@@ -112,6 +118,8 @@ pub struct Native {
     stream: Option<Framed<TcpStream, LinesCodec>>,
     peers: Vec<PeerVersion>,
     selected: Vec<WireChannel>,
+    replay: bool,
+    offered: Option<String>,
 }
 impl Native {
     async fn dispatch(
@@ -126,6 +134,7 @@ impl Native {
                     ReadCapability::Read,
                     ReadCapability::Browse,
                     ReadCapability::Setup,
+                    ReadCapability::SealedThrough,
                 ],
                 protocols: vec![
                     channel()
@@ -147,7 +156,10 @@ impl Native {
                 })
             }
             SourceOperation::Open {
-                settings, channels, ..
+                settings,
+                channels,
+                resume,
+                ..
             } => {
                 declaration()
                     .map_err(|_| SourceFailure::Configuration)?
@@ -178,9 +190,20 @@ impl Native {
                 .await
                 .map_err(|_| SourceFailure::Unreachable)?
                 .ok_or(SourceFailure::Disconnected)?
-                .map_err(|_| SourceFailure::Budget)?;
+                .map_err(line_failure)?;
                 self.peers =
                     serde_json::from_str(&hello).map_err(|_| SourceFailure::Configuration)?;
+                self.replay = settings.values.get("replay").is_some_and(|v| v == "true");
+                if self.replay && !channels.is_empty() {
+                    if channels.len() != 1 {
+                        return Err(SourceFailure::Configuration);
+                    }
+                    let position = resume.unwrap_or_else(|| "0".into());
+                    queue_exchange(&mut stream, format!("resume:{position}")).await?;
+                } else if resume.is_some() {
+                    return Err(SourceFailure::Configuration);
+                }
+                self.offered = None;
                 self.stream = Some(stream);
                 self.selected = channels;
                 Ok(SourceResult::Opened {
@@ -204,18 +227,23 @@ impl Native {
                 let stream = self.stream.as_mut().ok_or(SourceFailure::Disconnected)?;
                 let payload = timeout(Duration::from_millis(policy.timeout_ms.get()), async {
                     stream
-                        .send("read".to_owned())
+                        .send(if self.replay { "take" } else { "read" }.to_owned())
                         .await
                         .map_err(|_| SourceFailure::Disconnected)?;
                     let line = stream
                         .next()
                         .await
                         .ok_or(SourceFailure::Disconnected)?
-                        .map_err(|_| SourceFailure::Budget)?;
+                        .map_err(line_failure)?;
                     serde_json::from_str::<Vec<u8>>(&line).map_err(|_| SourceFailure::Configuration)
                 })
                 .await
                 .map_err(|_| SourceFailure::Disconnected)??;
+                if self.replay && payload.is_empty() {
+                    return Ok(SourceResult::Read {
+                        samples: Vec::new(),
+                    });
+                }
                 let samples = self
                     .selected
                     .iter()
@@ -228,7 +256,34 @@ impl Native {
                         status: None,
                     })
                     .collect();
-                Ok(SourceResult::Read { samples })
+                if self.replay {
+                    let value = u64::from_be_bytes(
+                        payload
+                            .as_slice()
+                            .try_into()
+                            .map_err(|_| SourceFailure::Configuration)?,
+                    );
+                    let token = value.to_string();
+                    self.offered = Some(token.clone());
+                    Ok(SourceResult::Positioned {
+                        batch: Box::new(SourceResult::Read { samples }),
+                        token,
+                    })
+                } else {
+                    Ok(SourceResult::Read { samples })
+                }
+            }
+            SourceOperation::SealedThrough { token } => {
+                if !self.replay || self.offered.as_ref() != Some(&token) {
+                    return Err(SourceFailure::Configuration);
+                }
+                queue_exchange(
+                    self.stream.as_mut().ok_or(SourceFailure::Disconnected)?,
+                    format!("sealed:{token}"),
+                )
+                .await?;
+                self.offered = None;
+                Ok(SourceResult::SealedThrough {})
             }
             SourceOperation::StopIntake {} => Ok(SourceResult::IntakeStopped {}),
             SourceOperation::Close {} => {
@@ -254,6 +309,36 @@ impl Backend for Native {
         Ok(())
     }
 }
+// A broken transport is recoverable; only an actually oversized frame exhausts the budget.
+fn line_failure(error: LinesCodecError) -> SourceFailure {
+    match error {
+        LinesCodecError::MaxLineLengthExceeded => SourceFailure::Budget,
+        LinesCodecError::Io(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+            SourceFailure::MalformedDocument
+        }
+        LinesCodecError::Io(_) => SourceFailure::Disconnected,
+    }
+}
+async fn queue_exchange(
+    stream: &mut Framed<TcpStream, LinesCodec>,
+    request: String,
+) -> Result<(), SourceFailure> {
+    let policy = policy().map_err(|_| SourceFailure::Configuration)?;
+    timeout(Duration::from_millis(policy.timeout_ms.get()), async {
+        stream
+            .send(request)
+            .await
+            .map_err(|_| SourceFailure::Disconnected)?;
+        match stream.next().await {
+            Some(Ok(reply)) if reply == "ok" => Ok(()),
+            Some(Ok(_)) => Err(SourceFailure::Configuration),
+            Some(Err(error)) => Err(line_failure(error)),
+            None => Err(SourceFailure::Disconnected),
+        }
+    })
+    .await
+    .map_err(|_| SourceFailure::Disconnected)?
+}
 /// Own loopback simulator. Replace it with your protocol's controlled fixture.
 pub async fn simulate(listener: TcpListener, version: String) -> Result<(), String> {
     if !listener
@@ -265,14 +350,23 @@ pub async fn simulate(listener: TcpListener, version: String) -> Result<(), Stri
         return Err("Template simulator requires loopback".into());
     }
     let policy = policy()?;
+    let confirmed = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     loop {
         let (socket, _) = listener.accept().await.map_err(|e| e.to_string())?;
-        let hello = serde_json::to_string(&vec![PeerVersion {
-            label: compatibility()?.speaks[0].label.clone(),
-            version: Some(version.clone()),
-        }])
+        let hello = serde_json::to_string(&vec![
+            PeerVersion {
+                label: compatibility()?.speaks[0].label.clone(),
+                version: Some(version.clone()),
+            },
+            PeerVersion {
+                label: POSITION_LABEL.into(),
+                version: Some(POSITION_VERSION.into()),
+            },
+        ])
         .map_err(|e| e.to_string())?;
         let limit = policy.frame_bytes.get();
+        let confirmed = confirmed.clone();
+        let queue_records = policy.queue_records.get();
         tokio::spawn(async move {
             let mut stream = Framed::new(socket, LinesCodec::new_with_max_length(limit));
             if stream.send(hello).await.is_err() {
@@ -280,6 +374,64 @@ pub async fn simulate(listener: TcpListener, version: String) -> Result<(), Stri
             }
             let mut value = 0_u64;
             while let Some(Ok(request)) = stream.next().await {
+                if let Some(token) = request.strip_prefix("resume:") {
+                    let Ok(position) = token.parse::<u64>() else {
+                        break;
+                    };
+                    if position > queue_records
+                        || position < confirmed.load(std::sync::atomic::Ordering::SeqCst)
+                    {
+                        break;
+                    }
+                    value = position;
+                    confirmed.store(position, std::sync::atomic::Ordering::SeqCst);
+                    if stream.send("ok".to_owned()).await.is_err() {
+                        break;
+                    }
+                    continue;
+                }
+                if let Some(token) = request.strip_prefix("sealed:") {
+                    let Ok(position) = token.parse::<u64>() else {
+                        break;
+                    };
+                    if position != value.saturating_add(1) || position > queue_records {
+                        break;
+                    }
+                    value = position;
+                    confirmed.store(value, std::sync::atomic::Ordering::SeqCst);
+                    if stream.send("ok".to_owned()).await.is_err() {
+                        break;
+                    }
+                    continue;
+                }
+                if request == "confirmed" {
+                    if stream
+                        .send(
+                            confirmed
+                                .load(std::sync::atomic::Ordering::SeqCst)
+                                .to_string(),
+                        )
+                        .await
+                        .is_err()
+                    {
+                        break;
+                    }
+                    continue;
+                }
+                if request == "take" {
+                    let payload = if value < queue_records {
+                        (value + 1).to_be_bytes().to_vec()
+                    } else {
+                        vec![]
+                    };
+                    let Ok(reply) = serde_json::to_string(&payload) else {
+                        break;
+                    };
+                    if stream.send(reply).await.is_err() {
+                        break;
+                    }
+                    continue;
+                }
                 if request != "read" {
                     break;
                 }
@@ -316,4 +468,28 @@ pub async fn run(args: &[String]) -> Result<(), String> {
     )
     .await
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod transport_errors {
+    use super::*;
+    #[test]
+    fn reset_is_retryable_and_an_oversized_frame_remains_a_budget_failure() {
+        assert_eq!(
+            line_failure(LinesCodecError::Io(std::io::Error::from(
+                std::io::ErrorKind::ConnectionReset
+            ))),
+            SourceFailure::Disconnected
+        );
+        assert_eq!(
+            line_failure(LinesCodecError::Io(std::io::Error::from(
+                std::io::ErrorKind::InvalidData
+            ))),
+            SourceFailure::MalformedDocument
+        );
+        assert_eq!(
+            line_failure(LinesCodecError::MaxLineLengthExceeded),
+            SourceFailure::Budget
+        );
+    }
 }

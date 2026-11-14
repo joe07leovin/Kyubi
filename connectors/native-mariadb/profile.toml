@@ -1,0 +1,53 @@
+base = "native-mysql"
+id = "native-mariadb"
+label = "mariadb"
+description = "Reviewed readable rows and immutable sealed evidence; exact replay semantics"
+namespace = "mysql"
+version = "1.0.0"
+
+[defaults]
+table = "kyubi_evidence"
+host = "127.0.0.1"
+port = "3306"
+database = "kyubi"
+tls = "required"
+
+[[compatibility.speaks]]
+label = "mariadb server"
+accepted = ["11.4.4"]
+[[compatibility.serves]]
+level = "mariadb-11.4.4"
+shape = "readable-evidence-v2"
+
+[sql]
+version_query = "SELECT VERSION()"
+version_pattern = "([0-9]+(?:\\.[0-9]+)+)"
+context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definitions}, PRIMARY KEY({context_keys})) ENGINE=InnoDB"
+prepare = ["SET SESSION sql_mode=CONCAT(@@sql_mode,',NO_BACKSLASH_ESCAPES')", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, position VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, evidence LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NOT NULL, PRIMARY KEY(log_id,position)) ENGINE=InnoDB", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys})) ENGINE=InnoDB"]
+put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ('{log}','{position}','{evidence}') ON DUPLICATE KEY UPDATE log_id=log_id", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON DUPLICATE KEY UPDATE {identity_log}={identity_log}"]
+true_literal = "true"
+false_literal = "false"
+replay = "exact"
+verify_before = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}' LIMIT 1"
+verify_after = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}' LIMIT 1"
+begin = "START TRANSACTION"
+commit = "COMMIT"
+rollback = "ROLLBACK"
+text_types = ["identity_log", "position"]
+
+[sql.types]
+identity_log = "VARCHAR(128) NOT NULL"
+position = "VARCHAR(20) NOT NULL"
+record_kind = "INT NOT NULL"
+code = "INT"
+clock = "BIGINT"
+short_text = "VARCHAR(256)"
+address = "VARCHAR(4096)"
+encoding = "VARCHAR(64)"
+signed = "BIGINT"
+unsigned = "DECIMAL(20,0)"
+float = "DOUBLE"
+boolean = "BOOLEAN"
+text = "LONGTEXT"
+status = "BIGINT"
+timestamp = "DATETIME(3)"

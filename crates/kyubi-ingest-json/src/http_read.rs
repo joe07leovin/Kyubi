@@ -1,6 +1,7 @@
-//! Native GET transport for generic endpoint and vendor-plugin read plans.
+//! Native read transport for generic endpoint and vendor-plugin read plans:
+//! GET, or a body-carrying read (a query in the body) the profile declares.
 //! No vendor schema, mutation, checkpoint or WAL writer belongs here.
-use crate::plugin::read::ReadPlan;
+use crate::plugin::read::{ReadMethod, ReadPlan};
 use reqwest::{
     Client, Url,
     header::{HeaderMap, HeaderName, HeaderValue},
@@ -39,6 +40,16 @@ pub struct HttpReadConfig {
     pub allow_loopback_http: bool,
     /// Certificate roots selected independently of the vendor plugin.
     pub trust: TrustRoots,
+    /// The body-carrying read the profile declares, if any. Without it every
+    /// plan that states another method or carries a body is refused.
+    pub read_body: Option<DeclaredBody>,
+}
+/// A body-carrying read declared by the profile (data), never by a plan.
+pub struct DeclaredBody {
+    /// The one read-safe method besides GET the plans may state.
+    pub method: ReadMethod,
+    /// Content type sent with the body, for example `application/json`.
+    pub content_type: String,
 }
 /// Per-instance limits supplied by deployment settings.
 #[derive(Clone, Copy, serde::Deserialize)]
@@ -53,6 +64,9 @@ pub struct HttpReadLimits {
     pub request_target_bytes: NonZeroUsize,
     /// Maximum active requests and maximum idle pooled connections.
     pub max_in_flight: NonZeroUsize,
+    /// Maximum body bytes of a body-carrying read; absent allows none.
+    #[serde(default)]
+    pub request_body_bytes: Option<NonZeroUsize>,
 }
 /// Redacted errors never include URLs, headers or source response bodies.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -66,7 +80,10 @@ pub enum HttpReadError {
     /// Instance request capacity is occupied.
     #[error("HTTP read capacity reached")]
     Busy,
-    /// Request target or response body exceeded its budget.
+    /// Plan states a method or body the profile did not declare.
+    #[error("HTTP read method or body not declared by the profile")]
+    Undeclared,
+    /// Request target, request body or response body exceeded its budget.
     #[error("HTTP read byte budget exceeded")]
     Budget,
     /// Request or body read timed out.
@@ -102,12 +119,13 @@ impl ReadResponse {
         }
     }
 }
-/// Fixed-origin GET transport with no automatic retry, redirect or proxy use.
+/// Fixed-origin read transport with no automatic retry, redirect or proxy use.
 /// It returns response entity bytes unchanged; interpretation stays in plugins.
 pub struct HttpReadTransport {
     client: Client,
     base: Url,
     headers: HeaderMap,
+    read_body: Option<(ReadMethod, HeaderValue)>,
     limits: HttpReadLimits,
     capacity: Semaphore,
 }
@@ -215,11 +233,28 @@ impl HttpReadTransport {
             }
             builder = builder.tls_certs_only(certificates);
         }
+        let read_body = match config.read_body {
+            None => None,
+            // GET carries no body; a declared body needs a policy budget and
+            // its own content type, not a fixed header that could disagree.
+            Some(declared)
+                if declared.method == ReadMethod::Get
+                    || limits.request_body_bytes.is_none()
+                    || headers.contains_key(reqwest::header::CONTENT_TYPE) =>
+            {
+                return Err(bad());
+            }
+            Some(declared) => Some((
+                declared.method,
+                HeaderValue::from_str(&declared.content_type).map_err(|_| bad())?,
+            )),
+        };
         let client = builder.build().map_err(|_| bad())?;
         Ok(Self {
             client,
             base,
             headers,
+            read_body,
             limits,
             capacity: Semaphore::new(limits.max_in_flight.get()),
         })
@@ -289,17 +324,42 @@ impl HttpReadTransport {
         }
         Ok(target)
     }
-    /// Makes one GET, preserving entity bytes and releasing admission on cancel.
-    /// Read allowlists/activation and session provisioning belong to composition.
-    pub async fn get(&self, plan: &ReadPlan) -> Result<ReadResponse, HttpReadError> {
+    /// Makes one read: a GET, or the body-carrying read the profile declared,
+    /// sending exactly the plan's body. Preserves entity bytes and releases
+    /// admission on cancel. Read allowlists/activation and session
+    /// provisioning belong to composition.
+    pub async fn read(&self, plan: &ReadPlan) -> Result<ReadResponse, HttpReadError> {
         let _permit = self
             .capacity
             .try_acquire()
             .map_err(|_| HttpReadError::Busy)?;
-        let target = self.target(plan)?;
-        self.execute(self.client.get(target)).await
+        let request = match (plan.method, &plan.body, &self.read_body) {
+            (ReadMethod::Get, None, _) => self.client.get(self.target(plan)?),
+            (method, Some(body), Some((declared, content_type)))
+                if method == *declared && method != ReadMethod::Get =>
+            {
+                if self
+                    .limits
+                    .request_body_bytes
+                    .is_none_or(|budget| body.len() > budget.get())
+                {
+                    return Err(HttpReadError::Budget);
+                }
+                let method = match method {
+                    ReadMethod::Post => reqwest::Method::POST,
+                    ReadMethod::Get => return Err(HttpReadError::Undeclared),
+                };
+                self.client
+                    .request(method, self.target(plan)?)
+                    .header(reqwest::header::CONTENT_TYPE, content_type.clone())
+                    .body(body.clone())
+            }
+            _ => return Err(HttpReadError::Undeclared),
+        };
+        self.execute(request).await
     }
-    /// Host-only durable-ingress POST. Plugins retain the GET-only plan contract.
+    /// Host-only durable-ingress POST, separate from body-carrying reads: its
+    /// plan is host-built and its receipt semantics belong to delivery.
     pub(crate) async fn post_submission(
         &self,
         plan: &ReadPlan,

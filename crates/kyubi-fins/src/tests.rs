@@ -41,6 +41,7 @@ async fn open(
     let result = native
         .handle(
             SourceOperation::Open {
+                resume: None,
                 connection: "source".into(),
                 purpose,
                 settings: d,

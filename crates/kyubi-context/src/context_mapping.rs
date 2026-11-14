@@ -208,3 +208,97 @@ pub fn check(
         Err(problems)
     }
 }
+
+/// Project only approved meanings, retaining absent/guessed assertions as unknown.
+/// The mapping checker and injected resolver remain the sole owners of schema semantics.
+pub fn snapshot(
+    engine: &Engine,
+    configured: &[SourceChannel],
+    rows: &[RawMappingRow],
+    version: String,
+    valid_from: i64,
+) -> Result<kyubi_core::context_rows::Snapshot, String> {
+    use kyubi_core::context_rows::Snapshot;
+    let confirmed: Vec<_> = rows
+        .iter()
+        .filter(|r| {
+            crate::mapping_rules::MappingStatus::parse(&r.status)
+                == Some(crate::mapping_rules::MappingStatus::Confirmed)
+        })
+        .cloned()
+        .collect();
+    let checked = check(engine, configured, &confirmed)
+        .map_err(|e| format!("Invalid confirmed context: {e:?}"))?;
+    let by_channel: BTreeMap<_, _> = configured
+        .iter()
+        .map(|c| ((c.device.as_str(), c.address.as_str()), c))
+        .collect();
+    let mut assets = BTreeMap::new();
+    let mut parts = BTreeMap::new();
+    let mut points = BTreeMap::new();
+    for (row, mapping) in confirmed.iter().zip(checked) {
+        let fields: BTreeMap<_, _> = engine
+            .columns()
+            .filter(|c| !row.cell(&c.name).is_empty())
+            .map(|c| (c.name.clone(), row.cell(&c.name).to_owned()))
+            .collect();
+        let certain = fields
+            .keys()
+            .filter(|k| !row.is_guess(k))
+            .cloned()
+            .collect();
+        if engine
+            .pack
+            .levels
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|l| row.is_guess(l.field.as_ref().unwrap_or(&l.id)))
+        {
+            continue;
+        }
+        let meaning = engine.point(&fields, &certain);
+        let Some(context) = mapping.path else {
+            continue;
+        };
+        let channel = by_channel
+            .get(&(row.device.as_str(), row.address.as_str()))
+            .ok_or("Missing context channel")?;
+        let mut single = Snapshot::new(version.clone(), valid_from);
+        let unit = (!row.is_guess("uom_ucum"))
+            .then(|| mapping.uom_ucum.clone())
+            .flatten()
+            .or_else(|| {
+                (!row.is_guess("uom"))
+                    .then(|| mapping.uom.as_ref().map(|v| v.as_str().to_owned()))
+                    .flatten()
+            });
+        single.add(channel.id().to_string(), &context, &meaning, unit)?;
+        for asset in single.assets {
+            if let Some(old) = assets.get(&asset.id) {
+                let old: &kyubi_core::context_rows::Asset = old;
+                if old.kind.is_some() && asset.kind.is_some() && old.kind != asset.kind {
+                    return Err("Conflicting confirmed asset kind".into());
+                }
+                if asset.kind.is_none() {
+                    continue;
+                }
+            }
+            assets.insert(asset.id.clone(), asset);
+        }
+        parts.extend(single.parts.into_iter().map(|p| (p.id.clone(), p)));
+        points.extend(single.points.into_iter().map(|p| (p.id.clone(), p)));
+    }
+    let snapshot = Snapshot {
+        version,
+        edition: None,
+        valid_from,
+        assets: assets.into_values().collect(),
+        parts: parts.into_values().collect(),
+        points: points.into_values().collect(),
+        current: vec![],
+        closed: vec![],
+    };
+    snapshot.validate()?;
+    Ok(snapshot)
+}

@@ -1,0 +1,1 @@
+{"profile":"native-rest-business/demo","scope":"demo","instance":"rest-a","entity_kind":"equipment","list_path":["records"],"query":[],"records":"/items","identity":"/id","revision":"","paging":{"style":"page","page_param":"page","size_param":"size","size":2,"first":1,"position":"/page"},"headers":[]}

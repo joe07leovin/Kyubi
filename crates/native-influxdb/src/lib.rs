@@ -7,7 +7,8 @@ use kyubi_core::{
 use kyubi_sink_process::{Error, server::Backend};
 use kyubi_sql_sink::{credential, failure};
 /// Reviewed package documents.
-pub static DOCUMENTS: kyubi_sql_sink::Documents = kyubi_sql_sink::Documents {
+pub static DOCUMENTS: kyubi_sql_sink::Documents<'static> = kyubi_sql_sink::Documents {
+    sql: None,
     setup: include_str!("../../../connectors/native-influxdb/setup.toml"),
     delivery: include_str!("../../../connectors/native-influxdb/delivery.toml"),
     versions: include_str!("../../../connectors/native-influxdb/versions.toml"),
@@ -20,7 +21,9 @@ pub fn manifest(
     hash: String,
     bytes: u64,
 ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
-    DOCUMENTS.manifest(path, hash, bytes)
+    let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
+    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    Ok(manifest)
 }
 /// Owned HTTP write session. Fixed epoch requires an infinite-retention bucket.
 #[derive(Default)]
@@ -31,9 +34,13 @@ pub struct Native {
     credentials: CredentialValues,
     org: String,
     bucket: String,
+    layout: Option<kyubi_sql_sink::layout::Layout>,
 }
 #[async_trait]
 impl Backend for Native {
+    fn context_capable(&self) -> bool {
+        true
+    }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         DOCUMENTS
             .compatibility()
@@ -42,6 +49,7 @@ impl Backend for Native {
     }
     async fn validate(&mut self, s: SetupDraft) -> Result<(), Error> {
         DOCUMENTS.validate(&s)?;
+        kyubi_sql_sink::layout::Layout::selected(&s)?.validate_influx()?;
         let url = kyubi_http_sink::endpoint(&s.values["endpoint"])?;
         if url.path() != "/" {
             return Err(Error::Protocol);
@@ -56,6 +64,7 @@ impl Backend for Native {
         credentials: CredentialValues,
     ) -> Result<(), Error> {
         self.validate(s.clone()).await?;
+        self.layout = Some(kyubi_sql_sink::layout::Layout::selected(&s)?);
         credential(&credentials, "token")?;
         self.url = Some(
             kyubi_http_sink::endpoint(&s.values["endpoint"])?
@@ -75,22 +84,13 @@ impl Backend for Native {
         let through = envelopes.last().ok_or(Error::Protocol)?.id();
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         for envelope in envelopes {
-            let readable = kyubi_sql_sink::Readable::from_envelope(&envelope);
-            let timestamp = readable
-                .source_time_ms
-                .or(readable.observed_time_ms)
-                .unwrap_or(0);
-            let body = format!(
-                "kyubi_evidence,log={},position={} evidence=\"{}\" {}\nkyubi_readings,log={},position={} {} {}\n",
-                log.genesis(),
-                envelope.id().get(),
-                kyubi_sql_sink::hex(&envelope.to_bytes()),
-                timestamp,
-                log.genesis(),
-                envelope.id().get(),
-                line_fields(&readable)?,
-                timestamp
-            );
+            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope);
+            let body = self
+                .layout
+                .as_ref()
+                .ok_or(Error::Protocol)?
+                .influx_lines(&row)?;
+
             kyubi_http_sink::confirmed(
                 self.client
                     .as_ref()
@@ -118,32 +118,4 @@ impl Backend for Native {
         self.log = None;
         Ok(())
     }
-}
-
-/// Encode typed, named fields. The log/position tags identify the immutable evidence.
-pub fn line_fields(readable: &kyubi_sql_sink::Readable) -> Result<String, Error> {
-    let value = serde_json::to_value(readable).map_err(failure)?;
-    let fields = value.as_object().ok_or(Error::Protocol)?;
-    let mut out = Vec::new();
-    for (name, value) in fields {
-        let encoded = match value {
-            serde_json::Value::Null => continue,
-            serde_json::Value::String(text) => format!(
-                "\"{}\"",
-                text.replace('\\', "\\\\")
-                    .replace('"', "\\\"")
-                    .replace('\n', "\\n")
-                    .replace('\r', "\\r")
-            ),
-            serde_json::Value::Bool(v) => v.to_string(),
-            serde_json::Value::Number(v) if name == "value_u64" => format!("{v}u"),
-            serde_json::Value::Number(v) if name == "value_f64" => {
-                format!("{:e}", v.as_f64().ok_or(Error::Protocol)?)
-            }
-            serde_json::Value::Number(v) => format!("{v}i"),
-            _ => return Err(Error::Protocol),
-        };
-        out.push(format!("{name}={encoded}"));
-    }
-    Ok(out.join(","))
 }

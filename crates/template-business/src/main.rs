@@ -74,6 +74,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 headers: vec![],
                 allow_loopback_http: true,
                 trust: TrustRoots::System,
+                read_body: None,
             },
             limits.http,
         )

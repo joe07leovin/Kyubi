@@ -62,8 +62,7 @@ test-arch: ## Verify hexagonal architecture boundaries (zero-I/O core, isolated 
 	$(CARGO) test --test architecture
 
 test-kat: ## Run cross-language Python Known-Answer Tests (SHA-256 & CRC-32C parity)
-	$(PYTHON) -I tools/kat/kat.py >/dev/null
-	$(PYTHON) -I tools/business-kat.py >/dev/null
+	$(PYTHON) -I tools/kat/check.py
 	@echo "✔ Known-Answer Tests (KAT & Business KAT): PASS"
 
 test-py: ## Run Python business connector & openMAINT unit test suites

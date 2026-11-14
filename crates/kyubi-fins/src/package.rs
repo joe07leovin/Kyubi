@@ -53,6 +53,7 @@ pub fn manifest(artifact: String, sha256: String, bytes: u64) -> Result<AdapterM
         return Err("Invalid artifact inventory".into());
     }
     Ok(AdapterManifest {
+        position_bytes: None,
         business: None,
         data: Default::default(),
         implementation_version: None,
@@ -467,6 +468,7 @@ impl Native {
                 credentials: vec![],
             }),
             SourceOperation::Open {
+                resume: _,
                 connection,
                 purpose,
                 settings,

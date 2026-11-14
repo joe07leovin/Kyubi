@@ -10,3 +10,13 @@ help = "Loopback simulator host:port"
 required = true
 max_bytes = 256
 default = "127.0.0.1:0"
+
+[[fields]]
+id = "replay"
+label = "Replayable queue"
+help = "false: current counter; true: queue acknowledged only after sealing"
+required = false
+max_bytes = 5
+default = "false"
+[fields.kind]
+type = "boolean"

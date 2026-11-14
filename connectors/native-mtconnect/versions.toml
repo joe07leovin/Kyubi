@@ -1,0 +1,3 @@
+[[speaks]]
+label = "MTConnect XML schema"
+accepted = ["2.0", "2.2"]

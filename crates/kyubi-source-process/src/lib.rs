@@ -53,6 +53,8 @@ fn encode_open(
         settings: &'a SetupDraft,
         channels: &'a [WireChannel],
         credentials: Secrets<'a>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        resume: Option<&'a str>,
     }
     #[derive(serde::Serialize)]
     struct Request<'a> {
@@ -71,6 +73,10 @@ fn encode_open(
                 settings,
                 channels,
                 credentials: Secrets(values),
+                resume: match &request.operation {
+                    SourceOperation::Open { resume, .. } => resume.as_deref(),
+                    _ => None,
+                },
             },
         },
         limit,
@@ -107,6 +113,9 @@ pub enum Error {
     /// Operating-system failure with the selected executable path.
     #[error("{0}")]
     Detail(String),
+    /// A replay representation requires correction, not another connection attempt.
+    #[error("{0}")]
+    Position(String),
     /// Captured package/settings/limits are invalid.
     #[error("invalid installed source configuration")]
     Configuration,
@@ -165,6 +174,7 @@ impl Host {
                 "source-v3" | "source-v4"
             )
             || package.manifest.validate_credentials().is_err()
+            || package.manifest.validate_position().is_err()
             || (package.manifest.resources == ResourceKind::Signals
                 && !package
                     .manifest
@@ -218,6 +228,8 @@ impl Host {
             .take()
             .ok_or(Error::Io)?;
         let mut session = Session {
+            offered_position: None,
+            resume: None,
             peers: Vec::new(),
             path: self.spec.executable.clone(),
             io: Some(SessionIo {
@@ -295,6 +307,8 @@ struct SessionIo {
 pub struct Batch {
     /// Ordered readings and gaps.
     pub events: Vec<WireEvent>,
+    /// Admitted replay boundary, absent for ordinary sources.
+    pub position: Option<String>,
     /// Actual adapter-observed connection health.
     pub link: kyubi_core::operations::LinkState,
     /// Intake ended and this batch exhausts the adapter queue.
@@ -305,6 +319,8 @@ pub struct Batch {
 
 /// One explicit read-only lifecycle. Dropping/cancelling an exchange kills and reaps its child.
 pub struct Session {
+    offered_position: Option<String>,
+    resume: Option<String>,
     peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
     io: Option<SessionIo>,
@@ -346,6 +362,7 @@ impl Session {
         // Only the v2 open encoder can expose transient values. Request Debug remains credential-free.
         let encoded = if wire_version == CREDENTIAL_SOURCE_VERSION
             && let SourceOperation::Open {
+                resume: _,
                 settings,
                 channels,
                 purpose,
@@ -402,6 +419,14 @@ impl Session {
                     | (SourceOperation::Browse { .. }, SourceResult::Browsed { .. })
                     | (SourceOperation::Read { .. }, SourceResult::Read { .. })
                     | (SourceOperation::Read { .. }, SourceResult::Events { .. })
+                    | (
+                        SourceOperation::Read { .. },
+                        SourceResult::Positioned { .. }
+                    )
+                    | (
+                        SourceOperation::SealedThrough { .. },
+                        SourceResult::SealedThrough {}
+                    )
                     | (
                         SourceOperation::History { .. },
                         SourceResult::History { .. }
@@ -461,6 +486,9 @@ impl Session {
             .setup
             .validate_draft(&settings)
             .map_err(|_| Error::Configuration)?;
+        if self.resume.is_some() && purpose != SourcePurpose::Collect {
+            return Err(Error::Configuration);
+        }
         let manifest = &self.package.manifest;
         if self
             .credentials
@@ -509,6 +537,7 @@ impl Session {
         }
         match self
             .exchange(SourceOperation::Open {
+                resume: self.resume.clone(),
                 settings,
                 channels,
                 purpose,
@@ -691,9 +720,53 @@ impl Session {
             _ => Err(Error::Protocol),
         }
     }
+    /// Capture only a verified sealed resume token before opening the session.
+    pub fn resume_from(&mut self, token: Option<String>) -> Result<(), Error> {
+        if let Some(token) = &token {
+            let maximum = self
+                .package
+                .manifest
+                .position_bytes
+                .ok_or(Error::Configuration)?;
+            kyubi_core::source_position::validate_token(token, maximum.get())
+                .map_err(Error::Position)?;
+        }
+        self.resume = token;
+        Ok(())
+    }
+    /// Confirm only the host's durable receipt.
+    pub async fn sealed_through(&mut self, token: String) -> Result<(), Error> {
+        if self.offered_position.as_ref() != Some(&token) {
+            return Err(Error::Phase);
+        }
+        let maximum = self
+            .package
+            .manifest
+            .position_bytes
+            .ok_or(Error::Configuration)?;
+        kyubi_core::source_position::validate_token(&token, maximum.get())
+            .map_err(Error::Position)?;
+        let confirmed = token.clone();
+        match self
+            .exchange(SourceOperation::SealedThrough { token })
+            .await?
+        {
+            SourceResult::SealedThrough {} => {
+                self.offered_position = None;
+                self.resume = Some(confirmed);
+                Ok(())
+            }
+            _ => Err(Error::Protocol),
+        }
+    }
     /// Pull snapshots only. A caller cannot silently discard stream gaps or type changes.
     pub async fn read(&mut self) -> Result<Vec<WireSample>, Error> {
         let batch = self.read_events().await?;
+        if batch.position.is_some() {
+            return Err(Error::Detail(
+                "Replayable batches require a durable receipt consumer".into(),
+            ));
+        }
         let samples = batch
             .events
             .into_iter()
@@ -710,6 +783,9 @@ impl Session {
     }
     /// One bounded ordered subscription batch or normalized polling snapshot.
     pub async fn read_events(&mut self) -> Result<Batch, Error> {
+        if self.offered_position.is_some() {
+            return Err(Error::Phase);
+        }
         if !matches!(self.phase, Phase::Open | Phase::Draining) || self.selected.is_empty() {
             return Err(Error::Phase);
         }
@@ -718,6 +794,30 @@ impl Session {
                 limit: self.limits.values.get(),
             })
             .await?;
+        let (result, position) = match result {
+            SourceResult::Positioned { batch, token } => {
+                let maximum = self
+                    .package
+                    .manifest
+                    .position_bytes
+                    .ok_or(Error::Protocol)?;
+                kyubi_core::source_position::validate_token(&token, maximum.get())
+                    .map_err(Error::Position)?;
+                if self.purpose != SourcePurpose::Collect
+                    || !matches!(batch.as_ref(),SourceResult::Read {samples} if !samples.is_empty())
+                        && !matches!(batch.as_ref(),SourceResult::Events {events,..} if !events.is_empty())
+                {
+                    return Err(Error::Protocol);
+                }
+                if self.resume.as_ref() == Some(&token) {
+                    return Err(Error::Position(
+                        "Source offered an already sealed position token".into(),
+                    ));
+                }
+                (*batch, Some(token))
+            }
+            other => (other, None),
+        };
         let (events, link, finished, issue) = match result {
             SourceResult::Read { samples } if self.phase == Phase::Open => (
                 samples
@@ -818,7 +918,9 @@ impl Session {
             self.phase = Phase::Drained;
         }
         self.link = link;
+        self.offered_position = position.clone();
         Ok(Batch {
+            position,
             events,
             link,
             finished,
@@ -843,6 +945,9 @@ impl Session {
     }
     /// Stop only new intake. Existing queued readings are still returned by read_events.
     pub async fn stop_intake(&mut self) -> Result<(), Error> {
+        if self.offered_position.is_some() {
+            return Err(Error::Phase);
+        }
         if !self.needs_drain() || self.phase != Phase::Open {
             return Err(Error::Phase);
         }
@@ -860,6 +965,9 @@ impl Session {
     }
     /// Confirm protocol close and reap within its separate deadline.
     pub async fn close(&mut self) -> Result<(), Error> {
+        if self.offered_position.is_some() {
+            return Err(Error::Phase);
+        }
         if !matches!(self.phase, Phase::Ready | Phase::Open | Phase::Drained) || self.needs_drain()
         {
             return Err(Error::Phase);

@@ -571,6 +571,7 @@ mod tests {
         let artifact = b"disposable bridge bytes, deliberately never executed";
         fs::write(path.join("bridge.jar"), artifact).unwrap();
         let manifest = AdapterManifest {
+            position_bytes: None,
             business: None,
             data: Default::default(),
             implementation_version: None,

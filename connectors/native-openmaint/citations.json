@@ -1,0 +1,38 @@
+{
+ "note": "Every request and mapped field of the openMAINT profile. The REST v3 requests are the ones the earlier Python connector (connectors/python-openmaint) sends, which cites the same two public pages in its README; they were not re-read from this build sandbox. The card fields other than _id and _type belong to the simulator's placeholder class DemoAsset: a real class has its own attributes, which appear as Unmapped proposals, kept raw, until mapped.",
+ "sources": {
+  "webservice_manual": {
+   "url": "https://www.cmdbuild.org/file/manuali/versione-4.0/cmdbuild_webservicemanual_eng_v40.pdf",
+   "used_for": "Official CMDBuild 4.0 Webservice Manual: REST v3 cards (section 4.2.21), process instances, the session header CMDBuild-Authorization, paging with start and limit, the {success, data, meta.total} answer. Cited by the earlier Python connector's README."
+  },
+  "api_v4_announcement": {
+   "url": "https://www.openmaint.org/en/resources/news/cmdbuild-4-2-release-now-available-2013-27-march-2026",
+   "used_for": "Official announcement that API v4 also exists; this profile speaks REST v3 only (endpoint must end in /services/rest/v3/). Cited by the earlier Python connector's README."
+  }
+ },
+ "requests": {
+  "settings.json": {
+   "sources": ["webservice_manual", "api_v4_announcement"],
+   "documented": "GET {endpoint}classes/{class}/cards?start=N&limit=M with the provisioned session in CMDBuild-Authorization; the answer holds success, data (the cards) and meta.total. Read-only; no write route is used."
+  },
+  "settings-instances.json": {
+   "sources": ["webservice_manual"],
+   "documented": "GET {endpoint}processes/{process}/instances?start=N&limit=M&sort=[{\"property\": \"_id\", \"direction\": \"ASC\"}]: workflow instances, ordered by _id because unordered offset paging repeated an instance on a live demo (the earlier connector's finding). Same answer shape as cards."
+  },
+  "real-settings.json": {
+   "sources": ["webservice_manual"],
+   "documented": "The same process-instance request for the laptop demo's CorrectiveMaint workflow."
+  }
+ },
+ "mappings": {
+  "mapping.json": {
+   "/_id": {"sources": ["webservice_manual"], "documented": "Card or instance id: a server integer, the record's identity."},
+   "/_type": {"sources": ["webservice_manual"], "documented": "The class (or process) the record belongs to; must equal the one asked for."},
+   "/Code": {"sources": ["webservice_manual"], "documented": "Code is a standard card attribute; its format P-NNN is the placeholder class's."},
+   "/Description": {"sources": ["webservice_manual"], "documented": "Description is a standard card attribute."},
+   "/LastInspection": {"sources": ["webservice_manual"], "documented": "Attribute of the placeholder class DemoAsset (cards carry their class's attributes); not a documented openMAINT field."},
+   "/Pressure": {"sources": ["webservice_manual"], "documented": "Attribute of the placeholder class DemoAsset (cards carry their class's attributes); not a documented openMAINT field."},
+   "/PressureUnit": {"sources": ["webservice_manual"], "documented": "Attribute of the placeholder class DemoAsset (cards carry their class's attributes); not a documented openMAINT field."}
+  }
+ }
+}

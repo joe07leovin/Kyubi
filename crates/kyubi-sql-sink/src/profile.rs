@@ -1,0 +1,889 @@
+//! Reviewed data profiles over existing sink transports. No vendor registry or engine code.
+use super::{Connect, Database, Documents, Error, Row, failure};
+use async_trait::async_trait;
+use kyubi_core::{
+    adapter::{AdapterManifest, EntryPoint, PackageFile},
+    adapter_versions::Compatibility,
+    connection_setup::{SetupAdapter, SetupDraft, SetupField},
+};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    num::NonZeroUsize,
+    path::{Path, PathBuf},
+};
+/// SQL lifecycle and row statements supplied by a reviewed profile.
+#[derive(Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SqlPlan {
+    /// Query which actually reports the connected peer's version.
+    pub version_query: String,
+    /// Optional capture group one selecting a version from a reported banner.
+    pub version_pattern: Option<String>,
+    /// Idempotent schema/session preparation statements.
+    pub prepare: Vec<String>,
+    /// Dialect-owned idempotent creation template for layout-selected context tables.
+    pub context_prepare: Option<String>,
+    /// Transaction begin, or absent for acknowledged individual statements.
+    pub begin: Option<String>,
+    /// Transaction commit; must accompany begin and rollback.
+    pub commit: Option<String>,
+    /// Transaction rollback; absent only with begin/commit absent.
+    pub rollback: Option<String>,
+    /// Row statements in their required order.
+    pub put: Vec<String>,
+    /// Existing evidence check before writes; conflicting evidence always fails.
+    pub verify_before: Option<String>,
+    /// Evidence readback after writes; missing/changed evidence fails.
+    pub verify_after: Option<String>,
+    /// A verified complete single-row write may be skipped on exact replay.
+    #[serde(default)]
+    pub skip_existing: bool,
+    /// Logical type names mapped to reviewed SQL types by the dialect data.
+    #[serde(default)]
+    pub types: BTreeMap<String, String>,
+    /// Type keys rendered as exact text by this destination.
+    #[serde(default)]
+    pub text_types: BTreeSet<String>,
+    /// Literal prefix supplied by the SQL dialect (for example Unicode strings).
+    #[serde(default)]
+    pub string_prefix: String,
+    /// Maximum readback wait for an asynchronously applied durable statement.
+    #[serde(default)]
+    pub verify_wait_ms: u64,
+    /// Readback polling interval; positive whenever a wait is configured.
+    #[serde(default)]
+    pub verify_poll_ms: u64,
+    /// SQL true literal for this grammar; false is declared separately.
+    pub true_literal: String,
+    /// SQL false literal for this grammar.
+    pub false_literal: String,
+    /// Exact transactional rows or the explicitly documented may-repeat case.
+    pub replay: String,
+    /// Optional HTTP execution/row format choice, interpreted by the HTTP transport.
+    pub http: Option<HttpPlan>,
+}
+/// A SQL-over-HTTP transport choice, independent of any server identity.
+#[derive(Clone, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HttpPlan {
+    /// Data-defined sealed evidence name in a flat HTTP row.
+    pub evidence_field: Option<String>,
+    /// Authentication mode: basic or bearer.
+    pub authentication: String,
+    /// Constant query parameters (for example synchronous execution).
+    pub parameters: BTreeMap<String, String>,
+    /// Additional row-specific query parameters with stable-key bindings.
+    pub row_parameters: BTreeMap<String, String>,
+    /// Maximum complete server response bytes.
+    pub response_bytes: NonZeroUsize,
+    /// Accepted empty-command response bodies after trimming whitespace.
+    pub success_bodies: Vec<String>,
+    /// Flattened neutral rows encoded as JSON lines.
+    pub row_format: String,
+}
+impl SqlPlan {
+    /// Validate choices before a connection can run any statement.
+    pub fn validate(&self) -> Result<(), Error> {
+        let transactions = [
+            self.begin.is_some(),
+            self.commit.is_some(),
+            self.rollback.is_some(),
+        ];
+        if self.version_query.is_empty()
+            || self.put.is_empty()
+            || self.context_prepare.is_some()
+                && (!transactions[0] || self.verify_before.is_none() || self.verify_after.is_none())
+            || self.verify_wait_ms > 0 && self.verify_poll_ms == 0
+            || transactions.iter().any(|v| *v != transactions[0])
+            || !matches!(self.replay.as_str(), "exact" | "may-repeat")
+            || self.skip_existing && (self.verify_before.is_none() || self.put.len() != 1)
+            || self.replay == "exact" && (!transactions[0] || self.verify_after.is_none())
+        {
+            return Err(Error::Protocol);
+        }
+        if let Some(pattern) = &self.version_pattern {
+            regex::Regex::new(pattern).map_err(failure)?;
+        }
+        if let Some(http) = &self.http
+            && (!matches!(http.authentication.as_str(), "basic" | "bearer")
+                || http.row_format != "json-lines"
+                || http.success_bodies.is_empty())
+        {
+            return Err(Error::Protocol);
+        }
+        Ok(())
+    }
+    /// Normalize actual reported text, never synthesize a peer version.
+    pub fn version(&self, text: &str) -> Result<String, Error> {
+        if let Some(pattern) = &self.version_pattern {
+            let regex = regex::Regex::new(pattern).map_err(failure)?;
+            return regex
+                .captures(text)
+                .and_then(|c| c.get(1))
+                .map(|v| v.as_str().to_owned())
+                .ok_or(Error::Protocol);
+        }
+        text.split_whitespace()
+            .next()
+            .map(str::to_owned)
+            .ok_or(Error::Protocol)
+    }
+}
+/// Fill only placeholders in the original template, never re-interpret inserted data.
+pub fn render(template: &str, bindings: &BTreeMap<String, String>) -> Result<String, Error> {
+    let mut chars = template.chars().peekable();
+    let mut out = String::new();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' => {
+                if chars.peek() == Some(&'{') {
+                    chars.next();
+                    out.push('{');
+                    continue;
+                }
+                let mut key = String::new();
+                let mut closed = false;
+                for c in chars.by_ref() {
+                    if c == '}' {
+                        closed = true;
+                        break;
+                    }
+                    if c == '{' {
+                        return Err(Error::Protocol);
+                    }
+                    key.push(c);
+                }
+                if !closed {
+                    return Err(Error::Protocol);
+                }
+                out.push_str(bindings.get(&key).ok_or(Error::Protocol)?);
+            }
+            '}' => {
+                if chars.next() != Some('}') {
+                    return Err(Error::Protocol);
+                }
+                out.push('}')
+            }
+            _ => out.push(c),
+        }
+    }
+    Ok(out)
+}
+/// Render a complete projection using only identifiers selected by the layout data.
+pub fn row_bindings(
+    row: &Row,
+    table: &str,
+    plan: &SqlPlan,
+    layout: &crate::layout::Layout,
+) -> Result<BTreeMap<String, String>, Error> {
+    let mut fields = layout_bindings(layout, table, plan)?;
+    fields.extend(BTreeMap::from([
+        ("log".into(), row.log.clone()),
+        ("position".into(), row.position.clone()),
+        ("evidence".into(), row.evidence.clone()),
+        ("values".into(), layout.sql_values(row, plan)?),
+    ]));
+    let time = row
+        .readable
+        .source_time_ms
+        .or(row.readable.observed_time_ms)
+        .unwrap_or(0);
+    fields.insert("partition_ms".into(), time.to_string());
+    if let Some(time) = time.checked_mul(1000) {
+        fields.insert("partition_us".into(), time.to_string());
+    }
+    let sequence = row.position.parse::<u64>().map_err(failure)?;
+    fields.insert(
+        "sequence_key".into(),
+        i64::from_be_bytes(sequence.to_be_bytes()).to_string(),
+    );
+    Ok(fields)
+}
+fn layout_bindings(
+    layout: &crate::layout::Layout,
+    table: &str,
+    plan: &SqlPlan,
+) -> Result<BTreeMap<String, String>, Error> {
+    use crate::layout::Field;
+    let log = layout.key(Field::EvidenceLog)?.to_owned();
+    let position = layout.key(Field::EvidencePosition)?.to_owned();
+    Ok(BTreeMap::from([
+        ("table".into(), super::table(table)?.into()),
+        ("readings".into(), layout.table(table)?),
+        ("columns".into(), layout.names()),
+        ("definitions".into(), layout.definitions(&plan.types)?),
+        ("keys".into(), format!("{log},{position}")),
+        ("identity_log".into(), log),
+        ("identity_position".into(), position),
+    ]))
+}
+/// Flatten a data-selected projection and its exact sealed evidence for SQL-over-HTTP.
+pub fn flat_row(
+    row: &Row,
+    layout: &crate::layout::Layout,
+    evidence_field: &str,
+) -> Result<Vec<u8>, Error> {
+    let mut value = layout.object(row, "", false)?;
+    let map = value.as_object_mut().ok_or(Error::Protocol)?;
+    if map
+        .insert(evidence_field.into(), serde_json::json!(row.evidence))
+        .is_some()
+    {
+        return Err(Error::Detail(
+            "Layout column shadows sealed evidence".into(),
+        ));
+    }
+    let mut bytes = serde_json::to_vec(&value).map_err(failure)?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+/// One statement plan wraps the same wire driver, without a second vendor adapter.
+pub struct Planned<D> {
+    driver: D,
+    plan: SqlPlan,
+    table: String,
+    layout: crate::layout::Layout,
+}
+impl<D: Database> Planned<D> {
+    /// Capture the table binding and immutable data plan.
+    pub fn new(driver: D, plan: SqlPlan, settings: &SetupDraft) -> Result<Self, Error> {
+        plan.validate()?;
+        Ok(Self {
+            layout: crate::layout::Layout::selected(settings)?,
+            driver,
+            plan,
+            table: super::table(settings.values.get("table").ok_or(Error::Protocol)?)?.into(),
+        })
+    }
+    fn base(&self) -> Result<BTreeMap<String, String>, Error> {
+        layout_bindings(&self.layout, &self.table, &self.plan)
+    }
+}
+#[async_trait]
+impl<D: Database> Database for Planned<D> {
+    async fn prepare(&mut self) -> Result<(), Error> {
+        for sql in &self.plan.prepare {
+            self.driver.statement(&render(sql, &self.base()?)?).await?;
+        }
+        for sql in crate::context_layout::prepare(&self.layout, &self.table, &self.plan)? {
+            self.driver.statement(&sql).await?;
+        }
+        Ok(())
+    }
+    async fn begin(&mut self) -> Result<(), Error> {
+        if let Some(sql) = &self.plan.begin {
+            self.driver.statement(sql).await?;
+        }
+        Ok(())
+    }
+    async fn put(&mut self, row: &Row) -> Result<(), Error> {
+        let bindings = row_bindings(row, &self.table, &self.plan, &self.layout)?;
+        if let Some(query) = &self.plan.verify_before
+            && let Some(existing) = self.driver.scalar(&render(query, &bindings)?).await?
+        {
+            if existing != row.evidence {
+                return Err(Error::Protocol);
+            }
+            if self.plan.skip_existing || self.plan.context_prepare.is_some() {
+                return Ok(());
+            }
+        }
+        for sql in crate::context_layout::statements(&self.layout, &self.table, &self.plan, row)? {
+            self.driver.statement(&sql).await?;
+        }
+        for sql in &self.plan.put {
+            self.driver
+                .statement_row(&render(sql, &bindings)?, row)
+                .await?;
+        }
+        if let Some(query) = &self.plan.verify_after {
+            let query = render(query, &bindings)?;
+            let deadline = tokio::time::Instant::now()
+                + std::time::Duration::from_millis(self.plan.verify_wait_ms);
+            loop {
+                match self.driver.scalar(&query).await? {
+                    Some(value) if value == row.evidence => break,
+                    Some(_) => return Err(Error::Protocol),
+                    None if tokio::time::Instant::now() < deadline => {
+                        tokio::time::sleep(std::time::Duration::from_millis(
+                            self.plan.verify_poll_ms,
+                        ))
+                        .await;
+                    }
+                    None => return Err(Error::Protocol),
+                }
+            }
+        }
+        Ok(())
+    }
+    async fn commit(&mut self) -> Result<(), Error> {
+        if let Some(sql) = &self.plan.commit {
+            self.driver.statement(sql).await?;
+        }
+        Ok(())
+    }
+    async fn rollback(&mut self) {
+        if let Some(sql) = &self.plan.rollback {
+            let _ = self.driver.statement(sql).await;
+        }
+    }
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Definition {
+    base: String,
+    id: String,
+    label: String,
+    description: String,
+    namespace: String,
+    version: String,
+    defaults: BTreeMap<String, String>,
+    #[serde(default)]
+    remove_fields: Vec<String>,
+    #[serde(default)]
+    fields: Vec<SetupField>,
+    compatibility: Compatibility,
+    sql: SqlPlan,
+}
+/// Captured profile bytes and their derived metadata, owned for the process lifetime.
+pub struct Profile {
+    definition: Definition,
+    raw: Vec<u8>,
+    setup: String,
+    versions: String,
+    delivery: String,
+    rating: String,
+}
+impl Profile {
+    /// Read an explicit package-assembly input, never an installed runtime path.
+    pub fn load(base: &Documents<'_>, path: &Path, limit: NonZeroUsize) -> Result<Self, String> {
+        let raw = kyubi_fs::read_bounded(path, limit)
+            .map_err(|_| "Cannot read bounded assembly profile")?;
+        Self::from_default(
+            base,
+            std::str::from_utf8(&raw).map_err(|_| "Profile must be UTF-8")?,
+            limit,
+        )
+    }
+    /// Decode only through the standard reviewed runtime document API.
+    pub fn from_default(
+        base: &Documents<'_>,
+        default: &str,
+        limit: NonZeroUsize,
+    ) -> Result<Self, String> {
+        let text = kyubi_sink_process::data::text("profile.toml", default)?;
+        if text.len() > limit.get() {
+            return Err("Profile exceeds its byte budget".into());
+        }
+        let raw = text.into_bytes();
+        let definition: Definition = kyubi_sink_process::data::toml(
+            "profile.toml",
+            std::str::from_utf8(&raw).map_err(|_| "Profile must be UTF-8")?,
+        )
+        .map_err(|_| "Invalid profile data")?;
+        let mut setup: SetupAdapter = kyubi_sink_process::data::toml("setup.toml", base.setup)?;
+        if definition.base != setup.id {
+            return Err("Profile requires another generic sink".into());
+        }
+        definition
+            .sql
+            .validate()
+            .map_err(|_| "Invalid statement plan")?;
+        definition.compatibility.validate()?;
+        setup.id = definition.id.clone();
+        setup.label = definition.label.clone();
+        setup.description = definition.description.clone();
+        setup
+            .fields
+            .retain(|f| !definition.remove_fields.contains(&f.id));
+        for field in &definition.fields {
+            if setup.fields.iter().any(|f| f.id == field.id) {
+                return Err("Profile repeats a setup field".into());
+            }
+            setup.fields.push(field.clone());
+        }
+        for (key, value) in &definition.defaults {
+            let field = setup
+                .fields
+                .iter_mut()
+                .find(|f| &f.id == key)
+                .ok_or("Profile default has no declared field")?;
+            field.default = Some(value.clone());
+        }
+        let setup = toml::to_string(&setup).map_err(|_| "Cannot capture profile descriptor")?;
+        let versions = toml::to_string(&definition.compatibility)
+            .map_err(|_| "Cannot capture compatibility")?;
+        let captured = Self {
+            definition,
+            raw,
+            setup,
+            versions,
+            delivery: base.delivery.into(),
+            rating: base.rating.into(),
+        };
+        let docs = captured.documents();
+        if captured.plan().verify_wait_ms > docs.delivery()?.ack_timeout_ms.get() {
+            return Err("Readback exceeds delivery budget".into());
+        }
+        docs.declaration()?.initial_draft()?;
+        Ok(captured)
+    }
+    /// Exact bytes included in the reviewed package inventory.
+    pub fn bytes(&self) -> &[u8] {
+        &self.raw
+    }
+    /// Generic package identity required by this data file.
+    pub fn base(&self) -> &str {
+        &self.definition.base
+    }
+    /// The captured statement/transport choices.
+    pub fn plan(&self) -> &SqlPlan {
+        &self.definition.sql
+    }
+    /// Borrow the owned descriptor without leaking its strings.
+    pub fn documents(&self) -> Documents<'_> {
+        Documents {
+            sql: None,
+            setup: &self.setup,
+            versions: &self.versions,
+            delivery: &self.delivery,
+            rating: &self.rating,
+            namespace: &self.definition.namespace,
+        }
+    }
+    /// Emit a native manifest inventorying both executable and exact profile bytes.
+    pub fn manifest(
+        &self,
+        path: String,
+        hash: String,
+        bytes: u64,
+    ) -> Result<AdapterManifest, String> {
+        use sha2::{Digest, Sha256};
+        let mut m = self.documents().manifest(path, hash, bytes)?;
+        if self.plan().context_prepare.is_some() {
+            kyubi_sink_process::package::enable_context(&mut m)?;
+        }
+        m.version = self.definition.version.clone();
+        m.data.insert("profile.toml".into(), "profile.toml".into());
+        m.files.push(PackageFile {
+            path: "profile.toml".into(),
+            sha256: kyubi_core::Hash32::from_bytes(Sha256::digest(&self.raw).into()).to_string(),
+            bytes: self.raw.len() as u64,
+        });
+        if let EntryPoint::Native { arguments, .. } = &mut m.entry {
+            *arguments = vec!["--profile-relative".into(), "profile.toml".into()];
+        }
+        Ok(m)
+    }
+    /// Package the existing executable and data for normal review/install.
+    pub fn package(
+        &self,
+        executable: &Path,
+        directory: &Path,
+        name: String,
+        hash: String,
+        bytes: u64,
+    ) -> Result<(), String> {
+        if Path::new(&name).components().count() != 1
+            || !matches!(
+                Path::new(&name).components().next(),
+                Some(std::path::Component::Normal(_))
+            )
+            || matches!(name.as_str(), "adapter.toml" | "profile.toml")
+        {
+            return Err("Artifact must be a package executable filename".into());
+        }
+        let manifest = self.manifest(name.clone(), hash, bytes)?;
+        std::fs::create_dir(directory).map_err(|_| "Package directory must be new")?;
+        std::fs::copy(executable, directory.join(name))
+            .map_err(|_| "Cannot copy generic executable")?;
+        std::fs::write(directory.join("profile.toml"), &self.raw)
+            .map_err(|_| "Cannot copy profile")?;
+        std::fs::write(
+            directory.join("adapter.toml"),
+            toml::to_string(&manifest).map_err(|_| "Cannot encode profile manifest")?,
+        )
+        .map_err(|_| "Cannot write profile manifest".to_owned())
+    }
+}
+/// Capture startup-only profile arguments; installed paths are relative to the executable.
+pub fn arguments(args: &[String]) -> Result<(Option<PathBuf>, &[String]), String> {
+    if args
+        .first()
+        .is_some_and(|a| a == "--profile" || a == "--profile-relative")
+    {
+        let file = args.get(1).ok_or("Missing profile file")?;
+        let path = if args[0] == "--profile-relative" {
+            let p = Path::new(file);
+            if p.components().count() != 1
+                || !matches!(p.components().next(), Some(std::path::Component::Normal(_)))
+            {
+                return Err("Installed profile must be a package filename".into());
+            }
+            std::env::current_exe()
+                .map_err(|_| "Cannot locate generic executable")?
+                .parent()
+                .ok_or("Missing package directory")?
+                .join(p)
+        } else {
+            file.into()
+        };
+        Ok((Some(path), &args[2..]))
+    } else {
+        Ok((None, args))
+    }
+}
+/// Execute common manifest/package commands, leaving the source of driver bytes unchanged.
+pub fn command(
+    profile: Option<&Profile>,
+    docs: &Documents<'_>,
+    args: &[String],
+) -> Result<bool, String> {
+    command_with_context(profile, docs, args, false)
+}
+fn command_with_context(
+    profile: Option<&Profile>,
+    docs: &Documents<'_>,
+    args: &[String],
+    context: bool,
+) -> Result<bool, String> {
+    if args.first().is_some_and(|a| a == "--package-manifest") {
+        if args.len() != 4 {
+            return Err("Expected artifact, hash and bytes".into());
+        }
+        let bytes = args[3].parse().map_err(|_| "Invalid artifact size")?;
+        let mut m = if let Some(p) = profile {
+            p.manifest(args[1].clone(), args[2].clone(), bytes)?
+        } else {
+            docs.manifest(args[1].clone(), args[2].clone(), bytes)?
+        };
+        if context
+            && !m.sink.as_ref().is_some_and(|s| {
+                s.capabilities
+                    .contains(&kyubi_core::adapter_sink::Capability::Context)
+            })
+        {
+            kyubi_sink_process::package::enable_context(&mut m)?;
+        }
+        print!(
+            "{}",
+            toml::to_string(&m).map_err(|_| "Cannot encode manifest")?
+        );
+        return Ok(true);
+    }
+    if args.first().is_some_and(|a| a == "--package") {
+        if args.len() != 5 {
+            return Err("Expected directory, artifact, hash and bytes".into());
+        }
+        profile
+            .ok_or("Packaging requires a data profile")?
+            .package(
+                &std::env::current_exe().map_err(|_| "Cannot locate executable")?,
+                Path::new(&args[1]),
+                args[2].clone(),
+                args[3].clone(),
+                args[4].parse().map_err(|_| "Invalid artifact size")?,
+            )?;
+        return Ok(true);
+    }
+    if !args.is_empty() {
+        return Err("Unexpected sink arguments".into());
+    }
+    Ok(false)
+}
+/// Serve the common transactional/statement sink on an existing native transport.
+pub async fn serve<D: Connect>(docs: &Documents<'_>, plan: Option<&SqlPlan>) -> Result<(), String> {
+    let mut backend = super::Sql::<D>::new(docs);
+    if let Some(plan) = plan {
+        backend = backend.with_profile(plan.clone());
+    }
+    kyubi_sink_process::server::serve(
+        tokio::io::stdin(),
+        tokio::io::stdout(),
+        &mut backend,
+        docs.delivery()?,
+    )
+    .await
+    .map_err(|_| "Sink session failed".into())
+}
+
+/// Construct a statement-capable backend without a vendor dispatch table.
+pub fn backend<'a, D: Connect>(
+    docs: &'a Documents<'a>,
+    plan: Option<&'a SqlPlan>,
+) -> Box<dyn kyubi_sink_process::server::Backend + 'a> {
+    let backend = super::Sql::<D>::new(docs);
+    Box::new(if let Some(p) = plan {
+        backend.with_profile(p.clone())
+    } else {
+        backend
+    })
+}
+/// Startup-only backend composition selected by the generic executable.
+pub type BackendFactory = for<'a> fn(
+    &'a Documents<'a>,
+    Option<&'a SqlPlan>,
+) -> Box<dyn kyubi_sink_process::server::Backend + 'a>;
+/// Shared argument, package and runtime entry point for profile-capable sinks.
+pub fn run_cli(
+    base: &Documents<'_>,
+    policy_data: &str,
+    make: BackendFactory,
+) -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (path, args) = arguments(&args)?;
+    if path.is_some()
+        && !std::env::args().any(|a| a == "--profile-relative")
+        && !args
+            .first()
+            .is_some_and(|a| matches!(a.as_str(), "--package" | "--package-manifest"))
+    {
+        return Err(
+            "--profile is for package assembly; review/install the package before running it"
+                .into(),
+        );
+    }
+
+    let policy: toml::Value = super::policy(policy_data)?;
+    let limit = usize::try_from(
+        policy["profile_bytes"]
+            .as_integer()
+            .ok_or("Missing profile byte budget")?,
+    )
+    .map_err(|_| "Invalid profile budget")?
+    .try_into()
+    .map_err(|_| "Invalid profile budget")?;
+    let profile = path
+        .as_ref()
+        .map(|p| {
+            if std::env::args().any(|a| a == "--profile-relative") {
+                Profile::from_default(base, "", limit)
+            } else {
+                // Explicit --profile is a package assembly input, never an installed-session loader.
+                Profile::load(base, p, limit)
+            }
+        })
+        .transpose()?;
+    let captured = profile.as_ref().map(Profile::documents);
+    let docs = captured.as_ref().unwrap_or(base);
+    // Constructing a backend does no I/O. Its declared port drives both the
+    // CLI inventory and the served peer labels, including non-SQL sinks.
+    let mut backend = make(docs, profile.as_ref().map(Profile::plan));
+    if command_with_context(profile.as_ref(), docs, args, backend.context_capable())? {
+        return Ok(());
+    }
+    let threads = usize::try_from(
+        policy["runtime_threads"]
+            .as_integer()
+            .ok_or("Missing runtime threads")?,
+    )
+    .map_err(|_| "Invalid runtime threads")?;
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(threads)
+        .enable_all()
+        .build()
+        .map_err(|_| "Cannot start runtime")?
+        .block_on(async {
+            kyubi_sink_process::server::serve(
+                tokio::io::stdin(),
+                tokio::io::stdout(),
+                backend.as_mut(),
+                docs.delivery()?,
+            )
+            .await
+            .map_err(|_| "Sink session failed".into())
+        })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::Readable;
+    fn plan() -> SqlPlan {
+        toml::from_str(
+            r#"
+version_query = "SELECT version()"
+version_pattern = "([0-9]+[.][0-9]+[.][0-9]+)"
+prepare = []
+put = ["insert {values}"]
+true_literal = "true"
+false_literal = "false"
+replay = "may-repeat"
+text_types = ["signed", "unsigned", "boolean"]
+[types]
+identity_log="TEXT"
+position="TEXT"
+record_kind="INT"
+code="INT"
+clock="BIGINT"
+short_text="TEXT"
+address="TEXT"
+encoding="TEXT"
+signed="TEXT"
+unsigned="TEXT"
+float="DOUBLE"
+boolean="TEXT"
+text="TEXT"
+status="BIGINT"
+timestamp="TIMESTAMP"
+"#,
+        )
+        .unwrap()
+    }
+    #[test]
+    fn inventory_binds_captured_profile_and_runtime_requires_bundle_local_path() {
+        let base = Documents {
+            sql: None,
+            setup: r#"id="generic"
+label="Generic"
+description="Neutral test package"
+actions=[]
+[[fields]]
+id="table"
+label="Table"
+help="Table"
+required=true
+max_bytes=63
+default="evidence"
+"#,
+            delivery: include_str!("../../../connectors/native-postgres/delivery.toml"),
+            versions: include_str!("../../../connectors/native-postgres/versions.toml"),
+            rating: include_str!("../../../connectors/native-postgres/rating.toml"),
+            namespace: "sql",
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("profile.toml");
+        let text = r#"base="generic"
+id="profile"
+label="Profile"
+description="Data only"
+namespace="sql"
+version="1.0.0"
+[defaults]
+table="evidence"
+[[compatibility.speaks]]
+label="server"
+accepted=["1.0"]
+[[compatibility.serves]]
+level="server-1"
+shape="rows"
+[sql]
+version_query="SELECT version()"
+prepare=[]
+put=["INSERT {values}"]
+true_literal="true"
+false_literal="false"
+replay="may-repeat"
+"#;
+        std::fs::write(&path, text).unwrap();
+        let profile = Profile::load(&base, &path, NonZeroUsize::new(text.len()).unwrap()).unwrap();
+        let manifest = profile
+            .manifest("adapter.exe".into(), "0".repeat(64), 1)
+            .unwrap();
+        assert_eq!(manifest.files.len(), 2);
+        assert_eq!(manifest.data["profile.toml"], "profile.toml");
+        let file = &manifest.files[1];
+        assert_eq!(file.path, "profile.toml");
+        assert_eq!(file.bytes, text.len() as u64);
+        use sha2::{Digest, Sha256};
+        assert_eq!(
+            file.sha256,
+            super::super::hex(&Sha256::digest(text.as_bytes()))
+        );
+        std::fs::write(&path, "tampered").unwrap();
+        assert_eq!(profile.bytes(), text.as_bytes());
+        assert!(Profile::load(&base, &path, NonZeroUsize::new(1).unwrap()).is_err());
+        if let EntryPoint::Native {
+            arguments: args, ..
+        } = manifest.entry
+        {
+            assert_eq!(args, ["--profile-relative", "profile.toml"]);
+        } else {
+            panic!("Expected native package");
+        }
+        assert!(arguments(&["--profile-relative".into(), "../profile.toml".into()]).is_err());
+        assert!(arguments(&["--profile-relative".into(), "/tmp/profile.toml".into()]).is_err());
+    }
+    #[test]
+    fn inserted_payloads_are_never_interpreted_as_templates() {
+        let bindings = BTreeMap::from([("value".into(), "'{table}''; DROP TABLE x;'".into())]);
+        assert_eq!(
+            render("{{literal}} {value}", &bindings).unwrap(),
+            "{literal} '{table}''; DROP TABLE x;'"
+        );
+        assert!(render("{missing}", &bindings).is_err());
+        assert!(render("{value", &bindings).is_err());
+    }
+    #[test]
+    fn unsafe_transaction_or_readback_choices_are_refused() {
+        let mut p = plan();
+        p.replay = "exact".into();
+        assert!(p.validate().is_err());
+        p.replay = "may-repeat".into();
+        p.begin = Some("BEGIN".into());
+        assert!(p.validate().is_err());
+        p.begin = None;
+        p.verify_wait_ms = 1;
+        assert!(p.validate().is_err());
+        p.verify_poll_ms = 1;
+        assert!(p.validate().is_ok());
+        assert_eq!(
+            p.version("engine version 8.2.2 build abc").unwrap(),
+            "8.2.2"
+        );
+        assert!(p.version("unannounced").is_err());
+    }
+    #[test]
+    fn full_range_values_nulls_and_physical_keys_are_lossless() {
+        let log = kyubi_core::testing::sample_log();
+        let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
+        let mut row = Row {
+            context: None,
+            log_name: log.to_string(),
+            log: "abc".into(),
+            position: u64::MAX.to_string(),
+            evidence: "01".into(),
+            readable: Readable::from_envelope(&envelope),
+        };
+        row.readable.value_u64 = Some(u64::MAX);
+        row.readable.value_i64 = Some(i64::MIN);
+        row.readable.value_bool = Some(false);
+        row.readable.value_text = Some("{table}'\\n".into());
+        let fields = row_bindings(
+            &row,
+            "evidence",
+            &plan(),
+            &crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
+        )
+        .unwrap();
+        assert!(fields["values"].contains("'18446744073709551615'"));
+        assert!(fields["values"].contains("'-9223372036854775808'"));
+        assert!(fields["values"].contains("'false'"));
+        assert_eq!(fields["sequence_key"], "-1");
+        row.readable.value_bool = None;
+        row.readable.source_time_ms = Some(i64::MAX);
+        let fields = row_bindings(
+            &row,
+            "evidence",
+            &plan(),
+            &crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
+        )
+        .unwrap();
+        assert!(fields["values"].contains("NULL"));
+        assert_eq!(fields["partition_ms"], i64::MAX.to_string());
+        assert!(!fields.contains_key("partition_us"));
+        let json: serde_json::Value = serde_json::from_slice(
+            &flat_row(
+                &row,
+                &crate::layout::Layout::parse(include_str!("../layouts/default.toml")).unwrap(),
+                "evidence",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(json["position"].as_u64(), Some(u64::MAX));
+        assert_eq!(json["value_i64"].as_i64(), Some(i64::MIN));
+        assert!(json["value_bool"].is_null());
+    }
+}

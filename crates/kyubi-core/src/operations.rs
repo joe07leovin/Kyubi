@@ -85,6 +85,8 @@ impl Rate {
 /// Cumulative source-delivered observations for one currently owned worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceStatus {
+    /// Time of the last durably sealed replay boundary.
+    pub sealed_through: Option<TimestampMs>,
     /// Actual current peer versions, separate from historical sealed data.
     pub peer_versions: Vec<crate::adapter_versions::PeerVersion>,
     /// Host-observed beginning of the active outage, if any.

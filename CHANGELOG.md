@@ -3,7 +3,32 @@
 Plain words, newest first. One entry per finished task or owner decision.
 Details are in the task file named at the end of each line.
 
+## 2026-11-14
+- Fixed from the audit: HTTP push and DNP3 confirm only after sealing; start-up refuses a
+  mapping it cannot read instead of publishing with none; log recovery refuses damage that
+  later whole records follow; a smoke run with skipped cases no longer reads as green.
+- eMaint can now be read: a profile may declare a read that carries its query in the body.
+  (tasks/lanes/messaging-and-business.md)
+- Sources that take from a queue are told how far the log is sealed, so a crash loses nothing
+  and repeats nothing. (023)
+
 ## 2026-11-13
+- Decided, from our OT engineer's answers: tags are confirmed by pattern (one machine, then
+  the rest), and a reader for Siemens project exports moves up. (WANT 2a3a3c2)
+- Decided: context goes to the customer's database as tables (assets, parts, points) next,
+  right after sealed-through; a flat readings table alone wastes the ontology. (024)
+- BACnet, DNP3, Mitsubishi MC and MTConnect can be read (simulators only); SNMP sent back.
+  (tasks/lanes/data-and-plant.md)
+- Database table and column names are now a layout a site can replace; TimescaleDB and
+  MariaDB added as data profiles, proven on real servers. QuestDB and ClickHouse sent back.
+  (tasks/lanes/data-and-plant.md)
+- Business systems read through one generic reader, with openMAINT, Tulip, SAP and Maximo as
+  data profiles (simulators only; eMaint waits for one transport change).
+  (tasks/lanes/messaging-and-business.md)
+- Decided: certificates get a warning before they expire, a plain "waiting for the other
+  side to accept" state, and renewal, the same for every source and destination. (WANT 2a3c2)
+- Kyubi can now receive what a plant's existing Telegraf sends, and JSON posted by other
+  systems; a sender that goes quiet is logged as an outage. (tasks/lanes/data-and-plant.md)
 - Decided: Infor, NetSuite and Autodesk join the adapter targets, as profiles over the generic
   readers, so context can span them; built after the first pilot. (WANT "Ships with")
 - The owner's second UI mockup is saved (docs/designs/kyubi-ui-v2.html); rebuilding it into one

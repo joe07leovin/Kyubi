@@ -1,0 +1,21 @@
+namespace = "influx-line"
+runtime_threads = 2
+body_bytes = 1048576
+decoded_bytes = 1048576
+sample_bytes = 65536
+samples = 16384
+pending_samples = 32768
+pending_bytes = 16777216
+connections = 8
+channels = 128
+body_timeout_ms = 3000
+ack_timeout_ms = 8000
+close_timeout_ms = 1000
+accept_retry_ms = 100
+poll_ms = 100
+json_depth = 64
+paths = ["/write", "/api/v2/write"]
+auth_schemes = ["Token", "Bearer"]
+
+expected_interval_ms = 30000
+status_path = "/status"

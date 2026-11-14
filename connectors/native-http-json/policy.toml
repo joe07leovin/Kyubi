@@ -1,0 +1,33 @@
+runtime_threads = 2
+[process]
+timeout_ms = 10000
+request_bytes = 2097152
+response_bytes = 2097152
+max_in_flight = 1
+[http]
+timeout_ms = 10000
+response_bytes = 1048576
+response_header_bytes = 8192
+request_target_bytes = 4096
+max_in_flight = 1
+# Largest body of a query-in-body read (a profile with method post).
+request_body_bytes = 65536
+[plan]
+path_segments = 8
+query_parameters = 8
+query_value_bytes = 8192
+[page]
+entities = 500
+payload_bytes = 1048576
+continuation_bytes = 8192
+[mapping]
+document_bytes = 1048576
+rules = 100
+path_depth = 32
+[outbox]
+items = 500
+bytes = 4194304
+receipt_bytes = 8192
+database_bytes = 16777216
+[traversal]
+pages = 1000

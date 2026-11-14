@@ -1,0 +1,31 @@
+version_query = "SHOW server_version"
+context_prepare = "CREATE TABLE IF NOT EXISTS {context_table} ({context_definitions}, PRIMARY KEY({context_keys}))"
+prepare = ["SET standard_conforming_strings=on", "SET synchronous_commit=on", "CREATE TABLE IF NOT EXISTS {table} (log_id VARCHAR(128) NOT NULL, position VARCHAR(20) NOT NULL, evidence TEXT NOT NULL, PRIMARY KEY(log_id,position))", "CREATE TABLE IF NOT EXISTS {readings} ({definitions}, PRIMARY KEY({keys}))"]
+put = ["INSERT INTO {table} (log_id,position,evidence) VALUES ('{log}','{position}','{evidence}') ON CONFLICT (log_id,position) DO NOTHING", "INSERT INTO {readings} ({columns}) VALUES ({values}) ON CONFLICT ({keys}) DO NOTHING"]
+begin = "BEGIN"
+commit = "COMMIT"
+rollback = "ROLLBACK"
+verify_before = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}'"
+verify_after = "SELECT evidence FROM {table} WHERE log_id='{log}' AND position='{position}'"
+true_literal = "1"
+false_literal = "0"
+replay = "exact"
+text_types = ["identity_log", "position"]
+string_prefix = ""
+
+[types]
+identity_log = "VARCHAR(128) NOT NULL"
+position = "VARCHAR(20) NOT NULL"
+record_kind = "INT NOT NULL"
+code = "INT"
+clock = "BIGINT"
+short_text = "VARCHAR(256)"
+address = "VARCHAR(4096)"
+encoding = "VARCHAR(64)"
+signed = "BIGINT"
+unsigned = "DECIMAL(20,0)"
+float = "DOUBLE PRECISION"
+boolean = "INT"
+text = "TEXT"
+status = "BIGINT"
+timestamp = "TIMESTAMP(3)"

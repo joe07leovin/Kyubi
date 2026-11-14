@@ -1,0 +1,175 @@
+{
+ "note": "Reviewer's notes of 2026-11-13, read from the vendor's public reference 'eMaint X4 API v2', https://api.x4.emaint.com/ (a published API documentation page). The reference itself was not readable from the build sandbox; everything here is from the notes only. Anything not in the notes is unmapped or not built. Not proven on a real system.",
+ "sources": {
+  "x4-api-v2": {
+   "url": "https://api.x4.emaint.com/",
+   "used_for": "Reviewer's notes of 2026-11-13, read from the vendor's public reference 'eMaint X4 API v2'."
+  }
+ },
+ "requests": {
+  "login": {
+   "sources": [
+    "x4-api-v2"
+   ],
+   "documented": "GET /GetLoginToken with headers username, password and XT-UserAgent answers {valid, message, token, serverUrl}; then Authorization: Bearer <token> with the same XT-UserAgent; every later call goes to serverUrl under /api/v2. A token lasts 7 days. User and password by env: reference only. A refused login answers 401."
+  },
+  "settings.json": {
+   "sources": [
+    "x4-api-v2"
+   ],
+   "documented": "POST /getAnyData with Accept: application/json and a JSON body: table (WORK), columns (comma-separated names), sortBy [{field, dir}], paging by offset + count. Answer {valid: true, message, data: {WORK: [...]}}; field names upper-case. 405 with message 'Authentication failure' on data calls when not authenticated; 403 is a permission refusal. The sortBy dir value 'asc' is NOT in the notes and must be checked against the reference."
+  },
+  "settings-assets.json": {
+   "sources": [
+    "x4-api-v2"
+   ],
+   "documented": "As settings.json, for table COMPINFO (assets)."
+  }
+ },
+ "mappings": {
+  "mapping.json": {
+   "/WO": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field WO; the read is sorted on it and it is taken as the record id (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given; Kyubi's own check refuses only leading or trailing whitespace, so a padded id is shown, never trimmed. Its JSON type is not given; text is expected and a number would show as a Type proposal (the record is still kept raw)."
+   },
+   "/WO_TYPE": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field WO_TYPE; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/DATE_WO": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order date field (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "The notes say dates come as ISO text; checked as ISO 8601 date or date-time with a decimal point."
+   },
+   "/ADDDATE": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order date field; ADDDATE is the creation date, the only date the notes describe (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "The notes say dates come as ISO text; checked as ISO 8601 date or date-time with a decimal point."
+   },
+   "/TIME": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field TIME; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/ADDUSER": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field ADDUSER; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/COMPID": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field COMPID; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/BRIEF_DESC": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field BRIEF_DESC; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/WORK_DESC": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field WORK_DESC; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/WORKSTATUS": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field WORKSTATUS; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/STATTYPE": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field STATTYPE; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/ASSIGNID": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Work-order field ASSIGNID; its meaning is not described, so it keeps its own name (table WORK, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   }
+  },
+  "mapping-assets.json": {
+   "/COMPID": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Asset id; the read is sorted on it and it is taken as the record id (table COMPINFO, seen in the reference's examples; there is no full field list).",
+    "format": "Not given; Kyubi's own check refuses only leading or trailing whitespace."
+   },
+   "/COMP_DESC": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Asset field COMP_DESC; its meaning is not described, so it keeps its own name (table COMPINFO, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/BUILDING": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Asset field BUILDING; its meaning is not described, so it keeps its own name (table COMPINFO, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/FLR_LEVEL": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Asset field FLR_LEVEL; its meaning is not described, so it keeps its own name (table COMPINFO, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   },
+   "/ROOM_SPCE": {
+    "sources": [
+     "x4-api-v2"
+    ],
+    "documented": "Asset field ROOM_SPCE; its meaning is not described, so it keeps its own name (table COMPINFO, seen in the reference's examples; there is no full field list).",
+    "format": "Not given in the notes; no format check."
+   }
+  }
+ },
+ "left_unmapped": {
+  "mapping.json": [
+   {
+    "from": "any other field",
+    "why": "Only the fields seen in the reference's examples are named in the notes; any other field is kept raw and shown as Unmapped."
+   }
+  ],
+  "mapping-assets.json": [
+   {
+    "from": "any other field",
+    "why": "As for work orders."
+   }
+  ]
+ },
+ "not_built": {
+  "writes": "/record, /records, /closeWorkOrder and other writes exist; not used, not built.",
+  "change_tracking": "No last-changed field is documented (only ADDDATE, the creation date), so whole snapshots are read, sorted on the id.",
+  "filters": "The optional filter {logic, filters:[{field, operator, value}]} is documented but not used: whole snapshots are read.",
+  "version": "GET /version needs no login and answers 2.0.0; the answer's exact shape is not in the notes, so it is not checked.",
+  "unknown": "Maximum page size, rate limits and how an expired token answers are not documented; the page size (100) is setup data."
+ }
+}

@@ -48,3 +48,42 @@ async fn unsupported_peer_is_refused_without_remote_rows() {
 async fn missing_confirmation_never_advances_remote_rows() {
     kyubi_sql_sink::qualification::blocked(fixture(None)).await;
 }
+
+#[tokio::test]
+async fn data_profiles_contract() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-postgres")),
+        &native_postgres::DOCUMENTS,
+        "contract",
+    )
+    .await;
+}
+#[tokio::test]
+async fn data_profiles_replay() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-postgres")),
+        &native_postgres::DOCUMENTS,
+        "replay",
+    )
+    .await;
+}
+#[tokio::test]
+async fn data_profiles_blocked() {
+    kyubi_sql_sink::qualification::profiles(
+        Path::new(env!("CARGO_BIN_EXE_native-postgres")),
+        &native_postgres::DOCUMENTS,
+        "blocked",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() {
+    let fixture = Installed::new_context(
+        Path::new(env!("CARGO_BIN_EXE_native-postgres")),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../connectors/native-postgres/simulate.py"),
+        &native_postgres::DOCUMENTS,
+        native_postgres::manifest,
+    );
+    kyubi_sql_sink::qualification::context(fixture).await;
+}
