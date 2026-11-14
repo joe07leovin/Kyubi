@@ -34,7 +34,7 @@ pub enum Error {
     #[error("Too many calls; try later")]
     TryLater,
     /// Operation exceeds its deadline; no automatic retry is implied.
-    #[error("The engine did not answer within the call time limit")]
+    #[error("The call did not complete within its time limit")]
     Timeout,
     /// Resource or page budget exceeded.
     #[error("The requested data exceeds the configured limit")]
@@ -64,8 +64,27 @@ pub enum Error {
     #[error("The engine is unavailable")]
     Unavailable,
     /// Audit handoff refused; changes must not proceed.
-    #[error("The engine cannot accept the audit record; nothing was changed")]
+    #[error("The engine cannot accept the audit record; the result is not confirmed")]
     AuditUnavailable,
+}
+impl Error {
+    /// Complete fixed error vocabulary, also used to admit transport reply budgets.
+    pub const ALL: &'static [Self] = &[
+        Self::Unauthorized,
+        Self::Forbidden,
+        Self::TryLater,
+        Self::Timeout,
+        Self::Budget,
+        Self::InvalidRequest,
+        Self::UnknownReview,
+        Self::Conflict,
+        Self::ApprovalRequired,
+        Self::Expired,
+        Self::NotFound,
+        Self::Unsupported,
+        Self::Unavailable,
+        Self::AuditUnavailable,
+    ];
 }
 /// Validated neutral identity/resource name; deployment bounds its encoded length.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

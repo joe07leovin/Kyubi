@@ -10,6 +10,7 @@ publish = false
 
 # Third-party dependencies are added here in the step that first uses them.
 [workspace.dependencies]
+kyubi-front-door = { path = "crates/kyubi-front-door" }
 kyubi-engine-api = { path = "crates/kyubi-engine-api" }
 kyubi-names = { path = "crates/kyubi-names" }
 quick-xml = "0.42"

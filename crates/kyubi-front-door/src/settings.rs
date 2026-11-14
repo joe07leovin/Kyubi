@@ -1,0 +1,196 @@
+//! Captured non-secret policy. No address, grant or operating limit has a live default.
+use kyubi_engine_api::{Group, Name};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    net::SocketAddr,
+    num::{NonZeroU32, NonZeroU64, NonZeroUsize},
+    path::PathBuf,
+};
+/// Startup refusal is typed and never includes credential or key material.
+#[derive(Debug, thiserror::Error)]
+pub enum StartError {
+    /// Invalid policy, reference, name or incompatible limits.
+    #[error("Invalid front door settings")]
+    Settings,
+    /// Missing/ambiguous credentials.
+    #[error("Front door credentials are missing or ambiguous")]
+    Identity,
+    /// Non-loopback serving needs encryption and login.
+    #[error("A non-loopback address requires TLS and configured login")]
+    RemoteSecurity,
+    /// Invalid certificate/key; no raw parser diagnostic is retained.
+    #[error("Front door TLS material is invalid or unavailable")]
+    Tls,
+    /// Binding, accepting or discovering the listener address failed.
+    #[error("Front door listener is unavailable")]
+    Listener,
+}
+/// Every operational number is captured deployment data.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    /// Maximum submitted bytes, including chunked bodies.
+    pub body_bytes: NonZeroUsize,
+    /// Maximum encoded response bytes.
+    pub reply_bytes: NonZeroUsize,
+    /// HTTP parser's bounded input buffer.
+    pub header_bytes: NonZeroUsize,
+    /// Maximum header fields.
+    pub header_count: NonZeroUsize,
+    /// Socket/TLS/HTTP lifetime admission.
+    pub connections: NonZeroUsize,
+    /// Concurrent engine calls; admission never queues.
+    pub in_flight: NonZeroUsize,
+    /// Complete request/body/engine deadline.
+    pub call_timeout_ms: NonZeroU64,
+    /// Maximum lifetime of one connection, including incomplete framing.
+    pub connection_timeout_ms: NonZeroU64,
+    /// TLS handshake deadline.
+    pub tls_handshake_ms: NonZeroU64,
+    /// Shutdown drain deadline.
+    pub shutdown_ms: NonZeroU64,
+    /// Calls admitted for one person in a window, across all their tokens.
+    pub calls_per_window: NonZeroU32,
+    /// Rate window duration.
+    pub window_ms: NonZeroU64,
+    /// Maximum configured distinct people, including local anonymous identity.
+    pub max_people: NonZeroUsize,
+    /// Maximum configured roles.
+    pub max_roles: NonZeroUsize,
+    /// Maximum captured token bindings.
+    pub max_tokens: NonZeroUsize,
+    /// Maximum configured person/role identifier bytes.
+    pub identity_bytes: NonZeroUsize,
+    /// Maximum resolved token bytes.
+    pub token_bytes: NonZeroUsize,
+    /// Maximum collection/page values returned by an engine.
+    pub page_items: NonZeroUsize,
+    /// Certificate and resolved private-key byte allowance.
+    pub tls_material_bytes: NonZeroUsize,
+}
+/// A token reference, never an inline token or a requested identity from HTTP.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Identity {
+    /// Authenticated person.
+    pub person: Name,
+    /// Existing configured role.
+    pub role: Name,
+    /// Scheme-dispatched credential reference.
+    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    pub reference: String,
+}
+/// TLS material stays outside the settings document.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tls {
+    /// Public PEM chain; read using shared bounded certificate infrastructure.
+    pub certificate: PathBuf,
+    /// Private key reference resolved through the injected credential provider.
+    #[serde(deserialize_with = "kyubi_core::credentials::deserialize_reference")]
+    pub private_key_reference: String,
+}
+/// Complete captured front door configuration, independent of an engine implementation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    /// Exact listening address; loopback in the shipped seed.
+    pub bind: SocketAddr,
+    /// Authentication is mandatory when true and always for non-loopback addresses.
+    pub login_required: bool,
+    /// Explicit local-only anonymous grant, if login is disabled.
+    pub anonymous_role: Option<Name>,
+    /// Public certificate and private-key reference.
+    pub tls: Option<Tls>,
+    /// Operational budgets.
+    pub limits: Limits,
+    /// A role is exactly a list of groups, with no hardcoded role vocabulary.
+    pub roles: BTreeMap<Name, Vec<Group>>,
+    /// Credential bindings captured before listening.
+    pub identities: Vec<Identity>,
+}
+impl Settings {
+    /// Parse the shipped seed; production composition may instead inject reviewed settings.
+    pub fn bundled() -> Result<Self, StartError> {
+        toml::from_str(include_str!("../../../config/front-door.toml"))
+            .map_err(|_| StartError::Settings)
+    }
+    /// Refuse insecure bindings and inconsistent/excessive captured policy.
+    pub fn validate(&self) -> Result<(), StartError> {
+        let l = &self.limits;
+        if !self.bind.ip().is_loopback()
+            && (self.tls.is_none() || !self.login_required || self.identities.is_empty())
+        {
+            return Err(StartError::RemoteSecurity);
+        }
+        // 8192 is the HTTP parser API's physical minimum, not a deployment choice.
+        if l.header_bytes.get() < 8192
+            || l.in_flight > l.connections
+            || l.connections.get() > tokio::sync::Semaphore::MAX_PERMITS
+            || l.reply_bytes.get() < l.body_bytes.get()
+            || l.reply_bytes.get() < crate::wire::minimum_error_bytes()?
+            || self.roles.len() > l.max_roles.get()
+            || self.identities.len() > l.max_tokens.get()
+            || self.roles.iter().any(|(role, groups)| {
+                role.as_str().len() > l.identity_bytes.get()
+                    || groups
+                        .iter()
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                        != groups.len()
+            })
+            || self.identities.iter().any(|i| {
+                i.person.as_str().len() > l.identity_bytes.get()
+                    || !self.roles.contains_key(&i.role)
+            })
+            || self
+                .anonymous_role
+                .as_ref()
+                .is_some_and(|r| !self.roles.contains_key(r))
+            || (!self.login_required && self.anonymous_role.is_none())
+            || [
+                l.call_timeout_ms,
+                l.connection_timeout_ms,
+                l.tls_handshake_ms,
+                l.shutdown_ms,
+                l.window_ms,
+            ]
+            .iter()
+            .any(|v| {
+                std::time::Instant::now()
+                    .checked_add(std::time::Duration::from_millis(v.get()))
+                    .is_none()
+            })
+        {
+            return Err(StartError::Settings);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    #[test]
+    fn remote_addresses_require_both_tls_and_login_and_limits_are_not_clamped() {
+        let mut s = Settings::bundled().unwrap();
+        assert!(s.bind.ip().is_loopback());
+        s.validate().unwrap();
+        s.bind = "0.0.0.0:0".parse().unwrap();
+        assert!(matches!(s.validate(), Err(StartError::RemoteSecurity)));
+        s.tls = Some(Tls {
+            certificate: "fixture.pem".into(),
+            private_key_reference: "env:KEY".into(),
+        });
+        s.validate().unwrap();
+        s.login_required = false;
+        s.anonymous_role = Some(Name::new("observer").unwrap());
+        assert!(matches!(s.validate(), Err(StartError::RemoteSecurity)));
+        s = Settings::bundled().unwrap();
+        s.limits.header_bytes = NonZeroUsize::MIN;
+        assert!(s.validate().is_err());
+        assert_eq!(s.limits.header_bytes, NonZeroUsize::MIN);
+    }
+}

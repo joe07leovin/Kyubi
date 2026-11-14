@@ -1,0 +1,33 @@
+# Bootstrap only. The embedding composition captures and validates these settings.
+bind = "127.0.0.1:9470"
+login_required = true
+
+[limits]
+body_bytes = 65536
+reply_bytes = 1048576
+header_bytes = 16384
+header_count = 64
+connections = 128
+in_flight = 32
+call_timeout_ms = 2000
+connection_timeout_ms = 5000
+tls_handshake_ms = 2000
+shutdown_ms = 2000
+calls_per_window = 100
+window_ms = 1000
+max_people = 128
+max_roles = 32
+max_tokens = 256
+identity_bytes = 128
+token_bytes = 256
+page_items = 256
+tls_material_bytes = 65536
+
+[roles]
+observer = ["look"]
+operator = ["look", "run", "set_up", "context", "act", "move_data"]
+
+[[identities]]
+person = "local-operator"
+role = "operator"
+reference = "env:KYUBI_FRONT_DOOR_TOKEN"

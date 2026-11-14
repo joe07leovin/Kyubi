@@ -64,3 +64,22 @@ Long reviews and applies return engine-owned handles. Errors are fixed enums.
 Three contract tests and the compile-fail capability-segregation test pass. The
 transport-independent conformance helpers are public for the later real-engine lane.
 No engine, host, log or existing caller was changed. No unrun part-1 checks.
+
+### Part 2 — HTTP boundary
+Built the HTTP/JSON library with separate identity, rights, encryption, caller-rate,
+deadline, audit-handoff and health pieces. Grants/addresses/budgets come from
+`config/front-door.toml`; credentials use the existing injected resolver and header
+validation, and public certificates use the existing bounded material reader.
+Only token hashes and fixed person limiter slots are retained. Remote binding
+requires both TLS and login. Socket, header, body, call, output and shutdown bounds
+are captured settings; completed connection tasks are reaped before new admission.
+The public entrance is the guarded listener, not an unguarded exported router.
+Reviews, jobs, approval checks and audits remain engine-owned; absent capabilities
+return typed Unsupported. Unknown-review refusal is enforced by engine apply.
+The parser's malformed framing also produces a token-free audit handoff. Failed
+audit admission blocks change submission; no audit queue or automatic retry exists
+in the door. Generic timeout/audit messages do not claim an uncertain change failed.
+Unit checks cover remote security refusal, unchanged invalid limits, 1,000 calls
+with independent caller admission, 31 days without new limiter slots, and hung-work
+deadline. Formatting and scoped all-target Clippy pass. Network, TLS, hostile input
+and engine lifetime checks follow in part 3; no real-engine wiring is claimed.

@@ -1,0 +1,15 @@
+//! Bounded HTTP entrance. Business state, reviews, approvals, jobs and audit
+//! ownership remain in the engine. No real engine is constructed here.
+mod audit;
+mod deadline;
+mod encryption;
+mod health;
+mod identity;
+mod limiter;
+mod rights;
+mod server;
+/// Captured settings and typed startup refusals.
+pub mod settings;
+mod wire;
+pub use limiter::Clock;
+pub use server::{Application, Engine, Server, Usage};
