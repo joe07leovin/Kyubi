@@ -11,6 +11,9 @@ One commit per finding; no other audit work is included.
 - Finding 10: deleted the unreachable environment-gated OPC UA subscription test.
   Validation pending below; no live fixture was added or changed.
 
+- Finding 12: OPC PLC skips only for `KYUBI_SKIP_DOCKER_TESTS=1`; `0` enables it,
+  matching smoke and build_setup semantics.
+
 ## Validation and unavailable checks
 
 Final scoped check results will be recorded here before completion.

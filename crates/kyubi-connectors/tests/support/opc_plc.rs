@@ -126,10 +126,10 @@ impl OpcPlc {
 
 /// Whether the Docker tests are skipped explicitly; warns if so.
 fn skipped() -> bool {
-    let skip = std::env::var_os(SKIP_VARIABLE).is_some_and(|v| !v.is_empty());
+    let skip = std::env::var_os(SKIP_VARIABLE).is_some_and(|v| v == "1");
     if skip {
         eprintln!(
-            "WARNING: {SKIP_VARIABLE} is set: skipping a test that needs opc-plc in Docker. \
+            "WARNING: {SKIP_VARIABLE}=1: skipping a test that needs opc-plc in Docker. \
              CI never skips it."
         );
     }
