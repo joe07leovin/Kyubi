@@ -52,6 +52,8 @@ impl Peer {
         query: Vec<(&str, String)>,
     ) -> Result<xml::Document, SourceFailure> {
         let plan = ReadPlan {
+            method: Default::default(),
+            body: None,
             path: vec![kyubi_core::business::IdentityPart::new(path).map_err(config)?],
             query: query
                 .into_iter()
@@ -65,7 +67,7 @@ impl Peer {
         };
         let result = self
             .http
-            .get(&plan)
+            .read(&plan)
             .await
             .map_err(|_| SourceFailure::Disconnected)?;
         result
@@ -109,6 +111,7 @@ impl Driver for Peer {
                 headers: vec![("accept".into(), "application/xml".into())],
                 allow_loopback_http: true,
                 trust: TrustRoots::System,
+                read_body: None,
             },
             HttpReadLimits {
                 timeout_ms: p.timeout_ms,
@@ -116,6 +119,7 @@ impl Driver for Peer {
                 response_header_bytes: p.frame_bytes,
                 request_target_bytes: p.frame_bytes,
                 max_in_flight: 1.try_into().map_err(config)?,
+                request_body_bytes: None,
             },
         )
         .map_err(config)?;
@@ -156,7 +160,16 @@ impl Driver for Peer {
                 "sample",
                 vec![
                     ("from", self.next.to_string()),
-                    ("count", policy().map_err(config)?.pending.to_string()),
+                    // Reserve one event for a sequence-loss report on a full page.
+                    (
+                        "count",
+                        policy()
+                            .map_err(config)?
+                            .pending
+                            .get()
+                            .saturating_sub(1)
+                            .to_string(),
+                    ),
                 ],
             )
             .await?;
