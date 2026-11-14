@@ -3074,6 +3074,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "native-snmp"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "kyubi-config",
+ "kyubi-core",
+ "kyubi-plant-source",
+ "kyubi-process",
+ "kyubi-source-process",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml",
+]
+
+[[package]]
 name = "native-sqlserver"
 version = "0.1.0"
 dependencies = [

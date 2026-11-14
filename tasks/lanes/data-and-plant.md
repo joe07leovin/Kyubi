@@ -520,3 +520,24 @@ Left out of main, fix on the branch:
    make the server unreachable to Kyubi, and starting it again must work (the Telegraf
    fixture had the same class of fault: it left its container behind).
    `native-snmp-server` was not run.
+
+### SNMP laptop re-check follow-up — 2026-11-14
+Caught up with origin/main 1c01a7c on adapters/plant-protocols-in; restored the
+excluded SNMP package, facts and tutorial. Both smoke declarations now provide
+`fixture_credentials = { community = "fixture" }` as explicit public case data.
+Exact main-runner handoff, intentionally NOT edited on this branch (lane item 5):
+when qualify_sources builds each qualification.json cases[] element, copy the
+matching plan item's fixture_credentials into that element. For both native-snmp
+and native-snmp-server the JSON is `"fixture_credentials":{"community":"fixture"}`.
+The field is not `credentials`, not nested in definition, and not keyed by the env
+variable. The existing Case/factory already accepts this map. An environment
+variable alone cannot satisfy it; no ambient credential forwarding is proposed.
+Validation: SNMP codec/fact and native-wire tests PASS; the installed-source test
+resolves, opens and Browses with explicit fixture credentials, then fails only at
+unchanged UnsafeStorage(overlay). Scoped Clippy -D warnings, fmt and architecture
+guard PASS. Pinned real snmpd native read/Browse probe and process-tree-kill/restart
+probe PASS. The latter exposed the same survivor-container problem as the agent:
+shared fixture relay now owns the source's UDP endpoint; restart retires only its
+labelled old container. Source loss and same-address native recovery are proved,
+not a sealed gap. Full shared host qualification still requires the main-runner
+handoff and trusted disk; Windows and real equipment are not claimed.

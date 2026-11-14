@@ -48,7 +48,10 @@ class Source:
             self.child.kill()
         self.child.wait(timeout=POLICY['close_timeout_ms']/1000)
         for stream in (self.child.stdin, self.child.stdout, self.child.stderr):
-            stream.close()
+            try:
+                stream.close()
+            except BrokenPipeError:
+                pass  # A failed native operation may already have closed stdin.
 
 
 def probe(case_file, binary=None, endpoint=None, case_index=0):
