@@ -12,6 +12,7 @@ pub enum Field {
     ObservedTime,
     Device,
     Point,
+    PointIdentity,
     Encoding,
     SignedValue,
     UnsignedValue,
@@ -91,6 +92,8 @@ pub struct Layout {
     #[serde(default)]
     pub json_metadata: BTreeMap<String, Field>,
     pub influx: Influx,
+    #[serde(default)]
+    pub context: Vec<crate::context_layout::Table>,
 }
 fn invalid(message: impl Into<String>) -> Error {
     Error::Detail(format!("Layout: {}", message.into()))
@@ -188,6 +191,7 @@ impl Layout {
         ] {
             crate::table(name).map_err(|_| invalid("invalid Influx identifier"))?;
         }
+        crate::context_layout::validate(&layout)?;
         Ok(layout)
     }
     pub fn selected(settings: &kyubi_core::connection_setup::SetupDraft) -> Result<Self, Error> {
@@ -202,6 +206,8 @@ impl Layout {
             .ok_or_else(|| invalid("selection is missing"))?;
         let default = if Some(selection.as_str()) == policy["shipped"].as_str() {
             include_str!("../layouts/default.toml")
+        } else if Some(selection.as_str()) == policy["context"].as_str() {
+            include_str!("../layouts/context.toml")
         } else {
             ""
         };
@@ -269,6 +275,7 @@ impl Layout {
             Field::ObservedTime => serde_json::json!(r.observed_time_ms),
             Field::Device => serde_json::json!(r.device),
             Field::Point => serde_json::json!(r.point),
+            Field::PointIdentity => serde_json::json!(r.point_id),
             Field::Encoding => serde_json::json!(r.value_type),
             Field::SignedValue => serde_json::json!(r.value_i64),
             Field::UnsignedValue => serde_json::json!(r.value_u64),
@@ -381,6 +388,13 @@ impl Layout {
                 out.insert(c.name.clone(), v);
             }
         }
+        if let Some(snapshot) = &row.context {
+            out.extend(crate::context_layout::documents(
+                &self.context,
+                &row.log,
+                snapshot,
+            )?);
+        }
         Ok(Value::Object(out))
     }
     pub fn sql_values(&self, row: &Row, plan: &crate::profile::SqlPlan) -> Result<String, Error> {
@@ -483,14 +497,22 @@ impl Layout {
             .or_else(|| Self::field(row, self.influx.fallback_time, "").as_i64())
             .unwrap_or(0);
         let tags = tags.join(",");
-        Ok(format!(
+        let mut lines = format!(
             "{},{tags} {}={} {timestamp}\n{},{tags} {} {timestamp}\n",
             self.influx.evidence_measurement,
             self.influx.evidence_field,
             serde_json::to_string(&row.evidence).map_err(crate::failure)?,
             self.influx.measurement,
             fields.join(",")
-        ))
+        );
+        if let Some(snapshot) = &row.context {
+            lines.push_str(&crate::context_layout::influx(
+                &self.context,
+                &row.log,
+                snapshot,
+            )?);
+        }
+        Ok(lines)
     }
 }
 
@@ -513,6 +535,7 @@ mod tests {
         readable.value_bool = None;
         readable.value_text = None;
         Row {
+            context: None,
             log_name: log.to_string(),
             log: log.genesis().to_string(),
             position: "1".into(),

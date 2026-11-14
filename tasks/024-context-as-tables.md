@@ -1,5 +1,5 @@
 # 024 — Context arrives in the database as tables
-Status: BRIEF
+Status: BUILT
 
 First: start this only when 023 (sealed-through) is BUILT, committed and pushed. 023 need not
 be reviewed yet; if its review comes back REDO, finish that before continuing here.
@@ -48,5 +48,15 @@ Check (build with Docker stopped; then one real database per foreground call,
   the closed and the new row.
 
 ## Result
+Commit: task-024-context-tables (this commit).
+Changed: resolver-backed confirmed assets/parts/points, canonical point identities, version/edition slots and effective intervals; guesses remain absent; only changed/removed meanings close, replay adds nothing.
+Sealing/contract: one new canonical sealed context record, captured from the exact approved immutable bundle; optional versioned sink capability on the existing positioned/acknowledged path; legacy sinks keep their original records.
+Destinations: shared layout-owned SQL tables and webhook/Influx documents; retained/keyed per-asset MQTT JSON/Sparkplug/Kafka context; shared publication layout; new opt-in context layouts preserve existing layouts and data.
+Checks: fmt PASS; affected-crate all-target Clippy -D warnings PASS; core/context/sink/SQL/native destination/MQTT/Kafka suites PASS; 13 focused runtime reload tests and adapter-agnostic guard PASS; no new dependencies.
+Proof: confirmed/guessed fields, ownership refusal, changed/removed history, crash replay, late source-time joins, old sink isolation, original payload goldens, retained selection/rebirth and Kafka independent mock-broker readback PASS; Influx/webhook independent protocol readback PASS.
+Smoke: PostgreSQL/TimescaleDB/MySQL/MariaDB/SQL Server loopback and real-server cases, webhook, MQTT JSON/Sparkplug/custom names PASS at short/deep paths; one real database per foreground call, prebuilt binaries only.
+Tutorial: docs/tutorials/024-context-in-your-database.md followed on simulator and real PostgreSQL, including sensor_key rename; exact independent joins/history on all five real SQL servers PASS, including every identifier renamed on MariaDB.
+Fixes found by the gates: prerequisite source recovery pushed as 0d88a84; webhook CLI inventory and MQTT executable capability forwarding now match runtime declarations; smoke waits for a fixed per-worker receipt snapshot, with deadlines/loss/order/replay checks retained (13 harness tests PASS).
+Limits: Windows native client verified; other native OS/hardware and production endpoints not exercised. Build-cache trim warns that fresh/third-party artifacts exceed its budget; protected artifacts and user state were preserved.
 
 ## Review

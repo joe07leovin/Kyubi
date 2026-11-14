@@ -42,7 +42,7 @@ settings = { "host" = "127.0.0.1", "port" = "{port}", "client_id" = "{owner}", "
 id = "mqtt-own-names"
 expected_topic_prefix = "plant-data/"
 expected_payload_keys = ["measurement", "recordRef"]
-runtime_documents = { "layout.toml" = { source = "connectors/native-mqtt/layout.toml", replacements = { 'values = "kokonoe"' = 'values = "plant-data"', 'value = "value"' = 'value = "measurement"' } } }
+runtime_documents = { "layout.toml" = { source = "config/publication-layout.toml", replacements = { 'values = "kokonoe"' = 'values = "plant-data"', 'value = "value"' = 'value = "measurement"' } } }
 duplicates = "identical-state"
 duplicate_reason = "Retained latest state is reannounced after reconnect; only byte-identical sealed payloads may repeat."
 artifact = "{root}/target/debug/kyubi-mqtt-adapter{suffix}"

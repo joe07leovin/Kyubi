@@ -134,6 +134,7 @@ pub struct SparkplugPublisher<T> {
     next_bd: BdSeq,
     current_bd: Option<BdSeq>,
     clock: fn() -> TimestampMs,
+    context_messages: Vec<(String, Vec<u8>)>,
 }
 
 impl<T: KokonoeTransport> SparkplugPublisher<T> {
@@ -194,9 +195,41 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
             next_bd,
             current_bd: None,
             clock: system_now,
+            context_messages: vec![],
         })
     }
 
+    /// Replace the retained context birth set, rebuilt from sealed cache evidence.
+    pub fn set_context(&mut self, messages: Vec<(String, Vec<u8>)>) {
+        self.context_messages = messages;
+    }
+    /// Confirm every context message before the enclosing sealed position is admitted.
+    pub async fn publish_context(
+        &mut self,
+        messages: Vec<(String, Vec<u8>)>,
+        retain: bool,
+    ) -> bool {
+        if retain {
+            self.context_messages = messages.clone();
+        }
+        publish_bounded(
+            &mut self.transport,
+            messages
+                .iter()
+                .cloned()
+                .map(|(topic, payload)| (topic, payload, retain)),
+            &self.config,
+            self.config.ack_timeout,
+            self.idle_ack,
+            0,
+            |token| {
+                if let Some(seq) = self.tokens.remove(&token) {
+                    self.tracker.ack(seq);
+                }
+            },
+        )
+        .await
+    }
     /// Capture host acknowledgement polling without changing transport protocol policy.
     pub fn with_idle_ack(mut self, interval: std::num::NonZeroU64) -> Self {
         self.idle_ack = Duration::from_millis(interval.get());
@@ -307,7 +340,13 @@ impl<T: KokonoeTransport> SparkplugPublisher<T> {
             &mut self.transport,
             messages
                 .into_iter()
-                .map(|msg| (msg.topic, encode(&msg.payload), false)),
+                .map(|msg| (msg.topic, encode(&msg.payload), false))
+                .chain(
+                    self.context_messages
+                        .iter()
+                        .cloned()
+                        .map(|(topic, payload)| (topic, payload, true)),
+                ),
             &self.config,
             self.config.ack_timeout,
             self.config.poll,

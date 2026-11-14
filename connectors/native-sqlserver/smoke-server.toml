@@ -9,6 +9,7 @@ observe = ["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "
 initialize = [["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-y", "0", "-w", "65535", "-Q", "IF DB_ID('kyubi') IS NULL CREATE DATABASE kyubi"]]
 readable_query = ["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-y", "0", "-w", "65535", "-Q", "SELECT CONCAT('READABLE|',point,'|',value_type,'|',COALESCE(CAST(value_f64 AS VARCHAR(128)),CAST(value_i64 AS VARCHAR(128)),CAST(value_u64 AS VARCHAR(128)),value_text,'')) FROM kyubi.dbo.kyubi_evidence_readings WHERE point=(SELECT MIN(point) FROM kyubi.dbo.kyubi_evidence_readings) AND COALESCE(source_time_ms,observed_time_ms) BETWEEN 0 AND 9223372036854775807 ORDER BY COALESCE(source_time_ms,observed_time_ms),position"]
 readable_count = ["docker", "exec", "{owner}", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", "Fixture-secret-123!", "-No", "-b", "-y", "0", "-w", "65535", "-Q", "SELECT CONCAT('COUNT|',COUNT(*)) FROM kyubi.dbo.kyubi_evidence_readings"]
+query_prefix = "USE kyubi; "
 [environment]
 ACCEPT_EULA = "Y"
 MSSQL_SA_PASSWORD = "Fixture-secret-123!"

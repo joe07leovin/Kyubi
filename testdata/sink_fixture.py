@@ -6,6 +6,7 @@ for line in sys.stdin:
     if name=='validate': result={'result':'valid'}
     elif name=='open': result={'result':'opened'}
     elif name=='deliver':
+        if any(envelope[40]==17 for envelope in op['envelopes']): raise RuntimeError('legacy package received context')
         while os.path.exists(os.environ.get('BLOCK_FILE','')): time.sleep(0.001)
         through=int.from_bytes(bytes(op['envelopes'][-1][:8]),'big')
         result={'result':'delivered','through':through}

@@ -349,3 +349,57 @@ fn company_columns_reach_the_same_checker_without_fixed_field_names() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].measure, "level");
 }
+
+#[test]
+fn context_rows_use_confirmed_dictionary_meanings_and_leave_guesses_unknown() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../context");
+    let engine = kyubi_context::schema_pack::Catalog::load(&root.join("schema"), budget())
+        .unwrap()
+        .select(&kyubi_context::schema_pack::Selection {
+            packs: vec!["isa95".into()],
+            ..Default::default()
+        })
+        .unwrap()
+        .with_dictionary(sample());
+    let mut row = RawMappingRow {
+        device: "fixture".into(),
+        address: "raw".into(),
+        status: "confirmed".into(),
+        uom_ucum: "Cel".into(),
+        equipment_class: "tank".into(),
+        signal_property: "temperature".into(),
+        ..Default::default()
+    };
+    for level in engine.pack.levels.as_deref().unwrap_or_default() {
+        row.set_cell(level.field.as_ref().unwrap_or(&level.id), "value".into());
+    }
+    let channel = kyubi_core::SourceChannel {
+        device: kyubi_core::DeviceId::new("fixture").unwrap(),
+        adapter: "fixture".into(),
+        address: kyubi_core::ChannelAddress::new("raw").unwrap(),
+        encoding: kyubi_core::PayloadEncoding::Bytes,
+    };
+    let build = |row| {
+        kyubi_context::context_mapping::snapshot(
+            &engine,
+            std::slice::from_ref(&channel),
+            &[row],
+            "approved".into(),
+            1000,
+        )
+        .unwrap()
+    };
+    let known = build(row.clone());
+    assert_eq!(known.points[0].measure.as_deref(), Some("temperature"));
+    assert_eq!(known.points[0].unit.as_deref(), Some("Cel"));
+    assert!(
+        known
+            .assets
+            .iter()
+            .any(|a| a.kind.as_deref() == Some("tank"))
+    );
+    row.guessed = "signal_property=temperature".into();
+    assert!(build(row.clone()).points[0].measure.is_none());
+    row.status = "suggested".into();
+    assert!(build(row).points.is_empty());
+}

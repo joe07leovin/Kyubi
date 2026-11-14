@@ -21,6 +21,8 @@ pub struct SqlPlan {
     pub version_pattern: Option<String>,
     /// Idempotent schema/session preparation statements.
     pub prepare: Vec<String>,
+    /// Dialect-owned idempotent creation template for layout-selected context tables.
+    pub context_prepare: Option<String>,
     /// Transaction begin, or absent for acknowledged individual statements.
     pub begin: Option<String>,
     /// Transaction commit; must accompany begin and rollback.
@@ -89,6 +91,8 @@ impl SqlPlan {
         ];
         if self.version_query.is_empty()
             || self.put.is_empty()
+            || self.context_prepare.is_some()
+                && (!transactions[0] || self.verify_before.is_none() || self.verify_after.is_none())
             || self.verify_wait_ms > 0 && self.verify_poll_ms == 0
             || transactions.iter().any(|v| *v != transactions[0])
             || !matches!(self.replay.as_str(), "exact" | "may-repeat")
@@ -261,6 +265,9 @@ impl<D: Database> Database for Planned<D> {
         for sql in &self.plan.prepare {
             self.driver.statement(&render(sql, &self.base()?)?).await?;
         }
+        for sql in crate::context_layout::prepare(&self.layout, &self.table, &self.plan)? {
+            self.driver.statement(&sql).await?;
+        }
         Ok(())
     }
     async fn begin(&mut self) -> Result<(), Error> {
@@ -277,9 +284,12 @@ impl<D: Database> Database for Planned<D> {
             if existing != row.evidence {
                 return Err(Error::Protocol);
             }
-            if self.plan.skip_existing {
+            if self.plan.skip_existing || self.plan.context_prepare.is_some() {
                 return Ok(());
             }
+        }
+        for sql in crate::context_layout::statements(&self.layout, &self.table, &self.plan, row)? {
+            self.driver.statement(&sql).await?;
         }
         for sql in &self.plan.put {
             self.driver
@@ -450,6 +460,9 @@ impl Profile {
     ) -> Result<AdapterManifest, String> {
         use sha2::{Digest, Sha256};
         let mut m = self.documents().manifest(path, hash, bytes)?;
+        if self.plan().context_prepare.is_some() {
+            kyubi_sink_process::package::enable_context(&mut m)?;
+        }
         m.version = self.definition.version.clone();
         m.data.insert("profile.toml".into(), "profile.toml".into());
         m.files.push(PackageFile {
@@ -526,16 +539,32 @@ pub fn command(
     docs: &Documents<'_>,
     args: &[String],
 ) -> Result<bool, String> {
+    command_with_context(profile, docs, args, false)
+}
+fn command_with_context(
+    profile: Option<&Profile>,
+    docs: &Documents<'_>,
+    args: &[String],
+    context: bool,
+) -> Result<bool, String> {
     if args.first().is_some_and(|a| a == "--package-manifest") {
         if args.len() != 4 {
             return Err("Expected artifact, hash and bytes".into());
         }
         let bytes = args[3].parse().map_err(|_| "Invalid artifact size")?;
-        let m = if let Some(p) = profile {
+        let mut m = if let Some(p) = profile {
             p.manifest(args[1].clone(), args[2].clone(), bytes)?
         } else {
             docs.manifest(args[1].clone(), args[2].clone(), bytes)?
         };
+        if context
+            && !m.sink.as_ref().is_some_and(|s| {
+                s.capabilities
+                    .contains(&kyubi_core::adapter_sink::Capability::Context)
+            })
+        {
+            kyubi_sink_process::package::enable_context(&mut m)?;
+        }
         print!(
             "{}",
             toml::to_string(&m).map_err(|_| "Cannot encode manifest")?
@@ -637,7 +666,10 @@ pub fn run_cli(
         .transpose()?;
     let captured = profile.as_ref().map(Profile::documents);
     let docs = captured.as_ref().unwrap_or(base);
-    if command(profile.as_ref(), docs, args)? {
+    // Constructing a backend does no I/O. Its declared port drives both the
+    // CLI inventory and the served peer labels, including non-SQL sinks.
+    let mut backend = make(docs, profile.as_ref().map(Profile::plan));
+    if command_with_context(profile.as_ref(), docs, args, backend.context_capable())? {
         return Ok(());
     }
     let threads = usize::try_from(
@@ -646,7 +678,6 @@ pub fn run_cli(
             .ok_or("Missing runtime threads")?,
     )
     .map_err(|_| "Invalid runtime threads")?;
-    let mut backend = make(docs, profile.as_ref().map(Profile::plan));
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(threads)
         .enable_all()
@@ -808,6 +839,7 @@ replay="may-repeat"
         let log = kyubi_core::testing::sample_log();
         let envelope = kyubi_core::testing::sealed_chain(&log, 1).remove(0);
         let mut row = Row {
+            context: None,
             log_name: log.to_string(),
             log: "abc".into(),
             position: u64::MAX.to_string(),

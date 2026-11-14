@@ -110,8 +110,40 @@ pub trait DeliveryFactory: Send + Sync {
 
 /// Reviewed child factory shared across sessions; mutable resources remain session-owned.
 pub struct Host {
+    context: bool,
     configuration: Configuration,
     admission: Arc<Admission>,
+}
+fn context_support(manifest: &kyubi_core::adapter::AdapterManifest) -> Result<bool, Error> {
+    let enabled = manifest.sink.as_ref().is_some_and(|d| {
+        d.capabilities
+            .contains(&kyubi_core::adapter_sink::Capability::Context)
+    });
+    if enabled {
+        let compatibility = kyubi_core::adapter_versions::Compatibility {
+            speaks: manifest
+                .compatibility
+                .speaks
+                .iter()
+                .filter(|r| r.label == kyubi_core::context_rows::LABEL)
+                .cloned()
+                .collect(),
+            serves: vec![],
+        };
+        if compatibility.speaks.is_empty()
+            || compatibility
+                .check_peer(&[kyubi_core::adapter_versions::PeerVersion {
+                    label: kyubi_core::context_rows::LABEL.into(),
+                    version: Some(kyubi_core::context_rows::VERSION.into()),
+                }])
+                .is_err()
+        {
+            return Err(Error::Detail(
+                "Context capability requires a supported context-rows version declaration".into(),
+            ));
+        }
+    }
+    Ok(enabled)
 }
 impl Host {
     /// Capture package budgets only after checking the operator's ceilings.
@@ -125,6 +157,7 @@ impl Host {
             .within(ceiling)
             .map_err(|_| Error::Protocol)?;
         let manifest = &configuration.package.manifest;
+        let context = context_support(manifest)?;
         manifest
             .compatibility
             .check_selection(&configuration.settings)
@@ -173,6 +206,7 @@ impl Host {
             return Err(Error::Protocol);
         }
         Ok(Self {
+            context,
             configuration,
             admission,
         })
@@ -232,6 +266,7 @@ impl Host {
             .take()
             .ok_or(Error::Io)?;
         Ok(Session {
+            context: self.context,
             peers: Vec::new(),
             child,
             stdin,
@@ -278,6 +313,7 @@ impl DeliveryFactory for Host {
     }
 }
 struct Session {
+    context: bool,
     peers: Vec<kyubi_core::adapter_versions::PeerVersion>,
     path: std::path::PathBuf,
     secrets: CredentialValues,
@@ -301,6 +337,21 @@ struct PrivateRequest<'a> {
     operation: PrivateOperation<'a>,
 }
 impl Session {
+    async fn deliver_run(&mut self, envelopes: Vec<Vec<u8>>) -> Result<(), Error> {
+        let expected = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
+            .map_err(|_| Error::Protocol)?
+            .last()
+            .ok_or(Error::Protocol)?
+            .id()
+            .get();
+        match self
+            .exchange(Operation::Deliver { envelopes }, None)
+            .await?
+        {
+            Outcome::Delivered { through } if through == expected => Ok(()),
+            _ => Err(Error::Protocol),
+        }
+    }
     async fn exchange(
         &mut self,
         operation: Operation,
@@ -360,16 +411,28 @@ impl Delivery for Session {
         &self.peers
     }
     async fn deliver(&mut self, envelopes: Vec<Vec<u8>>) -> Result<SeqId, Error> {
-        kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
+        let decoded = kyubi_core::adapter_sink::decode_batch(&envelopes, &self.policy)
             .map_err(|_| Error::Protocol)?;
-        match self
-            .exchange(Operation::Deliver { envelopes }, None)
-            .await?
-        {
-            Outcome::Delivered { through } => SeqId::new(through).map_err(|_| Error::Protocol),
-            _ => Err(Error::Protocol),
+        let through = decoded.last().ok_or(Error::Protocol)?.id();
+        // Legacy binaries never see the new record code. Confirm every non-context run
+        // before acknowledging the original contiguous host batch.
+        let mut run = Vec::new();
+        for (bytes, envelope) in envelopes.into_iter().zip(decoded) {
+            if !self.context && matches!(envelope.record(), kyubi_core::Record::ContextSnapshot(_))
+            {
+                if !run.is_empty() {
+                    self.deliver_run(std::mem::take(&mut run)).await?;
+                }
+            } else {
+                run.push(bytes);
+            }
         }
+        if !run.is_empty() {
+            self.deliver_run(run).await?;
+        }
+        Ok(through)
     }
+
     async fn maintain(&mut self) -> Result<(), Error> {
         if matches!(
             self.exchange(Operation::Maintain {}, None).await?,
@@ -639,3 +702,60 @@ impl Sink for ProcessSink {
 /// Common destination qualification scenarios; absent from production builds.
 #[cfg(feature = "test-support")]
 pub mod conformance;
+
+/// Layout-backed context documents for keyed and retained publication.
+pub mod context_publication;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod context_contract_tests {
+    #[test]
+    fn declaring_context_requires_the_host_supported_version_but_legacy_remains_valid() {
+        use kyubi_core::{
+            adapter::{AdapterManifest, PackageFile, ResourceKind},
+            connection_setup::SetupAdapter,
+        };
+        let setup = SetupAdapter {
+            id: "fixture".into(),
+            label: "Fixture".into(),
+            description: "Fixture".into(),
+            fields: vec![],
+            actions: vec![],
+        };
+        let mut manifest = AdapterManifest::native(
+            setup,
+            PackageFile {
+                path: "fixture.exe".into(),
+                sha256: "0".repeat(64),
+                bytes: 1,
+            },
+            "1.0.0",
+            kyubi_core::adapter_sink::CONTRACT,
+            ResourceKind::Sink,
+        )
+        .unwrap();
+        let policy =
+            toml::from_str(include_str!("../../../config/sink-process-defaults.toml")).unwrap();
+        manifest.sink = Some(kyubi_core::adapter_sink::Declaration {
+            capabilities: [
+                kyubi_core::adapter_sink::Capability::Validate,
+                kyubi_core::adapter_sink::Capability::Deliver,
+            ]
+            .into_iter()
+            .collect(),
+            policy,
+        });
+        assert!(!super::context_support(&manifest).unwrap());
+        manifest
+            .sink
+            .as_mut()
+            .unwrap()
+            .capabilities
+            .insert(kyubi_core::adapter_sink::Capability::Context);
+        assert!(super::context_support(&manifest).is_err());
+        crate::package::enable_context(&mut manifest).unwrap();
+        assert!(super::context_support(&manifest).unwrap());
+        manifest.compatibility.speaks[0].accepted = vec!["unsupported".into()];
+        assert!(super::context_support(&manifest).is_err());
+    }
+}

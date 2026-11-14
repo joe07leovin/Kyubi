@@ -19,11 +19,13 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
+type Publications = Arc<Mutex<Vec<(String, Vec<u8>, bool)>>>;
 struct Fake {
     available: Arc<AtomicBool>,
     acks: VecDeque<PublishToken>,
     next: u64,
     session: bool,
+    publications: Publications,
 }
 #[async_trait]
 impl KokonoeTransport for Fake {
@@ -51,13 +53,17 @@ impl KokonoeTransport for Fake {
     }
     async fn publish(
         &mut self,
-        _topic: &str,
-        _payload: Vec<u8>,
-        _retain: bool,
+        topic: &str,
+        payload: Vec<u8>,
+        retain: bool,
     ) -> Result<PublishToken, KokonoeTransportError> {
         if !self.available.load(Ordering::SeqCst) {
             return Err(KokonoeTransportError::NotConnected);
         }
+        self.publications
+            .lock()
+            .unwrap()
+            .push((topic.into(), payload, retain));
         self.next += 1;
         let token = PublishToken(self.next);
         self.acks.push_back(token);
@@ -84,9 +90,11 @@ impl KokonoeTransport for Fake {
 struct Installed {
     installation: conformance::InstalledFixture,
     format: Format,
+    deny_context: bool,
     directory: tempfile::TempDir,
     available: Arc<AtomicBool>,
     confirmed: Arc<Mutex<Vec<SeqId>>>,
+    publications: Publications,
 }
 impl Installed {
     fn new(format: Format) -> Arc<Self> {
@@ -100,9 +108,11 @@ impl Installed {
         Arc::new(Self {
             installation,
             format,
+            deny_context: false,
             directory,
             available: Arc::new(AtomicBool::new(true)),
             confirmed: Arc::default(),
+            publications: Arc::default(),
         })
     }
 }
@@ -130,12 +140,33 @@ impl DeliveryFactory for Installed {
                 settings.values.insert(key.into(), value.into());
             }
         }
+        if self.deny_context {
+            settings.values.insert("deny".into(), "2".into());
+        }
         let transport = Fake {
             available: self.available.clone(),
             acks: VecDeque::new(),
             next: 0,
             session: false,
+            publications: self.publications.clone(),
         };
+        let mut mappings = conformance::mappings();
+        let row = kyubi_core::testing::context::snapshot("fixture", 1000, "temperature");
+        let context = kyubi_core::context::ResolvedContext {
+            path: kyubi_core::context::Path::Raw("2/tank/temperature".into()),
+            topic: "2/tank/temperature".into(),
+            owner: Some("2/tank".into()),
+            name: Some("temperature".into()),
+            role: None,
+            edition: None,
+        };
+        mappings.push(kyubi_core::adapter_sink::MappingRow {
+            channel: row.points[0].id.clone(),
+            fields: std::collections::BTreeMap::from([
+                ("context".into(), serde_json::to_string(&context).unwrap()),
+                ("encoding".into(), "i64be".into()),
+            ]),
+        });
         let mut backend = Package::new(
             self.format,
             self.policy(),
@@ -143,12 +174,7 @@ impl DeliveryFactory for Installed {
             Some(transport),
         );
         backend
-            .open(
-                log.clone(),
-                settings,
-                conformance::mappings(),
-                CredentialValues::new(),
-            )
+            .open(log.clone(), settings, mappings, CredentialValues::new())
             .await?;
         Ok(Box::new(BackendSession::new(
             Box::new(backend),
@@ -209,4 +235,65 @@ async fn delivery_preserves_transport_cause_instead_of_hiding_it_until_timeout()
     let error = session.deliver(records).await.unwrap_err();
     assert!(error.to_string().contains("fixture broker connection lost"));
     assert!(installed.confirmed().is_empty());
+}
+
+#[tokio::test]
+async fn both_faces_confirm_context_before_advancing_and_rebirth_never_regresses_it() {
+    for format in [Format::Json, Format::Sparkplug] {
+        let installed = Installed::new(format);
+        conformance::context_contract(installed.as_ref(), &installed.policy()).await;
+        let messages = installed.publications.lock().unwrap();
+        let mut newest = false;
+        let mut topics = std::collections::BTreeSet::new();
+        for (topic, payload, retained) in messages
+            .iter()
+            .filter(|(topic, _, _)| topic.starts_with("kyubi/context/"))
+        {
+            let value: serde_json::Value = serde_json::from_slice(payload).unwrap();
+            topics.insert(topic);
+            if *retained {
+                if value["version"] == "approved-b" {
+                    newest = true;
+                }
+                if newest {
+                    assert_eq!(value["version"], "approved-b");
+                }
+            }
+        }
+        let point = kyubi_core::testing::context::channel().id().to_string();
+        let layout = kyubi_sink_process::context_publication::Layout::load("layout.toml").unwrap();
+        let identity = &layout.keys["point_identity"];
+        let joined=messages.iter().filter(|(topic,_,_)|!topic.starts_with(&layout.root)).any(|(_,body,_)|match format {
+            Format::Json=>serde_json::from_slice::<serde_json::Value>(body).ok().is_some_and(|v|v.get(identity).and_then(serde_json::Value::as_str)==Some(point.as_str())),
+            Format::Sparkplug=>kyubi_mqtt::sparkplug_proto::decode(body).ok().is_some_and(|p|p.metrics.iter().any(|m|m.properties.as_ref().is_some_and(|properties|properties.keys.iter().zip(&properties.values).any(|(key,value)|key==identity&&matches!(&value.value,Some(kyubi_mqtt::sparkplug_proto::property_value::Value::StringValue(v)) if v==&point)))))
+        });
+        assert!(
+            joined,
+            "readings must expose the same point identity as context"
+        );
+        assert!(newest);
+        assert_eq!(topics.len(), 2);
+    }
+}
+
+#[tokio::test]
+async fn context_honors_the_same_selection_and_clears_previous_retained_ownership() {
+    for format in [Format::Json, Format::Sparkplug] {
+        let mut installed = Installed::new(format);
+        conformance::context_contract(installed.as_ref(), &installed.policy()).await;
+        installed.publications.lock().unwrap().clear();
+        Arc::get_mut(&mut installed).unwrap().deny_context = true;
+        conformance::context_contract(installed.as_ref(), &installed.policy()).await;
+        let messages = installed.publications.lock().unwrap();
+        let cleared: Vec<_> = messages
+            .iter()
+            .filter(|(topic, _, _)| topic.starts_with("kyubi/context/"))
+            .collect();
+        assert_eq!(cleared.len(), 2);
+        assert!(
+            cleared
+                .iter()
+                .all(|(_, body, retain)| body.is_empty() && *retain)
+        );
+    }
 }

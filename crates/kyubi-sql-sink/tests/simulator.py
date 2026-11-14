@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import sqlite3
 import tomllib
 
 
@@ -17,6 +18,18 @@ class Store:
         self.control = Path(control) if control else None
         layout=tomllib.loads(Path(os.environ.get('KYUBI_FIXTURE_LAYOUT',Path(__file__).resolve().parents[1]/'layouts/default.toml')).read_text())
         self.readable_table=layout['table'].replace('{table}','kyubi_evidence').upper()
+        self.projection=None
+        self.context_tables={t['table'].replace('{table}','kyubi_evidence').upper() for t in layout.get('context',[])}
+        if self.context_tables:
+            self.projection=sqlite3.connect(self.path.with_suffix('.projection.sqlite'))
+            for t in layout['context']:
+                fields=','.join(name+' '+('BIGINT' if role in ('valid_from','valid_to') else 'TEXT') for role,name in t['columns'].items())
+                keys=','.join(t['columns'][k] for k in ('log','id','version'))
+                self.projection.execute('CREATE TABLE IF NOT EXISTS '+t['table'].replace('{table}','kyubi_evidence')+' ('+fields+',PRIMARY KEY('+keys+'))')
+            fields=','.join(c['name']+' '+('TEXT' if c['type']=='text' else 'NUMERIC') for c in layout['column'])
+            keys=','.join(next(c['name'] for c in layout['column'] if c['field']==role) for role in ('evidence_log','evidence_position'))
+            self.projection.execute('CREATE TABLE IF NOT EXISTS '+layout['table'].replace('{table}','kyubi_evidence')+' ('+fields+',PRIMARY KEY('+keys+'))')
+            self.projection.commit()
         self.rows = {}
         self.readings = {}
         if self.path.exists():
@@ -42,12 +55,16 @@ class Store:
                     output.flush()
                     os.fsync(output.fileno())
                 self.rows.update(staged)
+        if self.projection:self.projection.commit()
         if self.control and self.control.exists() and self.control.read_text().strip() == 'drop-ack':
             self.control.write_text('ready')
             raise ConnectionResetError('receipt committed; confirmation lost')
 
     async def query(self, text, staged):
         upper = text.upper()
+        if self.projection and upper.startswith(('INSERT','UPDATE')) and any(re.search(r'\b'+re.escape(name)+r'\b',upper) for name in self.context_tables):
+            self.projection.execute(re.sub(r"\bN'", "'",text));return None
+
         if upper.startswith(('BEGIN', 'START TRANSACTION', 'SET XACT_ABORT')):
             staged.clear()
         elif upper.startswith('COMMIT'):
@@ -55,12 +72,18 @@ class Store:
             staged.clear()
         elif 'ROLLBACK' in upper:
             staged.clear()
+            if self.projection:self.projection.rollback()
         elif upper.startswith(('INSERT', 'IF NOT EXISTS')) and re.search(r'INSERT INTO '+re.escape(self.readable_table)+r'\b', upper):
             match = re.search(r"VALUES \((?:N)?'([0-9a-f]+)',(?:N)?'([0-9]+)',(.+)\)", text)
             if not match:
                 raise ValueError('unsupported readable insert')
             log, seq, values = match.groups()
             self.readings.setdefault((log,int(seq)), values)
+            if self.projection:
+                projected=text[text.upper().index('INSERT INTO'):]
+                projected=re.sub(r' ON (?:DUPLICATE KEY UPDATE|CONFLICT).*$', '',projected,flags=re.I)
+                projected=re.sub(r"\bN'", "'",projected).replace('INSERT INTO','INSERT OR IGNORE INTO',1)
+                self.projection.execute(projected)
         elif upper.startswith(('INSERT', 'IF NOT EXISTS')):
             match = re.search(r"VALUES \((?:N)?'([0-9a-f]+)',(?:N)?'([0-9]+)','([0-9a-f]+)'(?:,|\))", text)
             if not match:

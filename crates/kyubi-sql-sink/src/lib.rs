@@ -1,4 +1,6 @@
 //! Shared sealed-row identity and transaction orchestration. Drivers own SQL dialects.
+/// Shared temporal context projection using reviewed layout identifiers.
+pub mod context_layout;
 pub mod layout;
 pub mod readable;
 use async_trait::async_trait;
@@ -19,6 +21,24 @@ pub struct Row {
     pub evidence: String,
     /// Queryable companion fields under the same evidence key.
     pub readable: Readable,
+    /// Sealed context set, when this row changes confirmed meaning.
+    pub context: Option<kyubi_core::context_rows::Snapshot>,
+}
+impl Row {
+    /// One lossless row construction shared by every destination.
+    pub fn from_envelope(log: &LogId, envelope: &Envelope) -> Self {
+        Self {
+            log_name: log.to_string(),
+            log: log.genesis().to_string(),
+            position: envelope.id().get().to_string(),
+            evidence: hex(&envelope.to_bytes()),
+            readable: Readable::from_envelope(envelope),
+            context: match envelope.record() {
+                kyubi_core::Record::ContextSnapshot(s) => Some(s.clone()),
+                _ => None,
+            },
+        }
+    }
 }
 /// Encode binary evidence without protocol-specific interpretation.
 pub fn hex(bytes: &[u8]) -> String {
@@ -85,13 +105,7 @@ pub async fn deliver(
     let through = envelopes.last().ok_or(Error::Protocol)?.id();
     database.begin().await?;
     for envelope in envelopes {
-        let row = Row {
-            log_name: log.to_string(),
-            log: log.genesis().to_string(),
-            position: envelope.id().get().to_string(),
-            evidence: hex(&envelope.to_bytes()),
-            readable: Readable::from_envelope(&envelope),
-        };
+        let row = Row::from_envelope(log, &envelope);
         if let Err(error) = database.put(&row).await {
             database.rollback().await;
             return Err(error);
@@ -186,7 +200,7 @@ impl Documents<'_> {
                 value_max_bytes: f.max_bytes,
             })
             .collect();
-        kyubi_sink_process::package::manifest(
+        let mut manifest = kyubi_sink_process::package::manifest(
             kyubi_sink_process::package::NativeArtifact {
                 file: PackageFile {
                     path,
@@ -202,7 +216,14 @@ impl Documents<'_> {
             credentials,
             vec![self.namespace.into()],
             self.compatibility()?,
-        )
+        )?;
+        if self
+            .sql_plan()?
+            .is_some_and(|p| p.context_prepare.is_some())
+        {
+            kyubi_sink_process::package::enable_context(&mut manifest)?;
+        }
+        Ok(manifest)
     }
 }
 /// Safe fixed protocol failure: driver diagnostics may contain credentials or evidence.
@@ -263,6 +284,17 @@ impl<'a, D> Sql<'a, D> {
 }
 #[async_trait]
 impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
+    fn context_capable(&self) -> bool {
+        if let Some(plan) = &self.profile {
+            plan.context_prepare.is_some()
+        } else {
+            self.documents
+                .sql_plan()
+                .ok()
+                .flatten()
+                .is_some_and(|p| p.context_prepare.is_some())
+        }
+    }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         self.peers.clone()
     }
@@ -280,6 +312,11 @@ impl<D: Connect> kyubi_sink_process::server::Backend for Sql<'_, D> {
             .or(self.documents.sql_plan().map_err(failure)?);
         if let Some(plan) = plan {
             layout.definitions(&plan.types)?;
+            crate::context_layout::prepare(
+                &layout,
+                settings.values.get("table").ok_or(Error::Protocol)?,
+                &plan,
+            )?;
             if let Some(field) = plan.http.as_ref().and_then(|h| h.evidence_field.as_ref())
                 && layout.column.iter().any(|c| &c.name == field)
             {
@@ -380,6 +417,13 @@ pub mod qualification {
         confirmed: Arc<Mutex<Vec<SeqId>>>,
         policy: DeliveryPolicy,
     }
+    #[derive(Default)]
+    struct FixtureOptions<'a> {
+        version: Option<&'a str>,
+        profile_bytes: Option<&'a [u8]>,
+        simulator_arguments: &'a [String],
+        context: bool,
+    }
     impl Installed {
         /// Start an owned loopback protocol server and install the native artifact.
         pub fn new(
@@ -393,7 +437,38 @@ pub mod qualification {
             ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
             version: Option<&str>,
         ) -> Arc<Self> {
-            Self::configured(binary, simulator, documents, manifest, version, None, &[])
+            Self::configured(
+                binary,
+                simulator,
+                documents,
+                manifest,
+                FixtureOptions {
+                    version,
+                    ..Default::default()
+                },
+            )
+        }
+        /// Select the shipped temporal layout over the same real installed host.
+        pub fn new_context(
+            binary: &Path,
+            simulator: &Path,
+            documents: &'static Documents<'static>,
+            manifest: impl Fn(
+                String,
+                String,
+                u64,
+            ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
+        ) -> Arc<Self> {
+            Self::configured(
+                binary,
+                simulator,
+                documents,
+                manifest,
+                FixtureOptions {
+                    context: true,
+                    ..Default::default()
+                },
+            )
         }
         /// Install a data profile over the same generic binary and existing shared host.
         pub fn new_profile(
@@ -418,9 +493,12 @@ pub mod qualification {
                 simulator,
                 &documents,
                 |name, hash, bytes| profile.manifest(name, hash, bytes),
-                version,
-                Some(profile.bytes()),
-                &[path.parent().unwrap().display().to_string()],
+                FixtureOptions {
+                    version,
+                    profile_bytes: Some(profile.bytes()),
+                    simulator_arguments: &[path.parent().unwrap().display().to_string()],
+                    context: false,
+                },
             )
         }
         fn configured(
@@ -432,10 +510,14 @@ pub mod qualification {
                 String,
                 u64,
             ) -> Result<kyubi_core::adapter::AdapterManifest, String>,
-            version: Option<&str>,
-            profile_bytes: Option<&[u8]>,
-            simulator_arguments: &[String],
+            options: FixtureOptions<'_>,
         ) -> Arc<Self> {
+            let FixtureOptions {
+                version,
+                profile_bytes,
+                simulator_arguments,
+                context,
+            } = options;
             let directory = tempfile::tempdir().unwrap();
             let control = directory.path().join("control");
             std::fs::write(&control, "ready").unwrap();
@@ -451,6 +533,12 @@ pub mod qualification {
                 .arg(&control);
             if let Some(version) = version {
                 command.arg(version);
+            }
+            if context {
+                command.env(
+                    "KYUBI_FIXTURE_LAYOUT",
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("layouts/context.toml"),
+                );
             }
             let mut child = command
                 .stdout(Stdio::piped())
@@ -492,6 +580,9 @@ pub mod qualification {
                             .unwrap_or_default()
                     ),
                 );
+            }
+            if context {
+                settings.values.insert("layout".into(), "context".into());
             }
             let mut credentials = CredentialValues::new();
             for field in &package.package.manifest.credentials {
@@ -539,6 +630,23 @@ pub mod qualification {
         pub fn receipts(&self) -> PathBuf {
             self.directory.path().join("receipts.jsonl")
         }
+    }
+    /// The same acknowledged context scenario and independent query for each SQL/HTTP package.
+    pub async fn context(fixture: Arc<Installed>) {
+        conformance::context_contract(fixture.as_ref(), &fixture.policy).await;
+        let script = "import sys,runpy; from pathlib import Path; runpy.run_path(sys.argv[1])['verify'](Path('.'),False,sys.argv[2],'',0,sys.argv[3])";
+        let result = Command::new(std::env::var_os("KYUBI_TEST_PLUGIN_PYTHON").unwrap())
+            .args(["-c", script])
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/context_probe.py"))
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("layouts/context.toml"))
+            .arg(fixture.receipts())
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
     }
     /// Qualify every data profile for this generic binary with the existing shared helpers.
     pub async fn profiles(binary: &Path, documents: &Documents<'_>, check: &str) {

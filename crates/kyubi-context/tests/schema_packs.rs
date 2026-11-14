@@ -45,9 +45,12 @@ fn row(engine: &Engine, address: &str) -> RawMappingRow {
 fn contract(engine: Engine) {
     let row = row(&engine, "raw/+/#");
     let channel = channel(&row.address);
-    let mappings =
-        kyubi_context::context_mapping::check(&engine, &[channel], std::slice::from_ref(&row))
-            .unwrap();
+    let mappings = kyubi_context::context_mapping::check(
+        &engine,
+        std::slice::from_ref(&channel),
+        std::slice::from_ref(&row),
+    )
+    .unwrap();
     let resolved = mappings[0].path.as_ref().unwrap();
     assert_eq!(
         resolved.path.components().len(),
@@ -58,6 +61,38 @@ fn contract(engine: Engine) {
     if engine.pack.levels.as_deref().unwrap_or_default().is_empty() {
         assert_eq!(resolved.path.to_string(), row.address);
     }
+    let snapshot = kyubi_context::context_mapping::snapshot(
+        &engine,
+        std::slice::from_ref(&channel),
+        std::slice::from_ref(&row),
+        "approved".into(),
+        1000,
+    )
+    .unwrap();
+    assert_eq!(
+        snapshot.points.len(),
+        usize::from(!resolved.path.components().is_empty() && resolved.owner.is_some())
+    );
+    assert!(
+        snapshot
+            .points
+            .iter()
+            .all(|p| p.measure.is_none() && p.sort.is_none())
+    );
+    let mut unsure = row.clone();
+    unsure.status = "suggested".into();
+    assert!(
+        kyubi_context::context_mapping::snapshot(
+            &engine,
+            &[channel],
+            &[unsure],
+            "approved".into(),
+            1000
+        )
+        .unwrap()
+        .points
+        .is_empty()
+    );
     let mut bad = row.clone();
     bad.device = "unknown".into();
     assert!(kyubi_context::context_mapping::check(&engine, &[], &[bad]).is_err());

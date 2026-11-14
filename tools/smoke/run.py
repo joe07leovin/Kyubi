@@ -361,6 +361,13 @@ def fresh_counts(current, checkpoint):
     return Counter(row["name"] for row in current if row["kind"] == "reading" and row["record"] > checkpoint)
 
 
+def snapshot_target(previous, current, worker_floor):
+    """Wait for one immutable observation, not a live head ahead of the receipt poller."""
+    if previous is None or previous[0] != worker_floor:
+        return worker_floor, current
+    return previous
+
+
 def reading_floor(snapshot, checkpoint, selected):
     epochs = {source["device"]: source.get("epoch") for source in snapshot.get("sources", [])}
     if any(epochs.get(device) is None or epochs[device] <= checkpoint for device in selected):
@@ -456,7 +463,9 @@ def execute(case, shape, variables):
             # Do not open the configuration DB while the collector is bootstrapping it.
             wait(lambda: POLICY["collector_ready_line"] in collector.path.read_text(encoding="utf-8", errors="replace"), [collector])
             checkpoint = max((row["record"] for row in (first or [])), default=0)
+            fence = None
             def observed():
+                nonlocal fence
                 snapshot = json.loads(cli("status", "--json"))
                 if any((source.get("link") or {}).get("state") == "failed" for source in snapshot.get("sources", [])):
                     raise AssertionError(f"source failed; see {collector.path}")
@@ -469,9 +478,12 @@ def execute(case, shape, variables):
                 expected = sum(len(item.get("channels", [])) for item in plan)
                 (Path(variables["work"]) / f"observe-{turn}.json").write_text(json.dumps(dict(
                     checkpoint=checkpoint, worker_floor=floor, head=max((row["record"] for row in current), default=0),
-                    counts=counts, minimum=minimum, expected=expected)), encoding="utf-8")
+                    counts=counts, minimum=minimum, expected=expected,
+                    delivery_head=max((r["record"] for r in fence[1]), default=0) if fence else None)), encoding="utf-8")
                 if len(counts) != expected or any(counts[key] < minimum for key in counts):
                     return False
+                fence = snapshot_target(fence, current, floor)
+                current = fence[1]
                 if "feed" in case:
                     relevant = {row["record"] for row in current
                                 if row["kind"] in case["consumed_kinds"]}
@@ -491,6 +503,7 @@ def execute(case, shape, variables):
                             raise AssertionError(f"peer version label missing from operator output: {label}")
             if turn == 0:
                 exercise_outages(simulations, cli, owned, collector)
+                fence = None
                 current = wait(observed, [collector])
             collector.stop()
             cli("verify")

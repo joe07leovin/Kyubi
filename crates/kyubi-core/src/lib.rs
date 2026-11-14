@@ -54,6 +54,8 @@ pub mod configuration;
 pub mod connection_setup;
 pub mod context;
 pub mod context_audit;
+/// Confirmed temporal context evidence and projections.
+pub mod context_rows;
 pub mod discovery;
 mod encoding;
 pub mod envelope;

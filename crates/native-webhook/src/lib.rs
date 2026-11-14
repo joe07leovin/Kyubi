@@ -23,7 +23,9 @@ pub fn manifest(
     hash: String,
     bytes: u64,
 ) -> Result<kyubi_core::adapter::AdapterManifest, String> {
-    DOCUMENTS.manifest(path, hash, bytes)
+    let mut manifest = DOCUMENTS.manifest(path, hash, bytes)?;
+    kyubi_sink_process::package::enable_context(&mut manifest)?;
+    Ok(manifest)
 }
 /// Shared HTTP family mechanics, also used by other HTTP destinations.
 pub use kyubi_http_sink::{client, confirmed, endpoint};
@@ -38,6 +40,9 @@ pub struct Native {
 }
 #[async_trait]
 impl Backend for Native {
+    fn context_capable(&self) -> bool {
+        true
+    }
     fn peer_versions(&self) -> Vec<kyubi_core::adapter_versions::PeerVersion> {
         DOCUMENTS
             .compatibility()
@@ -71,13 +76,7 @@ impl Backend for Native {
         let log = self.log.as_ref().ok_or(Error::Protocol)?;
         for envelope in envelopes {
             let key = format!("{}:{}", log.genesis(), envelope.id().get());
-            let row = kyubi_sql_sink::Row {
-                log_name: log.to_string(),
-                log: log.genesis().to_string(),
-                position: envelope.id().get().to_string(),
-                evidence: kyubi_sql_sink::hex(&envelope.to_bytes()),
-                readable: kyubi_sql_sink::Readable::from_envelope(&envelope),
-            };
+            let row = kyubi_sql_sink::Row::from_envelope(log, &envelope);
             let body = self.layout.as_ref().ok_or(Error::Protocol)?.object(
                 &row,
                 &log.to_string(),

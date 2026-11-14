@@ -40,6 +40,7 @@ pub(crate) fn validate_record(event: &Record) -> Result<()> {
     match event {
         Record::RuntimeConfig(event) => event.validate()?,
         Record::SourceLifecycle(event) => event.validate()?,
+        Record::ContextSnapshot(event) => event.validate().map_err(anyhow::Error::msg)?,
         _ => return Err(anyhow!("invalid runtime control record")),
     };
     Ok(())
@@ -267,6 +268,7 @@ fn rejection_reason(error: &anyhow::Error) -> &'static str {
     }
 }
 struct Candidate {
+    context:Option<kyubi_core::context_rows::Snapshot>,
     channels: crate::channels::Channels,
     definitions: Vec<kyubi_core::adapter_capabilities::SourceDefinition>,
     publication: Option<crate::run_kokonoe::Pinned>,
@@ -466,7 +468,9 @@ impl Watch {
             Snapshot::capture(&self.config, &self.store)? == *candidate,
             "candidate changed during validation"
         );
+        let context=capture_context(self,candidate,&channels)?;
         Ok(Candidate {
+            context,
             channels,
             definitions,
             publication,
@@ -506,6 +510,40 @@ impl Watch {
         Ok(reference)
     }
 }
+// Capture the exact immutable approval bundle, not whichever pointer is current later.
+fn capture_context(watch:&Watch,snapshot:&Snapshot,channels:&crate::channels::Channels)->Result<Option<kyubi_core::context_rows::Snapshot>> {
+    let Some(reference)=&snapshot.imported else {return Ok(None)};
+    let reader=crate::log_view::open(&crate::mapping_history::dir_beside(&watch.store))?;
+    ensure!(reader.log()==&reference.log,"context approval log changed");
+    let before=reference.seq.get().checked_sub(1).filter(|n|*n>0).map(SeqId::new).transpose()?;
+    let rows=reader.rows_since_blocking(before,Limit::new(1)?)?;
+    let row=rows.first().ok_or_else(||anyhow!("context approval is unavailable"))?;
+    ensure!(row.id()==reference.seq,"context approval was not retained");
+    let Record::MappingChange(change)=row.record() else {return Err(anyhow!("context approval reference is not a mapping"))};
+    let provenance=change.provenance.as_ref().ok_or_else(||anyhow!("context approval has no revision"))?;
+    ensure!(Some(&provenance.bundle)==snapshot.bundle.as_ref(),"context approval bundle differs from selection");
+    let mapping=crate::mapping_bundle::mapping_path(&watch.store,&provenance.bundle);
+    ensure!(mapping.is_file(),"approved context mapping is unavailable");
+    let rows=crate::log_view::confirmed_rows(&mapping,channels)?;
+    let configured=channels.mapping_catalog.clone().unwrap_or_else(||crate::workspace::sources(channels));
+    kyubi_context::context_mapping::snapshot(&channels.context,&configured,&rows,provenance.digest.to_string(),change.at.get()).map(Some).map_err(anyhow::Error::msg)
+}
+async fn previous_context(watch:&Watch,raw:&WalReader)->Result<Option<kyubi_core::context_rows::Snapshot>> {
+    let policy=crate::settings::existing(&watch.config)?.map_or_else(||crate::settings::bootstrap().runtime,|s|s.policy.runtime);
+    let Some(head)=raw.durable_head()? else {return Ok(None)};
+    let mut through=head.id().get();let batch=policy.import_history_scan.get();
+    loop {
+        let before=through.saturating_sub(u64::from(batch));
+        let since=(before>0).then(||SeqId::new(before)).transpose()?;
+        let rows=raw.rows_since_blocking(since,Limit::new(batch)?)?;
+        if let Some(context)=rows.into_iter().rev().filter(|r|r.id().get()<=through).find_map(|r|match r.record() {Record::ContextSnapshot(s)=>Some(s.clone()),_=>None}) {return Ok(Some(context))}
+        if before==0 {return Ok(None)}through=before;tokio::task::yield_now().await;
+    }
+}
+async fn seal_context(context:&Option<kyubi_core::context_rows::Snapshot>,previous:&Option<kyubi_core::context_rows::Snapshot>,sender:&mpsc::Sender<AuditRequest>,stop:&CancellationToken)->Result<()> {
+    if let Some(context)=context && previous.as_ref().is_none_or(|p|p.version!=context.version) {seal_record(sender,Record::ContextSnapshot(context.clone()),Some(stop)).await?;}
+    Ok(())
+}
 pub(crate) struct Services {
     pub reader: WalReader,
     pub sender: mpsc::Sender<AuditRequest>,
@@ -532,7 +570,11 @@ pub(crate) async fn serve(
     let mut previous_probe = None;
     let mut names_error = None;
     let result:Result<()>=async {
+        let previous=previous_context(&watch,&reader).await?;
+        let mut active_context=capture_context(&watch,&watch.snapshot,&watch.active)?;
+        if let Some(context)=&mut active_context {context.transition(previous.as_ref()).map_err(anyhow::Error::msg)?;}
         watch.audit(&watch.snapshot,ActivationOutcome::Started,"startup snapshot selected",None,&sender,&stop).await?;
+        seal_context(&active_context,&previous,&sender,&stop).await?;
         let policy=crate::settings::existing(&watch.config)?.map_or_else(||crate::settings::bootstrap().runtime,|s|s.policy.runtime);
         let mut tick=tokio::time::interval(Duration::from_millis(policy.reload_interval_ms.get()));tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -555,10 +597,13 @@ pub(crate) async fn serve(
             };
             if snapshot.digest==last {continue;}last=snapshot.digest;
             let candidate=watch.prepare(&snapshot);drop(lock);
-            let candidate=match candidate {
+            let mut candidate=match candidate {
                 Ok(candidate)=>candidate,
                 Err(error)=>{watch.audit(&snapshot,ActivationOutcome::Rejected,rejection_reason(&error),Some(watch.snapshot.digest),&sender,&stop).await?;continue;}
             };
+            if let Some(context)=&mut candidate.context && context.transition(active_context.as_ref()).is_err() {
+                watch.audit(&snapshot,ActivationOutcome::Rejected,"context revision cannot replace the active meaning; active snapshot kept",Some(watch.snapshot.digest),&sender,&stop).await?;continue;
+            }
             // Construct/check transports before disturbing an active face. Position files are
             // opened again after the drain, using the frozen mapping and current checkpoints.
             if candidate.publication.as_ref().map(|p|p.build()).transpose().is_err() {
@@ -609,6 +654,8 @@ pub(crate) async fn serve(
             }
             // Seal after readiness; the writer drains the already-enqueued first readings.
             let reference=watch.audit(&snapshot,ActivationOutcome::Activated,"workers ready; runtime selected; broker acknowledgement is separate",Some(watch.snapshot.digest),&sender,&stop).await?;
+            seal_context(&candidate.context,&active_context,&sender,&stop).await?;
+            active_context=candidate.context;
             kokonoe=replacement_faces.map(|p|crate::run_kokonoe::KokonoeTasks::spawn(p,&reader));
             watch.configured=crate::workspace::sources(&candidate.channels);
             watch.active=candidate.channels;watch.definitions=candidate.definitions;watch.publication=candidate.publication;watch.snapshot=snapshot;
@@ -1142,4 +1189,18 @@ log_dir={:?}
         assert_eq!(rows[0].record(), &request.events[0]);
         assert!(kyubi_core::verify(reader.log(), rows).unwrap().is_some());
     }
+    #[test]
+    fn context_uses_the_sealed_approval_time_and_exact_immutable_mapping_bundle() {
+        let (_dir,watch)=fixture();mapping(&watch,"level");let bundle=crate::mapping_bundle::current_name(&watch.store).unwrap().unwrap();let file=crate::mapping_bundle::mapping_path(&watch.store,&bundle);let bytes=std::fs::read(&file).unwrap();let digest=crate::mapping_commit::digest_of(&bytes);
+        crate::mapping_history::append(&crate::mapping_history::dir_beside(&watch.store),&watch.edge,kyubi_core::MappingChange {by:ActorId::new("engineer").unwrap(),at:kyubi_core::TimestampMs::new(1000),file:"review.csv".into(),added:1,changed:0,removed:0,approved:Default::default(),provenance:Some(kyubi_core::Provenance {transaction:"context".into(),bundle,digest:digest.clone()})}).unwrap();
+        let snapshot=Snapshot::capture(&watch.config,&watch.store).unwrap();let candidate=watch.prepare(&snapshot).unwrap();let context=candidate.context.unwrap();assert_eq!(context.version,digest);assert_eq!(context.valid_from,1000);assert_eq!(context.points.len(),1);assert!(context.points[0].measure.is_none());
+        mapping(&watch,"pressure");let repeated=capture_context(&watch,&snapshot,&watch.active).unwrap().unwrap();assert_eq!(repeated,context,"A newer current pointer cannot change an already approved context set");
+    }
+    #[tokio::test]
+    async fn context_uses_the_same_durable_receipt_and_replay_does_not_seal_a_second_transition() {
+        let (dir,watch)=fixture();let cfg=WalConfig::builder(dir.path().join("context-wal"),LogId::raw(watch.edge.clone()),LogMode::Sealing,Arc::new(crate::log_view::NoAlarms)).build().unwrap();let mut writer=WalWriter::<Sealing>::open(cfg).await.unwrap();let reader=writer.reader();let (tx,mut rx)=mpsc::channel::<AuditRequest>(1);let stop=CancellationToken::new();let mut context=kyubi_core::testing::context::snapshot("approved",1000,"temperature");context.transition(None).unwrap();let wanted=context.clone();let sender=tx.clone();let child_stop=stop.clone();let task=tokio::spawn(async move {seal_context(&Some(context),&None,&sender,&child_stop).await});
+        let request=rx.recv().await.unwrap();assert!(!task.is_finished());validate_batch(&request.events).unwrap();let sealed=writer.append(request.events).await.unwrap();request.sealed.send(RecordRef {log:writer.log().clone(),seq:sealed[0].id()}).unwrap();task.await.unwrap().unwrap();writer.close().await.unwrap();assert_eq!(previous_context(&watch,&reader).await.unwrap(),Some(wanted.clone()));
+        seal_context(&Some(wanted.clone()),&Some(wanted),&tx,&stop).await.unwrap();assert!(rx.try_recv().is_err());
+    }
+
 }

@@ -49,3 +49,15 @@ async fn unsupported_peer_is_refused_without_remote_rows() {
 async fn missing_confirmation_never_advances_remote_rows() {
     kyubi_sql_sink::qualification::blocked(fixture(None)).await;
 }
+
+#[tokio::test]
+async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() {
+    let fixture = Installed::new_context(
+        Path::new(env!("CARGO_BIN_EXE_native-sqlserver")),
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../connectors/native-sqlserver/simulate.py"),
+        &native_sqlserver::DOCUMENTS,
+        native_sqlserver::manifest,
+    );
+    kyubi_sql_sink::qualification::context(fixture).await;
+}
