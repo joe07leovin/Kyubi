@@ -124,13 +124,14 @@ fn prepare(
         .unwrap()
         .join("delivered.txt");
     let metrics = Arc::new(crate::ops_metrics::Metrics::default());
-    let prepared = Pinned::capture_startup(
+    let prepared = Pinned::capture(
         &vec![destination],
         &channels,
         &[],
         &sample_log().edge,
         &path,
     )
+    .unwrap()
     .with_positions(root.join("delivery"))
     .with_credentials(Arc::new(
         kyubi_security::credentials::Resolver::environment(),
@@ -278,4 +279,27 @@ async fn destination_starts_and_resumes_beyond_windows_legacy_path_limit() {
     }
     std::fs::create_dir_all(&root).unwrap();
     upgrade(&root).await;
+}
+
+#[test]
+fn delivery_start_up_refuses_a_stored_mapping_it_cannot_read() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("channels.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "[edge]\nid='upgrade-fixture'\nstate_dir={:?}\n",
+            root.path().join("state")
+        ),
+    )
+    .unwrap();
+    let channels = Channels::load(&path).unwrap();
+    let capture = || Pinned::capture(&vec![], &channels, &[], &sample_log().edge, &path);
+    // No stored mapping at all still starts, with none.
+    assert!(capture().unwrap().mappings.is_empty());
+    let store = crate::state::store(&path);
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    std::fs::write(&store, "not a mapping\n\u{0}\u{1}").unwrap();
+    let err = capture().err().expect("an unreadable mapping must stop start-up");
+    assert!(format!("{err:#}").contains("cannot be read"), "{err:#}");
 }

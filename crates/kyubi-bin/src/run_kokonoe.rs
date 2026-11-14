@@ -33,25 +33,6 @@ pub(crate) struct Pinned {
     policy: kyubi_core::configuration::PublishingPolicy,
 }
 impl Pinned {
-    pub fn capture_startup(
-        config: &KokonoeConfig,
-        channels: &Channels,
-        configured: &[SourceChannel],
-        edge: &EdgeId,
-        path: &Path,
-    ) -> Self {
-        Self::capture(config, channels, configured, edge, path).unwrap_or_else(|_| Self {
-            destinations: config.clone(),
-            channels: channels.clone(),
-            path: path.into(),
-            configured: configured.to_vec(),
-            mappings: vec![],
-            positions: None,
-            credentials: None,
-            metrics: None,
-            policy: Default::default(),
-        })
-    }
     pub fn capture(
         config: &KokonoeConfig,
         channels: &Channels,
