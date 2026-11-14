@@ -257,6 +257,7 @@ fn prepare(settings: &SetupDraft, secrets: &CredentialValues) -> Result<Prepared
             response_header_bytes: p.header_bytes,
             request_target_bytes: p.target_bytes,
             max_in_flight: p.in_flight,
+            request_body_bytes: None,
         },
         settings.values["allow_loopback_http"] == "true",
     )
@@ -352,7 +353,7 @@ pub struct Native {
 impl Native {
     async fn fetch(&mut self) -> Result<(), SourceFailure> {
         let p = self.prepared.as_ref().ok_or(SourceFailure::Disconnected)?;
-        let response = p.transport.get(&p.plan).await.map_err(transport_failure)?;
+        let response = p.transport.read(&p.plan).await.map_err(transport_failure)?;
         response.ensure_success().map_err(transport_failure)?;
         self.pending = decode(&response.body, &self.selected, &p.timestamp)?;
         Ok(())

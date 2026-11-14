@@ -23,8 +23,9 @@ def expand(value, variables):
 
 
 class Session:
-    def __init__(self, binary, manifest, settings, channels, directory, fixture_environment):
+    def __init__(self, binary, manifest, settings, channels, directory, fixture_environment, resume=None):
         self.id = 0
+        self.token = None
         self.version = 4 if manifest['contract'] == 'source-v4' else 3
         environment = dict(fixture_environment, KYUBI_ADAPTER_DATA_DIRECTORY=str(directory))
         arguments=expand(manifest['entry']['arguments'],dict(request_bytes=str(POLICY['request_bytes']),response_bytes=str(POLICY['response_bytes']),json_depth=str(POLICY['json_depth'])))
@@ -37,7 +38,7 @@ class Session:
                 if reference:
                     _, name = reference.split(':', 1)
                     private[field['field']] = fixture_environment[name]
-        operation = dict(kind='open', connection='probe-source', purpose='collect', settings=settings, channels=channels)
+        operation = dict(kind='open', connection='probe-source', purpose='collect', settings=settings, channels=channels, resume=resume)
         if self.version == 4:
             operation['credentials'] = private
         result = self.exchange(operation)
@@ -58,6 +59,9 @@ class Session:
 
     def read(self, limit=1):
         result = self.exchange(dict(kind='read', limit=limit))
+        if result['kind'] == 'positioned':
+            self.token = result['token']
+            result = result['batch']
         if result['kind'] != 'read':
             raise AssertionError('source read failed: '+result['kind']+': '+result.get('reason', ''))
         return result['samples']
@@ -126,13 +130,23 @@ def run(case_file, case_id=None, binary=None, endpoint=None):
                 session = Session(binary, manifest, settings, channels, state, fixture_environment)
                 repeated = session.read()
                 assert repeated == first, 'restart must replay exact row bytes and source time'
-                second = session.read()
-                assert second and second != first, 'the next Read must advance only the previous batch'
+                token = session.token
+                assert session.exchange(dict(kind='sealed_through', token='wrong'))['kind'] == 'failed'
                 session.crash()
                 session = Session(binary, manifest, settings, channels, state, fixture_environment)
-                assert session.read() == second, 'the last offered row must repeat after crash'
+                assert session.read() == first, 'a rejected receipt must not advance progress'
+                token = session.token
+                assert session.exchange(dict(kind='sealed_through', token=token))['kind'] == 'sealed_through'
+                second = session.read()
+                assert second and second != first, 'only a sealed receipt may advance the position'
                 session.crash()
-                print('PASS: may repeat after a crash, never skips; exact row identity and source time')
+                session = Session(binary, manifest, settings, channels, state, fixture_environment)
+                assert session.read() == first, 'a local cache must not override absent WAL resume'
+                session.crash()
+                session = Session(binary, manifest, settings, channels, state, fixture_environment, resume=token)
+                assert session.read() == second, 'WAL resume must replay the last unsealed row'
+                session.crash()
+                print('PASS: sealed-through receipt gates progress; exact replay identity and source time')
             else:
                 print('PASS: GET-only JSON source returned a declared value and source time')
         finally:

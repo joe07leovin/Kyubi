@@ -4,3 +4,5 @@ file_bytes = 1048576
 rows = 128
 row_bytes = 1048576
 poll_ms = 100
+
+position_bytes = 8192

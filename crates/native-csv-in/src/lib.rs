@@ -14,6 +14,8 @@ use std::{
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
+    /// Maximum encoded replay boundary bytes.
+    pub position_bytes: NonZeroUsize,
     /// Private runtime worker threads.
     pub runtime_threads: NonZeroUsize,
     /// Matching CSV files allowed in one scan.
@@ -46,12 +48,13 @@ pub static DOCUMENTS: SourceDocuments = SourceDocuments {
     )),
     namespace: std::borrow::Cow::Borrowed("csv-file"),
     contract: SOURCE_VERSION,
+    position_bytes: || Ok(policy()?.position_bytes),
 };
 /// Installed source inventory.
 pub fn manifest(path: String, hash: String, bytes: u64) -> Result<AdapterManifest, String> {
     DOCUMENTS.manifest(path, hash, bytes)
 }
-/// Shared source lifecycle and next-Read handoff.
+/// Shared source lifecycle and sealed-through handoff.
 pub type Native = Polling<Csv>;
 /// Read-only immutable-file session.
 pub struct Csv {
@@ -338,7 +341,8 @@ mod tests {
             first.sample.payload
         );
         c.offered(first.resource, first.position).unwrap();
-        c.next_read().unwrap();
+        let token = c.token().unwrap();
+        c.sealed_through(&token).unwrap();
         let next = csv.poll(&c, &channels, 1).await.unwrap().remove(0);
         let value: serde_json::Value = serde_json::from_slice(&next.sample.payload).unwrap();
         assert_eq!(value["identity"]["line"], 4);
@@ -375,7 +379,8 @@ mod tests {
         let channels = [DOCUMENTS.channel("rows")];
         let old = csv.poll(&c, &channels, 1).await.unwrap().remove(0);
         c.offered(old.resource.clone(), old.position).unwrap();
-        c.next_read().unwrap();
+        let token = c.token().unwrap();
+        c.sealed_through(&token).unwrap();
         std::fs::write(inbox.join("a.csv"), "value,source_time_ms\ntwo,2\n").unwrap();
         let new = csv.poll(&c, &channels, 1).await.unwrap().remove(0);
         assert_ne!(new.resource, old.resource);

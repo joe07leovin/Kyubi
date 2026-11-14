@@ -5,12 +5,14 @@ use kyubi_core::{
 };
 use std::{collections::BTreeMap, path::PathBuf};
 /// Shared atomic position format and exclusive connection ownership.
-/// A reply is only offered: commit happens on the following Read, never Close or EOF.
+/// A reply is only offered: commit happens only on a matching sealed-through receipt, never Read, Close or EOF.
 pub struct Cursors {
     positions: kyubi_sink_process::FilePositions,
     log: LogId,
     binding: String,
     offered: BTreeMap<String, u64>,
+    sealed: BTreeMap<String, u64>,
+    pending: Option<String>,
     _lease: kyubi_fs::FileLease,
 }
 impl Cursors {
@@ -30,6 +32,8 @@ impl Cursors {
             ),
             binding,
             offered: BTreeMap::new(),
+            sealed: BTreeMap::new(),
+            pending: None,
             _lease: lease,
         })
     }
@@ -38,14 +42,11 @@ impl Cursors {
     }
     /// Read the durable prefix. Damaged position evidence replays from zero, never skips ahead.
     pub fn stored(&self, key: &str) -> Result<u64, SourceFailure> {
-        self.positions
-            .load(&self.identity(key), &self.log)
-            .map(|v| v.map_or(0, SeqId::get))
-            .map_err(|_| SourceFailure::Unreachable)
+        Ok(self.sealed.get(key).copied().unwrap_or(0))
     }
     /// Include only observations actually admitted into the outgoing reply.
     pub fn offered(&mut self, key: String, through: u64) -> Result<(), SourceFailure> {
-        if through == 0 {
+        if through == 0 || self.pending.is_some() {
             return Err(SourceFailure::Configuration);
         }
         self.offered
@@ -54,8 +55,51 @@ impl Cursors {
             .or_insert(through);
         Ok(())
     }
-    /// Called solely at the start of the next Read. A failed save stops intake.
-    pub fn next_read(&mut self) -> Result<(), SourceFailure> {
+    /// Restore only the boundary supplied from verified WAL replay, not a local cache.
+    pub fn resume(&mut self, token: Option<&str>) -> Result<(), SourceFailure> {
+        self.sealed = token
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| SourceFailure::Configuration)?
+            .unwrap_or_default();
+        if self
+            .sealed
+            .iter()
+            .any(|(key, value)| key.is_empty() || *value == 0)
+        {
+            return Err(SourceFailure::Configuration);
+        }
+        self.offered.clear();
+        self.pending = None;
+        Ok(())
+    }
+    fn candidate(&self, key: &str, through: u64) -> Result<String, SourceFailure> {
+        let mut positions = self.sealed.clone();
+        for (key, value) in &self.offered {
+            positions.insert(key.clone(), *value);
+        }
+        positions
+            .entry(key.into())
+            .and_modify(|p| *p = (*p).max(through))
+            .or_insert(through);
+        serde_json::to_string(&positions).map_err(|_| SourceFailure::Configuration)
+    }
+    /// Freeze one complete offered boundary; no further Read is admitted until receipt.
+    pub fn token(&mut self) -> Result<String, SourceFailure> {
+        if self.pending.is_some() || self.offered.is_empty() {
+            return Err(SourceFailure::Configuration);
+        }
+        let mut positions = self.sealed.clone();
+        positions.extend(self.offered.clone());
+        let token = serde_json::to_string(&positions).map_err(|_| SourceFailure::Configuration)?;
+        self.pending = Some(token.clone());
+        Ok(token)
+    }
+    /// Save only an exact host receipt. A failed save retains the outstanding batch.
+    pub fn sealed_through(&mut self, token: &str) -> Result<(), SourceFailure> {
+        if self.pending.as_deref() != Some(token) {
+            return Err(SourceFailure::Configuration);
+        }
         for (key, through) in &self.offered {
             self.positions
                 .save(
@@ -65,7 +109,8 @@ impl Cursors {
                 )
                 .map_err(|_| SourceFailure::Unreachable)?;
         }
-        self.offered.clear();
+        self.sealed.extend(std::mem::take(&mut self.offered));
+        self.pending = None;
         Ok(())
     }
 }
@@ -96,6 +141,8 @@ pub struct SourceDocuments {
     pub namespace: std::borrow::Cow<'static, str>,
     /// Existing source wire version, selected explicitly for credentials.
     pub contract: u32,
+    /// Package-owned maximum opaque position bytes.
+    pub position_bytes: fn() -> Result<std::num::NonZeroUsize, String>,
 }
 impl SourceDocuments {
     /// Parse the typed source form.
@@ -116,6 +163,7 @@ impl SourceDocuments {
     pub fn capabilities(&self) -> Vec<ReadCapability> {
         vec![
             ReadCapability::Read,
+            ReadCapability::SealedThrough,
             ReadCapability::Browse,
             ReadCapability::Setup,
         ]
@@ -183,6 +231,7 @@ impl SourceDocuments {
         m.compatibility = self.compatibility()?;
         m.protocols = vec![self.namespace.to_string()];
         m.capabilities = self.capabilities();
+        m.position_bytes = Some((self.position_bytes)()?);
         m.credentials = self.credentials()?;
         m.performance =
             Some(document("rating.toml", &self.rating).map_err(|_| "Invalid source rating")?);
@@ -212,7 +261,7 @@ impl SourceDocuments {
         }
     }
 }
-/// One pending observation and the source cursor it may advance on the following Read.
+/// One pending observation and the source cursor it may advance only after sealing.
 pub struct Observation {
     /// Immutable remote resource identity; never a secret.
     pub resource: String,
@@ -243,7 +292,7 @@ pub trait PollSource: Send + Sized + 'static {
         limit: usize,
     ) -> Result<Vec<Observation>, SourceFailure>;
 }
-/// Shared polled-source lifecycle and the explicitly approved next-Read cursor handoff.
+/// Shared polled-source lifecycle and the sealed-through cursor handoff.
 pub struct Polling<S> {
     reader: Option<S>,
     settings: Option<SetupDraft>,
@@ -300,6 +349,7 @@ impl<S: PollSource> Polling<S> {
                 })
             }
             SourceOperation::Open {
+                resume,
                 connection,
                 purpose,
                 settings,
@@ -319,7 +369,12 @@ impl<S: PollSource> Polling<S> {
                 {
                     return Err(SourceFailure::Configuration);
                 }
-                let (reader, peers) = S::connect(&settings, &self.secrets).await?;
+                let (reader, mut peers) = S::connect(&settings, &self.secrets).await?;
+                peers.retain(|peer| peer.label != POSITION_LABEL);
+                peers.push(PeerVersion {
+                    label: POSITION_LABEL.into(),
+                    version: Some(POSITION_VERSION.into()),
+                });
                 docs.compatibility()
                     .map_err(|_| SourceFailure::Configuration)?
                     .check_peer(&peers)
@@ -330,7 +385,16 @@ impl<S: PollSource> Polling<S> {
                         .ok_or(SourceFailure::Configuration)?;
                     let binding = serde_json::to_string(&(connection, &settings))
                         .map_err(|_| SourceFailure::Configuration)?;
-                    self.cursors = Some(Cursors::open(root, binding)?);
+                    let maximum = (docs.position_bytes)()
+                        .map_err(|_| SourceFailure::Configuration)?
+                        .get();
+                    if let Some(token) = resume.as_deref() {
+                        kyubi_core::source_position::validate_token(token, maximum)
+                            .map_err(|_| SourceFailure::Configuration)?;
+                    }
+                    let mut cursors = Cursors::open(root, binding)?;
+                    cursors.resume(resume.as_deref())?;
+                    self.cursors = Some(cursors);
                 }
                 self.reader = Some(reader);
                 self.settings = Some(settings);
@@ -388,7 +452,12 @@ impl<S: PollSource> Polling<S> {
                     return Err(SourceFailure::Configuration);
                 }
                 let cursors = self.cursors.as_mut().ok_or(SourceFailure::Unsupported)?;
-                cursors.next_read()?;
+                if cursors.pending.is_some() {
+                    return Err(SourceFailure::Configuration);
+                }
+                let maximum = (docs.position_bytes)()
+                    .map_err(|_| SourceFailure::Configuration)?
+                    .get();
                 if self.pending.is_empty() && !self.stopped && !self.selected.is_empty() {
                     self.pending = self
                         .reader
@@ -398,13 +467,22 @@ impl<S: PollSource> Polling<S> {
                         .await?
                         .into();
                 }
-                let mut budget = ReplyBudget::new(c, SourceResult::Read { samples: vec![] })?;
+                let mut budget = ReplyBudget::new(
+                    c,
+                    SourceResult::Positioned {
+                        batch: Box::new(SourceResult::Read { samples: vec![] }),
+                        token: "x".repeat(maximum),
+                    },
+                )?;
                 let mut samples = vec![];
                 while let Some(next) = self.pending.front() {
                     if samples.len() == limit {
                         break;
                     }
-                    if !budget.admit(&next.sample) {
+                    let token = cursors.candidate(&next.resource, next.position)?;
+                    if kyubi_core::source_position::validate_token(&token, maximum).is_err()
+                        || !budget.admit(&next.sample)
+                    {
                         if samples.is_empty() {
                             return Err(SourceFailure::Budget);
                         }
@@ -415,7 +493,22 @@ impl<S: PollSource> Polling<S> {
                         samples.push(next.sample);
                     }
                 }
-                Ok(SourceResult::Read { samples })
+                let batch = SourceResult::Read { samples };
+                if cursors.offered.is_empty() {
+                    Ok(batch)
+                } else {
+                    Ok(SourceResult::Positioned {
+                        batch: Box::new(batch),
+                        token: cursors.token()?,
+                    })
+                }
+            }
+            SourceOperation::SealedThrough { token } => {
+                self.cursors
+                    .as_mut()
+                    .ok_or(SourceFailure::Configuration)?
+                    .sealed_through(&token)?;
+                Ok(SourceResult::SealedThrough {})
             }
             SourceOperation::StopIntake {} => {
                 self.stopped = true;
@@ -529,6 +622,7 @@ type="reference"
             rating: std::borrow::Cow::Borrowed(""),
             namespace: std::borrow::Cow::Borrowed("fixture"),
             contract: CREDENTIAL_SOURCE_VERSION,
+            position_bytes: || Ok(64.try_into().unwrap()),
         };
         let credentials = docs.credentials().unwrap();
         assert_eq!(credentials[0].field, "account_ref");
@@ -536,7 +630,7 @@ type="reference"
         assert_eq!(credentials[1].purpose, CredentialPurpose::Password);
     }
     #[test]
-    fn last_offer_replays_after_drop_and_only_next_read_advances() {
+    fn only_exact_sealed_receipt_advances_and_resume_uses_wal_not_cache() {
         let d = tempfile::tempdir().unwrap();
         let root = d.path().join("private");
         let mut c = Cursors::open(root.clone(), "connection".into()).unwrap();
@@ -546,15 +640,43 @@ type="reference"
         let mut c = Cursors::open(root.clone(), "connection".into()).unwrap();
         assert_eq!(c.stored("table").unwrap(), 0);
         c.offered("table".into(), 1).unwrap();
-        c.next_read().unwrap();
+        let token = c.token().unwrap();
+        assert!(c.sealed_through("wrong").is_err());
+        assert_eq!(c.stored("table").unwrap(), 0);
+        c.sealed_through(&token).unwrap();
+        assert!(c.sealed_through(&token).is_err());
         c.offered("table".into(), 2).unwrap();
         drop(c);
-        let c = Cursors::open(root.clone(), "connection".into()).unwrap();
+        let mut c = Cursors::open(root.clone(), "connection".into()).unwrap();
+        assert_eq!(c.stored("table").unwrap(), 0);
+        c.resume(Some(&token)).unwrap();
         assert_eq!(c.stored("table").unwrap(), 1);
         assert_eq!(c.stored("other-table").unwrap(), 0);
         drop(c);
         let c = Cursors::open(root, "other-connection".into()).unwrap();
         assert_eq!(c.stored("table").unwrap(), 0);
+    }
+    #[test]
+    fn cumulative_multi_resource_token_and_no_checkpoint_before_receipt() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("private");
+        let mut c = Cursors::open(root.clone(), "owner".into()).unwrap();
+        c.offered("a".into(), 1).unwrap();
+        c.offered("b".into(), 2).unwrap();
+        let token = c.token().unwrap();
+        assert!(!root.join("positions").exists());
+        assert!(c.offered("a".into(), 3).is_err());
+        assert!(c.sealed_through("wrong").is_err());
+        assert!(!root.join("positions").exists());
+        c.sealed_through(&token).unwrap();
+        c.offered("a".into(), 3).unwrap();
+        let unsealed = c.token().unwrap();
+        assert_ne!(unsealed, token);
+        drop(c);
+        let mut c = Cursors::open(root, "owner".into()).unwrap();
+        c.resume(Some(&token)).unwrap();
+        assert_eq!(c.stored("a").unwrap(), 1);
+        assert_eq!(c.stored("b").unwrap(), 2);
     }
     #[test]
     fn competing_collectors_cannot_own_the_same_checkpoint() {

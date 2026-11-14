@@ -2,7 +2,7 @@
 
 Like a bookmark in a published ledger, this source reads immutable rows after the
 stored key. It never writes a source table. May repeat after a crash, never skips:
-only the host's following Read stores the last offered position; Close, EOF and
+only the host's sealed-through receipt stores the last offered position; Close, EOF and
 restart do not seal an offer. Every payload identifies the source table and key.
 
 In Windows PowerShell at the checkout, using your installed Python 3.11+ path:

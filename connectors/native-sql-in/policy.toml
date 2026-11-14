@@ -7,3 +7,5 @@ poll_ms = 100
 profile_bytes = 8192
 
 mode_environment = "KYUBI_SQL_SOURCE_MODE"
+
+position_bytes = 8192

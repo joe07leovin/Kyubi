@@ -64,7 +64,7 @@ profile data, not general user SQL; use a SELECT-only database account as before
 
 The default key rule is strictly increasing, including gaps and a first key other
 than 1. `contiguous` explicitly requests the old no-gap policy. Checkpoints move
-only on the host's next Read; may repeat after a crash, never skips. Immutable rows
+only on the host's sealed-through receipt; may repeat after a crash, never skips. Immutable rows
 must be published in key order and never altered behind the stored position.
 Keys must be positive integers representable by the existing u64 cursor. UUID/text
 keys are refused; adding opaque durable cursors belongs to the joint source contract

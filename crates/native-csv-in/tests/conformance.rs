@@ -37,3 +37,15 @@ async fn installed_shared_source_contract() {
     )
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sealed_through_shared_replay() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    kyubi_source_process::conformance::qualify_replay_smoke(
+        std::path::Path::new(env!("CARGO_BIN_EXE_native-csv-in")),
+        native_csv_in::manifest,
+        &root.join("connectors/native-csv-in/smoke.toml"),
+        "native-csv-in",
+    )
+    .await;
+}

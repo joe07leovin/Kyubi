@@ -122,3 +122,15 @@ async fn confirmed_context_remap_replay_and_join_share_the_installed_contract() 
     );
     kyubi_sql_sink::qualification::context(fixture).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sealed_through_shared_replay() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    kyubi_source_process::conformance::qualify_replay_smoke(
+        Path::new(env!("CARGO_BIN_EXE_native-mysql")),
+        kyubi_sql_sink::source::manifest,
+        &root.join("connectors/native-sql-in/smoke.toml"),
+        "native-sql-in-mysql",
+    )
+    .await;
+}

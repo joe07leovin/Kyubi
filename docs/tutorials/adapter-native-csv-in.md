@@ -3,7 +3,7 @@
 Like keeping a bookmark beside each sealed file, this source identifies a row by
 file name, exact content hash and physical line. It never changes, renames or removes
 an input. May repeat after a crash, never skips: an offered row becomes stored only
-when the host asks for the following Read; restart replays the last unsealed offer.
+when the host confirms that the batch is sealed; restart replays the last unsealed offer.
 
 In Windows PowerShell at the checkout, with Python 3.11+ at your installed path:
 

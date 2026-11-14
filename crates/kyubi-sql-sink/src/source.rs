@@ -11,6 +11,8 @@ use std::num::{NonZeroU64, NonZeroUsize};
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
+    /// Maximum encoded replay boundary bytes.
+    pub position_bytes: NonZeroUsize,
     /// Optional fixture source-mode environment selector.
     pub mode_environment: String,
     /// Bounded engine profile bytes.
@@ -45,6 +47,7 @@ pub static DOCUMENTS: SourceDocuments = SourceDocuments {
     )),
     namespace: std::borrow::Cow::Borrowed("sql-poll"),
     contract: CREDENTIAL_SOURCE_VERSION,
+    position_bytes: || Ok(policy()?.position_bytes),
 };
 static SELECTED: std::sync::OnceLock<SourceDocuments> = std::sync::OnceLock::new();
 fn documents() -> &'static SourceDocuments {
@@ -106,6 +109,7 @@ fn select_profile(raw: &str) -> Result<(), String> {
         rating: DOCUMENTS.rating.clone(),
         namespace: DOCUMENTS.namespace.clone(),
         contract: DOCUMENTS.contract,
+        position_bytes: DOCUMENTS.position_bytes,
     };
     docs.declaration()?.initial_draft()?;
     SELECTED

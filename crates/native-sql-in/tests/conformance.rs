@@ -105,3 +105,15 @@ fn profile_identity_and_versions_are_captured_without_an_engine_registry() {
         serde_json::from_slice(output.stdout.split(|b| *b == b'\n').next().unwrap()).unwrap();
     assert_eq!(reply["result"]["id"], "site-sql-profile");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sealed_through_shared_replay() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    kyubi_source_process::conformance::qualify_replay_smoke(
+        std::path::Path::new(env!("CARGO_BIN_EXE_native-sql-in")),
+        native_sql_in::manifest,
+        &root.join("connectors/native-sql-in/smoke.toml"),
+        "native-sql-in-postgres",
+    )
+    .await;
+}

@@ -555,3 +555,42 @@ collection; retained evidence /tmp/kyubi-smoke-d6k107l0 and /tmp/kyubi-smoke-6xd
 Windows, durable host outage/smoke and real SQL Server remain unproved here. No
 storage check, shared suite or runner was weakened. SQL/CSV remain "may repeat
 after a crash, never skips" pending the main lane's sealed-through contract.
+
+### SQL/CSV sealed-through follow-up (2026-11-14)
+Status: BUILT, branch `adapters/sql-rest-csv-in`
+
+Merged origin/main `573044d` (task 023), retaining main's HTTP POST-read transport
+and context-table tests alongside this lane's signal reader and SQL polling tests.
+SQL polling (PostgreSQL, MySQL, SQL Server profiles) and CSV now declare the versioned
+sealed-through capability and an explicit position byte budget in their policy data.
+Each nonempty batch carries the complete opaque resource checkpoint. Another Read
+cannot advance it; only the exact receipt saves the offered positions. Wrong,
+duplicate, unsolicited receipts fail closed. Close/EOF do not commit. Restart uses
+only the host's verified WAL resume token; a saved local cache cannot get ahead.
+The reply budget reserves the token envelope before admitting sample bytes.
+
+Passed: polling/CSV library tests (including multi-resource cumulative tokens,
+no checkpoint before receipt, rejected/duplicate receipt, cache-versus-WAL resume,
+and CSV multiline/rotation identities); actual process restart/receipt probes for
+CSV and all three SQL engines; shared `exercise_replay` for CSV, PostgreSQL, MySQL,
+and SQL Server through the real installed factory/process. The existing smoke
+fixture composer now exposes a focused entry to that unchanged shared replay
+exercise using InMemoryLogStore, so these checks run without bypassing any storage
+guard. It tests kill before seal, restart after seal without a receipt, receipt
+and shutdown, exact replay and no duplicate sealed observations. It is logical
+receipt/replay proof, not filesystem crash durability proof. The original full
+WAL-backed qualification remains unchanged.
+
+Scoped all-target Clippy -D warnings passed for kyubi-poll-source,
+kyubi-source-process, kyubi-sql-sink, native-sql-in, native-csv-in, native-http-json,
+native-mysql, native-postgres and native-sqlserver. Source tutorials and READMEs now
+say sealed-through, not next Read. Main's read-with-body behavior is retained.
+
+Could not complete: the full CSV installed shared-source contract was attempted
+and stops at `Open(UnsafeStorage { filesystem: "overlay", ... })` in the shared
+suite. Full WAL-backed SQL/CSV replay, outage/crash durability and complete host
+smoke need trusted local/block storage on the laptop. No unsafe-storage override
+or qualification assertion was changed. Native Windows/PowerShell and real SQL
+Server container checks were not run here; passing engine replay probes use the
+owned independent protocol fixtures. Nothing claims a real-server baseline from
+those fixtures.

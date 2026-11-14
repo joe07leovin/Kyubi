@@ -8,7 +8,7 @@ publish.workspace = true
 
 [features]
 # One reusable capability/WAL qualification suite for installed packages.
-test-support = ["dep:toml","dep:kyubi-config", "dep:kyubi-wal", "dep:tempfile"]
+test-support = ["kyubi-core/test-support","dep:toml","dep:kyubi-config", "dep:kyubi-wal", "dep:tempfile"]
 
 [dependencies]
 toml = { workspace = true, optional = true }
