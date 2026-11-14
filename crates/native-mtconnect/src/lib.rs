@@ -51,9 +51,9 @@ impl Peer {
         path: &str,
         query: Vec<(&str, String)>,
     ) -> Result<xml::Document, SourceFailure> {
-        let plan = ReadPlan {
-            path: vec![kyubi_core::business::IdentityPart::new(path).map_err(config)?],
-            query: query
+        let plan = ReadPlan::get(
+            vec![kyubi_core::business::IdentityPart::new(path).map_err(config)?],
+            query
                 .into_iter()
                 .map(|(k, v)| {
                     Ok((
@@ -62,10 +62,10 @@ impl Peer {
                     ))
                 })
                 .collect::<Result<_, SourceFailure>>()?,
-        };
+        );
         let result = self
             .http
-            .get(&plan)
+            .read(&plan)
             .await
             .map_err(|_| SourceFailure::Disconnected)?;
         result
@@ -109,6 +109,7 @@ impl Driver for Peer {
                 headers: vec![("accept".into(), "application/xml".into())],
                 allow_loopback_http: true,
                 trust: TrustRoots::System,
+                read_body: None,
             },
             HttpReadLimits {
                 timeout_ms: p.timeout_ms,
@@ -116,6 +117,7 @@ impl Driver for Peer {
                 response_header_bytes: p.frame_bytes,
                 request_target_bytes: p.frame_bytes,
                 max_in_flight: 1.try_into().map_err(config)?,
+                request_body_bytes: None,
             },
         )
         .map_err(config)?;
@@ -156,7 +158,17 @@ impl Driver for Peer {
                 "sample",
                 vec![
                     ("from", self.next.to_string()),
-                    ("count", policy().map_err(config)?.pending.to_string()),
+                    // One place is kept for a Loss, so a full page with a gap still fits
+                    // the batch and the position moves on.
+                    (
+                        "count",
+                        policy()
+                            .map_err(config)?
+                            .pending
+                            .get()
+                            .saturating_sub(1)
+                            .to_string(),
+                    ),
                 ],
             )
             .await?;
@@ -186,7 +198,14 @@ impl Driver for Peer {
             events.insert(
                 0,
                 WireEvent::Loss {
-                    cause: GapCause::Disconnected.code(),
+                    // A new agent instance is a break in the link; a hole in the
+                    // sequence is the agent's own buffer discarding values.
+                    cause: if changed {
+                        GapCause::Disconnected
+                    } else {
+                        GapCause::Overflow
+                    }
+                    .code(),
                 },
             );
         }
